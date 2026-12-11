@@ -21,13 +21,27 @@ import {
 /** Explorar is the Galeria (#1478): `/galeria` redirects here. */
 export const GALLERY_PATH = '/explorar'
 
-export const GALLERY_SORTS = ['votos', 'nota', 'ano', 'titulo'] as const
+/** The orders, in the Ordenar menu's order (#1543). */
+export const GALLERY_SORTS = [
+  'votos',
+  'prevista',
+  'nota',
+  'ano',
+  'antigos',
+  'curtos',
+  'longos',
+  'titulo',
+] as const
 export type GallerySort = (typeof GALLERY_SORTS)[number]
 
 const SORT_OF: Readonly<Record<GallerySort, BrowseSort>> = {
   votos: 'votes',
+  prevista: 'predicted',
   nota: 'rating',
   ano: 'year',
+  antigos: 'oldest',
+  curtos: 'shortest',
+  longos: 'longest',
   titulo: 'title',
 }
 
@@ -288,7 +302,9 @@ export function browseRequestOf(
       releaseYear:
         search.ano === 'este' ? ('this' as const) : ('last' as const),
     }),
-    ...((search.visto !== undefined || search.lista !== undefined) && {
+    ...((search.visto !== undefined ||
+      search.lista !== undefined ||
+      search.ordem === 'prevista') && {
       person,
     }),
     ...(search.visto !== undefined && {

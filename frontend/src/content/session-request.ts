@@ -31,7 +31,10 @@
 // person's `com` and `sem-com`, and the rest (`genero`, `decada`,
 // `streaming`, `pais`, `idioma-original`, `premio`, `curadoria`, each with
 // its `sem-`) are the Restrição `list_filters` (`filters`, #988). A value
-// both included and excluded is excluded.
+// both included and excluded is excluded. With them, the Galeria's filters
+// of Pedir filme's steps (#1531): `oferta` (repeated: `assinatura`,
+// `gratis`, `aluguel`, `compra`, with a `streaming`), `maior-nota=sim` and
+// `classificacao` (L to 16).
 
 import type { ListFilterField, ListFilters } from '@filmes/engine'
 import { all, field, oneOf, within } from './form-fields'
@@ -230,10 +233,60 @@ const FILTER_GROUPS = [
   'curatedLists',
 ] as const satisfies ReadonlyArray<ListFilterField>
 
+/** The offers Onde assistir counts a service by (#1531), as the
+ * Galeria's `oferta` names them. */
+export const SESSION_OFFERS = {
+  assinatura: 'subscription',
+  gratis: 'free',
+  aluguel: 'rent',
+  compra: 'buy',
+} as const satisfies Record<
+  string,
+  NonNullable<ListFilters['offerTypes']>[number]
+>
+
+export type SessionOffer = keyof typeof SESSION_OFFERS
+
+/** What counts with no offer chosen: as the Galeria's default. */
+export const DEFAULT_SESSION_OFFERS: readonly SessionOffer[] = [
+  'assinatura',
+  'gratis',
+]
+
+/** The badges of "Classificação indicativa" (#1531), as the Galeria's
+ * "Classificação até". */
+export const SESSION_AGE_RATINGS = ['L', '10', '12', '14', '16'] as const
+
+/** The Galeria's filters Pedir filme asks with the list filters (#1531):
+ * the offers (`oferta`, repeated; only with a service, and not the
+ * default ones), "Os 250 de maior nota" (`maior-nota=sim`) and the
+ * "Classificação indicativa" (`classificacao`). */
+function galleryFiltersOf(
+  form: FormData,
+  state: ListState,
+): Pick<ListFilters, 'offerTypes' | 'topRated' | 'maxAgeRating'> {
+  const asked = new Set(form.getAll('oferta'))
+  const offers = (Object.keys(SESSION_OFFERS) as SessionOffer[]).filter(
+    (offer) => asked.has(offer),
+  )
+  const service = Object.keys(state.services ?? {}).length > 0
+  const plain =
+    offers.length === 0 || offers.join() === DEFAULT_SESSION_OFFERS.join()
+  const rating = SESSION_AGE_RATINGS.find(
+    (badge) => badge === field(form, 'classificacao'),
+  )
+  return {
+    ...(service &&
+      !plain && { offerTypes: offers.map((offer) => SESSION_OFFERS[offer]) }),
+    ...(field(form, 'maior-nota') === 'sim' && { topRated: true }),
+    ...(rating !== undefined && { maxAgeRating: rating }),
+  }
+}
+
 /** The sheet's list filters that are no other Restrição: the groups of
- * `FILTER_GROUPS`, and the tags and people turned away (the ones kept are
- * Só de a tag and Com fulano). */
-function filtersOf(state: ListState): ListFilters | undefined {
+ * `FILTER_GROUPS`, the tags and people turned away (the ones kept are
+ * Só de a tag and Com fulano), and the Galeria's filters of the steps. */
+function filtersOf(state: ListState, form: FormData): ListFilters | undefined {
   const lists = listFiltersOf(state, FILTER_GROUPS)
   const tags = sideOf(state, 'tags', 'exclude')
   const people = sideOf(state, 'people', 'exclude')
@@ -245,6 +298,7 @@ function filtersOf(state: ListState): ListFilters | undefined {
   const filters = {
     ...(lists?.include && { include: lists.include }),
     ...(Object.keys(exclude).length > 0 && { exclude }),
+    ...galleryFiltersOf(form, state),
   }
   return Object.keys(filters).length > 0 ? filters : undefined
 }
@@ -419,7 +473,7 @@ function sheetFields(form: FormData) {
       moodSeats(form, 'exclude'),
     ),
     onlyMoods: sideOf(state, 'moods', 'include'),
-    filters: filtersOf(state),
+    filters: filtersOf(state, form),
   }
 }
 

@@ -22,9 +22,9 @@ import {
   listSessions,
   openSessionOfToday,
   mergeReadFields,
+  type ReadFields,
   panelSliders,
   type PanelSlider,
-  browseCount,
   browseOptions,
   popularTags,
   type PopularTag,
@@ -59,11 +59,7 @@ import {
   type SessionRequestRefusal,
 } from '#/content/session-request'
 import { programSaveAsked } from '#/content/programs'
-import {
-  listFiltersOf,
-  type ListOptions,
-  type ListState,
-} from '#/content/list-filter-params'
+import { type ListOptions } from '#/content/list-filter-params'
 import { appEngine, logEngineError } from './engine'
 import { serviceChoices, type ServiceChoice } from './only-ours'
 import type { Owner } from './owners'
@@ -524,8 +520,29 @@ async function sentenceFields(
       )
     : {}
   return {
-    fields: mergeReadFields(base, read.output.request),
+    fields: mergeReadFields(base, yearsAsDecade(read.output.request)),
     reading: pageReading(read.output),
+  }
+}
+
+/** A whole decade the sentence read as years ("anos 90", 1990 to 1999)
+ * as the Década's chip (`filters.include.decades`), so "Ano exato" stays
+ * closed (#1556); any other range stays years. */
+function yearsAsDecade(fields: ReadFields): ReadFields {
+  const { since, until } = fields
+  if (since === undefined || since % 10 !== 0 || until !== since + 9)
+    return fields
+  const { since: _since, until: _until, ...rest } = fields
+  const include = fields.filters?.include
+  return {
+    ...rest,
+    filters: {
+      ...fields.filters,
+      include: {
+        ...include,
+        decades: [...new Set([...(include?.decades ?? []), since])],
+      },
+    },
   }
 }
 
@@ -937,33 +954,6 @@ const appSessions = (viewer: string | null = null) =>
 /** Every Session for the app, as the logged-in Dono `viewer` sees them. */
 export const appSessionList = (viewer: string) =>
   sessionList(appSessions(viewer))
-
-/** How many Candidatos the filter sheet's state `state` leaves (#989),
- * for its button: films, or Séries de TV with `kind`; null when the engine
- * cannot run here or refuses (a Clima it does not know). */
-async function sessionFilterCount(
-  engine: Engine,
-  viewer: string,
-  state: ListState,
-  kind?: 'show',
-): Promise<number | null> {
-  const counted = await engine.run(
-    browseCount({
-      ...listFiltersOf(state),
-      ...(kind && { kind }),
-      candidates: true,
-    }),
-    { owner: viewer },
-  )
-  return counted.exitCode === 0 ? counted.output.total : null
-}
-
-/** The filter sheet's count for the app. */
-export const appSessionFilterCount = (
-  viewer: string,
-  state: ListState,
-  kind?: 'show',
-) => sessionFilterCount(appEngine(), viewer, state, kind)
 
 /** The form's choices for the app, for the logged-in Dono `viewer`. */
 export const appRequestOptions = (viewer: string) =>

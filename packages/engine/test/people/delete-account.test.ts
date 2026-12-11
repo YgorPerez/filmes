@@ -93,7 +93,6 @@ const world = async (fixture: Fixture) => {
       person: 'ana',
       version: 1,
       votes: [{ film: films[0]!, vote: 'yes' }],
-      ranking: [films[0]!],
     }),
   )
   await fixture.ok(

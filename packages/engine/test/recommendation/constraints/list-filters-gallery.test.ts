@@ -1,0 +1,115 @@
+// The Galeria's filters that Pedir filme's steps ask through the list
+// filters (#1531, map #1503): "Os 250 de maior nota" (`topRated`), the
+// "Classificação até" (`maxAgeRating`) and the offers that count with a
+// service (`offerTypes`). Each keeps the films the Galeria's own filter
+// keeps, among the Candidatos.
+
+import { Effect } from 'effect'
+import { describe, expect, test } from 'vite-plus/test'
+import {
+  browseCatalog,
+  constraintLabel,
+  readConstraints,
+  recommend,
+  storedConstraints,
+  type BrowseRequest,
+  type ListFilters,
+} from '../../../src/index.ts'
+import { useFixture, type Fixture } from '../../fixture.ts'
+import { engineRecommendation } from '../support.ts'
+
+const ids = async (fixture: Fixture, filters: ListFilters) =>
+  (
+    await engineRecommendation(fixture, {
+      attendees: ['dono'],
+      count: 100,
+      filters,
+    })
+  ).films.map((film) => film.id)
+
+const browsed = async (fixture: Fixture, request: BrowseRequest) =>
+  new Set(
+    (await fixture.ok(browseCatalog({ ...request, limit: 60 }))).films.map(
+      (film) => film.id,
+    ),
+  )
+
+describe('the Galeria filters in the list filters', () => {
+  test('the top 250 and the age rating keep what the Galeria keeps', async () => {
+    const fixture = useFixture()
+    const everything = await ids(fixture, {})
+
+    const top = await ids(fixture, { topRated: true })
+    const rated = await ids(fixture, { maxAgeRating: '12' })
+
+    const topBrowsed = await browsed(fixture, { topRated: true })
+    const ratedBrowsed = await browsed(fixture, { maxAgeRating: '12' })
+    expect(top.length).toBeGreaterThan(0)
+    expect(top.every((id) => topBrowsed.has(id))).toBe(true)
+    expect(everything.filter((id) => topBrowsed.has(id)).sort()).toEqual(
+      [...top].sort(),
+    )
+    expect(rated.every((id) => ratedBrowsed.has(id))).toBe(true)
+    expect(everything.filter((id) => ratedBrowsed.has(id)).sort()).toEqual(
+      [...rated].sort(),
+    )
+  })
+})
+
+describe('the Galeria filters in the list filters, kept and refused', () => {
+  test('they are stored, read back and said', async () => {
+    const asked = await Effect.runPromise(
+      readConstraints({
+        filters: {
+          include: { services: [8] },
+          offerTypes: ['rent', 'buy'],
+          topRated: true,
+          maxAgeRating: '14',
+        },
+      }),
+    )
+    const stored = storedConstraints(asked)
+
+    expect(stored).toEqual([
+      {
+        name: 'list_filters',
+        include: { services: [8] },
+        offerTypes: ['rent', 'buy'],
+        topRated: true,
+        maxAgeRating: '14',
+      },
+    ])
+    expect(
+      constraintLabel({
+        name: 'list_filters',
+        include: { services: [8] },
+        offerTypes: ['rent', 'buy'],
+        topRated: true,
+        maxAgeRating: '14',
+        names: { 8: 'Netflix' },
+      }),
+    ).toBe(
+      'só Netflix, os 250 de maior nota, classificação até 14; conta aluguel ou compra',
+    )
+  })
+
+  test('the offers alone are no filter, and a wrong one is invalid usage', async () => {
+    const fixture = useFixture()
+    const none = await Effect.runPromise(
+      readConstraints({ filters: { offerTypes: ['rent'] } }),
+    )
+    expect(storedConstraints(none)).toEqual([])
+
+    for (const filters of [
+      { include: { services: [8] }, offerTypes: ['lend'] },
+      { maxAgeRating: '13' },
+    ] as unknown as ListFilters[]) {
+      const outcome = await fixture.run(
+        recommend({ attendees: ['dono'], filters }),
+      )
+      expect((outcome.output as { error: { code: string } }).error.code).toBe(
+        'invalid_usage',
+      )
+    }
+  })
+})

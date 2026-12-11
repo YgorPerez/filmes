@@ -1,19 +1,21 @@
 // The Votos of the group swipe (#182): each Presente says yes or no to the
 // films of the screen, one at a time, on the Link da Sessão.
 //
-// - The Votos go in `votes` of the current version. For the count, each
-//   Presente's latest submission replaces her earlier votes (#205).
+// - The Votos go in `votes` of the current version. They add up over the
+//   Session (#1529): each Presente votes turn after turn, and her later
+//   Voto on a film replaces her earlier one on it. A submission of before
+//   2026-12-11 that opened with `replaces` no longer wipes her earlier ones.
 // - A no is a Trocar from that Presente: the film goes in `swapped` of the
 //   current version and never comes back in the Session (#66).
-// - After the deck, each Presente may send her Ordem (#379): her yes films
-//   in the order she wants them, kept with her latest submission. The
-//   kept films go by the lowest sum of positions over the Presentes who
-//   ranked, at the numbers the kept films had; a film a ranker has not
-//   placed counts as the middle of her list, and one nobody said yes to
-//   as after her list (#1075). Ties, or nobody ranked yet:
-//   the Regra de escolha (the redo breaks them). A changed order calls
-//   for a redo even when every film stays (#205), and so does a new Ordem
-//   that leaves a tie for the Regra to break.
+// - The voting loops until a match (#1529): each Presente is dealt a turn
+//   of the list's size (`turnSize`), and her deck (`nextDeck`) starts with
+//   the films others said yes to and nobody turned down, filled with the
+//   films nobody voted on yet, in the screen's (the Regra's) order. Her
+//   turn ends once she answered every film of it and gave a yes; with only
+//   nãos she is dealt more (`turnDone`). There is no Ordem any more: a
+//   submission of before keeps its `ranking`, which only the Estatísticas
+//   read (`latestRanking`). With no match when the films run out, the film
+//   with the most yes wins (`mostYes`), a tie by the screen's order.
 // - A film no longer on the current screen is skipped, with a warning: the
 //   deck was of an older version and another Presente's no redid it.
 // - Votos are no Fato: no Nota, no Declarado, nothing about taste. The
@@ -26,8 +28,7 @@
 //   to is the match (#1511): the submission that makes it records it as
 //   tonight's film at once (`tonight` with `match: true`), which closes
 //   the Votos. A film whose match a Dono undid (`reopenVotes`, kept in
-//   `match_undone`) is never a match again. With no match, the Ordem stays
-//   the fallback.
+//   `match_undone`) is never a match again.
 // - The same submission carries the Presente's Vi e gostei / Vi e não
 //   gostei (`seen`, `seen-gestures.ts`), which are no Voto: the film leaves
 //   as a Já vi, and her taste is written now (the Session's Dono) or after
@@ -45,6 +46,7 @@ import { compareTuple } from '../compat/compare.ts'
 import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
+  isMapping,
   isSequence,
   pyStrValue,
   pyTruthy,
@@ -102,16 +104,16 @@ export interface CastVotesRequest {
   readonly never?: ReadonlyArray<string>
   /** The films she saw and would rewatch (#401). */
   readonly rewatch?: ReadonlyArray<string>
-  /** Her Ordem (#379): her yes films, the one she wants most first. Only
-   * films she says yes to in this submission count. */
-  readonly ranking?: ReadonlyArray<string>
+  /** The films of the deck she was dealt (#1529), for `turnDone`; without
+   * it, the films this submission answers. */
+  readonly deck?: ReadonlyArray<string>
 }
 
 export interface CastVotes {
   readonly session: { readonly id: string; readonly file: string }
   readonly version: number
   readonly currentVersion: number
-  /** A film was swapped or the yes votes changed the screen's order. */
+  /** A film left the screen: a no, or a Vi e gostei / Vi e não gostei. */
   readonly regenerate: boolean
   /** The ids that stay, in the current screen's order. */
   readonly keep: ReadonlyArray<string>
@@ -123,6 +125,10 @@ export interface CastVotes {
   /** The match (#1511): the first film every Presente said yes to, now
    * tonight's film; null without one. */
   readonly match: { readonly film: string; readonly title: string } | null
+  /** Her turn is over (#1529): she answered every film of her deck and
+   * gave at least one yes. False: deal her `nextDeck` again after the
+   * redo, in the same turn. */
+  readonly turnDone: boolean
   readonly warnings: ReadonlyArray<string>
 }
 
@@ -137,8 +143,9 @@ const StoredVote = Schema.Struct({
   film: Schema.String,
   vote: Schema.Literals(['yes', 'no']),
   date: Schema.optionalKey(Schema.String),
+  /** A submission of before #1529 opened with it. */
   replaces: Schema.optionalKey(Schema.Boolean),
-  /** The Ordem of the submission this Voto opens (#379). */
+  /** The Ordem of a submission of before #1529 (#379). */
   ranking: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 type StoredVote = typeof StoredVote.Type
@@ -169,17 +176,15 @@ export const votedBy = (
       .map((v) => v.film),
   )
 
-/** `person`'s standing Votos: her latest submission, film by film (#275). */
+/** `person`'s standing Votos: her latest Voto on each film she voted on
+ * in the Session, in any submission (#1529). */
 export const latestVotes = (
   front: YamlMapping,
   person: string,
 ): ReadonlyMap<string, VoteValue> => {
-  let votes = new Map<string, VoteValue>()
-  for (const { person: who, film, vote, replaces } of sessionVotes(front)) {
-    if (who !== person) continue
-    if (replaces) votes = new Map()
-    votes.set(film, vote)
-  }
+  const votes = new Map<string, VoteValue>()
+  for (const { person: who, film, vote } of sessionVotes(front))
+    if (who === person) votes.set(film, vote)
   return votes
 }
 
@@ -221,8 +226,10 @@ export const newSinceVote = (
   )
 }
 
-/** `person`'s Ordem (#379): the one of her latest submission, or null when
- * that submission had none. */
+/** `person`'s Ordem of a submission of before #1529 (#379), which only
+ * the Estatísticas read (Puxou a escolha): the one of her latest
+ * submission, or null when that submission had none. No Voto carries one
+ * any more. */
 export const latestRanking = (
   front: YamlMapping,
   person: string,
@@ -233,58 +240,14 @@ export const latestRanking = (
   return ranking
 }
 
-/** The films some Presente's standing Votos say yes to (#1075). */
-export const yesFromAnyone = (front: YamlMapping): ReadonlySet<string> => {
-  const people = new Set(sessionVotes(front).map((v) => v.person))
-  return new Set(
-    [...people].flatMap((person) =>
-      [...latestVotes(front, person)]
-        .filter(([, vote]) => vote === 'yes')
-        .map(([film]) => film),
-    ),
-  )
+/** Film → who said yes to it, by each Presente's standing Votos. */
+const yesBy = (front: YamlMapping): ReadonlyMap<string, string[]> => {
+  const yes = new Map<string, string[]>()
+  for (const person of new Set(sessionVotes(front).map((v) => v.person)))
+    for (const [film, vote] of latestVotes(front, person))
+      if (vote === 'yes') yes.set(film, [...(yes.get(film) ?? []), person])
+  return yes
 }
-
-/** Film → the sum of its positions over the Presentes who ranked, for
- * `films` (#379). Each Ordem counts only its films among `films`, from 1;
- * a film she has not placed counts as the middle of her list, and one no
- * one's standing Votos say yes to as just after it (#1075), so it never
- * beats a film every ranker placed. Undefined when nobody ranked any of
- * them. */
-export const rankSums = (
-  front: YamlMapping,
-  films: ReadonlyArray<string>,
-): ReadonlyMap<string, number> | undefined => {
-  const people = new Set(sessionVotes(front).map((v) => v.person))
-  const orders = [...people]
-    .map((person) => latestRanking(front, person) ?? [])
-    .map((ranking) => ranking.filter((film) => films.includes(film)))
-    .filter((ranking) => ranking.length > 0)
-  if (orders.length === 0) return undefined
-  const yes = yesFromAnyone(front)
-  const unplaced = (film: string, length: number) =>
-    yes.has(film) ? (length + 1) / 2 : length + 1
-  return new Map(
-    films.map((film) => [
-      film,
-      orders.reduce((sum, ranking) => {
-        const at = ranking.indexOf(film)
-        return sum + (at === -1 ? unplaced(film, ranking.length) : at + 1)
-      }, 0),
-    ]),
-  )
-}
-
-/** Lowest sum first. Ties keep the given order. */
-export const orderByRanking = <A>(
-  items: ReadonlyArray<A>,
-  sums: ReadonlyMap<string, number>,
-  idOf: (item: A) => string,
-): A[] =>
-  items.toSorted((a, b) => (sums.get(idOf(a)) ?? 0) - (sums.get(idOf(b)) ?? 0))
-
-const hasTie = (sums: ReadonlyMap<string, number>): boolean =>
-  new Set(sums.values()).size < sums.size
 
 /** Reads the Session the Votos are for: open, with the version asked and
  * `person` among its Presentes. */
@@ -316,28 +279,22 @@ const openForVotes = (request: CastVotesRequest) =>
     return { session, front, current, currentNumber }
   })
 
-/** Adds the Votos cast to `front`, a no as a Trocado, and her Ordem on
- * the submission's first Voto. */
+/** Adds the Votos cast to `front`, a no as a Trocado. */
 const addVotes = (
   front: Map<string, YamlValue>,
   person: string,
   cast: ReadonlyMap<string, VoteValue>,
-  ranking: ReadonlyArray<string>,
   today: string,
 ): void => {
   front.set('votes', [
     ...listOf(front.get('votes')),
     ...[...cast].map(
-      ([film, vote], i) =>
+      ([film, vote]) =>
         new Map<string, YamlValue>([
           ['person', person],
           ['film', film],
           ['vote', vote],
           ['date', today],
-          ...(i === 0 ? ([['replaces', true]] as const) : []),
-          ...(i === 0 && ranking.length > 0
-            ? ([['ranking', [...ranking]]] as const)
-            : []),
         ]),
     ),
   ])
@@ -409,25 +366,6 @@ export const leaving = (
   return { dropped, keep }
 }
 
-/** Whether the Ordens change the order of what stays; `newRanking` is
- * whether this envio changed hers, which a tie leaves for the redo's Regra
- * to break. */
-const reorders = (
-  front: Parameters<typeof rankSums>[0],
-  keep: readonly string[],
-  newRanking: boolean,
-) => {
-  const sums = rankSums(front, keep)
-  return (
-    sums !== undefined &&
-    (orderByRanking(keep, sums, (film) => film).some(
-      (film, i) => film !== keep[i],
-    ) ||
-      // Only the redo knows the Regra that breaks a tie.
-      (hasTie(sums) && newRanking))
-  )
-}
-
 /** The films whose match a Dono undid (#1511). */
 export const undoneMatches = (front: YamlMapping): ReadonlySet<string> =>
   new Set(listOf(front.get('match_undone')).map(pyStrValue))
@@ -468,6 +406,153 @@ export const matchWaitsOn = (
   const { keep } = leaving(front, shownFilms(currentVersion(front)))
   return new Set(yesFromAll(front, others, keep))
 }
+
+/** The first film of the current screen every one of `people`'s standing
+ * Votos say yes to, but one whose match a Dono undid (#1530): on the same
+ * phone, the match of the Presentes here once someone is away; undefined
+ * without one. */
+export const matchAmong = (
+  front: YamlMapping,
+  people: ReadonlyArray<string>,
+): string | undefined => {
+  if (people.length === 0) return undefined
+  const { keep } = leaving(front, shownFilms(currentVersion(front)))
+  return yesFromAll(front, people, keep)[0]
+}
+
+/** A turn's size when the Session says nothing: the default list. */
+const DEFAULT_TURN = 5
+
+/** The size of a turn (#1529): the list asked when the Session opened,
+ * its first version's (`quantos`, 5 by default), even when it came up
+ * short. */
+export const turnSize = (front: YamlMapping): number => {
+  const first = sessionVersions(front)[0]
+  const shortfall = first?.get('shortfall')
+  const asked = isMapping(shortfall)
+    ? Number(pyStrValue(shortfall.get('asked') ?? null))
+    : Number.NaN
+  if (Number.isInteger(asked) && asked > 0) return asked
+  const films = first === undefined ? [] : listOf(first.get('recommendation'))
+  return films.length > 0 ? films.length : DEFAULT_TURN
+}
+
+/** A film of a deck (#1529), with who said yes to it before her. */
+export interface DealtFilm extends ShownFilm {
+  /** The Presentes (slugs) whose standing Votos say yes to it; empty for
+   * a film nobody voted on yet. */
+  readonly yes: ReadonlyArray<string>
+}
+
+/** The deck `person` is dealt now (#1529), at most `size` films: first
+ * the films of the current screen others said yes to, which nobody turned
+ * down (a no takes the film out for everyone), then the films nobody voted
+ * on yet, each part in the screen's order (the Regra's). Never a film she
+ * already voted on, nor one a Vi took out. The same rule deals a turn on
+ * the same phone and a round on the Link da Sessão. Empty once tonight's
+ * film is confirmed, or when nothing is left for her. */
+export const nextDeck = (
+  front: YamlMapping,
+  person: string,
+  size: number = turnSize(front),
+): ReadonlyArray<DealtFilm> => {
+  if (storedTonight(front) !== null) return []
+  const screen = shownFilms(currentVersion(front))
+  const { keep } = leaving(front, screen)
+  const stays = new Set(keep)
+  const mine = votedBy(front, person)
+  const yes = yesBy(front)
+  const open = screen.filter((f) => stays.has(f.id) && !mine.has(f.id))
+  return [
+    ...open.filter((f) => yes.has(f.id)),
+    ...open.filter((f) => !yes.has(f.id)),
+  ]
+    .slice(0, Math.max(size, 0))
+    .map((f) => ({ ...f, yes: yes.get(f.id) ?? [] }))
+}
+
+/** Her answers to a deck: Votos, Vi gestures and Nunca mais. */
+export interface TurnAnswers {
+  readonly votes: ReadonlyArray<{
+    readonly film: string
+    readonly vote: VoteValue
+  }>
+  readonly seen?: ReadonlyArray<string>
+  readonly never?: ReadonlyArray<string>
+}
+
+/** The films a submission answers, in its order. */
+const answered = (request: CastVotesRequest): ReadonlyArray<string> => [
+  ...new Set([
+    ...request.votes.map((v) => v.film),
+    ...(request.seen ?? []).map((g) => g.film),
+    ...(request.never ?? []),
+  ]),
+]
+
+/** Whether her turn is over (#1529): every film of `deck` has an answer
+ * (a Voto, a Vi or a Nunca mais) and at least one of them is a yes that a
+ * Vi or a Nunca mais did not override. With only nãos (or Vis), she is
+ * dealt more films in the same turn. An empty deck is no turn. `castVotes`
+ * reads her standing Votos and Vis, so a deck answered over several
+ * submissions counts. */
+export const turnDone = (
+  deck: ReadonlyArray<string>,
+  answers: TurnAnswers,
+): boolean => {
+  if (deck.length === 0) return false
+  const seen = new Set(answers.seen ?? [])
+  const never = new Set(answers.never ?? [])
+  const voted = new Set(answers.votes.map((v) => v.film))
+  const yes = answers.votes.some(
+    (v) => v.vote === 'yes' && !seen.has(v.film) && !never.has(v.film),
+  )
+  return (
+    yes &&
+    deck.every((film) => voted.has(film) || seen.has(film) || never.has(film))
+  )
+}
+
+/** The film with the most yes on the current screen (#1529), when the
+ * films run out without a match: a tie goes to the screen's order (the
+ * engine's). Only the yes of `people` count (all the Presentes by
+ * default; on the same phone, those here). Never a film nobody said yes
+ * to: undefined with no yes. */
+export const mostYes = (
+  front: YamlMapping,
+  people: ReadonlyArray<string> = sessionAttendees(front),
+): ShownFilm | undefined => {
+  const screen = shownFilms(currentVersion(front))
+  const { keep } = leaving(front, screen)
+  const yes = new Map(
+    [...yesBy(front)].map(([film, who]) => [
+      film,
+      who.filter((person) => people.includes(person)),
+    ]),
+  )
+  let best: ShownFilm | undefined
+  let most = 0
+  for (const film of screen) {
+    const count = keep.includes(film.id) ? (yes.get(film.id)?.length ?? 0) : 0
+    if (count > most) {
+      best = film
+      most = count
+    }
+  }
+  return best
+}
+
+/** Whether the voting ran out (#1529): no film of tonight yet, and none
+ * of `people` (all the Presentes by default; on the same phone, those
+ * here) has a film left to be dealt. Then `mostYes` wins. */
+export const votingRanOut = (
+  front: YamlMapping,
+  people: ReadonlyArray<string> = sessionAttendees(front),
+): boolean =>
+  storedTonight(front) === null &&
+  people.every(
+    (person) => nextDeck(front, person, Number.MAX_SAFE_INTEGER).length === 0,
+  )
 
 /** Records the match as tonight's film (#1511), found by `person`'s
  * submission: it closes the Votos. */
@@ -511,16 +596,6 @@ const recordSeen = (
     addGestures(front, request.person, seen, today, byOwner ? today : null)
   })
 
-/** Her Ordem: the films of `ranking` she said yes to, once each. */
-const yesRanking = (
-  request: CastVotesRequest,
-  cast: ReadonlyMap<string, VoteValue>,
-): ReadonlyArray<string> => [
-  ...new Set(
-    (request.ranking ?? []).filter((film) => cast.get(film) === 'yes'),
-  ),
-]
-
 /** Records the Votos and gestures inside the write. `owner` is the
  * Session's Dono, whose gestures go into her file now. */
 const recordVotes = (
@@ -546,9 +621,7 @@ const recordVotes = (
       today,
     )
     yield* recordSeen(db, request, front, seen, today, owner)
-    const ranking = yesRanking(request, cast)
-    const before = latestRanking(front, request.person) ?? []
-    if (cast.size > 0) addVotes(front, request.person, cast, ranking, today)
+    if (cast.size > 0) addVotes(front, request.person, cast, today)
     const { dropped, keep } = leaving(front, screen)
     const matched =
       cast.size > 0
@@ -559,16 +632,11 @@ const recordVotes = (
     if (cast.size > 0 || seen.length > 0)
       yield* writeSession(id, front, session.body)
 
-    const reordered = reorders(
-      front,
-      keep,
-      cast.size > 0 && ranking.join() !== before.join(),
-    )
     const result: CastVotes = {
       session: { id, file: sessionRelative(id) },
       version: request.version,
       currentVersion: currentNumber,
-      regenerate: dropped.length > 0 || reordered,
+      regenerate: dropped.length > 0,
       keep,
       dropped,
       vetoes,
@@ -576,6 +644,15 @@ const recordVotes = (
         matched === undefined
           ? null
           : { film: matched.id, title: matched.title ?? matched.id },
+      turnDone: turnDone(request.deck ?? answered(request), {
+        votes: [...latestVotes(front, request.person)].map(([film, vote]) => ({
+          film,
+          vote,
+        })),
+        seen: [...gesturedFilms(front)]
+          .filter(([, people]) => people.includes(request.person))
+          .map(([film]) => film),
+      }),
       warnings,
     }
     return result

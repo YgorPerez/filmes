@@ -41,11 +41,30 @@ export const findPeople = async (text: string): Promise<FilterOption[]> => {
 const browse = (options: readonly BrowseOption[]): FilterOption[] =>
   options.map((o) => ({ value: o.id, label: o.label }))
 
+/** The words that stay as they are when "língua" goes: no masculine of
+ * their own ("persa", "croata", "vietnamita"). */
+const SAME_IN_BOTH = /(?:ita|ata|persa|maia)$/u
+
+/** A word of a language's name said of "idioma", not of "língua" (#1556):
+ * "turca" is "turco", "inglesa" "inglês", "alemã" "alemão", "espanhola"
+ * "espanhol". */
+const masculine = (word: string) => {
+  if (SAME_IN_BOTH.test(word)) return word
+  if (word.endsWith('esa')) return `${word.slice(0, -3)}ês`
+  if (word.endsWith('ã')) return `${word.slice(0, -1)}ão`
+  if (word.endsWith('ola')) return word.slice(0, -1)
+  if (word.endsWith('a')) return `${word.slice(0, -1)}o`
+  return word
+}
+
 /** A language as the chip says it (#1043): the Wikidata label without its
- * "língua", in lower case, so "Língua tâmil" is "tâmil" beside "inglês". */
+ * "língua", in lower case, so "Língua tâmil" is "tâmil" beside "inglês";
+ * the words that agreed with "língua" in the masculine (#1556), so
+ * "Língua turca" is "turco". */
 const languageLabel = (label: string) => {
   const bare = label.replace(/^(?:língua|idioma)\s+/iu, '')
-  return bare.charAt(0).toLocaleLowerCase('pt-BR') + bare.slice(1)
+  const lower = bare.charAt(0).toLocaleLowerCase('pt-BR') + bare.slice(1)
+  return bare === label ? lower : lower.split(' ').map(masculine).join(' ')
 }
 
 /** A label as a key: no case, no accent. */

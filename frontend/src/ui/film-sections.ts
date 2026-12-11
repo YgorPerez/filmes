@@ -15,6 +15,10 @@ export const SECTION_IDS: Record<FilmSection, string> = {
   why: 'por-que',
 }
 
+/** The `id` of "Fatos de cada um", the sheet opened from a Session
+ * (#1534): the Cartaz's card opens the sheet on it. */
+export const PEOPLE_SECTION_ID = 'fatos-de-cada-um'
+
 /** A section a shortcut scrolls to stops under the bar that stays at the
  * top from 900px. */
 export const SECTION_SCROLL = 'scroll-mt-4 min-[900px]:scroll-mt-20'

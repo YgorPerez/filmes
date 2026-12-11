@@ -29,7 +29,11 @@ import { Icon } from './ds/icons'
 import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
 import { GalleryOfferFilters } from './gallery-offer-filters'
-import { GalleryQuickFilters, type HrefOf } from './gallery-quick-filters'
+import {
+  GalleryQuickFilters,
+  GallerySortMenu,
+  type HrefOf,
+} from './gallery-quick-filters'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
@@ -379,11 +383,30 @@ function moreOn(search: GallerySearch): number {
   return filtersOn(search) - quick
 }
 
-/** Explorar's row of chips: it wraps, so a chip's menu is never clipped
- * by a row that scrolls. */
-const QuickRow = ({ children }: { children: ReactNode }) => (
-  <div className="relative flex flex-wrap items-start gap-2 py-2">
-    {children}
+/** Explorar's row of chips. On the phone it is one row that scrolls
+ * sideways (#1558), so the first posters come up; from 560px it wraps.
+ * The scroller is not positioned: a chip's menu, absolute, takes the
+ * outer box as its containing block, so the scroller never clips it.
+ * Without the script (`wrap`), it wraps everywhere: the plain form opens
+ * under its disclosure, in the row. */
+const QuickRow = ({
+  children,
+  wrap = false,
+}: {
+  children: ReactNode
+  wrap?: boolean
+}) => (
+  <div className="relative">
+    <div
+      className={cx(
+        'flex items-start gap-2 py-2',
+        wrap
+          ? 'flex-wrap'
+          : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:px-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
+      )}
+    >
+      {children}
+    </div>
   </div>
 )
 
@@ -425,9 +448,12 @@ export type GalleryFilterBarProps = {
    * module's function, so the count is not asked again each render. */
   countOf?: (draft: GallerySearch) => GallerySearch
   noun?: { one: string; many: string; none?: string }
-  /** Explorar's bar (#1478): the five quick chips and Mais filtros, which
-   * opens the sheet in the middle with everything else. */
+  /** Explorar's bar (#1478): Mais filtros first (#1558), which opens the
+   * sheet in the middle with everything else, then the five quick chips. */
   quick?: boolean
+  /** Ordenar (#1543) at the row's end: the rating mode's. Explorar puts
+   * it beside the count (#1558). */
+  sort?: boolean
   /** The address of a quick chip's choice: the rating mode's (#1508). */
   hrefOf?: HrefOf
 }
@@ -444,6 +470,7 @@ export function GalleryFilterBar({
   countOf = asItIs,
   noun,
   quick = false,
+  sort = false,
   hrefOf,
 }: GalleryFilterBarProps): ReactNode {
   const live = useHydrated() && onSearch !== undefined
@@ -489,14 +516,15 @@ export function GalleryFilterBar({
     )
     if (!quick) return plain
     return (
-      <QuickRow>
+      <QuickRow wrap>
+        {plain}
         <GalleryQuickFilters
           options={options}
           search={search}
           hrefOf={hrefOf}
           marks={marks}
         />
-        {plain}
+        {sort && <GallerySortMenu search={search} hrefOf={hrefOf} />}
       </QuickRow>
     )
   }
@@ -509,6 +537,7 @@ export function GalleryFilterBar({
         quick
           ? (open) => (
               <QuickRow>
+                <MoreFilters on={moreOn(search)} onOpen={open} />
                 <GalleryQuickFilters
                   options={options}
                   search={search}
@@ -516,7 +545,13 @@ export function GalleryFilterBar({
                   hrefOf={hrefOf}
                   marks={marks}
                 />
-                <MoreFilters on={moreOn(search)} onOpen={open} />
+                {sort && (
+                  <GallerySortMenu
+                    search={search}
+                    go={onSearch}
+                    hrefOf={hrefOf}
+                  />
+                )}
               </QuickRow>
             )
           : undefined

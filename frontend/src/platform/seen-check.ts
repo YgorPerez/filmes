@@ -1,6 +1,7 @@
 // Quem já viu? on the web (#543). For a Presente with fewer Notas than the
 // minimum, the Link da Sessão shows the films most likely to reach its
-// list (`seenCheck`), and she marks her own, posting to
+// list (`seenCheck`), and she marks her own with a Nota each (#1542),
+// posting to
 // `/participar/vistos`; they are recorded at once, as she speaks for
 // herself (like her Nunca mais). "Pronto" records them (`answerSeenCheck`)
 // and the Session is redone with the Mantidos. The Cartaz has no grid
@@ -14,6 +15,7 @@ import {
   type SeenCheckPerson,
   type SeenFilm,
 } from '@filmes/engine'
+import { seenCheckFilms } from '#/content/seen-check-form'
 import {
   sessionLinkHome,
   sessionLinkSearch,
@@ -90,17 +92,9 @@ const field = (form: FormData, name: string) => {
   return typeof value === 'string' ? value : undefined
 }
 
-/** The marked films (`filme`), each with its Nota (`nota-<id>`) when
- * one was chosen. */
-function markedFilms(form: FormData): SeenFilm[] {
-  return form
-    .getAll('filme')
-    .filter((film): film is string => typeof film === 'string')
-    .map((film) => {
-      const rating = field(form, `nota-${film}`)
-      return rating ? { film, rating: Number(rating) } : { film }
-    })
-}
+/** The marked films: a single one with its Nota only (#1542), a saga's
+ * whole (#1491). */
+const markedFilms = (form: FormData): SeenFilm[] => seenCheckFilms(form)
 
 /** `POST /participar/vistos`: the Presente the link chose records what she
  * marked and the Session is redone; back to her film list with

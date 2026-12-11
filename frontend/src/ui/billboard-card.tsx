@@ -3,19 +3,17 @@ import type {
   BillboardLine,
   BillboardNotes,
   BillboardPerson,
-  BillboardPrediction,
 } from '@filmes/engine'
-import { useRef, useState } from 'react'
+import { useState, type MouseEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { AgeRating } from './age-rating'
 import { ratingOrigin } from './ficha-rating'
 import { FilmDetails } from './film-details'
-import { hasFoldedMarks, type FilmMarks } from './billboard-marks'
+import { ratedSeen, type FilmMarks } from './billboard-marks'
 import { Chip } from './kit/chip'
 import { FilmTitle } from './kit/film-title'
-import { Hint } from './kit/hint'
 import { Avatar } from './kit/person'
-import { AppPickSeal, NewSticker, PriceSticker, Sticker } from './session-marks'
-import { APP_PICK } from './session-marks.copy'
+import { NewSticker, PriceSticker, Sticker } from './session-marks'
 import { TapeCase } from './kit/tape-case'
 import { TmdbImage } from './kit/tmdb-image'
 import { TrailerPlayer } from './kit/trailer-player'
@@ -23,14 +21,13 @@ import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
-import { FilmMarksControls, FoldedMarksControls } from './billboard-card-marks'
-import { KitIcon } from './kit/icon'
-import { ExplainedPredicted } from './prediction-breakdown'
-import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
+import { FilmMarksControls, SheetMarks } from './billboard-card-marks'
+import { useHydrated } from './kit/fetch-form'
+import { usePageBody } from './kit/page-body'
+import { SessionFilmSheet } from './session-film-sheet'
 import { CartazIcon } from './billboard-icons'
-import { AgainstMark, EvidenceText, StrengthMark } from './ds/evidence-line'
+import { BillboardEvidence, Predicted } from './billboard-evidence'
 import { Icon } from './ds/icons'
-import { sessionSourceText } from './source-text'
 import { CardWantedToggle } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
 import { titlePath } from '#/content/paths'
@@ -52,17 +49,18 @@ import { titlePath } from '#/content/paths'
 //
 // While the Session takes a reply, the card is closed (#934): the case,
 // the title and its chips, the reason (the Nota prevista and the first
-// lines of "Por que") and Trocar and Já vi; one fold, "Mais sobre o
-// filme e opções", holds the synopsis, the Ficha técnica, the trailer,
-// where to watch, the other reasons and the other marks. Every card has
-// that same skeleton, so the heights no longer jump with a synopsis; the
-// fold opens by itself when one of its marks is on.
+// lines of "Por que"), and Trocar, Já vi and "Fatos de cada um" (#1533).
+// The poster and the title open the film's sheet (`SessionFilmSheet`,
+// #1534), the whole film page with the other marks on top (Nunca mais,
+// the stars, reveria, Comentar); "Fatos de cada um" opens it on each
+// Presente's tab. Every card has that same skeleton, so the heights no
+// longer jump with a synopsis.
 
 /** The outlined chips that leave the app: the IMDb and the trailer. The
  * link is 44px tall and the chip drawn inside it (#272, #277). */
-export const LINK_CHIP =
+const LINK_CHIP =
   'inline-flex min-h-touch items-center text-control-s font-bold text-fg tabular-nums no-underline'
-export const LINK_CHIP_FACE = 'rounded-full border border-line px-2.25 py-1'
+const LINK_CHIP_FACE = 'rounded-full border border-line px-2.25 py-1'
 
 /** The film's title level: 2 alone, 3 under a section's title. */
 type Level = 2 | 3
@@ -89,9 +87,11 @@ type PosterProps = {
   first: boolean
   stamp: Stamp | null
   everyone: boolean
+  /** Opens the film's sheet in place of the page (#1533). */
+  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
 }
 
-function Poster({ film, first, stamp, everyone }: PosterProps) {
+function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
   const { card } = BILLBOARD
   // A poster that does not load gives way to the title, as none does: the
   // browser's clipped alt text never shows under the stickers (#272, #277).
@@ -106,6 +106,7 @@ function Poster({ film, first, stamp, everyone }: PosterProps) {
           // The film's page (#1039): the IMDb is the chip beside the title.
           <a
             href={titlePath(film.id, kind)}
+            onClick={onOpen}
             // The title is the same link, one stop for the keyboard.
             tabIndex={-1}
             // With no poster the case only draws the title, which the
@@ -194,9 +195,6 @@ function CornerMarks({ film }: { film: BillboardFilm }) {
   const { card } = BILLBOARD
   return (
     <>
-      {film.appPick && (
-        <AppPickSeal className="absolute bottom-[17px] -right-md" />
-      )}
       {film.bet && (
         <>
           <BetStamp className="absolute bottom-[17px] -left-sm">
@@ -220,10 +218,12 @@ function TitleRow({
   film,
   id,
   level,
+  onOpen,
 }: {
   film: BillboardFilm
   id: string
   level: Level
+  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
   const Title = level === 3 ? 'h3' : 'h2'
   const kind = useTitleKind()
@@ -236,6 +236,7 @@ function TitleRow({
       title={film.title}
       original={film.originalTitle}
       href={titlePath(film.id, kind)}
+      onClick={onOpen}
       before={<span className="sr-only">{film.position} </span>}
       titleClassName="scroll-mt-24 text-title-m"
     />
@@ -299,19 +300,8 @@ function OutsideRequest({ film }: { film: BillboardFilm }) {
 /** What the card says about the film besides the reasons: who put it
  * forward (#506), the Casa's Coleção (#656) and Lista (#502), none a Fato,
  * then its awards, curated lists and critics. */
-function FilmNotes({
-  film,
-  nomination = true,
-}: {
-  film: BillboardFilm
-  /** False in the closed card's fold: its header already says it. */
-  nomination?: boolean
-}) {
-  const notes = [
-    nomination ? film.nomination : undefined,
-    film.collection,
-    film.householdList,
-  ]
+function FilmNotes({ film }: { film: BillboardFilm }) {
+  const notes = [film.nomination, film.collection, film.householdList]
   const facts = [
     ...(film.awards ?? []),
     ...(film.curatedLists ?? []),
@@ -359,22 +349,21 @@ function CompactHeader({
   film,
   id,
   level,
+  onOpen,
 }: {
   film: BillboardFilm
   id: string
   level: Level
+  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
 }) {
   return (
     <div className="flex min-w-0 flex-col gap-sm">
-      <TitleRow film={film} id={id} level={level} />
+      <TitleRow film={film} id={id} level={level} onOpen={onOpen} />
       {film.show && <p className="text-caption text-fg-2">{film.show}</p>}
       <Chips film={film} />
       <OutsideRequest film={film} />
       {film.nomination && (
         <p className="text-caption text-fg">{film.nomination}</p>
-      )}
-      {film.appPick && (
-        <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
       )}
     </div>
   )
@@ -399,118 +388,9 @@ function Header({
       )}
       <Chips film={film} />
       <OutsideRequest film={film} />
-      {film.appPick && (
-        <p className="text-caption text-fg-2">{APP_PICK.hint}</p>
-      )}
       <FilmNotes film={film} />
       <FilmDetails details={film.details} density="compact" />
     </div>
-  )
-}
-
-/** One line of "Por que": the Força, then whose it is and the engine's
- * text, with the Fonte below. A line against the film (a Já visto) says
- * "pesa contra" after it, never read as a reason to like it (#272). */
-export function BillboardEvidence({
-  line,
-  people,
-}: {
-  line: BillboardLine
-  people: ReadonlyMap<string, BillboardPerson>
-}) {
-  const who = line.people.flatMap((slug) => people.get(slug) ?? [])
-  return (
-    <li className="grid grid-cols-[28px_1fr] gap-xs text-body-m">
-      <span className="flex h-lh items-center">
-        <StrengthMark strength={line.strength} against={line.against} />
-      </span>
-      <span>
-        {who.length > 0 && (
-          <>
-            <span className="font-semibold">{namesOf(who)}:</span>{' '}
-          </>
-        )}
-        <EvidenceText text={line.text} />
-        {line.against && (
-          <>
-            {' '}
-            <AgainstMark />
-          </>
-        )}
-        {line.source && (
-          <span className="block text-caption text-fg-2">
-            {sessionSourceText(line.source)}
-          </span>
-        )}
-      </span>
-    </li>
-  )
-}
-
-/** Each Presente's Nota prevista, in the people's order, under the title
- * of "Por que": "previsto · Ana 8,3 · Iara 7,1", the numbers in the aisle
- * light's ink. Her name carries the hint of how many taste neighbours back
- * it, when the version kept it; where the page gives a loader (#651), it
- * opens "Como chegamos nisso" instead. A Presente with no Nota prevista is
- * left out of the line (#263), and with nobody to name there is no line
- * (#1349): "ninguém de gosto parecido viu ainda" on every card said
- * nothing. */
-export function Predicted({
-  ratings,
-  people,
-  film,
-  invite = true,
-}: {
-  ratings: readonly BillboardPrediction[]
-  people: readonly BillboardPerson[]
-  /** The film's id, for the breakdown. */
-  film?: string
-  /** Says "Toque no nome.": on the Cartaz, its first card only (#1405). */
-  invite?: boolean
-}) {
-  const { card } = BILLBOARD
-  const load = usePredictionBreakdownLoader()
-  const predicted = new Map(ratings.map((p) => [p.person, p]))
-  const shown = people.flatMap((person) => {
-    const rating = predicted.get(person.slug)
-    return rating ? [{ person, rating }] : []
-  })
-  if (shown.length === 0) return null
-  if (load !== null && film !== undefined)
-    return (
-      <ExplainedPredicted
-        title={card.predicted}
-        entries={shown.map(({ person, rating }) => ({
-          slug: person.slug,
-          label: person.label,
-          text: rating.text,
-        }))}
-        film={film}
-        load={load}
-        invite={invite}
-      />
-    )
-  return (
-    <p className="text-caption text-fg-2 tabular-nums">
-      {card.predicted}
-      {shown.map(({ person, rating }) => {
-        const hint =
-          rating.raters === undefined ? null : card.predictedHint(rating.raters)
-        return (
-          <span key={person.slug}>
-            {' · '}
-            {hint === null ? (
-              person.label
-            ) : (
-              <Hint label={card.predictedLabel(person.label, hint)} hint={hint}>
-                {person.label}
-              </Hint>
-            )}{' '}
-            <span className="font-semibold text-mark-ink">{rating.text}</span>
-          </span>
-        )
-      })}
-    </p>
   )
 }
 
@@ -670,10 +550,6 @@ function Notes({
   )
 }
 
-/** The stars or comments of an earlier version. */
-const hasNotes = (notes: BillboardNotes | undefined) =>
-  notes !== undefined && (notes.stars !== null || notes.comments.length > 0)
-
 /** Who marked Já vi, and who the engine knows saw it (#272); the poster's
  * stamp from them, or Trocar's. */
 function stampOf(
@@ -681,7 +557,8 @@ function stampOf(
   people: readonly BillboardPerson[],
   marks: FilmMarks | undefined,
 ): { seen: BillboardPerson[]; stamp: Stamp | null } {
-  const marked = marks?.seen ?? []
+  // A Já vi with no Nota is no mark (#1542).
+  const marked = marks ? ratedSeen(marks) : []
   const seenBy = new Set([...marked, ...film.seen])
   const seen = people.filter((p) => seenBy.has(p.slug))
   const stamp: Stamp | null = marks?.swap
@@ -699,6 +576,7 @@ function stampOf(
  * section's title. */
 export function BillboardCard({
   film,
+  whole = film,
   people,
   first,
   shared = [],
@@ -707,6 +585,9 @@ export function BillboardCard({
   onChange,
 }: {
   film: BillboardFilm
+  /** The film with every line, those its section says once too: what the
+   * film's sheet says (#1533). */
+  whole?: BillboardFilm
   people: readonly BillboardPerson[]
   first: boolean
   /** The lines its section says once above the cards, which count in
@@ -718,6 +599,19 @@ export function BillboardCard({
 }) {
   const { seen, stamp } = stampOf(film, people, marks)
   const marking = marks !== undefined && onChange !== undefined
+  // The film's sheet, from the poster and title or on "Fatos de cada
+  // um" (#1533); only while the card takes marks.
+  const [sheet, setSheet] = useState<'top' | 'people' | null>(null)
+  const hydrated = useHydrated()
+  const body = usePageBody()
+  const open =
+    marking && hydrated
+      ? (event: MouseEvent<HTMLAnchorElement>) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return
+          event.preventDefault()
+          setSheet('top')
+        }
+      : undefined
   return (
     <article
       aria-labelledby={`filme-${film.id}`}
@@ -729,17 +623,46 @@ export function BillboardCard({
         first={first}
         stamp={stamp}
         everyone={seen.length === people.length}
+        onOpen={open}
       />
       {marking ? (
-        <ClosedCard
-          film={film}
-          people={people}
-          shared={shared}
-          first={first}
-          level={level}
-          marks={marks}
-          onChange={onChange}
-        />
+        <>
+          <ClosedCard
+            film={film}
+            people={people}
+            shared={shared}
+            first={first}
+            level={level}
+            marks={marks}
+            onChange={onChange}
+            onOpen={open}
+            onFacts={() => setSheet('people')}
+          />
+          {sheet !== null &&
+            body !== null &&
+            // Out of the Cartaz's form: the page in it posts forms of its
+            // own, never nested in the reply's.
+            createPortal(
+              <SessionFilmSheet
+                id={film.id}
+                presentes={{ people, sheet: whole }}
+                section={sheet === 'people' ? 'people' : undefined}
+                onClose={() => setSheet(null)}
+                actions={
+                  <>
+                    <SheetMarks
+                      film={film}
+                      people={people}
+                      marks={marks}
+                      onChange={onChange}
+                    />
+                    <CardWantedToggle film={film.id} className="" />
+                  </>
+                }
+              />,
+              body,
+            )}
+        </>
       ) : (
         <OpenCard
           film={film}
@@ -822,10 +745,13 @@ type ClosedCardProps = {
   level: Level
   marks: FilmMarks
   onChange: (marks: FilmMarks) => void
+  onOpen?: (event: MouseEvent<HTMLAnchorElement>) => void
+  onFacts: () => void
 }
 
 /** The closed card of a Session that takes a reply (#934): the head, the
- * reason, Trocar and Já vi, and the fold with the rest. */
+ * reason and Trocar, Já vi and "Fatos de cada um" (#1533). The stars and
+ * comments of an earlier version stay in sight (#272). */
 function ClosedCard({
   film,
   people,
@@ -834,59 +760,39 @@ function ClosedCard({
   level,
   marks,
   onChange,
+  onOpen,
+  onFacts,
 }: ClosedCardProps) {
-  const kind = useTitleKind()
-  const [opened, setOpened] = useState(false)
-  const fold = useRef<HTMLDetailsElement>(null)
   return (
     <>
-      <CompactHeader film={film} id={`filme-${film.id}`} level={level} />
+      <CompactHeader
+        film={film}
+        id={`filme-${film.id}`}
+        level={level}
+        onOpen={onOpen}
+      />
       <Why film={film} people={people} open shared={shared} first={first} />
+      {/* What the Session says of it, which the film sheet does not: the
+          Coleção and the Lista da Casa (#1533). */}
+      {[film.collection, film.householdList].map(
+        (note) =>
+          note && (
+            <p
+              key={note}
+              className="col-span-2 text-caption text-fg min-[560px]:col-span-1 min-[560px]:col-start-2"
+            >
+              {note}
+            </p>
+          ),
+      )}
+      {film.notes && <Notes notes={film.notes} marking />}
       <FilmMarksControls
         film={film}
         people={people}
         marks={marks}
         onChange={onChange}
-        onMore={() => {
-          setOpened(true)
-          fold.current?.querySelector('summary')?.focus()
-        }}
+        onFacts={onFacts}
       />
-      <details
-        ref={fold}
-        // Open by itself with a mark of its own, or the stars and
-        // comments of an earlier version, kept in sight (#272).
-        open={opened || hasFoldedMarks(marks) || hasNotes(film.notes)}
-        onToggle={(e) => setOpened(e.currentTarget.open)}
-        className="col-span-2"
-      >
-        <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-control-s text-fg select-none [&::-webkit-details-marker]:hidden">
-          {BILLBOARD.marks.more(kind)}
-          <KitIcon
-            name="chevron"
-            className="size-[18px] text-fg-2 transition-[rotate] [details[open]>summary>&]:rotate-180 motion-reduce:transition-none"
-          />
-        </summary>
-        <div className="flex flex-col gap-lg pt-sm">
-          <Synopsis film={film} />
-          <FilmNotes film={film} nomination={false} />
-          <FilmDetails details={film.details} density="compact" unfolded />
-          {film.trailer && (
-            <TrailerPlayer trailer={film.trailer} title={film.title} />
-          )}
-          <CardWantedToggle film={film.id} />
-          {film.watchProviders && (
-            <WatchProvidersBlock providers={film.watchProviders} />
-          )}
-          {film.notes && <Notes notes={film.notes} marking />}
-          <FoldedMarksControls
-            film={film}
-            people={people}
-            marks={marks}
-            onChange={onChange}
-          />
-        </div>
-      </details>
     </>
   )
 }

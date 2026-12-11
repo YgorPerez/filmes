@@ -1,7 +1,8 @@
-// The same-phone swipe (#1482) over the build: Recomendar opens it over
-// the new Cartaz, one Presente at a time on the same N films, and the
-// first film everyone said yes to is the match, tonight's film at once
-// (#1511). Each test opens its Session with Pessoas of its own
+// The same-phone swipe (#1482) over the build: Recomendar, and the
+// Cartaz's Votar (#1530), open it, one Presente at a time, a turn each,
+// the others' sins first (#1529), and the first film everyone said yes to
+// is the match, tonight's film at once (#1511). Leaving keeps the turns:
+// the Cartaz says "Voltar à votação" (#1530). Each test opens its Session with Pessoas of its own
 // (#1054), so the engine never reuses another test's (#547).
 
 import { type Page } from '@playwright/test'
@@ -10,18 +11,18 @@ import {
   expect,
   loginAs,
   loginAsBruno,
-  openAdjust,
   ownOwner,
   ownPerson,
   pastTutorial,
   phoneSwipe,
   recommendNew,
   test,
+  toStep,
 } from './support'
 
 /** Sends Nova Sessão with `count` films and keeps the swipe it opens. */
 async function recommendWithSwipe(page: Page, count: string) {
-  await openAdjust(page)
+  await toStep(page, 'grupo')
   await page.getByLabel('Quantos filmes', { exact: false }).fill(count)
   await recommendNew(page, { swipe: true })
   await expect(page).toHaveURL(/[?&]feito=aberta(&|$)/u)
@@ -56,6 +57,9 @@ test('two Presentes pass the phone until a match', async ({ page }) => {
   }
   await expect(handOff).toBeVisible()
   await expect(
+    page.getByText('Vote em 3 filmes e dê pelo menos um sim.'),
+  ).toBeVisible()
+  await expect(
     page.getByRole('button', { name: `${guest.name} não está aqui` }),
   ).toBeVisible()
   await page.getByRole('button', { name: `Sou ${guest.name}, começar` }).click()
@@ -85,5 +89,38 @@ test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
   await page.getByRole('button', { name: 'Ver o Cartaz' }).click()
   await expect(
     page.getByRole('heading', { name: 'Deu match', exact: true }),
+  ).toBeVisible()
+})
+
+test('Votar opens the turns, and leaving them is Voltar à votação', async ({
+  page,
+}) => {
+  const guest = await ownPerson('Poltrona')
+  await loginAsBruno(page)
+  await page.goto('/sessoes/nova')
+  await callPresente(page, guest.name)
+  await recommendWithSwipe(page, '3')
+  await vote(page, 'Sim')
+  await expect(
+    phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
+  ).toBeVisible()
+  await phoneSwipe(page)
+    .getByRole('link', { name: 'Sair e ver a lista' })
+    .click()
+  await expect(phoneSwipe(page)).toHaveCount(0)
+  // The Cartaz keeps the turns: back at the card where Bruno stopped.
+  const back = page.getByRole('link', { name: 'Voltar à votação' })
+  await expect(back).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Votar', exact: true }),
+  ).toHaveCount(0)
+  await back.click()
+  await expect(
+    phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
+  ).toBeVisible()
+  await vote(page, 'Não')
+  await vote(page, 'Não')
+  await expect(
+    page.getByRole('heading', { name: `Passe o celular para ${guest.name}` }),
   ).toBeVisible()
 })

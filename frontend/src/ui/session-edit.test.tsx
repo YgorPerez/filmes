@@ -9,8 +9,7 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { ADJUST } from './adjust.copy'
+import { afterEach, expect, it } from 'vite-plus/test'
 import { POPULARITY } from './dj-panel.fixture'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
@@ -20,10 +19,6 @@ import { POPULAR_TAGS } from './tag-picker.fixture'
 import { parseSessionEdit } from '#/content/session-request'
 import { SessionEditScreen } from './session-edit'
 import { SESSION_EDIT } from './session-edit.copy'
-
-vi.mock('#/content/sessions', () => ({
-  readSessionFilterCount: vi.fn<() => Promise<number>>(async () => 12),
-}))
 
 afterEach(cleanup)
 
@@ -64,20 +59,6 @@ const climaStep = () =>
 
 /** The summary's line of a step (#1481), a button to its screen. */
 const line = (name: RegExp) => screen.getByRole('button', { name })
-
-/** "Ajustar" open, or null. */
-const adjust = () => screen.queryByRole('dialog', { name: ADJUST.title })
-
-/** How many things "Ajustar" holds off their default: the count on its
- * button (#1166). */
-const adjustCount = () => {
-  // The button names the change (#1353); its description counts them.
-  const said = screen
-    .getByRole('button', { name: ADJUST.title, hidden: true })
-    .getAttribute('aria-describedby')
-  const text = said ? document.getElementById(said)?.textContent : ''
-  return Number(/\d+/u.exec(text ?? '')?.[0] ?? 0)
-}
 
 it('is filled with the current version and posts to the Session’s edit', () => {
   render(<SessionEditScreen id={ID} page={PAGE} step="resumo" />)
@@ -160,7 +141,6 @@ it('keeps the people of Com and posts them, so leaving them out drops them (#650
     />,
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
-  expect(adjust()).toBeNull()
   // Com is the Parecido step's now (#1481): its line counts her.
   expect(line(/^Parecido:/u).getAttribute('aria-label')).toContain(
     'com 1 pessoa escolhida',
@@ -244,7 +224,6 @@ it('has Nova Sessão’s choices: the Climas on the page, the Painel and the tag
     />,
   )
   const climas = within(climaStep())
-  expect(adjustCount()).toBeGreaterThanOrEqual(2)
   expect(climas.getByRole('checkbox', { name: 'leve' })).toHaveProperty(
     'checked',
     true,
@@ -291,48 +270,40 @@ it('shows Pedir filme’s summary, filled; a line opens its step (#1481)', async
   expect(line(/^Clima:/u).getAttribute('aria-label')).toContain('leve')
   expect(line(/^Tempo:/u).getAttribute('aria-label')).toContain('2h')
   expect(line(/^Limites:/u).getAttribute('aria-label')).toContain('8')
-  // Under the lines, the words, then the Ajuste fino.
+  // Under the lines, the words; no Ajuste fino (#1531).
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
   const at = (el: Element) =>
     [...form.querySelectorAll('*')].indexOf(el as HTMLElement)
   const order = [
     line(/^Parecido:/u),
     screen.getByLabelText(new RegExp(SESSION_EDIT.words)),
-    screen.getByRole('button', { name: ADJUST.title }),
   ].map(at)
+  expect(screen.queryByRole('button', { name: /^Ajustar/u })).toBeNull()
   expect(order).toEqual(order.toSorted((a, b) => a - b))
   // The Clima's line opens its step, and Voltar comes back.
   await user.click(line(/^Clima:/u))
   expect(climaStep()).toBeTruthy()
-  expect(screen.queryByRole('button', { name: ADJUST.title })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Voltar' }))
-  expect(screen.getByRole('button', { name: ADJUST.title })).toBeTruthy()
+  expect(line(/^Clima:/u)).toBeTruthy()
 })
 
-it('opens Ajustar for a refusal about a field in it, a step for one of a step', () => {
+const stepShown = (step: 'grupo' | 'parecido' | 'quem' | 'genero') =>
+  screen.getByRole('heading', {
+    level: 1,
+    name: REQUEST_STEPS.steps[step].title,
+  })
+
+it('opens the step of a refused field (#1531)', () => {
   render(<SessionEditScreen id={ID} page={PAGE} refusal="quantos" />)
-  expect(adjust()).toBeTruthy()
+  expect(stepShown('grupo')).toBeTruthy()
   cleanup()
   render(<SessionEditScreen id={ID} page={PAGE} refusal="parecido" />)
-  expect(adjust()).toBeNull()
   expect(
     screen.getByRole('combobox', { name: SESSION_EDIT.form.searchLabel }),
   ).toBeTruthy()
   cleanup()
   render(<SessionEditScreen id={ID} page={PAGE} refusal="presentes" />)
-  expect(adjust()).toBeNull()
   expect(screen.getByRole('checkbox', { name: /Bruno/u })).toBeTruthy()
-})
-
-it('opens Ajustar when the page comes back refused on one of its fields', () => {
-  const { rerender } = render(
-    <SessionEditScreen id={ID} page={PAGE} step="resumo" />,
-  )
-  expect(adjust()).toBeNull()
-  rerender(
-    <SessionEditScreen id={ID} page={PAGE} refusal="quantos" step="resumo" />,
-  )
-  expect(adjust()).toBeTruthy()
 })
 
 it('shows the Session’s kind without a choice, as a redo keeps it (#933)', () => {
@@ -365,7 +336,6 @@ it('starts the filter sheet with the Session’s filters and posts them again (#
     />,
   )
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
-  expect(adjustCount()).toBe(3)
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toMatchObject(
     {
       ok: {
@@ -379,7 +349,7 @@ it('starts the filter sheet with the Session’s filters and posts them again (#
   )
 })
 
-it('reads the decades back from the version, pressed in Limites (#1506)', () => {
+it('reads the decades back from the version, on in Gênero e época (#1506, #1531, #1556)', () => {
   render(
     <SessionEditScreen
       id={ID}
@@ -387,23 +357,34 @@ it('reads the decades back from the version, pressed in Limites (#1506)', () => 
         ...PAGE,
         fields: {
           moods: [],
-          filters: { include: { decades: [1980, 1990] } },
+          filters: {
+            include: { decades: [1980, 1990] },
+            exclude: { decades: [1960] },
+          },
         },
       }}
-      step="limites"
+      step="genero"
     />,
   )
-  const step = within(document.getElementById('passo-limites') as HTMLElement)
-  const pressed = (name: string) =>
-    step.getByRole('button', { name }).getAttribute('aria-pressed')
-  expect(pressed('anos 80')).toBe('true')
-  expect(pressed('anos 90')).toBe('true')
-  expect(pressed('anos 70')).toBe('false')
-  // The step's decades, not Ajustar's.
-  expect(adjustCount()).toBe(0)
+  const step = within(document.getElementById('passo-genero') as HTMLElement)
+  const state = (name: string) =>
+    step
+      .getByRole('button', { name: new RegExp(`^${name}`, 'u') })
+      .getAttribute('data-state')
+  expect(state('anos 80')).toBe('include')
+  expect(state('anos 90')).toBe('include')
+  expect(state('anos 60')).toBe('exclude')
+  expect(state('anos 70')).toBe('none')
   const form = screen.getByRole('form', { name: SESSION_EDIT.label })
   expect(parseSessionEdit(new FormData(form as HTMLFormElement))).toMatchObject(
-    { ok: { filters: { include: { decades: [1980, 1990] } } } },
+    {
+      ok: {
+        filters: {
+          include: { decades: [1980, 1990] },
+          exclude: { decades: [1960] },
+        },
+      },
+    },
   )
 })
 
@@ -487,13 +468,17 @@ it('pins the save bar to the foot, with what the edit changed in a line (#1166)'
   await user.click(screen.getByRole('button', { name: 'Voltar' }))
   expect(said()).toBe('Nada mudou ainda.')
   const line_ = said
-  const save = screen.getByRole('button', { name: SESSION_EDIT.submit })
-  // What only the sheet holds counts too: a filter of "Ajustar".
-  await user.click(screen.getByRole('button', { name: ADJUST.title }))
+  // A list filter counts too, from its step (#1531).
+  await user.click(line(/^Gênero:/u))
   await user.click(
-    within(adjust() as HTMLElement).getByRole('button', { name: /^Drama/u }),
+    within(document.getElementById('passo-genero') as HTMLElement).getByRole(
+      'button',
+      { name: /^Drama/u },
+    ),
   )
+  await user.click(screen.getByRole('button', { name: 'Voltar' }))
   expect(line_()).toBe('Entra: + 1 filtro.')
+  const save = screen.getByRole('button', { name: SESSION_EDIT.submit })
   // While it posts, the line says the list is being redone (#1084).
   fireEvent.submit(save.closest('form') as HTMLFormElement, {
     submitter: save,

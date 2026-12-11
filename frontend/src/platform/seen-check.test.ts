@@ -104,6 +104,7 @@ test('on the Session link, Teo marks his own and only his own', async () => {
       ['chave', link.chave],
       ['presente', 'teo'],
       ['filme', shown[0]!],
+      [`nota-${shown[0]!}`, '7'],
     ]
     expect(
       (await send(fields, { origin: 'https://elsewhere.example' })).status,
@@ -118,10 +119,23 @@ test('on the Session link, Teo marks his own and only his own', async () => {
       ).headers.get('location'),
     ).toBe('/participar')
     expect(
-      (await send([['filme', 'nope'], ...fields.slice(0, 3)])).headers.get(
-        'location',
-      ),
+      (
+        await send([
+          ['filme', 'nope'],
+          ['nota-nope', '7'],
+          ...fields.slice(0, 3),
+        ])
+      ).headers.get('location'),
     ).toBe(`${home}&vistos=erro`)
+    // A film marked without its Nota is not recorded (#1542).
+    expect((await send(fields.slice(0, 4))).headers.get('location')).toBe(
+      `${home}&vistos=feito`,
+    )
+    expect(
+      (await linkSeenCheck(search('teo'), engine, database))!.films.map(
+        (f) => f.id,
+      ),
+    ).toContain(shown[0])
 
     const done = await send(fields)
     // The marked film was on her list: one left it (#1226).

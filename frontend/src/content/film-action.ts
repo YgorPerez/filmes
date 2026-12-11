@@ -7,8 +7,6 @@ import { field, oneOf, within } from './form-fields'
 
 const FILM_ACTIONS = [
   'nota',
-  'visto',
-  'reveria',
   'vetar',
   'remover-veto',
   'declarar',
@@ -16,23 +14,58 @@ const FILM_ACTIONS = [
   'tirar-da-lista',
 ] as const
 
-/** A Nota, a Já vi, a Já vi mas reveria, a Veto on the film or one taken
- * out, a Declarado about the film, or the film put on her Lista do filmes
- * or taken off it (#970). A Nota that `replaces` her current
- * one edits it in place, when it is in her file. */
+/** A Nota, a Veto on the film or one taken out, a Declarado about the
+ * film, or the film put on her Lista do filmes or taken off it (#970). A
+ * Nota that `replaces` her current one edits it in place, when it is in
+ * her file; a Declarado that `replaces` one of hers edits it (#1542).
+ * Já vi with no Nota and Já vi, mas reveria are only the swipe's (#1542).
+ * A Declarado with no `reaction` is the misto: it weighs neither way, and
+ * only the Nota counts. */
 export type FilmAction =
   | { kind: 'rate'; rating: number; replaces?: string }
-  | { kind: 'seen' }
-  | { kind: 'rewatch' }
   | { kind: 'veto'; text: string }
   | { kind: 'unveto'; id: string }
-  | { kind: 'state'; text: string; reaction: 'like' | 'dislike' }
+  | {
+      kind: 'state'
+      text: string
+      reaction: 'like' | 'dislike' | null
+      replaces?: string
+    }
   | { kind: 'want' }
   | { kind: 'unwant' }
 
 /** The Veto's text when the form leaves it empty, as the Cartaz's Nunca
  * mais (#400); the Pessoa's Veto too (#1275). */
 export const NEVER_AGAIN = 'nunca mais'
+
+/** The sides of "Isso conta" (#1542): misto weighs neither way. */
+export const STATEMENT_SIDES = ['a-favor', 'misto', 'contra'] as const
+export type StatementSide = (typeof STATEMENT_SIDES)[number]
+
+const SIDE_REACTIONS: Record<StatementSide, 'like' | 'dislike' | null> = {
+  'a-favor': 'like',
+  misto: null,
+  contra: 'dislike',
+}
+
+/** Where "Isso conta" starts after a Nota (#1542): 6 or more is for the
+ * film, 5 or less against it. */
+export const sideOfRating = (rating: number): StatementSide =>
+  rating >= 6 ? 'a-favor' : 'contra'
+
+/** The side of a Declarado she already wrote. */
+export const sideOfReaction = (
+  reaction: 'love' | 'like' | 'dislike' | 'hate' | null,
+): StatementSide =>
+  reaction === null
+    ? 'misto'
+    : reaction === 'love' || reaction === 'like'
+      ? 'a-favor'
+      : 'contra'
+
+/** A Nota this low offers the Veto of the film beside the Declarado
+ * (#1542). */
+export const VETO_OFFER_MAX = 3
 
 const RATING = /^(?:[1-9]|10)$/
 const FACT_ID = /^[a-z_]+:[\w-]+$/
@@ -47,8 +80,6 @@ const READERS: Record<(typeof FILM_ACTIONS)[number], Reader> = {
     if (replaces !== undefined && !FACT_ID.test(replaces)) return null
     return { kind: 'rate', rating: Number(rating), replaces }
   },
-  visto: () => ({ kind: 'seen' }),
-  reveria: () => ({ kind: 'rewatch' }),
   vetar: (form) => ({
     kind: 'veto',
     text: field(form, 'texto') ?? NEVER_AGAIN,
@@ -59,12 +90,15 @@ const READERS: Record<(typeof FILM_ACTIONS)[number], Reader> = {
   },
   declarar: (form) => {
     const text = field(form, 'texto')
-    const side = oneOf(['a-favor', 'contra'] as const, field(form, 'lado'))
+    const side = oneOf(STATEMENT_SIDES, field(form, 'lado'))
+    const replaces = field(form, 'substitui')
     if (!text || !side) return null
+    if (replaces !== undefined && !FACT_ID.test(replaces)) return null
     return {
       kind: 'state',
       text,
-      reaction: side === 'a-favor' ? 'like' : 'dislike',
+      reaction: SIDE_REACTIONS[side],
+      replaces,
     }
   },
   'quero-ver': () => ({ kind: 'want' }),
@@ -81,8 +115,6 @@ export function parseFilmAction(form: FormData): FilmAction | null {
 /** What happened, in `?feito=`. */
 const FILM_NOTICES = [
   'nota',
-  'visto',
-  'reveria',
   'vetado',
   'veto-removido',
   'declarado',

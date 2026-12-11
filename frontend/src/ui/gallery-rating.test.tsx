@@ -24,6 +24,7 @@ const TEO: RatingModeView = {
   self: false,
   rated: 8,
   needed: 20,
+  imported: false,
   gallery: {
     films: GALLERY_PAGE.films,
     total: GALLERY_PAGE.total,
@@ -37,7 +38,7 @@ const poster = (name: string | RegExp) =>
     name,
   })
 
-const strip = () => screen.getByRole('group', { name: /^Nota de / })
+const strip = () => screen.getByRole('dialog', { name: /^Nota de / })
 
 const pronto = () => screen.getByRole('button', { name: 'Pronto' })
 
@@ -65,13 +66,47 @@ describe('GalleryRatingScreen', () => {
     expect(
       screen.getByText('Mais 12 notas e a gente começa a acertar'),
     ).toBeTruthy()
-    expect(screen.getByText('Nenhuma nota a gravar')).toBeTruthy()
+    // No bar with nothing to save (#1558): no dead Pronto.
+    expect(screen.queryByRole('button', { name: 'Pronto' })).toBeNull()
     // Explorar's bar (#1508): the quick chips, and the disclosure of the
     // filters' plain form.
     expect(
       screen.getByText('Mais filtros', { selector: 'summary' }),
     ).toBeTruthy()
-    expect(pronto()).toHaveProperty('disabled', true)
+  })
+
+  it('starts with "Traga o gosto de Teo" while she has no Nota nor import, and is a line after (#1538)', () => {
+    const { rerender } = render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={{ ...TEO, rated: 0 }}
+        search={{ pessoa: 'teo' }}
+      />,
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Traga o gosto de Teo' }),
+    ).toBeTruthy()
+    expect(
+      within(screen.getByRole('list', { name: 'De onde trazer' }))
+        .getByRole('link', { name: /Trakt/ })
+        .getAttribute('href'),
+    ).toBe('/pessoas/teo/importar?fonte=trakt')
+
+    for (const view of [TEO, { ...TEO, rated: 0, imported: true }]) {
+      rerender(
+        <GalleryRatingScreen
+          gallery={GALLERY_PAGE}
+          view={view}
+          search={{ pessoa: 'teo' }}
+        />,
+      )
+      expect(
+        screen.queryByRole('heading', { name: /Traga o gosto/ }),
+      ).toBeNull()
+      expect(
+        screen.getByRole('link', { name: 'Importar' }).getAttribute('href'),
+      ).toBe('/pessoas/teo/importar')
+    }
   })
 
   it('counts the opened saga’s films in the Pronto bar (#1513)', () => {
@@ -103,19 +138,20 @@ describe('GalleryRatingScreen', () => {
     )
     await userEvent.click(poster('Noite de Estreia (2022)'))
     await userEvent.keyboard('0')
+    // Seen is said with a Nota (#1542): no "Vi, sem nota" in the strip.
     await userEvent.click(poster('A Ponte (2016)'))
-    await userEvent.click(
-      within(strip()).getByRole('button', { name: 'Vi, sem nota' }),
-    )
+    expect(
+      within(strip()).queryByRole('button', { name: /sem nota/ }),
+    ).toBeNull()
+    await userEvent.keyboard('{Escape}')
 
     expect(poster('Pequenos Milagres (2019), Já vi · 8 de 10')).toBeTruthy()
     expect(poster('Noite de Estreia (2022), Já vi · 10 de 10')).toBeTruthy()
+    expect(screen.getByText('2 notas a gravar')).toBeTruthy()
+    // The goal counts the written Notas, and says the others wait (#968),
+    // in the bar at the foot while something waits (#1558).
     expect(
-      screen.getByText('2 notas · 1 vista sem nota, a gravar'),
-    ).toBeTruthy()
-    // The goal counts the written Notas, and says the others wait (#968).
-    expect(
-      screen.getByText(
+      within(pronto().closest('form') as HTMLElement).getByText(
         'Mais 12 notas e a gente começa a acertar. 2 notas esperando o Pronto',
       ),
     ).toBeTruthy()
@@ -127,7 +163,7 @@ describe('GalleryRatingScreen', () => {
         { film: 'tt9000601', rating: 8 },
         { film: 'tt9000701', rating: 10 },
       ],
-      seen: ['tt9000801'],
+      seen: [],
     })
   })
 })
@@ -151,7 +187,9 @@ describe('GalleryRatingScreen: “Não vi” and leaving', () => {
     ).toBeNull()
     await userEvent.click(poster('A Ponte (2016)'))
     await userEvent.keyboard('{Escape}')
-    expect(screen.queryByRole('group', { name: /^Nota de / })).toBeNull()
+    expect(screen.queryByRole('dialog', { name: /^Nota de / })).toBeNull()
+    // The focus goes back to the poster that opened it (#1558).
+    expect(document.activeElement).toBe(poster('A Ponte (2016)'))
     unmount()
 
     render(
@@ -270,7 +308,8 @@ describe('GalleryRatingScreen: answers and refusals', () => {
       />,
     )
 
-    expect(screen.getByText('Avaliando o seu gosto')).toBeTruthy()
+    // Her own page is just "Dar notas" (#1558).
+    expect(screen.queryByText(/^Avaliando/)).toBeNull()
     expect(
       screen.getByText('23 notas: já dá para acertar no seu gosto'),
     ).toBeTruthy()

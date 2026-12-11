@@ -24,7 +24,8 @@ import { linkContentNotes } from '#/content/content-notes'
 import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
 import { ContentNotesLoader } from './content-notes-loader'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
-import { FilmSheet } from './film-sheet'
+import { SessionFilmSheet } from './session-film-sheet'
+import { takeSheet } from './film-sheet-back'
 import { SheetWantedToggle } from './household-list-toggle'
 import { RewatchToggle } from './film-sheet-rewatch'
 import { REWATCH } from './billboard-rewatch.copy'
@@ -32,8 +33,6 @@ import { LinkFilmList, VotedOptions } from './session-link'
 import { VOTES } from './session-votes.copy'
 import { NeverAgainButton } from './never-again'
 import { NEVER_AGAIN } from './never-again.copy'
-import { useOrder, type Undone } from './vote-order'
-import { VoteRanking } from './vote-ranking'
 import { VoteCard } from './vote-card'
 import { draftKey, useDraft, writeDraft } from './vote-draft'
 import {
@@ -68,11 +67,10 @@ import { BusyLabel } from './kit/busy-label'
 // her first Voto behind "?" in the bar on top.
 // After the last film, the recap, where a tap changes an answer, and
 // Enviar votos, the screen's one orange button, which posts every answer
-// at once; with two or more yes films, Pôr em ordem leads first to her Ordem
-// (#379, `vote-ranking.tsx`), whose Enviar votos posts it too. A screen
-// reader hears each new card. Her standing
-// Votos on the screen go again with the new ones: her latest submission is
-// the one that counts.
+// at once. A screen reader hears each new card. She votes round after
+// round until a match (#1529, #1530): each round is the engine's deck for
+// her, the others' sins first, the list's size, and needs a sim. Her Votos
+// add up: her latest on a film counts.
 
 /** The form field each answer posts in. */
 const FIELD = {
@@ -95,8 +93,8 @@ const tally = (votes: readonly Vote[]) => {
   return [yes, no, votes.length - yes - no] as const
 }
 
-/** Where the deck is: a card up, the recap, or her Ordem. */
-type Step = 'cards' | 'recap' | 'ranking'
+/** Where the deck is: a card up, or the recap. */
+type Step = 'cards' | 'recap'
 
 type Film = VoteDeck['films'][number]
 
@@ -224,41 +222,24 @@ function useArrowKeys(
   })
 }
 
-/** What the form posts: the version, her standing Votos (a standing sim
- * she took out from her Ordem goes as não), the deck's Votos and, from her
- * Ordem, the yes films in order (#379). */
-/** The field a standing film posts in: her answer, or what her Ordem
- * undid it to (a não, or her Nunca mais). */
-const standingField = (f: Film, undone: ReadonlyMap<string, Undone>) =>
-  f.mine && !undone.has(f.id) ? FIELD[f.mine] : FIELD[undone.get(f.id) ?? 'no']
-
+/** What the form posts: the version, the films of her round (`deck`,
+ * for whether her turn is done, #1529), and her answers. */
 function DeckFields({
   version,
-  standing,
-  undone,
   films,
   votes,
   rewatch,
-  ranking,
 }: {
   version: number
-  standing: readonly Film[]
-  undone: ReadonlyMap<string, Undone>
   films: readonly Film[]
   votes: readonly Vote[]
   rewatch: ReadonlySet<string>
-  ranking: readonly Film[]
 }) {
   return (
     <>
       <input type="hidden" name="versao" value={version} />
-      {standing.map((f) => (
-        <input
-          key={f.id}
-          type="hidden"
-          name={standingField(f, undone)}
-          value={f.id}
-        />
+      {films.map((f) => (
+        <input key={`deck-${f.id}`} type="hidden" name="deck" value={f.id} />
       ))}
       {votes.map((vote, i) => (
         <input
@@ -273,27 +254,21 @@ function DeckFields({
         .map((f) => (
           <input key={f.id} type="hidden" name="reveria" value={f.id} />
         ))}
-      {ranking.map((f) => (
-        <input key={f.id} type="hidden" name="ordem" value={f.id} />
-      ))}
     </>
   )
 }
 
 /** The deck's films and her Votos on them: on Mudar votos, every film,
  * hers first and already chosen, so she opens on the recap, or on the
- * films still without a Voto (#340); else only the ones without, and her
- * standing Votos go again as they are. */
+ * films still without a Voto (#340); else her round (#1530). */
 function deckParts(deck: VoteDeck, revote: boolean) {
+  if (!revote) return { films: deck.round, kept: [] }
   const voted = deck.films.filter((f) => f.mine)
   const unvoted = deck.films.filter((f) => !f.mine)
-  return revote
-    ? {
-        films: [...voted, ...unvoted],
-        standing: [],
-        kept: voted.flatMap((f) => (f.mine ? [f.mine] : [])),
-      }
-    : { films: unvoted, standing: voted, kept: [] }
+  return {
+    films: [...voted, ...unvoted],
+    kept: voted.flatMap((f) => (f.mine ? [f.mine] : [])),
+  }
 }
 
 type CardStepProps = {
@@ -318,6 +293,9 @@ type CardStepProps = {
   /** What a screen reader hears, said inside the deck: the modal dialog
    * makes the page under it inert, its live region too (round 3). */
   said: string
+  /** What the screen keeps for Back from a name in the sheet (#1534):
+   * the same-phone swipe's turns. The Link's Votos are kept by its draft. */
+  keep?: () => unknown
   /** She saw it and would rewatch it (#401). */
   rewatch: boolean
   onRewatch: (on: boolean) => void
@@ -448,6 +426,13 @@ function useCardStep(
     },
   })
   const { sheet, setSheet, quitting, guide } = state
+  // Back from a name in the sheet (#1534) opens it again on this card.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (takeSheet(film.id)) setSheet(true)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [film.id, setSheet])
   const motion = useDeckMotion({
     film: film.id,
     cast,
@@ -476,6 +461,7 @@ export function CardStep({
   status,
   again,
   tutorial,
+  keep,
   ...top
 }: CardStepProps) {
   const { state, toss, swipe, answer } = useCardStep(
@@ -542,6 +528,7 @@ export function CardStep({
           fling={answer}
           rewatch={rewatch}
           onRewatch={onRewatch}
+          keep={keep}
         />
       )}
     </>
@@ -567,6 +554,7 @@ function CardSheet({
   fling,
   rewatch,
   onRewatch,
+  keep,
 }: {
   film: Film
   people: VoteDeck['people']
@@ -575,9 +563,11 @@ function CardSheet({
   fling: (vote: Vote) => void
   rewatch: boolean
   onRewatch: (on: boolean) => void
+  keep?: () => unknown
 }) {
   return (
     <DeckSheet
+      keep={keep}
       film={film}
       people={people}
       onClose={() => {
@@ -730,10 +720,12 @@ function DeckDialog({
   )
 }
 
-/** The card's full sheet over the deck, dark like it; at the end of its
- * scroll, her
- * Já vi, mas reveria (#401), the four buttons labelled and her Nunca mais
- * (#400). A Voto closes it. */
+/** The card's full sheet over the deck, dark like it: the film's whole
+ * page (#1534), with the night's actions at its top, her Já vi, mas
+ * reveria (#401), the four buttons labelled and her Nunca mais (#400),
+ * and "Fatos de cada um" after "Por que". The deck is not the logged-in
+ * account's own screen: only the Link's part of it shows. A Voto closes
+ * it. */
 function DeckSheet({
   film,
   people,
@@ -741,6 +733,7 @@ function DeckSheet({
   rewatch,
   onRewatch,
   cast,
+  keep,
 }: {
   film: Film
   people: VoteDeck['people']
@@ -748,33 +741,31 @@ function DeckSheet({
   rewatch: boolean
   onRewatch: (on: boolean) => void
   cast: (vote: Vote) => void
+  keep?: () => unknown
 }) {
   return (
-    <FilmSheet
-      film={{
-        id: film.id,
-        title: film.title,
-        originalTitle: film.card?.originalTitle ?? null,
-        poster: film.card?.poster ?? null,
-        details: film.card?.details ?? null,
-      }}
-      sheet={film.sheet}
-      people={people}
+    <SessionFilmSheet
+      id={film.id}
       onClose={onClose}
+      presentes={{
+        people,
+        sheet: film.sheet,
+        // A guest sees only her own lines: nothing known of her is said
+        // plainly, not as "sem fato" (#1100).
+        ...(people.length === 1 && { unknownTaste: VOTES.unknownTaste }),
+      }}
+      own={false}
       dark
-      // A guest sees only her own lines: nothing known of her is said
-      // plainly, not as "sem fato" (#1100).
-      {...(people.length === 1 && { unknownTaste: VOTES.unknownTaste })}
-    >
-      {/* At the end of the sheet's scroll, never a bar fixed over the
-          sheet (#1342). */}
-      <div className="flex flex-col gap-md border-t border-rule pt-lg">
-        <RewatchToggle on={rewatch} onChange={onRewatch} />
-        <SheetWantedToggle film={film.id} />
-        <VoteButtons labelled cast={cast} />
-        <NeverAgainButton onPress={() => cast('never')} />
-      </div>
-    </FilmSheet>
+      keep={keep}
+      actions={
+        <>
+          <RewatchToggle on={rewatch} onChange={onRewatch} />
+          <SheetWantedToggle film={film.id} />
+          <VoteButtons labelled cast={cast} />
+          <NeverAgainButton onPress={() => cast('never')} />
+        </>
+      }
+    />
   )
 }
 
@@ -1107,8 +1098,7 @@ function answeredSoFar(
   return votes
 }
 
-/** The deck's state: her votes, her Ordem, her reveria and the step she
- * is on. */
+/** The deck's state: her votes, her reveria and the step she is on. */
 function useDeck(
   deck: VoteDeck,
   revote: boolean,
@@ -1116,28 +1106,17 @@ function useDeck(
   answered: ReadonlyMap<string, Vote>,
 ) {
   const parts = deckParts(deck, revote)
-  const { standing, kept } = parts
   // The cards follow the screen (#1511): `setFilms`.
   const [films, setFilms] = useState<readonly Film[]>(parts.films)
   const rewatch = useRewatch()
   const voting = useVotes(
     films,
-    answered.size > 0 ? answeredSoFar(films, answered) : kept,
+    answered.size > 0 ? answeredSoFar(films, answered) : parts.kept,
     draft,
     rewatch,
   )
-  const { votes, say, film, recap, change } = voting
-  const order = useOrder({
-    deck,
-    films,
-    votes,
-    standing,
-    recap,
-    say,
-    drop: (i, to) => change(i, to),
-  })
-  const step: Step = film ? 'cards' : order.on ? 'ranking' : 'recap'
-  return { films, setFilms, standing, voting, order, step, rewatch }
+  const step: Step = voting.film ? 'cards' : 'recap'
+  return { films, setFilms, voting, step, rewatch }
 }
 
 const NONE_ANSWERED: ReadonlyMap<string, Vote> = new Map()
@@ -1158,7 +1137,7 @@ export function VoteCards({
   tutorial = NO_TUTORIAL,
   follow = null,
 }: VoteCardsProps) {
-  const { films, setFilms, standing, voting, order, step, rewatch } = useDeck(
+  const { films, setFilms, voting, step, rewatch } = useDeck(
     deck,
     revote,
     draft,
@@ -1190,12 +1169,9 @@ export function VoteCards({
       >
         <DeckFields
           version={deck.version}
-          standing={standing}
-          undone={order.undone}
           films={films}
           votes={votes}
           rewatch={rewatch.films}
-          ranking={step === 'ranking' ? order.films : []}
         />
         {film ? (
           <DeckCard
@@ -1212,13 +1188,10 @@ export function VoteCards({
           />
         ) : (
           <AfterCards
-            ranking={step === 'ranking'}
-            people={deck.people}
             films={films}
             voting={voting}
             sending={sending}
             revote={revote}
-            order={order}
             rewatch={rewatch.films}
           />
         )}
@@ -1275,24 +1248,18 @@ function DeckCard({
   )
 }
 
-/** Once the cards are done: her Ordem, or the recap of her votes. */
+/** Once the cards are done: the recap of her votes. */
 function AfterCards({
-  ranking,
-  people,
   films,
   voting,
   sending,
   revote,
-  order,
   rewatch,
 }: {
-  ranking: boolean
-  people: VoteDeck['people']
   films: readonly Film[]
   voting: ReturnType<typeof useVotes>
   sending: boolean
   revote: boolean
-  order: ReturnType<typeof useOrder>
   rewatch: ReadonlySet<string>
 }) {
   return (
@@ -1301,31 +1268,16 @@ function AfterCards({
       <p role="status" className="sr-only">
         {sending ? VOTES.sending : voting.said}
       </p>
-      {ranking ? (
-        <VoteRanking
-          films={order.films}
-          people={people}
-          sending={sending}
-          move={order.move}
-          drop={order.drop}
-          back={order.leave}
-        />
-      ) : (
-        <VoteRecap
-          films={films}
-          votes={voting.votes}
-          sending={sending}
-          heading={voting.recap}
-          change={voting.change}
-          restart={() => {
-            order.reset()
-            voting.restart()
-          }}
-          revote={revote}
-          rank={order.start}
-          rewatch={rewatch}
-        />
-      )}
+      <VoteRecap
+        films={films}
+        votes={voting.votes}
+        sending={sending}
+        heading={voting.recap}
+        change={voting.change}
+        restart={voting.restart}
+        revote={revote}
+        rewatch={rewatch}
+      />
     </>
   )
 }
@@ -1471,8 +1423,6 @@ type VoteRecapProps = {
   restart: () => void
   /** Mudar votos: her earlier Votos are the ones chosen. */
   revote: boolean
-  /** Leads to her Ordem, with two or more yes films; else the recap sends. */
-  rank: (() => void) | null
   /** The films she would rewatch, marked on their rows (#1100). */
   rewatch: ReadonlySet<string>
 }
@@ -1488,7 +1438,6 @@ function VoteRecap({
   change,
   restart,
   revote,
-  rank,
   rewatch,
 }: VoteRecapProps) {
   const [asking, setAsking] = useState(false)
@@ -1539,7 +1488,6 @@ function VoteRecap({
       ) : (
         <RecapActions
           sending={sending}
-          rank={rank}
           ask={() => setAsking(true)}
           restartRef={(button) => {
             if (!button || !kept.current) return
@@ -1552,46 +1500,24 @@ function VoteRecap({
   )
 }
 
-/** The recap's foot: Pôr em ordem, with two or more yes films, else
- * Enviar votos; and Recomeçar, which takes the focus back after Manter
- * (`restartRef`). */
+/** The recap's foot: Enviar votos, and Recomeçar, which takes the focus
+ * back after Manter (`restartRef`). */
 function RecapActions({
   sending,
-  rank,
   ask,
   restartRef,
 }: {
   sending: boolean
-  rank: (() => void) | null
   ask: () => void
   restartRef: (button: HTMLButtonElement | null) => void
 }) {
-  // Pôr em ordem runs on the page's script: before it is in, a tap would
-  // be lost, so the button waits disabled, as the deck's buttons do
-  // (#967).
-  const live = useHydrated()
   return (
-    // Sticks to the screen's foot: on a phone, five rows push Pôr em ordem
+    // Sticks to the screen's foot: on a phone, five rows push Enviar votos
     // out of sight (#939).
     <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-lg bg-canvas px-4 pt-sm pb-tab-safe">
-      {rank ? (
-        <button
-          type="button"
-          onClick={rank}
-          className={buttonVariants()}
-          disabled={sending || !live}
-        >
-          {VOTES.rankStart}
-        </button>
-      ) : (
-        <button type="submit" className={buttonVariants()} disabled={sending}>
-          <BusyLabel
-            busy={sending}
-            label={VOTES.send}
-            pending={VOTES.sending}
-          />
-        </button>
-      )}
+      <button type="submit" className={buttonVariants()} disabled={sending}>
+        <BusyLabel busy={sending} label={VOTES.send} pending={VOTES.sending} />
+      </button>
       <button
         ref={restartRef}
         type="button"
@@ -1879,9 +1805,9 @@ function VoteResults({
         <VotedOptions
           owner={owner}
           dona={dona}
-          // Films that came in after her Votos: an extra she may skip
-          // (#939), one row of the "Se quiser" (#1355).
-          unvoted={unvoted < deck.films.length ? unvoted : 0}
+          // Her next round, when one is left (#1530): one row of the
+          // "Se quiser" (#1355).
+          unvoted={deck.round.length}
           links={links}
         />
       )}
@@ -1937,10 +1863,11 @@ function screenOf(
   search: VoteSearch,
   failed: boolean,
 ): 'stuck' | 'vote' | 'results' | 'none' {
-  const { feito, erro, mudar = false } = search
+  const { erro, mudar = false } = search
   if (!failed && (erro === 'falha' || erro === 'regerar')) return 'stuck'
   if (!deck) return 'none'
-  if (mudar || (!feito && deck.films.some((f) => !f.mine))) return 'vote'
+  // Her next round, also right after she sent one (#1530): nobody waits.
+  if (mudar || deck.round.length > 0) return 'vote'
   return 'results'
 }
 
@@ -1979,15 +1906,23 @@ function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
  * redo the Session, and a reload of the page's data (a post from the
  * film's sheet reads it again) would swap her cards and her place under
  * her. Her cards stay put until she sends; a sim on a film that left
- * meanwhile comes back as `stale` (#939). */
+ * meanwhile comes back as `stale` (#939). Her own send changes her Votos,
+ * and the next round comes in (#1530). */
 function useHeldDeck(deck: VoteDeck | null, voting: boolean, mudar: boolean) {
-  const [held, setHeld] = useState({ deck, voting, mudar })
-  if (held.voting !== voting || held.mudar !== mudar) {
-    setHeld({ deck, voting, mudar })
+  const mine = votedOf(deck)
+  const [held, setHeld] = useState({ deck, voting, mudar, mine })
+  if (held.voting !== voting || held.mudar !== mudar || held.mine !== mine) {
+    setHeld({ deck, voting, mudar, mine })
     return deck
   }
   return voting ? held.deck : deck
 }
+
+/** Her Votos on the deck, as one key: only her own send changes it. */
+const votedOf = (deck: VoteDeck | null) =>
+  (deck?.films ?? [])
+    .flatMap((f) => (f.mine ? [`${f.id}:${String(f.mine)}`] : []))
+    .join(',')
 
 /** Her answers so far in the deck's query, by film (#1038). */
 function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
@@ -2036,10 +1971,8 @@ function statusOf(
   )
 }
 
-/** The review's and the ranking's own titles; the cards take the
- * screen's. */
-const stepTitle = (step: Step) =>
-  step === 'recap' ? VOTES.review : step === 'ranking' ? VOTES.rankPage : null
+/** The review's own title; the cards take the screen's. */
+const stepTitle = (step: Step) => (step === 'recap' ? VOTES.review : null)
 
 /** Where the deck keeps her answers in this browser, once the link names
  * the Session and the Presente. */
@@ -2093,6 +2026,7 @@ export function VoteScreen({
   const tutorial = useTutorialDone(link)
   const sent = Boolean(feito) && !failed
   const status = statusOf(sent ? feito : undefined, refusal, lost, owner)
+  const voting = screen === 'vote' && deck !== null
   const header = (step: Step) => (
     <>
       <div className="flex flex-col gap-xs">
@@ -2107,11 +2041,17 @@ export function VoteScreen({
         {screen === 'results' && (
           <p className="max-w-[60ch] text-pretty text-fg-2">{VOTES.after}</p>
         )}
+        {/* Her next round, right after the one she sent (#1530). */}
+        {screen === 'vote' && sent && !mudar && step === 'cards' && (
+          <p className="max-w-[60ch] text-pretty text-fg-2">
+            {feito === 'mais' ? VOTES.moreFilms : VOTES.nextRound}
+          </p>
+        )}
       </div>
-      {status}
+      {/* On the deck, its card says it (DeckStatus): not twice. */}
+      {!(voting && step === 'cards') && status}
     </>
   )
-  const voting = screen === 'vote' && deck !== null
   const cards = useHeldDeck(deck, voting, mudar)
   return (
     <ContentNotesLoader value={linkContentNotes(link)}>
@@ -2122,7 +2062,7 @@ export function VoteScreen({
           {screen === 'none' && <BackToList home={home} plain={false} />}
           {screen === 'vote' && cards && (
             <VoteCards
-              key={`${cards.version}:${cards.films.map((f) => f.id).join(',')}:${mudar}`}
+              key={`${cards.version}:${cards.round.map((f) => f.id).join(',')}:${mudar}:${feito ?? ''}`}
               deck={cards}
               revote={mudar}
               action={votePath('votos', link)}

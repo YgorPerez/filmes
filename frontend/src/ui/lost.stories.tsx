@@ -96,9 +96,6 @@ export const Alone: Story = {
       page.queryByRole('link', { name: 'Ir para o início' }),
     ).toBeNull()
     await expect(
-      page.getByRole('link', { name: 'Créditos das fontes' }),
-    ).toBeVisible()
-    await expect(
       page
         .getAllByRole('link')
         .map((a) => [a.textContent, a.getAttribute('href')]),
@@ -107,7 +104,6 @@ export const Alone: Story = {
       ['filmes', '/'],
       ['Entrar', '/entrar'],
       ['Tenho um código de Sessão', '/participar'],
-      ['Créditos das fontes', '/creditos'],
     ])
     // Only the guest's way in names a Sessão; the page lost none (#1037).
     await expect(

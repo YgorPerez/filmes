@@ -7,6 +7,7 @@ import type { RatingModeView } from '#/platform/gallery-rating'
 import { GALLERY_PAGE } from './gallery.fixture'
 import { GalleryRatingScreen } from './gallery-rating'
 import { SagaPicker } from './saga-picker'
+import { SAGA_PICKER } from './saga-picker.copy'
 
 const ALEX: RatingModeView = {
   kind: 'page',
@@ -15,6 +16,7 @@ const ALEX: RatingModeView = {
   self: false,
   rated: 0,
   needed: 20,
+  imported: false,
   gallery: {
     films: GALLERY_PAGE.films,
     total: GALLERY_PAGE.total,
@@ -44,7 +46,8 @@ const posters = (canvas: HTMLElement) =>
     'button',
   )
 
-/** A Pessoa with no Nota: the whole way to the ruler's 20 ahead. */
+/** A Pessoa with no Nota: the whole way to the ruler's 20 ahead, and
+ * "Traga o gosto de Alex" above the grid (#1538). */
 export const EmptyPessoa: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -52,12 +55,17 @@ export const EmptyPessoa: Story = {
     await expect(
       page.getByText('Mais 20 notas e a gente começa a acertar'),
     ).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Pronto' })).toBeDisabled()
+    // No bar with nothing to save (#1558).
+    await expect(page.queryByRole('button', { name: 'Pronto' })).toBeNull()
+    // No Nota and no import: every import source first (#1538).
+    await expect(
+      page.getByRole('heading', { name: 'Traga o gosto de Alex' }),
+    ).toBeVisible()
   },
 }
 
 /** A tap on a poster: the 1–10 strip at the foot of the screen, opened
- * without scrolling the page (#968). */
+ * without scrolling the page (#968), a dialog (#1558). */
 export const StripOpen: Story = {
   play: async ({ canvasElement }) => {
     // The search, shelves and bar sit above the grid (#1508): the poster
@@ -68,31 +76,45 @@ export const StripOpen: Story = {
     await userEvent.click(poster)
     await expect(window.scrollY).toBe(before)
     await expect(
-      within(canvasElement).getByRole('group', {
+      within(canvasElement).getByRole('dialog', {
         name: 'Nota de Pequenos Milagres',
       }),
     ).toBeVisible()
   },
 }
 
-/** Twelve films in the draft, not written yet: eleven Notas by the digits,
- * one seen. Each tapped poster keeps its title (#968). */
+/** Esc closes the strip and gives the focus back to the poster, and with
+ * nothing to save no bar stays (#1558). */
+export const StripCloses: Story = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const poster = posters(canvasElement)[0]!
+    await userEvent.click(poster)
+    await expect(
+      page.getByRole('dialog', { name: 'Nota de Pequenos Milagres' }),
+    ).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await expect(page.queryByRole('dialog')).toBeNull()
+    await expect(poster).toHaveFocus()
+    await expect(page.queryByRole('button', { name: 'Pronto' })).toBeNull()
+  },
+}
+
+/** Twelve films in the draft, not written yet, each a Nota by the digits
+ * (seen is said with one, #1542). Each tapped poster keeps its title
+ * (#968). */
 export const TwelvePending: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    for (const [i, button] of posters(canvasElement).slice(0, 11).entries()) {
+    for (const [i, button] of posters(canvasElement).slice(0, 12).entries()) {
       await userEvent.click(button)
       await userEvent.keyboard(String((i % 9) + 1))
     }
-    await userEvent.click(posters(canvasElement)[11]!)
-    await userEvent.click(page.getByRole('button', { name: 'Vi, sem nota' }))
-    await expect(
-      page.getByText('11 notas · 1 vista sem nota, a gravar'),
-    ).toBeVisible()
+    await expect(page.getByText('12 notas a gravar')).toBeVisible()
     // The goal counts only what is written, and says the rest waits (#968).
     await expect(
       page.getByText(
-        'Mais 20 notas e a gente começa a acertar. 11 notas esperando o Pronto',
+        'Mais 20 notas e a gente começa a acertar. 12 notas esperando o Pronto',
       ),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeEnabled()
@@ -116,7 +138,7 @@ export const AfterPronto: Story = {
   },
 }
 
-/** The Sagas shelf on (#1508): "Já vi a saga inteira" in place of the
+/** The Sagas shelf on (#1508): the saga covers in place of the
  * grid, under the same search, shelves and quick filters. */
 export const SagasShelf: Story = {
   args: {
@@ -136,7 +158,7 @@ export const SagasShelf: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      page.getByRole('heading', { name: 'Já vi a saga inteira' }),
+      page.getByRole('heading', { name: SAGA_PICKER.title }),
     ).toBeVisible()
     await expect(page.getByRole('link', { name: /Sagas/ })).toHaveAttribute(
       'aria-current',

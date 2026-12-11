@@ -1,4 +1,10 @@
-import { PRESENT_CHILD, UNSEEN_SHOWN } from '#/content/session-request'
+import {
+  DEFAULT_SESSION_OFFERS,
+  PRESENT_CHILD,
+  SESSION_OFFERS,
+  UNSEEN_SHOWN,
+  type SessionOffer,
+} from '#/content/session-request'
 import {
   SESSION_PARAMS,
   fieldsOf,
@@ -6,11 +12,12 @@ import {
 } from '#/content/list-filter-params'
 import { ADJUST } from './adjust.copy'
 import { activeFilters } from './ds/filter-state'
+import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
 
 // The Restrições a request form asks for so far, read from its fields:
-// the night on the bar by Recomendar (#272) and the chips by "Ajustar"
-// (#1157).
+// the night on the bar by Recomendar (#272) and the summary's lines
+// (#1531).
 
 /** A text field's value; a file (none here) is no text. */
 const fieldText = (data: FormData, name: string): string => {
@@ -29,7 +36,7 @@ const listed = (data: FormData, name: string) =>
  * not have it (a person a search found). */
 export type FilterLabel = (group: string, value: string) => string | null
 
-/** The list filters but the Climas: each one named, as "Ajustar" says it
+/** The list filters but the Climas: each one named, as the steps say it
  * ("Drama", "sem Terror"), when `label` knows it (#1239), and the rest
  * counted. */
 function filtersOf(
@@ -47,6 +54,30 @@ function filtersOf(
   return unnamed > 0 ? [...named, SESSIONS.form.night.filters(unnamed)] : named
 }
 
+/** The Galeria's filters of Pedir filme's steps (#1531), each as the
+ * night says it, or null: the offers that count with a service, "Os 250
+ * de maior nota" and the "Classificação indicativa". */
+export function galleryParts(data: FormData) {
+  const { gallery } = REQUEST_STEPS
+  const offers = data
+    .getAll('oferta')
+    .map(String)
+    .filter((offer): offer is SessionOffer => offer in SESSION_OFFERS)
+  const service =
+    Object.keys(listStateOf(fieldsOf(data), SESSION_PARAMS).services ?? {})
+      .length > 0
+  const plain =
+    !service ||
+    offers.length === 0 ||
+    offers.join() === DEFAULT_SESSION_OFFERS.join()
+  const rating = fieldText(data, 'classificacao')
+  return {
+    offers: plain ? null : gallery.offersLine(offers),
+    topRated: data.get('maior-nota') === 'sim' ? gallery.topRatedLine : null,
+    ageRating: rating === '' ? null : gallery.ageRatingLine(rating),
+  }
+}
+
 function detailLimits(data: FormData): (string | null)[] {
   const { night } = SESSIONS.form
   const filled = (name: string) => fieldText(data, name).trim() !== ''
@@ -62,13 +93,14 @@ function detailLimits(data: FormData): (string | null)[] {
     filled('idioma') ? night.language(fieldText(data, 'idioma').trim()) : null,
     triggers.length > 0 ? night.triggers(triggers) : null,
     votes === '' ? null : night.minVotes(Number(votes)),
+    ...Object.values(galleryParts(data)),
   ]
 }
 
 /** The Restrições the form asks for so far, as the Cartaz's label says
  * them (#272), each one named (#1103); the filters named by `label`, or
- * counted. Without `withLists`, the list filters stay out: "Ajustar"
- * names each one itself (#1157). */
+ * counted. Without `withLists`, the list filters stay out: the steps
+ * name each one themselves (#1531). */
 export function limitsOf(
   data: FormData,
   {

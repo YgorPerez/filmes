@@ -13,7 +13,6 @@ import { ImportsFrame } from './imports'
 import { buttonVariants } from './kit/button-variants'
 import { PageHead } from './kit/page-head'
 import { RowArrow } from './kit/row-arrow'
-import { SiteFooter } from './kit/site-footer'
 import { Slip } from './kit/slip'
 import { Alert, PlainNotice } from './kit/status'
 import { ShadcnButton as Button } from './shadcn/button'
@@ -129,7 +128,6 @@ export function ClaimLanding({
           <LandingBody chave={chave} link={link} refusal={refusal} />
         </section>
       </main>
-      <SiteFooter width="card" />
     </div>
   )
 }

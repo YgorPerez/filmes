@@ -131,6 +131,7 @@ export const FILM_PAGE_RATED: FilmPage = {
         date: '2026-11-02',
         source: 'conversa',
         kind: 'said',
+        reaction: 'dislike',
       },
       {
         id: 'letterboxd:1f2e3d4c5b6a',
@@ -138,6 +139,7 @@ export const FILM_PAGE_RATED: FilmPage = {
         date: '2025-06-01',
         source: 'Letterboxd do Bruno',
         kind: 'review',
+        reaction: null,
       },
       {
         id: 'letterboxd:a6b5c4d3e2f1',
@@ -145,6 +147,7 @@ export const FILM_PAGE_RATED: FilmPage = {
         date: '2025-06-01',
         source: 'Letterboxd do Bruno',
         kind: 'tag',
+        reaction: null,
       },
       {
         id: 'letterboxd:0a1b2c3d4e5f',
@@ -152,6 +155,7 @@ export const FILM_PAGE_RATED: FilmPage = {
         date: '2025-06-01',
         source: 'Letterboxd do Bruno',
         kind: 'tag',
+        reaction: null,
       },
     ],
     predicted: null,
@@ -272,6 +276,18 @@ export const SHOW_PAGE_NO_EPISODES: FilmPage = {
   },
 }
 
+/** The same film, rated 2 and with nothing said of it (#1542): under the
+ * Nota, "Quer dizer por quê?" opens, with "Nunca mais quer ver?". */
+export const FILM_PAGE_RATED_LOW: FilmPage = {
+  ...FILM_PAGE_RATED,
+  viewer: {
+    ...FILM_PAGE_RATED.viewer!,
+    rating: { ...FILM_PAGE_RATED.viewer!.rating!, value: 2, text: '2' },
+    vetoes: [],
+    statements: [],
+  },
+}
+
 /** The same film, vetoed by the viewer ("nunca mais", #473): seen and
  * marked to rewatch. */
 export const FILM_PAGE_VETOED: FilmPage = {
@@ -295,6 +311,7 @@ export const FILM_PAGE_VETOED: FilmPage = {
         date: '2026-11-20',
         source: 'página do filme',
         kind: 'said',
+        reaction: null,
       },
     ],
   },

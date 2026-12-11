@@ -32,14 +32,24 @@ export interface Evidence {
   /** `false`: a pull with no line, such as a Tag do modelo's (#390); it
    * moves the order and never shows. */
   readonly shown: boolean
+  /** The elo [link] it goes through, the entity and the predicate
+   * ("cast:Q123"): the content path's Evidence; null for the rest. Only
+   * the strongest Evidence through an elo counts whole (#1535). */
+  readonly link: string | null
 }
 
-/** An Evidence; `seen` is false and `countsAsFact` and `shown` true unless
- * given. */
+/** An Evidence; `seen` is false, `countsAsFact` and `shown` true and
+ * `link` null unless given. */
 export const makeEvidence = (
-  fields: Omit<Evidence, 'seen' | 'countsAsFact' | 'shown'> &
-    Partial<Pick<Evidence, 'seen' | 'countsAsFact' | 'shown'>>,
-): Evidence => ({ seen: false, countsAsFact: true, shown: true, ...fields })
+  fields: Omit<Evidence, 'seen' | 'countsAsFact' | 'shown' | 'link'> &
+    Partial<Pick<Evidence, 'seen' | 'countsAsFact' | 'shown' | 'link'>>,
+): Evidence => ({
+  seen: false,
+  countsAsFact: true,
+  shown: true,
+  link: null,
+  ...fields,
+})
 
 /** What an Evidence adds to the order: `base` times the multiplier of its
  * strength, or of `guess` for a guess. */

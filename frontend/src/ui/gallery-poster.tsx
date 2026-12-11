@@ -97,9 +97,13 @@ const SLOT =
  * imported list has gets none: the menu says where to take it off. */
 function WantToWatch({
   list,
+  rated,
   onList,
 }: {
   list: string | null
+  /** She gave it a Nota: no "Quero ver" to put it on her list (#1558);
+   * one already there still comes off. */
+  rated: boolean
   onList?: () => void
 }) {
   if (list !== null && list !== 'filmes')
@@ -112,6 +116,7 @@ function WantToWatch({
     )
   if (!onList) return null
   const on = list === 'filmes'
+  if (rated && !on) return null
   return (
     <button
       type="button"
@@ -260,7 +265,11 @@ function Row({
         )
       )}
       <span className="ml-auto flex items-center">
-        <WantToWatch list={list} onList={onList} />
+        <WantToWatch
+          list={list}
+          rated={typeof mark === 'number'}
+          onList={onList}
+        />
         <Actions film={film} n={n} list={list} nominate={nominate} />
       </span>
     </div>
@@ -390,8 +399,6 @@ export function SeenSheet({
           title={film.title}
           value={mark ?? undefined}
           onRate={onSay}
-          onSeen={() => onSay('seen')}
-          onRewatch={() => onSay('rewatch')}
           onClose={onClose}
         />
       )}

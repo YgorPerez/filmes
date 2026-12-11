@@ -15,7 +15,6 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
 import { BillboardCard } from './billboard-card'
-import { APP_PICK } from './session-marks.copy'
 import { MODEL } from './billboard.fixture'
 import { EMPTY_DETAILS, FULL_DETAILS } from './film-details.fixture'
 import type { FilmMarks } from './billboard-marks'
@@ -84,18 +83,22 @@ export const WithMarks: Story = {
   },
 }
 
-/** The closed card (#934): the case, the title, the reason, Trocar and
- * Já vi; the synopsis, the stars and the rest open from one fold. */
-export const ClosedCardFold: Story = {
+/** The closed card (#1533): the case, the title, the reason, Trocar,
+ * Já vi and "Fatos de cada um"; the synopsis, the stars and the rest are
+ * in the film sheet, with no fold on the card. */
+export const ClosedCard: Story = {
   args: { film: { ...FILM, synopsis: 'Um relojoeiro conserta o tempo.' } },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const synopsis = canvas.getByText('Um relojoeiro conserta o tempo.')
-    await expect(synopsis).not.toBeVisible()
-    await userEvent.click(canvas.getByText('Mais sobre o filme e opções'))
-    await expect(synopsis).toBeVisible()
-    await expect(canvas.getByRole('button', { name: '3 de 5' })).toBeVisible()
+    await expect(
+      canvas.queryByText('Um relojoeiro conserta o tempo.'),
+    ).toBeNull()
+    await expect(canvas.queryByText(/^Mais sobre/)).toBeNull()
+    await expect(canvas.queryByRole('button', { name: '3 de 5' })).toBeNull()
+    await expect(
+      canvas.getByRole('button', { name: /^Fatos de cada um sobre/ }),
+    ).toBeVisible()
   },
 }
 
@@ -138,26 +141,14 @@ export const Nominated: Story = {
 }
 
 /** While the Session takes a reply, the nomination stays in the closed
- * card's header, outside the fold, and only there (#934). */
+ * card's header, once (#934). */
 export const NominatedClosed: Story = {
   args: { film: { ...FILM, nomination: 'indicado por Teo' } },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('indicado por Teo')).toBeVisible()
-    await userEvent.click(canvas.getByText('Mais sobre o filme e opções'))
     await expect(canvas.getAllByText('indicado por Teo')).toHaveLength(1)
-  },
-}
-
-/** The group's Ordem put another film first; this one the app would have
- * put first (#1001): the seal on the cover and the line that says so. */
-export const AppPick: Story = {
-  args: { film: { ...FILM, position: 2, appPick: true } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(canvas.getByText(APP_PICK.seal)).toBeInTheDocument()
-    await expect(canvas.getByText(APP_PICK.hint)).toBeVisible()
+    await expect(canvas.getByText('indicado por Teo')).toBeVisible()
   },
 }
 
@@ -203,24 +194,10 @@ export const SwappedByStars: Story = {
   },
 }
 
-/** The Dono's Nunca mais, the first item of the card's ⋯ (#1409), turned
- * the Trocar on, and the line under the buttons says why (#400). */
-export const NeverAgain: Story = {
-  args: { marks: { ...NO_MARKS, swap: true, swapWhy: 'never', never: true } },
-  render: (args) => <Marked {...args} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(canvas.getByLabelText(/^Mais opções para /u))
-    await expect(
-      canvas.getByRole('button', { name: /^Nunca mais/u }),
-    ).toHaveAttribute('aria-pressed', 'true')
-    await expect(canvas.getByText(/^Trocar marcado: nunca mais/u)).toBeVisible()
-  },
-}
-
-/** Only Iara saw it: the cover takes JÁ VI with her initial (#272). */
+/** Only Iara saw it, with her Nota (#1542): the cover takes JÁ VI with
+ * her initial (#272). */
 export const OneSeen: Story = {
-  args: { marks: { ...NO_MARKS, seen: ['iara'] } },
+  args: { marks: { ...NO_MARKS, seen: ['iara'], ratings: { iara: '7' } } },
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     await expect(
@@ -230,7 +207,8 @@ export const OneSeen: Story = {
 }
 
 /** Kept from the last version with 4 stars and a comment: the stars are
- * in their controls, once, and the comment stays in sight (#272). */
+ * in their controls, in the film sheet (#1533), and the comment stays in
+ * sight on the card (#272). */
 export const Kept: Story = {
   args: {
     film: {
@@ -241,9 +219,7 @@ export const Kept: Story = {
   render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(
-      canvas.getByRole('button', { name: '4 de 5' }),
-    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(canvas.queryByRole('button', { name: '4 de 5' })).toBeNull()
     await expect(canvas.queryByRole('img', { name: /estrelas/ })).toBeNull()
     await expect(canvas.getByText('a Iara riu do trailer')).toBeVisible()
   },
@@ -596,8 +572,8 @@ export const SeenBeforeByTwo: Story = {
 }
 
 /** Four Presentes: the card's actions stay in one row, Trocar, "Já vi ▾"
- * and the ⋯ (#1409), inside the card on a phone; "Já vi ▾" opens the
- * sheet with Todos first, then each name (#272). */
+ * and "Fatos de cada um" (#1533), inside the card on a phone; "Já vi ▾"
+ * opens the sheet with Todos first, then each name (#272). */
 export const FourPresentes: Story = {
   args: { people: [BRUNO!, IARA!, ...MORE.slice(2)] },
   render: (args) => <Marked {...args} />,
@@ -606,7 +582,7 @@ export const FourPresentes: Story = {
     const row = [
       canvas.getByRole('button', { name: 'Trocar' }),
       canvas.getByRole('button', { name: 'Já vi' }),
-      canvas.getByLabelText(/^Mais opções para /u),
+      canvas.getByRole('button', { name: /^Fatos de cada um sobre/u }),
     ].map((el) => el.getBoundingClientRect())
     const card = canvasElement.querySelector('article')!.getBoundingClientRect()
     for (const box of row) {
@@ -699,10 +675,8 @@ export const WithoutDetails: Story = {
 /** Where to watch it in Brazil, under the header (#482). */
 export const WhereToWatch: Story = {
   args: { film: { ...FILM, watchProviders: WITH_LOGOS } },
-  render: (args) => <Marked {...args} />,
   play: async ({ canvasElement }) => {
     const card = within(canvasElement)
-    await userEvent.click(card.getByText('Mais sobre o filme e opções'))
     await expect(card.getByRole('img', { name: 'Netflix' })).toBeVisible()
   },
 }

@@ -259,16 +259,27 @@ describe('the pills of a Cartaz in reply', () => {
         <Billboard billboard={MODEL} />
       </CardWanted.Provider>,
     )
-  const pill = () =>
-    within(screen.getAllByRole('article')[0]!).getByRole<HTMLButtonElement>(
-      'button',
-      { name: /Pôr na lista/ },
+  /** The film sheet the first card's poster opens (#1533), where the
+   * pill lives now. */
+  const sheet = async () => {
+    await userEvent.click(
+      within(screen.getAllByRole('article')[0]!).getByRole('button', {
+        name: /^Fatos de cada um sobre/,
+      }),
     )
+    return within(screen.getByRole('dialog', { name: 'Filme' }))
+  }
+  const pill = async () =>
+    (await sheet()).getByRole<HTMLButtonElement>('button', {
+      name: /Pôr na lista/,
+    })
 
-  it('post by a form after the reply form, never one inside it', () => {
+  it('post by a form after the reply form, never one inside it', async () => {
     const { container } = cartaz()
+    const button = await pill()
     expect(container.querySelectorAll('form form')).toHaveLength(0)
-    const form = pill().form!
+    expect(document.querySelectorAll('form form')).toHaveLength(0)
+    const form = button.form!
     expect(form.getAttribute('action')).toBe('/casas/casa-do-bruno/lista')
     expect(form.closest('form[aria-label="Cartaz"]')).toBeNull()
     expect(fields(form)).toEqual({
@@ -284,10 +295,10 @@ describe('the pills of a Cartaz in reply', () => {
     )
     vi.stubGlobal('fetch', fetch)
     cartaz()
-    await userEvent.click(pill())
+    await userEvent.click(await pill())
     await waitFor(() =>
       expect(
-        within(screen.getAllByRole('article')[0]!)
+        within(screen.getByRole('dialog', { name: 'Filme' }))
           .getByRole('button', { name: /Tirar da lista/ })
           .getAttribute('aria-pressed'),
       ).toBe('true'),

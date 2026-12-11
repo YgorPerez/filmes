@@ -198,7 +198,11 @@ describe('the Cartaz model', () => {
         const strongest = evidence.find((e) => e.kind !== 'guess')
         if (strongest === undefined) continue
         const line = card.lines.find((l) => l.people.includes(person))
-        expect(line?.text).toBe(strongest.text)
+        // With other lines of hers through its elo, it is under the elo's
+        // one line (#1535).
+        expect(line?.details?.map((d) => d.text) ?? [line?.text]).toContain(
+          strongest.text,
+        )
       }
       const people = card.lines.flatMap((l) => l.people)
       expect(new Set(people).size).toBe(people.length)
@@ -238,17 +242,33 @@ describe('the Cartaz model', () => {
 
     const [card] = (await fixture.ok(billboardModel({ session: id }))).films
 
-    const strongest = session.films[0]!.evidence['bruno']!.find(
-      (e) => e.kind !== 'guess',
-    )!
     expect(card!.lines).toEqual([
       {
         people: ['bruno', 'iara'],
-        strength: strongest.strength,
-        // The shared line agrees with both names (#351).
+        // The strongest Força of the elo's lines.
+        strength: 'strong',
+        // The shared line agrees with both names (#351); the elo's lines
+        // are one, each under "ver de onde vem" (#1535).
         text: 'dirigido por Rui Tavares, como 2 filmes a que deram nota alta: Fronteira (2008) e Inverno em Lisboa (2011)',
-        source: strongest.source || null,
+        source: null,
         against: false,
+        details: [
+          {
+            text: 'dirigido por Rui Tavares, como 2 filmes a que deu nota alta: Fronteira (2008) e Inverno em Lisboa (2011)',
+            source: 'Wikidata',
+            strength: 'moderate',
+          },
+          {
+            text: 'deu 10 de 10 a Fronteira (2008), também de Rui Tavares',
+            source: 'seu Letterboxd',
+            strength: 'strong',
+          },
+          {
+            text: 'deu 8 de 10 a Inverno em Lisboa (2011), também de Rui Tavares',
+            source: 'seu Letterboxd',
+            strength: 'moderate',
+          },
+        ],
       },
     ])
   })
@@ -415,7 +435,7 @@ describe('the Cartaz model', () => {
 
   test('the card header has the w500 poster, rating, Portuguese title and synopsis', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'], count: 6 })
+    const session = await recommend(fixture, { attendees: ['dono'], count: 7 })
     const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
     const out = await fixture.ok(
@@ -471,7 +491,7 @@ describe('the synopsis (#385)', () => {
 
   test('a film with no overview in either language has no synopsis', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'], count: 6 })
+    const session = await recommend(fixture, { attendees: ['dono'], count: 7 })
     const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
     const out = await fixture.ok(
@@ -532,7 +552,7 @@ describe('the Ficha técnica on the card (#572)', () => {
 describe('the trailer (#289)', () => {
   test('each card links the official YouTube trailer, pt-BR first, then English', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'], count: 6 })
+    const session = await recommend(fixture, { attendees: ['dono'], count: 7 })
     const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
     const out = await fixture.ok(
@@ -598,7 +618,7 @@ describe('the Cartaz model', () => {
 
   test('leaving by a Restrição or a Veto says which', async () => {
     const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono'], count: 6 })
+    const first = await recommend(fixture, { attendees: ['dono'], count: 7 })
     const id = first.session.id
     const f = first.films
     await fixture.ok(
@@ -1353,8 +1373,13 @@ describe('the Cartaz model, a relayed Feedback (#277)', () => {
     })
     const out = await fixture.ok(billboard({ session: next.session.id }))
 
+    // A line that groups an elo has its Fontes under it (#1535).
     const sources = out.billboard.films.flatMap((f) =>
-      f.lines.flatMap((l) => (l.source === null ? [] : [l.source])),
+      f.lines.flatMap((l) =>
+        [l.source, ...(l.details ?? []).map((d) => d.source)].flatMap((s) =>
+          s === null ? [] : [s],
+        ),
+      ),
     )
     expect(sources.some((s) => s.endsWith(', repassado por você'))).toBe(true)
     expect(sources.some((s) => s.endsWith('repassado pelo Dono'))).toBe(false)
@@ -1387,7 +1412,9 @@ describe('the Cartaz model, a relayed Feedback (#277)', () => {
 
     const relayed = out.billboard.films.flatMap((f) =>
       f.lines.flatMap((l) =>
-        l.source?.includes('repassado') ? [l.source] : [],
+        [l.source, ...(l.details ?? []).map((d) => d.source)].flatMap((s) =>
+          s?.includes('repassado') ? [s] : [],
+        ),
       ),
     )
     expect(relayed.length).toBeGreaterThan(0)

@@ -50,7 +50,13 @@ test('opened from a Cartaz, the way back is the Sessão, and his Nota shows once
   const film = page.locator('article a[href^="/filme/"]').first()
   // A tap before the Cartaz hydrates can be lost (#984).
   await reactHydrated(film)
+  // The title opens the film sheet (#1533), and its "Abrir página" the
+  // film's page.
   await film.click()
+  await page
+    .getByRole('dialog', { name: 'Filme' })
+    .getByRole('link', { name: 'Abrir página' })
+    .click()
   await expect(page).toHaveURL(/\/filme\/tt/)
 
   const back = page.locator('a[data-back]')

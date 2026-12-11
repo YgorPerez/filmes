@@ -4,7 +4,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { parseSessionRequest } from '#/content/session-request'
-import { ADJUST } from './adjust.copy'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
@@ -146,7 +145,7 @@ export const Empty: Story = {
       canvas.getByRole('form', { name: SESSIONS.form.label }),
     ).toBeVisible()
     // The first step, and her alone on it (#1480).
-    await expect(canvas.getByText(REQUEST_STEPS.place(1, 7))).toBeVisible()
+    await expect(canvas.getByText(REQUEST_STEPS.place(1, 12))).toBeVisible()
     await expect(
       canvas.getByRole('heading', { name: REQUEST_STEPS.steps.quem.title }),
     ).toBeVisible()
@@ -178,9 +177,7 @@ export const Empty: Story = {
     })
     await expect(canvas.getByText(copy.similarNone)).toBeInTheDocument()
     await expect(new FormData(formOf(canvasElement)).get('parecido')).toBe('')
-    await expect(
-      within(document.body).queryByRole('dialog', { name: ADJUST.title }),
-    ).toBeNull()
+    await expect(within(document.body).queryByRole('dialog')).toBeNull()
     // With no child Programa nor an age asked, no child control: a child
     // marked brings the "por causa de" box, never a select (#1276).
     await expect(
@@ -539,6 +536,31 @@ export const FilledByHousehold: Story = {
   },
 }
 
+/** A Programa filled the steps: the line says so under the Programas,
+ * where she tapped, not at the top of Quem (#1556). */
+export const FilledByPreset: Story = {
+  args: {
+    step: 'quem',
+    draft: {
+      fields: { attendees: ['bruno'], moods: ['leve'] },
+      reading: null,
+      filled: { by: 'preset', name: 'Encontro' },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const line = canvas.getByText(REQUEST_STEPS.filled.preset('Encontro'))
+    await expect(line).toBeVisible()
+    await expect(
+      canvas.getByRole('heading', { name: REQUEST_STEPS.shortcuts.title }),
+    ).toBeVisible()
+    const shortcuts = canvas
+      .getByRole('heading', { name: REQUEST_STEPS.shortcuts.title })
+      .closest('section') as HTMLElement
+    await expect(shortcuts.contains(line)).toBe(true)
+  },
+}
+
 /** No Casa: the chip opens the picker for this Session (#500). */
 export const OnlyOursPicked: Story = {
   args: {
@@ -628,7 +650,7 @@ export const ChildProgram: Story = {
       ages.getAllByRole('radio').map((r) => r.closest('label')?.textContent),
     ).toEqual(['L', '10', '12'])
     await expect(ages.getByRole('radio', { name: 'L' })).toBeChecked()
-    // Not again in "Ajustar".
+    // No other age control in the form (#1276).
     await expect(
       canvas.queryByRole('combobox', { name: copy.child, hidden: true }),
     ).toBeNull()

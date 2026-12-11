@@ -59,6 +59,11 @@ k = 1.0
 # vezes a mais forte (5 com 0,8, o teto do antigo corte das 5 mais fortes), então
 # quem tem mil Notas não encosta em 1. O Já visto fica fora e sempre conta inteiro.
 decay = 0.8
+# Uma conta por elo (#1535): as Evidências pelo mesmo elo (a entidade e o
+# predicado: "deu 10 a A, também com X", "disse que ama B, também com X" e "com X
+# no elenco, como 2 filmes...") são uma conta só. A mais forte conta inteira, e
+# cada outra vale same_link_weight do que contaria. O decay corre sobre as contas.
+same_link_weight = 0.25
 
 [catalog]
 # Mínimo de votos no IMDb para um filme virar Candidato.

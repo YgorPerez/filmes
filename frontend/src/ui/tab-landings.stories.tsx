@@ -44,7 +44,7 @@ export const You: Story = {
     // The landing is the page's one `main` (#1060).
     await expect(page.getAllByRole('main')).toHaveLength(1)
     // Each place once (#1230): what Meu gosto holds (Programas,
-    // the Trakt) has no row of its own; nine rows, not sixteen.
+    // the Trakt) has no row of its own; ten rows, not sixteen.
     await expect(page.queryByRole('link', { name: /^Programas/u })).toBeNull()
     await expect(page.queryByRole('link', { name: /^Ajustes/u })).toBeNull()
     await expect(page.queryByRole('link', { name: /Trakt/u })).toBeNull()
@@ -57,9 +57,13 @@ export const You: Story = {
       'href',
       '/meu-gosto/conta',
     )
+    // The sources' credits are a row here, not a footer (#1537).
+    await expect(
+      page.getByRole('link', { name: /^Créditos das fontes/ }),
+    ).toHaveAttribute('href', '/creditos')
     await expect(
       page.getAllByRole('link').filter((link) => link.closest('li') !== null),
-    ).toHaveLength(9)
+    ).toHaveLength(10)
   },
 }
 

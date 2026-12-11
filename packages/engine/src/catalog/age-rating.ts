@@ -236,3 +236,12 @@ export const classIndBadge = (label: string): ClassIndRating | null => {
   if (converted === undefined) return null
   return converted[1] === '6' ? '10' : converted[1]
 }
+
+/** The film's age by the stored `child` chain is at most `?`: the ClassInd
+ * rows' when it has any, else every row's highest; none is NULL, so out. */
+export const AGE_RATING_SQL = `f.id NOT IN (SELECT filme_id FROM adultos)
+  AND coalesce(
+    (SELECT max(x.idade) FROM faixas_etarias x
+     WHERE x.filme_id = f.id AND x.propriedade IN (${[...CLASSIND_PROPERTIES].map(() => '?').join(', ')})),
+    (SELECT max(x.idade) FROM faixas_etarias x WHERE x.filme_id = f.id)
+  ) <= ?`

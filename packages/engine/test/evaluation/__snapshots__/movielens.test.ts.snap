@@ -61,7 +61,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
           },
           "people": {},
         },
-        "coverageTop5": 0.8124,
+        "coverageTop5": 0.8654,
         "filmsTop5": 5000,
         "heldOut4Plus": 264,
         "people": 1000,
@@ -72,8 +72,8 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
         },
         "recall50": 0,
         "retrieved": 0,
-        "similarityTop5": 0.34986581138517525,
-        "withEvidence": 4062,
+        "similarityTop5": 0.357670220338443,
+        "withEvidence": 4327,
       },
       "people": {
         "calibration": {
@@ -228,11 +228,11 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
     "versions": {
       "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
       "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
-      "arestas.csv": "642556dd9d7eee35c0e73141531c51c28c92278742264425015986745fe07c66",
+      "arestas.csv": "dea949a008e19f5ae8a77d9b3c3eed85465119f0599933071135eb0eb8397e21",
       "atores_imdb.csv": "9988b45311cf9754d4efccba4329b61d6e7e90d030ee32f538c6c995fac993a3",
       "classificacoes.csv": "9a731d8d5d25a1e71378201ea8e03ed319bf7d8e3dc36596eaed9a2e373fab15",
       "elenco_principal_imdb.csv": "5947ce07b2f84dc95668f964d0c7ff38fe280889ce4f6a39def5cb4a3b374bad",
-      "entidades.csv": "79313be3adb8ace9784d31fb7da3e968154a5898088887a0f7c8df1f9bad886e",
+      "entidades.csv": "ec72718182cadd79d3d69e672ba333994b9f37bb3156b7999efd295ca57a4aa0",
       "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
       "episodios.csv": "16bee6f21f2ece9bfc97ef38de71335956ca385231191e6c87fc90208dd9e9e2",
       "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
@@ -249,7 +249,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "notas_gosto_movielens.csv": "80a035b5ff5042df3add6e67c40e181f357b08b4d3247750b68846dd5e2b802e",
       "notas_movielens.csv": "732f70f4971aca938e7cc266ded071f301ddf13cda14e7f3e008eebcbb3e17b2",
       "rotulos_wikidata.csv": "1b4c856927c54397e1b63919f5be03d2375037aec81c6758c718e3dbbfe0335f",
-      "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
+      "series_de_filmes.csv": "0db2407c0aa7cfdbd7eaa324c328cd5e1f3876914d7efd70b37a97d1ca0edf60",
       "slugs_letterboxd.csv": "4251a3cdb344a68d89433acc2c39860cb3583ea7098c2dfd439523419f12f50d",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
       "tags_movielens.csv": "16c9631b8673f2d429bfee13c9d40ffecb8bb2048e94c7da3e606d8b7d517ad9",
@@ -428,6 +428,7 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "utility": {
         "decay": 0.8,
         "k": 1,
+        "sameLinkWeight": 0.25,
       },
       "watchProviders": {
         "reach": 200,
@@ -522,7 +523,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
           },
           "people": {},
         },
-        "coverageTop5": 0.8,
+        "coverageTop5": 0.9,
         "filmsTop5": 10,
         "heldOut4Plus": 1,
         "people": 2,
@@ -533,8 +534,8 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
         },
         "recall50": 1,
         "retrieved": 1,
-        "similarityTop5": 0.4875,
-        "withEvidence": 8,
+        "similarityTop5": 0.38749999999999996,
+        "withEvidence": 9,
       },
       "people": {
         "calibration": {
@@ -689,11 +690,11 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
     "versions": {
       "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
       "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
-      "arestas.csv": "642556dd9d7eee35c0e73141531c51c28c92278742264425015986745fe07c66",
+      "arestas.csv": "dea949a008e19f5ae8a77d9b3c3eed85465119f0599933071135eb0eb8397e21",
       "atores_imdb.csv": "9988b45311cf9754d4efccba4329b61d6e7e90d030ee32f538c6c995fac993a3",
       "classificacoes.csv": "9a731d8d5d25a1e71378201ea8e03ed319bf7d8e3dc36596eaed9a2e373fab15",
       "elenco_principal_imdb.csv": "5947ce07b2f84dc95668f964d0c7ff38fe280889ce4f6a39def5cb4a3b374bad",
-      "entidades.csv": "79313be3adb8ace9784d31fb7da3e968154a5898088887a0f7c8df1f9bad886e",
+      "entidades.csv": "ec72718182cadd79d3d69e672ba333994b9f37bb3156b7999efd295ca57a4aa0",
       "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
       "episodios.csv": "16bee6f21f2ece9bfc97ef38de71335956ca385231191e6c87fc90208dd9e9e2",
       "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
@@ -709,7 +710,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "notas_gosto_movielens.csv": "80a035b5ff5042df3add6e67c40e181f357b08b4d3247750b68846dd5e2b802e",
       "notas_movielens.csv": "732f70f4971aca938e7cc266ded071f301ddf13cda14e7f3e008eebcbb3e17b2",
       "rotulos_wikidata.csv": "1b4c856927c54397e1b63919f5be03d2375037aec81c6758c718e3dbbfe0335f",
-      "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
+      "series_de_filmes.csv": "0db2407c0aa7cfdbd7eaa324c328cd5e1f3876914d7efd70b37a97d1ca0edf60",
       "slugs_letterboxd.csv": "4251a3cdb344a68d89433acc2c39860cb3583ea7098c2dfd439523419f12f50d",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
       "tags_movielens.csv": "16c9631b8673f2d429bfee13c9d40ffecb8bb2048e94c7da3e606d8b7d517ad9",
@@ -890,6 +891,7 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "utility": {
         "decay": 0.8,
         "k": 1,
+        "sameLinkWeight": 0.25,
       },
       "watchProviders": {
         "reach": 200,
@@ -1151,11 +1153,11 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
     "versions": {
       "adultos.csv": "cd83a7697b1ed11b0bffed5a6d0571eb4e6fd5f7be9d6309f6007cc4a83f5fe4",
       "altas_movielens.csv": "50c9763819ccf6bbf1489c7d3b189ef34ece78419ad06a107b59d006bd8e6960",
-      "arestas.csv": "642556dd9d7eee35c0e73141531c51c28c92278742264425015986745fe07c66",
+      "arestas.csv": "dea949a008e19f5ae8a77d9b3c3eed85465119f0599933071135eb0eb8397e21",
       "atores_imdb.csv": "9988b45311cf9754d4efccba4329b61d6e7e90d030ee32f538c6c995fac993a3",
       "classificacoes.csv": "9a731d8d5d25a1e71378201ea8e03ed319bf7d8e3dc36596eaed9a2e373fab15",
       "elenco_principal_imdb.csv": "5947ce07b2f84dc95668f964d0c7ff38fe280889ce4f6a39def5cb4a3b374bad",
-      "entidades.csv": "79313be3adb8ace9784d31fb7da3e968154a5898088887a0f7c8df1f9bad886e",
+      "entidades.csv": "ec72718182cadd79d3d69e672ba333994b9f37bb3156b7999efd295ca57a4aa0",
       "entropia_movielens.csv": "54e8912b088438c2f77c5ba7671c3cf29c2e528ccafbdec5f8e9423b6f2e498e",
       "episodios.csv": "16bee6f21f2ece9bfc97ef38de71335956ca385231191e6c87fc90208dd9e9e2",
       "estreias.csv": "880d7cedc13ca6b4219cb65ec8bd5fa81f08aee038295689d0ec2b269baf48a3",
@@ -1169,7 +1171,7 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "notas_gosto_movielens.csv": "80a035b5ff5042df3add6e67c40e181f357b08b4d3247750b68846dd5e2b802e",
       "notas_movielens.csv": "732f70f4971aca938e7cc266ded071f301ddf13cda14e7f3e008eebcbb3e17b2",
       "rotulos_wikidata.csv": "1b4c856927c54397e1b63919f5be03d2375037aec81c6758c718e3dbbfe0335f",
-      "series_de_filmes.csv": "c190c9b62c3f5391fbb12cb679915c497f8a443cdb5fd0d90fcce09ec62f2276",
+      "series_de_filmes.csv": "0db2407c0aa7cfdbd7eaa324c328cd5e1f3876914d7efd70b37a97d1ca0edf60",
       "slugs_letterboxd.csv": "4251a3cdb344a68d89433acc2c39860cb3583ea7098c2dfd439523419f12f50d",
       "subclasses_wikidata.csv": "97f1dbb801f80d234d4923d3c86badf59f95e4258d56b5f6d6b7a7ae0956af3a",
       "tags_movielens.csv": "16c9631b8673f2d429bfee13c9d40ffecb8bb2048e94c7da3e606d8b7d517ad9",
@@ -1350,6 +1352,7 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       "utility": {
         "decay": 0.8,
         "k": 1,
+        "sameLinkWeight": 0.25,
       },
       "watchProviders": {
         "reach": 200,

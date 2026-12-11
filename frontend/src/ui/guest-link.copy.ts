@@ -85,7 +85,7 @@ export const GUEST_IMPORT = {
       : `Pronto: entraram ${brought}. A lista da noite foi refeita com o seu gosto.`
   },
   repeated: 'Esse arquivo já tinha entrado: nada mudou.',
-  /** Back on her films after "Já vi a saga inteira" (#1490). */
+  /** Back on her films after the Sagas picker (#1490). */
   sagaDone: (films: number) =>
     `Pronto: ${films === 1 ? '1 filme da saga entrou' : `${films} filmes da saga entraram`} como visto. A lista da noite foi refeita com o seu gosto.`,
   /** On Como foi's Trazer gosto, after the night (#1356): no list to redo. */

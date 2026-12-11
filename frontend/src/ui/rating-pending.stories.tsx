@@ -31,3 +31,21 @@ export const Some: Story = {
     ).toBeVisible()
   },
 }
+
+/** Dar notas' bar (#1558): only with something to save, her Notas' count
+ * under it. */
+export const WithProgress: Story = {
+  args: {
+    draft: { tt9000601: 8 },
+    progress:
+      'Mais 11 notas e a gente começa a acertar. 1 nota esperando o Pronto',
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('1 nota a gravar')).toBeVisible()
+    await expect(
+      canvas.getByText(/^Mais 11 notas e a gente começa a acertar/),
+    ).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Pronto' })).toBeEnabled()
+  },
+}

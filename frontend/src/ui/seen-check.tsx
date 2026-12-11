@@ -87,7 +87,8 @@ function FilmToggle({
 }
 
 /** The marked films' Notas, after the grid: the shared Escala de nota
- * (#923), "Sem nota" chosen, one per film, in the grid's order (#1226).
+ * (#923), one per film, in the grid's order (#1226); a film goes with its
+ * Nota only, so the scale has no "Sem nota" (#1542).
  * A tile is too narrow for ten 44px cells; each marked tile links to its
  * scale, and the scale tells the tile the Nota chosen (#1291). */
 function MarkedRatings({
@@ -118,7 +119,6 @@ function MarkedRatings({
           <RatingScale
             name={`nota-${film.id}`}
             label={SEEN_CHECK.rating(SEEN_CHECK.film(film.title, film.year))}
-            none={SEEN_CHECK.noRating}
             ends={false}
           />
         </div>
@@ -375,7 +375,10 @@ function PersonForm({
           />
           <SendBar
             busy={busy}
-            marked={marked.size + sagaMarks.count}
+            marked={
+              [...marked].filter((id) => (ratings[id] ?? '') !== '').length +
+              sagaMarks.count
+            }
             dense={dense}
           />
         </>
@@ -386,7 +389,8 @@ function PersonForm({
 
 /** Quem já viu? (#543) on the Link da Sessão: for her, with few Notas,
  * the films most likely to reach the Session's list as a poster grid,
- * one tap per film and an optional Nota; "Pronto" posts the marks with
+ * one tap per film and its Nota, without which it does not go (#1542);
+ * a saga is marked whole, its Nota optional (#1491); "Pronto" posts the marks with
  * the link (`fields`) to `/participar/vistos`, which records them and
  * redoes the Session keeping the Mantidos. Nothing when she has no films
  * to mark. The Cartaz has no grid (#1509). */

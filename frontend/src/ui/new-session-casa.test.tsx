@@ -7,7 +7,6 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { NewSession } from './new-session'
 import {
-  adjustCount,
   call,
   copy,
   DRAFT,
@@ -15,7 +14,6 @@ import {
   night,
   notice,
   onSheet,
-  openAdjust,
   OPTIONS,
   posted,
   show,
@@ -25,10 +23,6 @@ import {
 import { OFFERED } from './only-ours.fixture'
 import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
-
-vi.mock('#/content/sessions', () => ({
-  readSessionFilterCount: vi.fn<() => Promise<number>>(async () => 12),
-}))
 
 afterEach(cleanup)
 
@@ -60,6 +54,7 @@ describe('the bar by Recomendar (#272)', () => {
   it('says só de a Clima (#444)', async () => {
     const { user } = show()
     await onSheet(user, [['tenso', 1]])
+    await goTo(user, 'resumo')
     const bar = screen
       .getAllByText(/só tenso/u)
       .find((el) => el.closest('[data-action-bar]'))
@@ -68,8 +63,8 @@ describe('the bar by Recomendar (#272)', () => {
 
   it('says só das listas (#504)', async () => {
     const { user } = show()
-    // In the Onde assistir step (#1505).
-    await goTo(user, 'onde')
+    // In the Limites step (#1531).
+    await goTo(user, 'limites')
     await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
     await goTo(user, 'resumo')
     expect(night()).toContain('só das listas')
@@ -137,8 +132,15 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     await goTo(user, 'resumo')
     expect(screen.getByText(`${copy.alone} · até 2h`)).toBeTruthy()
     await goTo(user, 'tempo')
+    // One "Tanto faz" on the step, none among the chips (#1556).
+    expect(
+      within(chips).queryByRole('button', { name: /tanto faz/iu }),
+    ).toBeNull()
     await user.click(
-      within(chips).getByRole('button', { name: copy.durationAny }),
+      within(document.getElementById('passo-tempo') as HTMLElement).getByRole(
+        'button',
+        { name: REQUEST_STEPS.any },
+      ),
     )
     await goTo(user, 'resumo')
     expect(screen.getByText(copy.alone, { exact: true })).toBeTruthy()
@@ -233,12 +235,13 @@ describe('Só o que temos (#500)', () => {
     )
     const form = screen.getByRole('form', { name: SESSIONS.form.label })
     const user = userEvent.setup({ delay: null })
-    await openAdjust(user)
+    await goTo(user, 'onde')
     expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
     await user.click(chip())
     expect(posted(form as HTMLFormElement)).toMatchObject({
       ok: { household: 'casa-do-bruno', onlyOurs: {} },
     })
+    await goTo(user, 'resumo')
     expect(night()).toContain('só no que vocês têm')
   })
 
@@ -276,8 +279,6 @@ describe('Só o que temos (#500), from a draft', () => {
       />,
     )
     expect(chip()).toHaveProperty('checked', true)
-    // A step's, not Ajustar's (#1480).
-    expect(adjustCount()).toBe(0)
     expect(night()).toContain('só no que vocês têm')
     expect(
       screen.getByRole('button', { name: /^Onde: só em Netflix/ }),

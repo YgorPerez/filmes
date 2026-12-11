@@ -92,7 +92,7 @@ const awardClause = (award: string, status: AwardStatus): Clause => ({
   params: [award],
 })
 
-const topRatedClause = (weights: Weights): Clause => ({
+export const topRatedClause = (weights: Weights): Clause => ({
   sql: `f.id IN (SELECT id FROM filmes
      WHERE kind = 'film' AND votos >= ? AND nota_imdb IS NOT NULL
      ORDER BY nota_imdb DESC, votos DESC, id LIMIT ?)`,

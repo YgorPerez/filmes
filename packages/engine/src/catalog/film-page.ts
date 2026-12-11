@@ -26,6 +26,8 @@ import { imdbRatingLabel, votesText } from '../billboard/model.ts'
 import { formatRating } from '../data/rating.ts'
 import { LETTERBOXD_KIND } from '../imports/letterboxd.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
+import { reactionFromDb } from '../people/facts.ts'
+import type { StatementReaction } from '../people/Person.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import { filmHeader } from '../recommendation/header.ts'
 import { resolvePanel } from '../recommendation/panel.ts'
@@ -59,6 +61,7 @@ import {
 import { displayTitleSql } from './title.ts'
 import { genreLabels } from './genre-label.ts'
 import { listText } from '../evidence/wording.ts'
+import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
 
 export interface FilmPageRequest {
   /** The film's Catálogo id (tt...). */
@@ -114,6 +117,7 @@ const statementOf = (row: Row) => {
     id: text(row, 'fato_id'),
     text: kind === 'tag' ? said.slice(TAG_PREFIX.length) : said,
     kind,
+    reaction: reactionFromDb(row['reacao']),
     date: text(row, 'data'),
     source: text(row, 'fonte'),
   }
@@ -126,6 +130,9 @@ export interface FilmPageLine {
   readonly source: string | null
   /** It weighs against the film, as a Já visto does. */
   readonly against: boolean
+  /** The Evidências of one elo, when the line groups them (#1535): "ver de
+   * onde vem". */
+  readonly details?: ReadonlyArray<LinkDetail>
 }
 
 /** What the page shows the Pessoa who looks: her own Fatos on the film,
@@ -164,6 +171,9 @@ export interface FilmPageViewer {
       readonly id: string
       readonly text: string
       readonly kind: StatementKind
+      /** For or against the film; null on a Declarado that weighs neither
+       * way (the misto of "Quer dizer por quê?", #1542, or the Reveria). */
+      readonly reaction: StatementReaction | null
     }
   >
   /** Her Nota prevista, 1 to 10; null when her taste neighbours did not
@@ -398,7 +408,7 @@ const viewerOf = (
       id,
     )
     const statements = yield* db.all(
-      `SELECT fato_id, texto, data, fonte FROM declarados
+      `SELECT fato_id, texto, data, fonte, reacao FROM declarados
         WHERE pessoa = ? AND alvo = ? ORDER BY data, fato_id`,
       person,
       id,
@@ -444,15 +454,17 @@ const viewerOf = (
       // Her Já visto is in her facts above the lines (#930): as a line, it
       // opened the list as what weighs most against the film.
       lines: mergeGenres(
-        evidence
-          .filter((e) => e.shown && !e.seen && e.filmId === id)
-          .sort(strongestFirst(round.weights))
-          .map((e) => ({
-            strength: e.strength,
-            text: e.text,
-            source: e.source,
-            against: contribution(e, round.weights) < 0,
-          })),
+        groupByLink(
+          evidence
+            .filter((e) => e.shown && !e.seen && e.filmId === id)
+            .sort(strongestFirst(round.weights))
+            .map((e) => ({
+              strength: e.strength,
+              text: e.text,
+              source: e.source,
+              against: contribution(e, round.weights) < 0,
+            })),
+        ),
       ),
     }
   })

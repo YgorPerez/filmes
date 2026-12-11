@@ -5,10 +5,11 @@ import { RatingEnds } from './rating-scale'
 import { buttonVariants } from './session-actions'
 
 // The 1–10 strip of the Galeria's rating mode (#569): the Nota of the film
-// the Dono tapped, "Vi, sem nota" and "Não vi"; on the Galeria's poster
-// (#562), "Já vi, mas reveria" in place of "Não vi". While it is open the
+// the Dono tapped, and "Não vi". Seen is said with a Nota (#1542): "Vi,
+// sem nota" and "Já vi, mas reveria" are only the swipe's. While it is open the
 // digits rate (1 to 9, and 0 for 10) and Esc closes it, unless the focus
-// is in a field. A piece of its own, so the per-Session "Quem já viu?"
+// is in a field. It is a dialog (#1558), named by its film, and closing
+// it gives the focus back to the poster. A piece of its own, so the per-Session "Quem já viu?"
 // grid (#543) can take it.
 
 /** A digit key's Nota: 1 to 9, and 0 for 10. */
@@ -75,6 +76,30 @@ function Digits({
   )
 }
 
+/** The parent gives each film a strip of its own (`key`): it takes the
+ * focus as it opens, without scrolling: on a bar stuck to the foot of the
+ * screen, the browser scrolled to where the bar would be without sticking,
+ * and the page jumped down (#968). A dialog (#1558): as it closes, the
+ * focus goes back to what opened it (the poster, or its Já vi), when that
+ * is still on the page and the focus was in the strip, or nowhere. */
+function useFocusOnOpen() {
+  const group = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
+    const strip = group.current
+    strip?.focus({ preventScroll: true })
+    return () => {
+      const now = document.activeElement
+      const lost = now === null || now === document.body || strip?.contains(now)
+      if (lost && opener?.isConnected) opener.focus({ preventScroll: true })
+    }
+  }, [])
+  return group
+}
+
 /** A button of the row under the digits. */
 function Option({
   label,
@@ -101,9 +126,7 @@ export function RatingStrip({
   title,
   value,
   onRate,
-  onSeen,
   onSkip,
-  onRewatch,
   onClose,
 }: {
   /** The film's title, as its poster says it. */
@@ -111,44 +134,32 @@ export function RatingStrip({
   /** What the draft holds for the film already. */
   value?: number | 'seen'
   onRate: (rating: number) => void
-  onSeen: () => void
   /** "Não vi", in the rating mode. */
   onSkip?: () => void
-  /** "Já vi, mas reveria", on the Galeria's poster. */
-  onRewatch?: () => void
   onClose: () => void
 }) {
-  const group = useRef<HTMLDivElement>(null)
+  const group = useFocusOnOpen()
   useKeys(onRate, onClose)
-  // The parent gives each film a strip of its own (`key`): it takes the
-  // focus as it opens, without scrolling: on a bar stuck to the foot of the
-  // screen, the browser scrolled to where the bar would be without sticking,
-  // and the page jumped down (#968).
-  useEffect(() => group.current?.focus({ preventScroll: true }), [])
   return (
-    <div
+    // Open in place, not modal: the strip sits on the poster or the bar
+    // (#1558), so the browser's dialog box styles are undone.
+    <dialog
+      open
       ref={group}
-      role="group"
       tabIndex={-1}
       aria-label={GALLERY_RATING.strip(title)}
-      className="flex flex-col gap-sm outline-none"
+      className="static m-0 flex w-full max-w-none flex-col gap-sm border-0 bg-transparent p-0 text-inherit outline-none"
     >
       <Head title={title} onClose={onClose} />
       <div className="flex flex-col gap-1">
         <Digits value={value} onRate={onRate} />
         <RatingEnds />
       </div>
-      <div className="flex flex-wrap gap-xs">
-        <Option
-          label={GALLERY_RATING.seen}
-          pressed={value === 'seen'}
-          onClick={onSeen}
-        />
-        {onRewatch && (
-          <Option label={GALLERY_RATING.rewatch} onClick={onRewatch} />
-        )}
-        {onSkip && <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />}
-      </div>
-    </div>
+      {onSkip && (
+        <div className="flex flex-wrap gap-xs">
+          <Option label={GALLERY_RATING.notSeen} onClick={onSkip} />
+        </div>
+      )}
+    </dialog>
   )
 }
