@@ -11,7 +11,7 @@ import type { FilmSocial } from '#/platform/film-page'
 import { FILM_PAGE } from './film-page.copy'
 import { FilmView, FilmViewSkeleton } from './film-view'
 import { ScreenBackLink } from './ds/screen'
-import { useBack } from './came-from'
+import { useBack, useVoteBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
 // The film page (#472), `/filme/<id>`, and a Série de TV's (#529),
@@ -22,7 +22,8 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // to the page she came from in the app (the Galeria, the Cartaz, a
 // search), else to Explorar (#1039). Anyone opens it (#1175): a visitor
 // reads the Catálogo's part in the outside shell, with no way back into
-// the app.
+// the app. Opened from a vote's card, the way back is "Voltar à votação",
+// to that card (#1585), for a guest too.
 
 const MAIN =
   'mx-auto flex w-full max-w-page flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
@@ -58,9 +59,15 @@ export function FilmScreen({
   visitor?: boolean
 }) {
   const back = useBack(BACK_TO_EXPLORE)
+  // Opened from a vote's card (#1585), the guest's too: back to that card.
+  const vote = useVoteBack()
   return (
     <main className={MAIN}>
-      {!visitor && <ScreenBackLink back={back} />}
+      {vote !== null ? (
+        <ScreenBackLink back={{ href: vote, label: FILM_PAGE.backToVote }} />
+      ) : (
+        !visitor && <ScreenBackLink back={back} />
+      )}
       {page === null ? (
         <div className="py-10">
           <EmptyState icon="alert" title={FILM_PAGE.unavailableTitle}>

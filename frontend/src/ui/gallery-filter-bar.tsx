@@ -1,4 +1,4 @@
-import { useCallback, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   GALLERY_AGE_RATINGS,
   GALLERY_PATH,
@@ -25,6 +25,7 @@ import { cx } from './ds/cx'
 import { buttonClass } from './ds/button-class'
 import { Select } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
+import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { Icon } from './ds/icons'
 import { TriChip } from './ds/tri-chip'
 import { GALLERY } from './gallery.copy'
@@ -355,8 +356,13 @@ function chipLabel(
 const otherChips = (
   search: GallerySearch,
   topRated: number,
+  quick: boolean,
 ): ReadonlyArray<OtherFilterChip<GallerySearch>> =>
-  OTHER_FILTERS.filter((key) => search[key] !== undefined).map((key) => {
+  OTHER_FILTERS.filter(
+    // Explorar's Já vi toggle says it in the row already (#1594): a chip
+    // too showed the same filter twice.
+    (key) => search[key] !== undefined && !(quick && key === 'visto'),
+  ).map((key) => {
     const { [key]: _gone, ...without } = search
     return {
       key,
@@ -387,28 +393,46 @@ function moreOn(search: GallerySearch): number {
  * sideways (#1558), so the first posters come up; from 560px it wraps.
  * The scroller is not positioned: a chip's menu, absolute, takes the
  * outer box as its containing block, so the scroller never clips it.
- * Without the script (`wrap`), it wraps everywhere: the plain form opens
- * under its disclosure, in the row. */
-const QuickRow = ({
+ * An edge that hides more chips fades (#1594, the segmented links' mask),
+ * so a chip cut there reads as more to scroll; while a menu is open the
+ * mask comes off, since it would cut the menu too. Without the script
+ * (`wrap`), it wraps everywhere: the plain form opens under its
+ * disclosure, in the row. */
+function QuickRow({
   children,
   wrap = false,
 }: {
   children: ReactNode
   wrap?: boolean
-}) => (
-  <div className="relative">
-    <div
-      className={cx(
-        'flex items-start gap-2 py-2',
-        wrap
-          ? 'flex-wrap'
-          : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:px-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
-      )}
-    >
-      {children}
+}) {
+  const { ref, edges } = useHiddenEdges<HTMLDivElement>(!wrap)
+  const [menu, setMenu] = useState(false)
+  useEffect(() => {
+    const row = ref.current
+    if (wrap || !row) return
+    // `toggle` does not bubble: listen in the capture phase.
+    const toggled = () => setMenu(row.querySelector('details[open]') !== null)
+    row.addEventListener('toggle', toggled, true)
+    return () => row.removeEventListener('toggle', toggled, true)
+  }, [ref, wrap])
+  return (
+    <div className="relative">
+      <div
+        ref={ref}
+        data-more={edges ?? undefined}
+        style={menu ? undefined : fadeOf(edges)}
+        className={cx(
+          'flex items-start gap-2 py-2',
+          wrap
+            ? 'flex-wrap'
+            : 'overflow-x-auto [scrollbar-width:none] max-[559px]:-mx-4 max-[559px]:px-4 min-[560px]:flex-wrap min-[560px]:overflow-visible [&>*]:shrink-0',
+        )}
+      >
+        {children}
+      </div>
     </div>
-  </div>
-)
+  )
+}
 
 /** "Mais filtros": the sheet with everything the chips do not hold. */
 function MoreFilters({ on, onOpen }: { on: number; onOpen: () => void }) {
@@ -573,7 +597,7 @@ export function GalleryFilterBar({
       onFound={learn}
       noun={noun}
       on={filtersOn}
-      others={(applied) => otherChips(applied, options.topRated.size)}
+      others={(applied) => otherChips(applied, options.topRated.size, quick)}
       extra={(draft, set) => (
         <>
           <Extras search={draft} set={set} marks={flags} />
