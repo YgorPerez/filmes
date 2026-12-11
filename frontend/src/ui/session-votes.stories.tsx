@@ -140,14 +140,19 @@ export const OwnerSheet: Story = {
   },
 }
 
-/** Vi e gostei asks "Veria de novo hoje?" first (#1100); "Sim, veria" is
- * her reveria and a sim, which the recap marks. */
+/** Vi e gostei goes at once, as no rewatch (#1510): "Já vi, mas
+ * reveria" is only in the film's sheet, and the recap marks it. */
 export const SeenAgain: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await tap(canvas, VOTES.like)
-    await expect(canvas.getByText(VOTES.again.ask)).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: VOTES.again.yes }))
+    await userEvent.click(canvas.getByRole('button', { name: VOTES.more }))
+    const sheet = within(
+      await within(canvasElement.ownerDocument.body).findByRole('dialog', {
+        name: DECK.films[0]?.title,
+      }),
+    )
+    await userEvent.click(sheet.getByRole('button', { name: REWATCH.sheet }))
+    await userEvent.click(sheet.getByRole('button', { name: VOTES.yes }))
     for (const name of [VOTES.no, VOTES.yes]) await tap(canvas, name)
     await expect(
       await canvas.findByRole('heading', { name: VOTES.summary(2, 1) }),
