@@ -2315,7 +2315,9 @@ test('the Dono edits the request from the Session page and the Session is redone
     (await toStep(page, 'tipo')).getByText('para trocar, abra outra Sessão'),
   ).toBeVisible()
   await toStep(page, 'resumo')
+  // "Ano exato" is the Limites step's (#1506).
   await expect(form.locator('details > summary')).toHaveText([
+    'Ano exato',
     'Salvar como Programa',
   ])
   await snap(page, info, 'sessao-editar-pedido')

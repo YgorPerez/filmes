@@ -85,12 +85,11 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     expect(posted(form)).not.toMatchObject({ ok: { unseen: false } })
     await user.click(chip)
     expect(posted(form)).toMatchObject({ ok: { unseen: false } })
-    await user.click(
-      within(document.getElementById('passo-limites') as HTMLElement).getByRole(
-        'button',
-        { name: REQUEST_STEPS.any },
-      ),
-    )
+    // The step's own, the last: the Década has its own (#1506).
+    const any = within(
+      document.getElementById('passo-limites') as HTMLElement,
+    ).getAllByRole('button', { name: REQUEST_STEPS.any })
+    await user.click(any.at(-1) as HTMLElement)
     expect((chip as HTMLInputElement).checked).toBe(true)
     expect(posted(form)).not.toMatchObject({ ok: { unseen: false } })
   })

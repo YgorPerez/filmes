@@ -79,7 +79,9 @@ export const Filled: Story = {
     // "Ajustar" under the Ajuste fino, and "Salvar como Programa" (#1298).
     await expect(page.getByRole('button', { name: /^Ajustar/u })).toBeVisible()
     const folds = [...canvasElement.querySelectorAll('details > summary')]
+    // "Ano exato" is the Limites step's (#1506).
     await expect(folds.map((fold) => fold.textContent)).toEqual([
+      'Ano exato',
       'Salvar como Programa',
     ])
     // A line opens its step, Voltar comes back to the summary.
