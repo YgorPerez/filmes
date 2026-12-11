@@ -23,6 +23,7 @@ const spied = () => {
   const loaders = fixtureLoaders()
   return {
     grid: vi.fn<SeedLoaders['grid']>(loaders.grid),
+    covers: vi.fn<SeedLoaders['covers']>(loaders.covers),
     expand: vi.fn<SeedLoaders['expand']>(loaders.expand),
   }
 }
@@ -187,6 +188,7 @@ it('with Séries de TV, asks for shows, loads again and says séries (#531)', as
 it('stays out when the server refuses', async () => {
   const loaders = {
     grid: vi.fn<SeedLoaders['grid']>(async () => ({ refused: true })),
+    covers: vi.fn<SeedLoaders['covers']>(),
     expand: vi.fn<SeedLoaders['expand']>(),
   }
   render(<Held loaders={loaders} />)
@@ -194,34 +196,52 @@ it('stays out when the server refuses', async () => {
   expect(screen.queryByRole('heading', { name: SEED_GRID.title })).toBeNull()
 })
 
-it('waits to load until its section comes near the screen', async () => {
-  // The browser's IntersectionObserver, which jsdom lacks: one, whose
-  // callback the test calls.
-  let seen: (entries: { isIntersecting: boolean }[]) => void = () => {}
-  const disconnect = vi.fn<() => void>()
-  vi.stubGlobal(
-    'IntersectionObserver',
-    class {
-      constructor(callback: typeof seen) {
-        seen = callback
-      }
-      observe() {}
-      disconnect = disconnect
-    },
-  )
-  try {
-    const loaders = spied()
-    render(<Held loaders={loaders} />)
-    expect(screen.getByText(SEED_GRID.loading)).toBeTruthy()
-    seen([{ isIntersecting: false }])
-    expect(loaders.grid).not.toHaveBeenCalled()
-    seen([{ isIntersecting: true }])
-    await screen.findByRole('button', { name: /^O Farol de Areia/u })
-    expect(loaders.grid).toHaveBeenCalledTimes(1)
-    expect(disconnect).toHaveBeenCalled()
-  } finally {
-    vi.unstubAllGlobals()
+it('loads at once, then the covers apart, a few per call (#1507)', async () => {
+  const loaders = spied()
+  render(<Held loaders={loaders} />)
+  expect(loaders.grid).toHaveBeenCalledTimes(1)
+  const farol = await screen.findByRole('button', {
+    name: /^O Farol de Areia/u,
+  })
+  // The title first, then the cover in its place.
+  await waitFor(() => expect(farol.querySelector('img')).not.toBeNull())
+  // 12 tiles, 6 covers per call.
+  expect(loaders.covers).toHaveBeenCalledTimes(2)
+  expect(loaders.covers.mock.calls[0]?.[0].films).toHaveLength(6)
+})
+
+it('keeps each Presentes’ grid and covers: back to them, no new call (#1507)', async () => {
+  const loaders = spied()
+  const { rerender, unmount } = render(<Held loaders={loaders} />)
+  await screen.findByRole('button', { name: /^O Farol de Areia/u })
+  rerender(<Held attendees={['bruno', 'iara']} loaders={loaders} />)
+  await waitFor(() => expect(loaders.grid).toHaveBeenCalledTimes(2))
+  rerender(<Held loaders={loaders} />)
+  expect(
+    screen.getByRole('button', { name: /^O Farol de Areia/u }),
+  ).toBeTruthy()
+  unmount()
+  render(<Held loaders={loaders} />)
+  // The step drawn again: the grid and its covers at once.
+  expect(
+    screen
+      .getByRole('button', { name: /^O Farol de Areia/u })
+      .querySelector('img'),
+  ).not.toBeNull()
+  expect(loaders.grid).toHaveBeenCalledTimes(2)
+  expect(loaders.covers).toHaveBeenCalledTimes(2)
+})
+
+it('asks again for a grid the server refused', async () => {
+  const loaders = {
+    ...spied(),
+    grid: vi.fn<SeedLoaders['grid']>(async () => ({ refused: true })),
   }
+  const { unmount } = render(<Held loaders={loaders} />)
+  await waitFor(() => expect(loaders.grid).toHaveBeenCalledTimes(1))
+  unmount()
+  render(<Held loaders={loaders} />)
+  await waitFor(() => expect(loaders.grid).toHaveBeenCalledTimes(2))
 })
 
 describe('joined', () => {
