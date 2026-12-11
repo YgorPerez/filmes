@@ -5,7 +5,9 @@
 // absent) and what Pronto came back with (`feito`, `vistos`, `erro`). Pronto posts
 // the draft to `RATING_MODE_SEND` with the page's query in the address:
 // `nota.<tt…>` for a Nota of 1 to 10, `visto.<tt…>` for "Vi, sem nota".
-// Client-safe.
+// It is Explorar in rating mode (#1508): the same search, quick filters,
+// shelves and order, and a shelf of its own, the Sagas (`sagas=sim`), that
+// opens "Já vi a saga inteira" in place of the grid. Client-safe.
 
 import {
   GALLERY_AGE_RATINGS,
@@ -44,6 +46,8 @@ export type RatingModeSearch = Omit<GallerySearch, 'visto'> & {
   /** How many films seen without a Nota Pronto wrote, beside them. */
   readonly vistos?: number
   readonly erro?: RatingModeRefusal
+  /** The Sagas shelf (#1508): the sagas to open in place of the grid. */
+  readonly sagas?: 'sim'
 }
 
 const slug = (value: unknown) =>
@@ -62,6 +66,7 @@ export function ratingModeSearch(
     feito: writtenCount(search.feito),
     vistos: writtenCount(search.vistos),
     erro: isRefusal(search.erro) ? search.erro : undefined,
+    sagas: search.sagas === 'sim' ? ('sim' as const) : undefined,
   }
   return Object.fromEntries(
     Object.entries(read).filter(([, value]) => value !== undefined),
@@ -74,6 +79,7 @@ export const unseenSearch = ({
   feito: _f,
   vistos: _v,
   erro: _e,
+  sagas: _s,
   ...filters
 }: RatingModeSearch): GallerySearch => ({ ...filters, visto: 'nao' })
 
@@ -84,7 +90,7 @@ export function ratingModeHref(
 ): string {
   const { visto: _seen, ...filters } = unseenSearch(search)
   const query = new URLSearchParams(galleryHref(filters).split('?')[1] ?? '')
-  for (const key of ['pessoa', 'feito', 'vistos', 'erro'] as const) {
+  for (const key of ['pessoa', 'sagas', 'feito', 'vistos', 'erro'] as const) {
     const value = search[key]
     if (value !== undefined) query.set(key, String(value))
   }

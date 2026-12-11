@@ -77,7 +77,7 @@ import { ratingModeFor } from '#/content/gallery-rating'
 import { MY_TASTE, personPath } from '#/content/paths'
 import { movedPart } from '#/content/my-taste-tabs'
 import { catalogSearch, tagSearch } from './catalog-search'
-import { seedExpansion, seedTiles } from './seed-grid'
+import { seedCovers, seedExpansion, seedTiles } from './seed-grid'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
@@ -701,6 +701,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   not_attending: 'indisponivel',
   // Not met on create: a Voto after Hoje é este (#398).
   votes_closed: 'indisponivel',
+  votes_open: 'indisponivel',
   // Not met on create: a guest joining by the Session's link (#399).
   name_required: 'nome',
   name_too_long: 'nome',
@@ -883,6 +884,10 @@ export const appTagSearch = (query: string) => tagSearch(appEngine().run, query)
 /** The Grade de sementes for Nova Sessão (#499). */
 export const appSeedTiles = (request: Parameters<typeof seedTiles>[1]) =>
   seedTiles(appEngine().run, request)
+
+/** The covers of the Grade de sementes' tiles (#1507). */
+export const appSeedCovers = (films: readonly string[]) =>
+  seedCovers(appEngine().run, films)
 
 /** The 3 tiles a picked tile opens (#499). */
 export const appSeedExpansion = (

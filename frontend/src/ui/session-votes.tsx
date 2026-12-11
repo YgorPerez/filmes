@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type FormEventHandler,
@@ -47,7 +48,8 @@ import {
 import { SwipeTint } from './vote-cue'
 import { SwipeTutorial } from './vote-tutorial'
 import { useTutorial } from './vote-tutorial-pose'
-import { markSwipeTutorial } from '#/content/session-link'
+import { markSwipeTutorial, readVoteDeck } from '#/content/session-link'
+import { refillDeck } from './deck-refill'
 import { SIDE } from './vote-sides'
 import { BusyLabel } from './kit/busy-label'
 
@@ -405,34 +407,27 @@ function useDeckMotion({
   film,
   cast,
   open,
-  ask,
   sheet,
   quitting,
-  asking,
 }: {
   film: string
   cast: (vote: Vote) => void
   open: () => void
-  /** Vi e gostei asks "Veria de novo hoje?" before it goes (#1100). */
-  ask: () => void
   sheet: boolean
   quitting: boolean
-  asking: boolean
 }) {
   const toss = useThrow(cast)
-  // Vi e gostei, by a button, a key or a drag up, asks first; the card
-  // stays (a drag puts it back) until she answers.
-  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) => {
-    if (vote === 'like') ask()
-    else toss.fling(vote, from)
-  }
+  // Vi e gostei goes at once, as no rewatch: "Já vi, mas reveria" lives
+  // only in the sheet (#1510).
+  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) =>
+    toss.fling(vote, from)
   const swipe = useSwipe({
     card: film,
     answer,
     tap: open,
-    enabled: !toss.leaving && !quitting && !asking,
+    enabled: !toss.leaving && !quitting,
   })
-  useArrowKeys(!sheet && !quitting && !asking && !toss.leaving, answer, open)
+  useArrowKeys(!sheet && !quitting && !toss.leaving, answer, open)
   return { toss, swipe, answer }
 }
 
@@ -453,17 +448,14 @@ function useCardStep(
     },
   })
   const { sheet, setSheet, quitting, guide } = state
-  const [asking, setAsking] = useState(false)
   const motion = useDeckMotion({
     film: film.id,
     cast,
     open: () => setSheet(true),
-    ask: () => setAsking(true),
     sheet,
     quitting: quitting || guide !== null,
-    asking,
   })
-  return { state, asking, setAsking, ...motion }
+  return { state, ...motion }
 }
 
 /** A card up, the next one behind it, and its full sheet when she opens
@@ -486,7 +478,7 @@ export function CardStep({
   tutorial,
   ...top
 }: CardStepProps) {
-  const { state, toss, swipe, answer, asking, setAsking } = useCardStep(
+  const { state, toss, swipe, answer } = useCardStep(
     film,
     cast,
     tutorial,
@@ -509,7 +501,7 @@ export function CardStep({
               {...deckTop({
                 ...top,
                 heading,
-                busy: toss.leaving || quitting || asking,
+                busy: toss.leaving || quitting,
                 state,
               })}
             />
@@ -528,34 +520,18 @@ export function CardStep({
             />
           </>
         )}
-        {asking ? (
-          <AgainAsk
-            answer={(again) => {
-              setAsking(false)
-              if (again) {
-                onRewatch(true)
-                toss.fling('yes')
-              } else toss.fling('like')
-            }}
-            cancel={() => {
-              setAsking(false)
-              heading.current?.focus()
-            }}
-          />
-        ) : (
-          <DeckButtons
-            cast={answer}
-            cue={cue}
-            held={guide !== null || swipe.held}
-            busy={toss.leaving}
-            quitting={quitting}
-            shown={guide !== null}
-            post={{
-              film: film.id,
-              again: top.place < top.total ? again : null,
-            }}
-          />
-        )}
+        <DeckButtons
+          cast={answer}
+          cue={cue}
+          held={guide !== null || swipe.held}
+          busy={toss.leaving}
+          quitting={quitting}
+          shown={guide !== null}
+          post={{
+            film: film.id,
+            again: top.place < top.total ? again : null,
+          }}
+        />
       </DeckDialog>
       {sheet && (
         <CardSheet
@@ -569,56 +545,6 @@ export function CardStep({
         />
       )}
     </>
-  )
-}
-
-/** Vi e gostei's question, in place of the buttons (#1100): "Sim, veria"
- * is her reveria and a sim, the film stays on the list (#401); "Não" is
- * the Vi e gostei, which takes it out. The question takes the focus. */
-function AgainAsk({
-  answer,
-  cancel,
-}: {
-  answer: (again: boolean) => void
-  cancel: () => void
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={VOTES.again.ask}
-      className="mx-auto flex w-full max-w-page flex-col items-center gap-sm px-4 pt-sm pb-tab-safe"
-    >
-      <p
-        ref={(question) => question?.focus()}
-        tabIndex={-1}
-        className="text-title-m outline-none"
-      >
-        {VOTES.again.ask}
-      </p>
-      <div className="flex flex-wrap items-center justify-center gap-md">
-        <button
-          type="button"
-          onClick={() => answer(true)}
-          className={buttonVariants()}
-        >
-          {VOTES.again.yes}
-        </button>
-        <button
-          type="button"
-          onClick={() => answer(false)}
-          className={buttonVariants({ variant: 'option' })}
-        >
-          {VOTES.again.no}
-        </button>
-        <button
-          type="button"
-          onClick={cancel}
-          className={buttonVariants({ variant: 'link' })}
-        >
-          {VOTES.again.cancel}
-        </button>
-      </div>
-    </div>
   )
 }
 
@@ -1098,6 +1024,72 @@ type VoteCardsProps = {
   /** The first-time tutorial (#1341): whether the deck opens on it, and
    * what keeps that she finished or skipped it. */
   tutorial?: TutorialProp
+  /** The link the deck reads again after each card (#1511), to follow
+   * the screen; null follows nothing. */
+  follow?: LinkSearch | null
+}
+
+type LinkSearch = { sessao?: string; chave?: string; presente?: string }
+
+/** After each card, the deck reads the screen again (#1511): the cards
+ * she has not reached follow it (`refillDeck`), and once tonight's film is
+ * confirmed, by a match or a Dono, the deck goes back to the link's list
+ * (`exit`). Only the latest answer counts. */
+function useDeckFollow({
+  follow,
+  reached,
+  setFilms,
+  exit,
+}: {
+  follow: LinkSearch | null
+  reached: number
+  setFilms: (update: (films: readonly Film[]) => readonly Film[]) => void
+  exit: string | null
+}) {
+  const asked = useRef(0)
+  const take = useEffectEvent((fresh: VoteDeck | null) => {
+    if (!fresh) return
+    if (fresh.closed) {
+      if (exit) window.location.assign(exit)
+      return
+    }
+    setFilms((films) => refillDeck(films, reached, fresh.films))
+  })
+  const ask = useEffectEvent(() => {
+    if (!follow) return
+    const mine = ++asked.current
+    readVoteDeck({ data: follow }).then(
+      (fresh) => {
+        if (mine === asked.current) take(fresh)
+      },
+      // A read that failed changes nothing: the next card asks again.
+      () => {},
+    )
+  })
+  useEffect(() => {
+    if (reached > 0) ask()
+  }, [reached])
+}
+
+/** Her yes on a film every other Presente said yes to is the match
+ * (#1511): the deck sends at once, and the voting ends. */
+function useMatchSend(
+  form: RefObject<HTMLFormElement | null>,
+  films: readonly Film[],
+  votes: readonly Vote[],
+) {
+  const cast = useRef(votes.length)
+  const check = useEffectEvent((count: number) => {
+    const grew = count > cast.current
+    cast.current = count
+    const last = count - 1
+    if (grew && votes[last] === 'yes' && films[last]?.match)
+      form.current?.requestSubmit()
+  })
+  const count = votes.length
+  useEffect(() => {
+    check(count)
+  }, [count])
 }
 
 /** Her answers the deck's address came with (#1038), from the first card
@@ -1123,7 +1115,10 @@ function useDeck(
   draft: string | null,
   answered: ReadonlyMap<string, Vote>,
 ) {
-  const { films, standing, kept } = deckParts(deck, revote)
+  const parts = deckParts(deck, revote)
+  const { standing, kept } = parts
+  // The cards follow the screen (#1511): `setFilms`.
+  const [films, setFilms] = useState<readonly Film[]>(parts.films)
   const rewatch = useRewatch()
   const voting = useVotes(
     films,
@@ -1142,7 +1137,7 @@ function useDeck(
     drop: (i, to) => change(i, to),
   })
   const step: Step = film ? 'cards' : order.on ? 'ranking' : 'recap'
-  return { films, standing, voting, order, step, rewatch }
+  return { films, setFilms, standing, voting, order, step, rewatch }
 }
 
 const NONE_ANSWERED: ReadonlyMap<string, Vote> = new Map()
@@ -1161,18 +1156,28 @@ export function VoteCards({
   again = null,
   answered = NONE_ANSWERED,
   tutorial = NO_TUTORIAL,
+  follow = null,
 }: VoteCardsProps) {
-  const { films, standing, voting, order, step, rewatch } = useDeck(
+  const { films, setFilms, standing, voting, order, step, rewatch } = useDeck(
     deck,
     revote,
     draft,
     answered,
   )
   const { votes, film } = voting
+  const form = useRef<HTMLFormElement>(null)
+  useDeckFollow({
+    follow: revote ? null : follow,
+    reached: votes.length,
+    setFilms,
+    exit,
+  })
+  useMatchSend(form, films, votes)
   return (
     <>
       {header?.(step)}
       <form
+        ref={form}
         method="post"
         action={action}
         onSubmit={(event) => {
@@ -2134,6 +2139,7 @@ export function VoteScreen({
                 due: cards.tutorial === true && !tutorial.kept,
                 done: tutorial.done,
               }}
+              follow={link}
             />
           )}
           {screen === 'results' && deck && (

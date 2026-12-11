@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
-import { importsPath, RATINGS_PATH } from '#/content/paths'
+import { importsPath } from '#/content/paths'
+import { IMPORT_SOURCES, sourcePath } from '#/content/imports-search'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
@@ -636,8 +637,8 @@ function Counter({ ratings, needed }: { ratings: number; needed: number }) {
   )
 }
 
-/** Where her Notas get done: below the ruler's minimum, the Galeria's
- * rating mode (#571); else the rating screen. `lead`: the page's one
+/** Where her Notas get done: the Galeria's rating mode, Dar notas
+ * (#571, #1508); the words say whether she is below the minimum. `lead`: the page's one
  * velvet button, on the first visit (#1109). */
 function RateLink({
   fewRatings,
@@ -649,7 +650,7 @@ function RateLink({
   const { taste } = HOME.guide.steps
   return (
     <a
-      href={fewRatings ? RATING_MODE_PATH : RATINGS_PATH}
+      href={RATING_MODE_PATH}
       className={
         lead
           ? buttonClass({ size: 'lg', className: PAGE_ACTION })
@@ -661,31 +662,59 @@ function RateLink({
   )
 }
 
-/** Where Meu gosto gets done: her Notas, or an import of her history.
- * On the first visit, the Notas are the one call and the import a plain
- * link beside it (#1109). */
+/** Where Meu gosto gets done past the first visit: her Notas, or an
+ * import of her history. The first visit has "Traga o seu gosto" (#1512). */
 function TasteActions({
   person,
   fewRatings,
-  lead,
 }: {
   person: string
   fewRatings: boolean
-  lead: boolean
 }) {
   const { taste } = HOME.guide.steps
   return (
     <>
-      <RateLink fewRatings={fewRatings} lead={lead} />
+      <RateLink fewRatings={fewRatings} />
       <a
         href={importsPath(person, true)}
-        className={buttonVariants({
-          variant: lead ? 'link' : 'option',
-          className: lead ? 'px-sm' : undefined,
-        })}
+        className={buttonVariants({ variant: 'option' })}
       >
         {taste.import}
       </a>
+    </>
+  )
+}
+
+/** The first visit's "Traga o seu gosto" (#1512): every source the
+ * import reads as its own card, each opening its row of the import page,
+ * then, for whoever uses none, the rating mode. */
+function BringTaste({ person }: { person: string }) {
+  const { bring } = HOME.guide.steps.taste
+  const imports = importsPath(person, true)
+  return (
+    <>
+      <ul
+        aria-label={bring.sourcesLabel}
+        className="grid grid-cols-2 gap-xs min-[560px]:grid-cols-3"
+      >
+        {IMPORT_SOURCES.map((source) => {
+          const { name, hint } = bring.sources[source]
+          return (
+            <li key={source} className="flex">
+              <a
+                href={sourcePath(imports, source)}
+                className="flex min-h-14 w-full flex-col justify-center gap-2xs rounded-md border border-line px-md py-sm text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+              >
+                <span className="text-title-s">{name}</span>
+                <span className="text-caption text-pretty text-fg-2">
+                  {hint}
+                </span>
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="text-body-m text-pretty text-fg-2">{bring.orRate}</p>
     </>
   )
 }
@@ -721,11 +750,19 @@ function StepContent({
 > & {
   skip: boolean
 }) {
-  return step.step === 'taste' ? (
+  return step.step === 'taste' && lead ? (
+    <>
+      <BringTaste person={person} />
+      <div className="flex flex-wrap items-center gap-xs">
+        <RateLink fewRatings={fewRatings} lead />
+        {skip && <Skip step="taste" />}
+      </div>
+    </>
+  ) : step.step === 'taste' ? (
     <>
       <Counter ratings={ratings} needed={needed} />
       <div className="flex flex-wrap items-center gap-xs">
-        <TasteActions person={person} fewRatings={fewRatings} lead={lead} />
+        <TasteActions person={person} fewRatings={fewRatings} />
         {skip && <Skip step="taste" />}
       </div>
     </>
@@ -752,7 +789,11 @@ function Pending({
   lead,
 }: StepProps) {
   const { guide } = HOME
-  const copy = guide.steps[step.step]
+  // The first visit's Meu gosto is "Traga o seu gosto" (#1512).
+  const copy =
+    step.step === 'taste' && lead
+      ? guide.steps.taste.bring
+      : guide.steps[step.step]
   return (
     <StepFrame state="pending" n={n}>
       <h3 className="flex min-h-7 items-center text-title-s">

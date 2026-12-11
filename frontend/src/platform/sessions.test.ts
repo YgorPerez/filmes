@@ -491,13 +491,15 @@ describe('“Ler” in sessionRequestAction', () => {
       ['climas', 'tenso'],
       ['sem-tristeza', 'sim'],
       ['duracao', '90'],
+      ['passo', 'quem'],
       [
         'pedido',
         'eu e o Quim, algo leve, até 2h, 3 filmes, com pipoca, nada de terror',
       ],
     ])
 
-    expect(location).toMatch(/^\/sessoes\/nova\?nota=[\w-]+$/)
+    // Back on the step "Ler" was tapped on (#1504).
+    expect(location).toMatch(/^\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
     expect(draft).toEqual({
       fields: {
         attendees: ['bruno', 'iara', 'quim'],
@@ -576,6 +578,7 @@ describe('a Programa’s chip in sessionRequestAction (#402)', () => {
         noMoods: ['assustador'],
       },
       reading: null,
+      filled: { by: 'preset', name: 'Encontro' },
     })
   })
 

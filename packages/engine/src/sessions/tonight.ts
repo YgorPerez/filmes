@@ -20,6 +20,12 @@
 // the last one finishes voting, and a Dono confirms one the same way. They
 // are computed from the Votos; nothing new is stored, and they change no
 // order. A Session of one Presente has none, nor one already confirmed.
+//
+// The match (#1511): `castVotes` confirms by itself the first film every
+// Presente said yes to (`tonight` with `match: true`), so a Todos toparam
+// mostly shows only after a Dono undid a match. Undoing (`reopenVotes`, a
+// Dono among the Presentes) takes `tonight` away, which opens the Votos
+// again, and keeps its film in `match_undone`: it is never a match again.
 
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
@@ -42,7 +48,13 @@ import {
   writeSession,
   type ShownFilm,
 } from './file.ts'
-import { latestVotes, leaving, sessionVoters, yesFromAnyone } from './votes.ts'
+import {
+  latestVotes,
+  leaving,
+  sessionVoters,
+  undoneMatches,
+  yesFromAnyone,
+} from './votes.ts'
 
 /** Tonight's film of an open Session: the one a Dono confirmed, or the
  * suggestion. */
@@ -58,6 +70,8 @@ export interface Tonight {
   /** Todos toparam (#647): the films every Presente sent a yes to, in the
    * group order. Empty once confirmed. */
   readonly allYes: ReadonlyArray<string>
+  /** The Votos' match confirmed it, not a Dono (#1511). */
+  readonly match?: true
 }
 
 /** The screen's title, or the IMDb id when it has none. */
@@ -134,6 +148,34 @@ export interface ConfirmTonight {
   readonly title: string
 }
 
+/** Runs `body` in one commit by a Dono among the Presentes of open
+ * Session `id` (the logged-in `Owner`), on the Session read again under
+ * the write. `closed` says why a told Session refuses. */
+const byAttendingOwner = <A, E, R>(
+  id: string,
+  action: string,
+  closed: string,
+  message: string,
+  body: (
+    open: Effect.Success<ReturnType<typeof readOpenSession>>,
+    owner: Effect.Success<ReturnType<typeof attendingOwner>>,
+  ) => Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const owner = yield* attendingOwner(
+      (yield* readSession(id)).frontmatter,
+      action,
+    )
+    const writer = yield* DataStore
+    return yield* writer.transaction({ author: authorOf(owner), message }, () =>
+      Effect.gen(function* () {
+        const open = yield* readOpenSession(id, closed)
+        yield* attendingOwner(open.front, action)
+        return yield* body(open, owner)
+      }),
+    )
+  })
+
 /** Confirms tonight's film, by a Dono among the Presentes (the logged-in
  * `Owner`): records it in `tonight` and closes the Votos. Confirming again
  * replaces the film. One commit, by her. */
@@ -146,23 +188,15 @@ export const confirmTonight = (
 > =>
   Effect.gen(function* () {
     const id = request.session
-    const action = 'escolher o filme de hoje para'
-    const owner = yield* attendingOwner(
-      (yield* readSession(id)).frontmatter,
-      action,
-    )
     const { today } = yield* Run
-    const writer = yield* DataStore
-    return yield* writer.transaction(
-      { author: authorOf(owner), message: `confirm tonight ${id}` },
-      () =>
+    // Read again under the write: a Voto may have changed the screen.
+    return yield* byAttendingOwner(
+      id,
+      'escolher o filme de hoje para',
+      'o filme de hoje vai no Feedback',
+      `confirm tonight ${id}`,
+      ({ session, front }, owner) =>
         Effect.gen(function* () {
-          // Read again under the write: a Voto may have changed the screen.
-          const { session, front } = yield* readOpenSession(
-            id,
-            'o filme de hoje vai no Feedback',
-          )
-          yield* attendingOwner(front, action)
           const screen = shownFilms(currentVersion(front))
           const film = screen.find((f) => f.id === request.film)
           if (
@@ -173,6 +207,14 @@ export const confirmTonight = (
               'invalid_usage',
               `${request.film} não está mais na lista da Sessão ${id}`,
             )
+          const result: ConfirmTonight = {
+            session: { id, file: sessionRelative(id) },
+            film: film.id,
+            title: titleOf(film),
+          }
+          // Already tonight's film (the match, #1511, which the phone
+          // confirms after it): it stays as it was, the match too.
+          if (storedTonight(front)?.film === film.id) return result
           front.set(
             'tonight',
             new Map<string, YamlValue>([
@@ -183,10 +225,52 @@ export const confirmTonight = (
             ]),
           )
           yield* writeSession(id, front, session.body)
-          const result: ConfirmTonight = {
+          return result
+        }),
+    )
+  })
+
+export interface ReopenVotes {
+  readonly session: { readonly id: string; readonly file: string }
+  /** The film that was tonight's. */
+  readonly film: string
+}
+
+/** Undoes tonight's film (#1511), by a Dono among the Presentes (the
+ * logged-in `Owner`): takes `tonight` away, which opens the Votos again,
+ * and keeps the film in `match_undone`, so the Votos never make it a
+ * match again. One commit, by her. */
+export const reopenVotes = (request: {
+  readonly session: string
+}): Effect.Effect<
+  ReopenVotes,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
+  Effect.gen(function* () {
+    const id = request.session
+    return yield* byAttendingOwner(
+      id,
+      'reabrir os Votos da',
+      'os Votos não reabrem',
+      `reopen votes ${id}`,
+      ({ session, front }) =>
+        Effect.gen(function* () {
+          const confirmed = storedTonight(front)
+          if (confirmed === null)
+            return yield* engineError(
+              'invalid_usage',
+              `os Votos da Sessão ${id} estão abertos`,
+              'votes_open',
+            )
+          front.delete('tonight')
+          front.set('match_undone', [
+            ...new Set([...undoneMatches(front), confirmed.film]),
+          ])
+          yield* writeSession(id, front, session.body)
+          const result: ReopenVotes = {
             session: { id, file: sessionRelative(id) },
-            film: film.id,
-            title: titleOf(film),
+            film: confirmed.film,
           }
           return result
         }),

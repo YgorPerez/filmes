@@ -13,12 +13,16 @@ import { useHydrated } from './kit/fetch-form'
 import {
   ACTION_BAR,
   ACTION_BAR_LINE,
+  DecadeGroup,
   Decades,
   Duration,
   FineConstraints,
+  ListsOnly,
+  MinDuration,
   NightNo,
   Popularity,
   SeriesOrder,
+  Triggers,
   useChosenFilms,
 } from './new-session'
 import { Adjust, AdjustSection } from './adjust'
@@ -48,6 +52,7 @@ import { REQUEST_STEPS } from './request-steps.copy'
 import {
   fineRefused,
   refusalStep,
+  STEPS,
   stepLines,
   type StepScreenId,
 } from './request-step-lines'
@@ -90,7 +95,7 @@ export function SessionEditScreen({
 }) {
   const flow = useStepFlow(
     step ?? null,
-    refusal ? refusalStep(refusal) : 'resumo',
+    refusal ? refusalStep(refusal) : STEPS[0],
   )
   const form = typeof page === 'object' && page !== null ? page : null
   return (
@@ -189,6 +194,9 @@ function SessionEditForm({
         {SESSION_EDIT.submit}
       </button>
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
+      {/* The step she posts from: "Salvar como Programa" comes back to it
+          (#1504). */}
+      <input type="hidden" name="passo" value={flow.screen} />
       {/* The Presentes too (#548): a field with nobody checked is refused. */}
       <input type="hidden" name="presentes-campo" value="sim" />
       <EditFields
@@ -413,17 +421,9 @@ function useLines(page: Page, data: FormData | null, similar: string[]) {
 function FirstSteps({ page, flow }: { page: Page; flow: StepFlow }) {
   const asked = page.fields
   const { steps } = REQUEST_STEPS
-  const owner = page.people.find((p) => p.owner)
   return (
     <>
-      <StepScreen
-        id="quem"
-        flow={flow}
-        title={steps.quem.title}
-        keep={(input) =>
-          input.name === 'presentes' && input.value === owner?.person
-        }
-      >
+      <StepScreen id="quem" flow={flow} title={steps.quem.title} any={false}>
         <AttendeeOptions people={page.people} selected={page.attendees} bare />
       </StepScreen>
       <StepScreen id="tipo" flow={flow} title={steps.tipo.title} any={false}>
@@ -447,6 +447,7 @@ function FirstSteps({ page, flow }: { page: Page; flow: StepFlow }) {
         lead={steps.onde.lead}
       >
         <OnlyOurs choice={page.ours} asked={asked.onlyOurs} sendHousehold />
+        <ListsOnly asked={asked} />
       </StepScreen>
       <StepScreen
         id="tempo"
@@ -458,6 +459,7 @@ function FirstSteps({ page, flow }: { page: Page; flow: StepFlow }) {
           maxDuration={asked.maxDuration}
           labelledBy="passo-tempo-titulo"
         />
+        <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
     </>
   )
@@ -469,11 +471,13 @@ function LastSteps({
   flow,
   films,
   onPeopleBox,
+  onDecadesBox,
 }: {
   page: Page
   flow: StepFlow
   films: Asked['films']
   onPeopleBox: (box: HTMLElement | null) => void
+  onDecadesBox: (box: HTMLElement | null) => void
 }) {
   const asked = page.fields
   const live = useHydrated()
@@ -493,7 +497,8 @@ function LastSteps({
           off={asked.child === false}
         />
         <Popularity asked={asked} />
-        <Decades asked={asked} />
+        <Triggers asked={asked} />
+        <Decades asked={asked} onBox={onDecadesBox} />
       </StepScreen>
       <StepScreen
         id="parecido"
@@ -577,6 +582,7 @@ function EditFields({
   const { panel, films, similarLabels, now, base } = useAsked(page, data)
   const lines = useLines(page, data, similarLabels)
   const [peopleBox, setPeopleBox] = useState<HTMLElement | null>(null)
+  const [decadesBox, setDecadesBox] = useState<HTMLElement | null>(null)
   const adjust = (
     <Adjust
       sliders={page.sliders}
@@ -589,9 +595,14 @@ function EditFields({
       show={fineRefused(refusal)}
       fromStart
       peopleIn={peopleBox}
+      decadesIn={{
+        box: decadesBox,
+        render: (binding) => <DecadeGroup asked={asked} {...binding} />,
+      }}
       seenAndRating={
         <SessionSeenAndRating
           asked={asked}
+          seen={false}
           child={{ people: page.people, attendees: page.attendees }}
         />
       }
@@ -611,6 +622,7 @@ function EditFields({
         flow={flow}
         films={films}
         onPeopleBox={setPeopleBox}
+        onDecadesBox={setDecadesBox}
       />
       <Summary
         page={page}

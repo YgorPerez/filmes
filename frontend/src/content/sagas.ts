@@ -19,6 +19,8 @@ export type SagaFilmRow = {
   year: number | null
   /** She has a Já visto or a Nota of it already. */
   seen: boolean
+  /** Its TMDB poster, for the saga's sheet (#1513); none on a post. */
+  poster?: string | null
 }
 
 /** An opened saga: its films in release order. */

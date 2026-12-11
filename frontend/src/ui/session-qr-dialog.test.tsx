@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The "Mostrar QR" dialog (#396, #646): it opens as a modal with the link's
+// The "Chamar" dialog (#396, #646): it opens as a modal with the link's
 // QR, the join code when the Session has one, and Fechar closes it.
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

@@ -105,6 +105,20 @@ it('fills the Presentes with the members and marks the Padrões on top, keeping 
   })
 })
 
+it('comes back on the step it was tapped on, saying the Casa filled it (#1504)', async () => {
+  const sessions = sessionsFromEngine(
+    await engineWithDefaults(useFixture()),
+    'bruno',
+  )
+  const { location, draft } = await postForm(sessions, [
+    ['presentes', 'bruno'],
+    ['passo', 'quem'],
+    ['usar-casa', 'casa-do-bruno'],
+  ])
+  expect(new URL(location, ORIGIN).searchParams.get('passo')).toBe('quem')
+  expect(draft?.filled).toEqual({ by: 'household', name: 'Casa do Bruno' })
+})
+
 it('starts the Painel at the Casa’s steps (#505)', async () => {
   const engine = await engineWithDefaults(useFixture())
   const set = await engine.run(

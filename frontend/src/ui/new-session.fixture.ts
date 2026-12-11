@@ -208,9 +208,19 @@ export const DRAFT: NewSessionDraft = {
   },
 }
 
-export const showDraft = (draft: NewSessionDraft, similar?: string) => {
+export const showDraft = (
+  draft: NewSessionDraft,
+  similar?: string,
+  step?: StepScreenId,
+) => {
   render(
-    createElement(NewSession, { options: OPTIONS, draft, note: NOTE, similar }),
+    createElement(NewSession, {
+      options: OPTIONS,
+      draft,
+      note: NOTE,
+      similar,
+      step,
+    }),
   )
   return screen.getByRole('form', {
     name: SESSIONS.form.label,

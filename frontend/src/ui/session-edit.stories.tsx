@@ -28,6 +28,9 @@ const meta = {
   component: SessionEditScreen,
   args: {
     id: '2026-11-20-iara',
+    // The summary, as the stories below show it; the edit itself opens on
+    // step 1 (#1504, `FirstStep`).
+    step: 'resumo',
     page: {
       id: '2026-11-20-iara',
       fields: {
@@ -76,7 +79,9 @@ export const Filled: Story = {
     // "Ajustar" under the Ajuste fino, and "Salvar como Programa" (#1298).
     await expect(page.getByRole('button', { name: /^Ajustar/u })).toBeVisible()
     const folds = [...canvasElement.querySelectorAll('details > summary')]
+    // "Ano exato" is the Limites step's (#1506).
     await expect(folds.map((fold) => fold.textContent)).toEqual([
+      'Ano exato',
       'Salvar como Programa',
     ])
     // A line opens its step, Voltar comes back to the summary.
@@ -90,9 +95,26 @@ export const Filled: Story = {
   },
 }
 
+/** The edit opens on step 1, Quem, with no "Tanto faz" (#1504). */
+export const FirstStep: Story = {
+  args: { step: undefined },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.getByRole('heading', {
+        level: 1,
+        name: REQUEST_STEPS.steps.quem.title,
+      }),
+    ).toBeVisible()
+    await expect(
+      page.queryByRole('button', { name: REQUEST_STEPS.any }),
+    ).toBeNull()
+  },
+}
+
 /** A refusal comes back on its step's screen (#1481). */
 export const Refused: Story = {
-  args: { refusal: 'duracao' },
+  args: { refusal: 'duracao', step: undefined },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('heading', {

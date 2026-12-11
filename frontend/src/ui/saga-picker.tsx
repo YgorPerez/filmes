@@ -4,22 +4,21 @@ import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
-import { KitIcon as Icon } from './kit/icon'
-import { PostAnswers, PostForm } from './kit/post-form'
+import { PostAnswers } from './kit/post-form'
 import { Alert } from './kit/status'
 import { BusyLabel } from './kit/busy-label'
-import { CHOSEN_CHECKED } from './ds/chosen'
-import { RatingScale } from './rating-scale'
+import { Toast, ToastRegion } from './ds/toast'
+import { SagaSheet, useSagaMarks } from './saga-sheet'
+import { SAGA_SHEET as SHEET } from './saga-sheet.copy'
 import { SAGA_PICKER as COPY } from './saga-picker.copy'
 
 // "Já vi a saga inteira" (#1490), shared by the screens where someone
 // with few Notas says at once what she saw (the guest's "Traga o seu
 // gosto" on the Link da Sessão; Avaliar, #1492). The covers of the best
-// known Sagas and a name search under them; a tap opens the saga's films,
-// all checked, she unchecks what she did not see and may give any of them
-// a Nota, and "Pronto" posts `saga`, each checked `filme` and its
-// `nota-<id>` to `action`, which records them by `recordSeenBatch`. The
-// screen hands it its readers. Needs the JavaScript (Dono, 2026-12-10).
+// known Sagas and a name search under them; a tap opens the saga in its
+// sheet (`saga-sheet.tsx`, #1513), which posts to `action`; the page says
+// what it recorded in its toast. The screen hands it its readers. Needs
+// the JavaScript (Dono, 2026-12-10).
 
 type Search = { query: string; found: ReadonlyArray<SagaCard> | null }
 
@@ -43,7 +42,10 @@ function useSagaList(readers: SagaReaders) {
 }
 
 /** The saga she tapped, read for her. */
-function useChosenSaga(readers: SagaReaders) {
+function useChosenSaga(
+  readers: SagaReaders,
+  onPending?: (count: number) => void,
+) {
   const [chosen, setChosen] = useState<SagaChoice | null>(null)
   const [opening, setOpening] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -53,8 +55,14 @@ function useChosenSaga(readers: SagaReaders) {
     setFailed(read === null)
     setChosen(read)
     setOpening(null)
+    // Every film she has not seen starts marked.
+    onPending?.(read?.films.filter((film) => !film.seen).length ?? 0)
   }
-  return { chosen, opening, failed, open, close: () => setChosen(null) }
+  const close = () => {
+    setChosen(null)
+    onPending?.(0)
+  }
+  return { chosen, opening, failed, open, close }
 }
 
 /** One saga's cover: a button that opens its films. */
@@ -196,138 +204,12 @@ function SagaCovers({
   )
 }
 
-/** One film of the opened saga: checked, unless she has it already; its
- * Nota folded under it, on the shared Escala de nota. */
-function SagaFilmRow({
-  film,
-  name,
-}: {
-  film: SagaChoice['films'][number]
-  name?: string
-}) {
-  const title = COPY.year(film.title, film.year)
-  return (
-    <li className="flex flex-col gap-xs border-line not-first:border-t not-first:pt-sm">
-      <label
-        className={`flex min-h-touch cursor-pointer items-center gap-sm rounded-md border-2 border-transparent px-sm ${CHOSEN_CHECKED}`}
-      >
-        <input
-          type="checkbox"
-          name="filme"
-          value={film.id}
-          defaultChecked
-          disabled={film.seen}
-          className="size-5 shrink-0 accent-brand"
-        />
-        <span className="min-w-0 flex-1">
-          <span className="block text-pretty">{title}</span>
-          {film.seen && (
-            <span className="block text-caption font-normal text-fg-2">
-              {COPY.seen(name)}
-            </span>
-          )}
-        </span>
-      </label>
-      {!film.seen && (
-        <details className="group px-sm">
-          <summary className="inline-flex min-h-touch cursor-pointer list-none items-center gap-2xs text-caption font-bold text-fg underline underline-offset-2 select-none [&::-webkit-details-marker]:hidden">
-            {COPY.rate}
-            <Icon
-              name="chevron"
-              className="size-4 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
-            />
-          </summary>
-          <div className="pt-xs">
-            <RatingScale
-              name={`nota-${film.id}`}
-              label={COPY.rating(title)}
-              none={COPY.noRating}
-              ends={false}
-            />
-          </div>
-        </details>
-      )}
-    </li>
-  )
-}
-
-/** Whether some film is still checked: "Pronto" with none says so. */
-const someChecked = (form: HTMLFormElement) =>
-  form.querySelector('input[name="filme"]:checked:not(:disabled)') !== null
-
-type ChosenSagaProps = {
-  saga: SagaChoice
-  action: string
-  onBack: () => void
-  name?: string
-  saveFailed: boolean
-}
-
-/** The opened saga: its films to uncheck, and "Pronto". */
-function ChosenSaga({
-  saga,
-  action,
-  onBack,
-  name,
-  saveFailed,
-}: ChosenSagaProps) {
-  const [empty, setEmpty] = useState(false)
-  return (
-    <PostForm
-      action={action}
-      label={COPY.title}
-      check={(form) => {
-        const ok = someChecked(form)
-        setEmpty(!ok)
-        return ok
-      }}
-      className="flex flex-col gap-md"
-    >
-      {(busy) => (
-        <>
-          <input type="hidden" name="saga" value={saga.id} />
-          <h3
-            tabIndex={-1}
-            ref={(el) => el?.focus()}
-            className="text-title-m text-balance outline-none"
-          >
-            {saga.label}
-          </h3>
-          <p className="max-w-[60ch] text-pretty text-fg-2">
-            {COPY.chosenLead(name)}
-          </p>
-          <ul className="flex flex-col gap-sm">
-            {saga.films.map((film) => (
-              <SagaFilmRow key={film.id} film={film} name={name} />
-            ))}
-          </ul>
-          {saveFailed && <Alert>{COPY.saveFailed}</Alert>}
-          {empty && <Alert>{COPY.nothing}</Alert>}
-          <div className="flex flex-wrap items-center gap-md">
-            <button type="submit" disabled={busy} className={buttonVariants()}>
-              <BusyLabel busy={busy} label={COPY.done} pending={COPY.sending} />
-            </button>
-            <button
-              type="button"
-              onClick={onBack}
-              className={buttonVariants({ variant: 'link' })}
-            >
-              {COPY.other}
-            </button>
-          </div>
-        </>
-      )}
-    </PostForm>
-  )
-}
-
+/** The page's answer to Gravar: a failure stays in the sheet; the saga
+ * recorded closes it and says so in the toast. */
 function sagaAnswer(
   stayOnPage: boolean,
-  label: string | undefined,
-  name: string | undefined,
   failed: (failed: boolean) => void,
-  saved: (message: string) => void,
-  close: () => void,
+  saved: () => void,
 ) {
   return (to: string) => {
     if (!stayOnPage) return false
@@ -339,11 +221,47 @@ function sagaAnswer(
       return true
     }
     if (status !== 'gravada') return false
-    return () => {
-      if (label !== undefined) saved(COPY.saved(label, name))
-      close()
-    }
+    return saved
   }
+}
+
+/** The opened saga in its sheet, with the marks it keeps. */
+function OpenedSaga({
+  saga,
+  action,
+  name,
+  stayOnPage,
+  onClose,
+  onSaved,
+  onPending,
+}: {
+  saga: SagaChoice
+  action: string
+  name?: string
+  stayOnPage: boolean
+  onClose: () => void
+  onSaved: (message: string) => void
+  onPending?: (count: number) => void
+}) {
+  const marks = useSagaMarks(saga, onPending)
+  const [saveFailed, setSaveFailed] = useState(false)
+  const count = marks.marked.length
+  const answer = sagaAnswer(stayOnPage, setSaveFailed, () => {
+    onSaved(SHEET.saved(count, saga.label))
+    onClose()
+  })
+  return (
+    <PostAnswers onAnswer={answer}>
+      <SagaSheet
+        saga={saga}
+        action={action}
+        name={name}
+        onClose={onClose}
+        saveFailed={saveFailed}
+        marks={marks}
+      />
+    </PostAnswers>
+  )
 }
 
 type SagaPickerProps = {
@@ -354,11 +272,14 @@ type SagaPickerProps = {
   action: string
   name?: string
   stayOnPage?: boolean
+  /** How many of the opened saga's films wait for its Gravar, for the
+   * page's Pronto bar (#1513). */
+  onPending?: (count: number) => void
 }
 
-/** "Já vi a saga inteira": the covers and the search, or the saga she
- * opened. `sagas` are the best known (null when they could not be read),
- * `loading` while they come. */
+/** "Já vi a saga inteira": the covers and the search; a tap opens the
+ * saga in its sheet. `sagas` are the best known (null when they could not
+ * be read), `loading` while they come. */
 export function SagaPicker({
   sagas,
   loading = false,
@@ -366,61 +287,44 @@ export function SagaPicker({
   action,
   name,
   stayOnPage = false,
+  onPending,
 }: SagaPickerProps) {
   const list = useSagaList(readers)
-  const chosen = useChosenSaga(readers)
+  const chosen = useChosenSaga(readers, onPending)
   const [saved, setSaved] = useState<string | null>(null)
-  const [saveFailed, setSaveFailed] = useState(false)
-  const close = () => {
-    setSaveFailed(false)
-    chosen.close()
-  }
-  const answer = sagaAnswer(
-    stayOnPage,
-    chosen.chosen?.label,
-    name,
-    setSaveFailed,
-    setSaved,
-    close,
-  )
   return (
     <section aria-labelledby="sagas" className="flex flex-col gap-md">
       <div className="flex flex-col gap-xs">
         <h2 id="sagas" className="text-title-m">
           {COPY.title}
         </h2>
-        {!chosen.chosen && (
-          <p className="max-w-[60ch] text-pretty text-fg-2">
-            {COPY.lead(name)}
-          </p>
-        )}
+        <p className="max-w-[60ch] text-pretty text-fg-2">{COPY.lead(name)}</p>
       </div>
-      {chosen.chosen ? (
-        <PostAnswers onAnswer={answer}>
-          <ChosenSaga
-            saga={chosen.chosen}
-            action={action}
-            onBack={close}
-            name={name}
-            saveFailed={saveFailed}
-          />
-        </PostAnswers>
-      ) : (
-        <>
-          {saved && (
-            <p role="status" className="text-fg">
-              {saved}
-            </p>
-          )}
-          <SagaCovers
-            sagas={sagas}
-            loading={loading}
-            list={list}
-            chosen={chosen}
-          />
-          <SagaSearch list={list} />
-        </>
+      <SagaCovers sagas={sagas} loading={loading} list={list} chosen={chosen} />
+      <SagaSearch list={list} />
+      {chosen.chosen && (
+        <OpenedSaga
+          key={chosen.chosen.id}
+          saga={chosen.chosen}
+          action={action}
+          name={name}
+          stayOnPage={stayOnPage}
+          onClose={chosen.close}
+          onSaved={setSaved}
+          onPending={onPending}
+        />
       )}
+      <ToastRegion>
+        {saved && (
+          <Toast
+            key={saved}
+            tone="ok"
+            message={saved}
+            onClose={() => setSaved(null)}
+            closeAfter={6000}
+          />
+        )}
+      </ToastRegion>
     </section>
   )
 }

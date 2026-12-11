@@ -16,6 +16,8 @@ type TonightFilm = {
   /** Its Motivo; null with none. */
   reason: string | null
   confirmed: boolean
+  /** The Votos' match confirmed it (#1511): "Deu match". */
+  match?: true
   /** Where to watch it in Brazil (#482); absent when TMDB did not answer
    * or does not know the film. */
   watchProviders?: WatchProviders
@@ -136,6 +138,7 @@ function ConfirmedMark() {
 
 /** Confirmed, suggested, or the one everyone said yes to. */
 function headingOf(tonight: TonightFilm, allYes: boolean) {
+  if (tonight.match) return TONIGHT.match
   if (tonight.confirmed) return TONIGHT.confirmed
   return allYes ? TONIGHT.allYesTonight : TONIGHT.suggested
 }

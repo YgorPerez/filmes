@@ -1,10 +1,11 @@
 // "Já vi a saga inteira" (#1490): the best-known Sagas' covers, the name
-// search, and one saga's films to uncheck, each with its Nota folded.
+// search; a tap opens the saga's sheet (#1513).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import type { SagaCard, SagaChoice, SagaReaders } from '#/content/sagas'
 import { SagaPicker } from './saga-picker'
 import { SAGA_PICKER as COPY } from './saga-picker.copy'
+import { SAGA_SHEET as SHEET } from './saga-sheet.copy'
 
 const ACTION = '/participar/sagas?sessao=s&chave=k&presente=marina'
 
@@ -19,10 +20,10 @@ const CAIS: SagaChoice = {
   id: 'Q2',
   label: 'Trilogia do Cais',
   films: [
-    { id: 'tt1', title: 'Cais', year: 2015, seen: false },
-    { id: 'tt2', title: 'Cais 2', year: 2017, seen: false },
-    { id: 'tt3', title: 'Cais 3', year: 2019, seen: true },
-    { id: 'tt4', title: 'Cais: O Fim', year: 2022, seen: false },
+    { id: 'tt1', title: 'Cais', year: 2015, seen: false, poster: null },
+    { id: 'tt2', title: 'Cais 2', year: 2017, seen: false, poster: null },
+    { id: 'tt3', title: 'Cais 3', year: 2019, seen: true, poster: null },
+    { id: 'tt4', title: 'Cais: O Fim', year: 2022, seen: false, poster: null },
   ],
 }
 
@@ -43,37 +44,23 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The covers, a tap opens the saga with its films checked; she unchecks
- * one and gives another a Nota. */
+/** The covers; a tap opens the saga in its sheet, never a list in the
+ * page, and closing it comes back to the covers. */
 export const Pick: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await userEvent.click(
       canvas.getByRole('button', { name: COPY.open('Trilogia do Cais', 4) }),
     )
+    const sheet = await within(document.body).findByRole('dialog', {
+      name: 'Trilogia do Cais',
+    })
+    await expect(within(sheet).getByText(SHEET.marked(4, 4))).toBeVisible()
+    await expect(canvas.queryByRole('checkbox')).toBeNull()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Fechar' }))
     await expect(
-      canvas.getByRole('heading', { name: 'Trilogia do Cais' }),
-    ).toHaveFocus()
-    await expect(
-      canvas.getByRole('checkbox', { name: /Cais \(2015\)/u }),
-    ).toBeChecked()
-    // The one she has already: checked and out of the post.
-    await expect(
-      canvas.getByRole('checkbox', { name: /Cais 3 \(2019\)/u }),
-    ).toBeDisabled()
-    await userEvent.click(
-      canvas.getByRole('checkbox', { name: /Cais 2 \(2017\)/u }),
-    )
-    await userEvent.click(canvas.getAllByText(COPY.rate)[0]!)
-    await userEvent.click(canvas.getAllByRole('radio', { name: 'Nota 8' })[0]!)
-    const form = canvasElement.querySelector<HTMLFormElement>(
-      `form[action="${ACTION}"]`,
-    )!
-    const data = new FormData(form)
-    await expect(data.get('saga')).toBe('Q2')
-    await expect(data.getAll('filme')).toEqual(['tt1', 'tt4'])
-    await expect(data.get('nota-tt1')).toBe('8')
-    await userEvent.click(canvas.getByRole('button', { name: COPY.other }))
+      within(document.body).queryByRole('dialog', { name: 'Trilogia do Cais' }),
+    ).toBeNull()
     await expect(
       canvas.getByRole('button', { name: COPY.open('Universo Estelar', 2) }),
     ).toBeVisible()

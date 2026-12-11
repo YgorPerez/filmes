@@ -323,6 +323,8 @@ test(
       'tt9016503',
       'tt9016504',
     ])
+    // The sheet shows each film's cover (#1513): a poster or none.
+    expect(cais?.films.every((f) => f.poster !== undefined)).toBe(true)
     const form = new FormData()
     form.set('saga', 'Q9016501')
     form.append('filme', 'tt9016501')

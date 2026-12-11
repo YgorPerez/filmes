@@ -124,13 +124,35 @@ test('the link suggests once everyone voted, naming only her in the Motivo', () 
     await voteYes(fixture, session, films, 'iara')
     expect((await link())?.tonight).toBeUndefined()
 
-    await voteYes(fixture, session, films, 'bruno')
+    // A yes of his on a film of hers would be the match (#1511).
+    await fixture.ok(
+      castVotes({
+        session,
+        person: 'bruno',
+        version: 1,
+        votes: [{ film: films[2]!, vote: 'no' }],
+      }),
+    )
     // Bruno likes Rui Tavares too.
     expect((await link())?.tonight).toEqual({
       film: films[0],
       title: 'A Volta do Mar',
       reason: 'Porque você gosta de Rui Tavares',
       confirmed: false,
+    })
+  }))
+
+test('the first film everyone said yes to is the match, tonight’s film on the link (#1511)', () =>
+  withSession(useFixture(), async ({ fixture, session, films, link }) => {
+    await voteYes(fixture, session, films, 'iara')
+    await voteYes(fixture, session, films, 'bruno')
+
+    expect((await link())?.tonight).toEqual({
+      film: films[0],
+      title: 'A Volta do Mar',
+      reason: 'Porque você gosta de Rui Tavares',
+      confirmed: true,
+      match: true,
     })
   }))
 

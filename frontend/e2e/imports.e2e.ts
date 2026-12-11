@@ -573,11 +573,11 @@ test('a name no Pessoa has says so', async ({ page }) => {
 })
 
 // The rating screen (#144), the Import's twin for a Dona with no Letterboxd
-// nor Trakt: the guide sends her to the Galeria's rating mode (#571), and
-// Dar notas keeps the search, where she rates two films in their rows, with
-// no reload (#923), and Pronto writes them to her file in one go. Each project has its own Dona, so the other
-// tests never see her Notas.
-test('a Dona with no history is sent to the rating mode, and rates from the search', async ({
+// nor Trakt: the guide sends her to the Galeria's rating mode (#571), which
+// Dar notas is too (#1508): she rates two films from it filtered, with no
+// reload, and Pronto writes them to her file in one go. Each project has
+// its own Dona, so the other tests never see her Notas.
+test('a Dona with no history is sent to the rating mode, and rates from it filtered', async ({
   page,
 }, info) => {
   const slug = `nina-${info.project.name}`
@@ -587,52 +587,45 @@ test('a Dona with no history is sent to the rating mode, and rates from the sear
   await page.getByRole('link', { name: 'Avaliar o que já vi' }).click()
   await expect(page).toHaveURL(/\/galeria\/avaliar$/)
 
+  // Dar notas is that page (#1508): she rates from it filtered, by the
+  // title search and a quick chip, and the Pronto bar stays.
   await page.goto('/meu-gosto/notas')
-  await expect(
-    page.getByRole('link', { name: 'Abrir a Galeria para avaliar' }),
-  ).toHaveAttribute('href', '/galeria/avaliar')
-  await snap(page, info, 'notas')
-
-  const search = section(page, 'Buscar no Catálogo')
-  const rate = async (query: string, film: string, rating: number) => {
-    await search.getByRole('combobox').fill(query)
-    await search
-      .getByRole('option')
-      .filter({ has: page.getByText(film, { exact: true }) })
-      .first()
-      .click()
-    await search
-      .getByRole('group', { name: `Nota de 1 a 10 para ${film}` })
-      .getByRole('button', { name: `Nota ${rating}` })
-      .click()
-    await expect(
-      search.getByText(`nota ${rating} de 10, ainda não salva`),
-    ).toBeVisible()
-    // The page stayed: the search keeps what she typed, and its list, open
-    // again, says the Nota.
-    await expect(search.getByRole('combobox')).toHaveValue(query)
+  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+  const grid = page.getByRole('list', { name: 'Filmes' })
+  const strip = page.getByRole('group', { name: /^Nota de / })
+  const rate = async (film: string, rating: number) => {
+    const cover = grid.getByRole('button', { name: film })
+    await expect(async () => {
+      await cover.click()
+      await expect(strip).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await strip.getByRole('button', { name: `Nota ${rating}` }).click()
+    await expect(cover).toHaveAccessibleName(
+      new RegExp(`, Já vi · ${rating} de 10$`),
+    )
   }
-  await rate('fronteira', 'Fronteira (2008)', 6)
-  await rate('milagres', 'Pequenos Milagres (2019)', 8)
-
-  const mine = section(page, 'Ainda não salvas')
-  await expect(mine.getByRole('listitem')).toHaveCount(2)
-  await snap(page, info, 'notas-rascunho')
+  const search = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
+  await reactHydrated(search)
+  await search.fill('fronteira')
+  await expect(page).toHaveURL(/[?&]q=fronteira/)
+  await rate('Fronteira (2008)', 6)
+  await search.fill('')
+  await expect(page).not.toHaveURL(/[?&]q=/)
   await page
-    .getByRole('region', { name: 'Suas Notas desta vez' })
-    .getByRole('button', { name: 'Pronto: gravar 2 Notas' })
+    .locator('details[name="explorar-filtros"] > summary')
+    .filter({ hasText: /^Década/ })
     .click()
-
-  // The live search's result line is a status too (#923): the notice is
-  // the other one.
+  await page
+    .getByRole('list', { name: 'Década' })
+    .getByRole('link', { name: 'Anos 2010', exact: true })
+    .click()
+  await expect(page).toHaveURL(/[?&]decada=2010/)
+  await rate('Pequenos Milagres (2019)', 8)
+  await expect(page.getByText('2 notas a gravar')).toBeVisible()
+  await snap(page, info, 'notas-rascunho')
+  await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(
-    notice(page).filter({ hasNotText: 'Resultado para' }),
-  ).toHaveText('2 Notas salvas no seu gosto.')
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
-  await expect(section(page, 'Ainda não salvas')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Dar mais notas' }).click()
-  await expect(
-    page.getByRole('link', { name: 'Abrir a Galeria para avaliar' }),
+    page.getByRole('status').filter({ hasText: '2 notas salvas.' }),
   ).toBeVisible()
   const view = await engineRun((engine) => engine.run(personView(slug)))
   expect(
@@ -674,26 +667,43 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   const email = `${slug}@example.org`
   await addOwner(name, email)
   await loginAs(page, email)
+  // Dar notas is the rating mode, whose Sagas shelf opens the picker
+  // (#1508).
   await page.goto('/meu-gosto/notas')
+  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+  await page
+    .getByRole('navigation', { name: 'Destaques' })
+    .getByRole('link', { name: 'Sagas' })
+    .click()
+  await expect(page).toHaveURL(/\/galeria\/avaliar\?sagas=sim$/)
   const picker = section(page, 'Já vi a saga inteira')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',
   })
   await reactHydrated(cover)
-  await expect(page.getByText('0 de 20 Notas', { exact: true })).toBeVisible()
+  await expect(
+    page.getByText('Mais 20 notas e a gente começa a acertar'),
+  ).toBeVisible()
   await snap(page, info, 'dar-notas-saga-capas')
   await cover.click()
-  await picker.getByText('Dar nota', { exact: true }).first().click()
-  await picker.getByRole('radio', { name: 'Nota 8' }).click()
-  await picker.getByRole('button', { name: 'Pronto', exact: true }).click()
-  await expect(picker.getByRole('status')).toHaveText(
-    'Trilogia do Cais: filmes guardados no seu gosto.',
-  )
-  await expect(page.getByText('1 de 20 Notas', { exact: true })).toBeVisible()
+  const sheet = page.getByRole('dialog', { name: 'Trilogia do Cais' })
+  await sheet.getByRole('button', { name: 'Próximo' }).click()
+  await sheet.getByRole('button', { name: 'Nota 8' }).click()
+  await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'da Trilogia do Cais' }),
+  ).toHaveText('4 filmes da Trilogia do Cais marcados')
+  await expect(
+    page.getByText('Mais 19 notas e a gente começa a acertar'),
+  ).toBeVisible()
 
   await page.goto('/meu-gosto/importar')
   await reactHydrated(cover)
   await snap(page, info, 'importar-saga-capas')
   await cover.click()
-  await expect(picker.getByText('já está no seu gosto')).toHaveCount(4)
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Trilogia do Cais' })
+      .getByRole('button', { name: /, já visto$/u }),
+  ).toHaveCount(4)
 })

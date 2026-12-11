@@ -12,25 +12,12 @@ import { AgainstMark, StrengthMark } from './ds/evidence-line'
 // "Saiu da prateleira"). The Força's dots are the app's one mark,
 // `StrengthMark` of `ds/evidence-line.tsx` (#1216).
 
-/** Where the key opens from its "?": `end` (the default) grows to the
- * left, for a "?" at the right of its row; `start` grows to the right,
- * for the one beside the Session's date (#966). On a phone it spans the
- * window less its 16px gutters, under the "?", wherever the "?" sits: it
- * never falls off the screen. */
-const LEGEND_ALIGN = {
-  end: 'sm:right-0',
-  start: 'sm:left-0',
-} as const
-
 /** The three Forças in words, behind a "?" (#272): the Presentes are in
  * the page's head, and the key is for who asks. A tap outside or Esc
- * closes it, and so does opening the ⋯ menu (`kit/dismiss.ts`). */
-export function Legend({
-  align = 'end',
-}: {
-  align?: keyof typeof LEGEND_ALIGN
-}) {
-  const kind = useTitleKind()
+ * closes it, and so does opening another of the head's popovers
+ * (`kit/dismiss.ts`). On a phone it spans the window less its gutters,
+ * under the "?": it never falls off the screen (#966). */
+export function Legend() {
   return (
     <details
       ref={closeOnOutside}
@@ -43,24 +30,34 @@ export function Legend({
       >
         ?
       </summary>
-      <div
-        className={`fixed inset-x-2xl z-20 mt-xs flex flex-col gap-sm rounded-md border border-line bg-raised p-lg text-caption text-fg-2 sm:absolute sm:inset-x-auto sm:top-full sm:w-max sm:max-w-[320px] ${LEGEND_ALIGN[align]}`}
-      >
-        <p>{BILLBOARD.legendLead}</p>
-        <ul className="flex flex-col gap-xs">
-          {(['strong', 'moderate', 'weak'] as const).map((level) => (
-            <li key={level} className="inline-flex items-center gap-sm">
-              <StrengthMark strength={level} />
-              {BILLBOARD.strength[level]}
-            </li>
-          ))}
-        </ul>
-        <p>
-          <AgainstMark /> {BILLBOARD.againstLegend(kind)}
-        </p>
-        <p>{BILLBOARD.coverageLegend(kind)}</p>
+      <div className="fixed inset-x-2xl z-20 mt-xs rounded-md border border-line bg-raised p-lg sm:absolute sm:inset-x-auto sm:top-full sm:right-0 sm:w-max sm:max-w-[320px]">
+        <LegendKey />
       </div>
     </details>
+  )
+}
+
+/** The key itself: what the dots and the "pesa contra" say. Behind the
+ * Cartaz's "?" (`Legend`) and, on the Session's page, a row of the head's
+ * ⋯ menu (#1509). */
+export function LegendKey() {
+  const kind = useTitleKind()
+  return (
+    <div className="flex flex-col gap-sm text-caption text-fg-2">
+      <p>{BILLBOARD.legendLead}</p>
+      <ul className="flex flex-col gap-xs">
+        {(['strong', 'moderate', 'weak'] as const).map((level) => (
+          <li key={level} className="inline-flex items-center gap-sm">
+            <StrengthMark strength={level} />
+            {BILLBOARD.strength[level]}
+          </li>
+        ))}
+      </ul>
+      <p>
+        <AgainstMark /> {BILLBOARD.againstLegend(kind)}
+      </p>
+      <p>{BILLBOARD.coverageLegend(kind)}</p>
+    </div>
   )
 }
 

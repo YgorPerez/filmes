@@ -18,7 +18,7 @@ import {
 } from '#/content/list-filter-params'
 import { readSessionFilterCount } from '#/content/sessions'
 import type { TagAnswer } from '#/platform/catalog-search'
-import { PRESENT_CHILD } from '#/content/session-request'
+import { PRESENT_CHILD, UNSEEN_SHOWN } from '#/content/session-request'
 import { ADJUST } from './adjust.copy'
 import { DJ_PANEL } from './dj-panel.copy'
 import type { usePanel } from './dj-panel'
@@ -34,6 +34,7 @@ import { Sheet } from './ds/sheet'
 import { Skeleton } from './ds/skeleton'
 import { useHydrated } from './kit/fetch-form'
 import { LIST_FILTERS } from './list-filters.copy'
+import { chosenDecades, withDecades, type DecadeBinding } from './decade-choice'
 import { labelIn, listGroups } from './list-filter-groups'
 import { useCount, useLearned } from './list-filters'
 import { listSizeOf, withListSize } from './discovery-steps'
@@ -355,6 +356,14 @@ export type AdjustProps = {
    * filme's last step, #1480): its state stays the sheet's, so the form
    * posts it once. Null until the place is in the page. */
   peopleIn?: HTMLElement | null
+  /** Where the Década's chips show, out of the sheet (Pedir filme's
+   * Limites step, #1506): the decades included are the sheet's state, so
+   * the form posts them once and the sheet counts them; `render` draws
+   * them there. Null until the place is in the page. */
+  decadesIn?: {
+    box: HTMLElement | null
+    render: (binding: DecadeBinding) => ReactNode
+  }
   /** The films of the Parecido, by their labels, for the count. */
   similarLabels?: readonly string[]
   /** The Restrições, the Regra and the Série na ordem. */
@@ -468,6 +477,7 @@ function summaryOf({
   label,
   data,
   apart = false,
+  decadesApart = false,
 }: {
   steps: readonly string[]
   tags: readonly string[]
@@ -478,9 +488,14 @@ function summaryOf({
   /** Pedir filme's steps hold the limits and the people (#1480): the
    * sheet counts only its own. */
   apart?: boolean
+  /** The decades included are the Limites step's (#1506). */
+  decadesApart?: boolean
 }): string[] {
   const filters = activeFilters(state)
     .filter((on) => !apart || on.group !== 'people')
+    .filter(
+      (on) => !decadesApart || on.group !== 'decades' || on.state === 'exclude',
+    )
     .map((on) =>
       on.state === 'exclude'
         ? ADJUST.excluded(label(on.group, on.value))
@@ -488,7 +503,7 @@ function summaryOf({
     )
   const fields = data
     ? [
-        durationOf(undefined, Number(data.get('duracao-min'))),
+        apart ? null : durationOf(undefined, Number(data.get('duracao-min'))),
         ...limitsOf(apart ? withoutSteps(data) : data, { withLists: false }),
         ...choicesOf(data),
       ].filter((item): item is string => Boolean(item))
@@ -515,6 +530,12 @@ const STEP_FIELDS = [
   'desde',
   'ate',
   'so-o-que-temos',
+  // Moved to their steps (#1505).
+  'sem-ja-visto',
+  UNSEEN_SHOWN,
+  'so-das-listas',
+  'duracao-min',
+  'gatilhos',
 ]
 
 function withoutSteps(data: FormData) {
@@ -765,6 +786,7 @@ function useLineOf(props: AdjustProps, sheet: SheetState) {
     label: labelIn(sheet.groups.all),
     data: sheet.data,
     apart: peopleApart(props),
+    decadesApart: props.decadesIn !== undefined,
   })
   const changed = useChanged(
     summary,
@@ -845,6 +867,14 @@ export function Adjust(given: AdjustProps) {
         <Jumps jumps={jumps} {...current} />
         {body}
       </Sheet>
+      {given.decadesIn?.box &&
+        createPortal(
+          given.decadesIn.render({
+            chosen: chosenDecades(state),
+            choose: (decades) => sheet.apply(withDecades(state, decades)),
+          }),
+          given.decadesIn.box,
+        )}
       {given.peopleIn &&
         createPortal(
           <div ref={portalRef} className="contents">

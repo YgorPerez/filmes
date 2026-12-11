@@ -101,17 +101,19 @@ describe('Hoje é este', () => {
     expect((await fixture.ok(sessionTonight(id)))?.film).toBe(f[2])
   })
 
-  test('with a Todos toparam, the suggestion is its first film (#1075)', async () => {
+  test('a film everyone said yes to is the match: tonight’s film, confirmed by the Votos (#1511)', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)
     await vote(fixture, id, 'iara', [f[3]!, f[1]!])
-    await vote(fixture, id, owner, [f[2]!, f[3]!])
+    const out = await vote(fixture, id, owner, [f[2]!, f[3]!])
 
     // f[2] and f[1] have one yes each, f[0] none: f[3] has everyone's.
+    expect(out.match?.film).toBe(f[3])
     expect(await fixture.ok(sessionTonight(id))).toMatchObject({
       film: f[3],
-      waiting: [],
-      allYes: [f[3]],
+      confirmed: true,
+      match: true,
+      allYes: [],
     })
   })
 
@@ -127,8 +129,9 @@ describe('Hoje é este', () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)
     const [a, b, c, d, e] = f as [string, string, string, string, string]
-    await vote(fixture, id, 'iara', [c, a, b, d, e])
-    const out = await vote(fixture, id, owner, [c, d, a, b, e])
+    await vote(fixture, id, 'iara', [c, a, b, d])
+    // A shared yes would be the match (#1511): the Dono only swaps e.
+    const out = await vote(fixture, id, owner, [], [e])
     await redo(fixture, id, out.keep)
 
     const model = await fixture.ok(billboardModel({ session: id }))
@@ -140,16 +143,15 @@ describe('Hoje é este', () => {
       reason: section.kind === 'other' ? null : section.title,
       confirmed: false,
       waiting: [],
-      // Both said yes to every film: all of them, in the group order.
-      allYes: model.films.map((film) => film.id),
+      allYes: [],
     })
   })
 
   test('off the films shown, it keeps the screen’s title and has no Motivo', async () => {
     const fixture = useFixture()
     const { id, f, owner } = await open(fixture)
-    await vote(fixture, id, 'iara', f)
-    await vote(fixture, id, owner, f)
+    await vote(fixture, id, 'iara', f.slice(0, 4))
+    await vote(fixture, id, owner, [], [f[4]!])
     const { title } = (await fixture.ok(sessionTonight(id)))!
 
     const model = await fixture.ok(
@@ -161,7 +163,7 @@ describe('Hoje é este', () => {
       reason: null,
       confirmed: false,
       waiting: [],
-      allYes: f,
+      allYes: [],
     })
   })
 

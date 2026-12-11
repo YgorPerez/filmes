@@ -22,21 +22,23 @@ export const PHONE_SWIPE = {
     title: 'Deu match!',
     alone: 'Hoje é este!',
     who: (names: readonly string[]) => `${and(names)} toparam.`,
-    confirm: 'Hoje é este',
-    sending: 'Guardando…',
-    keep: 'Continuar votando',
+    /** The match ends the voting (#1511). */
+    closed:
+      'É o filme de hoje: os Votos fecharam. No Cartaz, um Dono desfaz pelo ⋯.',
   },
   loading: {
     title: 'Sim ou não, um de cada vez',
     lead: 'Trazendo os filmes da Sessão…',
   },
   more: {
-    title: 'Ninguém topou estes',
-    lead: 'Trazendo os próximos filmes da lista…',
+    title: 'Guardando os votos',
+    lead: 'Trazendo os filmes para a próxima vez…',
   },
+  /** Every deck ran out with no match (#1511): the Ordem is the
+   * fallback. */
   empty: {
-    title: 'Acabaram os filmes da lista',
-    lead: 'Abra o Cartaz para mudar o pedido ou chamar quem não estava.',
+    title: 'Nenhum filme teve o sim de todos',
+    lead: 'No Cartaz, cada um põe os filmes a que deu sim na ordem pelo link da Sessão, ou mude o pedido.',
   },
   cartaz: 'Ver o Cartaz',
   failed: 'Não deu para guardar os votos. Tente de novo pelo Cartaz.',

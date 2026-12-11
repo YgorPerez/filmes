@@ -12,6 +12,14 @@ export const REQUEST_STEPS = {
   /** Every step's way out: the defaults for the steps left. */
   now: 'Recomendar já',
   any: 'Tanto faz',
+  /** The line on the step she stays on once a chip filled the steps
+   * (#1504). */
+  filled: {
+    household: (name: string) =>
+      `${name} preencheu os passos. Siga para conferir ou mudar.`,
+    preset: (name: string) =>
+      `O Programa ${name} preencheu os passos. Siga para conferir ou mudar.`,
+  },
   steps: {
     quem: {
       title: 'Quem vai assistir?',
@@ -76,6 +84,7 @@ export const REQUEST_STEPS = {
   withPeople: (n: number) =>
     n === 1 ? 'com 1 pessoa escolhida' : `com ${n} pessoas escolhidas`,
   decades: 'Década',
+  exactYear: 'Ano exato',
   decade: (start: number) =>
     start < 2000 ? `anos ${String(start).slice(2)}` : `anos ${start}`,
   rating: 'Nota no IMDb',

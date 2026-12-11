@@ -66,9 +66,26 @@ describe('GalleryRatingScreen', () => {
       screen.getByText('Mais 12 notas e a gente começa a acertar'),
     ).toBeTruthy()
     expect(screen.getByText('Nenhuma nota a gravar')).toBeTruthy()
-    // The disclosure that opens the filters' plain form.
-    expect(screen.getByText('Filtros', { selector: 'summary' })).toBeTruthy()
+    // Explorar's bar (#1508): the quick chips, and the disclosure of the
+    // filters' plain form.
+    expect(
+      screen.getByText('Mais filtros', { selector: 'summary' }),
+    ).toBeTruthy()
     expect(pronto()).toHaveProperty('disabled', true)
+  })
+
+  it('counts the opened saga’s films in the Pronto bar (#1513)', () => {
+    render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo', sagas: 'sim' }}
+        sagaPending={22}
+      />,
+    )
+
+    expect(screen.getByText('22 filmes da saga a gravar')).toBeTruthy()
+    expect(screen.queryByText('Nenhuma nota a gravar')).toBeNull()
   })
 
   it('rates by tap and by the digits, and Pronto posts the draft with the page’s query', async () => {
@@ -262,16 +279,53 @@ describe('GalleryRatingScreen: answers and refusals', () => {
     expect(
       within(form).queryByRole('radio', { name: 'Não vi', hidden: true }),
     ).toBeNull()
-    // No shelves here: "Os 250 de maior nota" stays a filter (#931).
+    // Explorar's shelves are here (#1508), each a link to this page, with
+    // the Sagas first; "Os 250 de maior nota" is one of them, not a filter.
     expect(
-      within(form).getByRole('checkbox', {
+      within(form).queryByRole('checkbox', {
         name: /de maior nota$/,
         hidden: true,
       }),
-    ).toBeTruthy()
+    ).toBeNull()
+    const shelves = within(
+      screen.getByRole('navigation', { name: 'Destaques' }),
+    )
+    expect(
+      shelves.getAllByRole('link').map((link) => link.getAttribute('href')),
+    ).toContain('/galeria/avaliar?sagas=sim')
+    expect(
+      shelves
+        .getAllByRole('link')
+        .every((link) =>
+          link.getAttribute('href')?.startsWith('/galeria/avaliar'),
+        ),
+    ).toBe(true)
+    // The title search stays here too.
+    const title = screen
+      .getAllByRole('search')
+      .find((f) => f.querySelector('input[name="q"]'))
+    expect(title?.getAttribute('action')).toBe('/galeria/avaliar')
     // The next page comes as the grid scrolls, or by the button (#894).
     await userEvent.click(screen.getByRole('button', { name: 'Mais filmes' }))
     expect(more).toHaveBeenCalled()
+  })
+
+  it('opens the Sagas shelf in place of the grid (#1508)', () => {
+    render(
+      <GalleryRatingScreen
+        gallery={GALLERY_PAGE}
+        view={TEO}
+        search={{ pessoa: 'teo', sagas: 'sim' }}
+        sagas={<p>Já vi a saga inteira</p>}
+      />,
+    )
+    expect(screen.getByText('Já vi a saga inteira')).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Filmes' })).toBeNull()
+    const sagas = screen.getByRole('link', { name: /Sagas/ })
+    expect(sagas.getAttribute('aria-current')).toBe('page')
+    expect(sagas.getAttribute('href')).toBe(
+      '/galeria/avaliar?pessoa=teo&sagas=sim',
+    )
   })
 
   it('refuses another Dono, and says when the engine cannot run', () => {

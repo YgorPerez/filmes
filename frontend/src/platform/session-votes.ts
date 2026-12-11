@@ -25,6 +25,7 @@
 import {
   billboardModel,
   castVotes,
+  matchWaitsOn,
   readSession,
   recommendSession,
   sessionRedoRequest,
@@ -128,9 +129,11 @@ const sheetOf = (film: BillboardFilm): FilmSheet => ({
 })
 
 /** A film of the deck: the link's, and its full sheet (null when the
- * engine could not build it). */
+ * engine could not build it). `match`: every other Presente said yes to
+ * it, so her yes ends the voting (#1511). */
 export type DeckFilm = SessionLinkView['films'][number] & {
   sheet: FilmSheet | null
+  match?: true
 }
 
 /** What the deck shows the chosen Presente: the current version, the
@@ -147,6 +150,9 @@ export type VoteDeck = Pick<SessionLinkView, 'version' | 'left' | 'ranking'> & {
   /** She has not finished nor skipped the swipe's tutorial yet (#1341):
    * the deck opens on it. */
   tutorial?: boolean
+  /** Tonight's film is confirmed, by a match or a Dono (#1511): the Votos
+   * closed, and the deck goes back to the link's list. */
+  closed?: true
 }
 
 export async function voteDeck(
@@ -158,11 +164,14 @@ export async function voteDeck(
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected) return null
   // The Dono sees everyone's, as on the Cartaz (map #375).
-  const { people, sheets } = await filmSheets(
-    engine,
-    link.session,
-    link.selected.owner ? 'all' : link.selected.person,
-  )
+  const [{ people, sheets }, waits] = await Promise.all([
+    filmSheets(
+      engine,
+      link.session,
+      link.selected.owner ? 'all' : link.selected.person,
+    ),
+    matchWaiting(engine, link.session, link.selected.person),
+  ])
   const deck = {
     version: link.version,
     // Her own Indicação counts as her sim (#967): it is not offered back
@@ -171,7 +180,9 @@ export async function voteDeck(
       ...film,
       mine: film.mine ?? (film.nomination?.yours ? ('yes' as const) : null),
       sheet: sheets.get(film.id) ?? null,
+      ...(waits.has(film.id) && { match: true as const }),
     })),
+    ...(link.tonight?.confirmed && { closed: true as const }),
     people,
     left: link.left,
     ...(link.ranking && { ranking: link.ranking }),
@@ -188,6 +199,18 @@ export async function voteDeck(
     (id) => asked.includes(id) && !onScreen.has(id),
   )
   return stale.length > 0 ? { ...deck, stale } : deck
+}
+
+/** The films whose match waits only on `person`'s yes (#1511); none
+ * when the Session does not read. */
+async function matchWaiting(
+  engine: Engine,
+  session: string,
+  person: string,
+): Promise<ReadonlySet<string>> {
+  const read = await engine.run(readSession(session))
+  if (read.exitCode !== 0) return new Set()
+  return matchWaitsOn(read.output.frontmatter, person)
 }
 
 /** Whether the swipe's tutorial is still due for `person` (#1341). A
@@ -352,6 +375,13 @@ export async function voteAction(
     if (cast.exitCode !== 0) {
       logEngineError(cast)
       return deck({ erro: failureOf(cast) })
+    }
+    // The match (#1511): the Votos closed on tonight's film, and the
+    // link's list says "Deu match". A no in the same envio still redoes.
+    if (cast.output.match !== null) {
+      if (cast.output.regenerate)
+        await redoKeeping(engine, link.session, cast.output.keep)
+      return back()
     }
     if (!cast.output.regenerate) return deck({ feito: 'votado' })
     if (!(await redoKeeping(engine, link.session, cast.output.keep)))

@@ -16,12 +16,14 @@ import {
   READ_SENTENCE,
   readSessionContext,
   PRESENT_CHILD_SHOWN,
+  UNSEEN_SHOWN,
   type SessionRequestForm,
   type SessionRequestRefusal,
 } from '#/content/session-request'
 import { similarParam } from '#/content/catalog-search'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { OnlyOursChoice } from '#/platform/only-ours'
+import type { FormFilled } from '#/platform/notes'
 import type { PageReading } from '#/platform/reading'
 import type {
   NewSessionDraft,
@@ -51,16 +53,24 @@ import { CHOICE_TITLE, Kind, MoodChips } from './request-choices'
 import { chipMoods } from './dj-panel-moods'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
+  DecadeGroup,
   Decades,
   Duration,
   FineConstraints,
+  ListsOnly,
+  MinDuration,
   Popularity,
+  Triggers,
 } from './request-fields'
 export {
+  DecadeGroup,
   Decades,
   Duration,
   FineConstraints,
+  ListsOnly,
+  MinDuration,
   Popularity,
+  Triggers,
 } from './request-fields'
 import {
   STEPS,
@@ -91,7 +101,6 @@ import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option, OptionHint } from './kit/option'
 import { CHOICE_PILL } from './kit/choice-pill'
 import { PresentChild } from './present-child'
-import { SessionSeenAndRating } from './session-seen-and-rating'
 import { type YoungestChild, youngestPresent } from './youngest-present'
 import { KitIcon as Icon } from './kit/icon'
 import { buttonVariants } from './session-actions'
@@ -263,7 +272,6 @@ function Sentence({
   onPick,
   busy,
   owner,
-  said = true,
 }: {
   text?: string
   reading: PageReading | null
@@ -271,9 +279,6 @@ function Sentence({
   onPick?: (film: ChosenFilm & { label: string }) => void
   busy: string | null
   owner?: string
-  /** What the reading said, under the field; false when the summary says
-   * it (Pedir filme, #1480: "Ler" leads there). */
-  said?: boolean
 }) {
   const { form } = SESSIONS
   return (
@@ -304,7 +309,7 @@ function Sentence({
       {reading && text !== undefined && (
         <input type="hidden" name={READ_SENTENCE} value={text} />
       )}
-      {said && reading && (
+      {reading && (
         <ReadingSaid
           reading={reading}
           pick={pick}
@@ -415,9 +420,10 @@ type NewSessionProps = {
 }
 
 /** The screen the page opens on with no `?passo=` (#1480): a Pessoa just
- * made is on Quem, a search on Parecido, and a form filled (a sentence
- * read, a Programa, a Casa, "Refazer com", a film or a name to start
- * from, a refusal) on the summary; else the first step. */
+ * made is on Quem, a search on Parecido, a refusal on its step, and a
+ * form filled ("Refazer com", a Casa's page, a film or a name to start
+ * from) on the summary; else the first step. A sentence read, a Programa
+ * and a Casa's chip come back with the step they were tapped on (#1504). */
 function startOf(props: NewSessionProps): StepScreenId {
   if (props.added?.person || props.added?.refusal) return 'quem'
   if (props.search) return 'parecido'
@@ -658,14 +664,17 @@ function RequestAdjust({
   form,
   state,
   peopleIn,
+  decadesIn,
 }: {
   form: NewSessionFormProps
   state: RequestForm
   /** Where "Com um diretor ou ator?" shows: the Parecido step (#1480). */
   peopleIn: HTMLElement | null
+  /** Where the Década shows: the Limites step (#1506). */
+  decadesIn: HTMLElement | null
 }) {
   const { options } = form
-  const { asked, live, heard } = state
+  const { asked, heard } = state
   return (
     <Adjust
       sliders={options.sliders}
@@ -680,19 +689,10 @@ function RequestAdjust({
       onChange={heard.read}
       show={fineRefused(state.post.refused)}
       peopleIn={peopleIn}
-      seenAndRating={
-        // The child's age is the Programa's chips or the "por causa de"
-        // box, never a third control here (#1276).
-        <SessionSeenAndRating
-          asked={asked}
-          withChild={
-            youngestPresent(
-              options.people,
-              live ? heard.attendees : (asked.attendees ?? []),
-            ) !== null
-          }
-        />
-      }
+      decadesIn={{
+        box: decadesIn,
+        render: (binding) => <DecadeGroup asked={asked} {...binding} />,
+      }}
       constraints={
         <>
           <FineConstraints asked={asked} />
@@ -745,6 +745,7 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { post, heard, today, choice, live } = state
   useRefusedStep(post.refused, flow)
   const [peopleBox, setPeopleBox] = useState<HTMLElement | null>(null)
+  const [decadesBox, setDecadesBox] = useState<HTMLElement | null>(null)
   const night =
     heard.data &&
     nightOf(heard.data, options, {
@@ -767,6 +768,8 @@ function NewSessionForm(props: NewSessionFormProps) {
       className="flex flex-col gap-3xl"
     >
       <EnterSends note={note} />
+      {/* The step she posts from, to come back to (#1504). */}
+      <input type="hidden" name="passo" value={flow.screen} />
       {post.refused && (
         <div ref={alert}>
           <Alert>{SESSIONS.refusals[post.refused]}</Alert>
@@ -774,7 +777,7 @@ function NewSessionForm(props: NewSessionFormProps) {
       )}
       <PostFailed failed={post.failed} />
       <FirstSteps form={props} state={state} />
-      <MiddleSteps form={props} state={state} />
+      <MiddleSteps form={props} state={state} onDecadesBox={setDecadesBox} />
       <SimilarStep form={props} state={state} onPeopleBox={setPeopleBox} />
       <StepScreen
         id="resumo"
@@ -786,7 +789,12 @@ function NewSessionForm(props: NewSessionFormProps) {
           form={props}
           state={state}
           adjust={
-            <RequestAdjust form={props} state={state} peopleIn={peopleBox} />
+            <RequestAdjust
+              form={props}
+              state={state}
+              peopleIn={peopleBox}
+              decadesIn={decadesBox}
+            />
           }
         />
       </StepScreen>
@@ -866,7 +874,6 @@ function RequestShortcuts({
         onPick={live ? films.take : undefined}
         busy={post.busy}
         owner={ownerName}
-        said={false}
       />
       {options.presets.length > 0 && (
         <div className="flex flex-wrap gap-x-sm gap-y-md">
@@ -893,10 +900,9 @@ function FirstSteps({ form, state }: StepsProps) {
         flow={flow}
         title={steps.quem.title}
         lead={steps.quem.lead}
-        keep={(input) =>
-          input.name === 'presentes' && input.value === owner?.person
-        }
+        any={false}
       >
+        {form.draft?.filled && <FilledBy filled={form.draft.filled} />}
         <Who
           options={options}
           asked={asked}
@@ -917,8 +923,22 @@ function FirstSteps({ form, state }: StepsProps) {
   )
 }
 
+/** What filled the steps, on the step she stays on (#1504): a Casa's
+ * chip or a Programa's. */
+function FilledBy({ filled }: { filled: FormFilled }) {
+  return (
+    <p role="status" className="text-body-m text-pretty text-fg-2">
+      {REQUEST_STEPS.filled[filled.by](filled.name)}
+    </p>
+  )
+}
+
 /** Clima, Onde assistir, Quanto tempo and the Limites. */
-function MiddleSteps({ form, state }: StepsProps) {
+function MiddleSteps({
+  form,
+  state,
+  onDecadesBox,
+}: StepsProps & { onDecadesBox: (box: HTMLElement | null) => void }) {
   const { options, flow } = form
   const { asked } = state
   const { steps } = REQUEST_STEPS
@@ -942,6 +962,7 @@ function MiddleSteps({ form, state }: StepsProps) {
         lead={steps.onde.lead}
       >
         <OnlyOurs choice={oursOf(options, asked)} asked={asked.onlyOurs} />
+        <ListsOnly asked={asked} />
       </StepScreen>
       <StepScreen
         id="tempo"
@@ -953,6 +974,7 @@ function MiddleSteps({ form, state }: StepsProps) {
           maxDuration={asked.maxDuration}
           labelledBy="passo-tempo-titulo"
         />
+        <MinDuration minDuration={asked.minDuration} />
       </StepScreen>
       <StepScreen
         id="limites"
@@ -960,17 +982,25 @@ function MiddleSteps({ form, state }: StepsProps) {
         title={steps.limites.title}
         lead={steps.limites.lead}
       >
-        <Limits options={options} state={state} />
+        <Limits options={options} state={state} onDecadesBox={onDecadesBox} />
       </StepScreen>
     </>
   )
 }
 
-/** The Limites step's first row: nada triste, lento or violento; Editar
- * o pedido's too (#1481). */
+/** The Limites step's first row: "Só filmes que ninguém viu" (on by
+ * default, and so after "Tanto faz", `data-step-on`; unchecked, the
+ * request carries `unseen: false`, #996, #1505), then nada triste, lento
+ * or violento; Editar o pedido's too (#1481). */
 export function NightNo({ asked }: { asked: Asked }) {
   return (
     <div className={pills}>
+      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
+      <span data-step-on="" className="contents">
+        <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
+          {SESSIONS.form.unseen}
+        </Option>
+      </span>
       <Option name="sem-tristeza" defaultChecked={asked.noSad}>
         {SESSIONS.form.noSad}
       </Option>
@@ -989,9 +1019,11 @@ export function NightNo({ asked }: { asked: Asked }) {
 function Limits({
   options,
   state,
+  onDecadesBox,
 }: {
   options: RequestOptions
   state: RequestForm
+  onDecadesBox: (box: HTMLElement | null) => void
 }) {
   const { asked, childUp, childChips } = state
   const { fields } = state.heard
@@ -1012,7 +1044,8 @@ function Limits({
         />
       )}
       <Popularity asked={asked} />
-      <Decades asked={asked} />
+      <Triggers asked={asked} />
+      <Decades asked={asked} onBox={onDecadesBox} />
     </>
   )
 }
@@ -1057,8 +1090,8 @@ function SummaryBody({
   state,
   adjust,
 }: StepsProps & { adjust: ReactNode }) {
-  const { options, flow, draft } = form
-  const { post, live, films } = state
+  const { options, flow } = form
+  const { post } = state
   // A person the link brought (`?com=`) is named as the sheet names her,
   // once her name comes back from the search.
   const { learned } = useLearned(
@@ -1070,14 +1103,6 @@ function SummaryBody({
   const { summary } = REQUEST_STEPS
   return (
     <>
-      {draft?.reading && (
-        <ReadingSaid
-          reading={draft.reading}
-          pick={form.pick}
-          onPick={live ? films.take : undefined}
-          owner={options.people.find((p) => p.owner)?.name}
-        />
-      )}
       {lines && <StepSummary lines={lines} onGo={flow.go} />}
       <section aria-labelledby="ajuste-fino" className="flex flex-col gap-md">
         <div className="flex flex-col gap-2xs">

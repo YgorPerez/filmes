@@ -24,7 +24,7 @@ import {
 } from '#/content/session-link-address'
 import { appLinkEngine, logEngineError } from './engine'
 import { seeOther } from './form-post'
-import { checkedSagaFilms, sagaCards, sagaChoice } from './sagas'
+import { checkedSagaFilms, sagaCards, sagaSheetChoice } from './sagas'
 import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
 import { resolveSessionLink } from './session-link'
@@ -64,7 +64,7 @@ export async function linkSagaFilms(
 ): Promise<SagaChoice | null> {
   const link = await linkGuest(search, engine, database)
   if (!link) return null
-  return sagaChoice(engine, saga, link.guest)
+  return sagaSheetChoice(engine, saga, link.guest)
 }
 
 /** Records the guest's saga, signed by the Session's Dono, and redoes the

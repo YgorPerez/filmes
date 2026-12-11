@@ -49,10 +49,12 @@ describe('the bar by Recomendar (#272)', () => {
     expect(bar.textContent).toContain(
       'parecidos com tt9001904 · nada pra rir nem tenso · nada lento',
     )
-    // "Só filmes que ninguém viu" is the default: the bar says it off (#996).
-    await openAdjust(user)
-    await user.click(screen.getByRole('radio', { name: copy.unseenToo }))
-    expect(bar.textContent).toContain('nada triste · já vistos também')
+    // "Só filmes que ninguém viu" is the default: the bar says it off
+    // (#996). It is the Limites step's first chip (#1505).
+    await goTo(user, 'limites')
+    await user.click(screen.getByRole('checkbox', { name: copy.unseen }))
+    await goTo(user, 'resumo')
+    expect(night().join(' · ')).toContain('nada triste · já vistos também')
   })
 
   it('says só de a Clima (#444)', async () => {
@@ -66,26 +68,48 @@ describe('the bar by Recomendar (#272)', () => {
 
   it('says só das listas (#504)', async () => {
     const { user } = show()
-    await openAdjust(user)
+    // In the Onde assistir step (#1505).
+    await goTo(user, 'onde')
     await user.click(screen.getByRole('checkbox', { name: copy.watchlistOnly }))
-    // Once on the bar, and named on Ajustar (#1353).
+    await goTo(user, 'resumo')
     expect(night()).toContain('só das listas')
   })
 })
 
 describe('the bar by Recomendar (#272), the Restrições', () => {
+  it('carries unseen: false with "Só filmes que ninguém viu" unchecked, and Tanto faz turns it back on (#1505)', async () => {
+    const { user, form } = show()
+    await goTo(user, 'limites')
+    const chip = screen.getByRole('checkbox', { name: copy.unseen })
+    expect((chip as HTMLInputElement).checked).toBe(true)
+    expect(posted(form)).not.toMatchObject({ ok: { unseen: false } })
+    await user.click(chip)
+    expect(posted(form)).toMatchObject({ ok: { unseen: false } })
+    // The step's own, the last: the Década has its own (#1506).
+    const any = within(
+      document.getElementById('passo-limites') as HTMLElement,
+    ).getAllByRole('button', { name: REQUEST_STEPS.any })
+    await user.click(any.at(-1) as HTMLElement)
+    expect((chip as HTMLInputElement).checked).toBe(true)
+    expect(posted(form)).not.toMatchObject({ ok: { unseen: false } })
+  })
+
   it('says the minimum duration, alone and with the maximum (#540)', async () => {
     const { user, form } = show()
-    await goTo(user, 'resumo')
+    // Under the maximum, in the Tempo step (#1505).
+    await goTo(user, 'tempo')
     await user.type(
       screen.getByLabelText(copy.minDuration, { exact: false }),
       '90',
     )
+    await goTo(user, 'resumo')
     expect(screen.getByText(`${copy.alone} · pelo menos 1h30`)).toBeTruthy()
+    await goTo(user, 'tempo')
     await user.type(
       screen.getByLabelText(copy.duration, { exact: false }),
       '120',
     )
+    await goTo(user, 'resumo')
     expect(screen.getByText(`${copy.alone} · de 1h30 a 2h`)).toBeTruthy()
     expect(posted(form)).toMatchObject({
       ok: { minDuration: 90, maxDuration: 120 },
@@ -118,12 +142,10 @@ describe('the bar by Recomendar (#272), the Restrições', () => {
     )
     await goTo(user, 'resumo')
     expect(screen.getByText(copy.alone, { exact: true })).toBeTruthy()
-    // The minimum is in Ajustar.
-    expect(
-      screen
-        .getByLabelText(copy.minDuration, { exact: false })
-        .closest('dialog'),
-    ).toBeTruthy()
+    // The minimum is in the Tempo step, out of Ajustar (#1505).
+    const minimum = screen.getByLabelText(copy.minDuration, { exact: false })
+    expect(minimum.closest('dialog')).toBeNull()
+    expect(minimum.closest('#passo-tempo')).toBeTruthy()
   })
 
   it('opens the minutes field in place from "outra" (#1157)', async () => {

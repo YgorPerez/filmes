@@ -1,6 +1,5 @@
-import { SagaPicker } from '#/ui/saga-picker'
-import { useOwnerSagas } from '#/ui/owner-sagas-query'
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { ratingModeHref } from '#/content/gallery-rating'
 import { filmParam, searchFor, searchParam } from '#/content/catalog-search'
 import { isRatingRefusal, writtenCount } from '#/content/rating-form'
 import { readFilmCard, readMyRatings, readRatingQueue } from '#/content/ratings'
@@ -15,6 +14,16 @@ export const Route = createFileRoute('/_owner/meu-gosto/notas')({
     filme: filmParam(search.filme),
   }),
   loaderDeps: ({ search }) => ({ buscar: search.buscar, filme: search.filme }),
+  // Dar notas is Explorar in rating mode (#1508): only a film to rate
+  // again ("Mudar" on Meu gosto) or a search of what she rated stays here.
+  beforeLoad: ({ search }) => {
+    if (search.filme !== undefined || search.buscar !== undefined) return
+    throw redirect({
+      href: ratingModeHref(
+        search.feito === undefined ? {} : { feito: search.feito },
+      ),
+    })
+  },
   loader: async ({ deps }) => {
     const [queue, search, picked] = await Promise.all([
       readRatingQueue(),
@@ -42,7 +51,6 @@ const loadRatings = (ids: readonly string[]) =>
 function RatingRoute() {
   const { feito, erro, filme } = Route.useSearch()
   const { queue, search, picked, rated } = Route.useLoaderData()
-  const sagas = useOwnerSagas()
   return (
     <RatingScreen
       queue={queue}
@@ -54,7 +62,6 @@ function RatingRoute() {
       refusal={erro}
       loadCard={loadCard}
       loadRatings={loadRatings}
-      sagas={<SagaPicker {...sagas} stayOnPage />}
     />
   )
 }

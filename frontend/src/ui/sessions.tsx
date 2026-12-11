@@ -25,6 +25,7 @@ import {
 } from '#/content/session-paths'
 import { DIARY_PATH, groupStatsPath, titlePath } from '#/content/paths'
 import { sessionEditPath } from '#/content/session-edit'
+import { SESSION_EDIT } from './session-edit.copy'
 import { ownerPredictionBreakdown } from '#/content/prediction-breakdown'
 import type { CartazPage } from '#/platform/billboard'
 import type { PageReading } from '#/platform/reading'
@@ -32,7 +33,7 @@ import type { SessionItem } from '#/platform/sessions'
 import { Billboard, BillboardRequest } from './billboard'
 import { BillboardKind } from './billboard-kind'
 import { BILLBOARD, titleKind } from './billboard.copy'
-import { Dropped, Legend } from './billboard-top'
+import { Dropped, LegendKey } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -56,8 +57,6 @@ import {
 import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
-import { SeenCheck } from './seen-check'
-import { SEEN_CHECK } from './seen-check.copy'
 import { SessionDelete } from './session-delete'
 import { NOMINATE } from './nominate.copy'
 import { VOTES } from './session-votes.copy'
@@ -330,8 +329,7 @@ export function SessionList({
  * the last reply said, and `words` the acrescentar's words the reading did
  * not take, `filters` the ones it read as a list filter (#1221) and
  * `excluded` what they take out, when they only exclude (#1411); `suggest`, that the Dono asked for Hoje é este from the Votos
- * so far (#398), `surprise`, the film Surpreenda-me drew (#652), and
- * `seenLeft`, how many films Quem já viu? took off the list (#1291). The
+ * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). The
  * way back leads to Hoje, where the Sessões live (#991). */
 export function SessionScreen({
   page,
@@ -342,11 +340,9 @@ export function SessionScreen({
   excluded,
   suggest = false,
   surprise = null,
-  seenLeft,
 }: {
   page: CartazPage | 'unknown' | null
   notice?: SessionNotice
-  seenLeft?: number
   refusal?: ReplyRefusal
   words?: readonly string[]
   filters?: readonly string[]
@@ -371,7 +367,6 @@ export function SessionScreen({
           excluded={excluded}
           suggest={suggest}
           surprise={surprise}
-          seenLeft={seenLeft}
         />
       )}
     </SessionFrame>
@@ -411,41 +406,12 @@ const isSolo = (billboard: { attendees: readonly unknown[] }) =>
 const voting = (page: CartazPage) =>
   page.session.attendees.length > 1 && !isConfirmed(page.billboard)
 
-/** Quem já viu? while the Session is open (#543), hidden once the Dono
- * pressed Pronto on this page, and once Hoje é este is confirmed: the
- * list it redoes no longer matters (#966). */
-function SessionSeenCheck({
-  page,
-  notice,
-}: {
-  page: CartazPage
-  notice?: SessionNotice
-}) {
-  if (
-    !page.session.open ||
-    isConfirmed(page.billboard) ||
-    notice === 'vistos' ||
-    notice === 'vistos-nenhum'
-  )
-    return null
-  return (
-    <SeenCheck
-      people={page.seenCheck ?? []}
-      action={`${sessionPath(page.session.id)}/vistos`}
-      kind={page.billboard ? titleKind(page.billboard) : 'film'}
-      // The Dono who looks is "Você", as in the head (#1096).
-      viewer={page.billboard?.attendees.find((p) => p.owner)?.slug}
-    />
-  )
-}
-
-/** The page's head (#272): the day with the "?" of the Forças beside it
- * (#934), the Dono's Votar (#376: the group swipe, as her), the screen's
- * one primary (#1453), and the ⋯ menu with "Contar como foi"; under them,
- * one row: who was there, each name a link to her page (#1090), and, for
- * an open Session, "Pessoas" and "Pedido" as quiet links (#548) and the
- * way in (#1037), compact, so film 1 starts in the phone's first half
- * and the request label below reads apart from it (#1453). */
+/** The page's head (#272), one row on top (#1509): the day and, under
+ * it, who was there, each name a link to her page (#1090); at the right,
+ * the Dono's Votar (#376: the group swipe, as her), the screen's one
+ * primary (#1453), and the ⋯ menu, which holds the rest. "Chamar", the
+ * way in of an open Session (#1037), sits after the names, quiet, so
+ * film 1 starts in the phone's first half (#1453). */
 function SessionHead({
   page,
   onNominated,
@@ -454,23 +420,12 @@ function SessionHead({
   onNominated: (reply: string) => void
 }) {
   const s = page.session
-  const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
   return (
     <header className="flex flex-col gap-2xs">
       <div className="flex items-start justify-between gap-md">
-        <div className="flex min-w-0 items-center gap-sm">
-          <h1 className="text-display font-stretch-condensed">
-            <SessionDate date={s.date} />
-          </h1>
-          {page.billboard && (
-            <BillboardKind value={titleKind(page.billboard)}>
-              <div>
-                {/* Beside the date, on the left: it opens to the right. */}
-                <Legend align="start" />
-              </div>
-            </BillboardKind>
-          )}
-        </div>
+        <h1 className="min-w-0 text-display font-stretch-condensed">
+          <SessionDate date={s.date} />
+        </h1>
         <div className="flex shrink-0 items-center gap-sm">
           {page.voteLink && voting(page) && (
             <a href={page.voteLink} className={buttonVariants()}>
@@ -480,11 +435,10 @@ function SessionHead({
           <SessionMenu page={page} onNominated={onNominated} />
         </div>
       </div>
-      {/* Under the date (#1090): every name whole, wrapping; the edit
-          links and the way in after them, on the same row (#1453). */}
+      {/* Under the date (#1090): every name whole, wrapping, and Chamar
+          after them, on the same row. */}
       <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
         <SessionPeople people={headPeople(page)} pages={page.personPages} />
-        {s.open && canEditAttendees && <EditButtons id={s.id} />}
         <HeadInvite page={page} />
       </div>
     </header>
@@ -506,10 +460,9 @@ const headPeople = (page: CartazPage): HeadPerson[] =>
     }
   })
 
-/** The way in to an open Session (#1037), until Hoje é este is confirmed
- * (#966): alone, a quiet "Chamar alguém" beside Pessoas; with someone in,
- * "Chamar · QH63Z6" (#1407); else Mostrar QR, Compartilhar and the code,
- * quiet too (#1453). The head keeps the dialog's state. */
+/** "Chamar", the way in to an open Session (#1037, #1509), until Hoje é
+ * este is confirmed (#966): the dialog with the QR, the code and
+ * Compartilhar. The head keeps the dialog's state. */
 function HeadInvite({ page }: { page: CartazPage }) {
   const [open, setOpen] = useState(false)
   const shelf = page.billboard
@@ -519,8 +472,6 @@ function HeadInvite({ page }: { page: CartazPage }) {
     <SessionQr
       url={page.sessionLink}
       code={page.joinCode ?? null}
-      solo={isSolo(shelf)}
-      joined={hasJoined(shelf)}
       open={open}
       onOpen={() => setOpen(true)}
       onClose={() => setOpen(false)}
@@ -528,28 +479,9 @@ function HeadInvite({ page }: { page: CartazPage }) {
   )
 }
 
-/** "Pessoas" and "Pedido" (#548): Editar Presentes and Editar pedido of
- * an open Session in the head itself, where the Dono looks to change the
- * night instead of opening another Session; beside the names (#1090),
- * quiet links, so Votar is the head's one weight (#1453). */
-function EditButtons({ id }: { id: string }) {
-  const option = buttonVariants({ variant: 'link', className: 'px-xs' })
-  return (
-    <p className="flex shrink-0 gap-2xs">
-      <a href={`${sessionPath(id)}?editar=presentes`} className={option}>
-        <Icon name="people" />
-        {SESSIONS.session.editPeople}
-      </a>
-      <a href={sessionEditPath(id)} className={option}>
-        <Icon name="tools" />
-        {SESSIONS.session.editRequest}
-      </a>
-    </p>
-  )
-}
-
-/** The head's ⋯ menu: the Session's actions. The Link para os Presentes
- * is on the Cartaz itself, by the QR (#1037). */
+/** The head's ⋯ menu: the Session's actions and, last before Excluir,
+ * what the Forças' dots say (#1509). The Link para os Presentes is behind
+ * Chamar (#1037). */
 function SessionMenu({
   page,
   onNominated,
@@ -572,6 +504,11 @@ function SessionMenu({
       </summary>
       <div className="absolute top-full right-0 z-20 mt-xs flex w-[240px] max-w-[calc(100vw-32px)] flex-col rounded-md border border-line bg-raised p-xs">
         <HeadActions page={page} onNominated={onNominated} />
+        {page.billboard && (
+          <BillboardKind value={titleKind(page.billboard)}>
+            <LegendRow />
+          </BillboardKind>
+        )}
         {page.deletion && (
           // Last, past a rule and in danger's red (#934).
           <div className="mt-xs border-t border-line pt-xs">
@@ -637,11 +574,28 @@ function NominateRow({
   )
 }
 
+/** "O que querem dizer os pontos" in the ⋯ menu (#1509): a row that
+ * opens the key in place, under it. */
+function LegendRow() {
+  return (
+    <details className="group/key">
+      <summary
+        className={`${MENU_ROW} list-none [&::-webkit-details-marker]:hidden`}
+      >
+        <Icon name="info" />
+        {BILLBOARD.legend}
+      </summary>
+      <div className="px-sm pb-sm">
+        <LegendKey />
+      </div>
+    </details>
+  )
+}
+
 /** The ⋯ menu's actions: "Contar como foi" while open; for a Dono who was
- * there, "Editar Presentes" (#371) once the Session is told (open, the
- * head has "Pessoas" and "Pedido", #548, and the menu does not repeat
- * them, #934); "Indicar"; and "Estatísticas deste grupo" (#623).
- * "Excluir" (#370) comes after the link, last. */
+ * there, "Editar Presentes" (#371) and, while open, "Editar o pedido"
+ * (#548), out of the head since #1509; "Indicar"; and "Estatísticas deste
+ * grupo" (#623). "Excluir" (#370) comes after the key, last. */
 function HeadActions({
   page,
   onNominated,
@@ -651,7 +605,6 @@ function HeadActions({
 }) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
-  const inHead = s.open && canEditAttendees
   return (
     <ul className="flex flex-col">
       {s.open && (
@@ -662,7 +615,7 @@ function HeadActions({
           </a>
         </li>
       )}
-      {canEditAttendees && !inHead && (
+      {canEditAttendees && (
         <li>
           <a
             href={`${sessionPath(s.id)}?editar=presentes`}
@@ -671,6 +624,26 @@ function HeadActions({
             <Icon name="people" />
             {SESSIONS.editAttendees.title}
           </a>
+        </li>
+      )}
+      {canEditAttendees && s.open && (
+        <li>
+          <a href={sessionEditPath(s.id)} className={MENU_ROW}>
+            <Icon name="tools" />
+            {SESSION_EDIT.menu}
+          </a>
+        </li>
+      )}
+      {canEditAttendees && s.open && isConfirmed(page.billboard) && (
+        <li>
+          {/* Undoes tonight's film, the match too (#1511): the Votos
+              open again. */}
+          <form method="post" action={`${sessionPath(s.id)}/reabrir`}>
+            <button type="submit" className={MENU_ROW}>
+              <Icon name="undo" />
+              {SESSIONS.session.reopen}
+            </button>
+          </form>
         </li>
       )}
       {page.nominateLink && !isConfirmed(page.billboard) && (
@@ -932,9 +905,6 @@ const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'perguntas-descartadas',
   // A correction changes what the tape says, so it is said (#344).
   'corrigida',
-  // Quem já viu? redid the list from the grid above the Cartaz (#543).
-  'vistos',
-  'vistos-nenhum',
   // Her Contar came after another Dono's: who told it (#1287).
   'ja-contada',
 ])
@@ -1287,20 +1257,15 @@ function unreadOf(
 function SpokenNotice({
   notice,
   page,
-  seenLeft,
 }: {
   notice: SessionNotice | undefined
   page: CartazPage
-  seenLeft?: number
 }) {
   if (!notice || !SPOKEN_NOTICES.has(notice)) return null
   // The acrescentar's own line says what "Enviar assim" did (#1293).
   if (notice === 'anotada' && page.addition) return null
   // Not her post that went through: who told the Session first (#1287).
   if (notice === 'ja-contada') return <ToldFirst page={page} />
-  // Quem já viu? says what left the list (#1291).
-  if (notice === 'vistos' && seenLeft !== undefined)
-    return <Notice tone="ok">{SEEN_CHECK.done(seenLeft, false)}</Notice>
   if (notice === 'contada')
     return (
       <Notice tone="ok">
@@ -1397,17 +1362,6 @@ function SessionBillboard({
         }
       />
     </PredictionBreakdownLoader>
-  )
-}
-
-/** Someone besides the Dono sent Votos already: in, so the way in can be
- * one quiet row (#1407). */
-const hasJoined = (shelf: NonNullable<CartazPage['billboard']>) => {
-  const waiting = new Set(shelf.tonight?.waiting ?? [])
-  return (
-    shelf.tonight !== undefined &&
-    shelf.tonight !== null &&
-    shelf.attendees.some((p) => !p.owner && !waiting.has(p.slug))
   )
 }
 
@@ -1639,7 +1593,6 @@ function SessionView({
   excluded,
   suggest,
   surprise,
-  seenLeft,
 }: {
   page: CartazPage
   notice?: SessionNotice
@@ -1649,7 +1602,6 @@ function SessionView({
   excluded?: readonly string[]
   suggest: boolean
   surprise: Surprise | null
-  seenLeft?: number
 }) {
   const s = page.session
   const billboard = page.billboard
@@ -1684,7 +1636,7 @@ function SessionView({
     <>
       <SessionHead page={page} onNominated={setNominated} />
       {nominated !== null && <Notice tone="ok">{nominated}</Notice>}
-      <SpokenNotice notice={notice} page={page} seenLeft={seenLeft} />
+      <SpokenNotice notice={notice} page={page} />
       <ReplyAlerts
         refused={asking ? undefined : refused}
         rejection={rejection}
@@ -1692,8 +1644,6 @@ function SessionView({
       />
       <Said page={page} noted={notice === 'anotada'} since={redoneSince} />
       {tonight && <TonightTop {...tonight} />}
-      {/* Above the Cartaz (#543, #966): what she marks there redoes it. */}
-      <SessionSeenCheck page={page} notice={notice} />
       {closed && <TapeReturned page={page} />}
       <ClosedShelf closed={closed} chosen={Boolean(s.chosen)} shelf={shelf}>
         <SessionBillboard

@@ -1,21 +1,15 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import {
-  createFileRoute,
-  notFound,
-  useRouter,
-  useRouterState,
-} from '@tanstack/react-router'
+import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import {
   isNoteToken,
   isReplyRefusal,
   isSessionNotice,
 } from '#/content/billboard-reply'
-import { countParam, within } from '#/content/form-fields'
+import { within } from '#/content/form-fields'
 import {
   readRequestOptions,
   readSessionPage,
-  readSessionSeenCheck,
   surpriseParam,
 } from '#/content/sessions'
 import { readCartazWanted } from '#/content/household-list'
@@ -23,14 +17,11 @@ import { CardWanted } from '#/ui/household-list-wanted'
 import { NotFound } from '#/ui/lost'
 import { SessionAttendees } from '#/ui/session-attendees'
 import { SessionScreen } from '#/ui/sessions'
-import {
-  seenCheckQuery,
-  sessionNoteQuery,
-  surpriseQuery,
-} from '#/ui/session-queries'
+import { sessionNoteQuery, surpriseQuery } from '#/ui/session-queries'
 import type { Surprise } from '#/ui/session-surprise'
 import { pendingShape } from '#/ui/page-pending'
 import { phoneVotesPath, readPhoneDeck } from '#/content/phone-swipe'
+import { sessionPath } from '#/content/session-paths'
 import { forgetPhoneAsk, phoneAsked } from '#/ui/phone-ask'
 import { PhoneLoading, PhoneSwipe } from '#/ui/phone-swipe'
 import type { TurnPost } from '#/ui/phone-turns'
@@ -40,8 +31,6 @@ const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
 export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
   validateSearch: (search) => ({
     feito: isSessionNotice(search.feito) ? search.feito : undefined,
-    // How many films Quem já viu? took off the list (#1291).
-    saiu: countParam(search.saiu),
     erro: isReplyRefusal(search.erro) ? search.erro : undefined,
     nota: isNoteToken(search.nota) ? search.nota : undefined,
     // The version her reply answered (#1092).
@@ -85,14 +74,6 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
         : null,
     ])
     if (page === 'unknown') throw notFound()
-    // Quem já viu? is a Recomendação of its own (#1059): the first load
-    // and the page without the JavaScript wait for it, on the server, and
-    // it goes in the loader's data, there at hydration; in the browser
-    // the screen asks once the page is in (`useSeenCheck`).
-    const seenCheck =
-      typeof window === 'undefined' && page?.session.open
-        ? await readSessionSeenCheck({ data: params.sessao })
-        : undefined
     const editing = deps.editar && page?.session.attendees.some((a) => a.owner)
     const options = editing ? await readRequestOptions() : null
     // The Lista da Casa each card toggles (#502).
@@ -104,7 +85,6 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
       editing,
       people: options?.people ?? null,
       wanted,
-      seenCheck,
     }
   },
   component: SessionRoute,
@@ -127,25 +107,6 @@ function wordsParam(value: unknown): string[] | undefined {
   return all.length > 0 ? all.slice(0, 10) : undefined
 }
 
-/** The page with its Quem já viu?, once read (`seenCheckQuery`). Asked
- * only once the router is idle: the server computes it on the one thread
- * that answers the page's other reads, which must not wait behind it. */
-function useSeenCheck(
-  page: SessionPageData,
-  session: string,
-  loaded: SeenCheck | undefined,
-) {
-  const open = page !== null && page !== 'unknown' && page.session.open
-  const idle = useRouterState({ select: (state) => state.status === 'idle' })
-  const asked = useQuery({
-    ...seenCheckQuery(session, open ? page.session.version : 0),
-    enabled: open && idle && loaded === undefined,
-  }).data
-  const people = loaded ?? asked
-  if (!open || people === undefined) return page
-  return { ...page, seenCheck: people }
-}
-
 /** The page with the note of `?nota=` (its warnings and acrescentar). */
 function useNoted(page: SessionPageData, token: string | undefined) {
   const note = useQuery({
@@ -164,11 +125,10 @@ function useNoted(page: SessionPageData, token: string | undefined) {
 type SessionPageData = Awaited<ReturnType<typeof readSessionPage>>
 
 /** The page with the version her reply answered (`?desde=`, #1092). */
-function withSince(page: ReturnType<typeof useSeenCheck>, since?: number) {
+function withSince(page: SessionPageData, since?: number) {
   if (since === undefined || !page || page === 'unknown') return page
   return { ...page, since }
 }
-type SeenCheck = Awaited<ReturnType<typeof readSessionSeenCheck>>
 
 /** The film of `?surpresa=`: the last draw stays while "Outro" draws the
  * next (`drawing`), and the first shows the sheet drawing at once. */
@@ -191,18 +151,9 @@ function useSurprise(
 
 function SessionRoute() {
   const search = Route.useSearch()
-  const {
-    page: loaded,
-    editing,
-    people,
-    wanted,
-    seenCheck,
-  } = Route.useLoaderData()
+  const { page: loaded, editing, people, wanted } = Route.useLoaderData()
   const { sessao } = Route.useParams()
-  const page = withSince(
-    useSeenCheck(useNoted(loaded, search.nota), sessao, seenCheck),
-    search.desde,
-  )
+  const page = withSince(useNoted(loaded, search.nota), search.desde)
   const surprise = useSurprise(
     sessao,
     search.surpresa,
@@ -230,7 +181,6 @@ function SessionRoute() {
       <SessionScreen
         page={page}
         notice={search.feito}
-        seenLeft={search.saiu}
         refusal={search.erro}
         words={search.palavra}
         filters={search.filtro}
@@ -276,6 +226,18 @@ async function sendTurn(
   return sent?.ok ?? false
 }
 
+/** The phone's match as tonight's film (#1511), as the Cartaz's Hoje é
+ * este posts it; the redirect back to the Cartaz is not followed. */
+const confirmMatch = (session: string, film: string) => {
+  const form = new FormData()
+  form.set('filme', film)
+  return fetch(`${sessionPath(session)}/hoje`, {
+    method: 'POST',
+    body: form,
+    redirect: 'manual',
+  })
+}
+
 /** Recomendar's swipe over the new Cartaz (#1482): only right after Nova
  * Sessão opened it (`phoneAsked`), for a Dono among its Presentes, while
  * tonight's film is not confirmed. Leaving it reads the Cartaz again,
@@ -312,6 +274,7 @@ function PhoneSwipeOver({
       session={session}
       send={(post) => sendTurn(session, post)}
       more={() => readPhoneDeck({ data: session })}
+      confirm={(film) => confirmMatch(session, film)}
       close={close}
     />
   )

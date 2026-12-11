@@ -1,7 +1,11 @@
 // The rating mode's query and Pronto's form (#569), and the poster's Já vi
 // form (#562): what the page sends goes through, the rest is dropped.
 import { describe, expect, it } from 'vite-plus/test'
-import { parseRatingMode, ratingModeSearch } from './gallery-rating'
+import {
+  parseRatingMode,
+  ratingModeHref,
+  ratingModeSearch,
+} from './gallery-rating'
 import { parseSeen } from './gallery-seen'
 
 const formOf = (fields: readonly (readonly [string, string | Blob])[]) => {
@@ -17,6 +21,15 @@ describe('ratingModeSearch', () => {
       erro: 'dono',
     })
     expect(ratingModeSearch({ pessoa: 'Não É Slug', erro: 'xpto' })).toEqual({})
+  })
+
+  it('keeps the Sagas shelf (#1508), which the browse never reads', () => {
+    const search = ratingModeSearch({ sagas: 'sim', pessoa: 'teo', q: 'cais' })
+    expect(search).toEqual({ sagas: 'sim', pessoa: 'teo', q: 'cais' })
+    expect(ratingModeSearch({ sagas: 'nao' })).toEqual({})
+    expect(ratingModeHref({ pessoa: 'teo', sagas: 'sim' })).toBe(
+      '/galeria/avaliar?pessoa=teo&sagas=sim',
+    )
   })
 })
 

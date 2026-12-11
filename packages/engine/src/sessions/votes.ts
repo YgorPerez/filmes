@@ -22,6 +22,12 @@
 //   herself.
 // - Once a Dono confirms tonight's film (Hoje é este, #398), the Votos are
 //   closed: a submission is refused with `votes_closed`.
+// - The first film of the screen every Presente's standing Votos say yes
+//   to is the match (#1511): the submission that makes it records it as
+//   tonight's film at once (`tonight` with `match: true`), which closes
+//   the Votos. A film whose match a Dono undid (`reopenVotes`, kept in
+//   `match_undone`) is never a match again. With no match, the Ordem stays
+//   the fallback.
 // - The same submission carries the Presente's Vi e gostei / Vi e não
 //   gostei (`seen`, `seen-gestures.ts`), which are no Voto: the film leaves
 //   as a Já vi, and her taste is written now (the Session's Dono) or after
@@ -56,6 +62,7 @@ import {
   currentVersion,
   sessionVersions,
   readOpenSession,
+  sessionAttendees,
   sessionRelative,
   shownFilms,
   storedTonight,
@@ -113,6 +120,9 @@ export interface CastVotes {
   readonly dropped: ReadonlyArray<ShownFilm & DropCause>
   /** The film Vetos her Nunca mais recorded (#400). */
   readonly vetoes: ReadonlyArray<NeverAgainVeto>
+  /** The match (#1511): the first film every Presente said yes to, now
+   * tonight's film; null without one. */
+  readonly match: { readonly film: string; readonly title: string } | null
   readonly warnings: ReadonlyArray<string>
 }
 
@@ -418,6 +428,99 @@ const reorders = (
   )
 }
 
+/** The films whose match a Dono undid (#1511). */
+export const undoneMatches = (front: YamlMapping): ReadonlySet<string> =>
+  new Set(listOf(front.get('match_undone')).map(pyStrValue))
+
+/** The films of `keep` that every one of `people`'s standing Votos says
+ * yes to, but those whose match a Dono undid (#1511). */
+const yesFromAll = (
+  front: YamlMapping,
+  people: ReadonlyArray<string>,
+  keep: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  const votes = people.map((person) => latestVotes(front, person))
+  const undone = undoneMatches(front)
+  return keep.filter(
+    (film) => !undone.has(film) && votes.every((v) => v.get(film) === 'yes'),
+  )
+}
+
+/** The match among `keep` (#1511): its first film every Presente's
+ * standing Votos say yes to, but one whose match a Dono undid. */
+const matchOf = (
+  front: YamlMapping,
+  keep: ReadonlyArray<string>,
+): string | undefined => {
+  const attendees = sessionAttendees(front)
+  if (attendees.length === 0) return undefined
+  return yesFromAll(front, attendees, keep)[0]
+}
+
+/** The films of the current screen whose match waits only on `person`
+ * (#1511): every other Presente's standing Votos say yes to them, and no
+ * Dono undid their match. Her yes on one ends the voting. */
+export const matchWaitsOn = (
+  front: YamlMapping,
+  person: string,
+): ReadonlySet<string> => {
+  const others = sessionAttendees(front).filter((slug) => slug !== person)
+  const { keep } = leaving(front, shownFilms(currentVersion(front)))
+  return new Set(yesFromAll(front, others, keep))
+}
+
+/** Records the match as tonight's film (#1511), found by `person`'s
+ * submission: it closes the Votos. */
+const recordMatch = (
+  front: Map<string, YamlValue>,
+  film: ShownFilm,
+  person: string,
+  today: string,
+): void => {
+  front.set(
+    'tonight',
+    new Map<string, YamlValue>([
+      ['film', film.id],
+      ['title', film.title ?? film.id],
+      ['by', person],
+      ['date', today],
+      ['match', true],
+    ]),
+  )
+}
+
+/** Her seen gestures (#1511): in her file now when she is the Session's
+ * Dono, and in the Session's file always. */
+const recordSeen = (
+  db: Connection | null,
+  request: CastVotesRequest,
+  front: Map<string, YamlValue>,
+  seen: ReadonlyArray<StoredSeen>,
+  today: string,
+  owner: string | undefined,
+) =>
+  Effect.gen(function* () {
+    const byOwner = request.person === owner
+    if (byOwner && seen.length > 0)
+      yield* recordGestures(db, {
+        person: yield* resolvePerson(request.person),
+        gestures: seen,
+        session: request.session,
+        today,
+      })
+    addGestures(front, request.person, seen, today, byOwner ? today : null)
+  })
+
+/** Her Ordem: the films of `ranking` she said yes to, once each. */
+const yesRanking = (
+  request: CastVotesRequest,
+  cast: ReadonlyMap<string, VoteValue>,
+): ReadonlyArray<string> => [
+  ...new Set(
+    (request.ranking ?? []).filter((film) => cast.get(film) === 'yes'),
+  ),
+]
+
 /** Records the Votos and gestures inside the write. `owner` is the
  * Session's Dono, whose gestures go into her file now. */
 const recordVotes = (
@@ -442,26 +545,20 @@ const recordVotes = (
       never.map((film) => ({ person: request.person, film })),
       today,
     )
-    const byOwner = request.person === owner
-    if (byOwner && seen.length > 0)
-      yield* recordGestures(db, {
-        person: yield* resolvePerson(request.person),
-        gestures: seen,
-        session: id,
-        today,
-      })
-    addGestures(front, request.person, seen, today, byOwner ? today : null)
-    const ranking = [
-      ...new Set(
-        (request.ranking ?? []).filter((film) => cast.get(film) === 'yes'),
-      ),
-    ]
+    yield* recordSeen(db, request, front, seen, today, owner)
+    const ranking = yesRanking(request, cast)
     const before = latestRanking(front, request.person) ?? []
     if (cast.size > 0) addVotes(front, request.person, cast, ranking, today)
+    const { dropped, keep } = leaving(front, screen)
+    const matched =
+      cast.size > 0
+        ? screen.find((f) => f.id === matchOf(front, keep))
+        : undefined
+    if (matched !== undefined)
+      recordMatch(front, matched, request.person, today)
     if (cast.size > 0 || seen.length > 0)
       yield* writeSession(id, front, session.body)
 
-    const { dropped, keep } = leaving(front, screen)
     const reordered = reorders(
       front,
       keep,
@@ -475,6 +572,10 @@ const recordVotes = (
       keep,
       dropped,
       vetoes,
+      match:
+        matched === undefined
+          ? null
+          : { film: matched.id, title: matched.title ?? matched.id },
       warnings,
     }
     return result

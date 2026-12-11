@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 import {
+  GALLERY_SORTS,
   galleryHref,
   galleryListState,
   withListState,
@@ -20,6 +21,12 @@ import { ServiceLogo } from './service-logo'
 // it (`go`), a tap stays on the page and closes the menu. A chip with its
 // filter on is on the velvet's tint and says what is on. One menu opens at
 // a time (the `<details>` share a `name`); a tap outside or Esc closes it.
+// The rating mode (#1508) has the same chips, its links to its own page
+// (`hrefOf`), without Onde assistir and Já vi (`marks`): it shows only
+// the films not seen, and the services would ask TMDB of each one.
+
+/** The address of a choice: the Galeria's, or the rating mode's. */
+export type HrefOf = (next: GallerySearch) => string
 
 /** The `name` the chips' menus share, so one opens at a time. */
 const QUICK_MENUS = 'explorar-filtros'
@@ -156,19 +163,21 @@ type QuickMenuProps = {
   /** A line under the choices (the services' source). */
   foot?: ReactNode
   words?: string
+  hrefOf?: HrefOf
 }
 
 /** One chip and its menu. A `single` menu's first choice ("Todos",
  * "Tanto faz") is the filter off, so it never counts as on. `words` in
  * place of the chip's own, as plain text (the order, "Ordenar: Mais
  * votados"), with the menu at the right on a wide screen. */
-export function QuickMenu({
+function QuickMenu({
   name,
   choices,
   single,
   go,
   foot,
   words,
+  hrefOf = galleryHref,
 }: QuickMenuProps) {
   const details = useRef<HTMLDetailsElement | null>(null)
   const on = choices.filter((c, i) => c.on && !(single && i === 0))
@@ -214,7 +223,7 @@ export function QuickMenu({
           {choices.map((choice) => (
             <li key={choice.key}>
               <a
-                href={galleryHref(choice.next)}
+                href={hrefOf(choice.next)}
                 aria-current={choice.on ? 'true' : undefined}
                 onClick={
                   go &&
@@ -255,11 +264,16 @@ export function GalleryQuickFilters({
   options,
   search,
   go,
+  hrefOf,
+  marks = true,
 }: {
   options: GalleryView['options']
   search: GallerySearch
   /** Goes to the Galeria of `next` without loading the page again. */
   go?: (next: GallerySearch) => void
+  hrefOf?: HrefOf
+  /** Onde assistir and Já vi; off in the rating mode. */
+  marks?: boolean
 }) {
   return (
     <>
@@ -268,32 +282,70 @@ export function GalleryQuickFilters({
         choices={listChoices(options, search, 'genres')}
         single={false}
         go={go}
+        hrefOf={hrefOf}
       />
       <QuickMenu
         name={GALLERY.decade}
         choices={listChoices(options, search, 'decades')}
         single={false}
         go={go}
+        hrefOf={hrefOf}
       />
       <QuickMenu
         name={GALLERY.quickRating}
         choices={ratingChoices(search)}
         single
         go={go}
+        hrefOf={hrefOf}
       />
-      <QuickMenu
-        name={GALLERY.services}
-        choices={serviceChoices(options, search)}
-        single={false}
-        go={go}
-        foot={GALLERY.justWatch}
-      />
-      <QuickMenu
-        name={GALLERY.seenYes}
-        choices={seenChoices(search)}
-        single
-        go={go}
-      />
+      {marks && (
+        <QuickMenu
+          name={GALLERY.services}
+          choices={serviceChoices(options, search)}
+          single={false}
+          go={go}
+          foot={GALLERY.justWatch}
+          hrefOf={hrefOf}
+        />
+      )}
+      {marks && (
+        <QuickMenu
+          name={GALLERY.seenYes}
+          choices={seenChoices(search)}
+          single
+          go={go}
+          hrefOf={hrefOf}
+        />
+      )}
     </>
+  )
+}
+
+/** "Ordenar: Mais votados" beside the count (#1478): a menu of links. */
+export function GallerySortMenu({
+  search,
+  go,
+  hrefOf,
+}: {
+  search: GallerySearch
+  go?: (next: GallerySearch) => void
+  hrefOf?: HrefOf
+}) {
+  const now = search.ordem ?? 'votos'
+  const { ordem: _o, ...rest } = search
+  return (
+    <QuickMenu
+      name={GALLERY.sort}
+      single
+      words={GALLERY.sortBy(GALLERY.sorts[now])}
+      go={go}
+      hrefOf={hrefOf}
+      choices={GALLERY_SORTS.map((sort) => ({
+        key: sort,
+        label: GALLERY.sorts[sort],
+        on: sort === now,
+        next: sort === 'votos' ? rest : { ...rest, ordem: sort },
+      }))}
+    />
   )
 }

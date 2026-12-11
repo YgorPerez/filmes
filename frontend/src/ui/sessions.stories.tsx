@@ -8,8 +8,6 @@ import { SessionList, SessionScreen } from './sessions'
 import { SessionAttendees } from './session-attendees'
 import { SESSIONS } from './sessions.copy'
 import { NOMINATE } from './nominate.copy'
-import { SEEN_CHECK } from './seen-check.copy'
-import { TEO } from './seen-check.fixture'
 
 // The screens' own props: the story leaves the server modules alone.
 type SessionItem = NonNullable<
@@ -212,8 +210,9 @@ export const ListUnavailable: Story = {
   },
 }
 
-/** The head (#1090, #548): each Presente whole, the Dono who looks as
- * "Você", linked to her page; Pessoas and Pedido for an open Session. */
+/** The head (#1090, #1509): each Presente whole, the Dono who looks as
+ * "Você", linked to her page; Editar Presentes and Editar pedido of an
+ * open Session in the ⋯ menu, not in the head. */
 const headOfTheSession = async (canvasElement: HTMLElement) => {
   const head = within(within(canvasElement).getByRole('banner'))
   const names = head.getByText(SESSIONS.session.attendeesLabel).parentElement!
@@ -232,14 +231,16 @@ const headOfTheSession = async (canvasElement: HTMLElement) => {
   )
   await expect(
     head
-      .getByRole('link', { name: SESSIONS.session.editPeople })
+      .getByRole('link', { name: 'Editar Presentes', hidden: true })
       .getAttribute('href'),
   ).toMatch(/\/sessoes\/2026-11-20-iara\?editar=presentes$/)
   await expect(
     head
-      .getByRole('link', { name: SESSIONS.session.editRequest })
+      .getByRole('link', { name: 'Editar pedido', hidden: true })
       .getAttribute('href'),
   ).toMatch(/\/sessoes\/2026-11-20-iara\/pedido$/)
+  // The Forças' key is a row of the menu, not a "?" by the date.
+  await expect(head.queryByLabelText(BILLBOARD.legend)).toBeNull()
 }
 
 export const Session: Story = {
@@ -382,7 +383,6 @@ export const SessionConfirmed: Story = {
       page={{
         ...PAGE,
         ...LINKS,
-        seenCheck: [TEO],
         billboard: { ...MODEL, tonight: { ...TONIGHT, confirmed: true } },
       }}
     />
@@ -394,10 +394,7 @@ export const SessionConfirmed: Story = {
     ).toBeVisible()
     await expect(page.queryByRole('link', { name: 'Votar' })).toBeNull()
     await expect(page.queryByRole('button', { name: 'Enviar' })).toBeNull()
-    await expect(page.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
-    await expect(
-      page.queryByRole('region', { name: SEEN_CHECK.title }),
-    ).toBeNull()
+    await expect(page.queryByRole('button', { name: 'Chamar' })).toBeNull()
     await expect(page.queryByRole('button', { name: /^Trocar/u })).toBeNull()
     await expect(page.queryByRole('form', { name: 'Cartaz' })).toBeNull()
     // The films stay, to read.
@@ -407,9 +404,9 @@ export const SessionConfirmed: Story = {
   },
 }
 
-/** A Sessão of one (#966): no Votar, QR nor Votos to wait for, and the
- * words in the singular; one quiet "Chamar alguém" lets a guest in by the
- * code (#1037). */
+/** A Sessão of one (#966): no Votar nor Votos to wait for, and the words
+ * in the singular; the quiet "Chamar" lets a guest in by the code
+ * (#1037, #1509). */
 export const SessionSolo: Story = {
   render: () => (
     <SessionScreen
@@ -430,7 +427,6 @@ export const SessionSolo: Story = {
     await expect(page.getByText('Já viu um filme?')).toBeVisible()
     await expect(page.queryByRole('link', { name: 'Votar' })).toBeNull()
     await expect(page.queryByText(/Voto/u)).toBeNull()
-    await expect(page.queryByRole('button', { name: 'Mostrar QR' })).toBeNull()
     await expect(page.queryByText('K7Q2MX')).toBeNull()
     await expect(
       page.queryByRole('button', { name: 'Compartilhar' }),
@@ -444,9 +440,9 @@ export const SessionSolo: Story = {
     ).toBeVisible()
     // One quiet button: no code in sight (#1037).
     await expect(
-      page.getByRole('button', { name: 'Chamar alguém' }).className,
+      page.getByRole('button', { name: 'Chamar' }).className,
     ).toContain('underline')
-    await userEvent.click(page.getByRole('button', { name: 'Chamar alguém' }))
+    await userEvent.click(page.getByRole('button', { name: 'Chamar' }))
     const dialog = await page.findByRole('dialog', {
       name: 'Entrem pelo celular',
     })
@@ -459,28 +455,32 @@ export const SessionSolo: Story = {
   },
 }
 
-/** A group's way in, in sight (#1037): Mostrar QR, Compartilhar and the
- * code on one line, and Pessoas and Pedido the whole width under the
- * names, beside Votar. */
+/** A group's way in (#1509): one quiet "Chamar" after the names, which
+ * opens the QR, the code and Compartilhar; nothing else of it in the
+ * head. */
 export const SessionInvite: Story = {
   render: () => <SessionScreen page={{ ...PAGE, ...LINKS }} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('button', { name: 'Mostrar QR' })).toBeVisible()
+    const head = within(page.getByRole('banner'))
+    await expect(head.queryByText('K7Q2MX')).toBeNull()
     await expect(
-      page.getByRole('button', { name: 'Compartilhar' }),
-    ).toBeVisible()
-    // The way in sits in the page's head, beside Pessoas (#1453).
-    const code = page.getByLabelText('Código da Sessão: K 7 Q 2 M X')
-    await expect(code).toBeVisible()
-    await expect(code.textContent).toBe('Código K7Q2MX')
+      head.queryByRole('button', { name: 'Compartilhar' }),
+    ).toBeNull()
     // Indicar sits in the ⋯ menu while the Votos are open.
     await expect(page.getByText(NOMINATE.invite)).toBeInTheDocument()
-    // Pessoas and Pedido on one row (#1037).
-    const people = page.getByRole('link', { name: 'Pessoas' })
-    const request = page.getByRole('link', { name: 'Pedido' })
-    await expect(people.getBoundingClientRect().top).toBe(
-      request.getBoundingClientRect().top,
+    await userEvent.click(head.getByRole('button', { name: 'Chamar' }))
+    const dialog = await page.findByRole('dialog', {
+      name: 'Entrem pelo celular',
+    })
+    await expect(
+      within(dialog).getByLabelText('Código da Sessão: K 7 Q 2 M X'),
+    ).toBeVisible()
+    await expect(
+      within(dialog).getByRole('button', { name: 'Compartilhar' }),
+    ).toBeVisible()
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Fechar' }),
     )
   },
 }
