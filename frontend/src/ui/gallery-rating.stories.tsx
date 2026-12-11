@@ -60,8 +60,12 @@ export const EmptyPessoa: Story = {
  * without scrolling the page (#968). */
 export const StripOpen: Story = {
   play: async ({ canvasElement }) => {
+    // The search, shelves and bar sit above the grid (#1508): the poster
+    // is brought into sight first, and the tap must not scroll more.
+    const poster = posters(canvasElement)[0]!
+    poster.scrollIntoView({ block: 'center' })
     const before = window.scrollY
-    await userEvent.click(posters(canvasElement)[0]!)
+    await userEvent.click(poster)
     await expect(window.scrollY).toBe(before)
     await expect(
       within(canvasElement).getByRole('group', {
