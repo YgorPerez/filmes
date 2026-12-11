@@ -85,7 +85,7 @@ export const Unknown: Story = {
   },
 }
 
-/** A new count on its way: the last one stays, dimmed, busy. */
+/** A new count on its way: the last one stays, in italics, busy. */
 export const Stale: Story = {
   args: { stale: true },
   play: async ({ canvasElement }) => {
