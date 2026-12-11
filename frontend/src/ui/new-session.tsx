@@ -56,7 +56,8 @@ import {
   requestOf,
   type NightExtras,
 } from './request-summary'
-import { CHOICE_TITLE, Kind, MoodChips } from './request-choices'
+import { MoodStep } from './mood-step'
+import { CHOICE_TITLE, Kind } from './request-choices'
 import { chipMoods } from './dj-panel-moods'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
@@ -104,7 +105,7 @@ import { TagPicker } from './tag-picker'
 import { TAG_PICKER } from './tag-picker.copy'
 import { HouseholdChips } from './household-chips'
 import { SessionFrame } from './session-frame'
-import { OnlyOurs } from './only-ours'
+import { OnlyOurs, oursOpen } from './only-ours'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
 import { useFetchForm, useHydrated } from './kit/fetch-form'
@@ -1001,11 +1002,12 @@ function MiddleSteps({ form, state }: StepsProps) {
         title={steps.clima.title}
         lead={steps.clima.lead}
       >
-        <MoodChips
+        <MoodStep
           moods={chipMoods(options.sliders, options.moods)}
           chosen={asked.moods}
+          filters={filters.state}
+          onFilters={filters.apply}
         />
-        <FilterGroups filters={filters} ids={['moods']} />
       </StepScreen>
       <SimilarStep form={form} state={state} />
       <StepScreen
@@ -1026,9 +1028,15 @@ function MiddleSteps({ form, state }: StepsProps) {
         title={steps.onde.title}
         lead={steps.onde.lead}
       >
-        <OnlyOurs choice={oursOf(options, asked)} asked={asked.onlyOurs} />
-        <FilterGroups filters={filters} ids={['services']} />
-        <OfferTypes asked={asked} />
+        <OnlyOurs
+          choice={oursOf(options, asked)}
+          asked={asked.onlyOurs}
+          open={oursOpen(filters, asked)}
+          onAny={() => filters.clear(['services'])}
+        >
+          <FilterGroups filters={filters} ids={['services']} />
+          <OfferTypes asked={asked} />
+        </OnlyOurs>
       </StepScreen>
       <StepScreen
         id="limites"

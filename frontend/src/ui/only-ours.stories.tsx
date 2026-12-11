@@ -1,5 +1,6 @@
-// Só o que temos on the forms (#500): with a Casa's services named under
-// the chip, or, with no Casa, the picker that opens while the chip is on.
+// Só o que temos on the forms (#500): "Tanto faz | Só o que temos"
+// (#1581), and under Só o que temos the Casa's services named, or, with
+// no Casa, the picker.
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
@@ -21,12 +22,15 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** A Casa with services: the line names them, the chip is off. */
+/** A Casa with services: Tanto faz to start; Só o que temos names them. */
 export const FromHousehold: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const chip = canvas.getByRole('checkbox', { name: 'Só o que temos' })
-    await expect(chip).not.toBeChecked()
+    await expect(canvas.getByRole('radio', { name: 'Tanto faz' })).toBeChecked()
+    await expect(
+      canvas.getByText('Netflix e Max, da Casa do Bruno'),
+    ).not.toBeVisible()
+    await userEvent.click(canvas.getByText('Só o que temos'))
     await expect(
       canvas.getByText('Netflix e Max, da Casa do Bruno'),
     ).toBeVisible()
@@ -34,15 +38,13 @@ export const FromHousehold: Story = {
   },
 }
 
-/** No Casa: the picker is hidden until the chip is on. */
+/** No Casa: the picker is hidden until Só o que temos. */
 export const PickerClosed: Story = {
   args: { choice: TO_PICK },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.queryByRole('checkbox', { name: 'Netflix' })).toBeNull()
-    await userEvent.click(
-      canvas.getByRole('checkbox', { name: 'Só o que temos' }),
-    )
+    await userEvent.click(canvas.getByText('Só o que temos'))
     await expect(
       canvas.getByRole('checkbox', { name: 'Netflix' }),
     ).toBeVisible()

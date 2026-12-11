@@ -143,12 +143,8 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
   // The Clima and the Limites are steps of their own (#1480).
   await expect(
-    page
-      .getByRole('region', {
-        name: 'Qual o clima de hoje?',
-        includeHidden: true,
-      })
-      .getByRole('checkbox', { name: 'leve', includeHidden: true }),
+    // The Clima puxa: the step's hidden box (#1580).
+    page.locator('#passo-clima input[name="climas"][value="leve"]'),
   ).toBeChecked()
   await expect(
     page.getByRole('checkbox', { name: 'Nada triste', includeHidden: true }),

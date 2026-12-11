@@ -3,7 +3,9 @@ import { WATCH } from './watch-providers.copy'
 
 /** Só o que temos on the forms (#500). */
 export const ONLY_OURS = {
-  /** The chip. */
+  /** The Onde step's two ways (#1581): Tanto faz, Só o que temos. */
+  where: 'Onde vocês vão assistir',
+  any: 'Tanto faz',
   chip: 'Só o que temos',
   /** Under the chip, with the Casa's services: "Netflix e Max, da Casa do
    * Bruno". */

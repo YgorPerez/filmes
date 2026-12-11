@@ -14,6 +14,7 @@ import {
   posted,
   show,
 } from './new-session.fixture'
+import { REQUEST_STEPS } from './request-steps.copy'
 import { SESSIONS } from './sessions.copy'
 
 afterEach(cleanup)
@@ -57,6 +58,13 @@ describe('the Nova Sessão form, the filter sheet (#989)', () => {
       ['tenso', 1],
       ['pra rir', 2],
     ])
+    // "Só esses climas": the Climas that puxam keep only theirs (#1580).
+    await user.click(
+      screen.getByRole('switch', {
+        name: REQUEST_STEPS.clima.only,
+        hidden: true,
+      }),
+    )
     // The decades are Gênero e época's own chips (#1506, #1531).
     await goTo(user, 'genero')
     await user.click(screen.getByRole('button', { name: 'anos 90' }))
