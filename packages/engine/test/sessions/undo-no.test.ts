@@ -95,9 +95,7 @@ describe('undoNo (#1586)', () => {
     const { frontmatter } = await fixture.ok(readSession(id))
     expect(latestVotes(frontmatter, 'iara').has(f[1]!)).toBe(false)
     // She is dealt it again.
-    expect(nextDeck(frontmatter, 'iara').map((film) => film.id)).toContain(
-      f[1],
-    )
+    expect(nextDeck(frontmatter, 'iara').map((film) => film.id)).toContain(f[1])
   })
 
   test('after the redo: the Trocado goes, and the next version brings the film back', async () => {

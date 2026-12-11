@@ -198,7 +198,11 @@ const undo = (request: UndoNoRequest) =>
 /** Takes back `person`'s saved não on `film` (#1586). One commit. */
 export const undoNo = (
   request: UndoNoRequest,
-): Effect.Effect<UndoNo, EngineError | SqliteError | GitError, EngineServices> =>
+): Effect.Effect<
+  UndoNo,
+  EngineError | SqliteError | GitError,
+  EngineServices
+> =>
   Effect.gen(function* () {
     const owner = yield* sessionOwner(request.session)
     const author = yield* authorFor(owner)
