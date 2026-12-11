@@ -191,7 +191,7 @@ A Restrição, ligada por padrão, que tira a continuação de uma série de fil
 _Evitar_: sequência, franquia, saga (a Saga conta a franquia também)
 
 **Saga** [saga, `saga`, `Saga`]:
-Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes.
+Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). O nome é o do Brasil (`config/saga_labels.toml`, senão o rótulo pt do Wikidata), e a parte de outra Saga ("Fase Três" do Universo Cinematográfico Marvel) não é oferecida à parte (#1559). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes.
 _Evitar_: coleção, franquia (no código)
 
 **Duração mínima** [minimum duration, `min_duration`, `minDuration`]:

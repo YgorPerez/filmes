@@ -443,6 +443,10 @@ Filmes `tt90539NN`, Action no IMDb, para `no-violence.test.ts`. Têm 900 votos, 
 | Troca de Tiros (9053902) | shootout, 12 usuários | sai pelo tags.csv |
 | Briga de Rua (9053903) | violence 0,6 (Genome) | abaixo do mínimo: fica |
 
+### Sagas por nome e por parte (#1559)
+
+Os três filmes acima são também a franquia Q9016505 ("Brawl Universe" no Wikidata, "Universo da Briga" em `config/saga_labels.toml` da fixture), e Tiro Cego e Troca de Tiros, a parte dela Q9016506 ("Brawl Universe: Phase One"), que a lista das Sagas não oferece. Franquia não entra na Série na ordem, e com 900 votos eles só são Candidatos no teste que baixa o `min_votes`: a aresta de série não muda as saídas gravadas.
+
 ### Época do grupo (#536)
 
 Filmes `tt90536NN`, sem Fato de ninguém e com 900 votos, para `group-era.test.ts`: só são Candidatos no teste que baixa o `min_votes`, e por isso não mudam as saídas gravadas. Sem o desconto, ficam lado a lado, o mais antigo antes (mesmos votos, ID menor).

@@ -676,7 +676,7 @@ test('Dar notas records a saga and Importar shows the same films as already seen
     .getByRole('link', { name: 'Sagas' })
     .click()
   await expect(page).toHaveURL(/\/galeria\/avaliar\?sagas=sim$/)
-  const picker = section(page, 'Já vi a saga inteira')
+  const picker = section(page, 'Viu uma saga? Marque de uma vez')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',
   })
@@ -691,8 +691,8 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   await sheet.getByRole('button', { name: 'Nota 8' }).click()
   await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
   await expect(
-    page.getByRole('status').filter({ hasText: 'da Trilogia do Cais' }),
-  ).toHaveText('4 filmes da Trilogia do Cais marcados')
+    page.getByRole('status').filter({ hasText: 'de Trilogia do Cais' }),
+  ).toHaveText('4 filmes de Trilogia do Cais marcados como vistos.')
   await expect(
     page.getByText('Mais 19 notas e a gente começa a acertar'),
   ).toBeVisible()
