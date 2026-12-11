@@ -127,11 +127,11 @@ export function SessionTonight({
 }
 
 /** Confirmed: more than the suggestion without its "?" (#1359), a ✓ and
- * the word, in the chosen look (DESIGN.md, Veludo). */
+ * the word as plain text, never framed like a button (#1649). */
 function ConfirmedMark() {
   return (
-    <span className="inline-flex items-center gap-2xs rounded-sm border border-brand bg-brand-tint px-sm py-2xs text-caption font-bold text-fg">
-      <KitIcon name="check" className="size-[14px]" />
+    <span className="inline-flex items-center gap-2xs text-caption font-semibold text-fg">
+      <KitIcon name="check" className="size-[14px] text-ok" />
       {TONIGHT.confirmedMark}
     </span>
   )
@@ -155,9 +155,9 @@ function TonightTitle({
   first: boolean
 }) {
   const why = [
-    first && TONIGHT.first,
-    tonight.reason && TONIGHT.reason(tonight.reason),
-  ].filter(Boolean)
+    first ? TONIGHT.first : null,
+    tonight.reason ? TONIGHT.reason(tonight.reason) : null,
+  ].filter((part) => part !== null)
   return (
     <>
       <div className="flex items-center gap-sm">
@@ -168,7 +168,7 @@ function TonightTitle({
         />
         {ageRating && <AgeRating rating={ageRating} />}
       </div>
-      {why.length > 0 && <p className="text-fg-2">{why.join(' · ')}</p>}
+      {why.length > 0 && <p className="text-fg-2">{TONIGHT.why(why)}</p>}
     </>
   )
 }

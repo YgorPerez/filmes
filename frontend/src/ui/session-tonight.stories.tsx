@@ -132,7 +132,10 @@ export const Confirmed: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     // More than the suggestion without its "?" (#1359).
-    await expect(page.getByText('Confirmado')).toBeVisible()
+    const mark = page.getByText('Confirmado')
+    await expect(mark).toBeVisible()
+    // Plain text, never framed like a button (#1649).
+    await expect(getComputedStyle(mark).borderStyle).toBe('none')
     await expect(
       page.getByRole('link', { name: 'Contar como foi' }),
     ).toBeVisible()
