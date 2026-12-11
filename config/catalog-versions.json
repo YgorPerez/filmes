@@ -22,9 +22,9 @@
       "url": "https://files.grouplens.org/datasets/movielens/ml-latest.zip"
     },
     "model-tags.jsonl.gz": {
-      "bytes": 247086,
+      "bytes": 247380,
       "date": "2026-12-11",
-      "sha256": "d4216363ecb2a966f4367cc8517185a5006c338634476eee739268fb37be75ef",
+      "sha256": "d7fda26e2fb23c27d7f30d00e8a7288d658e3ebe2c7295f572a9247d853b5b62",
       "source": "Claude Code",
       "url": "https://github.com/YgorPerez/filmes/blob/master/config/model-tags.jsonl"
     },

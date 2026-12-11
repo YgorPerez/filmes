@@ -1278,6 +1278,7 @@
 {"imdb_id":"tt0069823","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"sad":0.4,"emotional":0.4,"touching":0.3,"bittersweet":0.45,"slice of life":0.4,"everyday life":0.4,"slow":0.35,"slow paced":0.3,"contemplative":0.35}}
 {"imdb_id":"tt0069909","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"tense":0.45,"suspense":0.4,"intense":0.45,"thriller":0.45,"action":0.5,"dark":0.45,"gritty":0.45,"grim":0.4}}
 {"imdb_id":"tt0069967","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"tense":0.4,"intense":0.4,"thriller":0.3,"sad":0.6,"emotional":0.5,"moving":0.35,"thought-provoking":0.5,"dark":0.5,"bleak":0.6,"gritty":0.45,"grim":0.55}}
+{"imdb_id":"tt0070009","input":"wikipedia_plot","rubric":"388-v1","date":"2026-12-11","tags":{"whimsical":0.3,"romantic":0.3,"romance":0.4,"love story":0.3,"emotional":0.4,"philosophical":0.3,"introspective":0.4,"meditative":0.5,"reflective":0.4,"creepy":0.3,"slow":0.6,"slow paced":0.6,"contemplative":0.55}}
 {"imdb_id":"tt0070061","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"funny":0.3,"comedy":0.4,"witty":0.25,"tense":0.3,"romance":0.4,"love story":0.35,"sad":0.4,"emotional":0.4,"bittersweet":0.4,"thought-provoking":0.4,"dark":0.45,"grim":0.35}}
 {"imdb_id":"tt0070099","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"tearjerker":0.4,"sad":0.65,"emotional":0.6,"moving":0.4,"dark":0.5,"bleak":0.55,"gritty":0.35,"grim":0.45,"disturbing":0.3}}
 {"imdb_id":"tt0070109","input":null,"rubric":"388-v1","date":"2026-11-28","tags":{}}
@@ -2679,6 +2680,7 @@
 {"imdb_id":"tt0273870","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"suspense":0.2,"intense":0.5,"thriller":0.2,"sad":0.35,"emotional":0.5,"action":0.55,"dark":0.35,"gritty":0.3}}
 {"imdb_id":"tt0274012","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"heartwarming":0.35,"whimsical":0.3,"light":0.4,"lighthearted":0.4,"funny":0.5,"comedy":0.6,"romantic":0.5,"romance":0.5,"love story":0.45,"good romantic comedies":0.35,"touching":0.3,"bittersweet":0.3}}
 {"imdb_id":"tt0274114","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"feel-good":0.4,"heartwarming":0.3,"whimsical":0.35,"light":0.45,"lighthearted":0.5,"funny":0.5,"comedy":0.6,"romantic":0.5,"romance":0.5,"love story":0.4,"good romantic comedies":0.35,"bittersweet":0.35,"summer":0.5}}
+{"imdb_id":"tt0274608","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"light":0.4,"lighthearted":0.4,"funny":0.4,"comedy":0.55,"romantic":0.4,"romance":0.45,"love story":0.4}}
 {"imdb_id":"tt0274716","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"feel-good":0.45,"heartwarming":0.4,"cute":0.45,"light":0.45,"lighthearted":0.5,"funny":0.35,"comedy":0.4,"fast paced":0.3,"adventure":0.75,"childish":0.25,"kids":0.6,"kids and family":0.65,"children":0.6,"disney":0.3}}
 {"imdb_id":"tt0274795","input":null,"rubric":"388-v1","date":"2026-11-28","tags":{}}
 {"imdb_id":"tt0274952","input":null,"rubric":"388-v1","date":"2026-11-28","tags":{}}
@@ -4135,6 +4137,7 @@
 {"imdb_id":"tt13105824","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"cute":0.35,"whimsical":0.4,"light":0.35,"funny":0.4,"comedy":0.55,"romantic":0.4,"romance":0.4}}
 {"imdb_id":"tt1312137","input":null,"rubric":"388-v1","date":"2026-11-28","tags":{}}
 {"imdb_id":"tt1312221","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"tense":0.3,"intense":0.4,"sad":0.6,"emotional":0.65,"touching":0.45,"moving":0.55,"bittersweet":0.5,"thought-provoking":0.6,"philosophical":0.5,"scary":0.25,"horror":0.4,"adventure":0.25,"dark":0.7,"bleak":0.4,"grim":0.5,"disturbing":0.3,"slow paced":0.25}}
+{"imdb_id":"tt13128292","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"tense":0.3,"intense":0.3}}
 {"imdb_id":"tt13131350","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"tense":0.55,"suspense":0.5,"suspenseful":0.5,"intense":0.65,"thriller":0.65,"thought-provoking":0.45,"philosophical":0.35,"action":0.7,"action packed":0.5,"fast paced":0.4,"dark":0.6,"gritty":0.65,"grim":0.4}}
 {"imdb_id":"tt1314280","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"sad":0.6,"emotional":0.65,"touching":0.5,"moving":0.6,"bittersweet":0.35,"thought-provoking":0.45,"bleak":0.45,"gritty":0.4,"grim":0.35,"everyday life":0.3,"slow":0.3,"slow paced":0.35}}
 {"imdb_id":"tt13143988","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"tense":0.5,"suspense":0.5,"suspenseful":0.5,"intense":0.5,"thriller":0.55,"thought-provoking":0.45,"mindfuck":0.35,"dark":0.65,"gritty":0.4,"grim":0.5,"disturbing":0.65}}
@@ -4959,6 +4962,7 @@
 {"imdb_id":"tt18259538","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"action":0.55,"action packed":0.4,"adventure":0.7,"kids":0.35,"kids and family":0.35}}
 {"imdb_id":"tt1826603","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"intense":0.45,"tearjerker":0.35,"sad":0.7,"emotional":0.8,"touching":0.5,"moving":0.65,"bittersweet":0.35,"thought-provoking":0.6,"dark":0.35,"bleak":0.45,"gritty":0.4,"grim":0.45,"slow paced":0.3}}
 {"imdb_id":"tt18269838","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"feel-good":0.35,"heartwarming":0.25,"light":0.3,"emotional":0.3,"touching":0.25,"teen":0.2,"teens":0.2,"disney":0.45,"slice of life":0.2}}
+{"imdb_id":"tt18270542","input":"wikipedia_plot","rubric":"388-v1","date":"2026-12-11","tags":{"funny":0.3,"thriller":0.35,"romantic":0.3,"romance":0.35,"action":0.7,"action packed":0.5,"adventure":0.6,"dark":0.4,"gritty":0.4,"violence":0.3,"gunfight":0.3}}
 {"imdb_id":"tt18277182","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"heartwarming":0.35,"romantic":0.45,"romance":0.5,"love story":0.4,"emotional":0.5,"touching":0.55,"moving":0.4,"bittersweet":0.45,"thought-provoking":0.45,"teen":0.65,"teen movie":0.45,"teenager":0.6,"teenagers":0.6,"teens":0.55,"high school":0.7,"slice of life":0.5,"everyday life":0.35,"slow paced":0.3}}
 {"imdb_id":"tt18280338","input":null,"rubric":"388-v1","date":"2026-12-11","tags":{}}
 {"imdb_id":"tt1828232","input":null,"rubric":"388-v1","date":"2026-11-28","tags":{}}
@@ -6645,6 +6649,7 @@
 {"imdb_id":"tt3469918","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"tearjerker":0.3,"sad":0.6,"emotional":0.65,"touching":0.5,"moving":0.55,"bittersweet":0.4,"bleak":0.35,"gritty":0.4,"kids":0.4,"children":0.5,"slice of life":0.5,"everyday life":0.5,"slow paced":0.25}}
 {"imdb_id":"tt3469964","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"romantic":0.35,"love story":0.35,"sad":0.45,"emotional":0.5,"moving":0.4,"bittersweet":0.5,"thought-provoking":0.4,"dark":0.35,"gritty":0.3,"disturbing":0.25,"slice of life":0.5,"everyday life":0.45,"slow":0.5,"slow paced":0.5,"meditative":0.4,"contemplative":0.5}}
 {"imdb_id":"tt3471472","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"intense":0.4,"emotional":0.3,"action":0.7,"action packed":0.5,"fast paced":0.35,"adventure":0.65,"dark":0.25,"grim":0.25,"cheesy":0.3}}
+{"imdb_id":"tt34718200","input":"wikipedia_plot","rubric":"388-v1","date":"2026-12-11","tags":{"funny":0.4,"comedy":0.5,"intense":0.3,"dark":0.35,"disturbing":0.3}}
 {"imdb_id":"tt3474600","input":null,"rubric":"388-v1","date":"2026-11-28","tags":{}}
 {"imdb_id":"tt3474602","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"feel-good":0.5,"heartwarming":0.5,"cute":0.3,"light":0.35,"touching":0.4,"bittersweet":0.4,"introspective":0.5,"meditative":0.65,"reflective":0.55,"slice of life":0.8,"everyday life":0.8,"slow":0.6,"slow paced":0.6,"contemplative":0.65}}
 {"imdb_id":"tt34761368","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"funny":0.4,"comedy":0.45,"silly":0.2,"tense":0.3,"bittersweet":0.3,"existentialism":0.25,"dark":0.5,"disturbing":0.3}}
@@ -7125,6 +7130,7 @@
 {"imdb_id":"tt4074304","input":null,"rubric":"388-v1","date":"2026-11-28","tags":{}}
 {"imdb_id":"tt4076058","input":null,"rubric":"388-v1","date":"2026-11-28","tags":{}}
 {"imdb_id":"tt4076756","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"intense":0.35,"action":0.3,"fast paced":0.2,"adventure":0.25}}
+{"imdb_id":"tt40771088","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"funny":0.6,"hilarious":0.5,"comedy":0.7,"very funny":0.5,"silly":0.3,"horror":0.3}}
 {"imdb_id":"tt4078856","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"tense":0.35,"suspense":0.4,"suspenseful":0.4,"sad":0.3,"thought-provoking":0.5,"mindfuck":0.25,"dark":0.5,"bleak":0.4,"gritty":0.35,"grim":0.4,"slow":0.4,"slow paced":0.4,"contemplative":0.3}}
 {"imdb_id":"tt4079152","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"romantic":0.2,"emotional":0.3,"dark":0.5,"bleak":0.3,"gritty":0.45,"grim":0.35,"slow":0.2,"violence":0.3,"violent":0.3}}
 {"imdb_id":"tt4080598","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"feel-good":0.35,"funny":0.4,"comedy":0.4,"intense":0.4,"romantic":0.4,"romance":0.4,"love story":0.3,"sad":0.45,"emotional":0.55,"touching":0.5,"moving":0.5,"bittersweet":0.55,"action":0.3,"dark":0.3,"gritty":0.4,"slice of life":0.35,"everyday life":0.4}}
@@ -7373,6 +7379,7 @@
 {"imdb_id":"tt4881578","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"moving":0.3,"introspective":0.25,"reflective":0.3}}
 {"imdb_id":"tt4888834","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"romantic":0.75,"romance":0.85,"love story":0.85,"tearjerker":0.6,"sad":0.65,"emotional":0.75,"touching":0.6,"moving":0.65,"bittersweet":0.6,"dark":0.25}}
 {"imdb_id":"tt4890452","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"heartwarming":0.3,"touching":0.3,"reflective":0.4,"adventure":0.5,"kids and family":0.3,"slice of life":0.3,"everyday life":0.3,"contemplative":0.3}}
+{"imdb_id":"tt48954397","input":"wikipedia_plot","rubric":"388-v1","date":"2026-12-11","tags":{"tense":0.6,"suspense":0.6,"suspenseful":0.6,"intense":0.5,"thriller":0.65,"emotional":0.4,"dark":0.4}}
 {"imdb_id":"tt4895740","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"tense":0.35,"suspense":0.35,"thriller":0.3,"dark":0.35,"bleak":0.3,"gritty":0.35,"disturbing":0.3,"violence":0.3}}
 {"imdb_id":"tt4899880","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"intense":0.3,"sad":0.3,"emotional":0.35,"touching":0.3,"moving":0.35,"gritty":0.3}}
 {"imdb_id":"tt4900018","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"touching":0.2,"reflective":0.25}}
@@ -7424,6 +7431,7 @@
 {"imdb_id":"tt5039054","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"feel-good":0.8,"feel good movie":0.8,"heartwarming":0.8,"light":0.5,"lighthearted":0.5,"funny":0.6,"comedy":0.55,"very funny":0.4,"witty":0.55,"tearjerker":0.35,"emotional":0.6,"touching":0.7,"moving":0.65,"bittersweet":0.45,"adventure":0.3}}
 {"imdb_id":"tt5040012","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"tense":0.6,"suspense":0.55,"suspenseful":0.55,"intense":0.6,"thriller":0.4,"romance":0.25,"scary":0.7,"creepy":0.8,"horror":0.85,"frightening":0.65,"dark":0.85,"bleak":0.5,"gritty":0.5,"grim":0.65,"disturbing":0.6,"slow paced":0.35}}
 {"imdb_id":"tt5045746","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"intense":0.55,"dark":0.55,"bleak":0.45,"gritty":0.5,"grim":0.5,"disturbing":0.5,"violence":0.6,"violent":0.6,"brutal":0.6,"brutality":0.5,"graphic violence":0.4,"torture":0.5}}
+{"imdb_id":"tt50464248","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"feel-good":0.5,"feel good movie":0.5,"heartwarming":0.5,"cute":0.4,"light":0.4,"lighthearted":0.4,"funny":0.4,"comedy":0.4,"emotional":0.5,"touching":0.4}}
 {"imdb_id":"tt5053508","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"intense":0.4,"action packed":0.2,"fast paced":0.3}}
 {"imdb_id":"tt5058114","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"feel-good":0.5,"feel good movie":0.5,"heartwarming":0.55,"whimsical":0.5,"light":0.45,"lighthearted":0.45,"funny":0.5,"comedy":0.6,"emotional":0.4,"touching":0.5,"moving":0.35,"everyday life":0.35}}
 {"imdb_id":"tt5061162","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"funny":0.35,"comedy":0.4,"witty":0.4,"tense":0.35,"thought-provoking":0.55,"dark":0.55,"bleak":0.4,"gritty":0.35,"grim":0.35,"disturbing":0.4,"high school":0.3}}
@@ -7499,6 +7507,7 @@
 {"imdb_id":"tt5291604","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"tense":0.2,"romantic":0.5,"romance":0.55,"love story":0.5,"sad":0.3,"emotional":0.4,"bittersweet":0.3,"violence":0.15}}
 {"imdb_id":"tt5301942","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"feel-good":0.6,"feel good movie":0.6,"heartwarming":0.55,"intense":0.35,"romance":0.3,"love story":0.3,"tearjerker":0.6,"sad":0.5,"emotional":0.75,"touching":0.7,"moving":0.75,"bittersweet":0.65}}
 {"imdb_id":"tt5302918","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"feel-good":0.45,"heartwarming":0.3,"tense":0.45,"suspense":0.3,"intense":0.55,"emotional":0.55,"touching":0.5,"moving":0.55,"bittersweet":0.25,"thought-provoking":0.3,"adventure":0.45,"dark":0.3}}
+{"imdb_id":"tt53035797","input":null,"rubric":"388-v1","date":"2026-12-11","tags":{}}
 {"imdb_id":"tt5305950","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"whimsical":0.3,"romantic":0.5,"romance":0.5,"love story":0.5,"emotional":0.35,"bittersweet":0.4}}
 {"imdb_id":"tt5310090","input":"wikipedia_plot","rubric":"388-v1","date":"2026-11-28","tags":{"feel-good":0.45,"heartwarming":0.35,"intense":0.55,"romantic":0.35,"romance":0.4,"love story":0.35,"emotional":0.6,"touching":0.45,"moving":0.5,"action":0.4,"fast paced":0.4,"dark":0.25,"gritty":0.4}}
 {"imdb_id":"tt5310412","input":"tmdb_overview","rubric":"388-v1","date":"2026-12-11","tags":{"funny":0.3,"comedy":0.35,"action":0.2,"adventure":0.35}}
