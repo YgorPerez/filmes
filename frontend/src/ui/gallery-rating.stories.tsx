@@ -7,6 +7,7 @@ import type { RatingModeView } from '#/platform/gallery-rating'
 import { GALLERY_PAGE } from './gallery.fixture'
 import { GalleryRatingScreen } from './gallery-rating'
 import { SagaPicker } from './saga-picker'
+import { SAGA_PICKER } from './saga-picker.copy'
 
 const ALEX: RatingModeView = {
   kind: 'page',
@@ -15,6 +16,7 @@ const ALEX: RatingModeView = {
   self: false,
   rated: 0,
   needed: 20,
+  imported: false,
   gallery: {
     films: GALLERY_PAGE.films,
     total: GALLERY_PAGE.total,
@@ -44,7 +46,8 @@ const posters = (canvas: HTMLElement) =>
     'button',
   )
 
-/** A Pessoa with no Nota: the whole way to the ruler's 20 ahead. */
+/** A Pessoa with no Nota: the whole way to the ruler's 20 ahead, and
+ * "Traga o gosto de Alex" above the grid (#1538). */
 export const EmptyPessoa: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -53,6 +56,10 @@ export const EmptyPessoa: Story = {
       page.getByText('Mais 20 notas e a gente começa a acertar'),
     ).toBeVisible()
     await expect(page.getByRole('button', { name: 'Pronto' })).toBeDisabled()
+    // No Nota and no import: every import source first (#1538).
+    await expect(
+      page.getByRole('heading', { name: 'Traga o gosto de Alex' }),
+    ).toBeVisible()
   },
 }
 
@@ -116,7 +123,7 @@ export const AfterPronto: Story = {
   },
 }
 
-/** The Sagas shelf on (#1508): "Já vi a saga inteira" in place of the
+/** The Sagas shelf on (#1508): the saga covers in place of the
  * grid, under the same search, shelves and quick filters. */
 export const SagasShelf: Story = {
   args: {
@@ -136,7 +143,7 @@ export const SagasShelf: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      page.getByRole('heading', { name: 'Já vi a saga inteira' }),
+      page.getByRole('heading', { name: SAGA_PICKER.title }),
     ).toBeVisible()
     await expect(page.getByRole('link', { name: /Sagas/ })).toHaveAttribute(
       'aria-current',

@@ -1,17 +1,27 @@
-// The same-phone swipe (#1482): Recomendar opens the new Session's
-// Cartaz with the swipe over it, and the Dono's phone goes around the
-// sofa, one Presente at a time (`ui/phone-turns.ts` keeps the turns).
-// Each turn posts that Presente's Votos to `/sessoes/<id>/escolher`, as the
-// Link da Sessão's swipe does (`castVotes`, signed by the Session's Dono,
-// ADR 0005): a não is her Trocado and the Session is redone with the films
-// that stay. No Ordem: the app's order holds. Server only.
+// The same-phone swipe (#1482, #1530): the Session's Votar opens it over
+// the Cartaz, and the Dono's phone goes around the sofa, one Presente at a
+// time (`ui/phone-turns.ts` keeps the turns). The voting loops until a
+// match (#1529): each turn is the engine's deck for that Presente
+// (`nextDeck`: the others' sins first, then the films nobody voted on, the
+// list's size), and the phone asks for the next one after each turn's post
+// (`phoneDeal`). Each turn posts that Presente's Votos to
+// `/sessoes/<id>/escolher`, as the Link da Sessão's swipe does
+// (`castVotes`, signed by the Session's Dono, ADR 0005): a não is her
+// Trocado and the Session is redone with the films that stay. Server only.
 //
-// The deck is the Dono's on the link (`resolveSessionLink`, her own
-// address, signed here): the films of the screen with their cards, every
-// Presente's sheet, and the Presentes in turn order, the logged-in Dono
-// first.
+// The cards and sheets are the Dono's on the link (`resolveSessionLink`,
+// her own address, signed here), and the Presentes take turns in order,
+// the logged-in Dono first.
 
-import { castVotes, type BillboardPerson, type Engine } from '@filmes/engine'
+import {
+  castVotes,
+  matchAmong,
+  mostYes,
+  nextDeck,
+  readSession,
+  type BillboardPerson,
+  type Engine,
+} from '@filmes/engine'
 import { sessionLinkSearch } from '#/content/session-link-address'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, formPoster } from './form-post'
@@ -29,13 +39,31 @@ import {
   type DeckFilm,
 } from './session-votes'
 
-/** What the phone's swipe needs: the screen's films with their cards and
- * sheets, whom the sheets name, and who takes turns, the Dono first. */
-export type PhoneDeck = {
-  version: number
-  films: DeckFilm[]
+/** A film of a turn: the link's, its sheet, and who said yes to it. */
+export type PhoneFilm = DeckFilm & { yes: readonly string[] }
+
+/** What the phone asks for after a turn: whose turn came before
+ * (`after`, null at the start), whether she goes again (her turn had no
+ * sim, #1529), and who is away tonight (she votes by the Link). */
+export type DealAsk = {
+  after: string | null
+  again: boolean
+  away: readonly string[]
+}
+
+/** The next turn of the phone. `person` and `films`: whose turn and her
+ * deck. Without a deck for anyone here, `match` is a film everyone here
+ * said yes to (once someone is away), else `most`, the film with the most
+ * sins here, once the films ran out (null with no sim). `tonight`: the
+ * film is already confirmed (a match on the Link, a Dono). */
+export type PhoneDeal = {
   people: BillboardPerson[]
   turns: LinkPerson[]
+  person: string | null
+  films: PhoneFilm[]
+  match: PhoneFilm | null
+  most: PhoneFilm | null
+  tonight: PhoneFilm | null
 }
 
 /** The Dono's link of `session`, revalidated; null when she is not among
@@ -55,30 +83,85 @@ async function ownerLink(
   return link?.selected?.person === owner ? link : null
 }
 
-/** The deck of the open `session` for the phone of `owner`, a Dono among
- * its Presentes; null without one, or once tonight's film is confirmed:
- * the Votos closed (#398). */
-export async function phoneDeck(
+/** Who may take the next turn, in turn order from `ask`: after `after`
+ * (from her on with `again`), around the sofa, skipping who is away. */
+function turnOrder(turns: readonly string[], ask: DealAsk): string[] {
+  const away = new Set(ask.away)
+  const at = ask.after === null ? -1 : turns.indexOf(ask.after)
+  const from = ask.again && at !== -1 ? at : at + 1
+  return [...turns.slice(from), ...turns.slice(0, from)].filter(
+    (p) => !away.has(p),
+  )
+}
+
+/** The next turn of the open `session` on the phone of `owner`, a Dono
+ * among its Presentes; null when the Session does not open for her. */
+export async function phoneDeal(
   session: string,
   owner: string,
+  ask: DealAsk,
   engine: Engine,
   database: string,
-): Promise<PhoneDeck | null> {
+): Promise<PhoneDeal | null> {
   const link = await ownerLink(session, owner, engine, database)
-  if (!link || link.tonight?.confirmed || link.films.length === 0) return null
+  const read = await engine.run(readSession(session))
+  if (!link || read.exitCode !== 0) return null
+  const front = read.output.frontmatter
   const { people, sheets } = await filmSheets(engine, session, 'all')
-  return {
-    version: link.version,
-    films: link.films.map((film) => ({
-      ...film,
-      sheet: sheets.get(film.id) ?? null,
-    })),
+  const cards = new Map(link.films.map((film) => [film.id, film]))
+  const asFilm = (
+    film: { id: string; title?: string | null },
+    yes: readonly string[] = [],
+  ): PhoneFilm => ({
+    ...(cards.get(film.id) ?? {
+      position: 0,
+      id: film.id,
+      title: film.title ?? film.id,
+      new: false,
+      card: null,
+      mine: null,
+    }),
+    sheet: sheets.get(film.id) ?? null,
+    yes,
+  })
+  const turns = [
+    ...link.attendees.filter((p) => p.person === owner),
+    ...link.attendees.filter((p) => p.person !== owner),
+  ]
+  const base = {
     people,
-    turns: [
-      ...link.attendees.filter((p) => p.person === owner),
-      ...link.attendees.filter((p) => p.person !== owner),
-    ],
+    turns,
+    person: null,
+    films: [],
+    match: null,
+    most: null,
   }
+  if (link.tonight?.confirmed)
+    return {
+      ...base,
+      tonight: asFilm({ id: link.tonight.film, title: link.tonight.title }),
+    }
+  const order = turnOrder(
+    turns.map((p) => p.person),
+    ask,
+  )
+  for (const person of order) {
+    const deck = nextDeck(front, person).filter((f) => cards.has(f.id))
+    if (deck.length > 0)
+      return {
+        ...base,
+        tonight: null,
+        person,
+        films: deck.map((f) => asFilm(f, f.yes)),
+      }
+  }
+  const away = new Set(ask.away)
+  const here = turns.map((p) => p.person).filter((p) => !away.has(p))
+  const match = matchAmong(front, here)
+  if (match !== undefined)
+    return { ...base, tonight: null, match: asFilm({ id: match }) }
+  const most = mostYes(front, here)
+  return { ...base, tonight: null, most: most ? asFilm(most) : null }
 }
 
 const filmsOf = (form: FormData, name: string) =>
@@ -87,7 +170,7 @@ const filmsOf = (form: FormData, name: string) =>
 /** `POST /sessoes/<id>/escolher`: one Presente's turn on the Dono's
  * phone. The form names her (`presente`) and carries her answers as the
  * link's deck does (`sim`, `nao`, `gostei`, `naogostei`, `nuncamais`,
- * `reveria`); the Session is redone when a film left. 204 when kept, 409
+ * `reveria`), and the films she was dealt (`deck`); the Session is redone when a film left. 204 when kept, 409
  * once the Votos closed, 404 for a Presente or a Session the Dono's phone
  * does not reach. Only a Dono among the Presentes, and only a form of
  * this site. */
@@ -137,6 +220,7 @@ export async function phoneVoteAction(
         ],
         never: filmsOf(form, 'nuncamais'),
         rewatch: filmsOf(form, 'reveria'),
+        deck: filmsOf(form, 'deck'),
       }),
     )
     if (cast.exitCode !== 0) {
@@ -158,9 +242,9 @@ const answer = (status: number) =>
 
 // --- the app's -----------------------------------------------------------------
 
-/** `phoneDeck` for the app. */
-export const appPhoneDeck = (session: string, owner: string) =>
-  phoneDeck(session, owner, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+/** `phoneDeal` for the app. */
+export const appPhoneDeal = (session: string, owner: string, ask: DealAsk) =>
+  phoneDeal(session, owner, ask, appEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of a turn's Votos, for the app. */
 export const servePhoneVotes = async (request: Request, id: string) => {

@@ -8,7 +8,8 @@ const COVERS = 3
 export interface Saga {
   /** The saga's Wikidata id (Q...). */
   readonly id: string
-  /** Its label: pt, then pt-br, then en (`entidades.rotulo`). */
+  /** Its label: `config/saga_labels.toml`, then Wikidata's pt, pt-br and
+   * en (`entidades.rotulo`). */
   readonly label: string
   /** `film_series` (P179 under Q24856) or `franchise` (Q196600). */
   readonly kind: 'film_series' | 'franchise'
@@ -21,7 +22,8 @@ export interface Saga {
 /** A saga as the memo keeps it: with its votes and search key. */
 export interface KnownSaga extends Saga {
   readonly votes: number
-  readonly key: string
+  /** The search keys of its labels, the one shown first. */
+  readonly keys: ReadonlyArray<string>
   readonly filmIds: ReadonlyArray<string>
 }
 
@@ -40,7 +42,7 @@ function knownSaga(id: string, films: Row[]): KnownSaga[] {
       films: films.length,
       covers: filmIds.slice(0, COVERS),
       votes: films.reduce((sum, row) => sum + num(row, 'votos'), 0),
-      key: searchKey(label),
+      keys: [searchKey(label)],
       filmIds,
     },
   ]

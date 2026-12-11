@@ -3,13 +3,10 @@ import {
   billboardModel,
   billboardPeople,
   currentVersion,
-  appPick,
-  engineOrder,
   filmCards,
   isMapping,
   isOpen,
   isSequence,
-  latestRanking,
   gesturedFilms,
   latestVotes,
   groupPickQuestion,
@@ -24,13 +21,11 @@ import {
   sessionJoinCode,
   sessionNominations,
   sessionVersions,
-  sessionVoters,
   shownFilms,
   tonightOf,
   yamlToJson,
   type Engine,
   type PublicFilmCard,
-  type ShownFilm,
   type VoteValue,
   type WatchProviders,
   type YamlMapping,
@@ -78,10 +73,6 @@ export type LinkFilm = {
   /** Who nominated it (#506), by name, "você" for the chosen Presente
    * (#935), and whether she is among them; absent when nobody did. */
   nomination?: { by: string[]; yours: boolean; notMoods?: string }
-  /** Escolha do app (#1001): the engine would have put it first and the
-   * group's Ordem put another film first. Only once she has voted: before,
-   * she sees the engine's order, whose first is this film anyway. */
-  appPick?: true
 }
 
 /** What anyone with the link sees: no Evidence, Fato or Nota prevista. */
@@ -105,9 +96,6 @@ export type SessionLinkView = {
   /** How many films of the screen came in by an Indicação (#506), on
    * top of the ones the filmes picked; absent with none. */
   nominated?: number
-  /** Her Ordem of her latest submission (#379), films of the screen only;
-   * absent when she has none. */
-  ranking?: string[]
   /** How many Perguntas par a par are left for her, and 1 for the groups
    * to pick first (#415); 0 without any. */
   questions: number
@@ -364,26 +352,6 @@ export async function cardsById(
   return new Map(cards.exitCode === 0 ? cards.output.map((c) => [c.id, c]) : [])
 }
 
-/** The current version's screen as `person` sees it: in the group's order
- * once she has voted (`sessionVoters`: her Votos form, even with only Vi
- * gestures), and before that in the engine's (#397),
- * since the group's would show the others' yes films. Numbered from 1. */
-function screenFor(
-  current: YamlMapping,
-  voted: boolean,
-): ReadonlyArray<ShownFilm> {
-  const screen = shownFilms(current)
-  const order = voted ? null : engineOrder(current)
-  if (order === null) return screen
-  const at = (id: string) => {
-    const i = order.indexOf(id)
-    return i === -1 ? order.length : i
-  }
-  return screen
-    .toSorted((x, y) => at(x.id) - at(y.id) || x.position - y.position)
-    .map((film, i) => ({ ...film, position: i + 1 }))
-}
-
 /** The screen of the current version, with her Votos and the cards. */
 async function screenOf(
   front: YamlMapping,
@@ -392,17 +360,13 @@ async function screenOf(
   engine: Engine,
   names: ReadonlyMap<string, string>,
 ): Promise<
-  Pick<
-    SessionLinkView,
-    'films' | 'left' | 'questions' | 'ranking' | 'nominated'
-  >
+  Pick<SessionLinkView, 'films' | 'left' | 'questions' | 'nominated'>
 > {
   const mine = latestVotes(front, person)
   const nominated = nominationsOf(front, person, names)
   const notMoods = notMoodsOf(currentVersion(front))
-  const voted = sessionVoters(front).has(person)
-  const screen = screenFor(currentVersion(front), voted)
-  const picked = voted ? appPick(currentVersion(front)) : null
+  // The screen's order for everyone: there is no Ordem (#1529).
+  const screen = shownFilms(currentVersion(front))
   const fresh = newSinceVote(front, person)
   const byId = await cardsById(
     engine,
@@ -414,12 +378,8 @@ async function screenOf(
       .map((f) => [f.id, f.title ?? f.id]),
   )
   const onScreen = new Set(screen.map((f) => f.id))
-  const ranking = (latestRanking(front, person) ?? []).filter((film) =>
-    onScreen.has(film),
-  )
   const nominatedCount = screen.filter((f) => nominated.has(f.id)).length
   return {
-    ...(ranking.length > 0 && { ranking }),
     ...(nominatedCount > 0 && { nominated: nominatedCount }),
     questions: opener ? 0 : await questionsLeft(engine, session, person),
     films: screen.map((film) => {
@@ -437,7 +397,6 @@ async function screenOf(
             notMoods.get(film.id),
           ),
         }),
-        ...(film.id === picked && { appPick: true as const }),
       }
     }),
     // Her não, and her Vi e gostei / Vi e não gostei (#378), which take

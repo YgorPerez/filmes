@@ -53,13 +53,11 @@ import { numOrNull, text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import {
   currentVersion,
-  engineOrder,
   isCautiousBet,
   shownFilms,
   storedBets,
   type ShownFilm,
 } from '../sessions/file.ts'
-import { orderByRanking, rankSums } from '../sessions/votes.ts'
 import { gesturedFilms } from '../sessions/seen-gestures.ts'
 import type { Candidate } from './candidates.ts'
 import type { Constraint, DropDetail } from './constraints.ts'
@@ -77,13 +75,6 @@ export interface Regenerate {
   /** Film → position, only of the kept films that were in the previous
    * version, in the order asked. */
   readonly positions: ReadonlyMap<string, number>
-  /** Kept film → the sum of its positions in the Presentes' Ordens
-   * (#379), when someone ranked and the Votos order the kept films. */
-  readonly rankSums?: ReadonlyMap<string, number>
-  /** Kept film → its number in the previous version's engine order
-   * (#397): the order without the Ordens, which the Session link shows a
-   * Presente before she sends her Votos. */
-  readonly enginePositions?: ReadonlyMap<string, number>
   /** The previous version's Presentes. */
   readonly attendees: ReadonlyArray<string>
   /** What the Dono swapped from the previous version. */
@@ -141,42 +132,17 @@ export const isNew = (regenerate: Regenerate, filmId: string): boolean =>
 const titleOf = (regenerate: Regenerate, filmId: string): string =>
   regenerate.previous.find((f) => f.id === filmId)?.title || filmId
 
-/** The kept films that stay, `fixed` in the Regra's order, at the kept
- * numbers by the Ordens (#379): the lowest sum of positions takes the
- * first number; on a tie, the Regra's order. With no Ordem, nothing moves.
- * */
-export const rankKept = <A>(
-  regenerate: Regenerate,
-  fixed: ReadonlyArray<A>,
-  idOf: (item: A) => string,
-): Regenerate => {
-  const sums = regenerate.rankSums
-  if (sums === undefined) return regenerate
-  // Only what the Ordens rank moves: a nominated film keeps its number.
-  const ranked = fixed.filter((item) => sums.has(idOf(item)))
-  const numbers = ranked
-    .map((item) => regenerate.positions.get(idOf(item)) ?? 0)
-    .toSorted((p, q) => p - q)
-  const positions = new Map(regenerate.positions)
-  orderByRanking(ranked, sums, idOf).forEach((item, i) =>
-    positions.set(idOf(item), numbers[i]!),
-  )
-  return { ...regenerate, positions }
-}
-
 /** How a refazer regenerates: `keep`, the films asked to stay; `swapped`,
  * what the Dono swapped from the screen; `replacing`, the new Restrição
  * that replaces the whole list; `newMood`, whether the Climas changed;
- * `newPanel`, whether the Painel changed;
- * `preservePositions`, whether each Mantido stays at its own number (an
- * edit of the Session) instead of the Votos ordering them. */
+ * `newPanel`, whether the Painel changed. Each Mantido stays at its own
+ * number (#1529: no Ordem moves them). */
 export interface RegenerateOptions {
   readonly keep: ReadonlyArray<string>
   readonly swapped: ReadonlySet<string>
   readonly replacing: Constraint | undefined
   readonly newMood: boolean
   readonly newPanel: boolean
-  readonly preservePositions: boolean
   /** The Session's open nominations (#506). */
   readonly nominations?: ReadonlyArray<Nomination>
   /** Films brought back past a tag Restrição (#538): kept, after the
@@ -194,7 +160,6 @@ export const prepareRegenerate = (
     replacing,
     newMood,
     newPanel,
-    preservePositions,
     nominations = [],
     bringBack = [],
   }: RegenerateOptions,
@@ -224,26 +189,12 @@ export const prepareRegenerate = (
       .filter((id) => !positions.has(id))
       .map((id, i) => [id, last + i + 1] as const),
   ]
-  const sums = preservePositions
-    ? undefined
-    : rankSums(
-        front,
-        kept.map(([id]) => id),
-      )
-  const engine = engineOrder(version)
   const nominated = nominatedBy(nominations)
   return {
     regenerate: {
       previous: screen,
       date: pyStrValue(version.get('date') ?? null),
       positions: withNominated(new Map(kept), nominated.keys()),
-      ...(sums !== undefined && { rankSums: sums }),
-      enginePositions: new Map(
-        kept.map(([id, position]) => {
-          const at = engine?.indexOf(id) ?? -1
-          return [id, at === -1 ? position : at + 1] as const
-        }),
-      ),
       attendees: Array.isArray(attendees) ? attendees.map(String) : [],
       swapped,
       replacing,
@@ -338,30 +289,6 @@ export const place = <A>(
     ...free.slice(0, open.length).map((item, i) => [open[i], item] as const),
   ].toSorted(([a], [b]) => a - b)
   return inOrder.map(([, item], i) => [i + 1, item] as const)
-}
-
-/** The ids of `place`'s films in the engine's order (#397): each kept film
- * at its number without the Ordens, the others where `place` put them.
- * Null when that is the order `place` gives. `regenerate` is the one
- * `place` used, the bet's number included. */
-export const engineOrderOf = <A>(
-  regenerate: Regenerate,
-  fixed: ReadonlyArray<A>,
-  free: ReadonlyArray<A>,
-  count: number,
-  idOf: (item: A) => string,
-): ReadonlyArray<string> | null => {
-  const engine = regenerate.enginePositions
-  if (engine === undefined) return null
-  const before = {
-    ...regenerate,
-    positions: new Map([...regenerate.positions, ...engine]),
-  }
-  const order = place(before, fixed, free, count, idOf).map(([, item]) =>
-    idOf(item),
-  )
-  const placed = place(regenerate, fixed, free, count, idOf)
-  return order.some((id, i) => id !== idOf(placed[i]![1])) ? order : null
 }
 
 /** Who saw the film since `since`, in the order of `people` (`_viram`). */

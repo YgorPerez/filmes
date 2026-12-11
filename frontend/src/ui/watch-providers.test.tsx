@@ -5,7 +5,8 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { BillboardCard } from './billboard-card'
 import { MODEL } from './billboard.fixture'
-import { FilmSheet } from './film-sheet'
+import { SessionFilmSheetView } from './session-film-sheet'
+import { FILM_PAGE_SAMPLE } from './film-page.fixture'
 import { SessionTonight } from './session-tonight'
 import { GUEST_DECK } from './session-votes.fixture'
 import { WATCH } from './watch-providers.copy'
@@ -24,20 +25,18 @@ describe('where it shows', () => {
     ).toBeTruthy()
   })
 
-  it('on the film’s sheet', () => {
+  it('on the film’s sheet of a Session (#1534)', () => {
     const [film] = GUEST_DECK.films
     render(
-      <FilmSheet
-        film={{
-          id: film!.id,
-          title: film!.title,
-          originalTitle: null,
-          poster: null,
-          details: null,
-        }}
-        sheet={{ ...film!.sheet!, watchProviders: NO_OFFER }}
-        people={GUEST_DECK.people}
+      <SessionFilmSheetView
+        id={FILM_PAGE_SAMPLE.id}
+        presentes={{ people: GUEST_DECK.people, sheet: film!.sheet }}
+        own={false}
         onClose={() => {}}
+        state={{
+          status: 'ready',
+          data: { page: FILM_PAGE_SAMPLE, friends: null, providers: NO_OFFER },
+        }}
       />,
     )
     expect(within(block()).getByText(WATCH.none)).toBeTruthy()

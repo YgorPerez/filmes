@@ -629,7 +629,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
     page.getByText('Mais 20 notas e a gente começa a acertar'),
   ).toBeVisible()
   // The Sagas are a shelf of the page (#1508), not a block on top.
-  await expect(section(page, 'Já vi a saga inteira')).toHaveCount(0)
+  await expect(section(page, 'Viu uma saga? Marque de uma vez')).toHaveCount(0)
   await page
     .getByRole('navigation', { name: 'Destaques' })
     .getByRole('link', { name: 'Sagas' })
@@ -637,7 +637,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await expect(page).toHaveURL(
     new RegExp(`/galeria/avaliar\\?pessoa=${slug}&sagas=sim$`),
   )
-  const picker = section(page, 'Já vi a saga inteira')
+  const picker = section(page, 'Viu uma saga? Marque de uma vez')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',
   })
@@ -660,8 +660,8 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
   await expect(sheet).toBeHidden()
   await expect(
-    page.getByRole('status').filter({ hasText: 'da Trilogia do Cais' }),
-  ).toHaveText('2 filmes da Trilogia do Cais marcados')
+    page.getByRole('status').filter({ hasText: 'de Trilogia do Cais' }),
+  ).toHaveText('2 filmes de Trilogia do Cais marcados como vistos.')
   await expect(
     page.getByText('Mais 19 notas e a gente começa a acertar'),
   ).toBeVisible()

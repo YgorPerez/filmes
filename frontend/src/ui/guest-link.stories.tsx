@@ -150,7 +150,7 @@ const SAGA_ACTION =
   '/participar/sagas?sessao=s&chave=k&presente=marina&inicio=1'
 
 /** Right after "Não estou na lista" (#1490): Letterboxd and Trakt, every
- * other source folded, "Já vi a saga inteira" and Pular. */
+ * other source folded, the Sagas and Pular. */
 export const Start: Story = {
   args: {
     skip: '/participar/perguntas?sessao=s&chave=k&presente=marina',

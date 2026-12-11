@@ -7,17 +7,17 @@ import { FieldLabel } from './kit/field-label'
 import { PostAnswers } from './kit/post-form'
 import { Alert } from './kit/status'
 import { BusyLabel } from './kit/busy-label'
-import { Toast, ToastRegion } from './ds/toast'
+import { Notice } from './ds/notice'
 import { SagaSheet, useSagaMarks } from './saga-sheet'
 import { SAGA_SHEET as SHEET } from './saga-sheet.copy'
 import { SAGA_PICKER as COPY } from './saga-picker.copy'
 
-// "Já vi a saga inteira" (#1490), shared by the screens where someone
+// The Sagas (#1490), shared by the screens where someone
 // with few Notas says at once what she saw (the guest's "Traga o seu
 // gosto" on the Link da Sessão; Avaliar, #1492). The covers of the best
 // known Sagas and a name search under them; a tap opens the saga in its
 // sheet (`saga-sheet.tsx`, #1513), which posts to `action`; the page says
-// what it recorded in its toast. The screen hands it its readers. Needs
+// what it recorded in a notice above the covers. The screen hands it its readers. Needs
 // the JavaScript (Dono, 2026-12-10).
 
 type Search = { query: string; found: ReadonlyArray<SagaCard> | null }
@@ -205,7 +205,7 @@ function SagaCovers({
 }
 
 /** The page's answer to Gravar: a failure stays in the sheet; the saga
- * recorded closes it and says so in the toast. */
+ * recorded closes it and says so above the covers. */
 function sagaAnswer(
   stayOnPage: boolean,
   failed: (failed: boolean) => void,
@@ -277,7 +277,7 @@ type SagaPickerProps = {
   onPending?: (count: number) => void
 }
 
-/** "Já vi a saga inteira": the covers and the search; a tap opens the
+/** The Sagas picker: the covers and the search; a tap opens the
  * saga in its sheet. `sagas` are the best known (null when they could not
  * be read), `loading` while they come. */
 export function SagaPicker({
@@ -300,6 +300,9 @@ export function SagaPicker({
         </h2>
         <p className="max-w-[60ch] text-pretty text-fg-2">{COPY.lead(name)}</p>
       </div>
+      {/* What the last Gravar recorded, beside the sagas: a floating toast
+          covered a saga's count and the Pronto bar (#1559). */}
+      {saved && !chosen.chosen && <Notice tone="ok">{saved}</Notice>}
       <SagaCovers sagas={sagas} loading={loading} list={list} chosen={chosen} />
       <SagaSearch list={list} />
       {chosen.chosen && (
@@ -314,17 +317,6 @@ export function SagaPicker({
           onPending={onPending}
         />
       )}
-      <ToastRegion>
-        {saved && (
-          <Toast
-            key={saved}
-            tone="ok"
-            message={saved}
-            onClose={() => setSaved(null)}
-            closeAfter={6000}
-          />
-        )}
-      </ToastRegion>
     </section>
   )
 }

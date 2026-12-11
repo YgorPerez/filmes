@@ -160,9 +160,13 @@ export class Identities {
   /** Draws the made-up words and numbers the e-mails. */
   seal() {
     const taken = new Set(this.words.keys())
+    // A made-up word that holds a real one ("zuzuze" holds "zuzu") would
+    // give her away, so it is drawn again.
+    const real = [...this.words.keys()].filter((word) => word.length >= 3)
+    const reveals = (fake: string) => real.some((word) => fake.includes(word))
     for (const word of this.words.keys()) {
       let fake = madeUpWord()
-      while (taken.has(fake)) fake = madeUpWord()
+      while (taken.has(fake) || reveals(fake)) fake = madeUpWord()
       taken.add(fake)
       this.words.set(word, fake)
     }

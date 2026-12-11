@@ -92,6 +92,8 @@ export const SESSIONS = {
     reopen: 'Desfazer o filme de hoje',
     /** The Dono's own swipe on the Link da Sessão (#376). */
     vote: 'Votar',
+    /** Unfinished turns kept in this browser (#1530). */
+    voteBack: 'Voltar à votação',
     /** Before the Presentes' names in the head, for the screen reader
      * (#1090). */
     attendeesLabel: 'Presentes:',
