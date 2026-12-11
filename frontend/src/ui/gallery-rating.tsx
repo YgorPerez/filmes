@@ -19,6 +19,7 @@ import type { GallerySearch } from '#/content/gallery-search'
 import { filmRatingPath } from '#/content/releases-address'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
+import { BringTaste } from './bring-taste'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
 import { GallerySortMenu } from './gallery-quick-filters'
@@ -725,6 +726,12 @@ function RatingPage({
     <Column>
       <RatingHeader view={view} />
       <Whose view={view} given={state.given} />
+      <BringTaste
+        person={view.person}
+        name={view.name}
+        self={view.self}
+        open={view.rated === 0 && !view.imported}
+      />
       {view.askAge && <AgeAsk view={view} />}
       <Answer search={search} />
       <RatingFilters

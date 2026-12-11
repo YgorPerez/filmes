@@ -216,6 +216,7 @@ describe("the Galeria's rating mode (#569)", () => {
       owner: false,
       rated: 0,
       needed: 20,
+      imported: false,
       birthYear: null,
       childAge: null,
     })

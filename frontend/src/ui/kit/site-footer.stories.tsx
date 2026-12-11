@@ -1,4 +1,5 @@
-// The footer under every page: the one link to the sources' credits.
+// The footer of `/entrar` and the Session link's pages: the one link to
+// the sources' credits (#1537).
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { SiteFooter } from './site-footer'
@@ -23,13 +24,3 @@ export const Credits: Story = {
 
 /** Under `/entrar`: the sign-in card's width. */
 export const Card: Story = { args: { width: 'card' } }
-
-/** On `/creditos` itself: the link is the current page, quiet. */
-export const OnCredits: Story = {
-  args: { current: true },
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('link', { name: SITE_FOOTER.credits }),
-    ).toHaveAttribute('aria-current', 'page')
-  },
-}

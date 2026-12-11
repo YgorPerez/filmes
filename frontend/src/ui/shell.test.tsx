@@ -133,39 +133,22 @@ describe('AppShell, the alert and the footer', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('links the credits from the footer, after the page', () => {
+  it('has no footer: the credits are a row of Você (#1537)', () => {
     show()
-    const footer = screen.getByRole('contentinfo')
+    expect(screen.queryByRole('contentinfo')).toBeNull()
     expect(
-      within(footer).getByRole('link', { name: 'Créditos das fontes' }),
-    ).toHaveProperty('pathname', '/creditos')
-    expect(
-      screen.getByText('a página').compareDocumentPosition(footer) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
-  })
-
-  it('marks the footer link as the current page on the credits, under Você', () => {
-    show({ path: '/creditos' })
-    const credits = within(screen.getByRole('contentinfo')).getByRole('link', {
-      name: 'Créditos das fontes',
-    })
-    expect(credits.getAttribute('aria-current')).toBe('page')
-    expect(current()).toEqual(['Você'])
-  })
-
-  it('leaves the footer link unmarked on any other page', () => {
-    show()
-    expect(
-      within(screen.getByRole('contentinfo'))
-        .getByRole('link', { name: 'Créditos das fontes' })
-        .getAttribute('aria-current'),
+      screen.queryByRole('link', { name: 'Créditos das fontes' }),
     ).toBeNull()
+  })
+
+  it('marks Você on the credits', () => {
+    show({ path: '/creditos' })
+    expect(current()).toEqual(['Você'])
   })
 })
 
 describe('OutsideShell', () => {
-  it('has the bar with filmes alone, the page and the footer', () => {
+  it('has the bar with filmes alone and the page, no footer', () => {
     render(
       <OutsideShell>
         <main>a página</main>
@@ -178,7 +161,6 @@ describe('OutsideShell', () => {
     ).toEqual([
       ['Pular para o conteúdo', '#conteudo'],
       ['filmes', '/'],
-      ['Créditos das fontes', '/creditos'],
     ])
   })
 })

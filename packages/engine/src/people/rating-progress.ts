@@ -27,6 +27,9 @@ export interface RatingProgress {
   readonly rated: number
   /** `[rating_percentile] min_ratings`. */
   readonly needed: number
+  /** She has an import (#1538): Avaliar then shows "Traga o gosto" as a
+   * line. */
+  readonly imported: boolean
   /** Her `birth_year:` (#1116), so the mode can ask a child's when it is
    * missing (#1222); null without one. */
   readonly birthYear: number | null
@@ -56,6 +59,7 @@ export const ratingProgress = (
       owner: person.owner,
       rated,
       needed: weights.rating_percentile.min_ratings,
+      imported: person.imports.length > 0,
       birthYear: person.birthYear ?? null,
       childAge: childAgeOn(person.birthYear, yield* requestToday),
     }

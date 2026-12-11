@@ -208,12 +208,7 @@ export function TraktScreen({
     </main>
   )
   if (inApp) return body
-  return (
-    <div className="flex min-h-dvh flex-col">
-      {body}
-      <SiteFooter />
-    </div>
-  )
+  return <div className="flex min-h-dvh flex-col">{body}</div>
 }
 
 /** What the connection holds: sign in, consent and connect, or the
