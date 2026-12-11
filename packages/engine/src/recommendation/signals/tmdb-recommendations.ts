@@ -57,8 +57,14 @@ const evidence = (round: Round, person: string, row: Row) => {
       strength: 'weak',
       kind: 'review',
       factId: text(row, 'fato_id'),
-      base: round.weights.neighbors.weight *
-        seedDecay(kind, text(row, 'nota_data'), round.today, round.weights.rating_decay),
+      base:
+        round.weights.neighbors.weight *
+        seedDecay(
+          kind,
+          text(row, 'nota_data'),
+          round.today,
+          round.weights.rating_decay,
+        ),
     }),
   ]
 }

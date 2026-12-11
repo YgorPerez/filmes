@@ -75,7 +75,7 @@ export interface Pair {
   /** The reference's neighbour row, if the film is one. */
   neighbor: Neighbor | null
   /** The reference's TMDB recommendation row, if the film is one. */
-  tmdbRecommendation: { readonly position: number } & Cited | null
+  tmdbRecommendation: ({ readonly position: number } & Cited) | null
   /** The director edge, if it shares the director. */
   director: Cited | null
 }

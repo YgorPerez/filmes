@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'vite-plus/test'
-import {
-  personRate,
-  type Recommendation,
-} from '../../src/index.ts'
+import { personRate, type Recommendation } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 import { engineRecommendation, film } from './support.ts'
 
@@ -41,8 +38,9 @@ describe('TMDB recommendation fallback', () => {
       count: 50,
     })
 
-    expect(reviews(out, 'As Horas Lentas').filter((e) => e.source === 'TMDB'))
-      .toEqual([])
+    expect(
+      reviews(out, 'As Horas Lentas').filter((e) => e.source === 'TMDB'),
+    ).toEqual([])
   })
 
   test('a recommended film with MovieLens neighbours gets no TMDB Evidence', async () => {
@@ -59,8 +57,9 @@ describe('TMDB recommendation fallback', () => {
       count: 50,
     })
 
-    expect(reviews(out, 'A Casa das Marés').filter((e) => e.source === 'TMDB'))
-      .toEqual([])
+    expect(
+      reviews(out, 'A Casa das Marés').filter((e) => e.source === 'TMDB'),
+    ).toEqual([])
   })
 
   test('the Parecença uses a rank-weighted TMDB recommendation', async () => {
