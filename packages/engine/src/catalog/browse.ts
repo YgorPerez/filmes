@@ -184,7 +184,8 @@ export interface BrowsePage {
    * Catálogo search finds for it, each with their main role. */
   readonly people?: ReadonlyArray<BrowsePerson>
   /** Under the `predicted` order (#1543): how many of the most voted films
-   * that pass the filters it ranked, at most `PREDICTED_AMONG`. */
+   * that pass the filters and she has not rated it ranked, at most
+   * `PREDICTED_AMONG`; `total` is this number then (#1588). */
   readonly predicted?: { readonly among: number }
 }
 
@@ -456,16 +457,24 @@ const positionOf = (cursor: Cursor | null): Position | null =>
   cursor === null ? null : { key: cursor[1], id: cursor[2] }
 
 /** The `predicted` order (#1543): the `PREDICTED_AMONG` most voted films
- * that pass the filters, by her Nota prevista, the highest first, a film
- * with none last; a tie keeps the votes' order. The place in that list is
- * the sort key. */
+ * that pass the filters and that she has not rated (#1588: a Nota of hers
+ * is no prediction), by her Nota prevista, the highest first, a film with
+ * none last; a tie keeps the votes' order. The place in that list is the
+ * sort key. */
 const predictedRows = (
   where: ReadonlyArray<string>,
   params: Params,
   viewer: string,
 ) =>
   Effect.gen(function* () {
-    const top = yield* rowsAfter('votes', where, params)(null, PREDICTED_AMONG)
+    const top = yield* rowsAfter(
+      'votes',
+      [
+        ...where,
+        'NOT EXISTS (SELECT 1 FROM notas n WHERE n.pessoa = ? AND n.filme_id = f.id)',
+      ],
+      [...params, viewer],
+    )(null, PREDICTED_AMONG)
     const predicted = yield* (yield* Sqlite).read((db) =>
       predictedOn(
         db,
@@ -653,7 +662,6 @@ const computeBrowseCatalog = (
   Effect.gen(function* () {
     const { sort, limit, after } = yield* checked(request)
     const { where, params, services } = yield* whereOf(request)
-    const total = yield* countOf(where, params)
     const ranked =
       sort === 'predicted'
         ? yield* predictedPager(
@@ -662,6 +670,8 @@ const computeBrowseCatalog = (
             (yield* resolvePerson(request.person ?? 'dono')).slug,
           )
         : null
+    // Under the `predicted` order the page counts the ranked pool (#1588).
+    const total = ranked?.among ?? (yield* countOf(where, params))
     const pager: Pager = {
       fetch: ranked?.fetch ?? rowsAfter(sortKeyed(sort), where, params),
       cursorOf: (at, looked) =>
