@@ -408,7 +408,7 @@ export default defineTool({
       .describe(
         '"tipo enemies to lovers", "com a tag heist", "um road movie": tags ou subgêneros que puxam a ordem, ' +
           'pelo nome em inglês ou pelo rótulo em português que `search_tags` devolve. Cada tag que sustenta o filme ' +
-          '(Tag própria no Tag Genome ou no MovieLens, gênero do Wikidata ou do IMDb) soma um bônus como o do Clima ' +
+          '(Tag própria no Tag Genome ou no MovieLens, palavra-chave do TMDB num filme sem genoma, gênero do Wikidata ou do IMDb) soma um bônus como o do Clima ' +
           'e põe a linha "tag: X"; não tira filme e não conta como Fato. Fora do vocabulário, o motor avisa',
       ),
     onlyTags: z

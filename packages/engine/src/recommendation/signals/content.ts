@@ -100,19 +100,40 @@ const GENRES = (film: string): string =>
 const genresOf = (row: Row): ReadonlyArray<string> =>
   textOrNull(row, 'generos')?.split(',') ?? []
 
-/** The Pessoa's Notas on films linked to each entity of the predicate. */
-const SEEDS = `
-SELECT s.entidade_id, s.filme_id, e.rotulo AS entidade,
-       ${portugueseLabelSql('e')} AS entidade_pt,
+const SEED_COLUMNS = `n.filme_id,
        n.fato_id AS nota_fato, n.nota, n.data AS nota_data, n.fonte AS nota_fonte,
        n.tipo AS nota_tipo, n.sessao AS nota_sessao, n.par_a_par,
-       ${displayTitleSql('f')} AS titulo, f.ano, f.kind, ${GENRES('n.filme_id')}
+       ${displayTitleSql('f')} AS titulo, f.ano, f.kind`
+
+/** The Pessoa's Notas on films linked to each entity of the predicate. */
+const SEEDS = `
+SELECT s.entidade_id, e.rotulo AS entidade,
+       ${portugueseLabelSql('e')} AS entidade_pt,
+       ${SEED_COLUMNS}, ${GENRES('n.filme_id')}
 FROM notas_vigentes n
 JOIN arestas s   ON s.filme_id = n.filme_id AND s.predicado = ?1
 JOIN entidades e ON e.id = s.entidade_id
 JOIN filmes f    ON f.id = n.filme_id
 WHERE n.pessoa = ?2
 ORDER BY s.entidade_id, n.nota DESC, f.titulo, f.ano, n.filme_id
+`
+
+/** The TMDB collection link (`colecao_tmdb`) uses the series path with its
+ * own catalog rows. Wikidata takes precedence for each candidate-seed pair. */
+const TMDB_COLLECTION_SEEDS = `
+SELECT c.filme_id AS candidato, c.nome AS entidade, c.fato_id, c.fonte, c.data,
+       ${SEED_COLUMNS}, NULL AS generos
+FROM notas_vigentes n
+JOIN colecoes_tmdb s ON s.filme_id = n.filme_id
+JOIN colecoes_tmdb c ON c.colecao_id = s.colecao_id AND c.filme_id <> s.filme_id
+JOIN filmes f ON f.id = n.filme_id
+WHERE n.pessoa = ?1 AND +c.filme_id IN (SELECT value FROM json_each(?2))
+  AND NOT EXISTS (
+    SELECT 1 FROM arestas a
+    JOIN arestas b ON b.entidade_id = a.entidade_id AND b.predicado = 'serie'
+    WHERE a.predicado = 'serie' AND a.filme_id = c.filme_id AND b.filme_id = s.filme_id
+  )
+ORDER BY c.filme_id, n.nota DESC, f.titulo, f.ano, n.filme_id
 `
 
 /** The films linked to those entities that are still Candidates: the
@@ -228,6 +249,11 @@ interface Edge {
   readonly adjust: (strength: Strength) => Strength
 }
 
+interface EvidenceOutput {
+  readonly out: Evidence[]
+  readonly seeds: Map<string, Evidence>
+}
+
 const seedEvidence = (
   path: LinkPath,
   edge: Edge,
@@ -275,11 +301,7 @@ const seedEvidence = (
 
 /** The seed Evidence of the edge into `seeds`, and its node Evidence into
  * `out`. */
-const edgeEvidence = (
-  path: LinkPath,
-  edge: Edge,
-  into: { readonly out: Evidence[]; readonly seeds: Map<string, Evidence> },
-) => {
+const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
   const { weights } = path.round
   const { candidate, linked } = edge
   const seedTemplate = path.wording.seed
@@ -320,10 +342,7 @@ const edgeEvidence = (
     )
 }
 
-const linkEvidence = (
-  path: LinkPath,
-  into: { readonly out: Evidence[]; readonly seeds: Map<string, Evidence> },
-) =>
+const linkEvidence = (path: LinkPath, into: EvidenceOutput) =>
   Effect.gen(function* () {
     const { db } = path.round
     const params = [LINK_PREDICATE[path.link], path.person] as const
@@ -369,6 +388,41 @@ const linkEvidence = (
     }
   })
 
+const collectionEvidence = Effect.fnUntraced(function* (
+  path: LinkPath,
+  into: EvidenceOutput,
+) {
+  const { round, person } = path
+  const byCandidate = new Map<string, Row[]>()
+  for (const row of yield* round.db.all(
+    TMDB_COLLECTION_SEEDS,
+    person,
+    candidatesJson(round),
+  )) {
+    const id = text(row, 'candidato')
+    const linked = byCandidate.get(id)
+    if (linked === undefined) byCandidate.set(id, [row])
+    else linked.push(row)
+  }
+  for (const [candidate, linked] of byCandidate) {
+    const [row] = linked
+    if (row === undefined) continue
+    edgeEvidence(
+      path,
+      {
+        row,
+        candidate,
+        entity: text(row, 'entidade'),
+        portuguese: true,
+        linked,
+        genres: [],
+        adjust: (strength) => strength,
+      },
+      into,
+    )
+  }
+})
+
 export const content: Signal = {
   module: 'conteudo',
   forPerson: (round, person) =>
@@ -388,19 +442,25 @@ export const content: Signal = {
         }
         const weight = own?.[link] ?? linkWeight
         if (weight === 0) continue
-        yield* linkEvidence(
-          {
-            round,
-            person,
-            scale,
-            link,
-            weight,
-            wording: WORDING[link],
-            entityLabel:
-              link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
-          },
-          { out, seeds },
-        )
+        const path = {
+          round,
+          person,
+          scale,
+          link,
+          weight,
+          wording: WORDING[link],
+          entityLabel:
+            link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
+        }
+        yield* linkEvidence(path, { out, seeds })
+        if (link === 'series')
+          yield* collectionEvidence(
+            {
+              ...path,
+              wording: { seed: 'da mesma coleção {}', node: 'da coleção {}' },
+            },
+            { out, seeds },
+          )
       }
       return [...out, ...seeds.values()]
     }),

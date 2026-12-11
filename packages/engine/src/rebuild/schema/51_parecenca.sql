@@ -30,3 +30,21 @@ CREATE TABLE normas_tags_movielens (
     filme_id TEXT PRIMARY KEY,
     norma    REAL NOT NULL
 ) WITHOUT ROWID;
+
+-- As palavras-chave do TMDB como tags (#1404): cada palavra com a chave de
+-- busca dela (`search_key`), que a junta ao vocabulário de tags e aos Climas,
+-- e a raridade, ln(filmes com alguma palavra-chave / filmes com esta), sobre
+-- os filmes que o `catalog:update` perguntou (os Candidatos).
+CREATE TABLE palavras_tmdb_no_catalogo (
+    palavra  TEXT PRIMARY KEY,
+    chave    TEXT NOT NULL,
+    raridade REAL NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX palavras_tmdb_por_chave ON palavras_tmdb_no_catalogo(chave);
+
+-- A norma do vetor das palavras-chave do TMDB de cada filme, cada palavra
+-- pela raridade dela: raiz da soma das raridades ao quadrado.
+CREATE TABLE normas_palavras_tmdb (
+    filme_id TEXT PRIMARY KEY,
+    norma    REAL NOT NULL
+) WITHOUT ROWID;

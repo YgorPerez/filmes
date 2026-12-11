@@ -58,6 +58,8 @@ Créditos do IMDb (`elenco_principal_imdb.csv`, `atores_imdb.csv`): os 3 primeir
 
 Ficha técnica (#558): Ficha Completa (`tt9055801`) tem uma entidade `Q90558NN` em cada predicado que a Ficha mostra (diretor, roteiro, fotografia, produtor, música, país, estúdio, distribuidora e quatro de elenco), dois idiomas originais, ClassInd 14 e MPA R. `rotulos_wikidata.csv` dá à fotógrafa um rótulo em português e ao produtor só o inglês e o `mul`, para a ordem dos rótulos. No IMDb, o segundo crédito (`nm9055899`) não tem item no Wikidata e fica fora do elenco. Ficha Vazia (`tt9055802`) não tem nada além do título. Os dois têm 500 votos e nunca são Candidatos.
 
+Palavras-chave do TMDB (#1404): `tests/fixture/tmdb_keywords/` também fica fora do catálogo, e `test/recommendation/tmdb-keywords.test.ts` a acrescenta a uma cópia. São quatro Candidatos recentes (2022 a 2025) com palavras-chave: Volta ao Começo (`tt9140401`), Mesmo Dia de Novo (`tt9140402`) e Outro Loop (`tt9140403`) não têm genoma; Loop com Genoma (`tt9140404`) tem `writers` no genoma e por isso fica com ele. "feel good" se junta pelo nome a "feel-good" (o Clima leve), "time loop" e "heist" só existem no TMDB, "repeating day" tem rótulo só por causa da fixture e "aftercreditsstinger", em todos os quatro, é escondida e tem raridade 0.
+
 Tags da Ficha (#565): `tests/fixture/film_tags/` fica fora do catálogo da fixture, e o teste a acrescenta a uma cópia, para não mexer na média das tags do genoma dos outros filmes. Tags do Genoma (`tt9056501`) tem oito tags só dela no genoma, uma escondida (`great`) e uma sem rótulo (`made up tag`), e uma do MovieLens que o genoma vence; Genoma Fraco (`tt9056503`) tem uma tag abaixo de 0,6; Tags do MovieLens (`tt9056502`) só tem tags do MovieLens, uma com 2 usuários e duas com o mesmo rótulo (`007`).
 
 Notas de outras Pessoas, para os testes de grupo (`test_grupo.py`):
@@ -110,6 +112,8 @@ Vizinhança item-item (`vizinhos.csv`, `test_vizinhanca.py`):
 | Canal Fundo (1007) | Cidade de Vidro (600, 150) | 25% exatos: já é fraca |
 
 A taxa de base de cada Candidato (`altas_movielens.csv`, #519) é escolhida para cada linha acima manter a Força de antes, agora lida pelo lift: 30% para A Casa das Marés e Luz de Inverno, 25% para Segunda Chamada, Ruído Branco, Porto Seguro e os `tt90067NN`, 22% para O Mapa Rasgado e os `tt90011NN`, 20% para Canal Fundo. Sala de Espera (51901) é semente de Arrasa-Quarteirão (51911) e Sessão da Meia-Noite (51912), os dois com 240 de 600 (40%): o primeiro tem taxa de base de 40% (lift 1, sem Evidência), o segundo de 16% (lift 2,5, forte). Os três têm 900 votos, abaixo do mínimo de `[catalog]`: só são Candidatos no teste que baixa o `min_votes`.
+
+Recomendações do TMDB (`recomendacoes_tmdb.csv`, #1406): As Horas Lentas (104), sem linha em `vizinhos`, recomenda Obra-Prima (5605), também sem linha, e A Casa das Marés (1001), que tem; O Farol de Areia (101), com linha em `vizinhos`, recomenda As Horas Lentas. Esses pares cobrem a Evidência de reserva e as recusas pelo MovieLens no seed e no Candidato.
 
 Num dump real, a base é a mesma em todas as linhas de uma semente. Aqui não: O Farol de Areia tem 3.104, 50 e 25. O motor lê a base de cada linha, então isso não muda nada, e as linhas antigas ficam como estão.
 

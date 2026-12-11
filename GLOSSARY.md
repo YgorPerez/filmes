@@ -194,7 +194,7 @@ _Evitar_: sequência, franquia, saga (a Saga conta a franquia também)
 Uma série de filmes ou uma franquia do Wikidata (`series_de_filmes`, qualquer raiz) com 2 filmes ou mais no Catálogo, oferecida inteira para a Pessoa dizer de uma vez o que viu dela ("vi todos do Harry Potter", "os da Marvel"). A lista vem pelos votos do IMDb somados dos filmes, os filmes de uma pela estreia, e o que ela marca vira Já visto com a Fonte "saga <nome>" (#1489). Não mexe na Recomendação: a Série na ordem continua só com a série de filmes.
 _Evitar_: coleção, franquia (no código)
 
-**Coleção do TMDB** [TMDB collection, `TmdbCollection`, `colecoes_tmdb`]:
+**Coleção do TMDB** [TMDB collection, `TmdbCollection`, `tmdbCollection`, `colecoes_tmdb`; elo `colecao_tmdb`]:
 O grupo de filmes que o TMDB junta como uma franquia (`belongs_to_collection`), pedido junto com os extras de cada Candidato (#1403). Não é a Coleção de uma Casa nem a série de filmes do Wikidata, que continua a da Série na ordem.
 _Evitar_: coleção (sozinho), série
 
@@ -217,7 +217,7 @@ Uma tag ou subgênero fora dos Climas que o pedido nomeia ("tipo enemies to love
 _Evitar_: palavra-chave, etiqueta
 
 **Palavra-chave do TMDB** [TMDB keyword, `TmdbKeyword`, `palavras_chave_tmdb`]:
-Um termo que o TMDB põe no filme ("dystopia", "found family"), em inglês, pedido junto com os extras de cada Candidato (#1403). É uma Fonte de tags, não a Tag pedida.
+Um termo que o TMDB põe no filme ("dystopia", "found family"), em inglês, pedido junto com os extras de cada Candidato (#1403). É uma Fonte de tags, não a Tag pedida: entra no vocabulário de tags pelo nome, e num filme sem genoma é uma Tag própria dele, sempre fraca (#1404).
 
 **Recomendação do TMDB** [TMDB recommendation, `recommendations`, `recomendacoes_tmdb`]:
 Os filmes que o TMDB recomenda a partir de um filme, na ordem dele e sem contagens, pedidos junto com os extras de cada Candidato (#1403). Ficam só os que têm ID do IMDb e estão no Catálogo. Não é a Recomendação do filmes.

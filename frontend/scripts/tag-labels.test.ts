@@ -1,6 +1,6 @@
-// `pnpm tag-labels` over a tiny database: `list` gives the genome tags the
-// file lacks, `merge` adds what the subagents wrote, `check` passes once
-// every tag has an entry.
+// `pnpm tag-labels` over a tiny database: `list` gives the genome tags and
+// TMDB keywords the file lacks, `merge` adds what the subagents wrote,
+// `check` passes once every tag has an entry.
 import {
   cpSync,
   mkdtempSync,
@@ -21,7 +21,7 @@ afterEach(() => {
     rmSync(folder, { recursive: true, force: true })
 })
 
-function setUp() {
+function setUp(keywords = false) {
   const root = mkdtempSync(join(tmpdir(), 'filmes-tag-labels-test-'))
   folders.push(root)
   const config = join(root, 'config')
@@ -41,6 +41,12 @@ function setUp() {
       ('tt1', 'dark comedy', 0.9), ('tt1', 'time travel', 0.8),
       ('tt2', 'time travel', 0.7), ('tt2', 'good', 0.95);
   `)
+  if (keywords)
+    db.exec(`
+      CREATE TABLE palavras_chave_tmdb (filme_id TEXT, palavra_id INTEGER, palavra TEXT);
+      INSERT INTO palavras_chave_tmdb VALUES
+        ('tt3', 1, 'dark-comedy'), ('tt3', 2, 'heist'), ('tt4', 2, 'heist');
+    `)
   db.close()
   const printed: string[] = []
   const run = (argv: string[]) =>
@@ -92,6 +98,32 @@ it('lists the tags to label, merges the labels and then checks clean', async () 
   expect(JSON.parse(printed.at(-1)!)).toEqual({ tags: 3, missing: [] })
 })
 
+it('covers the TMDB keywords, a keyword with the name of a labelled tag needing nothing', async () => {
+  const { root, run, printed } = setUp(true)
+
+  expect(await run(['list'])).toBe(0)
+  expect(JSON.parse(printed.at(-1)!)).toEqual(['good', 'heist', 'time travel'])
+
+  expect(await run(['check'])).toBe(1)
+  expect(JSON.parse(printed.at(-1)!)).toEqual({
+    tags: 4,
+    missing: ['good', 'heist', 'time travel'],
+  })
+
+  const batch = join(root, 'chunk001.jsonl')
+  writeFileSync(
+    batch,
+    [
+      '{"tag": "time travel", "label": "viagem no tempo"}',
+      '{"tag": "good", "hidden": true}',
+      '{"tag": "heist", "label": "assalto"}',
+    ].join('\n'),
+  )
+  expect(await run(['merge', batch])).toBe(0)
+  expect(await run(['check'])).toBe(0)
+  expect(JSON.parse(printed.at(-1)!)).toEqual({ tags: 4, missing: [] })
+})
+
 it('refuses a line the rubric does not allow, and keeps an existing label', async () => {
   const { root, config, run, printed } = setUp()
   const batch = join(root, 'chunk001.jsonl')
@@ -113,7 +145,7 @@ it('refuses a line the rubric does not allow, and keeps an existing label', asyn
     invalid: [
       'time travel: label com mais de 5 palavras',
       'good: precisa de label ou de hidden = true, um só',
-      'nowhere: não é tag do genoma',
+      'nowhere: não é tag do genoma nem palavra-chave do TMDB',
       'linha 5: não é JSON',
     ],
   })
