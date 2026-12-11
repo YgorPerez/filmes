@@ -37,7 +37,7 @@ const sagaReaders = (link: Link): SagaReaders => ({
   films: (saga) => readGuestSagaFilms({ data: { link, saga } }),
 })
 
-/** "Já vi a saga inteira", with the best known read once the page is in. */
+/** The Sagas picker, with the best known read once the page is in. */
 function GuestSagas({ link, action }: { link: Link; action: string }) {
   const best = useQuery({
     queryKey: ['participar', 'sagas', link],

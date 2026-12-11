@@ -78,7 +78,7 @@ import { RatingStrip } from './rating-strip'
 // for another Pessoa, opens a form that writes hers (#1280). Dar notas
 // is this page (#1508): Explorar in rating mode, with its title search,
 // shelves, quick filters and order, every link to this page. Its own
-// shelf, Sagas, opens "Já vi a saga inteira" (`sagas`, the SagaPicker) in
+// shelf, Sagas, opens the Sagas picker (`sagas`, the SagaPicker) in
 // place of the grid; any other filter or shelf goes back to the grid.
 
 type Film = GalleryView['films'][number]

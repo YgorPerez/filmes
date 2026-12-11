@@ -12,12 +12,13 @@ import { RatingScale } from './rating-scale'
 import { FilmCover } from './session-marks'
 import { SAGA_SHEET as COPY } from './saga-sheet.copy'
 
-// The saga she opened in "Já vi a saga inteira" (#1513), in the house
+// The saga she opened in the Sagas picker (#1513), in the house
 // sheet: never a list unfolded in the page. Step 1 is the saga's covers in
 // release order, all marked; a tap unmarks or marks one. Step 2 gives a
 // Nota to the marked films one at a time, each one optional, and "Gravar"
 // posts the saga, each marked `filme` and its `nota-<id>` to `action` in
-// one write (`recordSeenBatch`). A film she has already is marked and
+// one write (`recordSeenBatch`). "Voltar um filme" goes back one film, and
+// after the last the sheet says what Gravar records (#1559). A film she has already is marked and
 // left out of the post. Needs the JavaScript, as the picker (Dono,
 // 2026-12-11).
 
@@ -79,22 +80,26 @@ function SeenCover({
           CHOSEN_PRESSED,
         )}
       >
-        <FilmCover
-          poster={film.poster ?? null}
-          title={film.title}
-          sizes="(min-width: 640px) 140px, 30vw"
-          className={cx('w-full', !on && 'opacity-40')}
-        />
-        <span
-          aria-hidden="true"
-          className={cx(
-            'absolute top-2 right-2 grid size-7 place-items-center rounded-full border-2',
-            on
-              ? 'border-brand bg-brand text-on-brand'
-              : 'border-line-strong bg-raised text-transparent',
-          )}
-        >
-          <Icon name="check" size={16} />
+        {/* The ✓ sits at the cover's foot: at its top it hid the title
+            the spine writes there (#1559). */}
+        <span className="relative block w-full">
+          <FilmCover
+            poster={film.poster ?? null}
+            title={film.title}
+            sizes="(min-width: 640px) 140px, 30vw"
+            className={cx('w-full', !on && 'opacity-40')}
+          />
+          <span
+            aria-hidden="true"
+            className={cx(
+              'absolute right-1.5 bottom-1.5 grid size-7 place-items-center rounded-full border-2',
+              on
+                ? 'border-brand bg-brand text-on-brand'
+                : 'border-line-strong bg-raised text-transparent',
+            )}
+          >
+            <Icon name="check" size={16} />
+          </span>
         </span>
         <span className="line-clamp-2 min-w-0 text-caption text-fg">
           {title}
@@ -154,61 +159,102 @@ function SeenStep({
   )
 }
 
+/** What Gravar records, once the Notas end: each marked film with its
+ * Nota, so the step that ends is never an empty sheet (#1559). */
+function Summary({ marks }: { marks: Marks }) {
+  const films = marks.marked
+  const given = films.filter((f) => marks.ratings[f.id] !== undefined).length
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <h3 className="text-title-m">{COPY.endStep}</h3>
+        <p role="status" className="text-body-m text-pretty text-fg-2">
+          {COPY.ended(films.length, given)}
+        </p>
+      </div>
+      <ul className="flex flex-col divide-y divide-line">
+        {films.map((film) => (
+          <li
+            key={film.id}
+            className="flex items-baseline justify-between gap-3 py-2"
+          >
+            <span className="min-w-0 text-body-m">{yearOf(film)}</span>
+            <span className="shrink-0 text-caption text-fg-2 tabular-nums">
+              {COPY.summaryRating(marks.ratings[film.id])}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 /** Step 2: the marked films one at a time, each with the Escala de nota;
- * a Nota or "Pular" goes to the next. */
+ * a Nota or "Pular" goes to the next, "Voltar um filme" to the one before
+ * (#1559). After the last, the summary of what Gravar records. */
 function RateStep({
   marks,
   at,
   onNext,
+  onPrevious,
 }: {
   marks: Marks
   at: number
   onNext: () => void
+  onPrevious: () => void
 }) {
   const films = marks.marked
   const film = films[at]
-  const given = films.filter((f) => marks.ratings[f.id] !== undefined).length
+  const previous = at > 0 && (
+    <Button variant="quiet" onClick={onPrevious}>
+      {COPY.previous}
+    </Button>
+  )
+  if (!film)
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <Summary marks={marks} />
+        {previous}
+      </div>
+    )
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <h3 className="text-title-m">{COPY.rateStep}</h3>
         <p className="text-body-m text-pretty text-fg-2">{COPY.rateLead}</p>
       </div>
-      {film ? (
-        <div key={film.id} className="flex flex-col items-center gap-3">
-          <p className="text-caption text-fg-2 tabular-nums">
-            {COPY.position(at + 1, films.length)}
-          </p>
-          <FilmCover
-            poster={film.poster ?? null}
-            title={film.title}
-            sizes="160px"
-            load="eager"
-            className="w-40"
+      <div key={film.id} className="flex flex-col items-center gap-3">
+        <p className="text-caption text-fg-2 tabular-nums">
+          {COPY.position(at + 1, films.length)}
+        </p>
+        <FilmCover
+          poster={film.poster ?? null}
+          title={film.title}
+          sizes="160px"
+          load="eager"
+          className="w-40"
+        />
+        <p className="text-center text-row-title text-balance">
+          {yearOf(film)}
+        </p>
+        <div className="w-full">
+          <RatingScale
+            label={COPY.rating(yearOf(film))}
+            showLabel={false}
+            value={marks.ratings[film.id] ?? null}
+            onRate={(n) => {
+              marks.rate(film.id, n)
+              onNext()
+            }}
           />
-          <p className="text-center text-row-title text-balance">
-            {yearOf(film)}
-          </p>
-          <div className="w-full">
-            <RatingScale
-              label={COPY.rating(yearOf(film))}
-              showLabel={false}
-              value={marks.ratings[film.id] ?? null}
-              onRate={(n) => {
-                marks.rate(film.id, n)
-                onNext()
-              }}
-            />
-          </div>
+        </div>
+        <div className="flex flex-wrap justify-center gap-2">
+          {previous}
           <Button variant="quiet" onClick={onNext}>
             {COPY.skip}
           </Button>
         </div>
-      ) : (
-        <p role="status" className="text-body-m">
-          {COPY.ended(given)}
-        </p>
-      )}
+      </div>
     </div>
   )
 }
@@ -327,7 +373,12 @@ export function SagaSheet({
           {step === 1 ? (
             <SeenStep saga={saga} marks={marks} name={name} />
           ) : (
-            <RateStep marks={marks} at={at} onNext={() => setAt(at + 1)} />
+            <RateStep
+              marks={marks}
+              at={at}
+              onNext={() => setAt(at + 1)}
+              onPrevious={() => setAt(Math.max(0, at - 1))}
+            />
           )}
           {marks.marked.length === 0 && step === 1 && (
             <div className="mt-4">
