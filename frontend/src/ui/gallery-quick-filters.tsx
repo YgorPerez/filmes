@@ -194,6 +194,9 @@ type QuickMenuProps<S> = {
   /** From 560px, the menu opens to the chip's left: the chip ends the
    * line (Ordenar, #1594). */
   end?: boolean
+  /** A narrower chip that gives way to its row, its words cut short
+   * rather than wrapping the row (the Grade de sementes's, #1646). */
+  dense?: boolean
 }
 
 /** One chip and its menu. A `single` menu's first choice ("Todos",
@@ -208,6 +211,7 @@ export function QuickMenu<S = GallerySearch>({
   words,
   hrefOf = galleryHref as (next: S) => string,
   end = false,
+  dense = false,
 }: QuickMenuProps<S>) {
   const details = useRef<HTMLDetailsElement | null>(null)
   const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
@@ -219,11 +223,12 @@ export function QuickMenu<S = GallerySearch>({
         return closeOnOutside(element)
       }}
       name={QUICK_MENUS}
-      className="group min-[560px]:relative"
+      className={cx('group min-[560px]:relative', dense && 'min-w-0')}
     >
       <summary
         className={cx(
-          'inline-flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
+          'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
+          dense ? 'px-2' : 'px-3',
           on.length > 0
             ? 'border-brand-ink bg-brand-tint text-brand-ink'
             : 'border-line-strong bg-raised text-fg hover:border-fg',
@@ -235,7 +240,7 @@ export function QuickMenu<S = GallerySearch>({
         <Icon
           name="chevronDown"
           size={16}
-          className="transition-transform duration-(--duration-state) group-open:rotate-180"
+          className="shrink-0 transition-transform duration-(--duration-state) group-open:rotate-180"
         />
       </summary>
       <div

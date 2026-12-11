@@ -1538,8 +1538,8 @@ export function useChosenFilms(similar: string | undefined) {
 }
 
 /** "Parecido com um filme?", the Parecido step's (#1157, #1480): the Catálogo
- * search, the films taken, then the Grade de sementes. `films` is null
- * before the JavaScript: a field of ids, and "Usar" a link (`pick`). */
+ * search, then the Grade de sementes, which shows the films taken
+ * (#1646). `films` is null before the JavaScript: a field of ids, and "Usar" a link (`pick`). */
 function Similar({
   search,
   similar,
@@ -1572,6 +1572,9 @@ function Similar({
           films={films.chosen}
           onRemove={films.drop}
           onLabel={films.name}
+          // The grid's "Sua escolha" shows the picks, the search's too:
+          // a pick shows once (#1646).
+          shown={false}
         />
       ) : (
         <ActionTextField

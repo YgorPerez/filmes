@@ -19,6 +19,7 @@ export function TriToggle({
   label,
   options,
   go,
+  dense = false,
 }: {
   /** What the filter is about, for the screen reader. */
   label: string
@@ -26,12 +27,14 @@ export function TriToggle({
   options: readonly TriToggleOption[]
   /** With the JavaScript, goes to the state `key` in place. */
   go?: (key: string) => void
+  /** Narrower states, for a row that keeps one line on a phone (#1646). */
+  dense?: boolean
 }) {
   return (
     <div
       role="group"
       aria-label={label}
-      className="inline-flex rounded-sm border-(length:--border-width-stroke) border-line-strong bg-sunken font-ui"
+      className="inline-flex shrink-0 rounded-sm border-(length:--border-width-stroke) border-line-strong bg-sunken font-ui"
     >
       {options.map((option, i) => (
         <a
@@ -40,7 +43,8 @@ export function TriToggle({
           aria-current={option.current ? 'true' : undefined}
           onClick={go && inPlace(go, option.key)}
           className={cx(
-            'flex min-h-11 items-center rounded-xs px-3 text-control-s whitespace-nowrap no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
+            'flex min-h-11 items-center rounded-xs text-control-s whitespace-nowrap no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
+            dense ? 'px-2' : 'px-3',
             !option.current && 'text-fg-2 hover:text-fg',
             option.current &&
               (i === 0

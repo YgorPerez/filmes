@@ -26,6 +26,18 @@ export const SEED_GRID = {
   filters: 'Filtrar os filmes',
   /** Já vi's toggle: seen by anyone in Quem. */
   seenLabel: 'Alguém de quem vai assistir já viu?',
+  /** Já vi's "either" state, short: the row keeps one line (#1646). */
+  seenAny: 'Todos',
+  /** The line over the tiles, by Já vi's state (#1646). */
+  seenHint: {
+    any: 'Vistos ou não por quem vai assistir.',
+    seen: 'Filmes que alguém de quem vai assistir já viu.',
+    unseen: 'Filmes que ninguém de quem vai assistir viu.',
+  },
+  /** A closed Gênero or Década chip: the value on, and how many more
+   * (#1646). */
+  chip: (first: string, more: number) =>
+    more === 0 ? first : `${first} +${more}`,
   /** No tile with the filters on; `seen` while Já vi is on. */
   empty: (seen: boolean) =>
     seen
