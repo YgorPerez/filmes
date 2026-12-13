@@ -17,9 +17,13 @@ import { cardsById } from './session-link'
 /** An item's Curtidas and comments, as the viewer sees them. */
 export type FeedCounts = { readonly hearts: number; readonly comments: number }
 
+/** The items the Feed page shows: the Sessão picks (#1677) wait for the
+ * screen of #1681. */
+type ShownItem = Exclude<FeedItem, { kind: 'session' }>
+
 /** An item with the poster of its film, the Catálogo's Portuguese title
  * when it has one, and its counts when they could be read. */
-export type FeedCard = FeedItem & {
+export type FeedCard = ShownItem & {
   poster: string | null
   counts?: FeedCounts
 }
@@ -30,14 +34,14 @@ export type FeedScreenPage = {
   next: string | null
 }
 
-const targetOf = (item: FeedItem) =>
+const targetOf = (item: ShownItem) =>
   item.kind === 'diary' ? `diary:${item.entry.id}` : `list:${item.list.id}`
 
 /** The counts of each item by target; none when the engine fails (logged),
  * the Feed showing without them. */
 async function countsOf(
   engine: Engine,
-  items: readonly FeedItem[],
+  items: readonly ShownItem[],
   viewer: string,
 ): Promise<ReadonlyMap<string, FeedCounts>> {
   if (items.length === 0) return new Map()
@@ -56,7 +60,7 @@ async function countsOf(
   )
 }
 
-const filmOf = (item: FeedItem) =>
+const filmOf = (item: ShownItem) =>
   item.kind === 'diary' ? item.entry.film : item.list.preview[0]?.film
 
 /** A page of `viewer`'s Feed after `before`; null when the engine cannot
@@ -74,14 +78,17 @@ export async function feedPage(
     logEngineError(page)
     return null
   }
-  const films = page.output.items.flatMap((item) => filmOf(item) ?? [])
+  const items = page.output.items.filter(
+    (item): item is ShownItem => item.kind !== 'session',
+  )
+  const films = items.flatMap((item) => filmOf(item) ?? [])
   const [cards, counts] = await Promise.all([
     cardsById(engine, films),
-    countsOf(engine, page.output.items, viewer),
+    countsOf(engine, items, viewer),
   ])
   return {
     next: page.output.next,
-    items: page.output.items.map((item): FeedCard => {
+    items: items.map((item): FeedCard => {
       const film = filmOf(item)
       const card = film === undefined ? undefined : cards.get(film)
       const poster = card?.poster ?? null

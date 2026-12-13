@@ -29,12 +29,12 @@ import { SpoilerFold } from './kit/spoiler-fold'
 // empty one it also suggests the Pessoas of her Sessões and Casas.
 
 /** A row before it is measured: the poster's height and its margins. */
-const CARD_ROW = 132
+export const CARD_ROW = 132
 
 const keyOf = (item: FeedCard) =>
   item.kind === 'diary' ? `d-${item.entry.id}` : `l-${item.list.id}`
 
-const WORDS = {
+export const FEED_WORDS = {
   more: FEED.more,
   loading: FEED.loading,
   failed: FEED.failed,
@@ -83,14 +83,14 @@ export function FeedList({
         items={items}
         keyOf={keyOf}
         itemId={(item) => `feed-${keyOf(item)}`}
-        renderItem={(item) => <Card item={item} />}
+        renderItem={(item) => <FeedRow item={item} />}
         label={FEED.title}
         className="flex flex-col border-b border-line"
         itemClassName="flex gap-3 border-t border-line py-3.5"
         estimateRow={CARD_ROW}
         more={more}
         hasMore={next !== null}
-        words={WORDS}
+        words={FEED_WORDS}
         Foot={LoadMoreFoot}
       />
       {next === null && (
@@ -100,7 +100,10 @@ export function FeedList({
   )
 }
 
-function Card({ item }: { item: FeedCard }) {
+/** One card of the Feed: the poster, who and what, the title, the Nota,
+ * the Resenha, its reactions and the way to it. Resenhas uses it too
+ * (#1680). */
+export function FeedRow({ item }: { item: FeedCard }) {
   const { person, counts } = item
   const title = item.kind === 'diary' ? item.entry.title : item.list.title
   const href =
