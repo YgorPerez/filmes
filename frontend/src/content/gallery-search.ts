@@ -103,6 +103,8 @@ export type GallerySearch = ListFields & {
   readonly ano?: GalleryYear
   readonly visto?: 'sim' | 'nao'
   readonly lista?: 'sim'
+  /** A Lista opened from Estatísticas, distinct from the watchlist. */
+  readonly lista_id?: string
   /** Only "Os 250 de maior nota" (#658). */
   readonly maior_nota?: 'sim'
   readonly ordem?: GallerySort
@@ -182,6 +184,7 @@ const KEYS = [
   'classificacao',
   'oferta',
   'ano',
+  'lista_id',
   'visto',
   'lista',
   'maior_nota',
@@ -253,6 +256,12 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
       search.visto === 'sim' || search.visto === 'nao'
         ? search.visto
         : undefined,
+    lista_id:
+      (typeof search.lista_id === 'string' ||
+        typeof search.lista_id === 'number') &&
+      /^[0-9a-f]{10}$/.test(String(search.lista_id))
+        ? String(search.lista_id)
+        : undefined,
     lista: search.lista === 'sim' ? 'sim' : undefined,
     maior_nota: search.maior_nota === 'sim' ? 'sim' : undefined,
     ordem: sort(search.ordem),
@@ -317,6 +326,7 @@ export function browseRequestOf(
       seen: search.visto === 'sim' ? 'seen' : 'unseen',
     }),
     ...(search.lista !== undefined && { onWatchlist: true }),
+    ...(search.lista_id !== undefined && { filmList: search.lista_id }),
     ...(search.maior_nota !== undefined && { topRated: true }),
     sort: SORT_OF[search.ordem ?? 'votos'],
   }
@@ -341,6 +351,7 @@ export const OTHER_FILTERS = [
   'classificacao',
   'oferta',
   'ano',
+  'lista_id',
   'visto',
   'lista',
   'maior_nota',

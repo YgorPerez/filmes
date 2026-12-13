@@ -2,6 +2,7 @@
 // her episode history (#513), apart from the films.
 import { expect, test } from 'vite-plus/test'
 import {
+  browseCatalog,
   markEpisodes,
   personCreate,
   personStats,
@@ -169,4 +170,12 @@ test('her Perfil shows her shows too', async () => {
   )
 
   expect(stats.shows).toMatchObject({ shows: 1, episodes: 1, minutes: 44 })
+})
+
+test('the Galeria of a creator includes her shows', async () => {
+  const fixture = useFixture()
+  const result = await fixture.ok(
+    browseCatalog({ kind: 'show', include: { people: ['Q9050901'] } }),
+  )
+  expect(result.films.map((f) => f.id).sort()).toEqual([VILA, ESTACAO])
 })

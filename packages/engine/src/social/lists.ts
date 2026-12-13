@@ -255,6 +255,14 @@ const seen = (id: string, rule: Visibility) =>
     ),
   )
 
+/** The Lista the viewer may open from the Galeria, regardless of whose
+ * seen marks the query uses. */
+export const visibleFilmList = (id: string) =>
+  Effect.gen(function* () {
+    const viewer = (yield* AccountAccess)?.self ?? null
+    return yield* seen(id, yield* visibilityFor(viewer))
+  })
+
 /** A new Lista of hers, public unless she says otherwise. */
 export const listCreate = (
   input: ListCreateInput,

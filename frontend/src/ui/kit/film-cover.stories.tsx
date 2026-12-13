@@ -59,7 +59,11 @@ export const NarrowLongTitle: Story = {
   play: async ({ canvasElement }) => {
     const title = within(canvasElement).getByText(/U\.N\.C\.L\.E\./)
     await expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
+    await expect(title.scrollHeight).toBeLessThanOrEqual(title.clientHeight)
     const box = title.parentElement?.getBoundingClientRect()
+    await expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      box?.bottom ?? 0,
+    )
     await expect(
       title.getBoundingClientRect().top - (box?.top ?? 0),
     ).toBeLessThanOrEqual(10)

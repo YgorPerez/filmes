@@ -101,6 +101,7 @@ export const GALLERY = {
   seenYes: 'Já vi',
   seenNo: 'Não vi',
   watchlist: 'Na minha lista',
+  filmList: 'Lista de filmes',
   /** The streaming services (#559): only the films one offers in Brazil
    * by subscription, free or with ads. */
   services: 'Onde assistir',

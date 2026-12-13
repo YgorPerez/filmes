@@ -33,9 +33,9 @@ export const OnlyTheWatchlist: Story = {
     progress: {
       lists: [],
       awards: [],
-      topRated: { seen: 0, total: 0 },
+      topRated: { seen: 0, total: 0, titles: [] },
       series: { complete: [], almostComplete: [] },
-      watchlist: { current: 12, listed: 12, seen: 0 },
+      watchlist: { current: 12, listed: 12, seen: 0, titles: [] },
       filmLists: [],
     },
   },
@@ -46,9 +46,9 @@ export const OnlyTheListas: Story = {
     progress: {
       lists: [],
       awards: [],
-      topRated: { seen: 0, total: 0 },
+      topRated: { seen: 0, total: 0, titles: [] },
       series: { complete: [], almostComplete: [] },
-      watchlist: { current: 0, listed: 0, seen: 0 },
+      watchlist: { current: 0, listed: 0, seen: 0, titles: [] },
       filmLists: [
         {
           id: 'a1b2c3d4e5',
@@ -57,6 +57,7 @@ export const OnlyTheListas: Story = {
           ownerName: 'Bruno',
           seen: 1,
           total: 4,
+          titles: [],
         },
       ],
     },
@@ -68,6 +69,7 @@ const series = (n: number) => ({
   label: n === 1 ? 'trilogia em minúsculas' : `Série ${n}`,
   seen: 2,
   total: 2,
+  titles: [],
 })
 
 export const LongList: Story = {
@@ -80,21 +82,23 @@ export const LongList: Story = {
           label: 'na Criterion Collection',
           seen: 3,
           total: 1654,
+          titles: [],
         },
         {
           key: 'cannes',
           label: 'na competição de Cannes',
           seen: 0,
           total: 1902,
+          titles: [],
         },
       ],
       awards: [],
-      topRated: { seen: 0, total: 250 },
+      topRated: { seen: 0, total: 250, titles: [] },
       series: {
         complete: Array.from({ length: 70 }, (_, i) => series(i + 1)),
         almostComplete: [],
       },
-      watchlist: { current: 0, listed: 0, seen: 0 },
+      watchlist: { current: 0, listed: 0, seen: 0, titles: [] },
       filmLists: [],
     },
   },

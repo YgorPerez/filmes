@@ -67,15 +67,27 @@ test('a curated list and an award: how many of their films she saw', async () =>
 
   // Berlin has no film in the Catalog. Cannes: A Coleção and A Palma
   // competed, O Pátio and A Travessia were nominated to the Palme d'Or.
-  expect(progress.lists).toEqual([
+  expect(progress.lists).toMatchObject([
     { key: 'Q1204187', label: 'na Criterion Collection', seen: 1, total: 1 },
     { key: 'Q42369', label: 'na competição de Cannes', seen: 2, total: 4 },
     { key: 'Q49024', label: 'na competição de Veneza', seen: 1, total: 1 },
   ])
+  expect(progress.lists[1]?.titles).toEqual([
+    { filmId: 'tt9028102', title: 'A Travessia', year: 2025, seen: false },
+    { filmId: 'tt9041103', title: 'A Palma', year: 2025, seen: false },
+    { filmId: 'tt9028101', title: 'O Pátio', year: 2025, seen: true },
+    { filmId: 'tt9041101', title: 'A Coleção', year: 2025, seen: true },
+  ])
   // Only O Pátio won one of the awards of the config; a nomination is
   // not a win.
-  expect(progress.awards).toEqual([
-    { key: 'Q102427', label: 'Oscar de melhor filme', seen: 1, total: 1 },
+  expect(progress.awards).toMatchObject([
+    {
+      key: 'Q102427',
+      label: 'Oscar de melhor filme',
+      seen: 1,
+      total: 1,
+      titles: [{ filmId: 'tt9028101', seen: true }],
+    },
   ])
 })
 
@@ -95,7 +107,7 @@ test('the highest IMDb ratings of the Catalog, with the minimum votes', async ()
     vars,
   )
   // Five films have 25.000 votes or more and an IMDb rating.
-  expect(all.progress.topRated).toEqual({ seen: 3, total: 5 })
+  expect(all.progress.topRated).toMatchObject({ seen: 3, total: 5 })
 
   // The 3 highest: Topo Um and Topo Dois (9, the one with more votes
   // first) and Topo Três (8); As Horas Lentas (7,4) is out.
@@ -106,7 +118,15 @@ test('the highest IMDb ratings of the Catalog, with the minimum votes', async ()
       ...weightsWith(fixture, 'top_rated_size = 250', 'top_rated_size = 3'),
     },
   )
-  expect(top3.progress.topRated).toEqual({ seen: 2, total: 3 })
+  expect(top3.progress.topRated).toMatchObject({
+    seen: 2,
+    total: 3,
+    titles: [
+      { title: 'Topo Um', seen: false },
+      { title: 'Topo Dois', seen: true },
+      { title: 'Topo Três', seen: true },
+    ],
+  })
 })
 
 test('Séries de filmes: complete, and almost complete with one missing', async () => {
@@ -127,15 +147,30 @@ test('Séries de filmes: complete, and almost complete with one missing', async 
     personStats({ person: 'olga', period: 'all' }),
   )
 
-  expect(progress.series.complete).toEqual([
-    { key: 'Q9016503', label: 'Díptico dos Lados', seen: 2, total: 2 },
+  expect(progress.series.complete).toMatchObject([
+    {
+      key: 'Q9016503',
+      label: 'Díptico dos Lados',
+      seen: 2,
+      total: 2,
+      titles: [
+        { title: 'Lado A', seen: true },
+        { title: 'Lado B', seen: true },
+      ],
+    },
   ])
-  expect(progress.series.almostComplete).toEqual([
+  expect(progress.series.almostComplete).toMatchObject([
     {
       key: 'Q9016501',
       label: 'Trilogia do Cais',
       seen: 3,
       total: 4,
+      titles: [
+        { filmId: 'tt9016504', seen: false },
+        { title: 'Cais', seen: true },
+        { title: 'Cais 2', seen: true },
+        { title: 'Cais 3', seen: true },
+      ],
       missing: { filmId: 'tt9016504', title: 'Cais: Origens', year: 2016 },
     },
   ])
@@ -172,5 +207,13 @@ test('the watchlist: films on it now, and how many of the listed she saw', async
     personStats({ person: 'teo', period: 'all' }),
   )
 
-  expect(progress.watchlist).toEqual({ current: 1, listed: 2, seen: 1 })
+  expect(progress.watchlist).toMatchObject({
+    current: 1,
+    listed: 2,
+    seen: 1,
+    titles: [
+      { title: 'Jardim Suspenso', seen: false },
+      { title: 'Cais', seen: true },
+    ],
+  })
 })

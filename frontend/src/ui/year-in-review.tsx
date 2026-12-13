@@ -1,3 +1,6 @@
+import { filmPath } from '#/content/releases-address'
+import { FoldRow } from './kit/fold-row'
+import { StatsTitles } from './stats-ranking'
 import type {
   ReviewChoice,
   ReviewViewing,
@@ -313,7 +316,12 @@ function Viewed({
 }) {
   return (
     <FilmLine film={viewing} covers={covers}>
-      <span className="text-body text-ink">{labelOf(viewing)}</span>
+      <a
+        href={filmPath(viewing.filmId)}
+        className="wrap-anywhere text-body text-ink underline"
+      >
+        {labelOf(viewing)}
+      </a>
       <span className="text-meta text-ink-2 tabular-nums">
         {shortDate(viewing.date, year)}
       </span>
@@ -367,7 +375,12 @@ function Top({
               className="w-14"
             />
             <span className="flex min-w-0 flex-col gap-2xs">
-              <span className="text-body text-ink">{labelOf(film)}</span>
+              <a
+                href={filmPath(film.filmId)}
+                className="wrap-anywhere text-body text-ink underline"
+              >
+                {labelOf(film)}
+              </a>
               {film.rating !== null && (
                 <span className="text-meta text-ink-2 tabular-nums">
                   {copy.rating(film.rating)}
@@ -385,13 +398,22 @@ function Person({ role, item }: { role: string; item: StatsItem }) {
   return (
     <div className="flex flex-col gap-2xs">
       <dt className="text-meta text-ink-2">{role}</dt>
-      <dd className="flex flex-col gap-2xs">
-        <span className="font-display text-meta-strong text-ink">
-          {item.label}
-        </span>
-        <span className="text-meta text-ink-2 tabular-nums">
-          {YEAR_IN_REVIEW.people.films(item.films)}
-        </span>
+      <dd>
+        <FoldRow
+          rule={false}
+          summary={
+            <span className="flex min-w-0 flex-col gap-2xs wrap-anywhere">
+              <span className="font-display text-meta-strong text-ink">
+                {item.label}
+              </span>
+              <span className="text-meta text-ink-2 tabular-nums">
+                {YEAR_IN_REVIEW.people.films(item.films)}
+              </span>
+            </span>
+          }
+        >
+          <StatsTitles titles={item.titles} search={{ com: item.key }} />
+        </FoldRow>
       </dd>
     </div>
   )
@@ -408,7 +430,7 @@ function People({
   if (director === null && actor === null) return null
   return (
     <Chapter id="quem-mais-apareceu" title={copy.title}>
-      <dl className="grid grid-cols-2 gap-lg">
+      <dl className="grid gap-lg sm:grid-cols-2">
         {director && <Person role={copy.director} item={director} />}
         {actor && <Person role={copy.actor} item={actor} />}
       </dl>
@@ -460,9 +482,12 @@ function Sessions({
             film={{ filmId: choice.film, title: choice.title }}
             covers={covers}
           >
-            <span className="text-body text-ink">
+            <a
+              href={filmPath(choice.film)}
+              className="wrap-anywhere text-body text-ink underline"
+            >
               {choice.title ?? choice.film}
-            </span>
+            </a>
             <span className="text-meta text-ink-2 tabular-nums">
               {choice.rating === null
                 ? copy.liked
@@ -499,13 +524,16 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
                   {i + 1}
                 </span>
                 <span className="flex min-w-0 flex-col gap-2xs">
-                  <span className="text-body text-ink">
+                  <a
+                    href={filmPath(show.showId)}
+                    className="wrap-anywhere text-body text-ink underline"
+                  >
                     {STATS.shows.label(
                       show.title ?? show.showId,
                       show.year,
                       show.endYear,
                     )}
-                  </span>
+                  </a>
                   <span className="text-meta text-ink-2 tabular-nums">
                     {copy.episodes(show.episodes)}
                   </span>
@@ -523,7 +551,12 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
           <ul className="flex flex-col gap-2xs text-body text-ink">
             {shows.finished.map((show) => (
               <li key={show.showId}>
-                {show.title ?? show.showId}
+                <a
+                  href={filmPath(show.showId)}
+                  className="wrap-anywhere underline"
+                >
+                  {show.title ?? show.showId}
+                </a>
                 <span className="text-meta text-ink-2 tabular-nums">
                   {' · '}
                   {shortDate(show.date, Number(show.date.slice(0, 4)))}

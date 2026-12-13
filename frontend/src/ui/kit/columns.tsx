@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from 'react'
 import { ChartTable } from './chart-table'
 import { formatNumber } from './format-number'
 import { latestShare, useScrollToLatest } from './scroll-to-latest'
@@ -14,6 +15,8 @@ import { latestShare, useScrollToLatest } from './scroll-to-latest'
 export interface ColumnItem {
   readonly label: string
   readonly value: number
+  /** When present, the column opens these details below the plot. */
+  readonly details?: ReactNode
 }
 
 /** A column's default minimum slot and the plot's height, in px: 12 months
@@ -24,8 +27,8 @@ const PLOT = 128
 function Column({ item, max }: { item: ColumnItem; max: number }) {
   const share = max > 0 ? item.value / max : 0
   return (
-    <div className="flex min-w-0 flex-col items-center">
-      <div
+    <span className="flex min-w-0 flex-col items-center">
+      <span
         className="flex w-full flex-col items-center justify-end border-b border-rule-strong"
         style={{ height: PLOT }}
       >
@@ -38,9 +41,9 @@ function Column({ item, max }: { item: ColumnItem; max: number }) {
           className="block w-[70%] max-w-12 min-w-2 rounded-t-plate bg-stamp"
           style={{ height: `${share * (PLOT - 20)}px` }}
         />
-      </div>
+      </span>
       <span className="pt-2xs text-tab text-ink-2">{item.label}</span>
-    </div>
+    </span>
   )
 }
 
@@ -57,6 +60,8 @@ export function Columns({
   /** A column's minimum width, in px. */
   slot?: number
 }) {
+  const [open, setOpen] = useState<string | null>(null)
+  const interactive = items.some((item) => item.details !== undefined)
   const max = Math.max(0, ...items.map((item) => item.value))
   const scroller = useScrollToLatest<HTMLDivElement>(
     latestShare(items.map((item) => item.value)),
@@ -77,18 +82,32 @@ export function Columns({
         tabIndex={0}
       >
         <div
-          aria-hidden="true"
+          aria-hidden={!interactive}
           className="grid w-full"
           style={{
             gridTemplateColumns: `repeat(${items.length}, minmax(${slot}px, 1fr))`,
             minWidth: items.length * slot,
           }}
         >
-          {items.map((item, index) => (
-            <Column key={index} item={item} max={max} />
-          ))}
+          {items.map((item, index) =>
+            item.details === undefined ? (
+              <Column key={index} item={item} max={max} />
+            ) : (
+              <button
+                type="button"
+                key={item.label}
+                aria-expanded={open === item.label}
+                aria-label={`${head[0]} ${item.label}, ${head[1]} ${formatNumber(item.value)}`}
+                className="cursor-pointer underline underline-offset-2 aria-expanded:bg-surface-2"
+                onClick={() => setOpen(open === item.label ? null : item.label)}
+              >
+                <Column item={item} max={max} />
+              </button>
+            ),
+          )}
         </div>
       </div>
+      {items.find((item) => item.label === open)?.details}
       <ChartTable
         caption={caption}
         head={head}
