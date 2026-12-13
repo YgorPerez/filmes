@@ -19,7 +19,7 @@ import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import { passesServices } from './browse-streaming.ts'
+import { passesServices, withAliases } from './browse-streaming.ts'
 import { predictedFor } from './predicted.ts'
 import { field, jsonText, list } from '../sources/json.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
@@ -280,10 +280,10 @@ const passesWhere = (
     const services = where.filter((w): w is number => w !== 'cinema')
     if (services.length === 0) return false
     const offers = yield* (yield* Tmdb).releaseWatchProviders(item.tmdbId)
-    return passesServices(offers, {
-      include: new Set(services),
-      exclude: null,
-    })
+    return passesServices(
+      offers,
+      yield* withAliases({ include: new Set(services), exclude: null }),
+    )
   })
 
 /** The filters about the viewer, on a release of the Catálogo. */

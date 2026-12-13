@@ -19,6 +19,9 @@ const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS } as const
 const NETFLIX = 8
 const APPLE = 2
 const GOOGLE = 3
+/** Apple TV+'s id: TMDB lists Apple's store (2) apart, under the same
+ * name in Brazil, so the two are one service (#938, #1186). */
+const APPLE_TV_PLUS = 350
 const HOURS = 'tt9000104'
 
 const ids = async (
@@ -58,6 +61,20 @@ describe('the offer types of a service filter', () => {
     expect(await ids(fixture, without)).toContain(HOURS)
     expect(
       await ids(fixture, { ...without, offerTypes: ['subscription', 'rent'] }),
+    ).not.toContain(HOURS)
+  })
+
+  test('a service counts the offers under its other TMDB ids (#1186)', async () => {
+    const fixture = useFixture()
+
+    expect(
+      await ids(fixture, { services: [APPLE_TV_PLUS], offerTypes: ['buy'] }),
+    ).toEqual([HOURS])
+    expect(
+      await ids(fixture, {
+        exclude: { services: [APPLE_TV_PLUS] },
+        offerTypes: ['subscription', 'rent'],
+      }),
     ).not.toContain(HOURS)
   })
 

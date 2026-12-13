@@ -162,3 +162,17 @@ export const serviceWithId = <T extends StreamingService>(
   services: ReadonlyArray<T>,
   id: number,
 ): T | undefined => services.find((s) => s.id === id || s.aliases.includes(id))
+
+/** The ids that are the same service as each of `ids` (#1186): its own id
+ * and its aliases, so Apple's store (2) is the Apple TV (350) asked. An id
+ * no service has stays as it is. */
+export const sameServiceIds = (
+  services: ReadonlyArray<StreamingService>,
+  ids: ReadonlySet<number>,
+): ReadonlySet<number> =>
+  new Set(
+    [...ids].flatMap((id) => {
+      const service = serviceWithId(services, id)
+      return service === undefined ? [id] : [id, service.id, ...service.aliases]
+    }),
+  )

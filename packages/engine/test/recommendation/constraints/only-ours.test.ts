@@ -48,6 +48,12 @@ describe('só o que temos', () => {
     expect(titles(await all(fixture, [PLUTO]))).toEqual(['As Horas Lentas'])
   })
 
+  test('a service counts the offers under its other TMDB id (#1186)', async () => {
+    // TMDB lists Netflix under 1796 too (the recorded services): one name,
+    // one service (#938).
+    expect(titles(await all(useFixture(), [1796]))).toEqual(['As Horas Lentas'])
+  })
+
   test('a film only for rent or to buy on the services is out', async () => {
     const out = await all(useFixture(), [APPLE])
 

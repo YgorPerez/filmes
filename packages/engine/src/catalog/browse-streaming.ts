@@ -16,7 +16,10 @@ import { Run } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
-import type { WatchProviders } from '../sources/WatchProviders.ts'
+import {
+  sameServiceIds,
+  type WatchProviders,
+} from '../sources/WatchProviders.ts'
 
 /** A streaming service the Galeria can filter by. */
 export interface BrowseService {
@@ -92,6 +95,24 @@ export const passesServices = (
     offers === null ||
     !offered(offers, filter.exclude, typesOf(filter)))
 
+/** The filter with each service's other TMDB ids (#1186): Apple's store
+ * (2) is the Apple TV (350) a Pessoa picks, under one name in Brazil
+ * (#938). Without TMDB's list of services the filter stays as asked. */
+export const withAliases = (
+  filter: ServiceFilter,
+): Effect.Effect<ServiceFilter, EngineError | SqliteError, Tmdb | Run> =>
+  Effect.gen(function* () {
+    const services = yield* (yield* Tmdb).streamingServices
+    if (services === null) return filter
+    const widen = (ids: ReadonlySet<number> | null) =>
+      ids === null ? null : sameServiceIds(services, ids)
+    return {
+      ...filter,
+      include: widen(filter.include),
+      exclude: widen(filter.exclude),
+    }
+  })
+
 /** Whether the filter can run: without the TMDB key it warns and is off. */
 export const streamingOn: Effect.Effect<boolean, never, Environment | Run> =
   Effect.gen(function* () {
@@ -155,6 +176,7 @@ export const walkServices = <Row extends WalkRow, E, R>(
 ): Effect.Effect<Walk<Row>, E | EngineError | SqliteError, R | Tmdb | Run> =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
+    const filter = yield* withAliases(services)
     const kept: Row[] = []
     let at = from
     let looked = 0
@@ -167,7 +189,7 @@ export const walkServices = <Row extends WalkRow, E, R>(
         (row) => tmdb.watchProviders(row.id),
         { concurrency: ON_DEMAND_CONCURRENCY },
       )
-      const batch = scan(rows, offers, services, bounds.limit - kept.length)
+      const batch = scan(rows, offers, filter, bounds.limit - kept.length)
       kept.push(...batch.kept)
       looked += batch.looked
       at = rows[batch.looked - 1]?.position ?? at

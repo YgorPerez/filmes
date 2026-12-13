@@ -125,7 +125,7 @@ describe('household', () => {
         id: 8,
         name: 'Netflix',
         logo: 'https://image.tmdb.org/t/p/w92/lOgO8.jpg',
-        aliases: [],
+        aliases: [1796],
       },
       {
         id: 119,
