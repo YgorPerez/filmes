@@ -1,13 +1,13 @@
 // A Pessoa's Nota prevista on some films of the Catálogo, as the
 // Recomendação gives it (taste neighbours and the Calibração), for the pages
-// that show it outside a Sessão: the Lançamentos (#640) and the Galeria's
-// "Nota prevista" order (#1543), with its confidence and safe score
-// (#1702). No Evidence, no Fato.
+// that show it outside a Sessão: the Lançamentos (#640) when her stored set
+// (#1703) is not fresh, with its confidence and safe score (#1702). No
+// Evidence, no Fato.
 
 import { Effect } from 'effect'
 import { pyRound } from '../compat/index.ts'
 import { readRatingScale } from '../people/rating-scale.ts'
-import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
+import type { Candidate } from '../recommendation/candidates.ts'
 import { resolvePanel } from '../recommendation/panel.ts'
 import type { Round } from '../recommendation/signals/Signal.ts'
 import {
@@ -60,19 +60,4 @@ export const predictedFor = (
         return [id, predicted] as const
       }),
     )
-  })
-
-/** The viewer's Nota prevista on the Catálogo's films of `ids`. */
-export const predictedOn = (
-  db: Connection,
-  viewer: string,
-  ids: ReadonlyArray<string>,
-) =>
-  Effect.gen(function* () {
-    const films: Candidate[] = []
-    for (const id of ids) {
-      const film = yield* catalogFilm(db, id)
-      if (film !== undefined) films.push(film)
-    }
-    return yield* predictedFor(db, viewer, films)
   })

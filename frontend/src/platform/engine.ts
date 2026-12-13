@@ -43,6 +43,15 @@ let engine: Engine | undefined
 const processEngine = (): Engine =>
   (engine ??= makeEngine(engineVars(process.env), {
     trakt: traktConnection(process.env, () => peopleDirectory(appEngine())),
+    // A Pessoa's stored Notas previstas (#1703) are computed in the admin
+    // worker, and the page that asked goes on with what it has.
+    predictions: (person) => {
+      void appAdminJobs()
+        .predictions(person)
+        .then((outcome) => {
+          if (outcome.exitCode !== 0) logEngineError(outcome)
+        })
+    },
   }))
 
 /** The admin worker's entry (#1032). The build bundles it beside the
@@ -59,7 +68,7 @@ const adminWorkerFile = (
 let adminJobs: AdminJobs | undefined
 
 /** The process's heavy admin reads (`evaluate`, the replay of the
- * Sessions) in a worker thread, one at a time (#1032): Operações and the
+ * Sessions, a Pessoa's stored Notas previstas) in a worker thread, one at a time (#1032): Operações and the
  * MCP share it, so a run from one joins a run from the other. */
 export const appAdminJobs = (): AdminJobs => {
   if (adminJobs) return adminJobs

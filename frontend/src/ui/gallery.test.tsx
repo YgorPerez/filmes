@@ -107,6 +107,38 @@ it('shows each film as a poster that opens its page, with the year and the IMDb'
   expect(screen.getByText('1.234')).toBeTruthy()
 })
 
+it('under the Nota prevista order, shows the previsto with its confidence in place of the IMDb (#1703)', () => {
+  const predicted: GalleryView = {
+    ...GALLERY,
+    films: GALLERY.films.map((film, i) =>
+      i === 0 ? { ...film, predicted: { value: 8.5, confidence: 0.8 } } : film,
+    ),
+  }
+  render(<GalleryScreen gallery={predicted} search={{ ordem: 'prevista' }} />)
+
+  const links = within(grid()).getAllByRole('link', { name: /\(\d{4}\)$/ })
+  expect(within(links[0]!).queryByText(/IMDb/)).toBeNull()
+  expect(within(links[0]!).getByText('previsto 8,5 · 80%')).toBeTruthy()
+  // A film with no Nota prevista, last, keeps its year.
+  expect(within(links[1]!).getByText('2023')).toBeTruthy()
+})
+
+it('says the Notas previstas are being computed while the page is Mais votados (#1703)', () => {
+  render(
+    <GalleryScreen
+      gallery={{ ...GALLERY, computing: true }}
+      search={{ ordem: 'prevista' }}
+    />,
+  )
+
+  expect(
+    screen.getByText(
+      'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+    ),
+  ).toBeTruthy()
+  expect(screen.queryByText(/Ordem pela nota segura/)).toBeNull()
+})
+
 it('explains the vote floor under IMDb rating order, unless the address sets one', () => {
   const { rerender } = render(
     <GalleryScreen gallery={GALLERY} search={{ ordem: 'nota' }} />,
@@ -561,7 +593,7 @@ it('says the Galeria cannot open when the engine cannot run', () => {
 it.each([
   [
     'prevista',
-    'Os mais votados com esses filtros. Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota.',
+    'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota; os sem Nota prevista vêm no fim.',
   ],
   [
     'nota',

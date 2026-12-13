@@ -8,7 +8,6 @@ import {
   CLASSIND_BADGES,
   browseOptions,
   OFFER_TYPES,
-  PREDICTED_AMONG,
   RELEASE_YEARS,
   type BrowseOptions,
   type BrowseRequest,
@@ -166,9 +165,10 @@ export default defineTool({
         'votes (padrão), rating, year e longest do maior para o menor; oldest e shortest do menor para o maior (year e oldest pelo ano ' +
           'e, dentro dele, pela data de estreia, com empate para o mais votado); title em ordem alfabética; rating só considera ' +
           'filmes com 25.000 votos ou mais, a menos que `minVotes` defina outro piso, e desempata por votos e ID; ' +
-          `predicted pela nota segura de \`person\` (sem ela, de quem está logado): a Nota prevista descontada a dúvida, ` +
-          `só entre os ${PREDICTED_AMONG} mais votados que passam nos filtros (a página diz quantos em \`predicted.among\`); cada ` +
-          'filme traz `predicted`, `confidence` (0 a 1) e `safe`. Filme sem o valor vai para o fim.',
+          'predicted pela nota segura de `person` (sem ela, de quem está logado): a Nota prevista descontada a dúvida, ' +
+          'entre todos os filmes que passam nos filtros e que ela não avaliou; cada filme traz `predicted`, `confidence` ' +
+          '(0 a 1) e `safe`, e o filme sem Nota prevista vai para o fim. Enquanto as Notas previstas dela são calculadas ' +
+          'pela primeira vez, a página vem na ordem de votes com `predicted.computing` verdadeiro: tente de novo depois.',
       ),
     limit: z
       .number()

@@ -52,7 +52,6 @@ export {
   BROWSE_LIMIT,
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
-  PREDICTED_AMONG,
   RELEASE_YEARS,
   type ReleaseYear,
   browseCatalog,
@@ -67,6 +66,10 @@ export {
   type BrowseSort,
   warmGallery,
 } from './catalog/browse.ts'
+export {
+  computePredictions,
+  type ComputePredictionsRequest,
+} from './catalog/stored-predictions.ts'
 export {
   AWARD_STATUSES,
   type AwardOption,

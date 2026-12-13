@@ -39,7 +39,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 /** Under the Nota prevista order (#1702): "previsto 8,5 · 80%" under the
- * year. */
+ * year, in place of the IMDb (#1703). */
 export const Predicted: Story = {
   args: { film: { ...film, predicted: { value: 8.5, confidence: 0.8 } } },
   play: async ({ canvasElement }) => {
@@ -48,6 +48,7 @@ export const Predicted: Story = {
     await expect(link).toHaveTextContent(
       'previsto 8,5 para você, 80% de confiança',
     )
+    await expect(link).not.toHaveTextContent('IMDb')
   },
 }
 

@@ -6,6 +6,7 @@
 // Nothing above `packages/engine` writes Effect code to call it.
 
 import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
+import { PredictionJobs, PredictionStore } from '../catalog/PredictionStore.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { limitWrites } from '../data/limits.ts'
 import { nightlyLayer } from '../data/nightly.ts'
@@ -41,6 +42,7 @@ export type EngineServices =
   | Transport
   | ShelfCache
   | ResultCache
+  | PredictionStore
 
 /** The on-demand sources, sharing one cache connection and one transport
  * (the network, or `FILMES_GRAVACOES`). */
@@ -82,6 +84,7 @@ export const engineLayer = (
         sourcesLayer,
         ShelfCache.layer,
         ResultCache.layer,
+        PredictionStore.layer,
       ),
     ),
     Layer.provideMerge(Environment.layerFrom(vars)),
@@ -156,6 +159,9 @@ export const makeEngine = (
     /** Whether this engine runs the nightly backup; false for a second
      * engine in the same process, as the admin worker's. */
     readonly nightly?: boolean
+    /** Who computes a Pessoa's stored Notas previstas (#1703): the app's
+     * admin worker. Without it, the call that needs them computes them. */
+    readonly predictions?: (person: string) => void
   } = {},
 ): Engine => {
   const runtime = ManagedRuntime.make(
@@ -171,6 +177,7 @@ export const makeEngine = (
             Effect.provideService(Timing, runOptions.onTiming ?? null),
             Effect.provideService(AccountAccess, access),
             Effect.provideService(TraktAccess, options.trakt ?? null),
+            Effect.provideService(PredictionJobs, options.predictions ?? null),
           ),
         ),
       )

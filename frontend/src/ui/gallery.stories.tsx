@@ -285,6 +285,22 @@ export const StreamingOff: Story = {
   },
 }
 
+/** The Nota prevista order before her first stored set is there (#1703):
+ * the most voted, and the caption says they are being computed. */
+export const PredictedComputing: Story = {
+  args: {
+    gallery: { ...GALLERY_PAGE, computing: true },
+    search: { ordem: 'prevista' },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+      ),
+    ).toBeVisible()
+  },
+}
+
 /** The engine cannot run here. */
 export const Unavailable: Story = {
   args: { gallery: null },

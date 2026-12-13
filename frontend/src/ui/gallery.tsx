@@ -242,9 +242,9 @@ function SortCaption({
   const caption = [
     streaming && GALLERY.looked(streaming.looked, order),
     order === 'prevista' &&
-      !streaming &&
-      GALLERY.predictedPool(search.tipo === 'serie'),
-    order === 'prevista' && GALLERY.predictedRated,
+      (gallery.computing === true
+        ? GALLERY.predictedComputing
+        : GALLERY.predictedRated),
     order === 'nota' &&
       (search.votos === undefined
         ? GALLERY.ratingFloor(gallery.options.topRated.minVotes)
