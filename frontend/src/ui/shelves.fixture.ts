@@ -17,7 +17,15 @@ const film = (
   year: number,
   poster: string | null = null,
   predicted: number | null = null,
-): ShelfFilm => ({ id, title, year, poster, predicted })
+): ShelfFilm => ({
+  id,
+  title,
+  year,
+  poster,
+  predicted,
+  // How sure, from a prediction's place: the higher ones here are surer.
+  confidence: predicted === null ? null : predicted >= 8 ? 0.9 : 0.7,
+})
 
 const FOR_YOU = [
   film('tt9000601', 'Pequenos Milagres', 2019, milagres, 8.6),

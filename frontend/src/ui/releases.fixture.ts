@@ -27,6 +27,8 @@ export const RELEASES_BOTH: ReleasesPage = {
       kind: 'cinema',
       poster: milagres,
       predicted: 8.34,
+      confidence: 0.9,
+      safe: 7.91,
     },
     {
       tmdbId: 64002,
@@ -37,6 +39,8 @@ export const RELEASES_BOTH: ReleasesPage = {
       kind: 'cinema',
       poster: null,
       predicted: null,
+      confidence: null,
+      safe: null,
     },
     {
       tmdbId: 64004,
@@ -47,6 +51,8 @@ export const RELEASES_BOTH: ReleasesPage = {
       kind: 'cinema',
       poster: deserto,
       predicted: 4.1,
+      confidence: 0.55,
+      safe: 2.86,
     },
     {
       tmdbId: 64006,
@@ -57,6 +63,8 @@ export const RELEASES_BOTH: ReleasesPage = {
       kind: 'cinema',
       poster: null,
       predicted: null,
+      confidence: null,
+      safe: null,
     },
   ],
 }

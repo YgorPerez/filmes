@@ -15,6 +15,10 @@ import { pySum } from '../compat/number.ts'
 import { makeEvidence, type Evidence } from '../evidence/Evidence.ts'
 import { guessStrength } from '../evidence/ruler.ts'
 import type { Weights } from '../runtime/Weights.ts'
+import {
+  predictionConfidence,
+  type ConfidenceWeights,
+} from './prediction-confidence.ts'
 import type { BetRecord } from '../sessions/bet-record.ts'
 import { NEUTRAL_UTILITY } from './rule.ts'
 import { RECENT_SWAPS_TABLE } from './signals/recent-swaps.ts'
@@ -172,18 +176,22 @@ export const drawBets = (
     .map((c) => c.id)
 
 /** The best Apostas, for the Aposta shelf (#653): the films whose mean
- * Nota prevista reaches `minPredicted`, by that mean, the highest first;
- * on a tie, by id. No draw. */
+ * Nota prevista reaches `minPredicted`, by the mean of its safe scores
+ * (#1702: each prediction less its doubt), the highest first; on a tie,
+ * by id. No draw. */
 export const bestBets = (
   candidates: ReadonlyArray<BetCandidate>,
   minPredicted: number,
+  confidence: ConfidenceWeights,
   floors: ReadonlyMap<string, number> = new Map(),
 ): ReadonlyArray<string> =>
   candidates
     .filter(reachesMinimum(minPredicted, floors))
     .map((c) => ({
       id: c.id,
-      value: mean([...c.odds].map(([, o]) => o.value)),
+      value: mean(
+        [...c.odds].map(([, o]) => predictionConfidence(o, confidence).safe),
+      ),
     }))
     .toSorted((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1))
     .map((c) => c.id)

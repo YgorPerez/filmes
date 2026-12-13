@@ -38,6 +38,8 @@ describe('releases', () => {
         kind: 'cinema',
         poster: 'https://image.tmdb.org/t/p/w185/pEqUeNoS64001.jpg',
         predicted: null,
+        confidence: null,
+        safe: null,
         genres: ['Drama', 'Família'],
       },
       {
@@ -48,6 +50,8 @@ describe('releases', () => {
         kind: 'cinema',
         poster: null,
         predicted: null,
+        confidence: null,
+        safe: null,
         genres: ['Ação', 'Thriller'],
       },
       {
@@ -58,6 +62,8 @@ describe('releases', () => {
         kind: 'cinema',
         poster: 'https://image.tmdb.org/t/p/w185/dEsErTo64004.jpg',
         predicted: null,
+        confidence: null,
+        safe: null,
         genres: ['Drama', 'Mistério'],
       },
     ])
@@ -98,6 +104,9 @@ describe('releases by Nota prevista', () => {
       [64002, null],
     ])
     expect(predicted('tt9000601')).toBeGreaterThan(8)
+    // 3 neighbours, deviation 0,82: √((3 × 0,82² + 2²) / 4) / √3 = 0,708
+    // of error, erf(1 / (0,708 × √2)) = 0,84 of confidence (#1702).
+    expect(out.items[0]).toMatchObject({ confidence: 0.84, safe: 8.13 })
   })
 
   test('without the TMDB key, a warning and an empty list', async () => {

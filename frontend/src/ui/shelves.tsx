@@ -252,6 +252,7 @@ function FilmCard({ film, priority }: { film: ShelfFilm; priority: boolean }) {
         year: film.year,
         posterUrl: film.poster,
         predicted: film.predicted,
+        confidence: film.confidence,
       }}
       priority={priority}
     />

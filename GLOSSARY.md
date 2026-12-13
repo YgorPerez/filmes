@@ -647,6 +647,14 @@ _Evitar_: usuários parecidos, almas gêmeas
 A Nota que o motor espera que uma Pessoa dê a um filme, de 1 a 10 como o Já vi do Cartaz: o percentil médio dos vizinhos de gosto que viram o filme, lido de volta na Escala da Pessoa, de modo que o mesmo percentil é uma Nota mais alta para quem dá Notas altas. Sai com quantos vizinhos a sustentam e com o desvio entre eles [deviation, `deviation`], que diz quanto ela é incerta. Não é Fato nem Nota: é uma previsão, e o `evaluate` mede o erro dela contra as Notas retidas. A Sessão guarda a de cada filme da versão, e o Cartaz mostra a guardada, mesmo que os vizinhos mudem depois. É a Nota prevista calibrada; a de antes da Calibração [raw, `raw`] fica para o `evaluate`.
 _Evitar_: nota esperada, match
 
+**Confiança da Nota prevista** [prediction confidence, `confidence`]:
+A chance, de 0 a 1, de a Nota real da Pessoa ficar a até `[prediction_confidence] margin` (1 ponto) da Nota prevista. Sobe com mais vizinhos de gosto e quando eles concordam: o desvio deles, juntado a um desvio de partida (`prior_deviation`), dividido pela raiz de quantos são, é o erro padrão da previsão. A tela a mostra ao lado da Nota prevista ("previsto 8,5 · 80%"). Não é Força nem Fato.
+_Evitar_: certeza, precisão
+
+**Nota segura** [safe score, `safe`]:
+A Nota prevista menos `[prediction_confidence] z` erros padrão: a prevista descontada a dúvida. Uma Nota prevista alta com pouca confiança fica atrás de uma um pouco menor com muita. É a ordem da Nota prevista em Explorar, nos Lançamentos e na Prateleira Aposta; a tela mostra a prevista com a confiança, nunca a Nota segura sozinha, a não ser em "Como chegamos nisso".
+_Evitar_: nota garantida, nota mínima
+
 **Calibração da Nota prevista** [prediction calibration, `predictionCalibration`]:
 A correção da Nota prevista de uma Pessoa pelas Notas dela: nos filmes a que ela deu Nota, o que os vizinhos de gosto teriam previsto sem aquela Nota (cada filme deixado de fora na escolha deles) contra o percentil que ela deu, numa reta (deslocamento e inclinação no percentil). Quem tem vizinhos mais generosos que ela recebe uma Nota prevista mais baixa. Com poucos filmes assim, a reta vale pouco: pesa n / (n + `[prediction_calibration] pseudo_count`), e o resto fica sem correção. A Nota da Pergunta par a par fica fora, e no `evaluate` só entram as Notas de antes do corte. Muda o número, não a Evidência dos vizinhos nem a Força dela.
 _Evitar_: ajuste (é outra coisa), correção de viés

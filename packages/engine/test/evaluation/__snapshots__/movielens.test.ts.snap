@@ -357,6 +357,12 @@ exports[`avaliar on MovieLens files, as recorded > a messy sample with tags give
       "predictionCalibration": {
         "pseudoCount": 20,
       },
+      "predictionConfidence": {
+        "margin": 1,
+        "priorDeviation": 2,
+        "priorRaters": 1,
+        "z": 1,
+      },
       "ratingDecay": {
         "floor": 0.25,
         "halfLifeYears": 5,
@@ -826,6 +832,12 @@ exports[`avaliar on MovieLens files, as recorded > a small sample warns that Mov
       "predictionCalibration": {
         "pseudoCount": 20,
       },
+      "predictionConfidence": {
+        "margin": 1,
+        "priorDeviation": 2,
+        "priorRaters": 1,
+        "z": 1,
+      },
       "ratingDecay": {
         "floor": 0.25,
         "halfLifeYears": 5,
@@ -1292,6 +1304,12 @@ exports[`the diaries, as recorded > a Trakt history dates the cut 1`] = `
       },
       "predictionCalibration": {
         "pseudoCount": 20,
+      },
+      "predictionConfidence": {
+        "margin": 1,
+        "priorDeviation": 2,
+        "priorRaters": 1,
+        "z": 1,
       },
       "ratingDecay": {
         "floor": 0.25,

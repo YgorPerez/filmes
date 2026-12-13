@@ -19,6 +19,7 @@ import { randomBytes } from 'node:crypto'
 import { pyFixed, pyRepr } from '../compat/number.ts'
 import type { StrengthCalibration } from './calibration.ts'
 import type { Measures } from './offline.ts'
+import type { PredictedRatingError } from './predicted-rating.ts'
 import type { Satisfaction } from '../sessions/satisfaction.ts'
 import { dumpYaml, type ReportValue } from './yaml.ts'
 
@@ -131,8 +132,32 @@ const offlineLines = (r: ReportContent): string[] => {
         ? `- Erro médio (${name}): ausente, nenhum filme retido tem Nota prevista.`
         : `- Erro médio (${name}): ${pyFixed(meanAbsoluteError, 2)} em ${films} filmes, de 1 a 10; sem a Calibração, ${pyFixed(rawMeanAbsoluteError, 2)}.`
     }),
+    ...(['people', 'movielens'] as const).flatMap((sample) =>
+      confidenceLine(
+        sample === 'people' ? 'Pessoas' : 'MovieLens',
+        r.offline[sample].predictedRatingError,
+      ),
+    ),
   )
   return lines
+}
+
+/** The confidence and the safe score (#1702), when some held-out film has
+ * a Nota prevista. */
+const confidenceLine = (
+  name: string,
+  { confidence }: PredictedRatingError,
+): string[] => {
+  if (confidence === undefined) return []
+  const { mean, withinMargin, pairsInOrder } = confidence
+  const percent = (x: number) => `${pyFixed(100 * x, 0)}%`
+  const order =
+    pairsInOrder.predicted === null || pairsInOrder.safe === null
+      ? ''
+      : ` Pares na ordem das Notas: ${percent(pairsInOrder.safe)} pela nota segura, ${percent(pairsInOrder.predicted)} pela prevista.`
+  return [
+    `- Confiança (${name}): ${percent(mean)} em média; ${percent(withinMargin)} das Notas ficaram na margem.${order}`,
+  ]
 }
 
 /** The online measures. */

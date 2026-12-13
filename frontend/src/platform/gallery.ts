@@ -50,6 +50,9 @@ export interface GalleryFilm {
   /** The list it is on (#566): `filmes` for her Lista do filmes, the
    * service's name for an imported one, or null. */
   readonly watchlist: string | null
+  /** Under the Nota prevista order (#1702): her Nota prevista, 1 to 10,
+   * and how sure it is, 0 to 1. */
+  readonly predicted?: { readonly value: number; readonly confidence: number }
 }
 
 /** The choices of the filters (#989): the engine's, and the tags the
@@ -188,6 +191,10 @@ export async function galleryPage(
       poster: cardOf.get(film.id)?.poster ?? null,
       seen: seen?.[film.id] ?? null,
       watchlist: lists?.[film.id] ?? null,
+      ...(film.predicted != null &&
+        film.confidence != null && {
+          predicted: { value: film.predicted, confidence: film.confidence },
+        }),
     })),
     total: page.total,
     next: page.next,

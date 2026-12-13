@@ -243,7 +243,17 @@ describe('the taste neighbours of the sample (#174)', () => {
   const OUTSIDE = [14, 36, 41, 48, 55, 80, 86, 92]
 
   test('users outside the sample predict the sampled ones', async () => {
-    expect((await sampleOf(useFixture(), OUTSIDE)).films).toBeGreaterThan(0)
+    const error = await sampleOf(useFixture(), OUTSIDE)
+    expect(error.films).toBeGreaterThan(0)
+    // The confidence beside what it promises, and the safe order beside
+    // the prediction's (#1702): shares of the held-out films and pairs.
+    const { confidence } = error
+    expect(confidence?.mean).toBeGreaterThan(0)
+    expect(confidence?.mean).toBeLessThanOrEqual(1)
+    expect(confidence?.withinMargin).toBeGreaterThanOrEqual(0)
+    expect(confidence?.withinMargin).toBeLessThanOrEqual(1)
+    for (const share of Object.values(confidence?.pairsInOrder ?? {}))
+      expect(share ?? 0).toSatisfy((s: number) => s >= 0 && s <= 1)
   })
 
   test('a sampled user is never a neighbour, not even his own', async () => {

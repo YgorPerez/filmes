@@ -41,6 +41,9 @@ export const WithCalibration: Story = {
       'Na sua escala, dariam de 6,1 a 9,3; no meio, 8,0.',
       'Cada uma tem por volta de 23 filmes em comum com você.',
       'Antes da Calibração: 8,1 · depois: 7,5',
+      // How sure the number is, and the order it gives Explorar (#1702).
+      'Confiança: 100%. É a chance de a sua nota ficar a até 1 ponto desta',
+      'Nota segura: 7,1, a prevista descontada a dúvida.',
     ])
       await expect(canvasElement).toHaveTextContent(line)
   },
@@ -54,6 +57,7 @@ export const WithoutCalibration: Story = {
       'Na escala de Iara, todas dariam 7,2.',
       'em comum com Iara.',
       'Sem filmes de Iara para comparar, fica a nota dos vizinhos.',
+      'Confiança: 97%. É a chance de a nota de Iara ficar a até 1 ponto desta',
     ])
       await expect(canvasElement).toHaveTextContent(line)
   },

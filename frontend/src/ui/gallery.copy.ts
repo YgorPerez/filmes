@@ -147,7 +147,9 @@ export const GALLERY = {
   predictedPool: (show: boolean) =>
     `${show ? 'As mais votadas' : 'Os mais votados'} com esses filtros`,
   ratingOrder: 'Da maior para a menor nota do IMDb.',
-  predictedRated: 'Ordem pela Nota prevista, sem os que já têm Nota.',
+  /** #1702: the order is the safe score, the prediction less its doubt. */
+  predictedRated:
+    'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota.',
   /** The default vote floor for sorting by the IMDb rating (#1700). */
   ratingFloor: (votes: number) =>
     `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,

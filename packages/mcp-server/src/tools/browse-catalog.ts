@@ -166,8 +166,9 @@ export default defineTool({
         'votes (padrão), rating, year e longest do maior para o menor; oldest e shortest do menor para o maior (year e oldest pelo ano ' +
           'e, dentro dele, pela data de estreia, com empate para o mais votado); title em ordem alfabética; rating só considera ' +
           'filmes com 25.000 votos ou mais, a menos que `minVotes` defina outro piso, e desempata por votos e ID; ' +
-          `predicted pela Nota prevista de \`person\` (sem ela, de quem está logado), só entre os ${PREDICTED_AMONG} mais ` +
-          'votados que passam nos filtros (a página diz quantos em `predicted.among`). Filme sem o valor vai para o fim.',
+          `predicted pela nota segura de \`person\` (sem ela, de quem está logado): a Nota prevista descontada a dúvida, ` +
+          `só entre os ${PREDICTED_AMONG} mais votados que passam nos filtros (a página diz quantos em \`predicted.among\`); cada ` +
+          'filme traz `predicted`, `confidence` (0 a 1) e `safe`. Filme sem o valor vai para o fim.',
       ),
     limit: z
       .number()
