@@ -176,3 +176,11 @@ export const sameServiceIds = (
       return service === undefined ? [id] : [id, service.id, ...service.aliases]
     }),
   )
+
+/** All the TMDB ids of the service a Casa stored as `id` (#1696); without
+ * TMDB's list of services (`known` null), just `id`. */
+export const serviceIds = (
+  known: ReadonlyArray<StreamingService> | null,
+  id: number,
+): ReadonlySet<number> =>
+  known === null ? new Set([id]) : sameServiceIds(known, new Set([id]))

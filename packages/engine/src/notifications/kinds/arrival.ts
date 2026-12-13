@@ -8,8 +8,9 @@
 // What each check saw stays in `household-offers/<slug>.json`.
 //
 // A film that was on none of the Casa's Serviços at its last check and now
-// is on one by subscription, free or with ads gives each member an Aviso,
-// "Sal e Ferrugem chegou na Netflix", to the film's page. The first check
+// is on one (under any of the service's TMDB ids, #1696) by subscription,
+// free or with ads gives each member an Aviso, "Sal e Ferrugem chegou na
+// Netflix", to the film's page. The first check
 // of a film only records. Once per film and Casa, ever: the Casa keeps it
 // in `arrivals:`, written with the checks in one commit when it is found,
 // so the kind needs no Session field and a second run that day finds
@@ -34,7 +35,10 @@ import { readPeople } from '../../people/people.ts'
 import { wantedFilms, whoseList } from '../../households/wanted.ts'
 import { Environment } from '../../runtime/Environment.ts'
 import { Tmdb } from '../../sources/Tmdb.ts'
-import type { WatchProviders } from '../../sources/WatchProviders.ts'
+import {
+  serviceIds,
+  type WatchProviders,
+} from '../../sources/WatchProviders.ts'
 import type { FilmNotification, NotificationKind } from '../Notification.ts'
 
 const NAME = 'arrival'
@@ -49,6 +53,17 @@ interface Arrival {
   readonly service: string
 }
 
+/** Each of the Casa's services, in its order, as all its TMDB ids (#1696):
+ * a service TMDB lists under two ids is one service (#938). Without TMDB's
+ * list of services, the ids as stored; a failure here most likely means
+ * TMDB is out, and then the Casa's checks stop at their first film anyway. */
+const householdServiceIds = (household: Household) =>
+  Effect.gen(function* () {
+    const listed = yield* Effect.result((yield* Tmdb).streamingServices)
+    const known = Result.isSuccess(listed) ? listed.success : null
+    return household.services.map((id) => serviceIds(known, id))
+  })
+
 /** Today's checks of one Casa, and the films that arrived. */
 const checkHousehold = (household: Household, today: string) =>
   Effect.gen(function* () {
@@ -56,7 +71,8 @@ const checkHousehold = (household: Household, today: string) =>
     const tmdb = yield* Tmdb
     const wanted = yield* wantedFilms(household)
     const before = yield* readHouseholdOffers(household.slug)
-    const ours = new Set(household.services)
+    const services = yield* householdServiceIds(household)
+    const ours = new Set(services.flatMap((ids) => [...ids]))
     const due = [...wanted.keys()]
       .filter((film) => !household.arrivals.has(film))
       .toSorted(
@@ -84,8 +100,8 @@ const checkHousehold = (household: Household, today: string) =>
       if (last === undefined || last.services.some((id) => ours.has(id)))
         continue
       // The first of the Casa's services, in its order, that has it.
-      const on = household.services
-        .map((id) => offers.find((o) => o.id === id))
+      const on = services
+        .map((ids) => offers.find((o) => ids.has(o.id)))
         .find((o) => o !== undefined)
       if (on !== undefined) arrived.push({ film, service: on.name })
     }

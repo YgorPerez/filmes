@@ -136,6 +136,41 @@ describe('the Chegou Aviso', () => {
     })
   })
 
+  test('a Casa reads its service by all its TMDB ids (#1696)', async () => {
+    const fixture = useFixture()
+    const { recordings, tmdb, arrivals } = await setUp(fixture)
+    // TMDB lists Netflix under 1796 too (the recorded services): one name,
+    // one service (#938); the Casa stored that id.
+    await fixture.ok(
+      setHouseholdServices({ household: CASA, services: [1796] }),
+      tmdb('2026-11-20'),
+      { owner: 'bruno' },
+    )
+
+    expect(await arrivals('2026-11-20')).toEqual([])
+    offers(recordings, NETFLIX)
+    const due = await arrivals('2026-11-28')
+
+    expect(due.map((n) => n.title)).toContain(
+      'Sal e Ferrugem chegou na Netflix',
+    )
+  })
+
+  test('a film already on the service under its other TMDB id has not arrived (#1696)', async () => {
+    const fixture = useFixture()
+    const { recordings, arrivals } = await setUp(fixture)
+    const netflixAs = (id: number) => ({
+      ...NETFLIX,
+      flatrate: NETFLIX.flatrate.map((o) => ({ ...o, provider_id: id })),
+    })
+
+    offers(recordings, netflixAs(1796))
+    expect(await arrivals('2026-11-20')).toEqual([])
+    offers(recordings, netflixAs(8))
+
+    expect(await arrivals('2026-11-28')).toEqual([])
+  })
+
   test('a film on the service at its first check gives no Aviso', async () => {
     const fixture = useFixture()
     const { recordings, arrivals } = await setUp(fixture)

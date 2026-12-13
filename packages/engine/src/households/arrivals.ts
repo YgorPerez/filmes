@@ -9,7 +9,8 @@
 //
 // A film shows while the Casa still wants it (a member's Watchlist, less
 // what she has seen, or the Lista da Casa) and one of the Casa's Serviços
-// of today had it at that check: the first of them, in the Casa's order.
+// of today had it at that check, under any of its TMDB ids (#1696): the
+// first of them, in the Casa's order.
 // A Casa the Dono is not in is not read. Pages by a cursor over the total
 // order (day, newest first; then the Casa's slug and the film's id).
 
@@ -20,6 +21,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import {
+  serviceIds,
   serviceWithId,
   type StreamingService,
 } from '../sources/WatchProviders.ts'
@@ -87,6 +89,17 @@ const after = (item: ArrivalItem, before: string) => {
   return inOrder(item, { ...item, day, household, film }) > 0
 }
 
+/** The first of the Casa's services, in its order, that had the film at
+ * its check, under any of the service's TMDB ids (#1696). */
+const firstServiceWith = (
+  h: Household,
+  had: ReadonlyArray<number>,
+  services: ReadonlyArray<StreamingService> | null,
+) =>
+  h.services.find((service) =>
+    had.some((offered) => serviceIds(services, service).has(offered)),
+  )
+
 /** One Casa's arrivals that still show, in no order. */
 const arrivalsOf = (
   h: Household,
@@ -101,7 +114,7 @@ const arrivalsOf = (
     return [...h.arrivals].flatMap(([film, day]): ArrivalItem[] => {
       const want = wanted.get(film)
       const had = offers[film]?.services ?? []
-      const id = h.services.find((service) => had.includes(service))
+      const id = firstServiceWith(h, had, services)
       if (want === undefined || id === undefined) return []
       const service =
         services === null ? undefined : serviceWithId(services, id)
