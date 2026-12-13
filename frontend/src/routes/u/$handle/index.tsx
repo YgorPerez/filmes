@@ -18,8 +18,12 @@ import { PROFILE } from '#/ui/profile.copy'
 import {
   profileQuery,
   profileView,
+  profileWatchedQuery,
   type ProfileView,
 } from '#/ui/social-queries'
+import { ProfileWatched } from '#/ui/watched-films'
+import { WATCHED } from '#/ui/watched-films.copy'
+import { myTastePath } from '#/content/my-taste-tabs'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
 // a visitor reads it in the bar with "filmes" and Entrar, a Dono in the app
@@ -32,7 +36,9 @@ import {
 // with `?pagina=` opens the first page, and a post reads the Perfil again.
 // `?como=seguidor` on her own Perfil (#1683, map #1676) reads it as one of
 // her followers does, under a bar that says so: no "só você", no private
-// entry, no control of hers; on anyone else's it is ignored.
+// entry, no control of hers; on anyone else's it is ignored. "Já viu"
+// (#1681) comes after the Diário, in its own infinite query by the
+// engine's cursor, the same in both views: no private entry is in it.
 export const Route = createFileRoute('/u/$handle/')({
   validateSearch: (search: Record<string, unknown>) => ({
     seguir: followNotice(search.seguir),
@@ -41,13 +47,18 @@ export const Route = createFileRoute('/u/$handle/')({
   }),
   loaderDeps: ({ search }) => ({ como: search.como }),
   loader: async ({ params, context, deps }) => {
-    const query = profileQuery(
+    const asFollower = asFollowerOf(
       params.handle,
-      asFollowerOf(params.handle, context.owner?.person, deps.como),
+      context.owner?.person,
+      deps.como,
     )
+    const query = profileQuery(params.handle, asFollower)
     const [pages, follow] = await Promise.all([
       context.queryClient.ensureInfiniteQueryData(query),
       readFollowState({ data: { handle: params.handle } }),
+      context.queryClient.ensureInfiniteQueryData(
+        profileWatchedQuery(params.handle, asFollower),
+      ),
     ])
     const first = pages.pages[0] ?? null
     if (first === 'unknown' || first === null)
@@ -120,6 +131,12 @@ function ProfileRoute() {
           diary={page.diary}
           more={list}
           own={viewer === profile.handle}
+          watched={
+            <Watched
+              handle={profile.handle}
+              off={viewer === profile.handle && profile.showWatched === false}
+            />
+          }
           favorites={<ProfileFavorites favorites={page.favorites} />}
           lists={
             page.lists.length === 0 ? undefined : (
@@ -184,6 +201,7 @@ function FollowerProfile({
       diary={page.diary}
       more={more}
       banner={<FollowerViewBar state="open" back={back} />}
+      watched={<Watched handle={profile.handle} asFollower />}
       favorites={<ProfileFavorites favorites={page.favorites} />}
       lists={
         page.lists.length === 0 ? undefined : (
@@ -193,6 +211,41 @@ function FollowerProfile({
           />
         )
       }
+    />
+  )
+}
+
+/** Her "Já viu" (#1681), a page at a time; on her own Perfil with the
+ * switch off, the line that says so and where to turn it on. */
+function Watched({
+  handle,
+  asFollower = false,
+  off = false,
+}: {
+  handle: string
+  asFollower?: boolean
+  off?: boolean
+}) {
+  const list = useListPages(profileWatchedQuery(handle, asFollower))
+  const read = list.pages.filter((page) => page !== null)
+  const films = read.flatMap((page) => page.films)
+  return (
+    <ProfileWatched
+      handle={handle}
+      films={films}
+      total={read[0]?.total ?? 0}
+      hasMore={read.at(-1)?.next != null}
+      more={list}
+      {...(off && {
+        note: (
+          <a
+            href={myTastePath('conta', 'perfil')}
+            className="underline underline-offset-3"
+          >
+            {WATCHED.section.off}
+          </a>
+        ),
+      })}
     />
   )
 }

@@ -1,18 +1,26 @@
 import { readArrivalsPage } from '#/content/arrivals'
 import { DIARY_PAGE_SIZE } from '#/content/diary-form'
 import { readMyDiary } from '#/content/diary'
-import { readFeedPage } from '#/content/feed'
+import { readFeedPage, readFeedWatched } from '#/content/feed'
 import { readReviewsPage } from '#/content/public-reviews'
 import { readProfileSearch } from '#/content/profile-search'
 import { readFollowList } from '#/content/follows'
-import { readProfileDiary, readProfilePage } from '#/content/profile'
+import {
+  readProfileDiary,
+  readProfilePage,
+  readProfileWatched,
+} from '#/content/profile'
 import type { DiaryList } from '@filmes/engine'
 import type { ArrivalsScreenPage } from '#/platform/arrivals'
 import type { FeedScreenPage } from '#/platform/feed'
 import type { ReviewsScreenPage } from '#/platform/public-reviews'
 import type { FollowListPage, FollowSide } from '#/platform/follows'
-import type { ProfileDiaryPage, ProfilePage } from '#/platform/profile'
-import type { QueryClient } from '@tanstack/react-query'
+import type {
+  ProfileDiaryPage,
+  ProfilePage,
+  ProfileWatchedScreenPage,
+} from '#/platform/profile'
+import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { cursorListQuery, useListPages } from './kit/infinite-list'
 
 // The lists of the Diário, the Feed, the Perfil and Seguir as TanStack
@@ -36,14 +44,26 @@ export const feedQuery = () =>
     (page: FeedScreenPage) => page.next,
   )
 
+/** "Também viram" under the Feed (#1681): the first rows. */
+export const feedWatchedQuery = () =>
+  queryOptions({
+    queryKey: ['feed', 'viram'],
+    queryFn: () => readFeedWatched(),
+  })
+
+/** The rows of "Também viram" the loader read; none while they come. */
+export const useFeedWatched = () => useQuery(feedWatchedQuery()).data ?? []
+
 /** A Feed route's loader (`/feed`, Amigos, #1456): the Feed's first page
- * into the query and the people search for `pessoa`. The engine that
- * cannot run is the page that failed to open, with nothing kept. */
+ * and "Também viram" into their queries and the people search for
+ * `pessoa`. The engine that cannot run is the page that failed to open,
+ * with nothing kept. */
 export async function loadFeed(queryClient: QueryClient, pessoa: string) {
   const query = feedQuery()
   const [feed, people] = await Promise.all([
     queryClient.ensureInfiniteQueryData(query),
     readProfileSearch({ data: { query: pessoa } }),
+    queryClient.ensureQueryData(feedWatchedQuery()),
   ])
   if (feed.pages[0] === null) {
     queryClient.removeQueries({ queryKey: query.queryKey })
@@ -125,6 +145,20 @@ export const profileQuery = (handle: string, asFollower = false) =>
       page === 'unknown'
         ? null
         : after(page.diary.page, page.diary.page < page.diary.pages),
+  )
+
+/** The Perfil's "Já viu" (#1681), a page at a time by the engine's
+ * cursor, as `/u/<handle>` (or its follower's view) shows it. */
+export const profileWatchedQuery = (handle: string, asFollower = false) =>
+  cursorListQuery<ProfileWatchedScreenPage | null>(
+    asFollower
+      ? ['perfil', handle, 'viu', 'seguidor']
+      : ['perfil', handle, 'viu'],
+    (after) =>
+      readProfileWatched({
+        data: { handle, ...(after !== undefined && { after }), asFollower },
+      }),
+    (page) => page?.next ?? null,
   )
 
 /** Who follows the Perfil at `handle`, or whom it follows. */
