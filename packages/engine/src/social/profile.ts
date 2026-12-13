@@ -32,6 +32,7 @@ import {
   visibilityFor,
   type HiddenNotice,
   type Viewer,
+  type ViewAs,
 } from './visibility.ts'
 
 export interface PublicProfileInput {
@@ -39,6 +40,9 @@ export interface PublicProfileInput {
   readonly handle: string
   /** Quem olha: the logged-in Pessoa, `null` for nobody. */
   readonly viewer: Viewer
+  /** As one of her followers (#1683, "Como os outros me veem"); herself
+   * when absent. Her closed or hidden Perfil is then `not_found`. */
+  readonly as?: ViewAs
 }
 
 export interface PublicProfile {
@@ -88,7 +92,7 @@ export const publicProfile = (
     const person = yield* readPersonBySlug(account.person).pipe(
       Effect.orElseSucceed(() => null),
     )
-    const rule = yield* visibilityFor(input.viewer)
+    const rule = yield* visibilityFor(input.viewer, input.as)
     if (person === null || !rule.canSeeProfile(person.slug))
       return yield* notFound(input.handle)
     const follows = yield* followCounts(rule, person.slug)

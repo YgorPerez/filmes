@@ -1,9 +1,10 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { followNotice, readFollowState } from '#/content/follows'
-import { PROFILE_HEADERS } from '#/content/profile'
+import { asFollowerSearch, PROFILE_HEADERS } from '#/content/profile'
 import { MY_LISTS, publicListPath } from '#/content/list-form'
 import { moderationSearch } from '#/content/moderation-form'
 import { FollowButton } from '#/ui/follow-button'
+import { FollowerViewBar } from '#/ui/follower-view-bar'
 import { useListPages } from '#/ui/kit/infinite-list'
 import { PostAnswers } from '#/ui/kit/post-form'
 import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
@@ -11,7 +12,14 @@ import { ProfileLists, ProfileScreen, ProfileSkeleton } from '#/ui/profile'
 import { ProfileFavorites } from '#/ui/profile-favorites'
 import { ProfileModeration } from '#/ui/profile-moderation'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
-import { profileQuery, profileView } from '#/ui/social-queries'
+import { SocialPage } from '#/ui/social-page'
+import { shortDate } from '#/ui/dates'
+import { PROFILE } from '#/ui/profile.copy'
+import {
+  profileQuery,
+  profileView,
+  type ProfileView,
+} from '#/ui/social-queries'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
 // a visitor reads it in the bar with "filmes" and Entrar, a Dono in the app
@@ -22,13 +30,21 @@ import { profileQuery, profileView } from '#/ui/social-queries'
 // here with `?moderacao=`. Her Diário grows as it scrolls, in an infinite
 // query whose first page is the whole Perfil (#895, map #887); an old link
 // with `?pagina=` opens the first page, and a post reads the Perfil again.
+// `?como=seguidor` on her own Perfil (#1683, map #1676) reads it as one of
+// her followers does, under a bar that says so: no "só você", no private
+// entry, no control of hers; on anyone else's it is ignored.
 export const Route = createFileRoute('/u/$handle/')({
   validateSearch: (search: Record<string, unknown>) => ({
     seguir: followNotice(search.seguir),
+    ...(asFollowerSearch(search.como) && { como: 'seguidor' as const }),
     ...moderationSearch(search),
   }),
-  loader: async ({ params, context }) => {
-    const query = profileQuery(params.handle)
+  loaderDeps: ({ search }) => ({ como: search.como }),
+  loader: async ({ params, context, deps }) => {
+    const query = profileQuery(
+      params.handle,
+      asFollowerOf(params.handle, context.owner?.person, deps.como),
+    )
     const [pages, follow] = await Promise.all([
       context.queryClient.ensureInfiniteQueryData(query),
       readFollowState({ data: { handle: params.handle } }),
@@ -47,6 +63,13 @@ export const Route = createFileRoute('/u/$handle/')({
   pendingComponent: ProfilePending,
   component: ProfileRoute,
 })
+
+/** Whether the page is her own Perfil in the follower's view. */
+const asFollowerOf = (
+  handle: string,
+  viewer: string | undefined,
+  como: 'seguidor' | undefined,
+) => como !== undefined && viewer === handle
 
 /** The pt-BR 404, in the frame of whoever looks. */
 function ProfileNotFound() {
@@ -70,10 +93,17 @@ function ProfileRoute() {
   const { handle } = Route.useParams()
   const { follow } = Route.useLoaderData()
   const search = Route.useSearch()
-  const query = profileQuery(handle)
+  const asFollower = asFollowerOf(handle, owner?.person, search.como)
+  const query = profileQuery(handle, asFollower)
   const list = useListPages(query)
   const page = profileView(list.pages)
   if (page === null) return null
+  if (page.asFollower !== undefined)
+    return (
+      <PublicShell owner={owner} handle={handle}>
+        <FollowerProfile page={page} more={list} />
+      </PublicShell>
+    )
   const { profile } = page
   const viewer = owner?.person ?? null
   // A post (Seguir, Denunciar) changed what the Perfil counts: it is read
@@ -121,6 +151,49 @@ function ProfileRoute() {
         />
       </PostAnswers>
     </PublicShell>
+  )
+}
+
+/** Her own Perfil as one of her followers sees it (#1683): the bar over
+ * it and what they see, with nothing of hers to do; when no one else sees
+ * it, the bar alone says so. */
+function FollowerProfile({
+  page,
+  more,
+}: {
+  page: ProfileView
+  more: ReturnType<typeof useListPages>
+}) {
+  const { profile } = page
+  const back = `/u/${encodeURIComponent(profile.handle)}`
+  if (page.asFollower === 'closed')
+    return (
+      <SocialPage
+        title={profile.name}
+        lead={PROFILE.memberSince(shortDate(profile.memberSince))}
+      >
+        <FollowerViewBar
+          state={profile.public ? 'hidden' : 'closed'}
+          back={back}
+        />
+      </SocialPage>
+    )
+  return (
+    <ProfileScreen
+      profile={profile}
+      diary={page.diary}
+      more={more}
+      banner={<FollowerViewBar state="open" back={back} />}
+      favorites={<ProfileFavorites favorites={page.favorites} />}
+      lists={
+        page.lists.length === 0 ? undefined : (
+          <ProfileLists
+            lists={page.lists}
+            href={(list) => publicListPath(profile.handle, list.id)}
+          />
+        )
+      }
+    />
   )
 }
 

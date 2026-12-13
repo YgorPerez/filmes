@@ -80,13 +80,15 @@ export const myDiaryQuery = () =>
 
 /** The Perfil at `handle`: the first page is the whole Perfil, the
  * others only its Diário. */
-export const profileQuery = (handle: string) =>
+export const profileQuery = (handle: string, asFollower = false) =>
   cursorListQuery<ProfilePage | ProfileDiaryPage | 'unknown'>(
-    ['perfil', handle],
-    (cursor) =>
-      cursor === undefined
-        ? readProfilePage({ data: { handle, page: 1 } })
-        : readProfileDiary({ data: { handle, page: pageOf(cursor) } }),
+    asFollower ? ['perfil', handle, 'seguidor'] : ['perfil', handle],
+    (cursor) => {
+      const view = asFollower ? { asFollower } : {}
+      return cursor === undefined
+        ? readProfilePage({ data: { handle, page: 1, ...view } })
+        : readProfileDiary({ data: { handle, page: pageOf(cursor), ...view } })
+    },
     (page) =>
       page === 'unknown'
         ? null
@@ -133,6 +135,7 @@ export function profileView(
   const last = read.at(-1)?.diary
   return {
     profile: first.profile,
+    ...(first.asFollower && { asFollower: first.asFollower }),
     lists: first.lists,
     favorites: first.favorites,
     diary: {
@@ -144,3 +147,6 @@ export function profileView(
     },
   }
 }
+
+/** The Perfil the pages hold, as `profileView` gives it. */
+export type ProfileView = NonNullable<ReturnType<typeof profileView>>

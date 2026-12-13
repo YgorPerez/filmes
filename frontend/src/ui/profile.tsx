@@ -4,7 +4,7 @@ import type {
   FilmListJson,
   PublicProfile,
 } from '@filmes/engine'
-import { DIARY_PATH, publicStatsPath } from '#/content/paths'
+import { DIARY_PATH, followerViewPath, publicStatsPath } from '#/content/paths'
 import { MY_LISTS } from '#/content/list-form'
 import { diaryEntryPath } from '#/content/reaction-form'
 import type { EntryCounts } from '#/platform/profile'
@@ -57,8 +57,11 @@ export function ProfileScreen({
   favorites,
   more,
   own = false,
+  banner,
 }: {
   profile: PublicProfile
+  /** Over everything: the follower's-view bar (#1683). */
+  banner?: ReactNode
   /** Her own Perfil (#1039): how others see it, and where she fills it. */
   own?: boolean
   diary: ProfileDiary
@@ -80,6 +83,7 @@ export function ProfileScreen({
       title={profile.name}
       lead={PROFILE.memberSince(shortDate(profile.memberSince))}
     >
+      {banner}
       {(!profile.public || notice) && (
         <div className="flex flex-col gap-2 empty:hidden">
           {!profile.public && <Notice>{PROFILE.closed}</Notice>}
@@ -105,6 +109,10 @@ export function ProfileScreen({
             ? [
                 { href: DIARY_PATH, ...PROFILE.own.diary },
                 { href: MY_LISTS, ...PROFILE.own.lists },
+                {
+                  href: followerViewPath(profile.handle),
+                  ...PROFILE.own.asFollower,
+                },
                 {
                   href: myTastePath('conta', 'perfil'),
                   ...PROFILE.own.settings,

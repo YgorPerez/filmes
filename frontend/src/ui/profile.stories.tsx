@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { DiaryEntryJson } from '@filmes/engine'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { FollowButton } from './follow-button'
+import { FollowerViewBar } from './follower-view-bar'
 import { ProfileScreen, ProfileSkeleton } from './profile'
 import { ProfileFavorites } from './profile-favorites'
 import { dark } from './ds/theme-decorators'
@@ -74,6 +75,7 @@ const herOwnLinks = async (canvasElement: HTMLElement) => {
   await expect(href(/^Seu Diário/)).toBe('/diario')
   await expect(href(/^Suas Listas/)).toBe('/listas')
   await expect(href(/^Perfil público/)).toBe('/meu-gosto/conta#perfil')
+  await expect(href(/^Como os outros me veem/)).toBe('/u/ana?como=seguidor')
 }
 
 /** Another's Perfil has none of her own links. */
@@ -242,3 +244,15 @@ export const Loading: Story = {
 }
 
 export const Dark: Story = { decorators: [dark] }
+
+/** Her own Perfil as a follower sees it (#1683): the bar over it, and none
+ * of her own links. */
+export const AsFollower: Story = {
+  args: { banner: <FollowerViewBar state="open" back="/u/ana" /> },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Assim quem te segue vê seu Perfil.',
+    )
+    await noneOfHerLinks(canvasElement)
+  },
+}

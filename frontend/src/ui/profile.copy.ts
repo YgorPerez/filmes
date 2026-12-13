@@ -2,6 +2,7 @@
 
 import { SPOILER } from './kit/spoiler-fold.copy'
 import { ratingText } from './ds/nota'
+import { FOLLOWER_VIEW } from './follower-view-bar.copy'
 
 /** "1 entrada", "3 entradas". */
 const count = (n: number, one: string, many: string) =>
@@ -23,6 +24,11 @@ export const PROFILE = {
     lead: 'Assim os outros veem você.',
     diary: { label: 'Seu Diário', hint: 'Registrar um filme que você viu' },
     lists: { label: 'Suas Listas', hint: 'Criar e editar Listas de filmes' },
+    /** The follower's view of it (#1683). */
+    asFollower: {
+      label: FOLLOWER_VIEW.link,
+      hint: 'Sem o que só você vê',
+    },
     settings: { label: 'Perfil público', hint: 'Abrir ou fechar o Perfil' },
   },
   /** Her Favoritos (#1174): "O Farol de Areia (2012)". */

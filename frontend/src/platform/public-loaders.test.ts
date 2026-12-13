@@ -64,6 +64,7 @@ describe('the Perfil’s loader', () => {
     loaderOf(Profile)({
       params: { handle: 'vera' },
       context: { queryClient: new QueryClient() },
+      deps: { como: undefined },
     })
 
   it('reads the first page, whatever the address says (#895)', async () => {

@@ -33,6 +33,7 @@ import {
   type HiddenNotice,
   type SocialItem,
   type Viewer,
+  type ViewAs,
   type Visibility,
 } from './visibility.ts'
 
@@ -88,6 +89,8 @@ export interface DiaryListInput {
   /** Her slug. */
   readonly handle: string
   readonly viewer: Viewer
+  /** As one of her followers (#1683); herself when absent. */
+  readonly as?: ViewAs
   /** From 1. */
   readonly page?: number
   readonly pageSize?: number
@@ -294,7 +297,7 @@ export const diaryList = (
       size < 1
     )
       return yield* invalid('a página e o tamanho dela começam em 1')
-    const rule = yield* visibilityFor(input.viewer)
+    const rule = yield* visibilityFor(input.viewer, input.as)
     if (
       !rule.canSee({ owner: input.handle, visibility: 'public', hidden: false })
     )
