@@ -16,6 +16,7 @@ import {
   type ListFilters,
 } from '../../../src/index.ts'
 import { useFixture, type Fixture } from '../../fixture.ts'
+import { RECORDINGS } from '../../sources/support.ts'
 import { engineRecommendation } from '../support.ts'
 
 const ids = async (fixture: Fixture, filters: ListFilters) =>
@@ -53,6 +54,27 @@ describe('the Galeria filters in the list filters', () => {
     expect(everything.filter((id) => ratedBrowsed.has(id)).sort()).toEqual(
       [...rated].sort(),
     )
+  })
+})
+
+describe('a service in the list filters', () => {
+  test('counts the offers under its other TMDB ids, as the Galeria (#1186)', async () => {
+    const fixture = useFixture()
+    const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+    // Apple TV+ (350) and Apple's store (2) are one service in Brazil;
+    // As Horas Lentas is to buy only in the store.
+    const filters: ListFilters = {
+      include: { services: [350] },
+      offerTypes: ['buy'],
+    }
+
+    const films = await engineRecommendation(
+      fixture,
+      { attendees: ['dono'], count: 100, filters },
+      tmdb,
+    )
+
+    expect(films.films.map((film) => film.id)).toEqual(['tt9000104'])
   })
 })
 

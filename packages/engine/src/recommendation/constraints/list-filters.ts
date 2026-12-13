@@ -28,6 +28,7 @@ import {
 } from '../../catalog/list-filters.ts'
 import {
   passesServices,
+  withAliases,
   type ServiceFilter,
 } from '../../catalog/browse-streaming.ts'
 import { Environment } from '../../runtime/Environment.ts'
@@ -82,7 +83,10 @@ const listFilters = (filters: ListFilters): Constraint => {
           (yield* Environment).sourceKeys.FILMES_TMDB_CHAVE === undefined
         if (lists.services !== null && keyless)
           yield* (yield* Run).warn(WITHOUT_KEY)
-        services = keyless ? null : lists.services
+        services =
+          keyless || lists.services === null
+            ? null
+            : yield* withAliases(lists.services)
         const verdict: Verdict = services === null ? pass() : 'pending'
         return new Map(rows.map((row) => [text(row, 'id'), verdict]))
       }),
