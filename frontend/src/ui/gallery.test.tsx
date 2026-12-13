@@ -544,7 +544,7 @@ it('says the Galeria cannot open when the engine cannot run', () => {
 it.each([
   [
     'prevista',
-    'Os mais votados com esses filtros. Ordem pela Nota prevista, sem os que já têm Nota.',
+    'Os mais votados com esses filtros. Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota.',
   ],
   ['nota', 'Da maior para a menor nota do IMDb.'],
 ] as const)(
