@@ -1,0 +1,105 @@
+import type { ReviewCard, ReviewsScreenPage } from '#/platform/public-reviews'
+import { EmptyState } from './ds/empty-state'
+import { SegmentedLinks } from './ds/segmented-links'
+import { CARD_ROW, FEED_WORDS, FeedRow } from './feed'
+import type { MorePages } from './kit/more-button'
+import { LoadMoreFoot, PagedList } from './kit/paged-list'
+import { REVIEWS } from './reviews.copy'
+
+// Amigos' two tabs and its Resenhas (#1680, map #1676). Seguindo is the
+// Feed; Resenhas the public entries of the Diário with a Resenha, from
+// anyone whose Perfil she sees (`publicReviews`, #1679), as the Feed's
+// cards: who, the film, the Nota, the Resenha (folded behind its Spoiler),
+// the Curtidas and comments, and the way to the entry's page. "Populares
+// da semana" heads the popular part and "Recentes" the rest. The list
+// grows as it scrolls, like the Feed. The tabs are links (`?aba=resenhas`),
+// working without the JavaScript.
+
+export type FriendsTab = 'feed' | 'resenhas'
+
+/** The address of each tab of Amigos. */
+export const friendsTabPath = (tab: FriendsTab) =>
+  tab === 'resenhas' ? '/amigos?aba=resenhas' : '/amigos'
+
+export function FriendsTabs({ current }: { current: FriendsTab }) {
+  return (
+    <SegmentedLinks
+      label={REVIEWS.tabs.label}
+      route
+      options={[
+        {
+          href: friendsTabPath('feed'),
+          label: REVIEWS.tabs.following,
+          current: current === 'feed',
+        },
+        {
+          href: friendsTabPath('resenhas'),
+          label: REVIEWS.tabs.reviews,
+          current: current === 'resenhas',
+        },
+      ]}
+    />
+  )
+}
+
+const keyOf = (item: ReviewCard) => item.entry.id
+
+/** The heading a row opens with: the first popular one's and the first
+ * recent one's. */
+const headingAt = (items: readonly ReviewCard[], index: number) => {
+  const item = items[index]
+  if (item === undefined) return null
+  const before = items[index - 1]
+  if (item.popular) return index === 0 ? REVIEWS.popular : null
+  return before === undefined || before.popular ? REVIEWS.recent : null
+}
+
+export function ReviewsList({
+  page,
+  more,
+}: {
+  /** The pages read so far, as one. */
+  page: ReviewsScreenPage
+  /** The next page; none, the list holds what it has. */
+  more?: MorePages
+}) {
+  const { items, next } = page
+  if (items.length === 0)
+    return (
+      <EmptyState icon="comment" title={REVIEWS.empty.title}>
+        {REVIEWS.empty.body}
+      </EmptyState>
+    )
+  return (
+    <div>
+      <PagedList
+        items={items}
+        keyOf={keyOf}
+        itemId={(item) => `resenha-${keyOf(item)}`}
+        renderItem={(item, index) => {
+          const heading = headingAt(items, index)
+          return (
+            <>
+              {heading !== null && (
+                <h3 className="pt-4 pb-1 text-title-s">{heading}</h3>
+              )}
+              <div className="flex gap-3 border-t border-line py-3.5">
+                <FeedRow item={item} />
+              </div>
+            </>
+          )
+        }}
+        label={REVIEWS.title}
+        className="flex flex-col border-b border-line"
+        estimateRow={CARD_ROW}
+        more={more}
+        hasMore={next !== null}
+        words={FEED_WORDS}
+        Foot={LoadMoreFoot}
+      />
+      {next === null && (
+        <p className="pt-4 text-center text-caption text-fg-2">{REVIEWS.end}</p>
+      )}
+    </div>
+  )
+}

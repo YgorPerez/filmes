@@ -1,29 +1,58 @@
 import { createFileRoute } from '@tanstack/react-router'
+import type { ReactNode } from 'react'
 import { profileQueryText } from '#/content/profile-search'
 import { FeedList } from '#/ui/feed'
 import { pendingShape } from '#/ui/page-pending'
 import { ProfileSearch } from '#/ui/profile-search'
-import { loadFeed, useFeedPages } from '#/ui/social-queries'
+import { FriendsTabs, ReviewsList, type FriendsTab } from '#/ui/reviews'
+import { REVIEWS } from '#/ui/reviews.copy'
+import {
+  loadFeed,
+  loadReviews,
+  useFeedPages,
+  useReviewsPages,
+} from '#/ui/social-queries'
 import { FriendsLanding } from '#/ui/tab-landings'
 
 // Amigos' landing (#987): the Feed on the screen (#1456), the same pages
 // as `/feed`, under the search for a Perfil to follow (`?pessoa=`, #929)
 // and the row of her follows, the Pessoas she watches with and
 // Bloqueados. The empty Feed suggests the Perfis of her Sessões and
-// Casas, as on `/feed`.
+// Casas, as on `/feed`. Two tabs (#1680, map #1676): Seguindo, the Feed,
+// and Resenhas (`?aba=resenhas`), the public Resenhas from anyone; the
+// page is `noindex`.
+type Search = { pessoa?: string; aba?: 'resenhas' }
+
 export const Route = createFileRoute('/_owner/amigos/')({
-  validateSearch: (search: Record<string, unknown>): { pessoa?: string } => {
+  validateSearch: (search: Record<string, unknown>): Search => {
     const pessoa = profileQueryText(search.pessoa)
-    return pessoa === '' ? {} : { pessoa }
+    return {
+      ...(pessoa !== '' && { pessoa }),
+      ...(search.aba === 'resenhas' && { aba: 'resenhas' as const }),
+    }
   },
-  loaderDeps: ({ search }) => ({ pessoa: search.pessoa ?? '' }),
-  loader: ({ context, deps }) => loadFeed(context.queryClient, deps.pessoa),
+  loaderDeps: ({ search }) => ({
+    pessoa: search.pessoa ?? '',
+    tab: (search.aba ?? 'feed') satisfies FriendsTab,
+  }),
+  loader: async ({ context, deps }) => {
+    const [feed] = await Promise.all([
+      loadFeed(context.queryClient, deps.pessoa),
+      deps.tab === 'resenhas'
+        ? loadReviews(context.queryClient)
+        : Promise.resolve(),
+    ])
+    return feed
+  },
+  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   component: FriendsRoute,
   pendingComponent: pendingShape('list'),
 })
 
 function FriendsRoute() {
   const { people } = Route.useLoaderData()
+  const { aba } = Route.useSearch()
+  const tab: FriendsTab = aba ?? 'feed'
   const { page, list } = useFeedPages()
   return (
     <FriendsLanding
@@ -37,8 +66,16 @@ function FriendsRoute() {
           suggest={page.items.length === 0}
         />
       }
+      tabs={<FriendsTabs current={tab} />}
+      heading={tab === 'resenhas' ? REVIEWS.title : REVIEWS.tabs.following}
     >
-      <FeedList page={page} more={list} />
+      {tab === 'resenhas' ? <Reviews /> : <FeedList page={page} more={list} />}
     </FriendsLanding>
   )
+}
+
+/** The Resenhas tab, whose pages the loader read. */
+function Reviews(): ReactNode {
+  const { page, list } = useReviewsPages()
+  return <ReviewsList page={page} more={list} />
 }
