@@ -5,6 +5,7 @@ import {
   isReactionAnswer,
   parseReactionForm,
   reactionsHref,
+  watchedPath,
 } from './reaction-form'
 
 const form = (fields: Record<string, string>) => {
@@ -64,6 +65,20 @@ describe('the forms of Curtidas and comments', () => {
         parseReactionForm(form({ acao: 'curtir', alvo: 'list:1', voltar })),
       ).toBeNull()
     expect(parseReactionForm(form({ acao: 'curtir', voltar: '/' }))).toBeNull()
+  })
+
+  it('takes a film she watched as a target, from its page (#1682)', () => {
+    const back = watchedPath('ana', 'tt9000101')
+    expect(back).toBe('/u/ana/viu/tt9000101')
+    expect(
+      parseReactionForm(
+        form({ acao: 'curtir', alvo: 'seen:ana.tt9000101', voltar: back }),
+      ),
+    ).toEqual({ kind: 'heart', target: 'seen:ana.tt9000101', back })
+    for (const alvo of ['seen:ana', 'seen:ana.tt1.tt2', 'seen:.tt1'])
+      expect(
+        parseReactionForm(form({ acao: 'curtir', alvo, voltar: back })),
+      ).toBeNull()
   })
 })
 

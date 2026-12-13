@@ -96,6 +96,7 @@ describe('where the Moderação forms go back', () => {
     for (const voltar of [
       '/u/ana/diario/2026-11-20-1',
       '/u/ana/lista/0a1b2c3d4e',
+      '/u/ana/viu/tt9000101',
     ])
       expect(moderationBack(form({ voltar }))).toBe(voltar)
     for (const voltar of [

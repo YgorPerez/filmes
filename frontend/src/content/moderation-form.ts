@@ -143,10 +143,10 @@ export function parseModeration(form: FormData): ModerationAction | undefined {
 }
 
 /** The pages a Moderação form goes back to: a Perfil, and the pages of an
- * entry of her Diário and of a Lista, whose comments it reports (#602),
- * and Bloqueados (#993). */
+ * entry of her Diário, of a Lista and of a film she watched (#1682), whose
+ * comments it reports (#602), and Bloqueados (#993). */
 const BACK =
-  /^\/(?:meu-gosto|operacoes|amigos\/bloqueados|u\/[a-z0-9-]+(?:\/(?:diario|lista)\/[0-9a-z-]+)?)$/
+  /^\/(?:meu-gosto|operacoes|amigos\/bloqueados|u\/[a-z0-9-]+(?:\/(?:diario|lista|viu)\/[0-9a-z-]+)?)$/
 
 /** The page in `voltar`, when it is one of them; Meu gosto otherwise. */
 export const moderationBack = (form: FormData): string => {
