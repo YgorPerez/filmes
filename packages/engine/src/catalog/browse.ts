@@ -58,7 +58,7 @@ import {
 import { displayTitleSql } from './title.ts'
 import { titleClause } from './search.ts'
 import { browsePeople, type BrowsePerson } from './browse-people.ts'
-import { predictedOn } from './predicted.ts'
+import { predictedOn, type Predicted } from './predicted.ts'
 
 export const BROWSE_SORTS = [
   'votes',
@@ -149,8 +149,8 @@ export interface BrowseRequest extends ShelfRequest {
   readonly exclude?: ListFilter
   /** `votes` (the default), `rating`, `year`, `longest` and `predicted`
    * go from the highest, `oldest`, `shortest` and `title` from the lowest;
-   * a film with no value goes last. `predicted` is the Pessoa's Nota
-   * prevista (`person`, else the logged-in Dono), among the
+   * a film with no value goes last. `predicted` is the safe score of the
+   * Pessoa's Nota prevista (#1702; `person`, else the logged-in Dono), among the
    * `PREDICTED_AMONG` most voted films that pass the filters (#1543). */
   readonly sort?: BrowseSort
   /** 1 to `BROWSE_LIMIT_MAX`. */
@@ -174,6 +174,12 @@ export interface BrowseFilm {
   readonly genres: ReadonlyArray<string>
   /** Under the `predicted` order: her Nota prevista, null with none. */
   readonly predicted?: number | null
+  /** Under the `predicted` order, with a Nota prevista: how sure it is,
+   * 0 to 1 (#1702). */
+  readonly confidence?: number | null
+  /** Under the `predicted` order, with a Nota prevista: the safe score
+   * the order goes by, the prediction minus its doubt (#1702). */
+  readonly safe?: number | null
 }
 
 export interface BrowsePage {
@@ -394,7 +400,7 @@ interface Row {
   readonly position: Position
   readonly row: SqlRow
   /** Under the `predicted` order, her Nota prevista. */
-  readonly predicted?: number | null
+  readonly predicted?: Predicted | null
 }
 
 /** The filtered films in the order, after `after`, up to `n`. */
@@ -455,7 +461,11 @@ const filmsOf = (rows: ReadonlyArray<Row>) =>
       rating: numOrNull(row, 'nota_imdb'),
       votes: num(row, 'votos'),
       genres: genres.get(id) ?? [],
-      ...(predicted !== undefined && { predicted }),
+      ...(predicted !== undefined && {
+        predicted: predicted?.value ?? null,
+        confidence: predicted?.confidence ?? null,
+        safe: predicted?.safe ?? null,
+      }),
     }))
   })
 
@@ -476,9 +486,9 @@ const positionOf = (cursor: Cursor | null): Position | null =>
 
 /** The `predicted` order (#1543): the `PREDICTED_AMONG` most voted films
  * that pass the filters and that she has not rated (#1588: a Nota of hers
- * is no prediction), by her Nota prevista, the highest first, a film with
- * none last; a tie keeps the votes' order. The place in that list is the
- * sort key. */
+ * is no prediction), by the safe score of her Nota prevista (#1702: the
+ * prediction less its doubt), the highest first, a film with none last; a
+ * tie keeps the votes' order. The place in that list is the sort key. */
 const predictedRows = (
   where: ReadonlyArray<string>,
   params: Params,
@@ -504,13 +514,13 @@ const predictedRows = (
     const ranked = top
       .map((row, place) => ({ row, place, p: value(row) }))
       .sort((a, b) =>
-        a.p === b.p
-          ? a.place - b.place
-          : a.p === null
-            ? 1
-            : b.p === null
-              ? -1
-              : b.p - a.p || a.place - b.place,
+        a.p === null || b.p === null
+          ? a.p === b.p
+            ? a.place - b.place
+            : a.p === null
+              ? 1
+              : -1
+          : b.p.safe - a.p.safe || a.place - b.place,
       )
       .map(({ row, p }, place): Row => ({
         ...row,

@@ -83,7 +83,7 @@ export const FILM_PAGE_SAMPLE: FilmPage = {
     watchlist: { date: '2026-10-01', source: 'Letterboxd do Bruno' },
     vetoes: [],
     statements: [],
-    predicted: { value: 8.84, text: '8,8', raters: 3 },
+    predicted: { value: 8.84, text: '8,8', raters: 3, confidence: 0.84 },
     progress: null,
     lines: [
       {

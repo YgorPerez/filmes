@@ -35,6 +35,7 @@ import { awards } from '../recommendation/signals/awards.ts'
 import { curatedLists } from '../recommendation/signals/curated-lists.ts'
 import { SIGNALS } from '../recommendation/signals/index.ts'
 import type { Round } from '../recommendation/signals/Signal.ts'
+import { predictionConfidence } from '../recommendation/prediction-confidence.ts'
 import { predictRatings } from '../recommendation/taste-neighbors.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { Environment } from '../runtime/Environment.ts'
@@ -192,6 +193,8 @@ export interface FilmPageViewer {
     readonly value: number
     readonly text: string
     readonly raters: number
+    /** How sure it is, 0 to 1 (#1702). */
+    readonly confidence: number
   } | null
   /** Her Evidence on the film, the strongest first, without her Já visto
    * (#930); empty: "sem fato". */
@@ -486,6 +489,10 @@ const viewerOf = (
               value: pyRound(prediction.value, 2),
               text: imdbRatingLabel(prediction.value),
               raters: prediction.raters,
+              confidence: predictionConfidence(
+                prediction,
+                round.weights.prediction_confidence,
+              ).confidence,
             },
       // Her Já visto is in her facts above the lines (#930): as a line, it
       // opened the list as what weighs most against the film.

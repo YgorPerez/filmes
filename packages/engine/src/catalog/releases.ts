@@ -20,7 +20,7 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { passesServices, withAliases } from './browse-streaming.ts'
-import { predictedFor } from './predicted.ts'
+import { predictedFor, type Predicted } from './predicted.ts'
 import { field, jsonText, list } from '../sources/json.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { posterUrl, Tmdb, type ReleaseList } from '../sources/Tmdb.ts'
@@ -65,7 +65,8 @@ export interface ReleasesRequest {
   /** `YYYY-MM-DD`, narrowing the window, never widening it. */
   readonly from?: string
   readonly to?: string
-  /** By date (the default), or by her Nota prevista, highest first. */
+  /** By date (the default), or by the safe score of her Nota prevista
+   * (#1702), highest first. */
   readonly sort?: ReleaseSort
   /** Genres, as `TMDB_GENRES` names them: a release of any of them. */
   readonly genres?: ReadonlyArray<string>
@@ -94,6 +95,11 @@ export interface Release {
   readonly poster: string | null
   /** The viewer's Nota prevista, from 1 to 10. */
   readonly predicted: number | null
+  /** How sure the Nota prevista is, 0 to 1 (#1702). */
+  readonly confidence: number | null
+  /** The Nota prevista less its doubt, which `sort: predicted` goes by
+   * (#1702). */
+  readonly safe: number | null
   /** TMDB's genres of it, in Portuguese, in TMDB's order. */
   readonly genres: ReadonlyArray<string>
 }
@@ -201,8 +207,10 @@ const inCatalog = (db: Connection, films: ReadonlyArray<Listed>) =>
     return out
   })
 
+/** By the safe score of the Nota prevista (#1702), the highest first;
+ * a film with none last. */
 const byPredicted = (a: Release, b: Release) =>
-  (b.predicted ?? -Infinity) - (a.predicted ?? -Infinity)
+  (b.safe ?? -Infinity) - (a.safe ?? -Infinity)
 
 /** Whether the request filters by something only the Catálogo's films
  * have for her. */
@@ -331,15 +339,18 @@ const computeReleases = (
         const catalog = yield* inCatalog(db, films)
         const predicted =
           viewer === undefined
-            ? new Map<string, number>()
+            ? new Map<string, Predicted>()
             : yield* predictedFor(db, viewer, [...catalog.values()])
         const all = films.map((film): Release => {
           const filmId = catalog.get(film.tmdbId)?.id ?? null
+          const prediction = filmId === null ? undefined : predicted.get(filmId)
           return {
             ...film,
             filmId,
             kind: 'cinema',
-            predicted: filmId === null ? null : (predicted.get(filmId) ?? null),
+            predicted: prediction?.value ?? null,
+            confidence: prediction?.confidence ?? null,
+            safe: prediction?.safe ?? null,
           }
         })
         const marks =

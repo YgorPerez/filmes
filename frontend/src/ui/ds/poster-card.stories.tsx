@@ -24,6 +24,18 @@ export const Card: Story = {
   },
 }
 
+/** With how sure the Nota prevista is (#1702): "previsto 8,9 · 80%". */
+export const WithConfidence: Story = {
+  args: { film: { ...SAMPLE_FILMS[2]!, confidence: 0.8 } },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement).getByRole('link')
+    await expect(card).toHaveTextContent('previsto 8,9 · 80%')
+    await expect(card).toHaveTextContent(
+      'previsto 8,9 para você, 80% de confiança',
+    )
+  },
+}
+
 export const WithSeal: Story = { args: { seal: 'Escolha do app' } }
 
 export const LongTitle: Story = { args: { film: SAMPLE_FILMS[12]! } }

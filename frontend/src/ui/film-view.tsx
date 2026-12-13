@@ -114,6 +114,7 @@ const headerFilm = (page: FilmViewProps['page']) => ({
   predicted: page.viewer?.rating
     ? null
     : (page.viewer?.predicted?.value ?? null),
+  predictedConfidence: page.viewer?.predicted?.confidence ?? null,
 })
 
 // From a 56rem column (the page from 900px, never the Galeria's sheet,
@@ -396,6 +397,7 @@ function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
             {FILM_PAGE.predicted(
               viewer.predicted.text,
               viewer.predicted.raters,
+              viewer.predicted.confidence,
             )}
           </p>
         )}

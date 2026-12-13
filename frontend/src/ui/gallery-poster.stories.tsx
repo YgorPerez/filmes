@@ -1,4 +1,5 @@
-// A poster of the Galeria (#562): idle, with its 1–10 strip open, rated
+// A poster of the Galeria (#562): idle, under the Nota prevista order with
+// how sure it is (#1702), with its 1–10 strip open, rated
 // (with Desfazer), seen without a Nota, and "Quero ver" off, on and
 // imported (#566), a bookmark beside Já vi since #1043. The menu in a phone's grid (#970): inside the window,
 // its long rows wrapped.
@@ -36,6 +37,19 @@ const meta = {
 export default meta
 
 type Story = StoryObj<typeof meta>
+
+/** Under the Nota prevista order (#1702): "previsto 8,5 · 80%" under the
+ * year. */
+export const Predicted: Story = {
+  args: { film: { ...film, predicted: { value: 8.5, confidence: 0.8 } } },
+  play: async ({ canvasElement }) => {
+    const link = within(canvasElement).getAllByRole('link')[0]!
+    await expect(link).toHaveTextContent('previsto 8,5 · 80%')
+    await expect(link).toHaveTextContent(
+      'previsto 8,5 para você, 80% de confiança',
+    )
+  },
+}
 
 /** Not seen: the tape, "Já vi" and the "…" menu. */
 export const Idle: Story = {

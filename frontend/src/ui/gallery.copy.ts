@@ -146,7 +146,9 @@ export const GALLERY = {
    * she already rated stay out of it. */
   predictedCount: (count: string, show: boolean) =>
     `${count}, ${show ? 'as mais votadas' : 'os mais votados'} com esses filtros`,
-  predictedRated: 'Ordem pela Nota prevista, sem os que já têm Nota.',
+  /** #1702: the order is the safe score, the prediction less its doubt. */
+  predictedRated:
+    'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota.',
   /** Explorar's search box (#1478). */
   search: 'Buscar no Catálogo',
   searchPlaceholder: 'Buscar um título',
