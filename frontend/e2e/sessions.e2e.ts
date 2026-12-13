@@ -494,9 +494,11 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   await snap(page, info, 'sessoes-nova-programa-salvo')
 
   // A fresh form: her Programa is a shortcut of the first step after the
-  // fixed ones, and it fills the steps and stays on Quem (#1504).
-  await page.goto('/sessoes/nova')
+  // fixed ones, and it fills the steps and stays on Quem (#1504). The form
+  // she left is a draft until "Limpar" (#1690).
+  await page.goto('/sessoes/nova?limpar=sim')
   await newSessionReady(page)
+  await expect(page).toHaveURL(/\/sessoes\/nova$/)
   const chip = page
     .getByRole('region', { name: 'Ou vá direto', includeHidden: true })
     .getByRole('button', { name, includeHidden: true })
@@ -650,6 +652,8 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).not.toBeChecked()
   await snap(page, info, 'sessoes-recusa')
+  // The form is a draft (#1690): the link below adds to it, Bruno back in.
+  await page.getByRole('checkbox', { name: /Bruno/ }).check()
 
   // A film the Catálogo does not have (from a link): the engine refuses.
   await page.goto('/sessoes/nova?parecido=tt0000001')

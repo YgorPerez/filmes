@@ -3,7 +3,10 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useMemo,
+  useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type ReactNode,
 } from 'react'
@@ -88,6 +91,7 @@ import {
   STEPS,
   refusalStep,
   stepLines,
+  isStepScreen,
   type StepScreenId,
 } from './request-step-lines'
 import {
@@ -142,6 +146,17 @@ import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
 import { StaleLine } from './stale-line'
 import { BusyLabel } from './kit/busy-label'
+import {
+  clearRequestDraft,
+  controlsOf,
+  mergeRequestDraft,
+  parseRequestDraft,
+  restoreControls,
+  requestDraftRevision,
+  saveRequestDraft,
+  storedRequestDraft,
+  subscribeRequestDraft,
+} from './request-draft'
 
 // --- "Em uma frase" ------------------------------------------------------------
 //
@@ -432,6 +447,10 @@ type NewSessionProps = {
   stale?: { sessions: readonly StaleSession[]; today: string | null }
   /** The screen of the step flow the address names (`?passo=`, #1480). */
   step?: StepScreenId
+  /** Clear the saved Pedir filme draft (`?limpar=sim`). */
+  clearDraft?: boolean
+  /** Whether a Casa or Repetir shortcut replaces the saved draft. */
+  replaceDraft?: boolean
 }
 
 /** The screen the page opens on with no `?passo=` (#1480): a Pessoa just
@@ -462,16 +481,124 @@ export function NewSession(props: NewSessionProps) {
     programSaved,
     added,
     stale = NO_STALE,
+    clearDraft = false,
+    replaceDraft = false,
   } = props
   const { form } = SESSIONS
   const casa = useHouseholdTap(options, draft, `${note ?? ''} ${similar ?? ''}`)
-  const shown = casa.draft
+  const owner = options?.people.find((person) => person.owner)?.person
+  const hydrated = useHydrated()
+  const revision = useSyncExternalStore(
+    subscribeRequestDraft,
+    requestDraftRevision,
+    () => 0,
+  )
+  const storedSnapshot = useMemo(
+    () =>
+      JSON.stringify([
+        hydrated ? 'client' : 'server',
+        revision,
+        owner ? storedRequestDraft(owner) : null,
+      ]),
+    [hydrated, owner, revision],
+  )
+  const storedText = (
+    JSON.parse(storedSnapshot) as [string, number, string | null]
+  )[2]
+  const stored = useMemo(() => parseRequestDraft(storedText), [storedText])
+  const saved = useMemo(
+    () => (!clearDraft && !replaceDraft && draft === null ? stored : null),
+    [clearDraft, draft, replaceDraft, stored],
+  )
+  const merged = useMemo(
+    () =>
+      saved ? mergeRequestDraft(saved, { similar, people: withPeople }) : null,
+    [saved, similar, withPeople],
+  )
+  const restoredDraft = useMemo(() => {
+    if (!merged) return null
+    const data = new FormData()
+    for (const control of merged.controls)
+      if (control.checked !== false) data.append(control.name, control.value)
+    return { fields: draftOf(data), reading: null }
+  }, [merged])
+  const shown = restoredDraft ?? casa.draft
   // The films of the draft, then the ones "Usar" took since.
   const films = similarParam(
     [...(shown?.fields.similar ?? []), similar ?? ''].join(','),
   )
   const pick = similarHref(films, search?.query, note, kind)
-  const flow = useStepFlow(props.step ?? null, startOf(props))
+  const start =
+    !props.step && saved && isStepScreen(saved.step)
+      ? saved.step
+      : startOf(props)
+  const flow = useStepFlow(props.step ?? null, start)
+  const restoring = useRef(false)
+  const initialized = useRef(false)
+  const didRestore = useRef(false)
+  const didApplyStoredControls = useRef(false)
+  const screen = flow.screen
+  const go = flow.go
+  useEffect(() => {
+    if (didRestore.current || !hydrated || !owner || options === null) return
+    didRestore.current = true
+    const form = document.querySelector<HTMLFormElement>(
+      'form[action="/sessoes/nova/enviar"]',
+    )
+    if (!form) return
+    if (clearDraft) {
+      clearRequestDraft(owner)
+      window.history.replaceState(null, '', '/sessoes/nova')
+      initialized.current = true
+      return
+    }
+    if (replaceDraft || (draft !== null && draft !== undefined)) {
+      clearRequestDraft(owner)
+      saveRequestDraft(owner, { controls: controlsOf(form), step: screen })
+      initialized.current = true
+      return
+    }
+    if (!saved) {
+      if (similar || withPeople) {
+        saveRequestDraft(owner, {
+          controls: controlsOf(form),
+          step: screen,
+        })
+      }
+      initialized.current = true
+      return
+    }
+    if (!props.step && isStepScreen(saved.step)) go(saved.step)
+  }, [
+    clearDraft,
+    draft,
+    go,
+    hydrated,
+    options,
+    owner,
+    props.step,
+    replaceDraft,
+    saved,
+    screen,
+    similar,
+    withPeople,
+  ])
+  useEffect(() => {
+    if (!merged || !owner || didApplyStoredControls.current) return
+    const form = document.querySelector<HTMLFormElement>(
+      'form[action="/sessoes/nova/enviar"]',
+    )
+    if (!form) return
+    didApplyStoredControls.current = true
+    restoring.current = true
+    restoreControls(form, merged.controls)
+    restoring.current = false
+    saveRequestDraft(owner, {
+      ...merged,
+      step: props.step ?? merged.step,
+    })
+    initialized.current = true
+  }, [merged, owner, props.step])
   const first = flow.screen === STEPS[0]
   return (
     <SessionFrame
@@ -489,7 +616,7 @@ export function NewSession(props: NewSessionProps) {
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
         <NewSessionForm
-          key={`${note ?? ''} ${films ?? ''} ${casa.taps}`}
+          key={`${note ?? ''} ${films ?? ''} ${casa.taps} ${saved ? 'restored' : 'fresh'}`}
           options={options}
           similar={films}
           withPeople={withPeople}
@@ -504,6 +631,9 @@ export function NewSession(props: NewSessionProps) {
           programSaved={programSaved}
           added={added}
           flow={flow}
+          owner={owner}
+          restoring={restoring}
+          initialized={initialized}
         />
       )}
     </SessionFrame>
@@ -571,6 +701,9 @@ type NewSessionFormProps = {
   flow: StepFlow
   /** A Casa's chip tapped (#1578): the form filled in the browser. */
   onHousehold?: (form: HTMLFormElement, slug: string) => void
+  owner?: string
+  restoring: { current: boolean }
+  initialized: { current: boolean }
 }
 
 /** A Casa's chip, tapped with the script (#1578): the form is filled at
@@ -630,18 +763,29 @@ function useHouseholdTap(
 }
 
 /** The post in place: a refusal comes back on the form, in an alert. */
-function useRequestPost(refusal: SessionRequestRefusal | undefined) {
+function useRequestPost(
+  refusal: SessionRequestRefusal | undefined,
+  opened?: (to: string) => void,
+) {
   const { refused, alert, onAnswer } = useRefusalInPlace(
     refusal,
     refusalOn(isSessionRequestRefusal, '/sessoes/nova'),
   )
   // A Session opened: its Cartaz opens with the same-phone swipe (#1482).
-  const opened = (to: string) => {
+  const onOpened = (to: string) => {
     const refused = onAnswer(to)
-    if (!refused) askPhoneSwipe(to)
+    if (!refused) {
+      askPhoneSwipe(to)
+      const url = new URL(to, window.location.origin)
+      if (
+        /^\/sessoes\/[^/]+$/u.test(url.pathname) &&
+        url.searchParams.get('feito') === 'aberta'
+      )
+        opened?.(to)
+    }
     return refused
   }
-  return { refused, alert, ...useFetchForm(opened) }
+  return { refused, alert, ...useFetchForm(onOpened) }
 }
 
 /** Who watches: the Casa, its chips and "Chamar mais alguém". The
@@ -695,7 +839,9 @@ function useRequestForm(props: NewSessionFormProps) {
   const { options, similar, kind: startKind, draft, refusal, attendees } = props
   const asked = startingFields(draft, attendees, startKind)
   const live = useHydrated()
-  const { alert, ...post } = useRequestPost(refusal)
+  const { alert, ...post } = useRequestPost(refusal, () => {
+    if (props.owner) clearRequestDraft(props.owner)
+  })
   const films = useChosenFilms(similar)
   const { start, ...heard } = useNight(asked)
   const today = overlapping(
@@ -797,6 +943,19 @@ function NewSessionForm(props: NewSessionFormProps) {
   const { options, note, flow } = props
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, today, choice, live } = state
+  useEffect(() => {
+    if (!props.owner || !props.initialized.current || props.restoring.current)
+      return
+    const form = document.querySelector<HTMLFormElement>(
+      'form[action="/sessoes/nova/enviar"]',
+    )
+    if (form) {
+      saveRequestDraft(props.owner, {
+        controls: controlsOf(form),
+        step: flow.screen,
+      })
+    }
+  }, [flow.screen, props.initialized, props.owner, props.restoring])
   useRefusedStep(post.refused, flow)
   usePrepareOnSummary(flow.screen)
   const night =
@@ -829,6 +988,18 @@ function NewSessionForm(props: NewSessionFormProps) {
         choice.onSubmit(event)
       }}
       onChange={heard.listen}
+      onInput={(event) => {
+        if (
+          props.owner &&
+          props.initialized.current &&
+          !props.restoring.current
+        ) {
+          saveRequestDraft(props.owner, {
+            controls: controlsOf(event.currentTarget),
+            step: flow.screen,
+          })
+        }
+      }}
       onKeyDown={stepEnter(flow)}
       className={STEP_FORM}
     >
@@ -1266,6 +1437,12 @@ function SummaryBody({ form, state }: StepsProps) {
       {lines ? (
         <StepSummary lines={lines} onGo={flow.go}>
           {save}
+          <a
+            href="/sessoes/nova?limpar=sim"
+            className="self-start text-link underline"
+          >
+            Limpar
+          </a>
         </StepSummary>
       ) : (
         save

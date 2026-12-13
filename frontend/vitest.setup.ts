@@ -1,6 +1,15 @@
 // What the DOM tests' happy-dom needs to read like the page in a browser.
 // The node tests (scripts, lint) load it too, with no DOM: it does nothing
 // there.
+import { beforeEach } from 'vite-plus/test'
+
+// Nova Sessão saves a real draft in localStorage. Each test starts a fresh
+// browser page, so carry no request draft from the preceding test case.
+if (typeof localStorage !== 'undefined')
+  beforeEach(() => {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith('filmes-pedido:')) localStorage.removeItem(key)
+  })
 
 // happy-dom loads no image and calls every <img> complete with no width,
 // which the covers read as a poster that failed. In a browser the poster
