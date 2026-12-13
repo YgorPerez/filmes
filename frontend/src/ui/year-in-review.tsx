@@ -1,4 +1,4 @@
-import { filmPath } from '#/content/releases-address'
+import { titlePath } from '#/content/paths'
 import { FoldRow } from './kit/fold-row'
 import { StatsTitles } from './stats-ranking'
 import type {
@@ -317,7 +317,7 @@ function Viewed({
   return (
     <FilmLine film={viewing} covers={covers}>
       <a
-        href={filmPath(viewing.filmId)}
+        href={titlePath(viewing.filmId, 'film')}
         className="wrap-anywhere text-body text-ink underline"
       >
         {labelOf(viewing)}
@@ -376,7 +376,7 @@ function Top({
             />
             <span className="flex min-w-0 flex-col gap-2xs">
               <a
-                href={filmPath(film.filmId)}
+                href={titlePath(film.filmId, 'film')}
                 className="wrap-anywhere text-body text-ink underline"
               >
                 {labelOf(film)}
@@ -483,7 +483,7 @@ function Sessions({
             covers={covers}
           >
             <a
-              href={filmPath(choice.film)}
+              href={titlePath(choice.film, 'film')}
               className="wrap-anywhere text-body text-ink underline"
             >
               {choice.title ?? choice.film}
@@ -525,11 +525,11 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
                 </span>
                 <span className="flex min-w-0 flex-col gap-2xs">
                   <a
-                    href={filmPath(show.showId)}
+                    href={titlePath(show.showId, 'show')}
                     className="wrap-anywhere text-body text-ink underline"
                   >
                     {STATS.shows.label(
-                      show.title ?? show.showId,
+                      show.title ?? STATS.shows.outsideCatalog,
                       show.year,
                       show.endYear,
                     )}
@@ -552,10 +552,10 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
             {shows.finished.map((show) => (
               <li key={show.showId}>
                 <a
-                  href={filmPath(show.showId)}
+                  href={titlePath(show.showId, 'show')}
                   className="wrap-anywhere underline"
                 >
-                  {show.title ?? show.showId}
+                  {show.title ?? STATS.shows.outsideCatalog}
                 </a>
                 <span className="text-meta text-ink-2 tabular-nums">
                   {' · '}

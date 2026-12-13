@@ -172,6 +172,20 @@ const writeSet = (
   }
 }
 
+const forgetSets = (db: DatabaseSync, people: readonly string[]): void => {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    for (const person of people) {
+      db.prepare('DELETE FROM predicted_films WHERE person = ?').run(person)
+      db.prepare('DELETE FROM predicted_sets WHERE person = ?').run(person)
+    }
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}
+
 export class PredictionStore extends Context.Service<
   PredictionStore,
   {
@@ -185,6 +199,10 @@ export class PredictionStore extends Context.Service<
       key: PredictionKey,
       computedOn: string,
       films: ReadonlyMap<string, StoredPrediction>,
+    ) => Effect.Effect<void, StoreError>
+    /** Drops their sets ("Excluir minha conta"). */
+    readonly forget: (
+      people: readonly string[],
     ) => Effect.Effect<void, StoreError>
   }
 >()('@filmes/engine/catalog/PredictionStore') {
@@ -226,6 +244,16 @@ export class PredictionStore extends Context.Service<
             Effect.flatMap(open, (opened) =>
               Effect.try({
                 try: () => writeSet(opened, person, key, computedOn, films),
+                catch: fail,
+              }),
+            ),
+          forget: (people) =>
+            Effect.flatMap(open, (opened) =>
+              Effect.try({
+                try: () => {
+                  forgetSets(opened, people)
+                  for (const person of people) kept.delete(person)
+                },
                 catch: fail,
               }),
             ),

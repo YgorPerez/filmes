@@ -843,6 +843,22 @@ const whereOf = (request: BrowseRequest) =>
     return { where, params, services }
   })
 
+/** The Nota do IMDb order leaves out the films with fewer votes than the
+ * 250 de maior nota ask (`[stats] top_rated_min_votes`, #1700), unless the
+ * request sets its own minimum: a film with 30 votes and a 9.8 does not
+ * top the page. */
+const ratingFloor = (
+  sort: BrowseSort,
+  request: Pick<BrowseRequest, 'minVotes'>,
+  where: string[],
+  params: Array<string | number>,
+) =>
+  Effect.gen(function* () {
+    if (sort !== 'rating' || request.minVotes !== undefined) return
+    where.push('f.votos >= ?')
+    params.push((yield* Environment).weights.stats.top_rated_min_votes)
+  })
+
 /** One page of the Galeria. Fails `invalid_usage` on a limit out of range,
  * a negative minimum, a Clima or a tag outside the vocabulary, a curated
  * list or an award outside the config, a value of the wrong shape (a
@@ -859,10 +875,7 @@ const computeBrowseCatalog = (
   Effect.gen(function* () {
     const { sort, limit, after } = yield* checked(request)
     const { where, params, services } = yield* whereOf(request)
-    if (sort === 'rating' && request.minVotes === undefined) {
-      where.push('f.votos >= ?')
-      params.push((yield* Environment).weights.stats.top_rated_min_votes)
-    }
+    yield* ratingFloor(sort, request, where, params)
     const viewer =
       sort === 'predicted'
         ? (yield* resolvePerson(request.person ?? 'dono')).slug
@@ -913,7 +926,7 @@ const computeBrowseCatalog = (
 
 export interface BrowseCountRequest extends Omit<
   BrowseRequest,
-  'sort' | 'limit' | 'cursor'
+  'limit' | 'cursor'
 > {
   /** Only the Candidatos (#988): the Recomendação's IMDb rating and vote
    * floor (`[catalog]`), for the count of Nova Sessão's filters. */
@@ -922,7 +935,8 @@ export interface BrowseCountRequest extends Omit<
 
 /** How many titles pass the filters, for the live count of the filter
  * sheet (#988): the Galeria's `total`, which leaves the streaming filter
- * out, as it is asked film by film. */
+ * out, as it is asked film by film; under the Nota do IMDb order, with its
+ * vote floor (#1700). */
 const computeBrowseCount = (
   request: BrowseCountRequest,
 ): Effect.Effect<
@@ -931,8 +945,9 @@ const computeBrowseCount = (
   Sqlite | DataStore | Environment | Run
 > =>
   Effect.gen(function* () {
-    yield* checked(request)
+    const { sort } = yield* checked(request)
     const { where, params } = yield* whereOf(request)
+    yield* ratingFloor(sort, request, where, params)
     if (request.candidates === true) {
       const { catalog } = (yield* Environment).weights
       where.push('f.votos >= ?', '(f.nota_imdb IS NULL OR f.nota_imdb >= ?)')

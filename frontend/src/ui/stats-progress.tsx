@@ -12,6 +12,9 @@ import { STATS } from './stats.copy'
 // those of whom she follows (#631). Her Perfil (#627) leaves out the
 // watchlist and the Listas. A row she saw none of says nothing and is left
 // out; each group shows its first five and folds the rest (#1362).
+// "Ver na Galeria" asks Explorar for the films she has not seen, and
+// Explorar reads that of whoever is logged in: on someone else's page the
+// link keeps only the list, and her watchlist has none.
 
 type Progress = Omit<PersonStats['progress'], 'watchlist' | 'filmLists'> &
   Partial<Pick<PersonStats['progress'], 'watchlist' | 'filmLists'>>
@@ -27,14 +30,20 @@ interface Row {
   readonly note?: string
 }
 
+/** The Galeria of a row: the films she has not seen, on her own page. */
+const unseenIn = (search: GallerySearch, own: boolean): GallerySearch =>
+  own ? { ...search, visto: 'nao' } : search
+
 function RowList({
   caption,
   rows,
   start,
+  own,
 }: {
   caption: string
   rows: ReadonlyArray<Row>
   start?: number
+  own: boolean
 }) {
   return (
     <ol aria-label={caption} start={start} className="flex flex-col gap-md">
@@ -59,7 +68,7 @@ function RowList({
           >
             <StatsTitles
               titles={row.titles}
-              search={{ ...row.search, visto: 'nao' }}
+              search={unseenIn(row.search, own)}
             />
           </FoldRow>
         </li>
@@ -74,9 +83,11 @@ function Rows({
   title,
   rows,
   feminine = true,
+  own,
 }: {
   title: string
   rows: ReadonlyArray<Row>
+  own: boolean
   /** Whether the fold says "Ver todas" ("Listas") or "Ver todos". */
   feminine?: boolean
 }) {
@@ -86,7 +97,7 @@ function Rows({
   return (
     <div className="flex flex-col gap-sm">
       <h3 className="font-display text-meta-strong text-ink">{title}</h3>
-      <RowList caption={title} rows={seen.slice(0, PREVIEW)} />
+      <RowList caption={title} rows={seen.slice(0, PREVIEW)} own={own} />
       {rest.length > 0 && (
         <ShowAll
           count={seen.length}
@@ -96,6 +107,7 @@ function Rows({
             caption={STATS.restCaption(title)}
             rows={rest}
             start={PREVIEW + 1}
+            own={own}
           />
         </ShowAll>
       )}
@@ -130,9 +142,16 @@ type ProgressSlipProps = {
   person: string
   /** The year shown; null is all time. */
   year: number | null
+  /** Whether the one looking is she. */
+  own: boolean
 }
 
-export function ProgressSlip({ progress, person, year }: ProgressSlipProps) {
+export function ProgressSlip({
+  progress,
+  person,
+  year,
+  own,
+}: ProgressSlipProps) {
   const copy = STATS.progress
   const { topRated, watchlist } = progress
   const lists: ReadonlyArray<Row> = [
@@ -175,10 +194,10 @@ export function ProgressSlip({ progress, person, year }: ProgressSlipProps) {
     return null
   return (
     <Panel id="progresso" title={copy.title} lead={copy.lead(year)}>
-      <Rows title={copy.lists} rows={lists} />
-      <Rows title={copy.awards} rows={awards} feminine={false} />
-      <Rows title={copy.series} rows={series} />
-      <Rows title={copy.filmLists} rows={filmLists} />
+      <Rows title={copy.lists} rows={lists} own={own} />
+      <Rows title={copy.awards} rows={awards} feminine={false} own={own} />
+      <Rows title={copy.series} rows={series} own={own} />
+      <Rows title={copy.filmLists} rows={filmLists} own={own} />
       {watchlist !== undefined && watchlist.listed > 0 && (
         <div className="flex flex-col gap-sm">
           <h3 className="font-display text-meta-strong text-ink">
@@ -199,7 +218,7 @@ export function ProgressSlip({ progress, person, year }: ProgressSlipProps) {
           >
             <StatsTitles
               titles={watchlist.titles}
-              search={{ lista: 'sim', visto: 'nao' }}
+              search={own ? { lista: 'sim', visto: 'nao' } : null}
             />
           </FoldRow>
         </div>

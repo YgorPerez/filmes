@@ -88,3 +88,15 @@ it('replaces the saved request when started from Repetir', () => {
     'pedido antigo',
   )
 })
+
+it('leaves the saved request as it was when a note (`?nota=`) fills the form', () => {
+  const stored = JSON.stringify({
+    controls: [{ name: 'pedido', value: 'pedido guardado' }],
+    step: 'parecido',
+  })
+  localStorage.setItem('filmes-pedido:bruno', stored)
+
+  render(<NewSession options={OPTIONS} draft={DRAFT} note="n1" />)
+
+  expect(localStorage.getItem('filmes-pedido:bruno')).toBe(stored)
+})

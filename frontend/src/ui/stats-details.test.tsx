@@ -3,12 +3,12 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { YearInReviewScreen } from './year-in-review'
-import { FULL_YEAR } from './year-in-review.fixture'
+import { FULL_YEAR, SHOWS_ONLY_YEAR } from './year-in-review.fixture'
 import { PublicYearInReviewScreen } from './public-year-in-review'
 import { PublicStatsScreen } from './public-stats'
 import { PUBLIC_FULL, PUBLIC_FULL_YEAR } from './public-stats.fixture'
 import { ProgressSlip } from './stats-progress'
-import { RankingSlip } from './stats-ranking'
+import { RankingSlip, StatsTitles } from './stats-ranking'
 import { FULL } from './stats.fixture'
 
 afterEach(cleanup)
@@ -34,7 +34,12 @@ it('opens a ranking item with its counted films and the Galeria filter', async (
 it('opens progress with missing titles before seen ones and filters unseen films in Explorar', async () => {
   const user = userEvent.setup()
   render(
-    <ProgressSlip progress={FULL.stats.progress} person="bruno" year={null} />,
+    <ProgressSlip
+      progress={FULL.stats.progress}
+      person="bruno"
+      year={null}
+      own
+    />,
   )
   for (const [label, filter] of [
     ['Criterion Collection', 'curadoria=Q1204187&visto=nao'],
@@ -52,6 +57,43 @@ it('opens progress with missing titles before seen ones and filters unseen films
       ['/filme/tt0000003', '/filme/tt0000001', `/explorar?${filter}`],
     )
   }
+})
+
+it("on someone else's page, the Galeria link keeps the list without her unseen and the watchlist has none", async () => {
+  const user = userEvent.setup()
+  render(
+    <ProgressSlip
+      progress={FULL.stats.progress}
+      person="bruno"
+      year={null}
+      own={false}
+    />,
+  )
+  const criterion = screen.getByText('Criterion Collection')
+  await user.click(criterion)
+  expect(
+    within(criterion.closest('details')!)
+      .getByRole('link', { name: 'Ver na Galeria' })
+      .getAttribute('href'),
+  ).toBe('/explorar?curadoria=Q1204187')
+  const watchlist = screen.getByText(/34 filmes na lista agora/)
+  await user.click(watchlist)
+  expect(
+    within(watchlist.closest('details')!).queryByRole('link', {
+      name: 'Ver na Galeria',
+    }),
+  ).toBeNull()
+})
+
+it('names a film the Catálogo no longer has, never by its tconst', () => {
+  render(
+    <StatsTitles
+      titles={[{ filmId: 'tt9999999', title: null, year: null }]}
+      search={null}
+    />,
+  )
+  expect(screen.getByRole('link').textContent).toBe('Um filme fora do Catálogo')
+  expect(screen.queryByText(/tt9999999/)).toBeNull()
 })
 
 it('opens the decade on a public Perfil and links the crowd and repeat titles', async () => {
@@ -149,4 +191,21 @@ it('uses the composer and studio IDs behind their names when switching crew role
         .getAttribute('href'),
     ).toBe(url)
   }
+})
+
+it("links the year's Séries de TV to their own page, under /serie", () => {
+  render(
+    <YearInReviewScreen
+      slug="lia"
+      own={false}
+      page={SHOWS_ONLY_YEAR}
+      year={2025}
+      kind="shows"
+    />,
+  )
+  const hrefs = within(screen.getByRole('region', { name: 'Séries do ano' }))
+    .getAllByRole('link')
+    .map((a) => a.getAttribute('href'))
+  expect(hrefs.length).toBeGreaterThan(0)
+  expect(hrefs.every((href) => href?.startsWith('/serie/'))).toBe(true)
 })

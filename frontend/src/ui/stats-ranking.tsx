@@ -1,5 +1,5 @@
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
-import { filmPath } from '#/content/releases-address'
+import { titlePath } from '#/content/paths'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { StatsFilm, StatsItem, StatsRanking } from '@filmes/engine'
 import { BarList } from './kit/bar-list'
@@ -100,7 +100,8 @@ export function StatsTitles({
   search,
 }: {
   titles: readonly Title[]
-  search: GallerySearch
+  /** The Galeria the titles come from; null shows no link to it. */
+  search: GallerySearch | null
 }) {
   return (
     <div className="flex flex-col gap-xs">
@@ -113,19 +114,21 @@ export function StatsTitles({
           )}
           <a
             className="wrap-anywhere py-1 text-body text-ink underline"
-            href={filmPath(film.filmId)}
+            href={titlePath(film.filmId, 'film')}
           >
-            {film.title ?? film.filmId}
+            {film.title ?? STATS.outsideCatalog}
             {film.year === null ? '' : ` (${film.year})`}
           </a>
         </div>
       ))}
-      <a
-        className="self-start py-2 text-control-s text-brand-ink"
-        href={galleryHref(search)}
-      >
-        {STATS.gallery}
-      </a>
+      {search !== null && (
+        <a
+          className="self-start py-2 text-control-s text-brand-ink"
+          href={galleryHref(search)}
+        >
+          {STATS.gallery}
+        </a>
+      )}
     </div>
   )
 }

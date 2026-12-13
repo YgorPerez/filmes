@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   BROWSE_SORTS,
   browseCatalog,
+  browseCount,
   browseOptions,
   importLetterboxd,
   type BrowseRequest,
@@ -347,6 +348,21 @@ describe('for a Pessoa', () => {
 })
 
 describe('sort', () => {
+  test("by rating, the filter sheet's live count is the page's total, with the vote floor", async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(browseCatalog({ sort: 'rating' }))
+    const count = await fixture.ok(browseCount({ sort: 'rating' }))
+    const replaced = await fixture.ok(
+      browseCount({ sort: 'rating', minVotes: 1000 }),
+    )
+    const votes = await fixture.ok(browseCount({}))
+
+    expect(count.total).toBe(page.total)
+    expect(count.total).toBeLessThan(votes.total)
+    expect(replaced.total).toBeGreaterThan(count.total)
+  })
+
   test('by rating, the highest first, and only films with 25,000 votes unless a vote filter replaces it', async () => {
     const fixture = useFixture()
 

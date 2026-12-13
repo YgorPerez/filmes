@@ -228,10 +228,8 @@ async function galleryCount(
   const owner = { owner: person }
   const options = valueOf(await engine.run(browseOptions, owner))
   if (options === null) return null
-  const { sort: _sort, ...request } = browseRequestOf(
-    knownMoods(search, options),
-    subject,
-  )
+  // The sort stays: the Nota do IMDb order has its vote floor (#1700).
+  const request = browseRequestOf(knownMoods(search, options), subject)
   const count = valueOf(await engine.run(browseCount(request), owner))
   return count?.total ?? null
 }
