@@ -9,7 +9,8 @@
 //
 // A film shows while the Casa still wants it (a member's Watchlist, less
 // what she has seen, or the Lista da Casa) and one of the Casa's Serviços
-// of today had it at that check: the first of them, in the Casa's order.
+// of today had it at that check, under any of its TMDB ids (#1696): the
+// first of them, in the Casa's order.
 // A Casa the Dono is not in is not read. Pages by a cursor over the total
 // order (day, newest first; then the Casa's slug and the film's id).
 
@@ -20,6 +21,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import {
+  sameServiceIds,
   serviceWithId,
   type StreamingService,
 } from '../sources/WatchProviders.ts'
@@ -101,7 +103,14 @@ const arrivalsOf = (
     return [...h.arrivals].flatMap(([film, day]): ArrivalItem[] => {
       const want = wanted.get(film)
       const had = offers[film]?.services ?? []
-      const id = h.services.find((service) => had.includes(service))
+      // A service under another TMDB id is the same service (#1696).
+      const id = h.services.find((service) => {
+        const ids =
+          services === null
+            ? new Set([service])
+            : sameServiceIds(services, new Set([service]))
+        return had.some((offered) => ids.has(offered))
+      })
       if (want === undefined || id === undefined) return []
       const service =
         services === null ? undefined : serviceWithId(services, id)

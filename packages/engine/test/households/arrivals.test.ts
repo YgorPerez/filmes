@@ -99,6 +99,26 @@ describe('the Chegou page', () => {
     ])
   })
 
+  test('a Casa that stored its service under another TMDB id sees it (#1696)', async () => {
+    const fixture = useFixture()
+    const { tmdb, arrive, page } = await setUp(fixture)
+    // TMDB lists Netflix under 1796 too (the recorded services): one name,
+    // one service (#938).
+    await fixture.ok(
+      setHouseholdServices({ household: CASA, services: [1796] }),
+      tmdb('2026-11-20'),
+      BRUNO,
+    )
+    await onWatchlist(fixture, 'iara', SAL)
+    await arrive()
+
+    const items = (await page('bruno')).items
+
+    expect(items).toMatchObject([
+      { film: SAL, day: '2026-11-28', service: { id: 1796, name: 'Netflix' } },
+    ])
+  })
+
   test('before anything arrives the page is empty and says what the Dono has', async () => {
     const fixture = useFixture()
     const { tmdb, page } = await setUp(fixture)

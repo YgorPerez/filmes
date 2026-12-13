@@ -8,7 +8,7 @@
 // What each check saw stays in `household-offers/<slug>.json`.
 //
 // A film that was on none of the Casa's Serviços at its last check and now
-// is on one by subscription, free or with ads gives each member an Aviso,
+// is on one (under any of the service's TMDB ids, #1696) by subscription, free or with ads gives each member an Aviso,
 // "Sal e Ferrugem chegou na Netflix", to the film's page. The first check
 // of a film only records. Once per film and Casa, ever: the Casa keeps it
 // in `arrivals:`, written with the checks in one commit when it is found,
@@ -34,7 +34,11 @@ import { readPeople } from '../../people/people.ts'
 import { wantedFilms, whoseList } from '../../households/wanted.ts'
 import { Environment } from '../../runtime/Environment.ts'
 import { Tmdb } from '../../sources/Tmdb.ts'
-import type { WatchProviders } from '../../sources/WatchProviders.ts'
+import {
+  sameServiceIds,
+  type StreamingService,
+  type WatchProviders,
+} from '../../sources/WatchProviders.ts'
 import type { FilmNotification, NotificationKind } from '../Notification.ts'
 
 const NAME = 'arrival'
@@ -49,14 +53,30 @@ interface Arrival {
   readonly service: string
 }
 
+/** Each of the Casa's services, in its order, as all its TMDB ids
+ * (#1696): a service TMDB lists under two ids is one service (#938).
+ * Without TMDB's list of services, the ids as stored. */
+const casaServices = (
+  household: Household,
+  known: ReadonlyArray<StreamingService> | null,
+): ReadonlyArray<ReadonlySet<number>> =>
+  household.services.map((id) =>
+    known === null ? new Set([id]) : sameServiceIds(known, new Set([id])),
+  )
+
 /** Today's checks of one Casa, and the films that arrived. */
-const checkHousehold = (household: Household, today: string) =>
+const checkHousehold = (
+  household: Household,
+  today: string,
+  known: ReadonlyArray<StreamingService> | null,
+) =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const tmdb = yield* Tmdb
     const wanted = yield* wantedFilms(household)
     const before = yield* readHouseholdOffers(household.slug)
-    const ours = new Set(household.services)
+    const services = casaServices(household, known)
+    const ours = new Set(services.flatMap((ids) => [...ids]))
     const due = [...wanted.keys()]
       .filter((film) => !household.arrivals.has(film))
       .toSorted(
@@ -84,8 +104,8 @@ const checkHousehold = (household: Household, today: string) =>
       if (last === undefined || last.services.some((id) => ours.has(id)))
         continue
       // The first of the Casa's services, in its order, that has it.
-      const on = household.services
-        .map((id) => offers.find((o) => o.id === id))
+      const on = services
+        .map((ids) => offers.find((o) => ids.has(o.id)))
         .find((o) => o !== undefined)
       if (on !== undefined) arrived.push({ film, service: on.name })
     }
@@ -105,9 +125,14 @@ const householdArrivals = (
   household: Household,
   today: string,
   names: ReadonlyMap<string, string>,
+  known: ReadonlyArray<StreamingService> | null,
 ) =>
   Effect.gen(function* () {
-    const { wanted, kept, arrived } = yield* checkHousehold(household, today)
+    const { wanted, kept, arrived } = yield* checkHousehold(
+      household,
+      today,
+      known,
+    )
     const store = yield* DataStore
     const told = yield* store.transactionFiles(
       {
@@ -153,10 +178,19 @@ export const arrival: NotificationKind = {
       const names = new Map(
         (yield* readPeople).map((p) => [p.slug, p.name] as const),
       )
+      const households = (yield* readHouseholds).filter(
+        (household) => household.services.length > 0,
+      )
+      if (households.length === 0) return []
+      // A TMDB failure here leaves the ids as stored, as the checks below
+      // stop a Casa's day rather than fail the run.
+      const known = Result.getOrElse(
+        yield* Effect.result((yield* Tmdb).streamingServices),
+        () => null,
+      )
       const due: FilmNotification[] = []
-      for (const household of yield* readHouseholds)
-        if (household.services.length > 0)
-          due.push(...(yield* householdArrivals(household, today, names)))
+      for (const household of households)
+        due.push(...(yield* householdArrivals(household, today, names, known)))
       return due
     }),
 }
