@@ -1685,6 +1685,14 @@ export {
   type FeedPerson,
 } from './social/feed.ts'
 export {
+  POPULAR_DAYS,
+  PUBLIC_REVIEWS_PAGE_SIZE,
+  publicReviews,
+  type PublicReview,
+  type PublicReviewsInput,
+  type PublicReviewsPage,
+} from './social/public-reviews.ts'
+export {
   FOLLOW_SUGGESTION_LIMIT,
   PROFILE_SEARCH_LIMIT,
   PROFILE_SEARCH_MIN,
