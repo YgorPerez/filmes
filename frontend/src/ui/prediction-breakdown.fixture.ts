@@ -14,6 +14,7 @@ export const WITH_CALIBRATION: PredictionBreakdown = {
     raw: 8.13,
     value: 7.47,
     calibration: { films: 41, shift: -0.66 },
+    confidence: { value: 1, deviation: 1.12, margin: 1, safe: 7.12 },
   },
 }
 
@@ -28,6 +29,7 @@ export const FEW_RATINGS: PredictionBreakdown = {
     raw: 7.2,
     value: 7.2,
     calibration: { films: 0, shift: 0 },
+    confidence: { value: 0.97, deviation: 0, margin: 1, safe: 6.75 },
   },
 }
 

@@ -69,6 +69,7 @@ export function ShelfScreen({
               year: film.year,
               posterUrl: film.poster,
               predicted: film.predicted,
+              confidence: film.confidence,
             }}
             priority={i < 6}
           />

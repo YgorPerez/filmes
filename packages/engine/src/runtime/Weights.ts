@@ -78,6 +78,15 @@ export const Weights = Schema.Struct({
   prediction_calibration: Schema.Struct({
     pseudo_count: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
   }),
+  /** The confidence of the Nota prevista and its safe score (#1702): `z`
+   * standard errors off the prediction, the confidence's `margin` in
+   * points of 10, and the spread `prior_raters` neighbours lend it. */
+  prediction_confidence: Schema.Struct({
+    z: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+    margin: Schema.Finite.check(Schema.isGreaterThan(0)),
+    prior_deviation: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+    prior_raters: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
   /** The Compatibilidade between Pessoas (#403): the fewest films both
    * rated for a pair to count, and how many films each side lists. */
   compatibility: Schema.Struct({ min_shared: Count, films: Count }),

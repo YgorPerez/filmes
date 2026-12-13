@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Poster } from './poster'
-import { formatNota } from './nota'
+import { formatConfidence, formatNota } from './nota'
 import { Skeleton, SkeletonText } from './skeleton'
 
 // The head of a film's page (#986), the screen the owner found "horrible"
@@ -34,6 +34,8 @@ type FilmHeaderFilm = {
   /** The IMDb's page, which the IMDb's Nota opens. */
   imdbHref?: string | null
   predicted?: number | null
+  /** How sure the Nota prevista is, 0 to 1 (#1702). */
+  predictedConfidence?: number | null
   synopsis?: string | null
   /** The synopsis' language when it is not Portuguese. */
   synopsisLang?: string
@@ -121,8 +123,16 @@ function Scores({ film }: { film: FilmHeaderFilm }) {
       {film.predicted != null && (
         <Score
           value={film.predicted}
-          label="previsto"
-          srLabel="previsto para você"
+          label={
+            film.predictedConfidence == null
+              ? 'previsto'
+              : `previsto · ${formatConfidence(film.predictedConfidence)}`
+          }
+          srLabel={
+            film.predictedConfidence == null
+              ? 'previsto para você'
+              : `previsto para você, ${formatConfidence(film.predictedConfidence)} de confiança`
+          }
           mark
         />
       )}

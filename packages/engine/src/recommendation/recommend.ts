@@ -135,6 +135,7 @@ import {
 } from './choice-settings.ts'
 import { SIGNALS } from './signals/index.ts'
 import { predictRatings } from './taste-neighbors.ts'
+import { predictionConfidence } from './prediction-confidence.ts'
 import {
   scaleOf,
   type LinkWeightOverride,
@@ -157,6 +158,9 @@ export interface PredictedRating {
   /** How uncertain `value` is: the standard deviation of each neighbour's
    * reading on her scale, 1 to 10, rounded to 2 places. */
   readonly deviation: number
+  /** The chance her Nota lands within `[prediction_confidence] margin` of
+   * `value`, 0 to 1, from `raters` and `deviation` (#1702). */
+  readonly confidence: number
 }
 
 export interface RecommendedFilm extends FilmHeader {
@@ -1081,6 +1085,7 @@ const placeBestBets = (
     const best = bestBets(
       [...betOdds.values()],
       r.weights.bet.min_predicted,
+      r.weights.prediction_confidence,
       floors,
     ).flatMap((id) => byId.get(id) ?? [])
     const approved = yield* fill(r, best, r.options.count)
@@ -1246,16 +1251,24 @@ const predictedRatingsOf = (
     const predicted: Array<[string, PredictedRating]> = []
     for (const p of round.attendees) {
       const prediction = (yield* predictRatings(round, p)).get(filmId)
-      if (prediction !== undefined)
+      if (prediction !== undefined) {
+        const value = pyRound(prediction.value, 2)
+        const deviation = pyRound(prediction.deviation, 2)
+        const { raters } = prediction
         predicted.push([
           p,
           {
-            value: pyRound(prediction.value, 2),
+            value,
             raw: pyRound(prediction.raw, 2),
-            raters: prediction.raters,
-            deviation: pyRound(prediction.deviation, 2),
+            raters,
+            deviation,
+            confidence: predictionConfidence(
+              { value, raters, deviation },
+              round.weights.prediction_confidence,
+            ).confidence,
           },
         ])
+      }
     }
     return predicted
   })

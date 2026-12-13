@@ -11,7 +11,8 @@
 //   films), filled up from `FALLBACK_MOODS`; a Clima of popularity has no
 //   films of its own and is left out;
 // - "Da sua lista": her watchlist, by the Regra's order;
-// - "Aposta": the `BET_SHELF_SIZE` best Apostas, by Nota prevista.
+// - "Aposta": the `BET_SHELF_SIZE` best Apostas, by the safe score of
+//   the Nota prevista (#1702).
 //
 // Below Para você, each shelf skips the films the first pages above it
 // already show, in the page's order, and the films of the Session Hoje

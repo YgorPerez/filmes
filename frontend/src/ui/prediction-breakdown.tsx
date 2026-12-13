@@ -3,12 +3,14 @@ import { useId, useState } from 'react'
 import type { LoadPredictionBreakdown } from './prediction-breakdown-loader'
 import { BREAKDOWN } from './prediction-breakdown.copy'
 import { PendingLine } from './kit/pending-line'
+import { noteWithConfidence } from './ds/nota'
 
 // "Como chegamos nisso" (#651): how a Presente's Nota prevista came about,
 // under the "previsto" line of the Cartaz's card and of the film sheet.
 // How many taste neighbours rated the film, where they sit on her scale,
-// the films they share with her, and the number before and after the
-// Calibração, with what it does for her. The neighbours are anonymous.
+// the films they share with her, the number before and after the
+// Calibração, with what it does for her, and how sure the number is, with
+// its safe score (#1702). The neighbours are anonymous.
 // Loaded when a name opens the panel: the engine stores none of it.
 
 /** The panel's lines, for a breakdown already loaded. `who` is "Você"
@@ -48,6 +50,15 @@ export function PredictionBreakdownPanel({
               prediction.calibration.shift,
             )}
           </li>
+          <li>
+            {BREAKDOWN.confidence(
+              who,
+              prediction.confidence.value,
+              prediction.confidence.deviation,
+              prediction.confidence.margin,
+            )}
+          </li>
+          <li>{BREAKDOWN.safe(prediction.confidence.safe)}</li>
         </ul>
       )}
     </div>
@@ -118,7 +129,12 @@ export type PredictedEntry = {
   label: string
   /** "8,3". */
   text: string
+  /** How sure it is, 0 to 1 (#1702): "8,3 (84%)". */
+  confidence?: number
 }
+
+const shownText = (entry: PredictedEntry) =>
+  noteWithConfidence(entry.text, entry.confidence)
 
 /** The "previsto" line where each name opens her panel below it: "previsto
  * · Você 8,3 · Iara 7,1 · como chegamos nisso? Toque no nome.", the last sentence on the
@@ -155,14 +171,14 @@ export function ExplainedPredicted({
               type="button"
               aria-expanded={shown?.person === entry.slug}
               aria-controls={shown?.person === entry.slug ? panel : undefined}
-              aria-label={BREAKDOWN.open(entry.label, entry.text)}
+              aria-label={BREAKDOWN.open(entry.label, shownText(entry))}
               onClick={() => toggle(entry.slug, film)}
               className="relative inline-flex min-h-6 cursor-pointer items-center underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
             >
               {entry.label}
             </button>{' '}
             <span aria-hidden="true" className="font-semibold text-mark-ink">
-              {entry.text}
+              {shownText(entry)}
             </span>
           </span>
         ))}

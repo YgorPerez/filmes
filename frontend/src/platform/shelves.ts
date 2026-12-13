@@ -28,6 +28,8 @@ export type ShelfFilm = {
   readonly poster: string | null
   /** Her Nota prevista, 1 to 10, or null when none. */
   readonly predicted: number | null
+  /** How sure it is, 0 to 1 (#1702), or null with no Nota prevista. */
+  readonly confidence: number | null
 }
 
 /** One row of the home. */
@@ -102,6 +104,7 @@ async function drawing(
     year: f.year,
     poster: covers[f.id] ?? null,
     predicted: f.predictedRating?.[person]?.value ?? null,
+    confidence: f.predictedRating?.[person]?.confidence ?? null,
   })
 }
 
