@@ -2,12 +2,14 @@ import { readArrivalsPage } from '#/content/arrivals'
 import { DIARY_PAGE_SIZE } from '#/content/diary-form'
 import { readMyDiary } from '#/content/diary'
 import { readFeedPage } from '#/content/feed'
+import { readReviewsPage } from '#/content/public-reviews'
 import { readProfileSearch } from '#/content/profile-search'
 import { readFollowList } from '#/content/follows'
 import { readProfileDiary, readProfilePage } from '#/content/profile'
 import type { DiaryList } from '@filmes/engine'
 import type { ArrivalsScreenPage } from '#/platform/arrivals'
 import type { FeedScreenPage } from '#/platform/feed'
+import type { ReviewsScreenPage } from '#/platform/public-reviews'
 import type { FollowListPage, FollowSide } from '#/platform/follows'
 import type { ProfileDiaryPage, ProfilePage } from '#/platform/profile'
 import type { QueryClient } from '@tanstack/react-query'
@@ -55,6 +57,36 @@ export function useFeedPages() {
   const list = useListPages(feedQuery())
   const read = list.pages.filter((page) => page !== null)
   const page: FeedScreenPage = {
+    items: read.flatMap((p) => p.items),
+    next: read.at(-1)?.next ?? null,
+  }
+  return { page, list }
+}
+
+/** The Resenhas tab of Amigos (#1680): public Resenhas from anyone. */
+export const reviewsQuery = () =>
+  cursorListQuery(
+    ['resenhas'],
+    (cursor) => readReviewsPage({ data: { cursor } }),
+    (page: ReviewsScreenPage) => page.next,
+  )
+
+/** Amigos' Resenhas loader: the first page into the query. The engine that
+ * cannot run is the page that failed to open, with nothing kept. */
+export async function loadReviews(queryClient: QueryClient) {
+  const query = reviewsQuery()
+  const reviews = await queryClient.ensureInfiniteQueryData(query)
+  if (reviews.pages[0] === null) {
+    queryClient.removeQueries({ queryKey: query.queryKey })
+    throw new Error('reviews unavailable')
+  }
+}
+
+/** The Resenhas read so far, as one page, and the way to the next. */
+export function useReviewsPages() {
+  const list = useListPages(reviewsQuery())
+  const read = list.pages.filter((page) => page !== null)
+  const page: ReviewsScreenPage = {
     items: read.flatMap((p) => p.items),
     next: read.at(-1)?.next ?? null,
   }

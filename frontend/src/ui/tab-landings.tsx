@@ -92,12 +92,19 @@ export function TodayMore({
 export function FriendsLanding({
   handle,
   people,
+  tabs,
+  heading = friends.feed,
   children,
 }: {
   handle: string
   /** The search for Perfis to follow (`profile-search.tsx`). */
   people: ReactNode
-  /** The Feed (`feed.tsx`'s `FeedList`). */
+  /** Seguindo and Resenhas (`reviews.tsx`, #1680): with them, the
+   * section's heading is only for the screen reader. */
+  tabs?: ReactNode
+  /** The open tab's name. */
+  heading?: string
+  /** The Feed (`feed.tsx`'s `FeedList`), or the Resenhas. */
   children: ReactNode
 }) {
   const perfil = `/u/${encodeURIComponent(handle)}`
@@ -121,9 +128,10 @@ export function FriendsLanding({
       }
     >
       <section aria-labelledby="amigos-feed" className="flex flex-col gap-2">
-        <h2 id="amigos-feed" className="text-title-m">
-          {friends.feed}
+        <h2 id="amigos-feed" className={tabs ? 'sr-only' : 'text-title-m'}>
+          {heading}
         </h2>
+        {tabs}
         {children}
       </section>
     </Landing>
