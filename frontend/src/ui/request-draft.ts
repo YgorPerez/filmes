@@ -14,6 +14,7 @@ export type RequestDraft = {
 const keyOf = (owner: string) => `filmes-pedido:${owner}`
 const listeners = new Set<() => void>()
 let revision = 0
+let clears = 0
 
 const changed = () => {
   revision += 1
@@ -69,8 +70,13 @@ export function saveRequestDraft(owner: string, draft: RequestDraft): void {
 
 export function clearRequestDraft(owner: string): void {
   openStorage()?.removeItem(keyOf(owner))
+  clears += 1
   changed()
 }
+
+/** How many times a draft was cleared: an edit made before a clear is not
+ * saved after it (the form unmounting once the Session opened). */
+export const requestDraftClears = (): number => clears
 
 export function mergeRequestDraft(
   draft: RequestDraft,

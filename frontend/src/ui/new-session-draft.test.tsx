@@ -100,3 +100,15 @@ it('leaves the saved request as it was when a note (`?nota=`) fills the form', (
 
   expect(localStorage.getItem('filmes-pedido:bruno')).toBe(stored)
 })
+
+it('saves what she typed when the page is left, with no step change', async () => {
+  const user = userEvent.setup({ delay: null })
+  render(<NewSession options={OPTIONS} />)
+  const sentence = document.querySelector<HTMLInputElement>('[name="pedido"]')
+  if (!sentence) throw new Error('missing request sentence')
+  await user.type(sentence, 'algo tenso')
+
+  window.dispatchEvent(new Event('pagehide'))
+
+  expect(localStorage.getItem('filmes-pedido:bruno')).toContain('algo tenso')
+})
