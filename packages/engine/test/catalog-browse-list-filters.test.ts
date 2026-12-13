@@ -5,7 +5,12 @@
 // Prado (Q9000001) directs 101–106 and 3401; As Horas Lentas (tt9000104) is
 // on Netflix in TMDB's recorded offers and TMDB knows no offer of the rest.
 import { describe, expect, test } from 'vite-plus/test'
-import { browseCatalog, browseCount, type BrowseRequest } from '../src/index.ts'
+import {
+  browseCatalog,
+  browseCount,
+  searchFilterItems,
+  type BrowseRequest,
+} from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
 import { RECORDINGS } from './sources/support.ts'
 
@@ -39,6 +44,25 @@ async function all(
 const without = (from: ReadonlyArray<string>, out: ReadonlyArray<string>) =>
   from.filter((id) => !out.includes(id))
 
+test('the sheet finds original saga names and resolves linked chips by QID', async () => {
+  const fixture = useFixture()
+  const sagas = await fixture.ok(searchFilterItems('sagas', 'Brawl Universe'))
+  expect(sagas[0]).toEqual({
+    id: 'Q9016505',
+    label: 'Universo da Briga',
+    exact: true,
+  })
+  expect(await fixture.ok(searchFilterItems('sagas', 'Q9016506'))).toEqual([
+    { id: 'Q9016506', label: 'Brawl Universe: Phase One', exact: true },
+  ])
+  expect(await fixture.ok(searchFilterItems('studios', 'Q9055807'))).toEqual([
+    { id: 'Q9055807', label: 'Estúdio Aurora', exact: true },
+  ])
+  expect(await fixture.ok(searchFilterItems('composers', 'Q9055807'))).toEqual(
+    [],
+  )
+})
+
 describe('exclude', () => {
   test('IMDb genres: a film with any of them is out', async () => {
     const fixture = useFixture()
@@ -60,6 +84,9 @@ describe('exclude', () => {
     { countries: ['Q9055402'] },
     { languages: ['Q1321'] },
     { people: [HELENA_PRADO] },
+    { sagas: ['Q9016502'] },
+    { composers: ['Q9055805'] },
+    { studios: ['Q9055807'] },
   ])('%j leaves the complement of its include', async (ask) => {
     const fixture = useFixture()
     const everything = await all(fixture)

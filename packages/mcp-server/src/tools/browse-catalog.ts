@@ -62,7 +62,7 @@ export default defineTool({
     '"Horror"; o Q... do Wikidata); um nome que o Catálogo não tem é erro invalid_usage, com a lista dos que há. ' +
     'As prateleiras (Criterion, Palma de Ouro, "os 250 de maior nota") são filtros: `curatedList`, `award` e `topRated`. ' +
     '`include` e `exclude` levam listas de valores de cada filtro (gênero, Clima, tag, país, idioma, década, serviço de streaming, prêmio, ' +
-    'lista curada, pessoa): `include` fica com o filme de um dos valores de cada campo (OU dentro do campo, E entre campos, junto com os ' +
+    'lista curada, pessoa, Saga, compositor e estúdio): `include` fica com o filme de um dos valores de cada campo (OU dentro do campo, E entre campos, junto com os ' +
     'campos de um valor só acima), e `exclude` tira o filme com qualquer um dos valores ("terror ou suspense, sem os anos 80, fora da Netflix"). ' +
     '`q` busca pelo título (o brasileiro, o original ou outro), sem acento nem maiúscula, junto com os outros filtros; ' +
     'com ele a página traz também `people`, até 6 pessoas que a busca acha ({id Q..., name, role}). ' +

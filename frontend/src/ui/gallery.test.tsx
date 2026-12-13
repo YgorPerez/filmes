@@ -11,6 +11,20 @@ import type { GalleryView } from '#/platform/gallery'
 import { GalleryScreen } from './gallery'
 
 vi.mock('#/content/gallery', () => ({
+  readFilterItems: async ({
+    data,
+  }: {
+    data: { field: string; query: string }
+  }) => {
+    const items = [
+      ['sagas', 'Q1', 'Trilogia do Cais'],
+      ['composers', 'Q2', 'Joana Brito'],
+      ['studios', 'Q3', 'Estúdio Aurora'],
+    ] as const
+    return items.flatMap(([field, id, label]) =>
+      field === data.field && id === data.query ? [{ id, label }] : [],
+    )
+  },
   readGalleryCount: vi.fn<() => Promise<number>>(async () => 3),
 }))
 
@@ -91,6 +105,29 @@ it('shows each film as a poster that opens its page, with the year and the IMDb'
   // No poster: the title on the cover.
   expect(within(links[1]!).getAllByText('Sal & Ferrugem')).toHaveLength(2)
   expect(screen.getByText('1.234')).toBeTruthy()
+})
+
+it('names the filters from a link and removes only the tapped chip', async () => {
+  const onSearch = vi.fn<(next: GallerySearch) => void>()
+  render(
+    <GalleryScreen
+      gallery={GALLERY}
+      search={{ saga: 'Q1', compositor: 'Q2', 'sem-estudio': 'Q3' }}
+      onSearch={onSearch}
+    />,
+  )
+  const remove = await screen.findByRole('button', {
+    name: 'Tirar sem Estúdio Aurora',
+  })
+  expect(
+    screen.getByRole('button', { name: 'Tirar Trilogia do Cais' }),
+  ).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Tirar Joana Brito' })).toBeTruthy()
+  await userEvent.click(remove)
+  expect(onSearch).toHaveBeenLastCalledWith({ saga: 'Q1', compositor: 'Q2' })
+  await userEvent.click(screen.getByRole('button', { name: /^Mais filtros/ }))
+  for (const name of ['Buscar saga', 'Buscar compositor', 'Buscar estúdio'])
+    expect(screen.getByLabelText(name)).toBeTruthy()
 })
 
 it('keeps the header and the band while a change of filters comes, the grid waiting (#1040)', () => {

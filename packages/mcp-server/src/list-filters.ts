@@ -5,6 +5,9 @@
 
 import {
   browseOptions,
+  engineError,
+  searchFilterItems,
+  type FilterItemField,
   personIds,
   type BrowseOption,
   type ListFilter,
@@ -74,14 +77,47 @@ export const listFilterInput = z.object({
   people: names(
     'pessoas do Catálogo por nome ou QID: direção, roteiro, elenco (qualquer crédito), fotografia ou produção',
   ),
+  sagas: names('Sagas (séries de filmes ou franquias), pelo nome ou QID'),
+  composers: names('compositores da música, pelo nome ou QID'),
+  studios: names('estúdios, pelo nome ou QID'),
 })
 type ListFilterInput = z.infer<typeof listFilterInput>
+
+const itemIds = (field: FilterItemField, values: string[] | undefined) =>
+  values === undefined
+    ? Effect.succeed(undefined)
+    : Effect.forEach(values, (value) =>
+        Effect.gen(function* () {
+          if (/^Q\d+$/u.test(value)) return value
+          const matches = yield* searchFilterItems(field, value)
+          const [first, second] = matches
+          if (!first)
+            return yield* engineError(
+              'unknown_target',
+              `${field}: "${value}" não está no Catálogo`,
+            )
+          if (!second || (first.exact && !second.exact)) return first.id
+          const choices = matches.map((m) => `${m.label} (${m.id})`).join(', ')
+          return yield* invalidUsage(
+            `${field}: "${value}" tem mais de um resultado: ${choices}; passe o QID`,
+          )
+        }),
+      )
 
 /** The filters with names as the engine's ids. */
 export const resolveListFilter = (filter: ListFilterInput | undefined) =>
   Effect.gen(function* () {
     if (filter === undefined) return undefined
-    const { genres, countries, languages, people, ...rest } = filter
+    const {
+      genres,
+      countries,
+      languages,
+      people,
+      sagas,
+      composers,
+      studios,
+      ...rest
+    } = filter
     const options =
       genres === undefined && countries === undefined && languages === undefined
         ? undefined
@@ -100,6 +136,9 @@ export const resolveListFilter = (filter: ListFilterInput | undefined) =>
         genres: yield* each(genres, options?.genres, 'o gênero'),
         countries: yield* each(countries, options?.countries, 'o país'),
         languages: yield* each(languages, options?.languages, 'o idioma'),
+        sagas: yield* itemIds('sagas', sagas),
+        composers: yield* itemIds('composers', composers),
+        studios: yield* itemIds('studios', studios),
         people: people === undefined ? undefined : yield* personIds(people),
       }).filter(([, values]) => values !== undefined),
     )

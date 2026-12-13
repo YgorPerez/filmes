@@ -481,7 +481,7 @@ export default defineTool({
       .optional()
       .describe(
         'Filtros de lista, como os da Galeria: "terror ou suspense dos anos 90, sem nada da Netflix", "sem anime", "nada do Tarantino". ' +
-          'Gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada e pessoa, cada um com valores a incluir e a excluir. ' +
+          'Gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga, compositor e estúdio, cada um com valores a incluir e a excluir. ' +
           'Nunca afrouxa. Com session, fica nos refazeres seguintes sem repetir; filtros novos substituem, e `{}` tira',
       ),
     noWithPeople: z

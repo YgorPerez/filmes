@@ -50,7 +50,7 @@ export const REQUEST_STEPS = {
     },
     origem: {
       title: 'Origem e prêmios',
-      lead: 'País, idioma, prêmios, listas e a classificação.',
+      lead: 'País, idioma, prêmios, listas, saga, compositor, estúdio e classificação.',
       line: 'Origem',
     },
     tags: {

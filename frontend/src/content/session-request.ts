@@ -29,7 +29,8 @@
 // include and exclude (`SESSION_PARAMS`): the Clima's are `so-climas` and
 // `sem-climas` (Só de and Nada de), the tag's `so-tags` and `sem-tags`, the
 // person's `com` and `sem-com`, and the rest (`genero`, `decada`,
-// `streaming`, `pais`, `idioma-original`, `premio`, `curadoria`, each with
+// `streaming`, `pais`, `idioma-original`, `premio`, `curadoria`,
+// `saga`, `compositor`, `estudio`, each with
 // its `sem-`) are the Restrição `list_filters` (`filters`, #988). A value
 // both included and excluded is excluded. With them, the Galeria's filters
 // of Pedir filme's steps (#1531): `oferta` (repeated: `assinatura`,
@@ -39,6 +40,7 @@
 import type { ListFilterField, ListFilters } from '@filmes/engine'
 import { all, field, oneOf, within } from './form-fields'
 import {
+  ORIGIN_GROUPS,
   SESSION_PARAMS,
   TRI,
   fieldsOf,
@@ -227,10 +229,7 @@ const FILTER_GROUPS = [
   'genres',
   'decades',
   'services',
-  'countries',
-  'languages',
-  'awards',
-  'curatedLists',
+  ...ORIGIN_GROUPS,
 ] as const satisfies ReadonlyArray<ListFilterField>
 
 /** The offers Onde assistir counts a service by (#1531), as the
