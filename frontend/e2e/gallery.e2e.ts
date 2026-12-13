@@ -25,6 +25,9 @@ import {
   test,
 } from './support'
 
+const resultCount = (page: Page) =>
+  page.locator('p[aria-live=polite]').filter({ hasText: /^[\d.]+$/ })
+
 const posters = (page: Page) =>
   page.getByRole('list', { name: 'Filmes' }).getByRole('listitem')
 
@@ -110,7 +113,7 @@ test(
     await tab(page, 'Explorar').click()
 
     await expect(page).toHaveURL(/\/explorar$/)
-    await expect(page.getByText('120 filmes')).toBeVisible()
+    await expect(resultCount(page)).toHaveText('120')
     await expect(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toBeVisible()
@@ -138,7 +141,7 @@ test(
       page.getByRole('button', { name: 'Tirar Drama' }),
     ).toBeVisible()
 
-    await expect(page.getByText(/^\d+ filmes$/)).not.toHaveText('120 filmes')
+    await expect(resultCount(page)).not.toHaveText('120')
     await farolIsOut(page)
 
     await page.goto('/explorar')
@@ -187,7 +190,7 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
 
   await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
   await expect(page).toHaveURL(/\/explorar\?maior_nota=sim&ordem=nota$/)
-  await expect(page.getByText('2 filmes')).toBeVisible()
+  await expect(resultCount(page)).toHaveText('2')
   await expect(posters(page).first().getByRole('link')).toHaveAccessibleName(
     'As Horas Lentas (2021)',
   )
@@ -481,7 +484,7 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
     .getByRole('link', { name: 'Séries' })
     .click()
   await expect(page).toHaveURL(/\/explorar\?tipo=serie$/)
-  await expect(page.getByText('3 séries')).toBeVisible()
+  await expect(resultCount(page)).toHaveText('3')
   const shows = page.getByRole('list', { name: 'Séries' }).getByRole('listitem')
   await expect(shows).toHaveCount(3)
   const vila = shows.filter({
