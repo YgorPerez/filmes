@@ -258,6 +258,11 @@ function CountBar({
           {GALLERY.predictedRated}
         </span>
       )}
+      {search.ordem === 'nota' && search.votos === undefined && (
+        <span className="block text-caption text-fg-2">
+          {GALLERY.ratingFloor(gallery.options.topRated.minVotes)}
+        </span>
+      )}
     </p>
   )
 }

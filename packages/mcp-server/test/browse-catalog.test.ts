@@ -51,6 +51,32 @@ describe('browse_catalog', () => {
     assert.deepEqual(predicted.predicted, { among: 109 })
   })
 
+  test('sorts by IMDb rating above 25,000 votes unless minVotes replaces the floor', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const ranked = await c.ok('browse_catalog', {
+      sort: 'rating',
+      limit: 60,
+    })
+    const explicitFloor = await c.ok('browse_catalog', {
+      sort: 'rating',
+      minVotes: 25000,
+      limit: 60,
+    })
+    const lowerFloor = await c.ok('browse_catalog', {
+      sort: 'rating',
+      minVotes: 1000,
+      limit: 60,
+    })
+
+    assert.equal(ranked.total, explicitFloor.total)
+    assert.deepEqual(ids(ranked), ids(explicitFloor))
+    assert.ok(
+      ranked.films.every((film: { votes: number }) => film.votes >= 25000),
+    )
+    assert.equal(ids(lowerFloor)[0], 'tt9005605')
+  })
+
   test('kind show browses the Séries de TV; films otherwise (#531)', async () => {
     const c = await connect(useFixture(), 'bruno')
 

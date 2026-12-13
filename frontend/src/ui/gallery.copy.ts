@@ -147,6 +147,9 @@ export const GALLERY = {
   predictedCount: (count: string, show: boolean) =>
     `${count}, ${show ? 'as mais votadas' : 'os mais votados'} com esses filtros`,
   predictedRated: 'Ordem pela Nota prevista, sem os que já têm Nota.',
+  /** The default vote floor for sorting by the IMDb rating (#1700). */
+  ratingFloor: (votes: number) =>
+    `Na ordem pela Nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais.`,
   /** Explorar's search box (#1478). */
   search: 'Buscar no Catálogo',
   searchPlaceholder: 'Buscar um título',

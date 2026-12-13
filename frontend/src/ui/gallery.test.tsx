@@ -93,6 +93,27 @@ it('shows each film as a poster that opens its page, with the year and the IMDb'
   expect(screen.getByText('1.234 filmes')).toBeTruthy()
 })
 
+it('explains the vote floor under IMDb rating order, unless the address sets one', () => {
+  const { rerender } = render(
+    <GalleryScreen gallery={GALLERY} search={{ ordem: 'nota' }} />,
+  )
+
+  expect(
+    screen.getByText(
+      'Na ordem pela Nota do IMDb, só filmes com 25 mil votos ou mais.',
+    ),
+  ).toBeTruthy()
+
+  rerender(
+    <GalleryScreen gallery={GALLERY} search={{ ordem: 'nota', votos: 1000 }} />,
+  )
+  expect(
+    screen.queryByText(
+      'Na ordem pela Nota do IMDb, só filmes com 25 mil votos ou mais.',
+    ),
+  ).toBeNull()
+})
+
 it('keeps the header and the band while a change of filters comes, the grid waiting (#1040)', () => {
   render(
     <GalleryScreen
