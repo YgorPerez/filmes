@@ -11,13 +11,13 @@ const cursorOf = (value: unknown): string | undefined =>
   typeof value === 'string' && value !== '' ? value : undefined
 
 /** A page of the Resenhas the logged-in Pessoa sees. */
-export const readReviewsPage = createServerFn({ method: 'GET' })
+export const readWriteupsPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((data: unknown) => ({
     cursor: cursorOf((data as { cursor?: unknown } | null)?.cursor),
   }))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appReviewsPage } = await import('#/platform/public-reviews')
-    return appReviewsPage(context.owner.person, data.cursor)
+    const { appWriteupsPage } = await import('#/platform/public-writeups')
+    return appWriteupsPage(context.owner.person, data.cursor)
   })

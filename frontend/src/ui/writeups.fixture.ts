@@ -1,16 +1,16 @@
 // Resenhas for the stories (#1680): two popular ones, one behind a
 // Spoiler, then two recent ones.
 
-import type { ReviewCard } from '#/platform/public-reviews'
+import type { WriteupCard } from '#/platform/public-writeups'
 
-const review = (
+const writeup = (
   id: string,
   title: string,
   person: { handle: string; name: string },
   writeup: string,
-  fields: Partial<ReviewCard> &
-    Partial<Pick<ReviewCard['entry'], 'rating' | 'spoiler'>> = {},
-): ReviewCard => {
+  fields: Partial<WriteupCard> &
+    Partial<Pick<WriteupCard['entry'], 'rating' | 'spoiler'>> = {},
+): WriteupCard => {
   const { rating = null, spoiler = false, ...card } = fields
   return {
     kind: 'diary',
@@ -38,8 +38,8 @@ const BETO = { handle: 'beto', name: 'Beto' }
 const CAIO = { handle: 'caio', name: 'Caio' }
 const DORA = { handle: 'dora', name: 'Dora' }
 
-export const REVIEW_ITEMS: readonly ReviewCard[] = [
-  review(
+export const REVIEW_ITEMS: readonly WriteupCard[] = [
+  writeup(
     '2026-12-10-1',
     'O Farol de Areia',
     BETO,
@@ -50,13 +50,13 @@ export const REVIEW_ITEMS: readonly ReviewCard[] = [
       counts: { hearts: 5, comments: 2 },
     },
   ),
-  review('2026-12-09-1', 'Cais 2', CAIO, 'O barco afunda no final.', {
+  writeup('2026-12-09-1', 'Cais 2', CAIO, 'O barco afunda no final.', {
     rating: 6,
     spoiler: true,
     popular: true,
     counts: { hearts: 1, comments: 0 },
   }),
-  review(
+  writeup(
     '2026-12-12-1',
     'Quermesse',
     DORA,
@@ -65,7 +65,7 @@ export const REVIEW_ITEMS: readonly ReviewCard[] = [
       rating: 8,
     },
   ),
-  review(
+  writeup(
     '2026-12-11-1',
     'Vila Serena',
     BETO,

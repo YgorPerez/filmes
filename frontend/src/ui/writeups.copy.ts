@@ -1,10 +1,10 @@
 // The words of Amigos' tabs and its Resenhas (#1680, map #1676).
 
-export const REVIEWS = {
+export const WRITEUPS = {
   tabs: {
     label: 'O que ver em Amigos',
     following: 'Seguindo',
-    reviews: 'Resenhas',
+    writeups: 'Resenhas',
   },
   title: 'Resenhas',
   popular: 'Populares da semana',

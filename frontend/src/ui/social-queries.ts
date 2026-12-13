@@ -2,7 +2,7 @@ import { readArrivalsPage } from '#/content/arrivals'
 import { DIARY_PAGE_SIZE } from '#/content/diary-form'
 import { readMyDiary } from '#/content/diary'
 import { readFeedPage, readFeedWatched } from '#/content/feed'
-import { readReviewsPage } from '#/content/public-reviews'
+import { readWriteupsPage } from '#/content/public-writeups'
 import { readProfileSearch } from '#/content/profile-search'
 import { readFollowList } from '#/content/follows'
 import {
@@ -13,7 +13,7 @@ import {
 import type { DiaryList } from '@filmes/engine'
 import type { ArrivalsScreenPage } from '#/platform/arrivals'
 import type { FeedScreenPage } from '#/platform/feed'
-import type { ReviewsScreenPage } from '#/platform/public-reviews'
+import type { WriteupsScreenPage } from '#/platform/public-writeups'
 import type { FollowListPage, FollowSide } from '#/platform/follows'
 import type {
   ProfileDiaryPage,
@@ -84,29 +84,29 @@ export function useFeedPages() {
 }
 
 /** The Resenhas tab of Amigos (#1680): public Resenhas from anyone. */
-export const reviewsQuery = () =>
+export const writeupsQuery = () =>
   cursorListQuery(
     ['resenhas'],
-    (cursor) => readReviewsPage({ data: { cursor } }),
-    (page: ReviewsScreenPage) => page.next,
+    (cursor) => readWriteupsPage({ data: { cursor } }),
+    (page: WriteupsScreenPage) => page.next,
   )
 
 /** Amigos' Resenhas loader: the first page into the query. The engine that
  * cannot run is the page that failed to open, with nothing kept. */
-export async function loadReviews(queryClient: QueryClient) {
-  const query = reviewsQuery()
-  const reviews = await queryClient.ensureInfiniteQueryData(query)
-  if (reviews.pages[0] === null) {
+export async function loadWriteups(queryClient: QueryClient) {
+  const query = writeupsQuery()
+  const writeups = await queryClient.ensureInfiniteQueryData(query)
+  if (writeups.pages[0] === null) {
     queryClient.removeQueries({ queryKey: query.queryKey })
-    throw new Error('reviews unavailable')
+    throw new Error('writeups unavailable')
   }
 }
 
 /** The Resenhas read so far, as one page, and the way to the next. */
-export function useReviewsPages() {
-  const list = useListPages(reviewsQuery())
+export function useWriteupsPages() {
+  const list = useListPages(writeupsQuery())
   const read = list.pages.filter((page) => page !== null)
-  const page: ReviewsScreenPage = {
+  const page: WriteupsScreenPage = {
     items: read.flatMap((p) => p.items),
     next: read.at(-1)?.next ?? null,
   }

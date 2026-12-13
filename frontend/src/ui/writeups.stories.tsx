@@ -6,13 +6,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
 import { dark } from './ds/theme-decorators'
 import { FEED } from './follow.copy'
-import { FriendsTabs, ReviewsList } from './reviews'
-import { REVIEWS } from './reviews.copy'
-import { REVIEW_ITEMS } from './reviews.fixture'
+import { FriendsTabs, WriteupsList } from './writeups'
+import { WRITEUPS } from './writeups.copy'
+import { REVIEW_ITEMS } from './writeups.fixture'
 import { FriendsLanding } from './tab-landings'
 
 const meta = {
-  component: ReviewsList,
+  component: WriteupsList,
   parameters: { layout: 'fullscreen', axe: true, tapTargets: true },
   args: { page: { items: REVIEW_ITEMS, next: null } },
   render: (args) => (
@@ -20,33 +20,33 @@ const meta = {
       handle="bruno"
       people={null}
       tabs={<FriendsTabs current="resenhas" />}
-      heading={REVIEWS.title}
+      heading={WRITEUPS.title}
     >
-      <ReviewsList {...args} />
+      <WriteupsList {...args} />
     </FriendsLanding>
   ),
-} satisfies Meta<typeof ReviewsList>
+} satisfies Meta<typeof WriteupsList>
 
 export default meta
 
 type Story = StoryObj<typeof meta>
 
-export const Reviews: Story = {
+export const Writeups: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     const headings = page
       .getAllByRole('heading', { level: 3 })
       .map((h) => h.textContent)
-    await expect(headings).toEqual([REVIEWS.popular, REVIEWS.recent])
+    await expect(headings).toEqual([WRITEUPS.popular, WRITEUPS.recent])
     // The tabs are links, Resenhas the open one.
     const tabs = within(
-      page.getByRole('navigation', { name: REVIEWS.tabs.label }),
+      page.getByRole('navigation', { name: WRITEUPS.tabs.label }),
     )
     await expect(
-      tabs.getByRole('link', { name: REVIEWS.tabs.following }),
+      tabs.getByRole('link', { name: WRITEUPS.tabs.following }),
     ).toHaveAttribute('href', '/amigos')
     await expect(
-      tabs.getByRole('link', { name: REVIEWS.tabs.reviews }),
+      tabs.getByRole('link', { name: WRITEUPS.tabs.writeups }),
     ).toHaveAttribute('aria-current', 'page')
     // Who wrote it, and the way to the entry's page.
     await expect(
@@ -60,7 +60,7 @@ export const Reviews: Story = {
     await expect(spoiler).not.toBeVisible()
     await userEvent.click(page.getByText(FEED.spoiler))
     await expect(spoiler).toBeVisible()
-    await expect(page.getByText(REVIEWS.end)).toBeVisible()
+    await expect(page.getByText(WRITEUPS.end)).toBeVisible()
   },
 }
 
@@ -77,7 +77,7 @@ export const OnlyRecent: Story = {
       within(canvasElement)
         .getAllByRole('heading', { level: 3 })
         .map((h) => h.textContent),
-    ).toEqual([REVIEWS.recent])
+    ).toEqual([WRITEUPS.recent])
   },
 }
 
@@ -86,7 +86,7 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('heading', {
-        name: REVIEWS.empty.title,
+        name: WRITEUPS.empty.title,
       }),
     ).toBeVisible()
   },
@@ -98,7 +98,7 @@ export const Tabs: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('link', {
-        name: REVIEWS.tabs.following,
+        name: WRITEUPS.tabs.following,
       }),
     ).toHaveAttribute('aria-current', 'page')
   },

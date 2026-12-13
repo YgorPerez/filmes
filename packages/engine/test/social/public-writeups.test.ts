@@ -10,10 +10,10 @@ import {
   diaryAdd,
   heart,
   hide,
-  publicReviews,
+  publicWriteups,
   setProfilePublic,
   signIn,
-  type PublicReview,
+  type PublicWriteup,
   type RunOptions,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
@@ -33,7 +33,7 @@ const signUp = async (fixture: Fixture, sub: string, name: string) => {
 const on = (day: string) => ({ FILMES_HOJE: day })
 
 /** Who wrote each item, and about which film. */
-const what = (items: readonly PublicReview[]) =>
+const what = (items: readonly PublicWriteup[]) =>
   items.map((item) => `${item.person.handle}:${item.entry.film}`)
 
 test('has the public entries with a Resenha of anyone she sees, newest first', async () => {
@@ -87,7 +87,7 @@ test('has the public entries with a Resenha of anyone she sees, newest first', a
     dora.as,
   )
 
-  const page = await fixture.ok(publicReviews({ viewer: 'ana' }))
+  const page = await fixture.ok(publicWriteups({ viewer: 'ana' }))
 
   expect(what(page.items)).toEqual([
     'ana:tt9000103',
@@ -116,9 +116,9 @@ test('has the public entries with a Resenha of anyone she sees, newest first', a
   })
   // Her own closed Perfil keeps her entry out for her too.
   expect(
-    what((await fixture.ok(publicReviews({ viewer: 'dora' }))).items),
+    what((await fixture.ok(publicWriteups({ viewer: 'dora' }))).items),
   ).not.toContain('dora:tt9000101')
-  expect(await fixture.ok(publicReviews({ viewer: null }))).toEqual({
+  expect(await fixture.ok(publicWriteups({ viewer: null }))).toEqual({
     items: [],
     next: null,
   })
@@ -177,7 +177,7 @@ test('puts the popular of the week first, by Curtidas and comments of the last 7
     caio.as,
   )
 
-  const { items } = await fixture.ok(publicReviews({ viewer: 'ana' }))
+  const { items } = await fixture.ok(publicWriteups({ viewer: 'ana' }))
 
   expect(items.map((item) => item.entry.id)).toEqual([
     talked.id,
@@ -199,7 +199,7 @@ test('puts the popular of the week first, by Curtidas and comments of the last 7
 
   // A week later, nothing is popular: the newest first.
   const later = await fixture.ok(
-    publicReviews({ viewer: 'ana' }),
+    publicWriteups({ viewer: 'ana' }),
     on('2026-11-27'),
   )
   expect(later.items.map((item) => item.entry.id)).toEqual([
@@ -240,17 +240,17 @@ test('a Bloqueio and an Oculto keep entries and reactions out', async () => {
     vera.as,
   )
 
-  const forAna = await fixture.ok(publicReviews({ viewer: 'ana' }))
+  const forAna = await fixture.ok(publicWriteups({ viewer: 'ana' }))
   expect(what(forAna.items)).toEqual(['beto:tt9000101'])
   // Caio's Curtida does not count for whom he is blocked from.
   expect(forAna.items[0]).toMatchObject({ hearts: 0, popular: false })
 
-  const forBeto = await fixture.ok(publicReviews({ viewer: 'beto' }))
+  const forBeto = await fixture.ok(publicWriteups({ viewer: 'beto' }))
   expect(what(forBeto.items)).toEqual(['beto:tt9000101'])
   expect(forBeto.items[0]).toMatchObject({ hearts: 1, popular: true })
   // The admin passes the Oculto.
   expect(
-    what((await fixture.ok(publicReviews({ viewer: 'vera' }))).items),
+    what((await fixture.ok(publicWriteups({ viewer: 'vera' }))).items),
   ).toEqual(['beto:tt9000101', 'caio:tt9000102'])
 })
 
@@ -261,13 +261,13 @@ test('pages walk every entry once, and a bad size is refused', async () => {
   const films = ['tt9000101', 'tt9000102', 'tt9000103', 'tt9000104']
   for (const film of films)
     await fixture.ok(diaryAdd({ film, writeup: 'Texto.' }), {}, beto.as)
-  const all = await fixture.ok(publicReviews({ viewer: 'ana' }))
+  const all = await fixture.ok(publicWriteups({ viewer: 'ana' }))
 
   const seen: string[] = []
   let cursor: string | undefined
   for (;;) {
     const page = await fixture.ok(
-      publicReviews({
+      publicWriteups({
         viewer: 'ana',
         limit: 3,
         ...(cursor === undefined ? {} : { cursor }),
@@ -280,6 +280,6 @@ test('pages walk every entry once, and a bad size is refused', async () => {
 
   expect(seen).toEqual(all.items.map((item) => item.entry.id))
   expect(what(all.items)).toEqual(films.toReversed().map((f) => `beto:${f}`))
-  const done = await fixture.run(publicReviews({ viewer: 'ana', limit: 0 }))
+  const done = await fixture.run(publicWriteups({ viewer: 'ana', limit: 0 }))
   expect(done.exitCode).toBe(2)
 })

@@ -81,7 +81,7 @@ _Evitar_: histórico, atividade
 **Escolha da Sessão** [session pick, `SessionPick`]:
 No lado público, o filme de uma Sessão de que a Pessoa foi Presente (o Filme escolhido, ou o Hoje é este confirmado), no dia da Sessão: só ela e o filme, nunca os outros Presentes (#1677).
 
-**Resenhas** [public reviews, `publicReviews`]:
+**Resenhas** [public writeups, `publicWriteups`]:
 A aba de Amigos com as entradas públicas do Diário que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra.
 _Evitar_: críticas, reviews (review é o Tipo de Evidência de terceiros)
 

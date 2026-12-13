@@ -1,14 +1,17 @@
-import type { ReviewCard, ReviewsScreenPage } from '#/platform/public-reviews'
+import type {
+  WriteupCard,
+  WriteupsScreenPage,
+} from '#/platform/public-writeups'
 import { EmptyState } from './ds/empty-state'
 import { SegmentedLinks } from './ds/segmented-links'
 import { CARD_ROW, FEED_WORDS, FeedRow } from './feed'
 import type { MorePages } from './kit/more-button'
 import { LoadMoreFoot, PagedList } from './kit/paged-list'
-import { REVIEWS } from './reviews.copy'
+import { WRITEUPS } from './writeups.copy'
 
 // Amigos' two tabs and its Resenhas (#1680, map #1676). Seguindo is the
 // Feed; Resenhas the public entries of the Diário with a Resenha, from
-// anyone whose Perfil she sees (`publicReviews`, #1679), as the Feed's
+// anyone whose Perfil she sees (`publicWriteups`, #1679), as the Feed's
 // cards: who, the film, the Nota, the Resenha (folded behind its Spoiler),
 // the Curtidas and comments, and the way to the entry's page. "Populares
 // da semana" heads the popular part and "Recentes" the rest. The list
@@ -24,17 +27,17 @@ export const friendsTabPath = (tab: FriendsTab) =>
 export function FriendsTabs({ current }: { current: FriendsTab }) {
   return (
     <SegmentedLinks
-      label={REVIEWS.tabs.label}
+      label={WRITEUPS.tabs.label}
       route
       options={[
         {
           href: friendsTabPath('feed'),
-          label: REVIEWS.tabs.following,
+          label: WRITEUPS.tabs.following,
           current: current === 'feed',
         },
         {
           href: friendsTabPath('resenhas'),
-          label: REVIEWS.tabs.reviews,
+          label: WRITEUPS.tabs.writeups,
           current: current === 'resenhas',
         },
       ]}
@@ -42,32 +45,32 @@ export function FriendsTabs({ current }: { current: FriendsTab }) {
   )
 }
 
-const keyOf = (item: ReviewCard) => item.entry.id
+const keyOf = (item: WriteupCard) => item.entry.id
 
 /** The heading a row opens with: the first popular one's and the first
  * recent one's. */
-const headingAt = (items: readonly ReviewCard[], index: number) => {
+const headingAt = (items: readonly WriteupCard[], index: number) => {
   const item = items[index]
   if (item === undefined) return null
   const before = items[index - 1]
-  if (item.popular) return index === 0 ? REVIEWS.popular : null
-  return before === undefined || before.popular ? REVIEWS.recent : null
+  if (item.popular) return index === 0 ? WRITEUPS.popular : null
+  return before === undefined || before.popular ? WRITEUPS.recent : null
 }
 
-export function ReviewsList({
+export function WriteupsList({
   page,
   more,
 }: {
   /** The pages read so far, as one. */
-  page: ReviewsScreenPage
+  page: WriteupsScreenPage
   /** The next page; none, the list holds what it has. */
   more?: MorePages
 }) {
   const { items, next } = page
   if (items.length === 0)
     return (
-      <EmptyState icon="comment" title={REVIEWS.empty.title}>
-        {REVIEWS.empty.body}
+      <EmptyState icon="comment" title={WRITEUPS.empty.title}>
+        {WRITEUPS.empty.body}
       </EmptyState>
     )
   return (
@@ -89,7 +92,7 @@ export function ReviewsList({
             </>
           )
         }}
-        label={REVIEWS.title}
+        label={WRITEUPS.title}
         className="flex flex-col border-b border-line"
         estimateRow={CARD_ROW}
         more={more}
@@ -98,7 +101,9 @@ export function ReviewsList({
         Foot={LoadMoreFoot}
       />
       {next === null && (
-        <p className="pt-4 text-center text-caption text-fg-2">{REVIEWS.end}</p>
+        <p className="pt-4 text-center text-caption text-fg-2">
+          {WRITEUPS.end}
+        </p>
       )}
     </div>
   )

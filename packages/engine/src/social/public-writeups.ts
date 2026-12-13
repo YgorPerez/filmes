@@ -29,7 +29,7 @@ const PAGE_MAX = 100
 /** The days "da semana" counts back, Hoje included. */
 export const POPULAR_DAYS = 7
 
-export interface PublicReviewsInput {
+export interface PublicWriteupsInput {
   /** Quem olha; nobody logged in gets no page. */
   readonly viewer: Viewer
   /** The `next` of the page before; the first page without it. */
@@ -39,7 +39,7 @@ export interface PublicReviewsInput {
 }
 
 /** An entry with a Resenha, as the Feed shows an entry of the Diário. */
-export interface PublicReview {
+export interface PublicWriteup {
   /** The day it was written. */
   readonly at: string
   readonly person: FeedPerson
@@ -53,8 +53,8 @@ export interface PublicReview {
   readonly hearted: boolean
 }
 
-export interface PublicReviewsPage {
-  readonly items: readonly PublicReview[]
+export interface PublicWriteupsPage {
+  readonly items: readonly PublicWriteup[]
   /** The `cursor` of the next page; `null` on the last. */
   readonly next: string | null
 }
@@ -68,7 +68,7 @@ interface Reaction {
 interface Row {
   readonly key: string
   readonly owner: string
-  readonly build: (person: FeedPerson) => PublicReview
+  readonly build: (person: FeedPerson) => PublicWriteup
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
@@ -200,10 +200,10 @@ const personOf = (handle: string) =>
 
 /** A page of the Resenhas tab: the entries after `cursor`. While the
  * reactions stay the same, paging never repeats nor skips one. */
-export const publicReviews = (
-  input: PublicReviewsInput,
+export const publicWriteups = (
+  input: PublicWriteupsInput,
 ): Effect.Effect<
-  PublicReviewsPage,
+  PublicWriteupsPage,
   EngineError | SqliteError,
   DataStore | Environment | Sqlite | Run
 > =>
