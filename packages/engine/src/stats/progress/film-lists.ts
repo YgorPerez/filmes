@@ -11,7 +11,11 @@ import { readPersonBySlug } from '../../people/people.ts'
 import { AccountAccess } from '../../runtime/AccountAccess.ts'
 import { engineError, type EngineError } from '../../runtime/EngineError.ts'
 import type { Environment } from '../../runtime/Environment.ts'
-import { Sqlite, type SqliteError } from '../../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type Connection,
+  type SqliteError,
+} from '../../sqlite/Sqlite.ts'
 import { text } from '../../sqlite/row.ts'
 import {
   readFilmList,
@@ -19,6 +23,7 @@ import {
   type FilmList,
 } from '../../social/FilmList.ts'
 import { visibilityFor, type SocialItem } from '../../social/visibility.ts'
+import { withProgress, type ProgressFilm } from './titles.ts'
 import type { FilmSet } from '../film-set.ts'
 
 /** A Lista of the progress: its films and how many of them are in the set. */
@@ -31,6 +36,7 @@ export interface FilmListProgress {
   readonly ownerName: string
   readonly seen: number
   readonly total: number
+  readonly titles: readonly ProgressFilm[]
 }
 
 const itemOf = (list: FilmList): SocialItem => ({
@@ -117,22 +123,19 @@ export const listInView = (
 
 /** Each Lista with its films in the set; an empty Lista is out. */
 export const filmListsProgress = (
+  db: Connection,
   set: FilmSet,
   lists: ReadonlyArray<ListInView>,
-): ReadonlyArray<FilmListProgress> => {
-  const seen = new Set(set.films)
-  return lists.flatMap(({ list, ownerName }) =>
-    list.items.length === 0
-      ? []
-      : [
-          {
-            id: list.id,
-            title: list.title,
-            owner: list.owner,
-            ownerName,
-            seen: list.items.filter((i) => seen.has(i.film)).length,
-            total: list.items.length,
-          },
-        ],
+  maxFilms: number,
+): Effect.Effect<ReadonlyArray<FilmListProgress>, SqliteError> =>
+  withProgress(
+    db,
+    set,
+    lists
+      .filter(({ list }) => list.items.length > 0)
+      .map(({ list, ownerName }) => ({
+        item: { id: list.id, title: list.title, owner: list.owner, ownerName },
+        films: list.items.map((i) => i.film),
+      })),
+    maxFilms,
   )
-}

@@ -370,3 +370,17 @@ describe('include and exclude (#989)', () => {
     expect(browseRequestOf(search, 'bruno').q).toBe('horas')
   })
 })
+
+it('keeps the Lista from progress apart from the watchlist', () => {
+  const search = gallerySearch(
+    defaultParseSearch('?lista_id=a1b2c3d4e5&visto=nao'),
+  )
+  expect(galleryHref(search)).toBe('/explorar?lista_id=a1b2c3d4e5&visto=nao')
+  expect(browseRequestOf(search, 'ana')).toEqual({
+    person: 'ana',
+    filmList: 'a1b2c3d4e5',
+    seen: 'unseen',
+    sort: 'votes',
+  })
+  expect(gallerySearch({ lista_id: 'bad' })).toEqual({})
+})

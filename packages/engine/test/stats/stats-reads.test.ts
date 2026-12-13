@@ -166,7 +166,22 @@ test('each film carries the Nota in force, as the Escala reads it', async () => 
   const stats = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
 
   expect(stats.ratings).toMatchObject({ count: 1, mean: 9 })
-  expect(stats.decades).toEqual([{ decade: 2010, films: 1, rated: 1, mean: 9 }])
+  expect(stats.decades).toEqual([
+    {
+      decade: 2010,
+      films: 1,
+      rated: 1,
+      mean: 9,
+      titles: [
+        {
+          filmId: 'tt9000101',
+          title: 'O Farol de Areia',
+          year: 2012,
+          rating: 9,
+        },
+      ],
+    },
+  ])
   expect(stats.mostWatchedFilms).toMatchObject([
     { filmId: 'tt9000101', rating: 9, viewings: 2 },
   ])

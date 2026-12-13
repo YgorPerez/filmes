@@ -1,3 +1,4 @@
+import { filmPath } from '#/content/releases-address'
 import type { ComponentProps, ReactNode } from 'react'
 import type { PersonStats, StatsRanking } from '@filmes/engine'
 import {
@@ -20,6 +21,7 @@ import { CrowdSlip } from './stats-crowd'
 import { ProgressSlip } from './stats-progress'
 import {
   CrewSlip,
+  StatsTitles,
   RankingSlip,
   RankingViewProvider,
   RankingViewSwitch,
@@ -393,9 +395,13 @@ function Decades({ decades }: { decades: PersonStats['decades'] }) {
       <Columns
         caption={copy.caption}
         head={copy.head}
+        slot={48}
         items={decades.map((d) => ({
           label: String(d.decade),
           value: d.films,
+          details: (
+            <StatsTitles titles={d.titles} search={{ decada: d.decade }} />
+          ),
         }))}
       />
     </Panel>
@@ -412,6 +418,7 @@ function MostWatched({ films }: { films: PersonStats['mostWatchedFilms'] }) {
         items={films.map((film) => ({
           label: `${film.title ?? film.filmId}${film.year === null ? '' : ` (${film.year})`}`,
           value: film.viewings,
+          href: filmPath(film.filmId),
         }))}
       />
     </Panel>

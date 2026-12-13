@@ -171,7 +171,7 @@ describe('the Galeria’s options and the Estatísticas’ top rated', () => {
         topRatedOf(
           await engine.run(personStats({ person: 'bruno', period: 'all' })),
         ),
-      ).toEqual({ seen: 0, total: 0 })
+      ).toEqual({ seen: 0, total: 0, titles: [] })
     })
   })
 })

@@ -60,6 +60,9 @@ const signed = (value: number) => {
 const films = (n: number) => (n === 1 ? '1 filme' : `${count(n)} filmes`)
 
 export const STATS = {
+  gallery: 'Ver na Galeria',
+  missing: 'Faltam',
+  seen: 'Vistos',
   title: (own: boolean, name: string) =>
     own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
   lead: (own: boolean, name: string, year: number | null) => {

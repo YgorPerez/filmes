@@ -105,18 +105,14 @@ const highestFirst = (a: StatsFilm, b: StatsFilm): number =>
   (b.rating ?? -1) - (a.rating ?? -1) ||
   (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR')
 
-const item = (group: Group, maxFilms: number): StatsItem => {
-  const ratings = group.films.flatMap((f) =>
-    f.rating === null ? [] : [f.rating],
-  )
+export const filmSummary = (films: readonly StatsFilm[], maxFilms: number) => {
+  const ratings = films.flatMap((f) => (f.rating === null ? [] : [f.rating]))
   const sum = ratings.reduce((total, r) => total + r, 0)
   return {
-    key: group.key,
-    label: group.label,
-    films: group.films.length,
+    films: films.length,
     rated: ratings.length,
     mean: ratings.length === 0 ? null : sum / ratings.length,
-    titles: group.films.toSorted(highestFirst).slice(0, maxFilms),
+    titles: films.toSorted(highestFirst).slice(0, maxFilms),
   }
 }
 
@@ -131,9 +127,11 @@ export const rankRows = (
   label: Label = (raw) => raw,
   byShown = false,
 ): StatsRanking => {
-  const items = grouped(rows, label, byShown).map((g) =>
-    item(g, tuning.max_films),
-  )
+  const items = grouped(rows, label, byShown).map(({ key, label, films }) => ({
+    key,
+    label,
+    ...filmSummary(films, tuning.max_films),
+  }))
   return {
     mostWatched: items
       .toSorted((a, b) => b.films - a.films || byLabel(a, b))

@@ -6,6 +6,7 @@
 // Portuguese, Wikidata's `pt-br` or `pt`; without one, by its first film:
 // "O Poderoso Chefão e sequências" (#1362), never Wikidata's English.
 
+import type { ProgressFilm } from './titles.ts'
 import { Effect } from 'effect'
 import { portugueseLabelSql } from '../../catalog/genre-label.ts'
 import { displayTitleSql } from '../../catalog/title.ts'
@@ -27,6 +28,7 @@ export interface SeriesProgress {
   readonly label: string
   readonly seen: number
   readonly total: number
+  readonly titles: readonly ProgressFilm[]
 }
 
 export interface StatsSeries {
@@ -57,31 +59,35 @@ ORDER BY a.entidade_id, f.ano, a.filme_id
 interface Series {
   readonly key: string
   readonly label: string
-  seen: number
+  readonly seen: Array<SeriesFilm>
   readonly missing: Array<SeriesFilm>
 }
 
 const byLabel = (a: SeriesProgress, b: SeriesProgress): number =>
   a.label.localeCompare(b.label, 'pt-BR')
 
-const progressOf = (series: Series): SeriesProgress => ({
+const progressOf = (series: Series, maxFilms: number): SeriesProgress => ({
   key: series.key,
   label: series.label,
-  seen: series.seen,
-  total: series.seen + series.missing.length,
+  seen: series.seen.length,
+  titles: [
+    ...series.missing.map((f) => ({ ...f, seen: false })),
+    ...series.seen.slice(0, maxFilms).map((f) => ({ ...f, seen: true })),
+  ],
+  total: series.seen.length + series.missing.length,
 })
 
-const summary = (all: ReadonlyArray<Series>): StatsSeries => {
-  const started = all.filter((s) => s.seen + s.missing.length > 1)
+const summary = (all: ReadonlyArray<Series>, maxFilms: number): StatsSeries => {
+  const started = all.filter((s) => s.seen.length + s.missing.length > 1)
   return {
     complete: started
       .filter((s) => s.missing.length === 0)
-      .map(progressOf)
+      .map((s) => progressOf(s, maxFilms))
       .toSorted(byLabel),
     almostComplete: started
       .flatMap((s) =>
         s.missing.length === 1
-          ? [{ ...progressOf(s), missing: s.missing[0]! }]
+          ? [{ ...progressOf(s, maxFilms), missing: s.missing[0]! }]
           : [],
       )
       .toSorted(byLabel),
@@ -91,27 +97,27 @@ const summary = (all: ReadonlyArray<Series>): StatsSeries => {
 export const seriesProgress = (
   db: Connection,
   set: FilmSet,
+  maxFilms: number,
 ): Effect.Effect<StatsSeries, SqliteError> =>
   Effect.map(db.all(SERIES, asJson(set.films), FILM_SERIES), (rows) => {
     const series = new Map<string, Series>()
     for (const row of rows) {
       const key = text(row, 'serie')
       // The rows come by year: the first is the series' first film.
-      const entry = series.get(key) ?? {
+      const entry: Series = series.get(key) ?? {
         key,
         label:
           textOrNull(row, 'rotulo') ?? `${text(row, 'titulo')} e sequências`,
-        seen: 0,
+        seen: [],
         missing: [],
       }
-      if (row['visto'] === 1) entry.seen += 1
-      else
-        entry.missing.push({
-          filmId: text(row, 'filme_id'),
-          title: text(row, 'titulo'),
-          year: numOrNull(row, 'ano'),
-        })
+      const films = row['visto'] === 1 ? entry.seen : entry.missing
+      films.push({
+        filmId: text(row, 'filme_id'),
+        title: text(row, 'titulo'),
+        year: numOrNull(row, 'ano'),
+      })
       series.set(key, entry)
     }
-    return summary([...series.values()])
+    return summary([...series.values()], maxFilms)
   })

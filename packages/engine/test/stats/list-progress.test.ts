@@ -6,6 +6,8 @@
 // LEIAME.md, "Estatísticas").
 import { expect, test } from 'vite-plus/test'
 import {
+  browseCatalog,
+  browseCount,
   claimByLink,
   createClaimLink,
   follow,
@@ -60,7 +62,7 @@ test('a Lista of 4 films with 2 seen, and the genres of the Lista', async () => 
     ana.as,
   )
   expect(all.list).toBeNull()
-  expect(all.progress.filmLists).toEqual([
+  expect(all.progress.filmLists).toMatchObject([
     {
       id: list.id,
       title: 'Brasileiros',
@@ -68,6 +70,12 @@ test('a Lista of 4 films with 2 seen, and the genres of the Lista', async () => 
       ownerName: 'Ana',
       seen: 2,
       total: 4,
+      titles: [
+        { filmId: 'tt9000103', seen: false },
+        { filmId: 'tt9000402', seen: false },
+        { filmId: 'tt9000101', seen: true },
+        { filmId: 'tt9000102', seen: true },
+      ],
     },
   ])
 
@@ -116,7 +124,7 @@ test('the Listas of whom she follows count while public; an empty one is out', a
   )
 
   // Hers first, even after his by title.
-  expect(progress.filmLists).toEqual([
+  expect(progress.filmLists).toMatchObject([
     {
       id: mine.id,
       title: 'Zebra',
@@ -185,4 +193,69 @@ test('a keeper never sees her private Lista in her stats', async () => {
     asVera,
   )
   expect(narrowed.output).toMatchObject({ error: { code: 'not_found' } })
+})
+
+test('Galeria shows the missing films of a Lista only to someone who can see it', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const beto = await signUp(fixture, 'beto', 'Beto')
+  await saw(fixture, ana.person, ['tt9000101'])
+  const list = await fixture.ok(
+    listCreate({
+      title: 'Minha lista',
+      visibility: 'private',
+      items: items(['tt9000101', 'tt9000102']),
+    }),
+    {},
+    ana.as,
+  )
+  const request = { filmList: list.id, seen: 'unseen' } as const
+  const page = await fixture.ok(browseCatalog(request), {}, ana.as)
+  expect(page.films.map((f) => f.id)).toEqual(['tt9000102'])
+  expect(await fixture.ok(browseCount(request), {}, ana.as)).toEqual({
+    total: 1,
+  })
+  const denied = await fixture.run(
+    browseCatalog({ filmList: list.id }),
+    {},
+    beto.as,
+  )
+  expect(denied.output).toMatchObject({ error: { code: 'not_found' } })
+})
+
+test('ten missing titles leave room for seen films and keep the full Lista count', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await saw(fixture, ana.person, ['tt9000101'])
+  await fixture.ok(
+    listCreate({
+      title: 'Doze filmes',
+      items: items([
+        'tt9000101',
+        'tt9000102',
+        'tt9000103',
+        'tt9000104',
+        'tt9000105',
+        'tt9000106',
+        'tt9000201',
+        'tt9000202',
+        'tt9000203',
+        'tt9000301',
+        'tt9000302',
+        'tt9000303',
+      ]),
+    }),
+    {},
+    ana.as,
+  )
+  const { progress } = await fixture.ok(
+    personStats({ person: 'ana', period: 'all' }),
+    {},
+    ana.as,
+  )
+  const list = progress.filmLists[0]!
+  expect(list).toMatchObject({ seen: 1, total: 12 })
+  expect(list.titles).toHaveLength(11)
+  expect(list.titles.filter((film) => !film.seen)).toHaveLength(10)
+  expect(list.titles.at(-1)).toMatchObject({ filmId: 'tt9000101', seen: true })
 })

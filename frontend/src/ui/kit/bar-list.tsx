@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import { FoldRow } from './fold-row'
 import { formatNumber } from './format-number'
 import { FilmCover } from './film-cover'
 import { ties } from './bar-ties'
@@ -16,6 +18,8 @@ export interface BarItem {
   readonly href?: string
   /** A line under the label: who swapped the film (#1428). */
   readonly detail?: string
+  /** Details revealed by opening the row. */
+  readonly expanded?: ReactNode
   /** A film's poster, or `null` for its title on the tape. Left out, the
    * row has no tape. */
   readonly poster?: string | null
@@ -62,6 +66,29 @@ function Row({
   /** Whether the row draws its bar. */
   bar: boolean
 }) {
+  const summary = (
+    <span className="flex min-w-0 flex-1 flex-col gap-2xs">
+      <span className="flex items-baseline justify-between gap-sm text-body">
+        {item.href ? (
+          <a
+            className="min-w-0 wrap-anywhere text-ink underline"
+            href={item.href}
+          >
+            {item.label}
+          </a>
+        ) : (
+          <span className="min-w-0 wrap-anywhere text-ink">{item.label}</span>
+        )}
+        <span className="font-display text-meta-strong text-ink tabular-nums">
+          {formatNumber(item.value)}
+        </span>
+      </span>
+      {item.detail === undefined ? null : (
+        <span className="text-meta text-ink-2">{item.detail}</span>
+      )}
+      {bar && <Bar share={max > 0 ? item.value / max : 0} color={color} />}
+    </span>
+  )
   return (
     <li className="flex items-center gap-sm">
       {item.poster === undefined ? null : (
@@ -73,24 +100,13 @@ function Row({
           className="w-10"
         />
       )}
-      <div className="flex min-w-0 flex-1 flex-col gap-2xs">
-        <span className="flex items-baseline justify-between gap-sm text-body">
-          {item.href ? (
-            <a className="min-w-0 truncate text-ink underline" href={item.href}>
-              {item.label}
-            </a>
-          ) : (
-            <span className="min-w-0 truncate text-ink">{item.label}</span>
-          )}
-          <span className="font-display text-meta-strong text-ink tabular-nums">
-            {formatNumber(item.value)}
-          </span>
-        </span>
-        {item.detail === undefined ? null : (
-          <span className="text-meta text-ink-2">{item.detail}</span>
-        )}
-        {bar && <Bar share={max > 0 ? item.value / max : 0} color={color} />}
-      </div>
+      {item.expanded === undefined ? (
+        summary
+      ) : (
+        <FoldRow rule={false} className="min-w-0 flex-1" summary={summary}>
+          {item.expanded}
+        </FoldRow>
+      )}
     </li>
   )
 }

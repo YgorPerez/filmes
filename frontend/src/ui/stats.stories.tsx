@@ -65,7 +65,7 @@ const rankingTurns = async (canvasElement: HTMLElement) => {
   const list = () =>
     within(genres)
       .getAllByRole('listitem')
-      .map((row) => row.textContent)
+      .map((row) => row.querySelector('summary')?.textContent)
   await expect(list()).toEqual(['Drama260', 'Comédia98', 'Suspense64'])
   // One switch for the page turns every ranking (#1289).
   await expect(
@@ -76,7 +76,7 @@ const rankingTurns = async (canvasElement: HTMLElement) => {
   await expect(
     within(region('Países'))
       .getAllByRole('listitem')
-      .map((row) => row.textContent),
+      .map((row) => row.querySelector('summary')?.textContent),
   ).toEqual(['Japão8,2'])
   await expect(screen.getByRole('radio', { name: 'Nota' })).toBeChecked()
 }
@@ -231,7 +231,7 @@ const progress = async (canvasElement: HTMLElement) => {
   const rows = (name: string) =>
     within(within(progress).getByRole('list', { name }))
       .getAllByRole('listitem')
-      .map((row) => row.textContent)
+      .map((row) => row.querySelector('summary')?.textContent)
   await expect(rows('Listas')).toEqual([
     'Criterion Collection41 de 1.480',
     'Competição de Cannes63 de 1.902',
@@ -616,7 +616,7 @@ export const HeavyRaterYear: Story = {
       genres
         .getAllByRole('listitem')
         .filter((row) => row.checkVisibility())
-        .map((row) => row.textContent)
+        .map((row) => row.querySelector('summary')?.textContent)
     await expect(shown()).toEqual([
       'Drama7',
       'Suspense4',

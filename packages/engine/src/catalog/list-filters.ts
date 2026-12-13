@@ -15,6 +15,8 @@
 // service.
 
 import { Effect } from 'effect'
+import type { TitleKind } from '../recommendation/candidates.ts'
+import { LINK_PREDICATE } from '../sqlite/vocabulary.ts'
 import { PERSON_PREDICATES } from '../recommendation/constraints/with-person.ts'
 import { moodMembership } from '../recommendation/constraints/only-mood.ts'
 import { tagMembership } from '../recommendation/constraints/only-tag.ts'
@@ -275,6 +277,7 @@ const fieldClause = (
   field: Exclude<ListFilterField, 'services'>,
   values: ReadonlyArray<string | number>,
   awardStatus: AwardStatus,
+  kind: TitleKind,
 ): Effect.Effect<Clause, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
@@ -358,11 +361,16 @@ const fieldClause = (
           sql: `f.id IN (SELECT filme_id FROM arestas WHERE predicado = ? AND entidade_id IN (${marks(values)}))`,
           params: [CREDIT_PREDICATES[field], ...values],
         }
-      case 'people':
+      case 'people': {
+        const roles =
+          kind === 'show'
+            ? [...PERSON_PREDICATES, LINK_PREDICATE.creator]
+            : PERSON_PREDICATES
         return {
-          sql: `f.id IN (SELECT filme_id FROM arestas WHERE entidade_id IN (${marks(values)}) AND predicado IN (${marks(PERSON_PREDICATES)}))`,
-          params: [...values, ...PERSON_PREDICATES],
+          sql: `f.id IN (SELECT filme_id FROM arestas WHERE entidade_id IN (${marks(values)}) AND predicado IN (${marks(roles)}))`,
+          params: [...values, ...roles],
         }
+      }
     }
   })
 
@@ -373,6 +381,7 @@ export const listFilterClauses = (
   db: Connection,
   filters: ListFilters,
   awardStatus: AwardStatus = 'won',
+  kind: TitleKind = 'film',
 ): Effect.Effect<
   {
     readonly clauses: ReadonlyArray<Clause>
@@ -389,9 +398,9 @@ export const listFilterClauses = (
       const include = [...new Set(valuesOf(filters.include, field))]
       const exclude = [...new Set(valuesOf(filters.exclude, field))]
       if (include.length > 0)
-        clauses.push(yield* fieldClause(db, field, include, awardStatus))
+        clauses.push(yield* fieldClause(db, field, include, awardStatus, kind))
       if (exclude.length > 0) {
-        const clause = yield* fieldClause(db, field, exclude, awardStatus)
+        const clause = yield* fieldClause(db, field, exclude, awardStatus, kind)
         clauses.push({ sql: `NOT (${clause.sql})`, params: clause.params })
       }
     }
