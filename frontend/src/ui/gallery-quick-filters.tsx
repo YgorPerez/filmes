@@ -190,6 +190,7 @@ type QuickMenuProps<S> = {
   /** A line under the choices (the services' source). */
   foot?: ReactNode
   words?: string
+  shortWords?: string
   hrefOf?: (next: S) => string
   /** From 560px, the menu opens to the chip's left: the chip ends the
    * line (Ordenar, #1594). */
@@ -209,6 +210,7 @@ export function QuickMenu<S = GallerySearch>({
   go,
   foot,
   words,
+  shortWords,
   hrefOf = galleryHref as (next: S) => string,
   end = false,
   dense = false,
@@ -226,6 +228,7 @@ export function QuickMenu<S = GallerySearch>({
       className={cx('group min-[560px]:relative', dense && 'min-w-0')}
     >
       <summary
+        aria-label={shortWords ? words : undefined}
         className={cx(
           'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
           dense ? 'px-2' : 'px-3',
@@ -235,7 +238,7 @@ export function QuickMenu<S = GallerySearch>({
         )}
       >
         <span className="max-w-[24ch] truncate">
-          {words ?? chipWords(name, on, single)}
+          {shortWords ?? words ?? chipWords(name, on, single)}
         </span>
         <Icon
           name="chevronDown"
@@ -403,6 +406,8 @@ export function GallerySortMenu({
       name={GALLERY.sort}
       single
       words={GALLERY.sortBy(GALLERY.sorts[now])}
+      shortWords={end ? GALLERY.sorts[now] : undefined}
+      dense={end}
       go={go}
       hrefOf={hrefOf}
       end={end}
