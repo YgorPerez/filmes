@@ -12,7 +12,7 @@ import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { excerpt } from './excerpt'
 import { Icon } from './ds/icons'
 import { PROFILE } from './profile.copy'
-import { FEED } from './follow.copy'
+import { FEED, FEED_WORDS } from './follow.copy'
 import { SocialPage } from './social-page'
 import { SpoilerFold } from './kit/spoiler-fold'
 import { AlsoWatched } from './watched-films'
@@ -42,13 +42,6 @@ const keyOf = (item: FeedCard) =>
     : item.kind === 'list'
       ? `l-${item.list.id}`
       : `s-${item.pick.id}`
-
-export const FEED_WORDS = {
-  more: FEED.more,
-  loading: FEED.loading,
-  failed: FEED.failed,
-  retry: FEED.retry,
-}
 
 export function FeedScreen({
   page,

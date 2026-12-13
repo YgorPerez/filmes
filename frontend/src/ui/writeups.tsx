@@ -4,7 +4,8 @@ import type {
 } from '#/platform/public-writeups'
 import { EmptyState } from './ds/empty-state'
 import { SegmentedLinks } from './ds/segmented-links'
-import { CARD_ROW, FEED_WORDS, FeedRow } from './feed'
+import { CARD_ROW, FeedRow } from './feed'
+import { FEED_WORDS } from './follow.copy'
 import type { MorePages } from './kit/more-button'
 import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { WRITEUPS } from './writeups.copy'
@@ -21,7 +22,7 @@ import { WRITEUPS } from './writeups.copy'
 export type FriendsTab = 'feed' | 'resenhas'
 
 /** The address of each tab of Amigos. */
-export const friendsTabPath = (tab: FriendsTab) =>
+const friendsTabPath = (tab: FriendsTab) =>
   tab === 'resenhas' ? '/amigos?aba=resenhas' : '/amigos'
 
 export function FriendsTabs({ current }: { current: FriendsTab }) {

@@ -105,3 +105,11 @@ export const PROFILE_SEARCH = {
     household: 'da sua Casa',
   },
 } as const
+
+/** The words of the Feed's growing list, shared with Resenhas (#1680). */
+export const FEED_WORDS = {
+  more: FEED.more,
+  loading: FEED.loading,
+  failed: FEED.failed,
+  retry: FEED.retry,
+}

@@ -45,7 +45,7 @@ export const feedQuery = () =>
   )
 
 /** "Também viram" under the Feed (#1681): the first rows. */
-export const feedWatchedQuery = () =>
+const feedWatchedQuery = () =>
   queryOptions({
     queryKey: ['feed', 'viram'],
     queryFn: () => readFeedWatched(),
@@ -84,7 +84,7 @@ export function useFeedPages() {
 }
 
 /** The Resenhas tab of Amigos (#1680): public Resenhas from anyone. */
-export const writeupsQuery = () =>
+const writeupsQuery = () =>
   cursorListQuery(
     ['resenhas'],
     (cursor) => readWriteupsPage({ data: { cursor } }),

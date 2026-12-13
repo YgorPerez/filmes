@@ -17,7 +17,7 @@ import { WATCHED } from './watched-films.copy'
 
 /** One film she watched: the poster, the title, her Nota (or the year)
  * and the badge of its Curtidas and comments. */
-export function WatchedFilmCard({
+function WatchedFilmCard({
   handle,
   film,
 }: {
