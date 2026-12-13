@@ -306,6 +306,7 @@ function StatsSections({
         progress={stats.progress}
         person={stats.person}
         year={year}
+        own={who === null}
       />
       <CalendarSlip calendar={stats.calendar} year={year} />
       <Ratings ratings={stats.ratings} />

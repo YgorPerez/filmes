@@ -26,14 +26,15 @@ export function formatConfidence(confidence: number): string {
 /** The Nota prevista with how sure it is (#1702): "previsto 8,5 · 80%",
  * and for a screen reader "previsto 8,5 para você, 80% de confiança". */
 export function predictedText(value: number, confidence?: number | null) {
-  const nota = formatNota(value)
+  const rating = formatNota(value)
   const sure = confidence == null ? null : formatConfidence(confidence)
   return {
-    shown: sure === null ? `previsto ${nota}` : `previsto ${nota} · ${sure}`,
+    shown:
+      sure === null ? `previsto ${rating}` : `previsto ${rating} · ${sure}`,
     heard:
       sure === null
-        ? `previsto ${nota} para você`
-        : `previsto ${nota} para você, ${sure} de confiança`,
+        ? `previsto ${rating} para você`
+        : `previsto ${rating} para você, ${sure} de confiança`,
   }
 }
 

@@ -8,7 +8,8 @@ import { asJson, type FilmSet } from '../film-set.ts'
 
 export interface ProgressFilm {
   readonly filmId: string
-  readonly title: string
+  /** Null for a film the Catálogo no longer has. */
+  readonly title: string | null
   readonly year: number | null
   /** In the period's film set, with the same audience as the counts. */
   readonly seen: boolean
@@ -51,7 +52,7 @@ export const withProgress = <A>(
         return {
           filmId,
           seen: watched.has(filmId),
-          title: row ? text(row, 'titulo') : filmId,
+          title: row ? text(row, 'titulo') : null,
           year: row ? numOrNull(row, 'ano') : null,
         }
       }),

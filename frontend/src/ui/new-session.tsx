@@ -552,9 +552,16 @@ export function NewSession(props: NewSessionProps) {
       initialized.current = true
       return
     }
-    if (replaceDraft || (draft !== null && draft !== undefined)) {
+    if (replaceDraft) {
       clearRequestDraft(owner)
       saveRequestDraft(owner, { controls: controlsOf(form), step: screen })
+      initialized.current = true
+      return
+    }
+    // A note (`?nota=`) is the form she just posted, shown as it came
+    // back; the saved draft changes only when she edits it (#1690), so an
+    // old note in the history does not wipe a newer one.
+    if (draft !== null && draft !== undefined) {
       initialized.current = true
       return
     }

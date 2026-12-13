@@ -61,6 +61,8 @@ export function subscribeRequestDraft(listener: () => void): () => void {
 
 export const requestDraftRevision = (): number => revision
 
+/** Saves without `changed()`: the form itself writes this as she types,
+ * and the page reading it again would remount the form under her. */
 export function saveRequestDraft(owner: string, draft: RequestDraft): void {
   openStorage()?.setItem(keyOf(owner), JSON.stringify(draft))
 }

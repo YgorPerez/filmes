@@ -15,6 +15,7 @@ import {
   billboard,
   block,
   castVotes,
+  computePredictions,
   comment,
   diaryAdd,
   dismissFlag,
@@ -653,6 +654,27 @@ test.skipIf(!onSqlite)(
     expect(fixture.docs.exists('people/bruno.md')).toBe(false)
     for (const slug of ['iara', 'teo', 'vera'])
       expect(fixture.docs.exists(`people/${slug}.md`)).toBe(true)
+  },
+)
+
+test.skipIf(!onSqlite)(
+  'her stored Notas previstas and those of the Pessoas she keeps go, Beto’s stay',
+  async () => {
+    const fixture = useFixture()
+    const { as } = await world(fixture)
+    for (const person of ['ana', 'caio', 'beto'])
+      await fixture.ok(computePredictions({ person }), {}, { account: null })
+    const cache = fixture.database.replace(/\.sqlite$/, '-cache.sqlite')
+    const people = () =>
+      rows(
+        cache,
+        'SELECT person FROM predicted_sets UNION SELECT person FROM predicted_films ORDER BY person',
+      ).map((r) => String(r['person']))
+    expect(people()).toEqual(['ana', 'beto', 'caio'])
+
+    await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, as)
+
+    expect(people()).toEqual(['beto'])
   },
 )
 

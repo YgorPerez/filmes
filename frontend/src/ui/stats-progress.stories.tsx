@@ -9,7 +9,12 @@ import { FULL } from './stats.fixture'
 const meta = {
   component: ProgressSlip,
   parameters: { layout: 'padded', axe: true },
-  args: { progress: FULL.stats.progress, person: 'bruno', year: null },
+  args: {
+    progress: FULL.stats.progress,
+    person: 'bruno',
+    year: null,
+    own: true,
+  },
 } satisfies Meta<typeof ProgressSlip>
 
 export default meta
