@@ -347,16 +347,44 @@ describe('for a Pessoa', () => {
 })
 
 describe('sort', () => {
-  test('by rating, the highest first, the films without one last, id breaks ties', async () => {
+  test('by rating, the highest first, and only films with 25,000 votes unless a vote filter replaces it', async () => {
     const fixture = useFixture()
 
-    expect((await ids(fixture, { sort: 'rating' })).slice(0, 5)).toEqual([
-      'tt9005605',
+    const page = await fixture.ok(browseCatalog({ sort: 'rating', limit: 60 }))
+    const explicitFloor = await fixture.ok(
+      browseCatalog({ sort: 'rating', minVotes: 25000, limit: 60 }),
+    )
+    const replacedFloor = await fixture.ok(
+      browseCatalog({ sort: 'rating', minVotes: 1000, limit: 60 }),
+    )
+    const configuredFloor = await fixture.ok(
+      browseCatalog({ sort: 'rating', limit: 60 }),
+      weightsWith(
+        fixture,
+        'top_rated_min_votes = 25000',
+        'top_rated_min_votes = 1000',
+      ),
+    )
+
+    expect(page.total).toBe(explicitFloor.total)
+    expect(page.films.map((film) => film.id)).toEqual(
+      explicitFloor.films.map((film) => film.id),
+    )
+    expect(page.films.every((film) => film.votes >= 25000)).toBe(true)
+    expect(replacedFloor.films[0]?.id).toBe('tt9005605')
+    expect(replacedFloor.total).toBeGreaterThan(page.total)
+    expect(configuredFloor.total).toBe(replacedFloor.total)
+    expect(configuredFloor.films[0]?.id).toBe('tt9005605')
+    expect(page.films.slice(0, 5).map((film) => film.id)).toEqual([
       'tt9000104',
       'tt9003401',
-      'tt9006714',
-      'tt9000101',
+      'tt9000601',
+      'tt9000701',
+      'tt9000103',
     ])
+    expect(
+      page.films.filter((film) => film.votes === 30000).map((film) => film.id),
+    ).toEqual(['tt9000402', 'tt9000503', 'tt9001108'])
   })
 
   test('by year, the newest first', async () => {
@@ -389,14 +417,17 @@ describe('sort', () => {
     async (sort) => {
       const fixture = useFixture()
       const first = await fixture.ok(browseCatalog({ sort, limit: 60 }))
-      const second = await fixture.ok(
-        browseCatalog({ sort, limit: 60, cursor: first.next ?? 'none' }),
-      )
+      const second =
+        first.next === null
+          ? { films: [], next: null }
+          : await fixture.ok(
+              browseCatalog({ sort, limit: 60, cursor: first.next }),
+            )
       const whole = [...first.films, ...second.films].map((f) => f.id)
 
       const walked = await walk(fixture, { sort, limit: 7 })
       // The predicted order leaves out the films she rated (#1588).
-      const size = sort === 'predicted' ? 109 : 120
+      const size = sort === 'predicted' ? 109 : sort === 'rating' ? 15 : 120
 
       expect(walked.total).toBe(size)
       expect(second.next).toBeNull()

@@ -149,6 +149,9 @@ export const GALLERY = {
   /** #1702: the order is the safe score, the prediction less its doubt. */
   predictedRated:
     'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota.',
+  /** The default vote floor for sorting by the IMDb rating (#1700). */
+  ratingFloor: (votes: number) =>
+    `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
   /** Explorar's search box (#1478). */
   search: 'Buscar no Catálogo',
   searchPlaceholder: 'Buscar um título',

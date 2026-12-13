@@ -107,6 +107,23 @@ it('shows each film as a poster that opens its page, with the year and the IMDb'
   expect(screen.getByText('1.234')).toBeTruthy()
 })
 
+it('explains the vote floor under IMDb rating order, unless the address sets one', () => {
+  const { rerender } = render(
+    <GalleryScreen gallery={GALLERY} search={{ ordem: 'nota' }} />,
+  )
+
+  expect(
+    screen.getByText(
+      'Da maior para a menor nota do IMDb, só filmes com 25 mil votos ou mais',
+    ),
+  ).toBeTruthy()
+
+  rerender(
+    <GalleryScreen gallery={GALLERY} search={{ ordem: 'nota', votos: 1000 }} />,
+  )
+  expect(screen.getByText('Da maior para a menor nota do IMDb.')).toBeTruthy()
+})
+
 it('names the filters from a link and removes only the tapped chip', async () => {
   const onSearch = vi.fn<(next: GallerySearch) => void>()
   render(
@@ -546,7 +563,10 @@ it.each([
     'prevista',
     'Os mais votados com esses filtros. Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota.',
   ],
-  ['nota', 'Da maior para a menor nota do IMDb.'],
+  [
+    'nota',
+    'Da maior para a menor nota do IMDb, só filmes com 25 mil votos ou mais',
+  ],
 ] as const)(
   'keeps the %s explanation after the controls (#1699)',
   (ordem, caption) => {

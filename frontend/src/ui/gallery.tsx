@@ -245,7 +245,10 @@ function SortCaption({
       !streaming &&
       GALLERY.predictedPool(search.tipo === 'serie'),
     order === 'prevista' && GALLERY.predictedRated,
-    order === 'nota' && GALLERY.ratingOrder,
+    order === 'nota' &&
+      (search.votos === undefined
+        ? GALLERY.ratingFloor(gallery.options.topRated.minVotes)
+        : GALLERY.ratingOrder),
   ]
     .filter(Boolean)
     .join('. ')
