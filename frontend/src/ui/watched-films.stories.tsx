@@ -8,7 +8,11 @@ import { WATCHED_ROWS } from './feed.fixture'
 import { AlsoWatched, ProfileWatched } from './watched-films'
 import { WATCHED } from './watched-films.copy'
 
-const FILMS = WATCHED_ROWS.flatMap((row) => row.films)
+// Her Perfil: one person's films, each once, one of them with reactions.
+const FILMS = [
+  ...(WATCHED_ROWS[0]?.films ?? []).filter((film) => film.film !== 'tt9000101'),
+  ...(WATCHED_ROWS[1]?.films ?? []).filter((film) => film.film === 'tt9000101'),
+]
 
 const meta = {
   component: ProfileWatched,
@@ -25,7 +29,7 @@ export const Grid: Story = {
     await expect(
       page.getByRole('heading', { name: /Já viu/u }),
     ).toHaveTextContent('812 filmes')
-    await expect(page.getAllByText('9 de 10')[0]).toBeVisible()
+    await expect(page.getAllByText('10 de 10')[0]).toBeVisible()
     await expect(
       page.getAllByRole('link', { name: /Cais 2/u })[0],
     ).toHaveAttribute('href', '/u/beto/viu/tt9000201')

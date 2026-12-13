@@ -146,7 +146,9 @@ describe('the Feed page', () => {
     expect(rows[0]?.person).toEqual({ handle: 'beto', name: 'Beto' })
     expect(rows[0]?.total).toBe(2)
     expect(
-      rows[0]?.films.map((f) => [f.film, f.rating, f.poster]).toSorted(),
+      rows[0]?.films
+        .map((f) => [f.film, f.rating, f.poster])
+        .toSorted((a, b) => String(a[0]).localeCompare(String(b[0]))),
     ).toEqual([
       ['tt9000101', 9, null],
       ['tt9000102', null, null],
