@@ -247,10 +247,20 @@ const decodeSkippedSetup = (
     return Effect.succeed(steps)
   })
 
-/** The Perfil is public unless `profile.public` is `false` (#591). */
+/** The Perfil is public unless `profile.public` is `false` (#591); her
+ * watched marks show unless `profile.show_watched` is `false` (#1677). */
 const decodeProfile = (value: YamlValue | undefined): Profile => ({
   public: !(isMapping(value) && value.get('public') === false),
+  showWatched: !(isMapping(value) && value.get('show_watched') === false),
 })
+
+/** Her `profile:`, only the switches turned off. */
+const encodeProfile = (profile: Profile) => {
+  const front = new Map<string, YamlValue>()
+  if (!profile.public) front.set('public', false)
+  if (!profile.showWatched) front.set('show_watched', false)
+  return front
+}
 
 /** Her `settings:` (#1000), checked; nothing when she set none. */
 const decodeSettings = (
@@ -447,8 +457,8 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set('skipped_setup', [...person.skippedSetup])
   if (person.watchlist.length > 0)
     front.set('watchlist', encodeWatchlist(person.watchlist))
-  if (!person.profile.public)
-    front.set('profile', new Map<string, YamlValue>([['public', false]]))
+  const profile = encodeProfile(person.profile)
+  if (profile.size > 0) front.set('profile', profile)
   if (person.settings !== undefined && !isEmpty(person.settings))
     front.set('settings', encodeSettings(person.settings))
   if (person.birthYear !== undefined)
@@ -702,7 +712,7 @@ export const createPerson = (
       imports: [],
       skippedSetup: [],
       watchlist: [],
-      profile: { public: true },
+      profile: { public: true, showWatched: true },
       ...(input.birthYear !== undefined && { birthYear: input.birthYear }),
       body: '',
     }

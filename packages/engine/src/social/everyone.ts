@@ -90,7 +90,10 @@ export const openEveryProfile = (input: OneOffInput = {}) =>
           yield* Effect.forEach(
             now.closed,
             (person) =>
-              savePersonAndSync(db, { ...person, profile: { public: true } }),
+              savePersonAndSync(db, {
+                ...person,
+                profile: { ...person.profile, public: true },
+              }),
             { discard: true },
           )
           return {

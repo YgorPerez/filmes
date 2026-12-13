@@ -218,6 +218,10 @@ export const childAgeOn = (
 /** The Perfil's switch, as her file keeps it. */
 export interface Profile {
   readonly public: boolean
+  /** Her watched marks (every Já visto, its Nota and her Sessão picks) are
+   * shown on the Perfil and in the Feed of who follows her (#1677): on
+   * unless `profile.show_watched` is `false`. */
+  readonly showWatched: boolean
 }
 
 /** The same open question: the same subject when both have one; otherwise

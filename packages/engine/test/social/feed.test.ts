@@ -1,7 +1,7 @@
 // The Feed (#598, map #459): what the Pessoas she follows wrote in the
 // Diário and the Listas they made or changed, newest first, a page at a
-// time, each item through the visibility rule. Notas of an Import and what
-// happens in Sessions never enter it.
+// time, each item through the visibility rule. The Sessão picks and the
+// undated watched marks (#1677) are in feed-watched.test.ts.
 
 import { expect, test } from 'vite-plus/test'
 import {
@@ -41,7 +41,9 @@ const what = (items: readonly FeedItem[]) =>
   items.map((item) =>
     item.kind === 'diary'
       ? `${item.person.handle}:${item.entry.film}`
-      : `${item.person.handle}:${item.list.title}`,
+      : item.kind === 'list'
+        ? `${item.person.handle}:${item.list.title}`
+        : `${item.person.handle}:${item.pick.film}`,
   )
 
 const on = (day: string) => ({ FILMES_HOJE: day })
