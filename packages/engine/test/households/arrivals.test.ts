@@ -99,6 +99,27 @@ describe('the Chegou page', () => {
     ])
   })
 
+  test('before anything arrives the page is empty and says what the Dono has', async () => {
+    const fixture = useFixture()
+    const { tmdb, page } = await setUp(fixture)
+    await onWatchlist(fixture, 'iara', SAL)
+
+    expect(await page('bruno')).toEqual({
+      items: [],
+      next: null,
+      households: 1,
+      withServices: 1,
+    })
+    await fixture.ok(
+      setHouseholdServices({ household: CASA, services: [] }),
+      tmdb('2026-11-29'),
+      BRUNO,
+    )
+    expect((await page('bruno')).withServices).toBe(0)
+  })
+})
+
+describe('a service under its other TMDB id (#1696)', () => {
   test('a Casa that stored its service under another TMDB id sees it (#1696)', async () => {
     const fixture = useFixture()
     const { tmdb, arrive, page } = await setUp(fixture)
@@ -117,25 +138,6 @@ describe('the Chegou page', () => {
     expect(items).toMatchObject([
       { film: SAL, day: '2026-11-28', service: { id: 1796, name: 'Netflix' } },
     ])
-  })
-
-  test('before anything arrives the page is empty and says what the Dono has', async () => {
-    const fixture = useFixture()
-    const { tmdb, page } = await setUp(fixture)
-    await onWatchlist(fixture, 'iara', SAL)
-
-    expect(await page('bruno')).toEqual({
-      items: [],
-      next: null,
-      households: 1,
-      withServices: 1,
-    })
-    await fixture.ok(
-      setHouseholdServices({ household: CASA, services: [] }),
-      tmdb('2026-11-29'),
-      BRUNO,
-    )
-    expect((await page('bruno')).withServices).toBe(0)
   })
 })
 
