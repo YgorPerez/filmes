@@ -8,7 +8,7 @@ import {
 } from './ds/filter-sheet'
 import { activeCount, type FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
-import { findPeople, labelIn, type Learned } from './list-filter-groups'
+import { ITEM_SEARCHES, labelIn, type Learned } from './list-filter-groups'
 import { LIST_FILTERS } from './list-filters.copy'
 
 // The list filters of the Galeria and of Nova Sessão on the design
@@ -22,7 +22,7 @@ import { LIST_FILTERS } from './list-filters.copy'
 /** How long "Tirei X. Desfazer" stays (#1043). */
 const TOAST_MS = 6000
 
-/** The names she learned, and the people of the state with none yet,
+/** The names she learned, and the items of the state with none yet,
  * looked up by their QID. */
 export function useLearned(state: ListState) {
   const [learned, setLearned] = useState<Learned>({})
@@ -34,20 +34,29 @@ export function useLearned(state: ListState) {
       })),
     [],
   )
-  const unknown = Object.keys(state.people ?? {})
-    .filter((id) => learned.people?.[id] === undefined)
+  const unknown = Object.keys(ITEM_SEARCHES)
+    .flatMap((group) =>
+      Object.keys(state[group] ?? {})
+        .filter((id) => learned[group]?.[id] === undefined)
+        .map((id) => `${group}:${id}`),
+    )
     .join(',')
   useEffect(() => {
     if (unknown === '') return
     const stale = new AbortController()
-    for (const id of unknown.split(','))
-      findPeople(id).then(
-        (found) => {
-          const person = found.find((p) => p.value === id)
-          if (!stale.signal.aborted && person) learn('people', person)
-        },
-        () => undefined,
-      )
+    const lookups = unknown.split(',').map(async (key) => {
+      const [group, id] = key.split(':')
+      if (!group || !id) return
+      const found = await ITEM_SEARCHES[group]?.find(id)
+      const item = found?.find((option) => option.value === id)
+      return item && { group, item }
+    })
+    void Promise.allSettled(lookups).then((results) => {
+      if (stale.signal.aborted) return
+      for (const result of results)
+        if (result.status === 'fulfilled' && result.value)
+          learn(result.value.group, result.value.item)
+    })
     return () => stale.abort()
   }, [unknown, learn])
   return { learned, learn }

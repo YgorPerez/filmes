@@ -126,6 +126,23 @@ describe('parseSessionRequest', () => {
 })
 
 describe('parseSessionRequest, the Restrições', () => {
+  it('keeps the saga and credit filters when submitting the request', () => {
+    expect(
+      parse([
+        ['saga', 'Q1'],
+        ['sem-compositor', 'Q2'],
+        ['estudio', 'Q3'],
+      ]),
+    ).toMatchObject({
+      ok: {
+        filters: {
+          include: { sagas: ['Q1'], studios: ['Q3'] },
+          exclude: { composers: ['Q2'] },
+        },
+      },
+    })
+  })
+
   it('reads every Restrição into the engine’s request', () => {
     expect(
       parse([

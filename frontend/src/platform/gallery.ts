@@ -11,6 +11,8 @@ import {
   personSeenOf,
   personWatchlistOf,
   popularTags,
+  searchFilterItems,
+  type FilterItemField,
   type BrowseOptions,
   type BrowsePerson,
   type BrowseStreaming,
@@ -258,3 +260,8 @@ export const appGallery = (
   search: GallerySearch,
   cursor?: string,
 ) => galleryPage(appEngine(), person, search, { cursor })
+
+/** Matches for a search in the filter sheet or a chip's QID from a link. */
+export async function appFilterItems(field: FilterItemField, query: string) {
+  return valueOf(await appEngine().run(searchFilterItems(field, query))) ?? []
+}

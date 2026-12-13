@@ -158,6 +158,27 @@ describe('browse_catalog', () => {
     assert.equal(unseen.total + seen.total, all.total)
   })
 
+  test('finds sagas and credits by name or id in the requested field', async () => {
+    const c = await connect(useFixture())
+    const saga = await c.ok('browse_catalog', {
+      include: { sagas: ['Universo da Briga'] },
+      exclude: { sagas: ['Q9016506'] },
+    })
+    assert.deepEqual(ids(saga), ['tt9053903'])
+    const credits = await c.ok('browse_catalog', {
+      include: { composers: ['Joana Brito'], studios: ['estudio aurora'] },
+    })
+    assert.deepEqual(ids(credits), ['tt9055801'])
+    const unknown = await c.error('browse_catalog', {
+      exclude: { studios: ['Joana Brito'] },
+    })
+    assert.equal(unknown.error.code, 'unknown_target')
+    const ambiguous = await c.error('browse_catalog', {
+      include: { sagas: ['Universo'] },
+    })
+    assert.equal(ambiguous.error.code, 'invalid_usage')
+  })
+
   test('include and exclude take names, as the single fields do (#988)', async () => {
     const c = await connect(useFixture(), 'bruno')
 
