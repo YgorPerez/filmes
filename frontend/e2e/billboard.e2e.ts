@@ -488,13 +488,13 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
   await snap(page, info, 'cartaz-nota-prevista')
   await snap(page, info, 'cartaz-nota-prevista-card', card(page, at))
 
-  // After the reason lines, the plain line of each one's Nota prevista
-  // (#1644); in the film's sheet, the name opens "Como chegamos nisso"
-  // (#651). The panel is computed when it opens, by the app, which keeps
-  // the default weights where nobody has taste neighbours: the Session
-  // recorded 8,8 with them on, the panel finds none.
+  // After the reason lines, the plain line of each one's Nota prevista,
+  // with how sure it is (#1644, #1702); in the film's sheet, the name opens
+  // "Como chegamos nisso" (#651). The panel is computed when it opens, by
+  // the app, which keeps the default weights where nobody has taste
+  // neighbours: the Session recorded 8,8 with them on, the panel finds none.
   await expect(card(page, at).locator('p', { hasText: 'previsto' })).toHaveText(
-    /^previsto · Você 8,8/,
+    /^previsto · Você 8,8 \(\d+%\)/,
     { useInnerText: true },
   )
   await expect(
@@ -503,7 +503,7 @@ test('the Nota prevista the Session recorded, per Presente who has one', async (
   await hydrated(page)
   const sheet = await openSheet(page, at)
   const name = sheet.getByRole('button', {
-    name: 'Você 8,8: como chegamos nisso',
+    name: /^Você 8,8 \(\d+%\): como chegamos nisso$/,
   })
   await name.click()
   await expect(name).toHaveAttribute('aria-expanded', 'true')
