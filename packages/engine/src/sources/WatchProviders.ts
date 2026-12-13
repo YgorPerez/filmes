@@ -173,8 +173,6 @@ export const sameServiceIds = (
   new Set(
     [...ids].flatMap((id) => {
       const service = serviceWithId(services, id)
-      return service === undefined
-        ? [id]
-        : [id, service.id, ...service.aliases]
+      return service === undefined ? [id] : [id, service.id, ...service.aliases]
     }),
   )
