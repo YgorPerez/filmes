@@ -216,22 +216,46 @@ export interface BrowseOptions extends ShelfOptions {
   readonly services: ReadonlyArray<BrowseService>
 }
 
+/** The release order's key (#1701), text so it fits the keyset cursor:
+ * the year, then 1 for a film with a full release date (`estreias`), its
+ * day, and the votes, each of fixed width. `rel` is the film's `estreias`
+ * row; a film without one uses the year alone. */
+const releaseKey = (noYear: number, votes: string): string =>
+  `printf('%04d%d%s%010d', coalesce(f.ano, ${noYear}),
+    CASE WHEN length(rel.data) = 10 THEN 1 ELSE 0 END,
+    CASE WHEN length(rel.data) = 10 THEN replace(rel.data, '-', '') ELSE '00000000' END,
+    ${votes})`
+
 /** The sort key of each SQL order, never null (a film with no value
- * last), and its direction. */
+ * last), its direction, and whether it reads the film's `estreias` row.
+ * Mais novos (#1701) goes by the year, then in it the films with a full
+ * release date, the newest first, then the year-only ones; Mais antigos is
+ * the reverse. A tie in both goes to the most voted. */
 const SORT_KEY: Readonly<
   Record<
     Exclude<BrowseSort, 'predicted'>,
-    { readonly key: string; readonly desc: boolean }
+    {
+      readonly key: string
+      readonly desc: boolean
+      readonly release?: true
+    }
   >
 > = {
   votes: { key: 'f.votos', desc: true },
   rating: { key: 'coalesce(f.nota_imdb, -1)', desc: true },
-  year: { key: 'coalesce(f.ano, -1)', desc: true },
-  oldest: { key: 'coalesce(f.ano, 99999)', desc: false },
+  year: { key: releaseKey(0, 'f.votos'), desc: true, release: true },
+  oldest: {
+    key: releaseKey(9999, '9999999999 - f.votos'),
+    desc: false,
+    release: true,
+  },
   shortest: { key: 'coalesce(f.duracao_min, 99999)', desc: false },
   longest: { key: 'coalesce(f.duracao_min, -1)', desc: true },
   title: { key: 'f.chave_titulo', desc: false },
 }
+
+/** The orders whose key is text. */
+const TEXT_KEYED: ReadonlyArray<BrowseSort> = ['title', 'year', 'oldest']
 
 /** The sort, the last film's sort key and id, and under the streaming
  * filter how many films the pages looked at so far. */
@@ -252,7 +276,7 @@ function decodeCursor(cursor: string, sort: BrowseSort): Cursor | null {
       (value.length === 3 ||
         (value.length === 4 && Number.isSafeInteger(value[3]))) &&
       value[0] === sort &&
-      typeof value[1] === (sort === 'title' ? 'string' : 'number') &&
+      typeof value[1] === (TEXT_KEYED.includes(sort) ? 'string' : 'number') &&
       typeof value[2] === 'string'
     )
       return value as unknown as Cursor
@@ -405,7 +429,7 @@ const rowsAfter =
     params: Params,
   ) =>
   (after: Position | null, n: number) => {
-    const { key, desc } = SORT_KEY[sort]
+    const { key, desc, release } = SORT_KEY[sort]
     const page = [...where]
     const pageParams = [...params]
     if (after !== null) {
@@ -418,6 +442,7 @@ const rowsAfter =
           `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos,
                     ${key} AS chave
              FROM filmes f
+             ${release ? 'LEFT JOIN estreias rel ON rel.filme_id = f.id' : ''}
              WHERE ${page.join(' AND ')}
              ORDER BY chave ${desc ? 'DESC' : 'ASC'}, f.id
              LIMIT ?`,

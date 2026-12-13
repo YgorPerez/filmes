@@ -1,4 +1,5 @@
-// The Galeria's orders of #1543, on the fixture's 120 films: Mais antigos,
+// The Galeria's orders of #1543, on the fixture's 120 films: Mais antigos
+// (by year here; in a year, by the release date of #1701),
 // Mais curtos and Mais longos (a film with no runtime last: Ficha Vazia and
 // Rolo Perdido have none), and the Pessoa's Nota prevista among the 500
 // most voted films that pass the filters and she has not rated, a film
@@ -49,9 +50,9 @@ describe('the SQL orders of #1543', () => {
     const films = await all(fixture, { sort: 'oldest' })
 
     expect(films).toHaveLength(120)
-    expect(films.map((f) => f.id)).toEqual(
-      films.toSorted(byKey((f) => f.year ?? 99999, false)).map((f) => f.id),
-    )
+    // In a year, the release date orders (#1701, in its own test).
+    const years = films.map((f) => f.year ?? 99999)
+    expect(years).toEqual(years.toSorted((a, b) => a - b))
     expect(films[0]?.year).toBeLessThan(films.at(-1)?.year ?? 0)
   })
 
