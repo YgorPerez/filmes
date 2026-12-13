@@ -184,7 +184,7 @@ async function closedToFollowers(
   return {
     profile: {
       ...profile,
-      counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+      counts: { diary: 0, lists: 0, followers: 0, following: 0, watched: 0 },
       favorites: [],
     },
     diary: { handle, page: 1, total: 0, entries: [], pages: 1, counts: {} },
