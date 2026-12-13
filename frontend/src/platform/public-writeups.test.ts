@@ -12,7 +12,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { reviewsPage } from './public-reviews'
+import { writeupsPage } from './public-writeups'
 
 /** A new Conta and her own Pessoa. */
 const signUp = async (fixture: Fixture, sub: string, name: string) => {
@@ -57,7 +57,7 @@ describe('the Resenhas tab (#1680)', () => {
     await fixture.ok(comment({ target, text: 'Também.' }), {}, ana)
 
     const first = await withEngine(fixture, (engine) =>
-      reviewsPage(engine, 'ana', undefined, 1),
+      writeupsPage(engine, 'ana', undefined, 1),
     )
     if (first === null) throw new Error('no page')
     expect(first.items).toHaveLength(1)
@@ -72,7 +72,7 @@ describe('the Resenhas tab (#1680)', () => {
     expect(first.next).not.toBeNull()
 
     const second = await withEngine(fixture, (engine) =>
-      reviewsPage(engine, 'ana', first.next ?? undefined, 1),
+      writeupsPage(engine, 'ana', first.next ?? undefined, 1),
     )
     expect(second?.items.map((item) => item.entry.film)).toEqual(['tt9000103'])
     expect(second?.items[0]?.popular).toBe(false)
@@ -83,7 +83,7 @@ describe('the Resenhas tab (#1680)', () => {
     const fixture = useFixture()
     const broken = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
     try {
-      expect(await reviewsPage(broken, 'ana')).toBeNull()
+      expect(await writeupsPage(broken, 'ana')).toBeNull()
     } finally {
       await broken.dispose()
     }

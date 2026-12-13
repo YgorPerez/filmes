@@ -1714,11 +1714,11 @@ export {
 export {
   POPULAR_DAYS,
   PUBLIC_REVIEWS_PAGE_SIZE,
-  publicReviews,
-  type PublicReview,
-  type PublicReviewsInput,
-  type PublicReviewsPage,
-} from './social/public-reviews.ts'
+  publicWriteups,
+  type PublicWriteup,
+  type PublicWriteupsInput,
+  type PublicWriteupsPage,
+} from './social/public-writeups.ts'
 export {
   FOLLOW_SUGGESTION_LIMIT,
   PROFILE_SEARCH_LIMIT,

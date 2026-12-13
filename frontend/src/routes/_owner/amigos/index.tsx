@@ -4,14 +4,14 @@ import { profileQueryText } from '#/content/profile-search'
 import { FeedList } from '#/ui/feed'
 import { pendingShape } from '#/ui/page-pending'
 import { ProfileSearch } from '#/ui/profile-search'
-import { FriendsTabs, ReviewsList, type FriendsTab } from '#/ui/reviews'
-import { REVIEWS } from '#/ui/reviews.copy'
+import { FriendsTabs, WriteupsList, type FriendsTab } from '#/ui/writeups'
+import { WRITEUPS } from '#/ui/writeups.copy'
 import {
   loadFeed,
-  loadReviews,
+  loadWriteups,
   useFeedPages,
   useFeedWatched,
-  useReviewsPages,
+  useWriteupsPages,
 } from '#/ui/social-queries'
 import { FriendsLanding } from '#/ui/tab-landings'
 
@@ -40,7 +40,7 @@ export const Route = createFileRoute('/_owner/amigos/')({
     const [feed] = await Promise.all([
       loadFeed(context.queryClient, deps.pessoa),
       deps.tab === 'resenhas'
-        ? loadReviews(context.queryClient)
+        ? loadWriteups(context.queryClient)
         : Promise.resolve(),
     ])
     return feed
@@ -69,10 +69,10 @@ function FriendsRoute() {
         />
       }
       tabs={<FriendsTabs current={tab} />}
-      heading={tab === 'resenhas' ? REVIEWS.title : REVIEWS.tabs.following}
+      heading={tab === 'resenhas' ? WRITEUPS.title : WRITEUPS.tabs.following}
     >
       {tab === 'resenhas' ? (
-        <Reviews />
+        <Writeups />
       ) : (
         <FeedList page={page} more={list} watched={watched} />
       )}
@@ -81,7 +81,7 @@ function FriendsRoute() {
 }
 
 /** The Resenhas tab, whose pages the loader read. */
-function Reviews(): ReactNode {
-  const { page, list } = useReviewsPages()
-  return <ReviewsList page={page} more={list} />
+function Writeups(): ReactNode {
+  const { page, list } = useWriteupsPages()
+  return <WriteupsList page={page} more={list} />
 }
