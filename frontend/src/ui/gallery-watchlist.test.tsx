@@ -173,3 +173,29 @@ it('offers no Quero ver on a film she rated, and one on her list still comes off
   ).toBeNull()
   expect(toggle('Cais').getAttribute('aria-pressed')).toBe('true')
 })
+
+it('a poster the sheet stamped later says the sheet’s list, not the toggle’s (#1695)', async () => {
+  const send = answering({ watchlist: 'filmes' })
+  const props = {
+    search: {},
+    sendSeen: vi.fn<(form: FormData) => Promise<SeenAnswer>>(),
+    sendWatchlist: send,
+  }
+  const { rerender } = render(<GalleryScreen gallery={GALLERY} {...props} />)
+  await userEvent.click(toggle('As Horas Lentas'))
+  expect(
+    within(item('As Horas Lentas')).getByText('Na minha lista'),
+  ).toBeTruthy()
+
+  // Then she took it off in the film's sheet: the cache's poster says so.
+  const [first, ...rest] = GALLERY.films
+  rerender(
+    <GalleryScreen
+      gallery={{ ...GALLERY, films: [{ ...first!, watchlist: null }, ...rest] }}
+      {...props}
+    />,
+  )
+  expect(
+    within(item('As Horas Lentas')).queryByText('Na minha lista'),
+  ).toBeNull()
+})

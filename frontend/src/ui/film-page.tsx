@@ -1,3 +1,5 @@
+import { QueryClientContext } from '@tanstack/react-query'
+import { useContext } from 'react'
 import type {
   FilmPage,
   FriendsWatched as FriendsWatchedData,
@@ -10,6 +12,9 @@ import { EmptyState } from './ds/empty-state'
 import type { FilmSocial } from '#/platform/film-page'
 import { FILM_PAGE } from './film-page.copy'
 import { FilmView, FilmViewSkeleton } from './film-view'
+import { answerOf } from './film-view-query'
+import { stampPoster } from './gallery-query'
+import { PostAnswers } from './kit/post-form'
 import { ScreenBackLink } from './ds/screen'
 import { useBack, useVoteBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
@@ -24,7 +29,9 @@ import { BACK_TO_EXPLORE } from './tab-landings.copy'
 // reads the Catálogo's part in the outside shell, with no way back into
 // the app. Opened from a vote's card, the way back is "Voltar à votação",
 // to that card (#1585), for a guest too, and the velvet of her part says
-// it too (#1648).
+// it too (#1648). An action that comes back to the page stamps the
+// film's poster in the Explorar she came from (#1695), which then reads
+// no page again.
 
 const MAIN =
   'mx-auto flex w-full max-w-page flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
@@ -62,35 +69,50 @@ export function FilmScreen({
   const back = useBack(BACK_TO_EXPLORE)
   // Opened from a vote's card (#1585), the guest's too: back to that card.
   const vote = useVoteBack()
+  const stamp = useStampOnAnswer(page?.id)
   return (
-    <main className={MAIN}>
-      {vote !== null ? (
-        <ScreenBackLink back={{ href: vote, label: FILM_PAGE.backToVote }} />
-      ) : (
-        !visitor && <ScreenBackLink back={back} />
-      )}
-      {page === null ? (
-        <div className="py-10">
-          <EmptyState icon="alert" title={FILM_PAGE.unavailableTitle}>
-            {FILM_PAGE.unavailable}
-          </EmptyState>
-        </div>
-      ) : (
-        <FilmView
-          page={page}
-          friends={friends}
-          providers={providers}
-          social={social}
-          notice={notice}
-          refusal={refusal}
-          done={done}
-          address={address}
-          visitor={visitor}
-          vote={vote}
-        />
-      )}
-    </main>
+    <PostAnswers onAnswer={stamp}>
+      <main className={MAIN}>
+        {vote !== null ? (
+          <ScreenBackLink back={{ href: vote, label: FILM_PAGE.backToVote }} />
+        ) : (
+          !visitor && <ScreenBackLink back={back} />
+        )}
+        {page === null ? (
+          <div className="py-10">
+            <EmptyState icon="alert" title={FILM_PAGE.unavailableTitle}>
+              {FILM_PAGE.unavailable}
+            </EmptyState>
+          </div>
+        ) : (
+          <FilmView
+            page={page}
+            friends={friends}
+            providers={providers}
+            social={social}
+            notice={notice}
+            refusal={refusal}
+            done={done}
+            address={address}
+            visitor={visitor}
+            vote={vote}
+          />
+        )}
+      </main>
+    </PostAnswers>
   )
+}
+
+/** An action's answer on title `id`'s page: the page goes to it as
+ * always and, when it comes back to the title, the title's poster in the
+ * Galerias the app holds says what she just did (#1695). */
+function useStampOnAnswer(id: string | undefined) {
+  // None in a story or a test that renders the page alone.
+  const client = useContext(QueryClientContext)
+  return (to: string) =>
+    client !== undefined && id !== undefined && answerOf(to, id) !== null
+      ? () => void stampPoster(client, id)
+      : false
 }
 
 /** The page while its film loads (#990). */

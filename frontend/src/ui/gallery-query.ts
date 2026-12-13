@@ -1,12 +1,18 @@
-import { queryOptions } from '@tanstack/react-query'
+import {
+  queryOptions,
+  type InfiniteData,
+  type Query,
+  type QueryClient,
+} from '@tanstack/react-query'
 import {
   readGallery,
   readNominationSessions,
+  readPosterMark,
   readRatingMode,
 } from '#/content/gallery'
 import type { RatingModeSearch } from '#/content/gallery-rating'
 import type { GallerySearch } from '#/content/gallery-search'
-import type { GalleryPage, GalleryView } from '#/platform/gallery'
+import type { GalleryPage, GalleryView, PosterMark } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { cursorListQuery } from './kit/infinite-list'
 
@@ -21,6 +27,59 @@ export const galleryQuery = (search: GallerySearch) =>
     (cursor) => readGallery({ data: { search, cursor } }),
     (page: GalleryPage) => page.next,
   )
+
+type GalleryPages = InfiniteData<GalleryPage | null, string | undefined>
+
+/** A query of `galleryQuery`: `['galeria', search]`, the search an object
+ * (the rating mode's and the Indicar's keys go on with a word). */
+const isGallery = (query: Query) =>
+  query.queryKey.length === 2 &&
+  typeof query.queryKey[1] === 'object' &&
+  query.queryKey[1] !== null
+
+/** Whether a Galeria the client holds has film `id` on a page. */
+const holds = (client: QueryClient, id: string) =>
+  client
+    .getQueriesData<GalleryPages>({
+      queryKey: ['galeria'],
+      predicate: isGallery,
+    })
+    .some(([, data]) =>
+      data?.pages.some((page) => page?.films.some((film) => film.id === id)),
+    )
+
+/** The pages with film `id`'s poster saying `mark`; the rest as it was. */
+function stamped(data: GalleryPages, id: string, mark: PosterMark) {
+  return {
+    ...data,
+    pages: data.pages.map((page) =>
+      page?.films.some((film) => film.id === id)
+        ? {
+            ...page,
+            films: page.films.map((film) =>
+              film.id === id ? { ...film, ...mark } : film,
+            ),
+          }
+        : page,
+    ),
+  }
+}
+
+/** After an action on film `id` in its sheet or on its page (#1695): every
+ * Galeria the client holds with the film says what its poster says now,
+ * read for that film alone. No page is read again, so the grid keeps its
+ * place, and a film that left the filters ("Não vi", and she saw it)
+ * stays on it until the next read. Nothing is read when no Galeria holds
+ * the film. */
+export async function stampPoster(client: QueryClient, id: string) {
+  if (!holds(client, id)) return
+  const mark = await readPosterMark({ data: id }).catch(() => null)
+  if (mark === null) return
+  client.setQueriesData<GalleryPages>(
+    { queryKey: ['galeria'], predicate: isGallery },
+    (data) => (data === undefined ? data : stamped(data, id, mark)),
+  )
+}
 
 /** The open Sessions she may nominate a film to (#506), read after the
  * grid is on the screen (#1041): only the poster's menu with the
