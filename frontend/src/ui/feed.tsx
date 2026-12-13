@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
-import { diaryEntryPath } from '#/content/reaction-form'
-import { watchedFilmPath } from '#/content/paths'
+import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
 import type { FeedCard, FeedScreenPage, WatchedRow } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
@@ -225,7 +224,7 @@ const hrefOf = (item: FeedCard) =>
     ? diaryEntryPath(item.person.handle, item.entry.id)
     : item.kind === 'list'
       ? publicListPath(item.person.handle, item.list.id)
-      : watchedFilmPath(item.person.handle, item.pick.film)
+      : watchedPath(item.person.handle, item.pick.film)
 
 const headline = (item: FeedCard) => {
   const { name } = item.person

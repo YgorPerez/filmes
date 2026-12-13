@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { watchedFilmPath } from '#/content/paths'
+import { watchedPath } from '#/content/reaction-form'
 import type { WatchedCard, WatchedRow } from '#/platform/feed'
 import { Icon } from './ds/icons'
 import { PosterCard } from './ds/poster-card'
@@ -27,7 +27,7 @@ export function WatchedFilmCard({
   const { counts } = film
   return (
     <PosterCard
-      href={watchedFilmPath(handle, film.film)}
+      href={watchedPath(handle, film.film)}
       film={{ title: film.title, year: film.year, posterUrl: film.poster }}
       facts={
         film.rating === null
