@@ -6,7 +6,7 @@ import { makeEngine, watchlistAdd, type Engine } from '@filmes/engine'
 import { expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import type { GallerySearch } from '#/content/gallery-search'
-import { galleryPage, type GalleryPage } from './gallery'
+import { galleryPage, posterMark, type GalleryPage } from './gallery'
 
 const RECORDINGS = new URL('../../../tests/fixture/gravacoes', import.meta.url)
   .pathname
@@ -222,4 +222,21 @@ it('is null when the engine cannot run here, and says why in the log', async () 
   } finally {
     log.mockRestore()
   }
+})
+
+// posterMark:
+it('reads one poster’s mark as a page of the Galeria stamps it (#1695)', async () => {
+  const fixture = useFixture()
+  await fixture.ok(watchlistAdd({ person: 'bruno', film: 'tt9000104' }))
+  await withEngine(fixture.vars, async (engine) => {
+    // Bruno gave O Farol de Areia a 5 of 5 on Letterboxd.
+    expect(await posterMark(engine, 'bruno', 'tt9000101')).toEqual({
+      seen: 10,
+      watchlist: null,
+    })
+    expect(await posterMark(engine, 'bruno', 'tt9000104')).toEqual({
+      seen: null,
+      watchlist: 'filmes',
+    })
+  })
 })

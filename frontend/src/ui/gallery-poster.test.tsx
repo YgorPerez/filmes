@@ -140,6 +140,37 @@ it('rates a film with one tap on the strip, stamps it, and Desfazer takes it bac
   ).toBeNull()
 })
 
+it('a poster the sheet stamped later says the sheet’s mark, not the strip’s (#1695)', async () => {
+  const send = answering({ mark: 8, undo: ['seen:vistos:abc123abc123'] })
+  const { rerender } = render(
+    <GalleryScreen gallery={GALLERY} search={{}} sendSeen={send} />,
+  )
+  await userEvent.click(seenButton('As Horas Lentas'))
+  await userEvent.click(screen.getByRole('button', { name: 'Nota 8' }))
+  expect(
+    within(item('As Horas Lentas')).getByText('Já vi · 8 de 10'),
+  ).toBeTruthy()
+
+  // Then she gave it 9 in the film's sheet: the cache's poster says so.
+  const [first, ...rest] = GALLERY.films
+  rerender(
+    <GalleryScreen
+      gallery={{ ...GALLERY, films: [{ ...first!, seen: 9 }, ...rest] }}
+      search={{}}
+      sendSeen={send}
+    />,
+  )
+  expect(
+    within(item('As Horas Lentas')).getByText('Já vi · 9 de 10'),
+  ).toBeTruthy()
+  // The strip's Desfazer was of the 8, which is no more.
+  expect(
+    within(item('As Horas Lentas')).queryByRole('button', {
+      name: 'Desfazer',
+    }),
+  ).toBeNull()
+})
+
 it('offers no "Vi, sem nota" nor "Já vi, mas reveria": seen is said with a Nota (#1542)', async () => {
   const send = answering({ mark: 8, undo: [] })
   render(<GalleryScreen gallery={GALLERY} search={{}} sendSeen={send} />)
