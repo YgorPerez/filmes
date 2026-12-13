@@ -1,4 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
+import { searchParam } from './catalog-search'
 import { ratingModeSearch } from './gallery-rating'
 import { gallerySearch } from './gallery-search'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
@@ -85,4 +86,23 @@ export const readRatingMode = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appRatingMode } = await import('#/platform/gallery-rating')
     return appRatingMode(context.owner, data.search, data.cursor)
+  })
+
+/** The Galeria's saga and credit searches (#1692). */
+export const readFilterItems = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const { field, query } = (value ?? {}) as Record<string, unknown>
+    const text = searchParam(query)
+    if (
+      text === undefined ||
+      (field !== 'sagas' && field !== 'composers' && field !== 'studios')
+    )
+      throw new Error('invalid filter search')
+    return { field, query: text } as const
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appFilterItems } = await import('#/platform/gallery')
+    return appFilterItems(data.field, data.query)
   })

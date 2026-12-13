@@ -43,6 +43,10 @@ export {
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
+export {
+  searchFilterItems,
+  type FilterItemField,
+} from './catalog/list-filter-search.ts'
 export { personIds } from './catalog/person-name.ts'
 export {
   BROWSE_LIMIT,

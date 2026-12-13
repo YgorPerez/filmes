@@ -1,4 +1,5 @@
 import type { BrowseCountRequest, ListFilter } from '@filmes/engine'
+import { ORIGIN_GROUPS } from './list-filter-params'
 import type { SessionRequestForm } from './session-request'
 
 // Pedir filme's live count (#1634, map #1503): the request as the form
@@ -110,7 +111,7 @@ function narrowingOf(
       form.since !== undefined ||
       form.until !== undefined,
     origem:
-      either(['countries', 'languages', 'awards', 'curatedLists']) ||
+      either(ORIGIN_GROUPS) ||
       form.filters?.topRated === true ||
       form.filters?.maxAgeRating !== undefined,
     tags: either(['tags']),

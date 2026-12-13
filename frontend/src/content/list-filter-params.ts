@@ -57,7 +57,21 @@ export const LIST_GROUPS = [
   'curatedLists',
   'tags',
   'people',
+  'sagas',
+  'composers',
+  'studios',
 ] as const satisfies ReadonlyArray<ListFilterField>
+
+/** The groups of Origem e prêmios. */
+export const ORIGIN_GROUPS = [
+  'countries',
+  'languages',
+  'awards',
+  'curatedLists',
+  'sagas',
+  'composers',
+  'studios',
+] as const
 
 const pair = (include: string) => ({ include, exclude: `sem-${include}` })
 
@@ -72,6 +86,9 @@ export const GALLERY_PARAMS: ListParams = {
   awards: pair('premio'),
   curatedLists: pair('curadoria'),
   people: pair('com'),
+  sagas: pair('saga'),
+  composers: pair('compositor'),
+  studios: pair('estudio'),
 }
 
 export const SESSION_PARAMS: ListParams = {
@@ -94,6 +111,9 @@ const VALID: Readonly<Record<ListFilterField, (value: string) => boolean>> = {
   countries: (v) => QID.test(v),
   languages: (v) => QID.test(v),
   people: (v) => QID.test(v),
+  sagas: (v) => QID.test(v),
+  composers: (v) => QID.test(v),
+  studios: (v) => QID.test(v),
   curatedLists: (v) => QID.test(v),
   awards: (v) => /^Q\d+(-indicado)?$/.test(v),
   decades: (v) =>

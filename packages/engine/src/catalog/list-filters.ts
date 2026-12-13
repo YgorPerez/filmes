@@ -1,7 +1,7 @@
 // The list filters (#988, map #985): every filter that takes a list of
 // values (IMDb genre, Clima, tag, country, original language, decade,
-// streaming service, prize, curated list and person) takes them to include
-// and to exclude, in the Galeria (`browseCatalog`) and in the Recomendação
+// streaming service, prize, curated list, person, saga, composer and studio)
+// takes them to include and to exclude, in the Galeria (`browseCatalog`) and in the Recomendação
 // (the `list_filters` Restrição). Include is OR within a field and AND
 // across fields: "Drama or Comédia, and from the 1990s". Exclude removes a
 // film with any excluded value, of any field.
@@ -24,6 +24,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { text } from '../sqlite/row.ts'
+import { CREDIT_PREDICATES } from './list-filter-search.ts'
 import { LIST_FILTER_FIELDS } from './list-filter-fields.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import {
@@ -46,6 +47,8 @@ import {
   ratingAge,
   type ClassIndRating,
 } from './age-rating.ts'
+import { sagaLabels } from './saga-labels.ts'
+import { allSagas } from './sagas.ts'
 import { genreInPortuguese } from './genres.ts'
 
 /** The values of each list filter. */
@@ -77,6 +80,11 @@ export interface ListFilter {
   /** People's Wikidata items: direção, roteiro, elenco (any billing),
    * fotografia or produtor, as Com fulano (#649). */
   readonly people?: ReadonlyArray<string>
+  /** Film series and franchises with at least two titles, by Wikidata id. */
+  readonly sagas?: ReadonlyArray<string>
+  /** Composer and studio credits by Wikidata id. */
+  readonly composers?: ReadonlyArray<string>
+  readonly studios?: ReadonlyArray<string>
 }
 
 export { LIST_FILTER_FIELDS }
@@ -104,6 +112,14 @@ export interface Clause {
   readonly params: ReadonlyArray<string | number>
 }
 
+const ITEM_FIELDS: readonly ListFilterField[] = [
+  'countries',
+  'languages',
+  'people',
+  'sagas',
+  'composers',
+  'studios',
+]
 const QID = /^Q\d+$/u
 
 const invalid = (message: string) => engineError('invalid_usage', message)
@@ -196,11 +212,7 @@ export const checkListFilters = (
             return yield* invalid(
               'services: cada serviço é o id de um provedor do TMDB',
             )
-        } else if (
-          field === 'countries' ||
-          field === 'languages' ||
-          field === 'people'
-        ) {
+        } else if (ITEM_FIELDS.includes(field)) {
           const wrong = values.find((id) => !QID.test(String(id)))
           if (wrong !== undefined)
             return yield* invalid(
@@ -330,6 +342,22 @@ const fieldClause = (
           values,
         )
       }
+      case 'sagas': {
+        const wanted = new Set(values)
+        const films = (yield* allSagas(db)).flatMap((saga) =>
+          wanted.has(saga.id) ? saga.filmIds : [],
+        )
+        return {
+          sql: 'f.id IN (SELECT value FROM json_each(?))',
+          params: [JSON.stringify(films)],
+        }
+      }
+      case 'composers':
+      case 'studios':
+        return {
+          sql: `f.id IN (SELECT filme_id FROM arestas WHERE predicado = ? AND entidade_id IN (${marks(values)}))`,
+          params: [CREDIT_PREDICATES[field], ...values],
+        }
       case 'people':
         return {
           sql: `f.id IN (SELECT filme_id FROM arestas WHERE entidade_id IN (${marks(values)}) AND predicado IN (${marks(PERSON_PREDICATES)}))`,
@@ -413,13 +441,7 @@ export const listFilterNames = (
       ...valuesOf(filters.include, field),
       ...valuesOf(filters.exclude, field),
     ]
-    const items = [
-      ...new Set(
-        [...all('countries'), ...all('languages'), ...all('people')].map(
-          String,
-        ),
-      ),
-    ]
+    const items = [...new Set(ITEM_FIELDS.flatMap(all).map(String))]
     if (items.length > 0)
       for (const row of yield* db.all(
         `SELECT e.id, coalesce(r.pt, e.rotulo) AS rotulo FROM entidades e
@@ -428,6 +450,11 @@ export const listFilterNames = (
         JSON.stringify(items),
       ))
         names[text(row, 'id')] = text(row, 'rotulo')
+    const sagas = all('sagas').map(String)
+    if (sagas.length > 0) {
+      const labels = yield* sagaLabels
+      for (const id of sagas) names[id] = labels.get(id) ?? names[id] ?? id
+    }
     const languages = all('languages').map(String)
     if (languages.length > 0)
       for (const row of yield* db.all(

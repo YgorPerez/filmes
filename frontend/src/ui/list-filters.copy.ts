@@ -13,6 +13,9 @@ export const LIST_FILTERS = {
     curatedLists: 'Lista curada',
     tags: 'Tag',
     people: 'Diretor ou ator',
+    sagas: 'Saga ou franquia',
+    composers: 'Compositor',
+    studios: 'Estúdio',
   },
   /** A decade as Explorar and Pedir filme both say it (#1556): "anos 90",
    * "anos 2000". */
@@ -20,6 +23,9 @@ export const LIST_FILTERS = {
     year < 2000 ? `anos ${String(year).slice(2)}` : `anos ${year}`,
   nominees: (award: string) => `${award} (indicados)`,
   findTag: 'Buscar tag',
+  findSaga: 'Buscar saga',
+  findComposer: 'Buscar compositor',
+  findStudio: 'Buscar estúdio',
   findPerson: 'Buscar diretor ou ator',
   /** The toast after a tap on the band took a filter out. */
   removed: (label: string) => `Tirei ${label}.`,
