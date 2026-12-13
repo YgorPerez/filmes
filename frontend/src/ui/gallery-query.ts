@@ -20,13 +20,25 @@ import { cursorListQuery } from './kit/infinite-list'
 // query per address, which the route's loader fills and the screen grows
 // as the grid scrolls. Client-safe.
 
+/** How often a Galeria whose Notas previstas are being computed (#1703)
+ * reads again: from the first page, so the pages it shows next are the
+ * ranked ones. */
+const COMPUTING_REFETCH_MS = 5000
+
 /** The Galeria of `search`, a page at a time. */
-export const galleryQuery = (search: GallerySearch) =>
-  cursorListQuery(
+export const galleryQuery = (search: GallerySearch) => ({
+  ...cursorListQuery(
     ['galeria', search],
     (cursor) => readGallery({ data: { search, cursor } }),
     (page: GalleryPage) => page.next,
-  )
+  ),
+  refetchInterval: (query: {
+    state: { data?: { pages: ReadonlyArray<GalleryPage | null> } }
+  }) =>
+    query.state.data?.pages[0]?.computing === true
+      ? COMPUTING_REFETCH_MS
+      : false,
+})
 
 type GalleryPages = InfiniteData<GalleryPage | null, string | undefined>
 
@@ -120,5 +132,6 @@ export function galleryViewOf(
     ...(warnings.length > 0 && { warnings }),
     options: first.options,
     ...(first.people !== undefined && { people: first.people }),
+    ...(first.computing === true && { computing: true }),
   }
 }

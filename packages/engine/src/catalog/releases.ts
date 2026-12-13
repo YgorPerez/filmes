@@ -21,6 +21,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { passesServices, withAliases } from './browse-streaming.ts'
 import { predictedFor, type Predicted } from './predicted.ts'
+import { freshPredictions } from './stored-predictions.ts'
 import { field, jsonText, list } from '../sources/json.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { posterUrl, Tmdb, type ReleaseList } from '../sources/Tmdb.ts'
@@ -334,13 +335,17 @@ const computeReleases = (
         : (yield* resolvePerson(request.viewer ?? 'dono')).slug
     const run = yield* Run
     const films = yield* listedIn(windowOf(request, run.today))
+    // Her stored set when it is fresh (#1703), else computed here.
+    const stored =
+      viewer === undefined ? undefined : yield* freshPredictions(viewer)
     const { items, marks } = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const catalog = yield* inCatalog(db, films)
-        const predicted =
+        const predicted: ReadonlyMap<string, Predicted> =
           viewer === undefined
-            ? new Map<string, Predicted>()
-            : yield* predictedFor(db, viewer, [...catalog.values()])
+            ? new Map()
+            : (stored?.films ??
+              (yield* predictedFor(db, viewer, [...catalog.values()])))
         const all = films.map((film): Release => {
           const filmId = catalog.get(film.tmdbId)?.id ?? null
           const prediction = filmId === null ? undefined : predicted.get(filmId)

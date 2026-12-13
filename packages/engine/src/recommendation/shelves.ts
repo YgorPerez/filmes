@@ -24,6 +24,8 @@
 // per Pessoa and the films of today's Session, by `ShelfCache`; nothing is
 // written.
 
+import type { StoredSet } from '../catalog/PredictionStore.ts'
+import { freshPredictions } from '../catalog/stored-predictions.ts'
 import { Context, Effect, Layer } from 'effect'
 import { resolvePerson } from '../people/people.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -271,6 +273,7 @@ const shelvesIn = (
   person: string,
   moods: ReadonlyArray<string>,
   shown: Set<string>,
+  stored: StoredSet | undefined,
 ): ShelvesEffect<ReadonlyArray<Shelf>> =>
   Effect.gen(function* () {
     const all: Shelf[] = []
@@ -309,7 +312,16 @@ const shelvesIn = (
     add({
       key: 'bet',
       title: 'Aposta',
-      films: yield* ranked(db, person, {}, { bestBets: true }, shown),
+      films: yield* ranked(
+        db,
+        person,
+        {},
+        {
+          bestBets: true,
+          ...(stored !== undefined && { storedPredictions: stored.films }),
+        },
+        shown,
+      ),
     })
     return all.filter((shelf) => shelf.films.length > 0)
   })
@@ -322,8 +334,10 @@ const compute = (
 ): ShelvesEffect<FullShelves> =>
   Effect.gen(function* () {
     const moods = yield* moodsOf(person, sessions)
+    // The Aposta reads her stored Notas previstas when fresh (#1703).
+    const stored = yield* freshPredictions(person)
     const shelves = yield* (yield* Sqlite).read((db) =>
-      shelvesIn(db, person, moods, new Set(sessionFilms)),
+      shelvesIn(db, person, moods, new Set(sessionFilms), stored),
     )
     const warnings = [...new Set(yield* (yield* Run).warnings)]
     return { person, date, shelves, warnings }

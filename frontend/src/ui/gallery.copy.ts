@@ -141,15 +141,14 @@ export const GALLERY = {
   /** The button in the filter row (#1543): the order on, which opens the
    * choice. */
   sortBy: (order: string) => `Ordenar: ${order}`,
-  /** Under the Nota prevista order (#1543, #1588): the count is the ranked
-   * pool, at most the 500 most voted (`PREDICTED_AMONG`), and the films
-   * she already rated stay out of it. */
-  predictedPool: (show: boolean) =>
-    `${show ? 'As mais votadas' : 'Os mais votados'} com esses filtros`,
   ratingOrder: 'Da maior para a menor nota do IMDb.',
-  /** #1702: the order is the safe score, the prediction less its doubt. */
+  /** #1702: the order is the safe score, the prediction less its doubt;
+   * #1703: over every film she has not rated, the ones with none last. */
   predictedRated:
-    'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota.',
+    'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota; os sem Nota prevista vêm no fim.',
+  /** #1703: until her first stored set is there, the page is Mais votados. */
+  predictedComputing:
+    'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
   /** The default vote floor for sorting by the IMDb rating (#1700). */
   ratingFloor: (votes: number) =>
     `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,

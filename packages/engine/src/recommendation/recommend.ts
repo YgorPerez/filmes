@@ -289,6 +289,9 @@ export interface RankOptions {
    * that may be the Aposta, the best Nota prevista first, up to `count`.
    * No draw: `seed` is not read. */
   readonly bestBets?: boolean
+  /** The Aposta shelf's Pessoa's stored Notas previstas when fresh (#1703):
+   * the shelf orders by them in place of the round's. */
+  readonly storedPredictions?: ReadonlyMap<string, BetOdds>
   /** Record what the tag Restrições took out of the top (#537): the
    * Session's Recomendação asks for it. */
   readonly recordRemoved?: boolean
@@ -1075,7 +1078,20 @@ const placeBestBets = (
   ordered: ReadonlyArray<Ordered>,
 ): RankEffect<Placement> =>
   Effect.gen(function* () {
-    const betOdds = yield* betCandidates(r, ordered, [1])
+    const computed = yield* betCandidates(r, ordered, [1])
+    const stored = r.options.storedPredictions
+    const [person] = r.options.attendees
+    const betOdds =
+      stored === undefined || person === undefined
+        ? computed
+        : new Map(
+            [...computed.keys()].flatMap((id) => {
+              const odds = stored.get(id)
+              return odds === undefined
+                ? []
+                : [[id, { id, odds: new Map([[person, odds]]) }] as const]
+            }),
+          )
     const { floors } = betPolicy(
       r.options.attendees,
       yield* readBetRecord(r.round, r.options.session),

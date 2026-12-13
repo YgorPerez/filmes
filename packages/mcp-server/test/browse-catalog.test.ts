@@ -36,7 +36,7 @@ describe('browse_catalog', () => {
     assert.deepEqual(ids(byId), ['tt9000105', 'tt9053003'])
   })
 
-  test('takes the orders of #1543: shortest, and predicted with how many it ranked', async () => {
+  test('takes the orders of #1543: shortest, and predicted, stored in the call (#1703)', async () => {
     const c = await connect(useFixture(), 'bruno')
 
     const short = await c.ok('browse_catalog', { sort: 'shortest', limit: 3 })
@@ -47,8 +47,10 @@ describe('browse_catalog', () => {
       runtimes,
       runtimes.toSorted((a: number, b: number) => a - b),
     )
-    // Bruno's rated films are out of the ranked pool (#1588).
-    assert.deepEqual(predicted.predicted, { among: 109 })
+    // Bruno's rated films are out of the pool (#1588); with no worker, the
+    // engine stores his Notas previstas in the call (#1703).
+    assert.deepEqual(predicted.predicted, { computing: false })
+    assert.equal(predicted.total, 109)
   })
 
   test('sorts by IMDb rating above 25,000 votes unless minVotes replaces the floor', async () => {

@@ -82,6 +82,9 @@ export interface GalleryPage {
   /** With a title search (#1478), on the first page: the people it finds,
    * for the row over the covers. */
   readonly people?: ReadonlyArray<BrowsePerson>
+  /** Under the Nota prevista order (#1703): her Notas previstas are being
+   * computed for the first time, and the page is Mais votados. */
+  readonly computing?: true
 }
 
 /** The pages the Galeria holds, as the screen shows them. */
@@ -96,6 +99,9 @@ export interface GalleryView {
   readonly options: GalleryOptions
   /** The people the title search finds (#1478); none without one. */
   readonly people?: ReadonlyArray<BrowsePerson>
+  /** Under the Nota prevista order (#1703): her Notas previstas are being
+   * computed for the first time, and the pages are Mais votados. */
+  readonly computing?: boolean
 }
 
 const ratingText = (rating: number | null) =>
@@ -205,6 +211,7 @@ export async function galleryPage(
     ...(cursor === undefined &&
       page.people !== undefined &&
       page.people.length > 0 && { people: page.people }),
+    ...(page.predicted?.computing === true && { computing: true }),
   }
 }
 

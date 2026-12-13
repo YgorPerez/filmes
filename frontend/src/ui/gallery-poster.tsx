@@ -308,9 +308,13 @@ export function GalleryPoster({
   /** The Indicação's rows (#567); none, no rows. */
   nominate?: NominateMenu
 }) {
+  // Under the Nota prevista order, her previsto takes the IMDb's place
+  // (#1703).
   const facts = [
     film.year === null ? null : String(film.year),
-    film.rating === null ? null : GALLERY.imdb(film.rating),
+    film.rating === null || film.predicted !== undefined
+      ? null
+      : GALLERY.imdb(film.rating),
   ].filter((fact) => fact !== null)
   const onOpen = useFilmLinkClick(film.id)
   return (

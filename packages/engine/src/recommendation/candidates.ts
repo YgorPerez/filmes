@@ -166,6 +166,32 @@ export const catalogFilm = (
     return film === undefined ? undefined : toCandidate(film)
   })
 
+/** Every title of the Catálogo, of both kinds, that some user of the
+ * MovieLens taste sample rated: the only ones a Nota prevista can be
+ * given to (#1703). Kept while the file is the same. */
+export const sampleRatedTitles = (
+  db: Connection,
+): Effect.Effect<ReadonlyMap<string, Candidate>, SqliteError> =>
+  db.memo(
+    'sample-rated-titles',
+    Effect.gen(function* () {
+      const rows = yield* Effect.orDie(
+        decodeFilms(
+          yield* db.all(
+            `SELECT * FROM filmes
+             WHERE id IN (SELECT DISTINCT filme_id FROM notas_gosto_movielens)
+             ORDER BY id`,
+          ),
+        ),
+      )
+      return new Map(
+        (yield* withEpisodeRuntimes(db, rows)).map(
+          (row): [string, Candidate] => [row.id, toCandidate(row)],
+        ),
+      )
+    }),
+  )
+
 /** The Candidates and their ids from the most voted, reused across the
  * rounds of `avaliar` (Python's `Selecao`). */
 export interface CandidateSelection {
