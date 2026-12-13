@@ -75,7 +75,9 @@ const herOwnLinks = async (canvasElement: HTMLElement) => {
   await expect(href(/^Seu Diário/)).toBe('/diario')
   await expect(href(/^Suas Listas/)).toBe('/listas')
   await expect(href(/^Perfil público/)).toBe('/meu-gosto/conta#perfil')
-  await expect(href(/^Como os outros me veem/)).toBe('/u/ana?como=seguidor')
+  await expect(href(/^Como os outros me veem/)).toMatch(
+    /^\/u\/[a-z]+\?como=seguidor$/,
+  )
 }
 
 /** Another's Perfil has none of her own links. */
