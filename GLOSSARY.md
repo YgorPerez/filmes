@@ -98,7 +98,7 @@ O que uma Pessoa escreve embaixo de uma entrada do Diário ou de uma Lista públ
 _Evitar_: comentário (é o que um Presente diz no Feedback), resposta
 
 **Alvo** [target, `target`]:
-Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma entrada do Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
+Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma entrada do Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil), `seen:ana.tt0000001` (um filme do Já viu dela). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
 _Evitar_: objeto, referência
 
 **Denúncia** [flag, `flag`]:

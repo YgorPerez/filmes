@@ -4,11 +4,12 @@
 // other document under her slug (`people/delete-account.ts`); this takes her
 // out of everyone else's:
 //
-//   hearts/<other>.md         the Curtidas of others on her Diário entries
-//                             and Listas go (hers, `hearts/<slug>.md`, go
-//                             with her documents)
+//   hearts/<other>.md         the Curtidas of others on her Diário entries,
+//                             Listas and watched marks go (hers,
+//                             `hearts/<slug>.md`, go with her documents)
 //   comments/<kind>/<id>/     her Comentários públicos go, and so do those
-//                             of others on her entries and Listas
+//                             of others on her entries, Listas and watched
+//                             marks (`seen:<slug>.<film>`)
 //   follows/<other>.md        the Seguir of others to her go
 //   blocks/<other>.md         the Bloqueios of others on her go
 //   moderation/flags/<id>.md  a Denúncia she made, or about something of
@@ -34,6 +35,7 @@ import {
 } from './comment-file.ts'
 import { dropFollow } from './follows.ts'
 import { forgetHearts } from './hearts.ts'
+import { watchedTargetParts } from './targets.ts'
 import {
   flagFile,
   readBlocks,
@@ -61,12 +63,19 @@ const itemTarget = (path: string): string[] => {
   return [`${match[1] === 'lists' ? 'list' : 'diary'}:${match[2]}`]
 }
 
+/** Whether the target goes: one of `items`, or a watched mark of hers. */
+const goneTarget = (
+  target: string,
+  slugs: ReadonlySet<string>,
+  items: ReadonlySet<string>,
+) => items.has(target) || slugs.has(watchedTargetParts(target)?.handle ?? '')
+
 /** Her Comentários públicos, and the others' on her items. */
 const goneComment = (
   said: PublicComment,
   slugs: ReadonlySet<string>,
   items: ReadonlySet<string>,
-) => slugs.has(said.author) || items.has(said.target)
+) => slugs.has(said.author) || goneTarget(said.target, slugs, items)
 
 const anonymous = (slug: string, slugs: ReadonlySet<string>) =>
   slugs.has(slug) ? DELETED_SLUG : slug
@@ -87,7 +96,7 @@ export const forgetSocial = (
       ...[...slugs].map((slug) => `profile:${slug}`),
       ...removedPaths.flatMap(itemTarget),
     ])
-    yield* forgetHearts(db, gone, slugs)
+    yield* forgetHearts(db, (t) => goneTarget(t, slugs, gone), slugs)
     for (const said of yield* readPublicComments) {
       if (!goneComment(said, slugs, gone)) continue
       yield* removePublicComment(said)
@@ -111,7 +120,7 @@ export const forgetSocial = (
       if (
         slugs.has(flag.reporter) ||
         slugs.has(flag.owner) ||
-        gone.has(flag.target)
+        goneTarget(flag.target, slugs, gone)
       ) {
         yield* store.remove(flagFile(flag.id))
         removed.push(flagFile(flag.id))
@@ -120,7 +129,7 @@ export const forgetSocial = (
     }
     const hidden = [...(yield* readHidden).values()]
     const marks = hidden
-      .filter((m) => !gone.has(m.target))
+      .filter((m) => !goneTarget(m.target, slugs, gone))
       .map((m) => ({ ...m, by: anonymous(m.by, slugs) }))
     if (
       marks.length !== hidden.length ||

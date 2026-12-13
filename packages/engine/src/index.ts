@@ -1562,14 +1562,17 @@ export {
 } from './social/profile.ts'
 export {
   profileWatched,
-  watchedMark,
   WATCHED_PAGE_SIZE,
   type ProfileWatchedInput,
   type ProfileWatchedPage,
   type SessionPick,
   type WatchedMark,
-  type WatchedMarkInput,
 } from './social/watched.ts'
+export {
+  watchedMark,
+  type WatchedMarkInput,
+  type WatchedMarkPage,
+} from './social/watched-page.ts'
 export {
   DIARY_PAGE_SIZE,
   WRITEUP_MAX,
@@ -1630,7 +1633,11 @@ export {
   type SocialCount,
   type SocialCountsInput,
 } from './social/social-counts.ts'
-export { socialTarget } from './social/targets.ts'
+export {
+  socialTarget,
+  watchedTarget,
+  watchedTargetParts,
+} from './social/targets.ts'
 export {
   FOLLOW_PAGE_SIZE,
   follow,
