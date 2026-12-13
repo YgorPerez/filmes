@@ -2,6 +2,7 @@ import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Tab } from './ds/tab-bar'
 import { keptVote } from './film-sheet-back'
+import { BACK_TO_EXPLORE } from './tab-landings.copy'
 
 // Where she came from (#1039): the page before this one in the app, by the
 // history entry, with its title and the tab the bar marked there. A page
@@ -25,15 +26,27 @@ export type CameFrom = {
 }
 
 const STORAGE_KEY = 'filmes-came-from'
+const SEARCH_KEY = 'filmes-explore-search'
 /** The entries a session keeps, the newest. */
 const KEEP = 50
 
 const trail = new Map<string, CameFrom>()
 let current: CameFrom | null = null
+let exploreSearch = ''
 const listeners = new Set<() => void>()
 
-const set = (next: CameFrom | null) => {
-  if (next === current) return
+const set = (
+  next: CameFrom | null,
+  location: { pathname: string; searchStr: string },
+) => {
+  if (location.pathname === BACK_TO_EXPLORE.href) {
+    exploreSearch = location.searchStr
+    try {
+      sessionStorage.setItem(SEARCH_KEY, exploreSearch)
+    } catch {
+      // Storage blocked: keep the search in memory.
+    }
+  }
   current = next
   for (const listener of listeners) listener()
 }
@@ -45,6 +58,8 @@ const subscribe = (listener: () => void) => {
 
 function restore() {
   try {
+    const search = sessionStorage.getItem(SEARCH_KEY)
+    exploreSearch = search?.startsWith('?') ? search : ''
     const saved: unknown = JSON.parse(
       sessionStorage.getItem(STORAGE_KEY) ?? '[]',
     )
@@ -117,8 +132,9 @@ export function useTrackCameFrom() {
   const router = useRouter()
   useEffect(() => {
     restore()
-    const first = router.state.location.state.__TSR_key
-    set((first !== undefined && trail.get(first)) || null)
+    const location = router.state.location
+    const first = location.state.__TSR_key
+    set((first !== undefined && trail.get(first)) || null, location)
     return router.subscribe('onBeforeNavigate', (event) => {
       if (!event.hrefChanged) return
       const entry = entryFor(event.fromLocation, event.toLocation, trail, {
@@ -130,7 +146,7 @@ export function useTrackCameFrom() {
         trail.set(key, entry)
         save()
       }
-      set(entry)
+      set(entry, event.toLocation)
     })
   }, [router])
 }
@@ -147,9 +163,21 @@ export const useCameFrom = () =>
  * by its name, else `fallback`. */
 export function useBack(fallback: { href: string; label: string }) {
   const came = useCameFrom()
-  if (came === null || came.title === '') return fallback
+  const search = useSyncExternalStore(
+    subscribe,
+    () => exploreSearch,
+    () => '',
+  )
+  const samePage = came?.href.split(/[?#]/)[0] === fallback.href
+  if (fallback.href === BACK_TO_EXPLORE.href) {
+    // Keep the exact entry for history Back (pages and scroll). A fresh
+    // page has no entry, only the last search in this tab (#1689).
+    if (samePage) return { href: came.href, label: fallback.label }
+    if (came === null && search)
+      return { href: fallback.href + search, label: fallback.label }
+  }
   // Where the page goes back to anyway: its own name for it.
-  if (came.href.split(/[?#]/)[0] === fallback.href) return fallback
+  if (!came?.title || samePage) return fallback
   return { href: came.href, label: came.title }
 }
 

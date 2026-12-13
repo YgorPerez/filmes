@@ -14,6 +14,7 @@ type Move = {
 type Location = {
   href: string
   pathname: string
+  searchStr: string
   state: { __TSR_key?: string; __TSR_index?: number }
 }
 
@@ -22,14 +23,18 @@ const fake = vi.hoisted(() => ({
 }))
 vi.mock('@tanstack/react-router', () => ({ useRouter: () => fake.router }))
 
-const at = (href: string, key?: string, index?: number): Location => ({
-  href,
-  pathname: href.split('?')[0]!,
-  state: {
-    ...(key !== undefined && { __TSR_key: key }),
-    ...(index !== undefined && { __TSR_index: index }),
-  },
-})
+function at(href: string, key?: string, index?: number): Location {
+  const { pathname, search } = new URL(href, 'https://example.org')
+  return {
+    href,
+    pathname,
+    searchStr: search,
+    state: {
+      ...(key !== undefined && { __TSR_key: key }),
+      ...(index !== undefined && { __TSR_index: index }),
+    },
+  }
+}
 
 let move: (event: Move) => void = () => {}
 /** A fresh module (its trail and its entry) over a router that starts at
@@ -89,7 +94,58 @@ it('records the page she left by its title and the tab lit there, and keeps it f
   })
 })
 
-it('gives the page’s own way back when she came from it, from a page with no name, or from nowhere known', async () => {
+it('goes back in history to the exact Explorar search under its usual label', async () => {
+  const search = at('/explorar?genero=Drama&q=mar#grade', 'e', 1)
+  const page = await start(search)
+  document.title = 'Catálogo · filmes'
+  act(() =>
+    move({
+      hrefChanged: true,
+      fromLocation: search,
+      toLocation: at('/nome/Q1', 'f', 2),
+    }),
+  )
+  expect(page.last()).toEqual({ href: search.href, label: 'Explorar' })
+  expect(page.goesBack(search.href)).toBe(true)
+  expect(page.goesBack('/explorar')).toBe(false)
+})
+
+it('opens the last Explorar search in this tab when a page starts without history', async () => {
+  await start(at('/explorar?genero=Drama', 'a', 0))
+  const film = await start(at('/filme/tt1', 'b', 0))
+  expect(film.last()).toEqual({
+    href: '/explorar?genero=Drama',
+    label: 'Explorar',
+  })
+  expect(film.goesBack('/explorar?genero=Drama')).toBe(false)
+
+  const search = at('/explorar?q=mar&tipo=serie', 'c', 1)
+  act(() =>
+    move({
+      hrefChanged: true,
+      fromLocation: at('/filme/tt1', 'b', 0),
+      toLocation: search,
+    }),
+  )
+  const rate = await start(at('/galeria/avaliar', 'd', 0))
+  expect(rate.last()).toEqual({ href: search.href, label: 'Explorar' })
+})
+
+it('forgets the previous search when she clears the filters in place', async () => {
+  const search = at('/explorar?genero=Drama', 'a', 0)
+  await start(search)
+  act(() =>
+    move({
+      hrefChanged: true,
+      fromLocation: search,
+      toLocation: at('/explorar', 'b', 0),
+    }),
+  )
+  const film = await start(at('/filme/tt1', 'c', 0))
+  expect(film.last()).toEqual({ href: '/explorar', label: 'Explorar' })
+})
+
+it('gives the page’s own way back from a page with no name or from nowhere known', async () => {
   const page = await start(at('/nome/Q1'))
   // A move that only changes the part, and one from a page with no name:
   // the title is "filmes", and no tab is lit.
@@ -100,16 +156,6 @@ it('gives the page’s own way back when she came from it, from a page with no n
       hrefChanged: true,
       fromLocation: at('/'),
       toLocation: at('/nome/Q1'),
-    }),
-  )
-  expect(page.last()).toEqual({ href: '/explorar', label: 'Explorar' })
-  // From the page the way back goes to anyway.
-  document.title = 'Explorar · filmes'
-  act(() =>
-    move({
-      hrefChanged: true,
-      fromLocation: at('/explorar?x=1', 'e', 1),
-      toLocation: at('/nome/Q1', 'f', 2),
     }),
   )
   expect(page.last()).toEqual({ href: '/explorar', label: 'Explorar' })
@@ -143,16 +189,17 @@ it('lives in memory when the session’s storage holds something else or is bloc
       throw new Error('blocked')
     })
   try {
-    const page = await start(at('/galeria', 'a', 1))
+    const search = at('/explorar?q=mar', 'a', 1)
+    const page = await start(search)
     document.title = 'Galeria · filmes'
     act(() =>
       move({
         hrefChanged: true,
-        fromLocation: at('/galeria', 'a', 1),
+        fromLocation: search,
         toLocation: at('/filme/tt1', 'b', 2),
       }),
     )
-    expect(page.last()).toEqual({ href: '/galeria', label: 'Galeria' })
+    expect(page.last()).toEqual({ href: search.href, label: 'Explorar' })
   } finally {
     blocked.mockRestore()
   }
