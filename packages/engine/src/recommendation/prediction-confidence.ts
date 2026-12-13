@@ -28,7 +28,7 @@ import type { Weights } from '../runtime/Weights.ts'
 export type ConfidenceWeights = Weights['prediction_confidence']
 
 /** What the confidence reads of a Nota prevista. */
-export interface PredictionSpread {
+export interface ConfidenceInput {
   /** 1 to 10. */
   readonly value: number
   /** How many taste neighbours rated the film. */
@@ -61,7 +61,7 @@ const erf = (x: number): number => {
 }
 
 const standardError = (
-  { raters, deviation }: PredictionSpread,
+  { raters, deviation }: ConfidenceInput,
   weights: ConfidenceWeights,
 ): number => {
   const { prior_raters, prior_deviation } = weights
@@ -74,7 +74,7 @@ const standardError = (
 
 /** How sure a Nota prevista is, and its safe score. */
 export const predictionConfidence = (
-  prediction: PredictionSpread,
+  prediction: ConfidenceInput,
   weights: ConfidenceWeights,
 ): PredictionConfidence => {
   const error = standardError(prediction, weights)
