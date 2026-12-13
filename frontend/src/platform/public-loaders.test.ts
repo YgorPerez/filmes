@@ -7,12 +7,14 @@ import { isNotFound } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Route as Profile } from '#/routes/u/$handle/index'
 import { Route as PublicList } from '#/routes/u/$handle/lista/$id'
+import { Route as Watched } from '#/routes/u/$handle/viu/$film'
 
 const answers = vi.hoisted(() => ({
   profile: null as unknown,
   list: null as unknown,
   follow: null as unknown,
   reactions: null as unknown,
+  watched: null as unknown,
 }))
 
 const readProfilePage = vi.hoisted(() =>
@@ -31,6 +33,9 @@ vi.mock('#/content/follows', async (original) => ({
 }))
 vi.mock('#/content/reactions', () => ({
   readReactions: () => Promise.resolve(answers.reactions),
+}))
+vi.mock('#/content/watched-page', () => ({
+  readWatchedPage: () => Promise.resolve(answers.watched),
 }))
 vi.mock('#/content/lists', async (original) => ({
   ...(await original<object>()),
@@ -56,6 +61,7 @@ beforeEach(() => {
   answers.list = null
   answers.follow = null
   answers.reactions = null
+  answers.watched = null
 })
 
 describe('the Perfil’s loader', () => {
@@ -110,5 +116,26 @@ describe('the public Lista’s loader', () => {
     })
     answers.list = { list: { id: '0a1b2c3d4e', visibility: 'private' } }
     expect(await load()).toEqual({ page: answers.list, reactions: null })
+  })
+})
+
+describe('the watched film’s loader (#1682)', () => {
+  const load = () =>
+    loaderOf(Watched)({ params: { handle: 'vera', film: 'tt9000101' } })
+
+  it('is the 404 for a film she does not show and the error page without the engine', async () => {
+    answers.watched = 'unknown'
+    expect(isNotFound(await thrown(load()))).toBe(true)
+    answers.watched = null
+    expect(await thrown(load())).toEqual(new Error('watched mark unavailable'))
+  })
+
+  it('gives the mark with its reactions', async () => {
+    answers.reactions = { hearts: 2 }
+    answers.watched = { mark: { film: 'tt9000101' }, cover: null }
+    expect(await load()).toEqual({
+      page: answers.watched,
+      reactions: { hearts: 2 },
+    })
   })
 })
