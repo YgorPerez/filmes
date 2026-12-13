@@ -10,13 +10,13 @@
 // A film that was on none of the Casa's Serviços at its last check and now
 // is on one (under any of the service's TMDB ids, #1696) by subscription,
 // free or with ads gives each member an Aviso, "Sal e Ferrugem chegou na
-// Netflix", to the film's page. The first check of a film only records. Once
-// per film and Casa, ever: the Casa keeps it in `arrivals:`, written with
-// the checks in one commit when it is found, so the kind needs no Session
-// field and a second run that day finds nothing new. A push that reaches
-// none of her browsers is not tried again. Without the TMDB key nothing is
-// checked; a TMDB failure stops that Casa's checks for the day, keeping the
-// ones before it.
+// Netflix", to the film's page. The first check
+// of a film only records. Once per film and Casa, ever: the Casa keeps it
+// in `arrivals:`, written with the checks in one commit when it is found,
+// so the kind needs no Session field and a second run that day finds
+// nothing new. A push that reaches none of her browsers is not tried
+// again. Without the TMDB key nothing is checked; a TMDB failure stops
+// that Casa's checks for the day, keeping the ones before it.
 
 import { Effect, Result } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../../data/DataStore.ts'
@@ -37,7 +37,6 @@ import { Environment } from '../../runtime/Environment.ts'
 import { Tmdb } from '../../sources/Tmdb.ts'
 import {
   serviceIds,
-  type StreamingService,
   type WatchProviders,
 } from '../../sources/WatchProviders.ts'
 import type { FilmNotification, NotificationKind } from '../Notification.ts'
@@ -54,26 +53,25 @@ interface Arrival {
   readonly service: string
 }
 
-/** Each of the Casa's services, in its order, as all its TMDB ids
- * (#1696): a service TMDB lists under two ids is one service (#938). */
-const householdServiceIds = (
-  household: Household,
-  known: ReadonlyArray<StreamingService> | null,
-): ReadonlyArray<ReadonlySet<number>> =>
-  household.services.map((id) => serviceIds(known, id))
+/** Each of the Casa's services, in its order, as all its TMDB ids (#1696):
+ * a service TMDB lists under two ids is one service (#938). Without TMDB's
+ * list of services, the ids as stored; a failure here most likely means
+ * TMDB is out, and then the Casa's checks stop at their first film anyway. */
+const householdServiceIds = (household: Household) =>
+  Effect.gen(function* () {
+    const listed = yield* Effect.result((yield* Tmdb).streamingServices)
+    const known = Result.isSuccess(listed) ? listed.success : null
+    return household.services.map((id) => serviceIds(known, id))
+  })
 
 /** Today's checks of one Casa, and the films that arrived. */
-const checkHousehold = (
-  household: Household,
-  today: string,
-  known: ReadonlyArray<StreamingService> | null,
-) =>
+const checkHousehold = (household: Household, today: string) =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const tmdb = yield* Tmdb
     const wanted = yield* wantedFilms(household)
     const before = yield* readHouseholdOffers(household.slug)
-    const services = householdServiceIds(household, known)
+    const services = yield* householdServiceIds(household)
     const ours = new Set(services.flatMap((ids) => [...ids]))
     const due = [...wanted.keys()]
       .filter((film) => !household.arrivals.has(film))
@@ -123,14 +121,9 @@ const householdArrivals = (
   household: Household,
   today: string,
   names: ReadonlyMap<string, string>,
-  known: ReadonlyArray<StreamingService> | null,
 ) =>
   Effect.gen(function* () {
-    const { wanted, kept, arrived } = yield* checkHousehold(
-      household,
-      today,
-      known,
-    )
+    const { wanted, kept, arrived } = yield* checkHousehold(household, today)
     const store = yield* DataStore
     const told = yield* store.transactionFiles(
       {
@@ -176,18 +169,10 @@ export const arrival: NotificationKind = {
       const names = new Map(
         (yield* readPeople).map((p) => [p.slug, p.name] as const),
       )
-      const households = (yield* readHouseholds).filter(
-        (household) => household.services.length > 0,
-      )
-      if (households.length === 0) return []
-      // Without TMDB's list of services, the ids as stored. A failure here
-      // most likely means TMDB is out, and then each Casa's checks stop at
-      // their first film anyway, as below.
-      const listed = yield* Effect.result((yield* Tmdb).streamingServices)
-      const known = Result.isSuccess(listed) ? listed.success : null
       const due: FilmNotification[] = []
-      for (const household of households)
-        due.push(...(yield* householdArrivals(household, today, names, known)))
+      for (const household of yield* readHouseholds)
+        if (household.services.length > 0)
+          due.push(...(yield* householdArrivals(household, today, names)))
       return due
     }),
 }

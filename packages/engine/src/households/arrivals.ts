@@ -89,6 +89,17 @@ const after = (item: ArrivalItem, before: string) => {
   return inOrder(item, { ...item, day, household, film }) > 0
 }
 
+/** The first of the Casa's services, in its order, that had the film at
+ * its check, under any of the service's TMDB ids (#1696). */
+const firstServiceWith = (
+  h: Household,
+  had: ReadonlyArray<number>,
+  services: ReadonlyArray<StreamingService> | null,
+) =>
+  h.services.find((service) =>
+    had.some((offered) => serviceIds(services, service).has(offered)),
+  )
+
 /** One Casa's arrivals that still show, in no order. */
 const arrivalsOf = (
   h: Household,
@@ -103,10 +114,7 @@ const arrivalsOf = (
     return [...h.arrivals].flatMap(([film, day]): ArrivalItem[] => {
       const want = wanted.get(film)
       const had = offers[film]?.services ?? []
-      // A service under another TMDB id is the same service (#1696).
-      const id = h.services.find((service) =>
-        had.some((offered) => serviceIds(services, service).has(offered)),
-      )
+      const id = firstServiceWith(h, had, services)
       if (want === undefined || id === undefined) return []
       const service =
         services === null ? undefined : serviceWithId(services, id)
