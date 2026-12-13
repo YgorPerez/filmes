@@ -2,8 +2,9 @@
 // with her own Conta, at `/u/<handle>`, and the switch she turns it off
 // with on Meu gosto. The Perfil has her name, the day her Conta was made
 // and how many public Diário entries and Listas she has, whom she follows
-// and who follows her, and her Favoritos (#1174); the e-mail and the rest
-// of her taste never. Not public, not
+// and who follows her, her Favoritos (#1174) and, with her switch on, how
+// many films she watched (#1677, `watched.ts`); the e-mail and the rest of
+// her taste never. Not public, not
 // claimed or not there: all answer `not_found`, so a handle tells nothing.
 
 import { Effect } from 'effect'
@@ -26,12 +27,14 @@ import { visibleDiaryCount } from './diary.ts'
 import { visibleListCount } from './lists.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { followCounts } from './follows.ts'
+import { profileWatchedMarks } from './watched.ts'
 import {
   hiddenNotice,
   profileTarget,
   visibilityFor,
   type HiddenNotice,
   type Viewer,
+  type ViewAs,
 } from './visibility.ts'
 
 export interface PublicProfileInput {
@@ -39,6 +42,9 @@ export interface PublicProfileInput {
   readonly handle: string
   /** Quem olha: the logged-in Pessoa, `null` for nobody. */
   readonly viewer: Viewer
+  /** As one of her followers (#1683, "Como os outros me veem"); herself
+   * when absent. Her closed or hidden Perfil is then `not_found`. */
+  readonly as?: ViewAs
 }
 
 export interface PublicProfile {
@@ -48,13 +54,17 @@ export interface PublicProfile {
   readonly memberSince: string
   /** `false` only for her: a closed Perfil is seen by no one else. */
   readonly public: boolean
+  /** Only for her (#1677): whether her switch shows her watched marks. */
+  readonly showWatched?: boolean
   /** What the Perfil lists, as many as the viewer may see: the Diário
-   * (#592) and follows (#597); Listas (#595) fill theirs, until then zero. */
+   * (#592), the Listas (#595), follows (#597) and the films of "Já viu"
+   * (#1677, zero with her switch off). */
   readonly counts: {
     readonly diary: number
     readonly lists: number
     readonly followers: number
     readonly following: number
+    readonly watched: number
   }
   /** Her Favoritos (#660), up to 4, in her order: public with the Perfil
    * (#1174). */
@@ -88,7 +98,7 @@ export const publicProfile = (
     const person = yield* readPersonBySlug(account.person).pipe(
       Effect.orElseSucceed(() => null),
     )
-    const rule = yield* visibilityFor(input.viewer)
+    const rule = yield* visibilityFor(input.viewer, input.as)
     if (person === null || !rule.canSeeProfile(person.slug))
       return yield* notFound(input.handle)
     const follows = yield* followCounts(rule, person.slug)
@@ -98,10 +108,14 @@ export const publicProfile = (
       name: person.name,
       memberSince: account.createdOn,
       public: person.profile.public,
+      ...(input.viewer === person.slug && {
+        showWatched: person.profile.showWatched,
+      }),
       counts: {
         diary: yield* visibleDiaryCount(person.slug, rule.canSee),
         lists: yield* visibleListCount(person.slug, rule),
         ...follows,
+        watched: (yield* profileWatchedMarks(rule, person.slug)).length,
       },
       favorites: yield* (yield* Sqlite).read((db) =>
         favoritesOf(db, person.slug),
@@ -146,7 +160,51 @@ export const setProfilePublic = (
           return { ...result, new: false }
         yield* savePersonAndSync(db, {
           ...person,
-          profile: { public: input.public },
+          profile: { ...person.profile, public: input.public },
+        })
+        return { ...result, new: true }
+      }),
+  )
+
+export interface SetShowWatchedInput extends WrittenBy {
+  /** Slug, name or alias; "dono" is the Dono. */
+  readonly person: string
+  /** "Mostrar a quem me segue tudo que eu vi". */
+  readonly show: boolean
+}
+
+export interface SetShowWatchedResult {
+  readonly person: string
+  readonly show: boolean
+  /** The file changed. */
+  readonly new: boolean
+}
+
+/** Turns her watched marks on or off on the public side (#1677): off, the
+ * Perfil and the Feed show only her Diário and Listas, as before. Only her
+ * own Conta does it, like the Perfil's switch. */
+export const setShowWatched = (
+  input: SetShowWatchedInput,
+): Effect.Effect<SetShowWatchedResult, PersonWriteError, PersonServices> =>
+  writePerson(
+    input,
+    `pessoa perfil ${input.person}: ${input.show ? 'mostra' : 'esconde'} o que viu`,
+    (db) =>
+      Effect.gen(function* () {
+        const person = yield* resolvePerson(input.person)
+        const access = yield* AccountAccess
+        if (access !== null && access.self !== person.slug)
+          return yield* engineError(
+            'invalid_usage',
+            'só a própria Pessoa decide se mostra o que viu',
+            'not_self',
+          )
+        const result = { person: person.slug, show: input.show }
+        if (person.profile.showWatched === input.show)
+          return { ...result, new: false }
+        yield* savePersonAndSync(db, {
+          ...person,
+          profile: { ...person.profile, showWatched: input.show },
         })
         return { ...result, new: true }
       }),

@@ -1,12 +1,15 @@
 // The Feed (#598, map #459, ADR 0012): what the Pessoas she follows did on
-// the public side, newest first, a page at a time. Only two kinds of item
-// enter it: an entry of the Diário, on the day it was written, and a Lista,
-// on the day it was made or last changed (a Lista keeps no date per film, so
-// a change is one item, at `edited_on`). Notas of an Import and what happens
-// in Sessions never do. It reads the derived tables (`follows`,
-// `diary_entries`, `film_lists`) and asks the visibility rule about each
-// item, so a private item, a closed Perfil and, with the moderation ticket
-// (#603), a Bloqueio or an Oculto keep it out.
+// the public side, newest first, a page at a time. Three kinds of item
+// enter its timeline: an entry of the Diário, on the day it was written, a
+// Lista, on the day it was made or last changed (a Lista keeps no date per
+// film, so a change is one item, at `edited_on`), and a Sessão pick (#1677),
+// the film of a Sessão she was at, on the Sessão's day, naming only her and
+// the film. Every other film she watched (an import, Dar notas, the
+// Cartaz's Já vi) has no day to sit on: `feedWatched` gives those, one row
+// per Pessoa. The picks and the rows follow her switch (`showWatched`). It
+// reads the derived tables (`follows`, `diary_entries`, `film_lists`, the
+// Já vistos and Sessões) and asks the visibility rule about each item, so a
+// private item, a closed Perfil, a Bloqueio or an Oculto keep it out.
 
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
@@ -16,6 +19,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
 import { displayTitleSql } from '../catalog/title.ts'
+import { marksOf, type SessionPick, type WatchedMark } from './watched.ts'
 
 /** Items in a page of the Feed when the request names no size. */
 export const FEED_PAGE_SIZE = 20
@@ -84,6 +88,13 @@ export type FeedItem =
       readonly at: string
       readonly person: FeedPerson
       readonly list: FeedList
+    }
+  | {
+      /** The film of a Sessão she was at (#1677), on the Sessão's day. */
+      readonly kind: 'session'
+      readonly at: string
+      readonly person: FeedPerson
+      readonly pick: SessionPick
     }
 
 export interface FeedPage {
@@ -202,18 +213,41 @@ const listRows = (db: Connection, people: string) =>
     })
   })
 
+/** Whom the viewer follows. */
+const followedBy = (viewer: string) =>
+  Effect.gen(function* () {
+    const rows = yield* (yield* Sqlite).read((db) =>
+      db.all('SELECT followed FROM follows WHERE follower = ?', viewer),
+    )
+    return rows.map((row) => String(row['followed']))
+  })
+
+/** The Sessão picks of whom she follows (#1677), which `marksOf` already
+ * passed through the rule and her switch. */
+const pickRows = (rule: Visibility, people: readonly string[]) =>
+  Effect.map(marksOf(rule, people), (marks) =>
+    [...marks].flatMap(([owner, { picks }]) =>
+      picks.map((pick): Row => ({
+        key: `${pick.day} s ${pick.id}`,
+        at: pick.day,
+        owner,
+        visibility: 'public',
+        build: (person) => ({ kind: 'session', at: pick.day, person, pick }),
+      })),
+    ),
+  )
+
 /** Every item of whom the viewer follows that the rule lets through,
  * newest first. */
-const visibleRows = (db: Connection, rule: Visibility, viewer: string) =>
+const visibleRows = (rule: Visibility, viewer: string) =>
   Effect.gen(function* () {
-    const followed = yield* db.all(
-      'SELECT followed FROM follows WHERE follower = ?',
-      viewer,
-    )
-    const people = JSON.stringify(followed.map((row) => row['followed']))
+    const followed = yield* followedBy(viewer)
+    const people = JSON.stringify(followed)
     const rows = [
-      ...(yield* diaryRows(db, people)),
-      ...(yield* listRows(db, people)),
+      ...(yield* (yield* Sqlite).read((db) =>
+        Effect.all([diaryRows(db, people), listRows(db, people)]),
+      )).flat(),
+      ...(yield* pickRows(rule, followed)),
     ]
     return rows
       .filter((row) =>
@@ -253,8 +287,7 @@ export const feed = (
     const viewer = input.viewer
     if (viewer === null) return { items: [], next: null }
     const rule = yield* visibilityFor(viewer)
-    const sqlite = yield* Sqlite
-    const rows = yield* sqlite.read((db) => visibleRows(db, rule, viewer))
+    const rows = yield* visibleRows(rule, viewer)
     const before = input.before
     const after =
       before === undefined ? rows : rows.filter((row) => row.key < before)
@@ -264,5 +297,78 @@ export const feed = (
         Effect.map(personOf(row.owner), row.build),
       ),
       next: after.length > limit ? (page.at(-1)?.key ?? null) : null,
+    }
+  })
+
+/** Rows of "Também viram" in a page when the request names no size. */
+export const FEED_WATCHED_PAGE_SIZE = 10
+
+/** Films a row shows. */
+export const FEED_WATCHED_FILMS = 8
+
+export interface FeedWatchedInput {
+  readonly viewer: Viewer
+  /** The `next` of the page before; the first page without it. */
+  readonly after?: string
+  /** Rows, from 1 to 100. */
+  readonly limit?: number
+}
+
+/** One Pessoa she follows and what she watched without a day. */
+export interface FeedWatchedRow {
+  readonly person: FeedPerson
+  /** Her newest recorded marks, up to `FEED_WATCHED_FILMS`. */
+  readonly films: readonly WatchedMark[]
+  /** How many films she has there in all. */
+  readonly total: number
+}
+
+export interface FeedWatchedPage {
+  readonly rows: readonly FeedWatchedRow[]
+  /** The `after` of the next page; `null` on the last. */
+  readonly next: string | null
+}
+
+/** "Também viram" (#1677): for each Pessoa the viewer follows, the films she
+ * watched that the timeline has no day for (not in her public Diário nor a
+ * Sessão pick), the Pessoa with the newest mark first. */
+export const feedWatched = (
+  input: FeedWatchedInput,
+): Effect.Effect<
+  FeedWatchedPage,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
+  Effect.gen(function* () {
+    const limit = input.limit ?? FEED_WATCHED_PAGE_SIZE
+    if (!Number.isInteger(limit) || limit < 1 || limit > FEED_PAGE_MAX)
+      return yield* engineError(
+        'invalid_usage',
+        `o tamanho da página vai de 1 a ${FEED_PAGE_MAX}: ${limit}`,
+      )
+    const viewer = input.viewer
+    if (viewer === null) return { rows: [], next: null }
+    const rule = yield* visibilityFor(viewer)
+    const marks = yield* marksOf(rule, yield* followedBy(viewer))
+    const rows = [...marks]
+      .flatMap(([owner, { marks: films }]) =>
+        films.length === 0
+          ? []
+          : [{ key: `${films[0]!.recorded} ${owner}`, owner, films }],
+      )
+      .toSorted((a, b) => (a.key < b.key ? 1 : -1))
+    const after = input.after
+    const rest =
+      after === undefined ? rows : rows.filter((row) => row.key < after)
+    const page = rest.slice(0, limit)
+    return {
+      rows: yield* Effect.forEach(page, (row) =>
+        Effect.map(personOf(row.owner), (person) => ({
+          person,
+          films: row.films.slice(0, FEED_WATCHED_FILMS),
+          total: row.films.length,
+        })),
+      ),
+      next: rest.length > limit ? (page.at(-1)?.key ?? null) : null,
     }
   })

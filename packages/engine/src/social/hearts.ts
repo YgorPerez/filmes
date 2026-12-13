@@ -109,11 +109,11 @@ const writeHearts = (slug: string, hearts: readonly Heart[]) =>
 const heartsOwner = (path: string) =>
   path.slice(HEARTS_FOLDER.length + 1, -'.md'.length)
 
-/** Takes the Curtidas on `targets` out of every document but those of
- * `skip`, and out of the table (an account deletion, #606). */
+/** Takes the Curtidas on the targets that go out of every document but
+ * those of `skip`, and out of the table (an account deletion, #606). */
 export const forgetHearts = (
   db: Connection,
-  targets: ReadonlySet<string>,
+  goes: (target: string) => boolean,
   skip: ReadonlySet<string>,
 ): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
@@ -122,7 +122,7 @@ export const forgetHearts = (
       const person = heartsOwner(path)
       if (skip.has(person)) continue
       const hearts = yield* readHearts(person)
-      const kept = hearts.filter((h) => !targets.has(h.target))
+      const kept = hearts.filter((h) => !goes(h.target))
       if (kept.length === hearts.length) continue
       yield* writeHearts(person, kept)
       yield* syncHearts(db, person, kept)

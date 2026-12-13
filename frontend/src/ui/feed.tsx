@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
-import { diaryEntryPath } from '#/content/reaction-form'
-import type { FeedCard, FeedScreenPage } from '#/platform/feed'
+import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
+import type { FeedCard, FeedScreenPage, WatchedRow } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
@@ -12,9 +12,11 @@ import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { excerpt } from './excerpt'
 import { Icon } from './ds/icons'
 import { PROFILE } from './profile.copy'
-import { FEED } from './follow.copy'
+import { FEED, FEED_WORDS } from './follow.copy'
 import { SocialPage } from './social-page'
 import { SpoilerFold } from './kit/spoiler-fold'
+import { AlsoWatched } from './watched-films'
+import { WATCHED } from './watched-films.copy'
 
 // `/feed` (#599, map #459; redesigned for the phone in #993, map #985):
 // what the Pessoas she follows left public in the Diário and the Listas
@@ -26,26 +28,29 @@ import { SpoilerFold } from './kit/spoiler-fold'
 // The list grows as it scrolls (#895): the next page comes as its end
 // nears the screen, and the button at the foot asks for it by hand. The
 // people search (#929) sits under the title, empty Feed or not; on the
-// empty one it also suggests the Pessoas of her Sessões and Casas.
+// empty one it also suggests the Pessoas of her Sessões and Casas. The
+// film a Sessão chose is on the timeline too, on the night of the Sessão,
+// naming her and the film only (#1681, map #1676), and under the timeline
+// "Também viram" has what they watched without a day.
 
 /** A row before it is measured: the poster's height and its margins. */
-const CARD_ROW = 132
+export const CARD_ROW = 132
 
 const keyOf = (item: FeedCard) =>
-  item.kind === 'diary' ? `d-${item.entry.id}` : `l-${item.list.id}`
-
-const WORDS = {
-  more: FEED.more,
-  loading: FEED.loading,
-  failed: FEED.failed,
-  retry: FEED.retry,
-}
+  item.kind === 'diary'
+    ? `d-${item.entry.id}`
+    : item.kind === 'list'
+      ? `l-${item.list.id}`
+      : `s-${item.pick.id}`
 
 export function FeedScreen({
   page,
   more,
   people,
+  watched,
 }: {
+  /** "Também viram" (#1681), under the timeline. */
+  watched?: readonly WatchedRow[]
   /** The people search (#929). */
   people?: ReactNode
   /** The pages read so far, as one: the cards and the last one's `next`. */
@@ -56,7 +61,7 @@ export function FeedScreen({
   return (
     <SocialPage title={FEED.title} lead={FEED.lead}>
       {people}
-      <FeedList page={page} more={more} />
+      <FeedList page={page} more={more} watched={watched} />
     </SocialPage>
   )
 }
@@ -66,13 +71,18 @@ export function FeedScreen({
 export function FeedList({
   page,
   more,
+  watched = [],
 }: {
   page: FeedScreenPage
   more?: MorePages
+  /** "Também viram" (#1681), under the timeline. */
+  watched?: readonly WatchedRow[]
 }) {
   const { items, next } = page
   if (items.length === 0)
-    return (
+    return watched.length > 0 ? (
+      <AlsoWatched rows={watched} />
+    ) : (
       <EmptyState icon="friends" title={FEED.empty.title}>
         {FEED.empty.body}
       </EmptyState>
@@ -83,30 +93,31 @@ export function FeedList({
         items={items}
         keyOf={keyOf}
         itemId={(item) => `feed-${keyOf(item)}`}
-        renderItem={(item) => <Card item={item} />}
+        renderItem={(item) => <FeedRow item={item} />}
         label={FEED.title}
         className="flex flex-col border-b border-line"
         itemClassName="flex gap-3 border-t border-line py-3.5"
         estimateRow={CARD_ROW}
         more={more}
         hasMore={next !== null}
-        words={WORDS}
+        words={FEED_WORDS}
         Foot={LoadMoreFoot}
       />
       {next === null && (
         <p className="pt-4 text-center text-caption text-fg-2">{FEED.end}</p>
       )}
+      <AlsoWatched rows={watched} />
     </div>
   )
 }
 
-function Card({ item }: { item: FeedCard }) {
+/** One card of the Feed: the poster, who and what, the title, the Nota,
+ * the Resenha, its reactions and the way to it. Resenhas uses it too
+ * (#1680). */
+export function FeedRow({ item }: { item: FeedCard }) {
   const { person, counts } = item
-  const title = item.kind === 'diary' ? item.entry.title : item.list.title
-  const href =
-    item.kind === 'diary'
-      ? diaryEntryPath(person.handle, item.entry.id)
-      : publicListPath(person.handle, item.list.id)
+  const title = titleOf(item)
+  const href = hrefOf(item)
   return (
     <>
       {/* The title is the link a screen reader hears. */}
@@ -141,7 +152,11 @@ function Card({ item }: { item: FeedCard }) {
             {title}
           </a>
         </h2>
-        {item.kind === 'diary' ? <Entry item={item} /> : <List item={item} />}
+        {item.kind === 'diary' && <Entry item={item} />}
+        {item.kind === 'list' && <List item={item} />}
+        {item.kind === 'session' && item.pick.rating !== null && (
+          <Rating rating={item.pick.rating} />
+        )}
         {counts && (counts.hearts > 0 || counts.comments > 0) && (
           <p className="flex items-center gap-1.5 text-caption text-fg-2 tabular-nums">
             <Icon name="heart" size={16} />
@@ -155,7 +170,7 @@ function Card({ item }: { item: FeedCard }) {
             className: '-ml-2 self-start',
           })}
         >
-          {item.kind === 'diary' ? FEED.seeEntry : FEED.seeList}
+          {item.kind === 'list' ? FEED.seeList : FEED.seeEntry}
         </a>
       </div>
     </>
@@ -166,6 +181,12 @@ function Card({ item }: { item: FeedCard }) {
  * dez 2026", or that she does not remember), never the day she wrote it,
  * which only orders the Feed (#1108); of a Lista, the day it changed. */
 function When({ item }: { item: FeedCard }) {
+  if (item.kind === 'session')
+    return (
+      <span className="tabular-nums">
+        {WATCHED.pick.on(shortDate(item.pick.day))}
+      </span>
+    )
   if (item.kind === 'list')
     return (
       <>
@@ -182,25 +203,47 @@ function When({ item }: { item: FeedCard }) {
   )
 }
 
+const titleOf = (item: FeedCard) =>
+  item.kind === 'diary'
+    ? item.entry.title
+    : item.kind === 'list'
+      ? item.list.title
+      : item.pick.title
+
+/** The page the card opens: the entry's, the Lista's or her mark of the
+ * Sessão's film (#1682). */
+const hrefOf = (item: FeedCard) =>
+  item.kind === 'diary'
+    ? diaryEntryPath(item.person.handle, item.entry.id)
+    : item.kind === 'list'
+      ? publicListPath(item.person.handle, item.list.id)
+      : watchedPath(item.person.handle, item.pick.film)
+
 const headline = (item: FeedCard) => {
   const { name } = item.person
+  if (item.kind === 'session') return FEED.watched(name)
   if (item.kind === 'list')
     return item.list.created ? FEED.newList(name) : FEED.changedList(name)
   return item.entry.rewatched ? FEED.rewatched(name) : FEED.watched(name)
+}
+
+/** Her Nota of the film, "9 de 10". */
+function Rating({ rating }: { rating: number }) {
+  return (
+    <p
+      aria-label={FEED.ratingLabel(rating)}
+      className="text-control-s text-fg tabular-nums"
+    >
+      {FEED.rating(rating)}
+    </p>
+  )
 }
 
 function Entry({ item }: { item: Extract<FeedCard, { kind: 'diary' }> }) {
   const { entry } = item
   return (
     <>
-      {entry.rating !== null && (
-        <p
-          aria-label={FEED.ratingLabel(entry.rating)}
-          className="text-control-s text-fg tabular-nums"
-        >
-          {FEED.rating(entry.rating)}
-        </p>
-      )}
+      {entry.rating !== null && <Rating rating={entry.rating} />}
       {entry.writeup !== null &&
         (entry.spoiler ? (
           <SpoilerFold

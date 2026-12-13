@@ -65,6 +65,7 @@ import { Route as ParticiparVistosRouteImport } from './routes/participar/vistos
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
 import { Route as PerfilPublicoRouteImport } from './routes/perfil/publico'
+import { Route as PerfilViuRouteImport } from './routes/perfil/viu'
 import { Route as ReacoesEnviarRouteImport } from './routes/reacoes/enviar'
 import { Route as SagasEnviarRouteImport } from './routes/sagas/enviar'
 import { Route as SerieIdRouteImport } from './routes/serie/$id'
@@ -153,6 +154,7 @@ import { Route as SessoesSessaoPedidoContarRouteImport } from './routes/sessoes/
 import { Route as SessoesSessaoPedidoEnviarRouteImport } from './routes/sessoes/$sessao/pedido/enviar'
 import { Route as UHandleDiarioIdRouteImport } from './routes/u/$handle/diario/$id'
 import { Route as UHandleListaIdRouteImport } from './routes/u/$handle/lista/$id'
+import { Route as UHandleViuFilmRouteImport } from './routes/u/$handle/viu/$film'
 import { Route as OwnerCasasCasaRetrospectivaAnoRouteImport } from './routes/_owner/casas/$casa/retrospectiva/$ano'
 import { Route as OwnerPessoasPessoaCompararOutraRouteImport } from './routes/_owner/pessoas/$pessoa/comparar/$outra'
 import { Route as OwnerPessoasPessoaRetrospectivaAnoRouteImport } from './routes/_owner/pessoas/$pessoa/retrospectiva/$ano'
@@ -441,6 +443,11 @@ const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
 const PerfilPublicoRoute = PerfilPublicoRouteImport.update({
   id: '/perfil/publico',
   path: '/perfil/publico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PerfilViuRoute = PerfilViuRouteImport.update({
+  id: '/perfil/viu',
+  path: '/perfil/viu',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReacoesEnviarRoute = ReacoesEnviarRouteImport.update({
@@ -902,6 +909,11 @@ const UHandleListaIdRoute = UHandleListaIdRouteImport.update({
   path: '/u/$handle/lista/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UHandleViuFilmRoute = UHandleViuFilmRouteImport.update({
+  id: '/u/$handle/viu/$film',
+  path: '/u/$handle/viu/$film',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OwnerCasasCasaRetrospectivaAnoRoute =
   OwnerCasasCasaRetrospectivaAnoRouteImport.update({
     id: '/casas/$casa/retrospectiva/$ano',
@@ -995,6 +1007,7 @@ export interface FileRoutesByFullPath {
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
+  '/perfil/viu': typeof PerfilViuRoute
   '/reacoes/enviar': typeof ReacoesEnviarRoute
   '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1085,6 +1098,7 @@ export interface FileRoutesByFullPath {
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
+  '/u/$handle/viu/$film': typeof UHandleViuFilmRoute
   '/casas/$casa/': typeof OwnerCasasCasaIndexRoute
   '/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
@@ -1145,6 +1159,7 @@ export interface FileRoutesByTo {
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
+  '/perfil/viu': typeof PerfilViuRoute
   '/reacoes/enviar': typeof ReacoesEnviarRoute
   '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1236,6 +1251,7 @@ export interface FileRoutesByTo {
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
+  '/u/$handle/viu/$film': typeof UHandleViuFilmRoute
   '/casas/$casa': typeof OwnerCasasCasaIndexRoute
   '/pessoas/$pessoa': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao': typeof OwnerSessoesSessaoIndexRoute
@@ -1299,6 +1315,7 @@ export interface FileRoutesById {
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
+  '/perfil/viu': typeof PerfilViuRoute
   '/reacoes/enviar': typeof ReacoesEnviarRoute
   '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1390,6 +1407,7 @@ export interface FileRoutesById {
   '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
+  '/u/$handle/viu/$film': typeof UHandleViuFilmRoute
   '/_owner/casas/$casa/': typeof OwnerCasasCasaIndexRoute
   '/_owner/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/_owner/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
@@ -1454,6 +1472,7 @@ export interface FileRouteTypes {
     | '/participar/votar'
     | '/participar/votos'
     | '/perfil/publico'
+    | '/perfil/viu'
     | '/reacoes/enviar'
     | '/sagas/enviar'
     | '/serie/$id'
@@ -1544,6 +1563,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/pedido/enviar'
     | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
+    | '/u/$handle/viu/$film'
     | '/casas/$casa/'
     | '/pessoas/$pessoa/'
     | '/sessoes/$sessao/'
@@ -1604,6 +1624,7 @@ export interface FileRouteTypes {
     | '/participar/votar'
     | '/participar/votos'
     | '/perfil/publico'
+    | '/perfil/viu'
     | '/reacoes/enviar'
     | '/sagas/enviar'
     | '/serie/$id'
@@ -1695,6 +1716,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/pedido/enviar'
     | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
+    | '/u/$handle/viu/$film'
     | '/casas/$casa'
     | '/pessoas/$pessoa'
     | '/sessoes/$sessao'
@@ -1757,6 +1779,7 @@ export interface FileRouteTypes {
     | '/participar/votar'
     | '/participar/votos'
     | '/perfil/publico'
+    | '/perfil/viu'
     | '/reacoes/enviar'
     | '/sagas/enviar'
     | '/serie/$id'
@@ -1848,6 +1871,7 @@ export interface FileRouteTypes {
     | '/sessoes/$sessao/pedido/enviar'
     | '/u/$handle/diario/$id'
     | '/u/$handle/lista/$id'
+    | '/u/$handle/viu/$film'
     | '/_owner/casas/$casa/'
     | '/_owner/pessoas/$pessoa/'
     | '/_owner/sessoes/$sessao/'
@@ -1895,6 +1919,7 @@ export interface RootRouteChildren {
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
   PerfilPublicoRoute: typeof PerfilPublicoRoute
+  PerfilViuRoute: typeof PerfilViuRoute
   ReacoesEnviarRoute: typeof ReacoesEnviarRoute
   SagasEnviarRoute: typeof SagasEnviarRoute
   SerieIdRoute: typeof SerieIdRoute
@@ -1946,6 +1971,7 @@ export interface RootRouteChildren {
   SessoesSessaoPedidoEnviarRoute: typeof SessoesSessaoPedidoEnviarRoute
   UHandleDiarioIdRoute: typeof UHandleDiarioIdRoute
   UHandleListaIdRoute: typeof UHandleListaIdRoute
+  UHandleViuFilmRoute: typeof UHandleViuFilmRoute
   ComoFoiSessaoPessoaIndexRoute: typeof ComoFoiSessaoPessoaIndexRoute
   ComoFoiSessaoPessoaGostoEnviarRoute: typeof ComoFoiSessaoPessoaGostoEnviarRoute
   UHandleRetrospectivaAnoImagemDotpngRoute: typeof UHandleRetrospectivaAnoImagemDotpngRoute
@@ -2345,6 +2371,13 @@ declare module '@tanstack/react-router' {
       path: '/perfil/publico'
       fullPath: '/perfil/publico'
       preLoaderRoute: typeof PerfilPublicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/perfil/viu': {
+      id: '/perfil/viu'
+      path: '/perfil/viu'
+      fullPath: '/perfil/viu'
+      preLoaderRoute: typeof PerfilViuRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reacoes/enviar': {
@@ -2963,6 +2996,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UHandleListaIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/u/$handle/viu/$film': {
+      id: '/u/$handle/viu/$film'
+      path: '/u/$handle/viu/$film'
+      fullPath: '/u/$handle/viu/$film'
+      preLoaderRoute: typeof UHandleViuFilmRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_owner/casas/$casa/retrospectiva/$ano': {
       id: '/_owner/casas/$casa/retrospectiva/$ano'
       path: '/casas/$casa/retrospectiva/$ano'
@@ -3194,6 +3234,7 @@ const rootRouteChildren: RootRouteChildren = {
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
   PerfilPublicoRoute: PerfilPublicoRoute,
+  PerfilViuRoute: PerfilViuRoute,
   ReacoesEnviarRoute: ReacoesEnviarRoute,
   SagasEnviarRoute: SagasEnviarRoute,
   SerieIdRoute: SerieIdRoute,
@@ -3245,6 +3286,7 @@ const rootRouteChildren: RootRouteChildren = {
   SessoesSessaoPedidoEnviarRoute: SessoesSessaoPedidoEnviarRoute,
   UHandleDiarioIdRoute: UHandleDiarioIdRoute,
   UHandleListaIdRoute: UHandleListaIdRoute,
+  UHandleViuFilmRoute: UHandleViuFilmRoute,
   ComoFoiSessaoPessoaIndexRoute: ComoFoiSessaoPessoaIndexRoute,
   ComoFoiSessaoPessoaGostoEnviarRoute: ComoFoiSessaoPessoaGostoEnviarRoute,
   UHandleRetrospectivaAnoImagemDotpngRoute:

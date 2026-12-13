@@ -15,8 +15,14 @@ export const REACTIONS_SEND_PATH = '/reacoes/enviar'
 export const diaryEntryPath = (handle: string, id: string) =>
   `/u/${encodeURIComponent(handle)}/diario/${encodeURIComponent(id)}`
 
-/** An item a Curtida or a comment is about: `diary:<id>` or `list:<id>`. */
-const TARGET = /^(?:diary|list):[0-9a-z-]+$/
+/** The public page of a film she watched, from her Perfil's "Já viu"
+ * (#1682, map #1676). */
+export const watchedPath = (handle: string, film: string) =>
+  `/u/${encodeURIComponent(handle)}/viu/${encodeURIComponent(film)}`
+
+/** An item a Curtida or a comment is about: `diary:<id>`, `list:<id>` or
+ * `seen:<slug>.<tconst>`, a film she watched (#1678). */
+const TARGET = /^(?:(?:diary|list):[0-9a-z-]+|seen:[0-9a-z-]+\.[0-9a-z]+)$/
 
 const isReactionTarget = (value: unknown): value is string =>
   typeof value === 'string' && TARGET.test(value)

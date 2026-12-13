@@ -1547,16 +1547,33 @@ export {
   visibilityFor,
   type SocialItem,
   type Viewer,
+  type ViewAs,
   type Visibility,
 } from './social/visibility.ts'
 export {
   publicProfile,
   setProfilePublic,
+  setShowWatched,
   type PublicProfile,
   type PublicProfileInput,
   type SetProfilePublicInput,
   type SetProfilePublicResult,
+  type SetShowWatchedInput,
+  type SetShowWatchedResult,
 } from './social/profile.ts'
+export {
+  profileWatched,
+  WATCHED_PAGE_SIZE,
+  type ProfileWatchedInput,
+  type ProfileWatchedPage,
+  type SessionPick,
+  type WatchedMark,
+} from './social/watched.ts'
+export {
+  watchedMark,
+  type WatchedMarkInput,
+  type WatchedMarkPage,
+} from './social/watched-page.ts'
 export {
   DIARY_PAGE_SIZE,
   WRITEUP_MAX,
@@ -1617,7 +1634,11 @@ export {
   type SocialCount,
   type SocialCountsInput,
 } from './social/social-counts.ts'
-export { socialTarget } from './social/targets.ts'
+export {
+  socialTarget,
+  watchedTarget,
+  watchedTargetParts,
+} from './social/targets.ts'
 export {
   FOLLOW_PAGE_SIZE,
   follow,
@@ -1676,6 +1697,12 @@ export {
 export {
   FEED_PAGE_SIZE,
   feed,
+  feedWatched,
+  FEED_WATCHED_FILMS,
+  FEED_WATCHED_PAGE_SIZE,
+  type FeedWatchedInput,
+  type FeedWatchedPage,
+  type FeedWatchedRow,
   type FeedDiaryEntry,
   type FeedFilm,
   type FeedInput,
@@ -1684,6 +1711,14 @@ export {
   type FeedPage,
   type FeedPerson,
 } from './social/feed.ts'
+export {
+  POPULAR_DAYS,
+  PUBLIC_REVIEWS_PAGE_SIZE,
+  publicWriteups,
+  type PublicWriteup,
+  type PublicWriteupsInput,
+  type PublicWriteupsPage,
+} from './social/public-writeups.ts'
 export {
   FOLLOW_SUGGESTION_LIMIT,
   PROFILE_SEARCH_LIMIT,

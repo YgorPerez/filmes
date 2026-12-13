@@ -1,6 +1,8 @@
-// The counts under an entry of the Diário or a Lista (#601, map #459): how
-// many Curtidas and Comentários públicos the viewer may see, and whether
-// she hearted it. Both from the derived tables, through `visibilityFor`.
+// The counts under an entry of the Diário, a Lista or a watched mark (#601,
+// map #459; #1678, map #1676): how many Curtidas and Comentários públicos
+// the viewer may see, and whether she hearted it. Both from the derived
+// tables, through `visibilityFor`. Many targets at once (the Feed's
+// posters) read each Pessoa's "Já viu" once.
 
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
@@ -8,11 +10,12 @@ import type { Environment } from '../runtime/Environment.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { visibleComments } from './comments.ts'
-import { visibleTarget } from './targets.ts'
+import { targetFinder, visibleTarget } from './targets.ts'
 import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
 
 export interface SocialCountsInput {
-  /** `diary:<id>` or `list:<id>`, each one the viewer sees. */
+  /** `diary:<id>`, `list:<id>` or `seen:<slug>.<film>`, each one the
+   * viewer sees. */
   readonly targets: readonly string[]
   readonly viewer: Viewer
 }
@@ -25,7 +28,7 @@ export interface SocialCount {
   readonly hearted: boolean
 }
 
-const countOf = (db: Connection, rule: Visibility, target: string) =>
+export const countOf = (db: Connection, rule: Visibility, target: string) =>
   Effect.gen(function* () {
     const hearts = (yield* db.all(
       'SELECT person FROM hearts WHERE target = ?',
@@ -54,8 +57,9 @@ export const socialCounts = (
 > =>
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer)
+    const find = yield* targetFinder(input.targets)
     yield* Effect.forEach(input.targets, (target) =>
-      visibleTarget(rule, target),
+      visibleTarget(rule, target, find),
     )
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>

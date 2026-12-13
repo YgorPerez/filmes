@@ -4,7 +4,7 @@ import type {
   FilmListJson,
   PublicProfile,
 } from '@filmes/engine'
-import { DIARY_PATH, publicStatsPath } from '#/content/paths'
+import { DIARY_PATH, followerViewPath, publicStatsPath } from '#/content/paths'
 import { MY_LISTS } from '#/content/list-form'
 import { diaryEntryPath } from '#/content/reaction-form'
 import type { EntryCounts } from '#/platform/profile'
@@ -36,7 +36,8 @@ import { myTastePath } from '#/content/my-taste-tabs'
 // section does not show: with no Lista and no Diário entry, one line says
 // so instead of two empty blocks (#929). On her own, one line says this is
 // how others see her, and the links lead to her Diário, her Listas and the
-// switch that opens or closes the Perfil (#1039).
+// switch that opens or closes the Perfil (#1039). After the Diário, "Já
+// viu" (#1681): every other film she watched, when her switch shows them.
 
 /** Her Diário on the pages read so far (#895). */
 export type ProfileDiary = {
@@ -57,8 +58,12 @@ export function ProfileScreen({
   favorites,
   more,
   own = false,
+  banner,
+  watched,
 }: {
   profile: PublicProfile
+  /** Over everything: the follower's-view bar (#1683). */
+  banner?: ReactNode
   /** Her own Perfil (#1039): how others see it, and where she fills it. */
   own?: boolean
   diary: ProfileDiary
@@ -74,12 +79,16 @@ export function ProfileScreen({
   lists?: ReactNode
   /** Her Favoritos (#1174), which draw nothing when she has none. */
   favorites?: ReactNode
+  /** "Já viu" (#1681), after the Diário, which draws nothing when it has
+   * nothing. */
+  watched?: ReactNode
 }) {
   return (
     <SocialPage
       title={profile.name}
       lead={PROFILE.memberSince(shortDate(profile.memberSince))}
     >
+      {banner}
       {(!profile.public || notice) && (
         <div className="flex flex-col gap-2 empty:hidden">
           {!profile.public && <Notice>{PROFILE.closed}</Notice>}
@@ -106,6 +115,10 @@ export function ProfileScreen({
                 { href: DIARY_PATH, ...PROFILE.own.diary },
                 { href: MY_LISTS, ...PROFILE.own.lists },
                 {
+                  href: followerViewPath(profile.handle),
+                  ...PROFILE.own.asFollower,
+                },
+                {
                   href: myTastePath('conta', 'perfil'),
                   ...PROFILE.own.settings,
                 },
@@ -118,10 +131,12 @@ export function ProfileScreen({
       {diary.entries.length > 0 ? (
         <Diary handle={profile.handle} diary={diary} more={more} />
       ) : (
-        lists === undefined && (
+        lists === undefined &&
+        profile.counts.watched === 0 && (
           <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
         )
       )}
+      {watched}
     </SocialPage>
   )
 }

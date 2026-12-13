@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Poster } from './poster'
 import { formatNota } from './nota'
@@ -15,7 +16,9 @@ import { Skeleton, SkeletonText } from './skeleton'
 // says something else (a release's date). The card is `relative`: its
 // screen reader's line is absolute, and on a shelf that scrolls sideways
 // (`shelf-row.tsx`) a containing block outside the row let it escape the
-// row's clip and widen the page past a phone's screen (#1279).
+// row's clip and widen the page past a phone's screen (#1279). A `badge`
+// sits on the poster's lower corner: a watched mark's Curtidas and
+// comments (#1681).
 
 export type PosterCardFilm = {
   title: string
@@ -31,6 +34,7 @@ export function PosterCard({
   film,
   href,
   seal,
+  badge,
   facts: given,
   priority,
   className,
@@ -39,6 +43,8 @@ export function PosterCard({
   /** None: the card is not a link. */
   href?: string
   seal?: string
+  /** On the poster's lower right corner, over the image. */
+  badge?: ReactNode
   /** The line of facts, in place of the year and the length. */
   facts?: string
   priority?: boolean
@@ -65,6 +71,11 @@ export function PosterCard({
         {seal && (
           <span className="absolute top-1.5 left-1.5 rounded-xs bg-mark px-1.5 py-0.5 text-overline text-on-mark">
             {seal}
+          </span>
+        )}
+        {badge && (
+          <span className="absolute right-1.5 bottom-1.5 flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 text-caption text-fg tabular-nums">
+            {badge}
           </span>
         )}
       </div>

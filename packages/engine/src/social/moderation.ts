@@ -19,7 +19,7 @@ import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import type { Sqlite } from '../sqlite/Sqlite.ts'
+import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 import { dropFollow } from './follows.ts'
 import { socialTarget } from './targets.ts'
 import {
@@ -87,15 +87,21 @@ const admin = Effect.gen(function* () {
 // --- targets -----------------------------------------------------------------
 
 /** The kinds of item a Denúncia or an Oculto may name. */
-const TARGET_KINDS: readonly string[] = ['profile', 'diary', 'list', 'comment']
+const TARGET_KINDS: readonly string[] = [
+  'profile',
+  'diary',
+  'list',
+  'comment',
+  'seen',
+]
 
 /** The item at `target`: a Perfil, found by the rule, or a Diário entry,
- * a Lista or a Comentário público (`socialTarget`). `invalid_target` for a
+ * a Lista, a Comentário público or a watched mark (`socialTarget`). `invalid_target` for a
  * target of no known kind, `not_found` for none there. */
 const findTarget = (
   rule: Visibility,
   target: string,
-): Effect.Effect<SocialItem, EngineError, DataStore> =>
+): Effect.Effect<SocialItem, EngineError | SqliteError, Services> =>
   Effect.gen(function* () {
     const match = /^([a-z]+):(.+)$/.exec(target)
     const kind = match?.[1] ?? ''

@@ -104,6 +104,10 @@ const TARGET_KINDS: Readonly<
     label: (name) => `Lista de ${name}`,
     subject: (name) => `a Lista de ${name}`,
   },
+  seen: {
+    label: (name) => `Filme que ${name} viu`,
+    subject: (name) => `o filme que ${name} viu`,
+  },
   comment: {
     label: (name) => `Comentário de ${name}`,
     subject: (name) => `o comentário de ${name}`,

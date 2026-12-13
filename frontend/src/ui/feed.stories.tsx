@@ -7,9 +7,10 @@ import { useState } from 'react'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { FeedScreen, FeedSkeleton } from './feed'
 import { dark } from './ds/theme-decorators'
-import { FEED_ITEMS } from './feed.fixture'
+import { FEED_ITEMS, FEED_PICK, WATCHED_ROWS } from './feed.fixture'
 import { FEED, PROFILE_SEARCH } from './follow.copy'
 import { ProfileSearch } from './profile-search'
+import { WATCHED } from './watched-films.copy'
 
 const meta = {
   component: FeedScreen,
@@ -62,6 +63,54 @@ export const Items: Story = {
       page.getByRole('link', { name: 'O Farol de Areia' }),
     ).toHaveAttribute('href', '/u/beto/diario/2026-11-20-2')
     await expect(page.getByText('2 curtidas · 1 comentário')).toBeVisible()
+  },
+}
+
+/** A Sessão's film on the timeline (#1681): the night and her Nota,
+ * opening her mark of it; under the timeline, "Também viram". */
+export const SessionPick: Story = {
+  args: {
+    page: { items: [FEED_PICK, ...FEED_ITEMS.slice(0, 1)], next: null },
+    watched: WATCHED_ROWS,
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText(WATCHED.pick.on('15 nov 2026'))).toBeVisible()
+    await expect(page.getByLabelText(FEED.ratingLabel(8))).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'Sal e Ferrugem' }),
+    ).toHaveAttribute('href', '/u/beto/viu/tt9000104')
+    await expect(page.getByText('0 curtidas · 1 comentário')).toBeVisible()
+    // The rows under the timeline, a link to the rest on her Perfil.
+    await expect(
+      page.getByRole('heading', { name: WATCHED.alsoWatched.title }),
+    ).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: WATCHED.alsoWatched.more('Beto', 804) }),
+    ).toHaveAttribute('href', '/u/beto#ja-viu')
+    await expect(
+      page.queryByRole('link', { name: /Caio viu mais/u }),
+    ).toBeNull()
+    await expect(
+      page.getAllByRole('link', { name: /Cais 2/u })[0],
+    ).toHaveAttribute('href', '/u/beto/viu/tt9000201')
+    await expect(
+      page.getByText('2 curtidas e 1 comentário'),
+    ).toBeInTheDocument()
+  },
+}
+
+/** Nothing dated, only "Também viram": no empty Feed. */
+export const OnlyWatched: Story = {
+  args: { page: { items: [], next: null }, watched: WATCHED_ROWS },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(
+      page.queryByRole('heading', { name: FEED.empty.title }),
+    ).toBeNull()
+    await expect(
+      page.getByRole('heading', { name: WATCHED.alsoWatched.title }),
+    ).toBeVisible()
   },
 }
 

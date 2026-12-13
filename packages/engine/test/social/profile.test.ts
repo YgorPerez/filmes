@@ -5,7 +5,11 @@
 
 import { expect, test } from 'vite-plus/test'
 import {
+  diaryAdd,
+  diaryList,
   joinSession,
+  listCreate,
+  listsOf,
   personCreate,
   publicProfile,
   recommendSession,
@@ -49,7 +53,7 @@ test('a claimed Pessoa’s Perfil is seen by anyone, without her e-mail', async 
       name: 'Ana',
       memberSince: FIXTURE_TODAY,
       public: true,
-      counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+      counts: { diary: 0, lists: 0, watched: 0, followers: 0, following: 0 },
       favorites: [],
     },
   })
@@ -174,5 +178,58 @@ test('a Conta whose Pessoa is gone has no Perfil', async () => {
 
   expect(
     await codeOf(fixture.run(publicProfile({ handle: 'ana', viewer: 'ana' }))),
+  ).toBe('not_found')
+})
+
+// "Como os outros me veem" (#1683, map #1676): her own Perfil read as one
+// of her followers, a flag on the Visibilidade and never another Pessoa.
+test('as a follower, she sees only what her followers see', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await fixture.ok(diaryAdd({ film: 'tt9000101', watched: null }), {}, ana.as)
+  await fixture.ok(
+    diaryAdd({ film: 'tt9000102', watched: null, visibility: 'private' }),
+    {},
+    ana.as,
+  )
+  await fixture.ok(
+    listCreate({ title: 'Minha', visibility: 'private' }),
+    {},
+    ana.as,
+  )
+  const asFollower = { handle: 'ana', viewer: 'ana', as: 'follower' } as const
+
+  const own = await fixture.ok(
+    publicProfile({ handle: 'ana', viewer: 'ana' }),
+    {},
+    ana.as,
+  )
+  const followed = await fixture.ok(publicProfile(asFollower), {}, ana.as)
+  const diary = await fixture.ok(diaryList(asFollower), {}, ana.as)
+  const lists = await fixture.ok(listsOf(asFollower), {}, ana.as)
+
+  expect(own.counts).toMatchObject({ diary: 2, lists: 1 })
+  expect(followed.counts).toMatchObject({ diary: 1, lists: 0 })
+  expect(diary.entries.map((e) => e.film)).toEqual(['tt9000101'])
+  expect(lists.lists).toEqual([])
+})
+
+test('as a follower, her closed Perfil is not found', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await fixture.ok(
+    setProfilePublic({ person: 'ana', public: false, author: AUTHOR }),
+    {},
+    ana.as,
+  )
+
+  expect(
+    await codeOf(
+      fixture.run(
+        publicProfile({ handle: 'ana', viewer: 'ana', as: 'follower' }),
+        {},
+        ana.as,
+      ),
+    ),
   ).toBe('not_found')
 })

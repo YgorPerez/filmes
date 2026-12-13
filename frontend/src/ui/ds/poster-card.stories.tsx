@@ -26,6 +26,16 @@ export const Card: Story = {
 
 export const WithSeal: Story = { args: { seal: 'Escolha do app' } }
 
+/** A watched mark's Curtidas and comments on the poster's corner (#1681). */
+export const WithBadge: Story = {
+  args: { badge: '♥ 3', facts: '9 de 10' },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('link')).toHaveTextContent(
+      '♥ 3',
+    )
+  },
+}
+
 export const LongTitle: Story = { args: { film: SAMPLE_FILMS[12]! } }
 
 /** Three across, as the grid at 390px, and their skeletons. */

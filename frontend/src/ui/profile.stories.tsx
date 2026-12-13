@@ -4,6 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { DiaryEntryJson } from '@filmes/engine'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { FollowButton } from './follow-button'
+import { FollowerViewBar } from './follower-view-bar'
 import { ProfileScreen, ProfileSkeleton } from './profile'
 import { ProfileFavorites } from './profile-favorites'
 import { dark } from './ds/theme-decorators'
@@ -39,7 +40,13 @@ const meta = {
       name: 'Ana',
       memberSince: '2026-11-02',
       public: true,
-      counts: { diary: 3, lists: 0, followers: 0, following: 0 },
+      counts: {
+        diary: 3,
+        lists: 0,
+        followers: 0,
+        following: 0,
+        watched: 0,
+      },
       favorites: [],
     },
     diary: {
@@ -74,6 +81,9 @@ const herOwnLinks = async (canvasElement: HTMLElement) => {
   await expect(href(/^Seu Diário/)).toBe('/diario')
   await expect(href(/^Suas Listas/)).toBe('/listas')
   await expect(href(/^Perfil público/)).toBe('/meu-gosto/conta#perfil')
+  await expect(href(/^Como os outros me veem/)).toMatch(
+    /^\/u\/[a-z]+\?como=seguidor$/,
+  )
 }
 
 /** Another's Perfil has none of her own links. */
@@ -150,7 +160,13 @@ export const NoEntries: Story = {
       name: 'Beto',
       memberSince: '2026-12-01',
       public: true,
-      counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+      counts: {
+        diary: 0,
+        lists: 0,
+        followers: 0,
+        following: 0,
+        watched: 0,
+      },
       favorites: [],
     },
     diary: { more: false, entries: [] },
@@ -178,7 +194,13 @@ export const OwnNew: Story = {
       name: 'Nova',
       memberSince: '2026-12-06',
       public: true,
-      counts: { diary: 0, lists: 0, followers: 0, following: 0 },
+      counts: {
+        diary: 0,
+        lists: 0,
+        followers: 0,
+        following: 0,
+        watched: 0,
+      },
       favorites: [],
     },
     diary: { more: false, entries: [] },
@@ -200,7 +222,13 @@ export const OwnClosed: Story = {
       name: 'Ana',
       memberSince: '2026-11-02',
       public: false,
-      counts: { diary: 1, lists: 0, followers: 0, following: 0 },
+      counts: {
+        diary: 1,
+        lists: 0,
+        followers: 0,
+        following: 0,
+        watched: 0,
+      },
       favorites: [],
     },
     diary: {
@@ -242,3 +270,15 @@ export const Loading: Story = {
 }
 
 export const Dark: Story = { decorators: [dark] }
+
+/** Her own Perfil as a follower sees it (#1683): the bar over it, and none
+ * of her own links. */
+export const AsFollower: Story = {
+  args: { banner: <FollowerViewBar state="open" back="/u/ana" /> },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent(
+      'Assim quem te segue vê seu Perfil.',
+    )
+    await noneOfHerLinks(canvasElement)
+  },
+}
