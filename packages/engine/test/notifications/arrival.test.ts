@@ -156,6 +156,21 @@ describe('the Chegou Aviso', () => {
     )
   })
 
+  test('a film already on the service under its other TMDB id has not arrived (#1696)', async () => {
+    const fixture = useFixture()
+    const { recordings, arrivals } = await setUp(fixture)
+    const netflixAs = (id: number) => ({
+      ...NETFLIX,
+      flatrate: NETFLIX.flatrate.map((o) => ({ ...o, provider_id: id })),
+    })
+
+    offers(recordings, netflixAs(1796))
+    expect(await arrivals('2026-11-20')).toEqual([])
+    offers(recordings, netflixAs(8))
+
+    expect(await arrivals('2026-11-28')).toEqual([])
+  })
+
   test('a film on the service at its first check gives no Aviso', async () => {
     const fixture = useFixture()
     const { recordings, arrivals } = await setUp(fixture)

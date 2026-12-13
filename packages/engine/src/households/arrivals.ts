@@ -21,7 +21,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import {
-  sameServiceIds,
+  serviceIds,
   serviceWithId,
   type StreamingService,
 } from '../sources/WatchProviders.ts'
@@ -104,13 +104,9 @@ const arrivalsOf = (
       const want = wanted.get(film)
       const had = offers[film]?.services ?? []
       // A service under another TMDB id is the same service (#1696).
-      const id = h.services.find((service) => {
-        const ids =
-          services === null
-            ? new Set([service])
-            : sameServiceIds(services, new Set([service]))
-        return had.some((offered) => ids.has(offered))
-      })
+      const id = h.services.find((service) =>
+        had.some((offered) => serviceIds(services, service).has(offered)),
+      )
       if (want === undefined || id === undefined) return []
       const service =
         services === null ? undefined : serviceWithId(services, id)
