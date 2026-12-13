@@ -69,7 +69,11 @@ vi.mock('#/content/push', async (original) => ({
 }))
 vi.mock('#/content/profile', async (original) => ({
   ...(await original<object>()),
-  readProfileSwitch: fake('profile', () => ({ handle: 'ana', public: true })),
+  readProfileSwitch: fake('profile', () => ({
+    handle: 'ana',
+    public: true,
+    showWatched: true,
+  })),
 }))
 vi.mock('#/content/catalog-search', async (original) => ({
   ...(await original<object>()),
@@ -82,6 +86,7 @@ vi.mock('#/content/profile-search', async (original) => ({
 }))
 vi.mock('#/content/feed', () => ({
   readFeedPage: fake('feed', () => answers.feed),
+  readFeedWatched: fake('watched', () => []),
 }))
 
 type Loader = (context: object) => Promise<Record<string, unknown>>

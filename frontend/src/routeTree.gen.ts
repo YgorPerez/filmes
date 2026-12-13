@@ -65,6 +65,7 @@ import { Route as ParticiparVistosRouteImport } from './routes/participar/vistos
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
 import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
 import { Route as PerfilPublicoRouteImport } from './routes/perfil/publico'
+import { Route as PerfilViuRouteImport } from './routes/perfil/viu'
 import { Route as ReacoesEnviarRouteImport } from './routes/reacoes/enviar'
 import { Route as SagasEnviarRouteImport } from './routes/sagas/enviar'
 import { Route as SerieIdRouteImport } from './routes/serie/$id'
@@ -442,6 +443,11 @@ const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
 const PerfilPublicoRoute = PerfilPublicoRouteImport.update({
   id: '/perfil/publico',
   path: '/perfil/publico',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PerfilViuRoute = PerfilViuRouteImport.update({
+  id: '/perfil/viu',
+  path: '/perfil/viu',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReacoesEnviarRoute = ReacoesEnviarRouteImport.update({
@@ -1001,6 +1007,7 @@ export interface FileRoutesByFullPath {
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
+  '/perfil/viu': typeof PerfilViuRoute
   '/reacoes/enviar': typeof ReacoesEnviarRoute
   '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1152,6 +1159,7 @@ export interface FileRoutesByTo {
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
+  '/perfil/viu': typeof PerfilViuRoute
   '/reacoes/enviar': typeof ReacoesEnviarRoute
   '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1307,6 +1315,7 @@ export interface FileRoutesById {
   '/participar/votar': typeof ParticiparVotarRoute
   '/participar/votos': typeof ParticiparVotosRoute
   '/perfil/publico': typeof PerfilPublicoRoute
+  '/perfil/viu': typeof PerfilViuRoute
   '/reacoes/enviar': typeof ReacoesEnviarRoute
   '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
@@ -1463,6 +1472,7 @@ export interface FileRouteTypes {
     | '/participar/votar'
     | '/participar/votos'
     | '/perfil/publico'
+    | '/perfil/viu'
     | '/reacoes/enviar'
     | '/sagas/enviar'
     | '/serie/$id'
@@ -1614,6 +1624,7 @@ export interface FileRouteTypes {
     | '/participar/votar'
     | '/participar/votos'
     | '/perfil/publico'
+    | '/perfil/viu'
     | '/reacoes/enviar'
     | '/sagas/enviar'
     | '/serie/$id'
@@ -1768,6 +1779,7 @@ export interface FileRouteTypes {
     | '/participar/votar'
     | '/participar/votos'
     | '/perfil/publico'
+    | '/perfil/viu'
     | '/reacoes/enviar'
     | '/sagas/enviar'
     | '/serie/$id'
@@ -1907,6 +1919,7 @@ export interface RootRouteChildren {
   OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
   PerfilPublicoRoute: typeof PerfilPublicoRoute
+  PerfilViuRoute: typeof PerfilViuRoute
   ReacoesEnviarRoute: typeof ReacoesEnviarRoute
   SagasEnviarRoute: typeof SagasEnviarRoute
   SerieIdRoute: typeof SerieIdRoute
@@ -2358,6 +2371,13 @@ declare module '@tanstack/react-router' {
       path: '/perfil/publico'
       fullPath: '/perfil/publico'
       preLoaderRoute: typeof PerfilPublicoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/perfil/viu': {
+      id: '/perfil/viu'
+      path: '/perfil/viu'
+      fullPath: '/perfil/viu'
+      preLoaderRoute: typeof PerfilViuRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reacoes/enviar': {
@@ -3214,6 +3234,7 @@ const rootRouteChildren: RootRouteChildren = {
   OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
   PerfilPublicoRoute: PerfilPublicoRoute,
+  PerfilViuRoute: PerfilViuRoute,
   ReacoesEnviarRoute: ReacoesEnviarRoute,
   SagasEnviarRoute: SagasEnviarRoute,
   SerieIdRoute: SerieIdRoute,

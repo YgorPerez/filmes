@@ -10,6 +10,7 @@ import {
   loadFeed,
   loadReviews,
   useFeedPages,
+  useFeedWatched,
   useReviewsPages,
 } from '#/ui/social-queries'
 import { FriendsLanding } from '#/ui/tab-landings'
@@ -54,6 +55,7 @@ function FriendsRoute() {
   const { aba } = Route.useSearch()
   const tab: FriendsTab = aba ?? 'feed'
   const { page, list } = useFeedPages()
+  const watched = useFeedWatched()
   return (
     <FriendsLanding
       handle={Route.useRouteContext().owner.person}
@@ -63,13 +65,17 @@ function FriendsRoute() {
           query={people.query}
           results={people.results}
           suggestions={people.suggestions}
-          suggest={page.items.length === 0}
+          suggest={page.items.length === 0 && watched.length === 0}
         />
       }
       tabs={<FriendsTabs current={tab} />}
       heading={tab === 'resenhas' ? REVIEWS.title : REVIEWS.tabs.following}
     >
-      {tab === 'resenhas' ? <Reviews /> : <FeedList page={page} more={list} />}
+      {tab === 'resenhas' ? (
+        <Reviews />
+      ) : (
+        <FeedList page={page} more={list} watched={watched} />
+      )}
     </FriendsLanding>
   )
 }

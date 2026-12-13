@@ -36,7 +36,8 @@ import { myTastePath } from '#/content/my-taste-tabs'
 // section does not show: with no Lista and no Diário entry, one line says
 // so instead of two empty blocks (#929). On her own, one line says this is
 // how others see her, and the links lead to her Diário, her Listas and the
-// switch that opens or closes the Perfil (#1039).
+// switch that opens or closes the Perfil (#1039). After the Diário, "Já
+// viu" (#1681): every other film she watched, when her switch shows them.
 
 /** Her Diário on the pages read so far (#895). */
 export type ProfileDiary = {
@@ -58,6 +59,7 @@ export function ProfileScreen({
   more,
   own = false,
   banner,
+  watched,
 }: {
   profile: PublicProfile
   /** Over everything: the follower's-view bar (#1683). */
@@ -77,6 +79,9 @@ export function ProfileScreen({
   lists?: ReactNode
   /** Her Favoritos (#1174), which draw nothing when she has none. */
   favorites?: ReactNode
+  /** "Já viu" (#1681), after the Diário, which draws nothing when it has
+   * nothing. */
+  watched?: ReactNode
 }) {
   return (
     <SocialPage
@@ -126,10 +131,12 @@ export function ProfileScreen({
       {diary.entries.length > 0 ? (
         <Diary handle={profile.handle} diary={diary} more={more} />
       ) : (
-        lists === undefined && (
+        lists === undefined &&
+        profile.counts.watched === 0 && (
           <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
         )
       )}
+      {watched}
     </SocialPage>
   )
 }

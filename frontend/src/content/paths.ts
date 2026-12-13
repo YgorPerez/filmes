@@ -92,6 +92,11 @@ export const AS_FOLLOWER = 'seguidor'
 export const followerViewPath = (handle: string) =>
   `/u/${encodeURIComponent(handle)}?como=${AS_FOLLOWER}`
 
+/** Her watched mark of a film (#1678, #1682): her Notas and nights of it,
+ * with its Curtidas and comments. */
+export const watchedFilmPath = (handle: string, film: string) =>
+  `/u/${encodeURIComponent(handle)}/viu/${encodeURIComponent(film)}`
+
 /** Her Estatísticas on her Perfil (#627); with a year, its tab. */
 export const publicStatsPath = (
   handle: string,

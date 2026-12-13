@@ -4,6 +4,10 @@ import {
   follow,
   heart,
   makeEngine,
+  personRate,
+  recommendSession,
+  recordFeedback,
+  watchedTarget,
   signIn,
   type Engine,
   type RunOptions,
@@ -13,7 +17,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { feedPage } from './feed'
+import { feedPage, watchedRows } from './feed'
 
 /** A new Conta and her own Pessoa. */
 const signUp = async (fixture: Fixture, sub: string, name: string) => {
@@ -84,6 +88,72 @@ describe('the Feed page', () => {
 
     const page = await withEngine(fixture, (engine) => feedPage(engine, 'ana'))
     expect(page?.items[0]?.counts).toEqual({ hearts: 1, comments: 1 })
+  })
+
+  it('has a Sessão pick on its night, with the counts of her mark of the film (#1681)', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    await signUp(fixture, 'beto', 'Beto')
+    await fixture.ok(follow({ handle: 'beto' }), {}, ana)
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['beto'], count: 3 }),
+      { FILMES_HOJE: '2026-11-15' },
+      { owner: 'beto', account: null },
+    )
+    const film = opened.films[0]!.id
+    await fixture.ok(
+      recordFeedback({ session: opened.session.id, film, ratings: ['beto=4'] }),
+      { FILMES_HOJE: '2026-11-16' },
+      { owner: 'beto', account: null },
+    )
+    await fixture.ok(
+      comment({ target: watchedTarget('beto', film), text: 'Que noite.' }),
+      {},
+      ana,
+    )
+
+    const page = await withEngine(fixture, (engine) => feedPage(engine, 'ana'))
+    const pick = page?.items.find((item) => item.kind === 'session')
+    expect(pick).toMatchObject({
+      kind: 'session',
+      person: { handle: 'beto' },
+      pick: { film, day: '2026-11-15', rating: 8 },
+      poster: null,
+      counts: { hearts: 0, comments: 1 },
+    })
+  })
+
+  it('has Também viram: a row per Pessoa she follows, with the films the timeline has no day for', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    const beto = await signUp(fixture, 'beto', 'Beto')
+    await fixture.ok(follow({ handle: 'beto' }), {}, ana)
+    await fixture.ok(
+      personRate({
+        person: 'beto',
+        ratings: [{ film: 'tt9000101', rating: 9 }],
+        seen: ['tt9000102'],
+      }),
+      {},
+      beto,
+    )
+    await fixture.ok(diaryAdd({ film: 'tt9000103', rating: 7 }), {}, beto)
+
+    const rows = await withEngine(fixture, (engine) =>
+      watchedRows(engine, 'ana'),
+    )
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.person).toEqual({ handle: 'beto', name: 'Beto' })
+    expect(rows[0]?.total).toBe(2)
+    expect(
+      rows[0]?.films.map((f) => [f.film, f.rating, f.poster]).toSorted(),
+    ).toEqual([
+      ['tt9000101', 9, null],
+      ['tt9000102', null, null],
+    ])
+    expect(
+      await withEngine(fixture, (engine) => watchedRows(engine, 'beto')),
+    ).toEqual([])
   })
 
   it('is empty for whom follows no one', async () => {

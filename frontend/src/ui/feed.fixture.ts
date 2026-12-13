@@ -1,7 +1,7 @@
 // Feed items for the Feed's stories and tests (#599): an entry with a Nota
 // and a Resenha, one with a Spoiler, a rewatch with no words and a Lista.
 
-import type { FeedCard } from '#/platform/feed'
+import type { FeedCard, WatchedCard, WatchedRow } from '#/platform/feed'
 
 const BETO = { handle: 'beto', name: 'Beto' }
 const CAIO = { handle: 'caio', name: 'Caio' }
@@ -63,4 +63,69 @@ export const FEED_ITEMS: readonly FeedCard[] = [
     },
   },
   entry('2026-11-18-1', 'Quermesse', { rewatched: true, watched: null }, CAIO),
+]
+
+/** A Sessão's film on Beto's timeline (#1681): the night and his Nota,
+ * with a comment on his mark. */
+export const FEED_PICK: FeedCard = {
+  kind: 'session',
+  at: '2026-11-15',
+  person: BETO,
+  poster: null,
+  counts: { hearts: 0, comments: 1 },
+  pick: {
+    id: '0123456789abcdef',
+    film: 'tt9000104',
+    title: 'Sal e Ferrugem',
+    year: 2019,
+    kind: 'film',
+    day: '2026-11-15',
+    rating: 8,
+  },
+}
+
+const mark = (
+  film: string,
+  title: string,
+  rating: number | null,
+  extra: Partial<WatchedCard> = {},
+): WatchedCard => ({
+  film,
+  title,
+  year: 2014,
+  kind: 'film',
+  rating,
+  recorded: '2026-11-12',
+  nights: [],
+  poster: null,
+  ...extra,
+})
+
+/** "Também viram" (#1681): Beto with more films than his row shows, and
+ * Caio with two, one of them hearted. */
+export const WATCHED_ROWS: readonly WatchedRow[] = [
+  {
+    person: BETO,
+    total: 812,
+    films: [
+      mark('tt9000201', 'Cais 2', 6),
+      mark('tt9000301', 'Quermesse', null, { year: 2015 }),
+      mark('tt9000101', 'O Farol de Areia', 9),
+      mark('tt9000102', 'As Horas Lentas', 7),
+      mark('tt9000103', 'Jardim Suspenso', 10),
+      mark('tt9000105', 'Deserto Branco', 5),
+      mark('tt9000106', 'Pequenos Milagres', 8),
+      mark('tt9000107', 'Vila Serena', null),
+    ],
+  },
+  {
+    person: CAIO,
+    total: 2,
+    films: [
+      mark('tt9000101', 'O Farol de Areia', 8, {
+        counts: { hearts: 2, comments: 1 },
+      }),
+      mark('tt9000102', 'As Horas Lentas', null),
+    ],
+  },
 ]

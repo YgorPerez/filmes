@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { profileQueryText } from '#/content/profile-search'
 import { FeedScreen, FeedSkeleton } from '#/ui/feed'
 import { ProfileSearch } from '#/ui/profile-search'
-import { loadFeed, useFeedPages } from '#/ui/social-queries'
+import { loadFeed, useFeedPages, useFeedWatched } from '#/ui/social-queries'
 
 // The Feed (#599, map #459): what the Pessoas she follows left public, a
 // page at a time in an infinite query (#895, map #887). An old link with
@@ -23,16 +23,18 @@ export const Route = createFileRoute('/_owner/feed')({
 function FeedRoute() {
   const { people } = Route.useLoaderData()
   const { page, list } = useFeedPages()
+  const watched = useFeedWatched()
   return (
     <FeedScreen
       page={page}
       more={list}
+      watched={watched}
       people={
         <ProfileSearch
           query={people.query}
           results={people.results}
           suggestions={people.suggestions}
-          suggest={page.items.length === 0}
+          suggest={page.items.length === 0 && watched.length === 0}
         />
       }
     />

@@ -85,7 +85,7 @@ export const Account: Story = {
       programs: null,
       stremio: null,
       restore: null,
-      profile: { handle: 'bruno', public: true },
+      profile: { handle: 'bruno', public: true, showWatched: true },
       push: { ready: true, kinds: ['reminder'], devices: [] },
     },
   },

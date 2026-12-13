@@ -66,7 +66,7 @@ export const PROFILE = {
 
 export const PROFILE_SWITCH = {
   title: 'Perfil público',
-  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. O e-mail, as Notas dos imports e as Sessões nunca aparecem.',
+  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
   on: 'Aberto',
   off: 'Fechado',
   switchLabel: 'Perfil público',
