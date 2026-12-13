@@ -24,7 +24,10 @@ import { Environment } from '../../runtime/Environment.ts'
 import { engineError } from '../../runtime/EngineError.ts'
 import { Run } from '../../runtime/Run.ts'
 import { Tmdb } from '../../sources/Tmdb.ts'
-import type { WatchProviders } from '../../sources/WatchProviders.ts'
+import {
+  sameServiceIds,
+  type WatchProviders,
+} from '../../sources/WatchProviders.ts'
 import {
   drop,
   pass,
@@ -84,7 +87,7 @@ const onlyOurs = (
   services: ReadonlyArray<number>,
   household: string | undefined,
 ): Constraint => {
-  const ours = new Set(services)
+  let ours: ReadonlySet<number> = new Set(services)
   const asked = {
     services: [...services],
     ...(household !== undefined && { household }),
@@ -106,6 +109,11 @@ const onlyOurs = (
         const keyless = sourceKeys.FILMES_TMDB_CHAVE === undefined
         if (keyless && services.length > 0)
           yield* (yield* Run).warn(WITHOUT_KEY)
+        if (!keyless && services.length > 0) {
+          // A service under another TMDB id is the same service (#1186).
+          const known = yield* (yield* Tmdb).streamingServices
+          if (known !== null) ours = sameServiceIds(known, new Set(services))
+        }
         const rest: Verdict =
           services.length === 0 ? drop() : keyless ? pass() : 'pending'
         return new Map(

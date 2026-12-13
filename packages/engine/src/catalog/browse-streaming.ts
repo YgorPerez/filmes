@@ -17,8 +17,7 @@ import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import {
-  serviceWithId,
-  type StreamingService,
+  sameServiceIds,
   type WatchProviders,
 } from '../sources/WatchProviders.ts'
 
@@ -96,37 +95,21 @@ export const passesServices = (
     offers === null ||
     !offered(offers, filter.exclude, typesOf(filter)))
 
-const aliased = (
-  ids: ReadonlySet<number> | null,
-  services: ReadonlyArray<StreamingService>,
-): ReadonlySet<number> | null =>
-  ids === null
-    ? null
-    : new Set(
-        [...ids].flatMap((id) => {
-          const service = serviceWithId(services, id)
-          return service === undefined
-            ? [id]
-            : [id, service.id, ...service.aliases]
-        }),
-      )
-
 /** The filter with each service's other TMDB ids (#1186): Apple's store
  * (2) is the Apple TV (350) a Pessoa picks, under one name in Brazil
  * (#938). Without TMDB's list of services the filter stays as asked. */
 export const withAliases = (
   filter: ServiceFilter,
-): Effect.Effect<ServiceFilter, never, Tmdb | Run> =>
+): Effect.Effect<ServiceFilter, EngineError | SqliteError, Tmdb | Run> =>
   Effect.gen(function* () {
-    const services = yield* Effect.orElseSucceed(
-      (yield* Tmdb).streamingServices,
-      () => null,
-    )
+    const services = yield* (yield* Tmdb).streamingServices
     if (services === null) return filter
+    const widen = (ids: ReadonlySet<number> | null) =>
+      ids === null ? null : sameServiceIds(services, ids)
     return {
       ...filter,
-      include: aliased(filter.include, services),
-      exclude: aliased(filter.exclude, services),
+      include: widen(filter.include),
+      exclude: widen(filter.exclude),
     }
   })
 
