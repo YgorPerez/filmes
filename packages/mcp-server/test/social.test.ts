@@ -202,6 +202,15 @@ describe('the stats of a Lista on the MCP', () => {
         ownerName: 'Ana',
         seen: 1,
         total: 2,
+        titles: [
+          { filmId: 'tt9000102', title: 'Maré Baixa', year: 2015, seen: false },
+          {
+            filmId: 'tt9000101',
+            title: 'O Farol de Areia',
+            year: 2012,
+            seen: true,
+          },
+        ],
       },
     ])
     const missing = await mcp.error('stats', {
