@@ -215,31 +215,31 @@ const tonightPicks = (people: ReadonlySet<string>, peopleJson: string) =>
     return picks
   })
 
+/** Whether her switch is on; off for a Pessoa without a file. */
+const switchedOn = (slug: string) =>
+  Effect.map(
+    readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)),
+    (person) => person?.profile.showWatched ?? false,
+  )
+
 /** Whose marks the viewer may see among `people`: a Perfil she sees, with
  * the switch on. */
 const showing = (rule: Visibility, people: readonly string[]) =>
   Effect.filter(people, (slug) =>
-    rule.canSeeProfile(slug)
-      ? Effect.map(
-          readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)),
-          (person) => person?.profile.showWatched ?? false,
-        )
-      : Effect.succeed(false),
+    rule.canSeeProfile(slug) ? switchedOn(slug) : Effect.succeed(false),
   )
 
-/** The public marks of each of `people` the viewer may see; the others are
- * left out of the map. */
-export const marksOf = (
-  rule: Visibility,
-  people: readonly string[],
+/** The public marks of each of `shown`, whose switch is on and whose
+ * Perfil the caller already let through. */
+const marksOfShown = (
+  shown: readonly string[],
 ): Effect.Effect<
   ReadonlyMap<string, PublicMarks>,
   EngineError | SqliteError,
   DataStore | Environment | Sqlite
 > =>
   Effect.gen(function* () {
-    const shown = yield* showing(rule, people)
-    if (shown.length === 0) return new Map()
+    if (shown.length === 0) return new Map<string, PublicMarks>()
     const json = JSON.stringify(shown)
     const sqlite = yield* Sqlite
     const [marks, diary, told] = yield* sqlite.read((db) =>
@@ -290,6 +290,17 @@ export const marksOf = (
       ]),
     )
   })
+
+/** The public marks of each of `people` the viewer may see; the others are
+ * left out of the map. */
+export const marksOf = (
+  rule: Visibility,
+  people: readonly string[],
+): Effect.Effect<
+  ReadonlyMap<string, PublicMarks>,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> => Effect.flatMap(showing(rule, people), marksOfShown)
 
 /** Newest recorded first, then by film. */
 const byRecorded = (a: WatchedMark, b: WatchedMark) => {
@@ -353,6 +364,28 @@ export const profileWatchedMarks = (
       ...new Set(marks.picks.map((pick) => pick.film)),
     ])
     return profileFilms(marks, ratings)
+  })
+
+/** The films of each Pessoa's "Já viu", whoever looks: her undated marks
+ * and her Sessão picks, with the switch on; a Pessoa with it off, or
+ * without a file, has none. Her Perfil's own visibility is left to the
+ * caller (`targets.ts` passes it through `visibilityFor`). */
+export const watchedFilms = (
+  people: readonly string[],
+): Effect.Effect<
+  ReadonlyMap<string, ReadonlySet<string>>,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
+  Effect.gen(function* () {
+    const shown = yield* Effect.filter([...new Set(people)], switchedOn)
+    const marks = yield* marksOfShown(shown)
+    return new Map(
+      [...marks].map(([slug, { picks, marks: undated }]) => [
+        slug,
+        new Set([...undated, ...picks].map((mark) => mark.film)),
+      ]),
+    )
   })
 
 /** Films in a page of "Já viu" when the request names no size. */
@@ -423,32 +456,4 @@ export const profileWatched = (
           ? filmKey(page.at(-1)!)
           : null,
     }
-  })
-
-export interface WatchedMarkInput {
-  readonly handle: string
-  readonly film: string
-  readonly viewer: Viewer
-}
-
-/** One film of her "Já viu", for its own page (`/u/<slug>/viu/<tconst>`,
- * #1678): her Nota and the nights. A Perfil or a film the viewer does not
- * see there (the switch off, a film only in her Diário) is `not_found`. */
-export const watchedMark = (
-  input: WatchedMarkInput,
-): Effect.Effect<
-  WatchedMark,
-  EngineError | SqliteError,
-  DataStore | Environment | Sqlite
-> =>
-  Effect.gen(function* () {
-    const rule = yield* visibilityFor(input.viewer)
-    const films = yield* profileWatchedMarks(rule, input.handle)
-    const found = films.find((film) => film.film === input.film)
-    return found === undefined
-      ? yield* engineError(
-          'not_found',
-          `'${input.handle}' não mostra '${input.film}' como visto`,
-        )
-      : found
   })
