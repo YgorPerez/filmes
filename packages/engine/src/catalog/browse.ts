@@ -15,6 +15,7 @@
 
 import { Effect } from 'effect'
 import { cachedRead, type ResultCache } from '../runtime/ResultCache.ts'
+import { visibleFilmList } from '../social/lists.ts'
 import { resolvePerson } from '../people/people.ts'
 import { readMoods } from '../recommendation/moods.ts'
 import { Environment } from '../runtime/Environment.ts'
@@ -124,6 +125,8 @@ export interface BrowseRequest extends ShelfRequest {
   readonly seen?: 'seen' | 'unseen'
   /** Only the films on her current Watchlist she has not seen. */
   readonly onWatchlist?: boolean
+  /** A Lista visible to the viewer (#1693). */
+  readonly filmList?: string
   /** Streaming services, by TMDB provider id: only the films one of them
    * offers in Brazil by subscription, free or with ads, looked for on
    * demand up to `[watch_providers] reach` films a page (#559). */
@@ -814,7 +817,12 @@ const whereOf = (request: BrowseRequest) =>
         ? (yield* resolvePerson(request.person ?? 'dono')).slug
         : null
     const lists = yield* (yield* Sqlite).read((db) =>
-      listFilterClauses(db, listFiltersOf(request), request.awardStatus),
+      listFilterClauses(
+        db,
+        listFiltersOf(request),
+        request.awardStatus,
+        request.kind,
+      ),
     )
     const { where, params } = filtersOf(request, person, [
       ...lists.clauses,
@@ -823,6 +831,11 @@ const whereOf = (request: BrowseRequest) =>
       ...titleClauses(request.q),
       ...durationClauses(request),
     ])
+    if (request.filmList !== undefined) {
+      const list = yield* visibleFilmList(request.filmList)
+      where.push('f.id IN (SELECT value FROM json_each(?))')
+      params.push(JSON.stringify(list.items.map((item) => item.film)))
+    }
     const services: ServiceFilter | null =
       lists.services === null || request.offerTypes === undefined
         ? lists.services
@@ -994,7 +1007,7 @@ const computeBrowseOptions: Effect.Effect<
 
 /** One page of the Galeria, from the cache of results when the data did
  * not change (#890). Per viewer only when a filter reads a Pessoa's Já
- * vistos or watchlist. Fails as `computeBrowseCatalog`. */
+ * vistos, watchlist or Listas. Fails as `computeBrowseCatalog`. */
 export const browseCatalog = (request: BrowseRequest) =>
   // The Nota prevista order reads the cache database, which the derived
   // one's version does not follow: it keeps its ranking itself (#1703).
@@ -1005,6 +1018,7 @@ export const browseCatalog = (request: BrowseRequest) =>
         request,
         {
           perViewer:
+            request.filmList !== undefined ||
             request.person !== undefined ||
             request.seen !== undefined ||
             request.onWatchlist === true,
@@ -1020,6 +1034,7 @@ export const browseCount = (request: BrowseCountRequest) =>
     request,
     {
       perViewer:
+        request.filmList !== undefined ||
         request.person !== undefined ||
         request.seen !== undefined ||
         request.onWatchlist === true,

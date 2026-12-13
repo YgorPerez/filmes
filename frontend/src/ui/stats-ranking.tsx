@@ -1,5 +1,7 @@
+import { galleryHref, type GallerySearch } from '#/content/gallery-search'
+import { filmPath } from '#/content/releases-address'
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import type { StatsItem, StatsRanking } from '@filmes/engine'
+import type { StatsFilm, StatsItem, StatsRanking } from '@filmes/engine'
 import { BarList } from './kit/bar-list'
 import { ties } from './kit/bar-ties'
 import { Icon } from './ds/icons'
@@ -88,19 +90,89 @@ export function ShowAll({
   )
 }
 
-const bars = (items: readonly StatsItem[], view: View) =>
+type Title = Pick<StatsFilm, 'filmId' | 'title' | 'year'> & {
+  readonly seen?: boolean
+}
+
+/** The titles behind a row, and the whole selection in Explorar. */
+export function StatsTitles({
+  titles,
+  search,
+}: {
+  titles: readonly Title[]
+  search: GallerySearch
+}) {
+  return (
+    <div className="flex flex-col gap-xs">
+      {titles.map((film, index) => (
+        <div key={film.filmId} className="flex flex-col">
+          {film.seen !== undefined && film.seen !== titles[index - 1]?.seen && (
+            <span className="text-meta-strong text-ink-2">
+              {film.seen ? STATS.seen : STATS.missing}
+            </span>
+          )}
+          <a
+            className="wrap-anywhere py-1 text-body text-ink underline"
+            href={filmPath(film.filmId)}
+          >
+            {film.title ?? film.filmId}
+            {film.year === null ? '' : ` (${film.year})`}
+          </a>
+        </div>
+      ))}
+      <a
+        className="self-start py-2 text-control-s text-brand-ink"
+        href={galleryHref(search)}
+      >
+        {STATS.gallery}
+      </a>
+    </div>
+  )
+}
+
+const rankingSearch = (id: string, key: string): GallerySearch => {
+  switch (id) {
+    case 'genres':
+      return { genero: key }
+    case 'countries':
+      return { pais: key }
+    case 'languages':
+      return { idioma: key }
+    case 'themes-tags':
+      return { tag: key }
+    case 'themes-moods':
+      return { clima: key }
+    case 'crew-composers':
+      return { compositor: key }
+    case 'crew-studios':
+      return { estudio: key }
+    case 'series-generos':
+      return { tipo: 'serie', genero: key }
+    case 'series-criadores':
+      return { tipo: 'serie', com: key }
+    default:
+      return { com: key }
+  }
+}
+
+const bars = (id: string, items: readonly StatsItem[], view: View) =>
   items.map((item) => ({
     label: item.label,
+    expanded: (
+      <StatsTitles titles={item.titles} search={rankingSearch(id, item.key)} />
+    ),
     value: view === 'watched' ? item.films : oneDecimal(item.mean ?? 0),
   }))
 
 /** One ranking: its bars, the first `PREVIEW` and "Ver todos" for the
  * rest, in the page's view. */
 function RankingBars({
+  id,
   title,
   ranking,
   unit = 'filmes',
 }: {
+  id: string
   title: string
   ranking: StatsRanking
   /** What the counts count: "filmes", or "séries" (#629). */
@@ -108,6 +180,7 @@ function RankingBars({
 }) {
   const { view } = useContext(ViewContext)
   const items = bars(
+    id,
     view === 'watched' ? ranking.mostWatched : ranking.highestRated,
     view,
   )
@@ -156,7 +229,7 @@ export function RankingSlip({
 }) {
   return (
     <Panel id={id} title={title}>
-      <RankingBars title={title} ranking={ranking} unit={unit} />
+      <RankingBars id={id} title={title} ranking={ranking} unit={unit} />
     </Panel>
   )
 }
@@ -191,7 +264,12 @@ export function CrewSlip({ parts }: { parts: readonly ShownRanking[] }) {
             />
           </div>
         </div>
-        <RankingBars key={part.id} title={part.title} ranking={part.ranking} />
+        <RankingBars
+          id={part.id}
+          key={part.id}
+          title={part.title}
+          ranking={part.ranking}
+        />
       </div>
     </Panel>
   )

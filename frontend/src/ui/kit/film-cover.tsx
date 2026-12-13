@@ -51,7 +51,7 @@ export function FilmCover({
         ) : (
           <span
             aria-hidden="true"
-            className="cover-fit line-clamp-3"
+            className="cover-fit shrink-0 wrap-anywhere"
             style={coverWordStyle(title)}
           >
             {title}

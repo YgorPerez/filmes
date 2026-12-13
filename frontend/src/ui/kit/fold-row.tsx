@@ -23,7 +23,7 @@ export function FoldRow({
   id?: string
   /** Folds of the same name open one at a time (#1421). */
   name?: string
-  summary: string
+  summary: ReactNode
   /** Open from the start: what it holds came back refused. */
   open?: boolean
   /** The rule above: off for the first row of a list. */

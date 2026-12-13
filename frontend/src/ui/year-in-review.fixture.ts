@@ -76,7 +76,7 @@ export const FULL_YEAR: YearInReviewPage = {
       titles: [FAROL],
     },
     actor: {
-      key: 'nm0000001',
+      key: 'Q9000002',
       label: 'Fernanda Montenegro',
       films: 4,
       rated: 4,

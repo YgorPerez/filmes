@@ -1,3 +1,4 @@
+import { filmPath } from '#/content/releases-address'
 import type { StatsShows } from '@filmes/engine'
 import { BarList } from './kit/bar-list'
 import { Columns } from './kit/columns'
@@ -46,6 +47,7 @@ export function ShowsSections({
                 show.endYear,
               ),
               value: show.episodes,
+              href: filmPath(show.showId),
             }))}
           />
         </Panel>
@@ -81,9 +83,12 @@ function Finished({ shows }: { shows: ShowsSectionsProps['shows'] }) {
       <ul className="flex flex-col gap-sm">
         {shows.finished.map((show) => (
           <li key={show.showId} className="flex flex-col gap-2xs">
-            <span className="text-body text-ink">
+            <a
+              href={filmPath(show.showId)}
+              className="wrap-anywhere text-body text-ink underline"
+            >
               {show.title ?? show.showId}
-            </span>
+            </a>
             <span className="text-meta text-ink-2 tabular-nums">
               {copy.finishedOn(show.date)}
             </span>
