@@ -17,3 +17,30 @@ export function ratingText(n: number | string): string {
 export function ratingFromFive(rating: number): string {
   return ratingText(Math.round(rating * 20) / 10)
 }
+
+/** How sure a Nota prevista is (#1702), 0 to 1, as a percentage: "80%". */
+export function formatConfidence(confidence: number): string {
+  return `${Math.round(confidence * 100)}%`
+}
+
+/** The Nota prevista with how sure it is (#1702): "previsto 8,5 · 80%",
+ * and for a screen reader "previsto 8,5 para você, 80% de confiança". */
+export function predictedText(value: number, confidence?: number | null) {
+  const nota = formatNota(value)
+  const sure = confidence == null ? null : formatConfidence(confidence)
+  return {
+    shown: sure === null ? `previsto ${nota}` : `previsto ${nota} · ${sure}`,
+    heard:
+      sure === null
+        ? `previsto ${nota} para você`
+        : `previsto ${nota} para você, ${sure} de confiança`,
+  }
+}
+
+/** A Presente's Nota prevista on a line of several (#1702): "8,3 (84%)",
+ * or the bare "8,3" when the version did not keep how sure it is. */
+export function noteWithConfidence(text: string, confidence?: number): string {
+  return confidence === undefined
+    ? text
+    : `${text} (${formatConfidence(confidence)})`
+}

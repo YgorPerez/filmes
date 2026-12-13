@@ -118,6 +118,10 @@ import {
 import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
+import {
+  predictionConfidence,
+  type ConfidenceWeights,
+} from '../recommendation/prediction-confidence.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
@@ -251,6 +255,9 @@ export interface BillboardPrediction {
   /** How many taste neighbours back it; absent when the version did not
    * store it. */
   readonly raters?: number
+  /** How sure it is, 0 to 1, from the raters and their deviation the
+   * version stored (#1702); absent when it did not store them. */
+  readonly confidence?: number
 }
 
 /** A Presente on the chosen film of a Session with Feedback (#264): the
@@ -608,21 +615,33 @@ export const imdbRatingLabel = (rating: number): string => oneDecimal(rating)
 const predictionsOf = (
   item: YamlMapping | undefined,
   attendees: ReadonlyArray<string>,
+  confidence?: ConfidenceWeights,
 ): BillboardPrediction[] => {
   const recorded = item?.get('predicted_rating')
+  const numberOf = (value: YamlValue | undefined) =>
+    value === undefined || value === null
+      ? undefined
+      : Number(yamlToJson(value))
   return attendees.flatMap((person) => {
     const prediction = get(recorded, person)
-    const value = get(prediction, 'value')
-    if (value === undefined || value === null) return []
-    const raters = get(prediction, 'raters')
-    const number = Number(yamlToJson(value))
+    const number = numberOf(get(prediction, 'value'))
+    if (number === undefined) return []
+    const raters = numberOf(get(prediction, 'raters'))
+    const deviation = numberOf(get(prediction, 'deviation'))
     return [
       {
         person,
         value: number,
         text: oneDecimal(number),
-        ...(raters !== undefined &&
-          raters !== null && { raters: Number(yamlToJson(raters)) }),
+        ...(raters !== undefined && { raters }),
+        ...(confidence !== undefined &&
+          raters !== undefined &&
+          deviation !== undefined && {
+            confidence: predictionConfidence(
+              { value: number, raters, deviation },
+              confidence,
+            ).confidence,
+          }),
       },
     ]
   })
@@ -1506,7 +1525,11 @@ const filmCard = (
         attendees.length - withoutFact.length,
         attendees.length,
       ),
-      predictedRatings: predictionsOf(recorded, attendees),
+      predictedRatings: predictionsOf(
+        recorded,
+        attendees,
+        (yield* Environment).weights.prediction_confidence,
+      ),
     }
     if (feedback?.chosen !== film.id) return card
     return {

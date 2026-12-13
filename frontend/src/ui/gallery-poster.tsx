@@ -6,6 +6,7 @@ import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { MENU_PANEL, MENU_ROW } from './ds/menu-row'
 import { Poster } from './ds/poster'
+import { PredictedFact } from './ds/poster-card'
 import { closeOnOutside } from './kit/dismiss'
 import { RatingStrip } from './rating-strip'
 import { useHydrated } from './kit/fetch-form'
@@ -30,7 +31,9 @@ import { useFilmLinkClick } from './film-view-sheet'
 // place of while there is something to take back; the bookmark, filled
 // while the film is on a list and the only mark of it (#1651: no seal on
 // the poster repeats it; a film only an imported list has keeps its
-// filled bookmark, which does nothing); and the "…".
+// filled bookmark, which does nothing); and the "…". Under the Nota
+// prevista order, a line under the facts says it and how sure it is,
+// "previsto 8,5 · 80%" (#1702).
 
 /** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
@@ -342,6 +345,14 @@ export function GalleryPoster({
         {facts.length > 0 && (
           <span className="mt-0.5 block text-caption text-fg-2 tabular-nums">
             {facts.join(' · ')}
+          </span>
+        )}
+        {film.predicted && (
+          <span className="mt-0.5 block text-caption tabular-nums">
+            <PredictedFact
+              value={film.predicted.value}
+              confidence={film.predicted.confidence}
+            />
           </span>
         )}
       </a>
