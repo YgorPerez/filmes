@@ -319,7 +319,7 @@ O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, a
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Filtros de lista** [list filters, `ListFilters`, `list_filters`]:
-Os filtros que levam uma lista de valores (gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada e pessoa), cada um com os valores a incluir e a excluir, na Galeria e na Recomendação. Incluir é OU dentro do campo e E entre campos; excluir tira o filme com qualquer um dos valores. Na Recomendação são uma Restrição (#988).
+Os filtros que levam uma lista de valores (gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga (`sagas`), compositor (`composers`) e estúdio (`studios`)), cada um com os valores a incluir e a excluir, na Galeria e na Recomendação. Incluir é OU dentro do campo e E entre campos; excluir tira o filme com qualquer um dos valores. Na Recomendação são uma Restrição (#988).
 _Evitar_: filtro negativo, blacklist
 
 **Candidato** [candidate, `Candidate`]:

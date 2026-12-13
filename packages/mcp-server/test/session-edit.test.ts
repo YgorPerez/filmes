@@ -147,6 +147,36 @@ describe('record_feedback with attendees', () => {
 })
 
 describe('edit_session_request', () => {
+  test('accepts the same saga and credits as recommend, by name or id', async () => {
+    const connected = await connect(useFixture())
+    const first = await connected.ok('recommend', {
+      attendees: ['dono'],
+      filters: {
+        include: { sagas: ['Trilogia do Cais'] },
+        exclude: { studios: ['Q9055807'] },
+      },
+    })
+    assert.equal(
+      first.constraints.list_filters.label,
+      'só Trilogia do Cais; sem Estúdio Aurora',
+    )
+    const edited = await connected.ok('edit_session_request', {
+      session: first.session.id,
+      moods: [],
+      filters: {
+        include: { sagas: ['Q9016502'] },
+        exclude: { composers: ['Joana Brito'] },
+      },
+    })
+    assert.equal(
+      edited.constraints.list_filters.label,
+      'só Universo Estelar; sem Joana Brito',
+    )
+    assert.deepEqual(edited.constraints.list_filters.exclude, {
+      composers: ['Q9055805'],
+    })
+  })
+
   test('a shorter time drops the longer films and keeps the one that still passes', async () => {
     const connected = await connect(useFixture())
     const first = await connected.ok('recommend', {

@@ -71,11 +71,17 @@ const LIST_KEYS = [
   'sem-tag',
   'com',
   'sem-com',
+  'saga',
+  'sem-saga',
+  'compositor',
+  'sem-compositor',
+  'estudio',
+  'sem-estudio',
 ] as const
 
 /** The query as the route keeps it: only what differs from the plain
  * Galeria (the default order). The list filters (genre, Clima, decade,
- * streaming service, country, language, prize, curated list, tag, person)
+ * streaming service, country, language, prize, curated list, tag, person, saga, composer and studio)
  * are each two comma lists, what to include and what to exclude (#989):
  * `genero=Drama,Comedy&sem-genero=Horror`. An old link's single value
  * (`genero=Drama`, `decada=1990`) is a list of one. A prize ending in

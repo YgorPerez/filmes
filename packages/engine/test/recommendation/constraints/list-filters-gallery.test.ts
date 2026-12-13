@@ -8,6 +8,7 @@ import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
+  browseCount,
   constraintLabel,
   readConstraints,
   recommend,
@@ -41,6 +42,65 @@ const browsed = async (fixture: Fixture, request: BrowseRequest) =>
   )
 
 describe('the Galeria filters in the list filters', () => {
+  test('keeps films in either saga, skipping a series outside the saga catalog', async () => {
+    const fixture = useFixture()
+    const request = {
+      include: { sagas: ['Q9016505', 'Q9016501', 'Q9004901'] },
+      exclude: { sagas: ['Q9016506'] },
+    }
+    expect(await browsed(fixture, request)).toEqual(
+      new Set([
+        'tt9016501',
+        'tt9016502',
+        'tt9016503',
+        'tt9016504',
+        'tt9053903',
+      ]),
+    )
+    expect(await fixture.ok(browseCount(request))).toEqual({ total: 5 })
+  })
+
+  test('distinguishes music and studio credits on the same film', async () => {
+    const fixture = useFixture()
+    const composers = ['Q9055805']
+    const studios = ['Q9055807']
+    expect(await browsed(fixture, { include: { composers, studios } })).toEqual(
+      new Set(['tt9055801']),
+    )
+    expect(await browsed(fixture, { include: { composers: studios } })).toEqual(
+      new Set(),
+    )
+    expect(
+      await fixture.ok(
+        browseCount({ include: { composers }, exclude: { studios } }),
+      ),
+    ).toEqual({ total: 0 })
+  })
+
+  test('the recommendation names the sagas and credits it applied', async () => {
+    const fixture = useFixture()
+    const filters = {
+      include: { sagas: ['Q9016501', 'Q9016505'] },
+      exclude: { composers: ['Q9055805'], studios: ['Q9055807'] },
+    }
+    const result = await engineRecommendation(fixture, {
+      seriesOrder: 'off',
+      attendees: ['dono'],
+      filters,
+    })
+    expect(result.constraints['list_filters']).toMatchObject({
+      ...filters,
+      label:
+        'só Trilogia do Cais ou Universo da Briga; sem Joana Brito, Estúdio Aurora',
+    })
+    expect(result.films.map((film) => film.id).sort()).toEqual([
+      'tt9016501',
+      'tt9016502',
+      'tt9016503',
+      'tt9016504',
+    ])
+  })
+
   test('the top 250 and the age rating keep what the Galeria keeps', async () => {
     const fixture = useFixture()
     const everything = await ids(fixture, {})

@@ -10,3 +10,16 @@ export const searchKey = (name: string): string =>
   casefold(name.normalize('NFKD').replace(/\p{M}/gu, ''))
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
+
+/** Where `query` is in the key: whole, at the start, at a word, anywhere
+ * (as `searchCatalog`'s rank); null when it is not. */
+export const rankOf = (key: string, query: string): number | null =>
+  key === query
+    ? 0
+    : key.startsWith(query)
+      ? 1
+      : ` ${key}`.includes(` ${query}`)
+        ? 2
+        : key.includes(query)
+          ? 3
+          : null

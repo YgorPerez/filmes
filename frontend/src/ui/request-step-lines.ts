@@ -1,5 +1,6 @@
 import { PRESENT_CHILD, UNSEEN_SHOWN } from '#/content/session-request'
 import {
+  ORIGIN_GROUPS,
   SESSION_PARAMS,
   fieldsOf,
   listStateOf,
@@ -190,16 +191,10 @@ function eraLine(data: FormData, context: StepContext): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-/** The groups of Origem e prêmios. */
-export const ORIGIN_GROUPS = [
-  'countries',
-  'languages',
-  'awards',
-  'curatedLists',
-] as const
+export { ORIGIN_GROUPS }
 
-/** Origem e prêmios: country, language, prize, curated list, the top 250
- * and the Classificação indicativa. */
+/** Origem e prêmios: country, language, prize, curated list, saga, credits,
+ * the top 250 and the Classificação indicativa. */
 function originLine(data: FormData, context: StepContext): string[] {
   const { topRated, ageRating } = galleryParts(data)
   return [

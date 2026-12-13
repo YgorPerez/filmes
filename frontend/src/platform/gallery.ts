@@ -11,6 +11,8 @@ import {
   personSeenOf,
   personWatchlistOf,
   popularTags,
+  searchFilterItems,
+  type FilterItemField,
   type BrowseOptions,
   type BrowsePerson,
   type BrowseStreaming,
@@ -227,6 +229,31 @@ async function galleryCount(
   return count?.total ?? null
 }
 
+/** What a poster says (#1695): her Já visto and the list it is on. */
+export type PosterMark = Pick<GalleryFilm, 'seen' | 'watchlist'>
+
+/** The mark of film `id`'s poster for `person`, as a page of the Galeria
+ * stamps it, read after an action in the film's sheet or page changed it;
+ * null when the engine cannot run here. */
+export async function posterMark(
+  engine: Engine,
+  person: string,
+  id: string,
+): Promise<PosterMark | null> {
+  const owner = { owner: person }
+  const about = { person, films: [id] }
+  const [seen, lists] = await Promise.all([
+    engine.run(personSeenOf(about), owner).then(valueOf),
+    engine.run(personWatchlistOf(about), owner).then(valueOf),
+  ])
+  if (seen === null || lists === null) return null
+  return { seen: seen[id] ?? null, watchlist: lists[id] ?? null }
+}
+
+/** The mark of a poster for the app, as the logged-in Dono sees it. */
+export const appPosterMark = (person: string, id: string) =>
+  posterMark(appEngine(), person, id)
+
 /** The count of the filters for the app, as the logged-in Dono looks. */
 export const appGalleryCount = (
   person: string,
@@ -240,3 +267,8 @@ export const appGallery = (
   search: GallerySearch,
   cursor?: string,
 ) => galleryPage(appEngine(), person, search, { cursor })
+
+/** Matches for a search in the filter sheet or a chip's QID from a link. */
+export async function appFilterItems(field: FilterItemField, query: string) {
+  return valueOf(await appEngine().run(searchFilterItems(field, query))) ?? []
+}
