@@ -1,6 +1,8 @@
 // The words of the tab landings (#987): what lives under each tab, one
 // line each.
 
+import { FOLLOWER_VIEW } from './follower-view-bar.copy'
+
 export const TAB_LANDINGS = {
   today: {
     title: 'Mais em Hoje',
@@ -17,6 +19,8 @@ export const TAB_LANDINGS = {
     feed: 'Feed',
     following: 'Seguindo',
     followers: 'Seguidores',
+    /** Her Perfil as a follower sees it (#1683). */
+    asFollower: FOLLOWER_VIEW.link,
     people: 'Pessoas',
     blocked: 'Bloqueados',
   },

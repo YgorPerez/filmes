@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
+import { followerViewPath } from '#/content/paths'
 import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/my-taste-tabs'
 import { buttonClass } from './ds/button-class'
 import { LinkList } from './ds/link-list'
@@ -119,6 +120,7 @@ export function FriendsLanding({
             items={[
               { href: `${perfil}/seguindo`, label: friends.following },
               { href: `${perfil}/seguidores`, label: friends.followers },
+              { href: followerViewPath(handle), label: friends.asFollower },
               { href: '/pessoas', label: friends.people },
               { href: BLOCKED_PATH, label: friends.blocked },
             ]}

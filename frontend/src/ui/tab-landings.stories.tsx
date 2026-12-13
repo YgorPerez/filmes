@@ -119,6 +119,7 @@ export const Friends: Story = {
     ).toEqual([
       '/u/bruno/seguindo',
       '/u/bruno/seguidores',
+      '/u/bruno?como=seguidor',
       '/pessoas',
       '/amigos/bloqueados',
     ])

@@ -23,6 +23,13 @@ import { blockedPairs, readHidden, type HiddenMark } from './moderation-data.ts'
  * logged in. */
 export type Viewer = string | null
 
+/** How the viewer looks (#1683, map #1676): as herself, or, on her own
+ * Perfil, as someone who follows her and is not her ("Como os outros me
+ * veem"). A flag on the rule, never another Pessoa's identity: the author's
+ * own view and the admin's pass over the Oculto are dropped, and a section
+ * that shows only to her followers shows. */
+export type ViewAs = 'self' | 'follower'
+
 /** Item social [social item]: what a social read may show. */
 export interface SocialItem {
   /** The Pessoa who wrote it, the `self` of her Conta. */
@@ -41,6 +48,8 @@ export const profileTarget = (slug: string) => `profile:${slug}`
 /** The rule for one viewer, loaded once per request. */
 export interface Visibility {
   readonly viewer: Viewer
+  /** Whether the viewer looks as one of her followers (`ViewAs`). */
+  readonly asFollower: boolean
   /** Whether the Pessoa's Perfil is public. */
   readonly isPublic: (person: string) => boolean
   /** Whether the viewer is an admin, who sees what is Oculto. */
@@ -120,16 +129,21 @@ export const hiddenNotice = (
 }
 
 /** The rule for `viewer`, over the Perfis public now, the Bloqueios and
- * what the admins hid. */
+ * what the admins hid. `as: 'follower'` reads as one of her followers
+ * (`ViewAs`): she is no author of anything and no admin. */
 export const visibilityFor = (
   viewer: Viewer,
+  as: ViewAs = 'self',
 ): Effect.Effect<Visibility, EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     const open = yield* publicPeople
     const pairs = yield* blockedPairs
     const hidden = yield* readHidden
+    const asFollower = as === 'follower'
     const admin =
-      viewer !== null && ((yield* personOrNull(viewer))?.admin ?? false)
+      !asFollower &&
+      viewer !== null &&
+      ((yield* personOrNull(viewer))?.admin ?? false)
     const rule: Rule = {
       viewer,
       admin,
@@ -138,9 +152,11 @@ export const visibilityFor = (
       blocked: (a, b) => pairs.has(`${a}\n${b}`),
     }
     const canSee = (item: SocialItem) =>
-      item.owner === viewer || !BARRIERS.some((barrier) => barrier(rule, item))
+      (!asFollower && item.owner === viewer) ||
+      !BARRIERS.some((barrier) => barrier(rule, item))
     return {
       viewer,
+      asFollower,
       admin,
       isPublic: rule.isPublic,
       hiddenMark: rule.hiddenMark,

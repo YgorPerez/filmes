@@ -37,6 +37,7 @@ import {
   type HiddenNotice,
   type SocialItem,
   type Viewer,
+  type ViewAs,
   type Visibility,
 } from './visibility.ts'
 import { displayTitleSql } from '../catalog/title.ts'
@@ -402,6 +403,8 @@ export interface ListsOfInput {
   /** Her slug. */
   readonly handle: string
   readonly viewer: Viewer
+  /** As one of her followers (#1683); herself when absent. */
+  readonly as?: ViewAs
 }
 
 /** Her Listas the viewer may see: all of them to her, the public ones to
@@ -428,7 +431,7 @@ export const listsOf = (
   DataStore | Sqlite | Environment
 > =>
   Effect.gen(function* () {
-    const rule = yield* visibilityFor(input.viewer)
+    const rule = yield* visibilityFor(input.viewer, input.as)
     const person = yield* readPersonBySlug(input.handle).pipe(
       Effect.orElseSucceed(() => null),
     )

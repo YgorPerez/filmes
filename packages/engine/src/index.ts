@@ -1547,6 +1547,7 @@ export {
   visibilityFor,
   type SocialItem,
   type Viewer,
+  type ViewAs,
   type Visibility,
 } from './social/visibility.ts'
 export {

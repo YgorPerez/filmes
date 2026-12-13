@@ -20,6 +20,7 @@ import {
   type FilmListJson,
   type Outcome,
   type PublicProfile,
+  type ViewAs,
 } from '@filmes/engine'
 import { ACCOUNT_PAGE } from '#/content/my-taste-tabs'
 import type { ProfileNotice } from '#/content/profile'
@@ -33,8 +34,9 @@ async function profileOf(
   engine: Engine,
   handle: string,
   viewer: string | null,
+  as: ViewAs = 'self',
 ): Promise<PublicProfile | 'unknown' | null> {
-  const profile = await engine.run(publicProfile({ handle, viewer }))
+  const profile = await engine.run(publicProfile({ handle, viewer, as }))
   if (profile.exitCode === 0) return profile.output
   if (profile.output.error.code === 'not_found') return 'unknown'
   logEngineError(profile)
@@ -54,6 +56,10 @@ export type ProfilePage = {
   lists: readonly FilmListJson[]
   /** Her Favoritos (#1174), each with its poster. */
   favorites: readonly ProfileFavorite[]
+  /** Only on her own Perfil seen as a follower (#1683): `open`, or
+   * `closed` when no one else sees it (closed or Oculto), and then the
+   * page holds her name and nothing of hers. */
+  asFollower?: 'open' | 'closed'
 }
 
 /** A Favorito on the Perfil: the film and its poster, null where TMDB has
@@ -126,19 +132,24 @@ async function diaryOf(
 }
 
 /** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
- * none for him, null when the engine cannot run. */
+ * none for him, null when the engine cannot run. With `as: 'follower'`
+ * (#1683), her own Perfil as one of her followers sees it: when they see
+ * none, the page says so with her name and nothing of hers. */
 export async function profilePage(
   engine: Engine,
   handle: string,
   viewer: string | null,
   page: number,
   pageSize = DIARY_PAGE_SIZE,
+  as: ViewAs = 'self',
 ): Promise<ProfilePage | 'unknown' | null> {
-  const profile = await profileOf(engine, handle, viewer)
+  const profile = await profileOf(engine, handle, viewer, as)
+  if (as === 'follower' && profile === 'unknown')
+    return closedToFollowers(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
   const [read, lists, favorites] = await Promise.all([
-    engine.run(diaryList({ handle, viewer, page, pageSize })),
-    engine.run(listsOf({ handle, viewer })),
+    engine.run(diaryList({ handle, viewer, as, page, pageSize })),
+    engine.run(listsOf({ handle, viewer, as })),
     favoritesOf(engine, profile.favorites),
   ])
   if (read.exitCode !== 0) {
@@ -152,7 +163,35 @@ export async function profilePage(
   const diary = await diaryOf(engine, read, viewer, pageSize)
   return diary === null
     ? null
-    : { profile, diary, lists: lists.output.lists, favorites }
+    : {
+        profile,
+        diary,
+        lists: lists.output.lists,
+        favorites,
+        ...(as === 'follower' && { asFollower: 'open' as const }),
+      }
+}
+
+/** Her own Perfil that no follower sees (closed, or Oculto): her name and
+ * nothing of hers; `'unknown'` when she has none even to herself. */
+async function closedToFollowers(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+): Promise<ProfilePage | 'unknown' | null> {
+  const profile = await profileOf(engine, handle, viewer)
+  if (profile === null || profile === 'unknown') return profile
+  return {
+    profile: {
+      ...profile,
+      counts: { diary: 0, lists: 0, followers: 0, following: 0, watched: 0 },
+      favorites: [],
+    },
+    diary: { handle, page: 1, total: 0, entries: [], pages: 1, counts: {} },
+    lists: [],
+    favorites: [],
+    asFollower: 'closed',
+  }
 }
 
 /** Page `page` of the Diário of the Perfil at `handle`, without the rest
@@ -164,10 +203,13 @@ export async function profileDiaryPage(
   viewer: string | null,
   page: number,
   pageSize = DIARY_PAGE_SIZE,
+  as: ViewAs = 'self',
 ): Promise<ProfileDiaryPage | 'unknown' | null> {
-  const profile = await profileOf(engine, handle, viewer)
+  const profile = await profileOf(engine, handle, viewer, as)
   if (profile === null || profile === 'unknown') return profile
-  const read = await engine.run(diaryList({ handle, viewer, page, pageSize }))
+  const read = await engine.run(
+    diaryList({ handle, viewer, as, page, pageSize }),
+  )
   const diary = await diaryOf(engine, read, viewer, pageSize)
   return diary === null ? null : { diary }
 }
@@ -262,14 +304,16 @@ export const appProfilePage = (
   handle: string,
   viewer: string | null,
   page: number,
-) => profilePage(appEngine(), handle, viewer, page)
+  as: ViewAs = 'self',
+) => profilePage(appEngine(), handle, viewer, page, DIARY_PAGE_SIZE, as)
 
 /** A page of the Perfil's Diário for the app. */
 export const appProfileDiaryPage = (
   handle: string,
   viewer: string | null,
   page: number,
-) => profileDiaryPage(appEngine(), handle, viewer, page)
+  as: ViewAs = 'self',
+) => profileDiaryPage(appEngine(), handle, viewer, page, DIARY_PAGE_SIZE, as)
 
 /** `/u/<handle>/diario/<id>` for the app. */
 export const appDiaryEntryPage = (

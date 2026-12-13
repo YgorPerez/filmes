@@ -150,6 +150,33 @@ it('is unknown for a handle with no Perfil, and for a closed one to others', asy
   })
 })
 
+// "Como os outros me veem" (#1683):
+it('shows her own Perfil as a follower sees it, and says when no one does', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await fixture.ok(diaryAdd({ film: 'tt9000101' }), {}, ana.as)
+  await fixture.ok(
+    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
+    {},
+    ana.as,
+  )
+  await withEngine(fixture, async (engine) => {
+    const view = await profilePage(engine, 'ana', 'ana', 1, 20, 'follower')
+    if (view === null || view === 'unknown') throw new Error('no Perfil')
+    expect(view.asFollower).toBe('open')
+    expect(view.diary.entries.map((e) => e.film)).toEqual(['tt9000101'])
+    expect(view.profile.counts.diary).toBe(1)
+    await profileAction(post({ publico: 'nao' }), ana.owner, engine, ORIGIN)
+    const closed = await profilePage(engine, 'ana', 'ana', 1, 20, 'follower')
+    expect(closed).toMatchObject({
+      asFollower: 'closed',
+      profile: { name: 'Ana', public: false, counts: { diary: 0 } },
+      diary: { entries: [] },
+      lists: [],
+    })
+  })
+})
+
 it('is null when the engine cannot answer', async () => {
   const fixture = useFixture()
   const engine = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })

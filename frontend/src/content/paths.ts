@@ -83,6 +83,15 @@ export const yearInReviewPath = (
   kind: StatsKind = 'films',
 ) => `/pessoas/${slug(person)}/retrospectiva/${year}${query(null, kind)}`
 
+/** `?como=` of her own Perfil in the follower's view (#1683, map #1676),
+ * "Como os outros me veem". */
+export const AS_FOLLOWER = 'seguidor'
+
+/** `/u/<handle>?como=seguidor`: her Perfil as one of her followers sees
+ * it. */
+export const followerViewPath = (handle: string) =>
+  `/u/${encodeURIComponent(handle)}?como=${AS_FOLLOWER}`
+
 /** Her Estatísticas on her Perfil (#627); with a year, its tab. */
 export const publicStatsPath = (
   handle: string,

@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 import { isDiaryId } from './diary-form'
 import { within } from './form-fields'
+import { AS_FOLLOWER } from './paths'
 
 // The Perfil (#594): `/u/<handle>`, open to anyone, and Meu gosto's switch.
 // Shared by the pages and the server, so nothing here imports the engine
@@ -26,38 +27,59 @@ export const profilePageNumber = (value: unknown): number => {
 /** The Perfil's page asks the search engines to keep it out. */
 export const PROFILE_HEADERS = { 'X-Robots-Tag': 'noindex' }
 
+/** Whether `?como=` asks for the follower's view of her own Perfil
+ * (#1683, map #1676). */
+export const asFollowerSearch = (value: unknown): boolean =>
+  value === AS_FOLLOWER
+
+/** What a Perfil read takes: the handle, the page and whether it asks for
+ * the follower's view. */
+const profileRead = (data: unknown) => {
+  const { handle, page, asFollower } = (data ?? {}) as {
+    handle?: unknown
+    page?: unknown
+    asFollower?: unknown
+  }
+  return {
+    handle: pathSlug(handle),
+    page: profilePageNumber(page),
+    asFollower: asFollower === true,
+  }
+}
+
+/** The view a read gets: the follower's only on her own Perfil, so no one
+ * reads another's as anyone but himself. */
+const viewOf = (
+  data: { handle: string; asFollower: boolean },
+  viewer: string | null,
+) =>
+  data.asFollower && viewer !== null && viewer === data.handle
+    ? ('follower' as const)
+    : ('self' as const)
+
 /** What `/u/<handle>` shows, as the logged-in Pessoa (or nobody) sees it. */
 export const readProfilePage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((data: unknown) => {
-    const { handle, page } = (data ?? {}) as {
-      handle?: unknown
-      page?: unknown
-    }
-    return { handle: pathSlug(handle), page: profilePageNumber(page) }
-  })
+  .validator(profileRead)
   .handler(async ({ context, data }) => {
     const { appProfilePage } = await import('#/platform/profile')
-    return appProfilePage(data.handle, context.owner?.person ?? null, data.page)
+    const viewer = context.owner?.person ?? null
+    return appProfilePage(data.handle, viewer, data.page, viewOf(data, viewer))
   })
 
 /** A page after the first of the Diário on `/u/<handle>` (#895), as the
  * logged-in Pessoa (or nobody) sees it. */
 export const readProfileDiary = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((data: unknown) => {
-    const { handle, page } = (data ?? {}) as {
-      handle?: unknown
-      page?: unknown
-    }
-    return { handle: pathSlug(handle), page: profilePageNumber(page) }
-  })
+  .validator(profileRead)
   .handler(async ({ context, data }) => {
     const { appProfileDiaryPage } = await import('#/platform/profile')
+    const viewer = context.owner?.person ?? null
     return appProfileDiaryPage(
       data.handle,
-      context.owner?.person ?? null,
+      viewer,
       data.page,
+      viewOf(data, viewer),
     )
   })
 
