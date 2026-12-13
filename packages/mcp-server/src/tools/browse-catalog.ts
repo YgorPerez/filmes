@@ -163,7 +163,8 @@ export default defineTool({
       .enum(BROWSE_SORTS)
       .optional()
       .describe(
-        'votes (padrão), rating, year e longest do maior para o menor; oldest e shortest do menor para o maior; title em ordem ' +
+        'votes (padrão), rating, year e longest do maior para o menor; oldest e shortest do menor para o maior (year e oldest pelo ano ' +
+          'e, dentro dele, pela data de estreia, com empate para o mais votado); title em ordem ' +
           `alfabética; predicted pela Nota prevista de \`person\` (sem ela, de quem está logado), só entre os ${PREDICTED_AMONG} mais ` +
           'votados que passam nos filtros (a página diz quantos em `predicted.among`). Filme sem o valor vai para o fim.',
       ),
