@@ -1552,11 +1552,24 @@ export {
 export {
   publicProfile,
   setProfilePublic,
+  setShowWatched,
   type PublicProfile,
   type PublicProfileInput,
   type SetProfilePublicInput,
   type SetProfilePublicResult,
+  type SetShowWatchedInput,
+  type SetShowWatchedResult,
 } from './social/profile.ts'
+export {
+  profileWatched,
+  watchedMark,
+  WATCHED_PAGE_SIZE,
+  type ProfileWatchedInput,
+  type ProfileWatchedPage,
+  type SessionPick,
+  type WatchedMark,
+  type WatchedMarkInput,
+} from './social/watched.ts'
 export {
   DIARY_PAGE_SIZE,
   WRITEUP_MAX,
@@ -1676,6 +1689,12 @@ export {
 export {
   FEED_PAGE_SIZE,
   feed,
+  feedWatched,
+  FEED_WATCHED_FILMS,
+  FEED_WATCHED_PAGE_SIZE,
+  type FeedWatchedInput,
+  type FeedWatchedPage,
+  type FeedWatchedRow,
   type FeedDiaryEntry,
   type FeedFilm,
   type FeedInput,

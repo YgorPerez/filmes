@@ -28,7 +28,13 @@ const PROFILE = {
   name: 'Ana',
   memberSince: '2026-11-02',
   public: true,
-  counts: { diary: 1, lists: 1, followers: 2, following: 3 },
+  counts: {
+    diary: 1,
+    lists: 1,
+    followers: 2,
+    following: 3,
+    watched: 0,
+  },
   favorites: [],
 }
 
