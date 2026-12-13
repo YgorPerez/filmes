@@ -39,6 +39,7 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
         : undefined,
     // The screen of Pedir filme step by step (#1480).
     passo: isStepScreen(search.passo) ? search.passo : undefined,
+    limpar: search.limpar === 'sim',
     // "Salvar como Programa" went through (#635).
     programa: search.programa === 'salvo' ? ('salvo' as const) : undefined,
     // "Acrescentar" under "Quem vai assistir?" (#971): the Pessoa it made,
@@ -93,12 +94,14 @@ function NewSessionPage() {
     tipo,
     nota,
     repetir,
+    casa,
     presentes,
     programa,
     passo,
     pessoa,
     'pessoa-erro': personRefusal,
     'pessoa-nome': personTyped,
+    limpar,
   } = Route.useSearch()
   const { options, search, draft, stale } = Route.useLoaderData()
   return (
@@ -116,6 +119,8 @@ function NewSessionPage() {
       added={{ person: pessoa, refusal: personRefusal, typed: personTyped }}
       stale={stale}
       step={passo}
+      clearDraft={limpar}
+      replaceDraft={Boolean(casa || repetir)}
     />
   )
 }
