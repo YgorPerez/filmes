@@ -1,3 +1,4 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
 import type { FilmListJson } from '@filmes/engine'
 import {
   LIST_ACTIONS,
@@ -37,8 +38,7 @@ export function MyListsScreen({
         done && <Notice tone="ok">{text.done[done]}</Notice>
       )}
       <Panel id="nova-lista" title={text.create.title} lead={text.create.lead}>
-        <form
-          method="post"
+        <MutationForm
           action={LIST_ACTIONS.create}
           className="flex flex-wrap items-end gap-2"
         >
@@ -52,7 +52,7 @@ export function MyListsScreen({
             />
           </div>
           <Button type="submit">{text.create.submit}</Button>
-        </form>
+        </MutationForm>
       </Panel>
       {lists === null ? (
         <Notice tone="alert">{text.unavailable}</Notice>

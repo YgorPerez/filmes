@@ -1,3 +1,4 @@
+import { mutate } from '#/content/mutations'
 import { useState } from 'react'
 import {
   GALLERY_WATCHLIST,
@@ -17,10 +18,8 @@ export type SendWatchlist = (form: FormData) => Promise<WatchlistAnswer>
 
 /** The app's: the form to `GALLERY_WATCHLIST`, JSON back. */
 export const postWatchlist: SendWatchlist = (form) =>
-  fetch(GALLERY_WATCHLIST, { method: 'POST', body: form })
-    .then((response) =>
-      response.ok ? (response.json() as Promise<WatchlistAnswer>) : null,
-    )
+  mutate(GALLERY_WATCHLIST, form)
+    .then((result) => ('value' in result ? result.value : null))
     .catch(() => null)
     .then((answer) => answer ?? { error: 'indisponivel' })
 

@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // Excluir Sessão through the app (#370, #546, #936): the form's mode, where
 // it goes back to, and the engine's refusal. Who posted is faked (the
 // login has its own tests); the engine is the real one, on the fixture.
@@ -22,9 +23,9 @@ const app = vi.hoisted(() => ({
   owner: { person: 'bruno' } as { person: string } | null,
 }))
 
-vi.mock('./form-post', async (original) => ({
+vi.mock('./mutation', async (original) => ({
   ...(await original<object>()),
-  appPoster: () => Promise.resolve({ owner: app.owner, origin: ORIGIN }),
+  identity: () => Promise.resolve({ owner: app.owner, origin: ORIGIN }),
 }))
 vi.mock('./engine', async (original) => ({
   ...(await original<object>()),
@@ -41,7 +42,7 @@ const post = (id: string, fields: Record<string, string>) => {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields)) body.set(name, value)
   return serveSessionDeletion(
-    new Request(`${ORIGIN}/sessoes/${id}/excluir`, {
+    mutation(`${ORIGIN}/sessoes/${id}/excluir`, {
       method: 'POST',
       headers: { origin: ORIGIN },
       body,
@@ -66,8 +67,8 @@ describe('Excluir Sessão', () => {
     const { id } = await opened(useFixture())
     const back = `${SESSIONS_PATH}?${SESSION_DELETED}`
     const done = await post(id, { modo: 'erase' })
-    expect(done.status).toBe(303)
-    expect(done.headers.get('Location')).toBe(back)
+    expect(done.to).toBeDefined()
+    expect(done.to).toBe(back)
     const read = await app.engine!.run(readSession(id))
     expect(read.exitCode).not.toBe(0)
   })
@@ -75,18 +76,16 @@ describe('Excluir Sessão', () => {
   it('goes back home from the home’s “Não vimos nada”, keeping the taste', async () => {
     const { id } = await opened(useFixture())
     const done = await post(id, { modo: 'keep_taste', voltar: '/' })
-    expect(done.headers.get('Location')).toBe('/')
+    expect(done.to).toBe('/')
     // Kept, it is marked deleted: a second deletion goes back the same.
     const again = await post(id, { voltar: '/sessoes/nova' })
-    expect(again.headers.get('Location')).toBe('/sessoes/nova')
+    expect(again.to).toBe('/sessoes/nova')
   })
 
   it('goes to the list for a back the page does not offer', async () => {
     const { id } = await opened(useFixture())
     const done = await post(id, { voltar: 'https://elsewhere.example' })
-    expect(done.headers.get('Location')).toBe(
-      `${SESSIONS_PATH}?${SESSION_DELETED}`,
-    )
+    expect(done.to).toBe(`${SESSIONS_PATH}?${SESSION_DELETED}`)
   })
 
   it('refuses a mode it does not know, and says the engine’s refusal', async () => {
@@ -94,12 +93,11 @@ describe('Excluir Sessão', () => {
     expect((await post(id, { modo: 'tudo' })).status).toBe(400)
     const unknown = await post('2026-01-01-ninguem', {})
     expect(unknown.status).toBe(409)
-    expect(unknown.headers.get('Cache-Control')).toBe('private, no-store')
   })
 
   it('sends someone with no login to it', async () => {
     app.owner = null
     const done = await post('x', {})
-    expect(done.headers.get('Location')).toBe('/entrar')
+    expect(done.to).toBe('/entrar')
   })
 })

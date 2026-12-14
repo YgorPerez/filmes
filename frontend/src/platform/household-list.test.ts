@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import { join } from 'node:path'
 import {
   addToHouseholdList,
@@ -40,7 +41,7 @@ const engineFor = (fixture: Fixture) => {
 }
 
 const post = (path: string, fields: Record<string, string>, origin = ORIGIN) =>
-  new Request(`${ORIGIN}${path}`, {
+  mutation(`${ORIGIN}${path}`, {
     method: 'POST',
     headers: { origin },
     body: new URLSearchParams(fields),
@@ -97,10 +98,10 @@ describe('POST /casas/<slug>/lista', () => {
   it('puts a film on the list and takes it off, back to the page', async () => {
     const fixture = useFixture()
     const put = await act(fixture, { acao: 'por', filme: JARDIM })
-    expect(put.headers.get('Location')).toBe(`/casas/${CASA}?lista=posto`)
+    expect(put.to).toBe(`/casas/${CASA}?lista=posto`)
     expect(await listed(fixture)).toEqual([JARDIM])
     const took = await act(fixture, { acao: 'tirar', filme: JARDIM })
-    expect(took.headers.get('Location')).toBe(`/casas/${CASA}?lista=tirado`)
+    expect(took.to).toBe(`/casas/${CASA}?lista=tirado`)
     expect(await listed(fixture)).toEqual([])
   })
 
@@ -111,45 +112,35 @@ describe('POST /casas/<slug>/lista', () => {
       filme: JARDIM,
       volta: '/sessoes/x',
     })
-    expect(back.headers.get('Location')).toBe('/sessoes/x')
+    expect(back.to).toBe('/sessoes/x')
     const elsewhere = await act(fixture, {
       acao: 'tirar',
       filme: JARDIM,
       volta: '//mal.example',
     })
-    expect(elsewhere.headers.get('Location')).toBe(
-      `/casas/${CASA}?lista=tirado`,
-    )
+    expect(elsewhere.to).toBe(`/casas/${CASA}?lista=tirado`)
   })
 })
 
 describe('POST /casas/<slug>/lista, refused', () => {
   it('refuses a form that is not one, a film not in the Catálogo and a stranger', async () => {
     const fixture = useFixture()
-    expect(
-      (await act(fixture, { acao: 'x', filme: JARDIM })).headers.get(
-        'Location',
-      ),
-    ).toBe(`/casas/${CASA}?lista=falha`)
+    expect((await act(fixture, { acao: 'x', filme: JARDIM })).to).toBe(
+      `/casas/${CASA}?lista=falha`,
+    )
     // "Pôr na lista" with no film picked from the search (#938).
+    expect((await act(fixture, { acao: 'por', filme: '' })).to).toBe(
+      `/casas/${CASA}?lista=filme`,
+    )
     expect(
-      (await act(fixture, { acao: 'por', filme: '' })).headers.get('Location'),
-    ).toBe(`/casas/${CASA}?lista=filme`)
-    expect(
-      (
-        await act(fixture, { acao: 'por', filme: 'tt0000000', volta: '/s' })
-      ).headers.get('Location'),
+      (await act(fixture, { acao: 'por', filme: 'tt0000000', volta: '/s' })).to,
     ).toBe(`/casas/${CASA}?lista=falha`)
-    expect(
-      (await act(fixture, { acao: 'por', filme: JARDIM }, VERA)).headers.get(
-        'Location',
-      ),
-    ).toBe('/casas?erro=casa')
-    expect(
-      (await act(fixture, { acao: 'por', filme: JARDIM }, null)).headers.get(
-        'Location',
-      ),
-    ).toBe('/entrar')
+    expect((await act(fixture, { acao: 'por', filme: JARDIM }, VERA)).to).toBe(
+      '/casas?erro=casa',
+    )
+    expect((await act(fixture, { acao: 'por', filme: JARDIM }, null)).to).toBe(
+      '/entrar',
+    )
     expect(
       (await act(fixture, { acao: 'por', filme: JARDIM }, BRUNO, 'https://x'))
         .status,
@@ -223,7 +214,7 @@ describe('the Lista da Casa on the Link da Sessão (2)', () => {
       )
     const home = sessionLinkPath(setup.session, setup.link.chave, 'teo')
     const done = await send({ acao: 'por', filme: JARDIM })
-    expect(done.headers.get('Location')).toBe(home)
+    expect(done.to).toBe(home)
     const [entry] = (
       await fixture.ok(readHouseholdList({ household: CASA }), undefined, {
         owner: 'bruno',
@@ -232,16 +223,15 @@ describe('the Lista da Casa on the Link da Sessão (2)', () => {
     expect(entry).toMatchObject({ film: JARDIM, addedBy: 'teo' })
 
     expect(
-      (
-        await send({ acao: 'tirar', filme: JARDIM, volta: '/participar/votar' })
-      ).headers.get('Location'),
+      (await send({ acao: 'tirar', filme: JARDIM, volta: '/participar/votar' }))
+        .to,
     ).toBe('/participar/votar')
-    expect(
-      (await send({ acao: 'x', filme: JARDIM })).headers.get('Location'),
-    ).toBe(`${home}&lista=falha`)
-    expect(
-      (await send({ acao: 'por', filme: 'tt0000000' })).headers.get('Location'),
-    ).toBe(`${home}&lista=falha`)
+    expect((await send({ acao: 'x', filme: JARDIM })).to).toBe(
+      `${home}&lista=falha`,
+    )
+    expect((await send({ acao: 'por', filme: 'tt0000000' })).to).toBe(
+      `${home}&lista=falha`,
+    )
     expect(
       (await send({ acao: 'por', filme: JARDIM }, 'https://x')).status,
     ).toBe(403)
@@ -264,7 +254,7 @@ describe('the Lista da Casa on the Link da Sessão, more', () => {
       ORIGIN,
       null,
     )
-    expect(done.headers.get('Location')).toBe('/participar')
+    expect(done.to).toBe('/participar')
   })
 })
 

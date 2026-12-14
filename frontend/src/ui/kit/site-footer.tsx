@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { SITE_FOOTER } from './site-footer.copy'
 
 // The footer with the link to the sources' credits (#292), only where
@@ -25,12 +26,12 @@ export function SiteFooter({
   return (
     <footer className="mt-auto border-t border-rule">
       <div className={`mx-auto px-2xl py-md text-meta ${WIDTHS[width]}`}>
-        <a
+        <AppLink
           href={CREDITS_PATH}
           className="inline-flex min-h-touch items-center text-ink-2 underline underline-offset-3 hover:text-ink"
         >
           {SITE_FOOTER.credits}
-        </a>
+        </AppLink>
       </div>
     </footer>
   )

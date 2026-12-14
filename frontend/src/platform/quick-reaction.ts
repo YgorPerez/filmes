@@ -1,3 +1,4 @@
+import { type Mutation, type Result, destination, rejected } from './mutation'
 // The Como foi page [quickReaction] (#581, map #457): one Presente, with or
 // without an account, gives her Nota for the Session's film in one tap,
 // from a link signed for her (`/como-foi/<sessao>/<pessoa>?chave=…`, the
@@ -34,7 +35,6 @@ import {
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { importForGuest } from './guest-link'
-import { seeOther } from './form-post'
 import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
 import { attendeeSlugs } from './session-fields'
@@ -188,16 +188,15 @@ const RATING = /^(?:[1-9]|10)$/u
  * `erro=1` when it was not kept. A refused key goes back to the page,
  * which says the link expired. Only a form of this site. */
 export async function quickReactionAction(
-  request: Request,
+  request: Mutation,
   session: string,
   person: string,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<Response> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const form = await request.formData()
+): Promise<Result> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const form = request.fields
   const field = (name: string) => {
     const value = form.get(name)
     return typeof value === 'string' ? value : ''
@@ -206,10 +205,10 @@ export async function quickReactionAction(
   const nota = field('nota')
   const back = quickReactionHome(session, person, chave)
   const link = await resolve({ session, person, chave }, engine, database)
-  if (link === null) return seeOther(back)
-  if (link.film === null) return seeOther(`${back}&erro=1`)
-  if (nota === NOT_SEEN) return seeOther(`${back}&${NOT_SEEN}=1`)
-  if (!RATING.test(nota)) return seeOther(`${back}&erro=1`)
+  if (link === null) return destination(back)
+  if (link.film === null) return destination(`${back}&erro=1`)
+  if (nota === NOT_SEEN) return destination(`${back}&${NOT_SEEN}=1`)
+  if (!RATING.test(nota)) return destination(`${back}&erro=1`)
   const done = await engine.run(
     addReaction({
       session,
@@ -219,9 +218,9 @@ export async function quickReactionAction(
       ...(link.owner && { author: person }),
     }),
   )
-  if (done.exitCode === 0) return seeOther(back)
+  if (done.exitCode === 0) return destination(back)
   logEngineError(done)
-  return seeOther(`${back}&erro=1`)
+  return destination(`${back}&erro=1`)
 }
 
 /** Whether the key `search` opens Como foi's Trazer gosto for her: a
@@ -241,20 +240,19 @@ async function quickReactionTaste(
  * (`importForGuest`), back to the Trazer gosto page; to Como foi when the
  * key or she no longer serves. Only a form of this site. */
 export async function quickReactionImportAction(
-  request: Request,
+  request: Mutation,
   session: string,
   person: string,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<Response> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const chave = new URL(request.url).searchParams.get('chave') ?? ''
+): Promise<Result> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const chave = request.search.get('chave') ?? ''
   const search = { session, person, chave }
   const home = quickReactionHome(session, person, chave)
   if ((await quickReactionTaste(search, engine, database)) !== 'guest')
-    return seeOther(home)
+    return destination(home)
   return importForGuest(request, engine, {
     session,
     guest: person,
@@ -288,7 +286,7 @@ export const appQuickReactionTaste = (search: QuickReactionSearch) =>
 /** Como foi's Trazer gosto post, for the app: on the link's engine, with no
  * Conta, as the link's import (`appLinkEngine`). */
 export const serveQuickReactionImport = (
-  request: Request,
+  request: Mutation,
   session: string,
   person: string,
 ) => {
@@ -305,7 +303,7 @@ export const serveQuickReactionImport = (
 
 /** The tap's route, for the app. */
 export const serveQuickReaction = (
-  request: Request,
+  request: Mutation,
   session: string,
   person: string,
 ) => {

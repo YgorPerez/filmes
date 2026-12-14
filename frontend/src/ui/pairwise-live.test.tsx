@@ -3,6 +3,7 @@
 // `fetch` and the next pair comes through the router, without a reload.
 // The server's side is faked at its edge, `fetch`, answering `{ to }` as
 // `answerFetch` does.
+import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -74,7 +75,6 @@ it('answers by fetch and goes to the next pair through the router', async () => 
 
   await waitFor(() => expect(router.state.location.href).toBe(`${NEXT}&erro=1`))
   const [, init] = answered.mock.calls[0] ?? []
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect((init?.body as FormData | undefined)?.get('escolha')).toBe(PONTE.id)
 })
 

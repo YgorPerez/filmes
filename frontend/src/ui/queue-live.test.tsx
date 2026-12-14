@@ -3,6 +3,7 @@
 // `fetch`, the page goes where the route answers through the router, and
 // what it says scrolls into view. The server's side is faked at its edge,
 // `fetch`, answering `{ to }` as `answerFetch` does.
+import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -105,7 +106,6 @@ it('confirms by fetch, and says so where the Dono is', async () => {
   expect(router.state.location.href).toBe('/meu-gosto/fila?feito=confirmado')
   expect(scrolled).toHaveBeenCalled()
   const [, init] = answered.mock.calls[0] ?? []
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect((init?.body as FormData | undefined)?.get('acao')).toBe('confirmar')
 })
 

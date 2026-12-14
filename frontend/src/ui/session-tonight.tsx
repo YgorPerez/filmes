@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler, ReactNode } from 'react'
 import { AgeRating } from './age-rating'
@@ -210,9 +212,9 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
     >
       <p>{TONIGHT.waiting(waiting)}</p>
       {typeof ask === 'string' && (
-        <a href={ask} className={buttonVariants({ variant: 'option' })}>
+        <AppLink href={ask} className={buttonVariants({ variant: 'option' })}>
           {TONIGHT.ask}
-        </a>
+        </AppLink>
       )}
       {typeof ask === 'function' && (
         <button
@@ -237,9 +239,12 @@ function Closed({ feedback }: { feedback: string | null }) {
         {feedback && ` ${TONIGHT.after}`}
       </p>
       {feedback && (
-        <a href={feedback} className={buttonVariants({ variant: 'option' })}>
+        <AppLink
+          href={feedback}
+          className={buttonVariants({ variant: 'option' })}
+        >
           {TONIGHT.tell}
-        </a>
+        </AppLink>
       )}
     </div>
   )
@@ -263,14 +268,14 @@ export function ConfirmForm({
   beside?: ReactNode
 }) {
   return (
-    <form
-      method="post"
+    <MutationForm
+      values={{ filme: film }}
+
       action={confirm.action}
       onSubmit={confirm.post?.onSubmit}
       aria-label={label}
       className="flex flex-wrap items-center gap-sm"
     >
-      <input type="hidden" name="filme" value={film} />
       <button
         type="submit"
         name="hoje"
@@ -284,6 +289,6 @@ export function ConfirmForm({
       {confirm.post?.busy === 'hoje' && (
         <p role="status">{TONIGHT.confirming}</p>
       )}
-    </form>
+    </MutationForm>
   )
 }

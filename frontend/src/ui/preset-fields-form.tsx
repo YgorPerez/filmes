@@ -10,9 +10,9 @@ import { FilterFields } from './ds/filter-fields'
 import { FILTER_SHEET } from './ds/filter-sheet.copy'
 import { cycle, type FilterState } from './ds/filter-state'
 import { TriChip } from './ds/tri-chip'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import { Option } from './kit/option'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { SelectField, ActionTextField } from './person-parts'
 import { ONLY_OURS } from './only-ours.copy'
 import { movedSteps } from './preset-summary'
@@ -260,6 +260,7 @@ function PanelGroup({
 /** The form: `defaults` marked, posted to `action`. `children` go first
  * (a name, hidden fields); `submit` is the button's words, idle and busy. */
 export function PresetFieldsForm({
+  values,
   id,
   action,
   label,
@@ -270,6 +271,7 @@ export function PresetFieldsForm({
   children,
 }: {
   id: string
+  values?: Record<string, string>
   action: string
   label: string
   defaults: HouseholdDefaults
@@ -280,7 +282,12 @@ export function PresetFieldsForm({
   children?: ReactNode
 }) {
   return (
-    <PostForm action={action} label={label} className="flex flex-col gap-xl">
+    <ValidatedForm
+      values={values}
+      action={action}
+      label={label}
+      className="flex flex-col gap-xl"
+    >
       {(busy) => (
         <>
           {children}
@@ -305,6 +312,6 @@ export function PresetFieldsForm({
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }

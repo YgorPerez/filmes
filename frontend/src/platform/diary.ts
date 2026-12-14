@@ -1,3 +1,12 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './mutation'
 // The Diário page (#593): the logged-in Dono's entries, newest first, and
 // the one form route (`DIARY_SEND_PATH`) that registers a film, edits an
 // entry or removes one, as her own Pessoa (`diaryAdd`, `diaryEdit`,
@@ -24,7 +33,6 @@ import {
 } from '#/content/diary-form'
 import { DIARY_PATH } from '#/content/paths'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Rater } from './ratings'
 
 /** What the page and the form route need from the engine. */
@@ -99,15 +107,15 @@ const DONE: Record<DiaryPost['kind'], DiaryNotice> = {
 }
 
 /** The page again, with `params` and the page she was on. */
-function back(params: Record<string, string>, page: number): Response {
+function back(params: Record<string, string>, page: number): Result {
   const query = new URLSearchParams(params)
   if (page > 1) query.set('pagina', String(page))
-  return seeOther(`${DIARY_PATH}?${query.toString()}`)
+  return destination(`${DIARY_PATH}?${query.toString()}`)
 }
 
 /** Where a refused post goes back: the form with the film or the entry it
  * held, unless what it named is gone. */
-function refused(post: DiaryPost, why: DiaryRefusal): Response {
+function refused(post: DiaryPost, why: DiaryRefusal): Result {
   const keep: Record<string, string> = { erro: why }
   if (why !== 'alvo' && post.kind === 'add') keep.filme = post.film
   if (why !== 'alvo' && post.kind === 'edit') keep.editar = post.id
@@ -119,14 +127,14 @@ function refused(post: DiaryPost, why: DiaryRefusal): Response {
  * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
  * site: the page gate does not cover this route. */
 export async function diaryAction(
-  request: Request,
+  request: Mutation,
   owner: Rater | null,
   diaries: Diaries,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const post = parseDiaryForm(await request.formData())
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const post = parseDiaryForm(request.fields)
   if (post === null) return back({ erro: 'pedido' }, 1)
   const outcome = await diaries.write(post, poster)
   if (outcome.exitCode !== 0) return refused(post, refusalOf(outcome))
@@ -140,7 +148,7 @@ export const appMyDiary = (owner: { person: string }, page: number) =>
   myDiaryPage(owner, appDiaries(), page)
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
-export const serveDiary = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveDiary = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return diaryAction(request, owner, appDiaries(), origin)
 }

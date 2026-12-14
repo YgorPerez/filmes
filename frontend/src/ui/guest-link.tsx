@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ReactNode } from 'react'
 import {
   GUEST_JOIN_ACTION,
@@ -10,7 +11,7 @@ import { FIELD } from './kit/field'
 import { KitIcon as Icon } from './kit/icon'
 import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { Alert } from './kit/status'
 import { Notice } from './ds/notice'
 import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
@@ -101,7 +102,8 @@ export function GuestJoin({
           className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
         />
       </summary>
-      <PostForm
+      <ValidatedForm
+        values={{ sessao: session, chave: token }}
         action={GUEST_JOIN_ACTION}
         label={GUEST_JOIN.open}
         check={(form) => {
@@ -113,8 +115,6 @@ export function GuestJoin({
       >
         {(busy) => (
           <>
-            <input type="hidden" name="sessao" value={session} />
-            <input type="hidden" name="chave" value={token} />
             <NameField refusal={shown} present={present} />
             <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
               {GUEST_JOIN.lead(owner)}
@@ -132,7 +132,7 @@ export function GuestJoin({
             </button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </details>
   )
 }
@@ -151,9 +151,9 @@ export function GuestTasteInvite({
     <aside className="flex flex-col gap-xs rounded-md border border-line bg-raised p-lg">
       <h2 className="text-title-s">{GUEST_IMPORT.title}</h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">{lead}</p>
-      <a href={href} className={buttonVariants({ variant: 'link' })}>
+      <AppLink href={href} className={buttonVariants({ variant: 'link' })}>
         {GUEST_IMPORT.invite}
-      </a>
+      </AppLink>
     </aside>
   )
 }
@@ -175,7 +175,8 @@ function ProfileForm({
 }) {
   const problem = useId()
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: kind }}
       action={action}
       label={copy.title}
       fieldMessages
@@ -186,7 +187,7 @@ function ProfileForm({
         return (
           <>
             <h2 className="text-title-s">{copy.title}</h2>
-            <input type="hidden" name="acao" value={kind} />
+
             <FieldLabel
               label={copy.user}
               hint={copy.hint}
@@ -221,7 +222,7 @@ function ProfileForm({
           </>
         )
       }}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -229,7 +230,8 @@ function ProfileForm({
 function FileForm({ action, refused }: { action: string; refused?: string }) {
   const { file } = GUEST_IMPORT
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: 'arquivo' }}
       action={action}
       label={file.title}
       upload
@@ -239,7 +241,7 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
       {(busy, said) => (
         <>
           <h2 className="text-title-s">{file.title}</h2>
-          <input type="hidden" name="acao" value="arquivo" />
+
           <FilePicker
             name="arquivo"
             label={file.label}
@@ -265,7 +267,7 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -447,7 +449,7 @@ export function GuestImport({
           {sagas}
         </>
       )}
-      <a
+      <AppLink
         href={skip ?? back}
         className={buttonVariants({ variant: 'link', className: 'self-start' })}
       >
@@ -456,7 +458,7 @@ export function GuestImport({
           : afterNight
             ? GUEST_IMPORT.afterNight.back
             : GUEST_IMPORT.back}
-      </a>
+      </AppLink>
     </section>
   )
 }

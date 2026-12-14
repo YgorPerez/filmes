@@ -1,0 +1,12 @@
+// UI tests control the mutation boundary. The individual test supplies its
+// own in-memory reply and can inspect the fields and abort signal.
+import {vi} from 'vite-plus/test'
+
+vi.mock('#/content/mutations',()=>({
+  mutate:async(action:string, fields:FormData, options?:{signal?:AbortSignal})=>{
+    const response=await fetch(action,{method:'POST',body:fields,...options})
+    if(!response.ok || response.status===204)return {status:response.status}
+    const value:unknown=await response.json()
+    return value && typeof value==='object' && 'to' in value ? value : {value}
+  },
+}))

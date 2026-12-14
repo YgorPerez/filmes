@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useState } from 'react'
 import type { EvaluationReport } from '#/platform/operations'
 import {
@@ -189,9 +190,13 @@ export function Report({ report }: { report: EvaluationReport | null }) {
         <h3 className="font-display text-step-title">
           {COPY.report(report.date)}
         </h3>
-        <a href={file} download className={buttonClass({ variant: 'quiet' })}>
+        <AppLink
+          href={file}
+          download
+          className={buttonClass({ variant: 'quiet' })}
+        >
           {COPY.download}
-        </a>
+        </AppLink>
       </div>
       {sections.map((section) => (
         <Disclosure key={section.title} summary={section.title}>
@@ -211,13 +216,13 @@ export function Report({ report }: { report: EvaluationReport | null }) {
             {section.title === GRID_SECTION && (
               <p className="text-meta">
                 {COPY.gridFile}{' '}
-                <a
+                <AppLink
                   href={file}
                   download
                   className="underline underline-offset-3"
                 >
                   {COPY.download}
-                </a>
+                </AppLink>
               </p>
             )}
           </div>

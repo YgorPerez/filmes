@@ -1,3 +1,4 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
 import {
   createContext,
   useContext,
@@ -18,7 +19,7 @@ import {
 import { ROW_ACTION } from './person-action-style'
 import { PERSON } from './person.copy'
 import { FIELD } from './kit/field'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { FieldLabel } from './kit/field-label'
 import { KitIcon as Icon } from './kit/icon'
@@ -260,7 +261,7 @@ export function ActionForm({
     onSubmit,
     busy: running,
     failed,
-  } = useFetchForm((to, form) => {
+  } = useMutationSubmit((to, form) => {
     const kept = onAnswer(to)
     shared?.show(kept ? id : null)
     if (kept) return true
@@ -271,9 +272,10 @@ export function ActionForm({
   const shown = shared === null || shared.form === id ? refused : undefined
   const { form, problem, setProblem } = useProblemFocus(initialProblem)
   return (
-    <form
+    <MutationForm
+      values={{ acao: action }}
       ref={form}
-      method="post"
+
       action={`/pessoas/${encodeURIComponent(slug)}/acao`}
       aria-label={label}
       // `formProblem` says what is wrong in Portuguese, under the field: no
@@ -294,13 +296,13 @@ export function ActionForm({
         </div>
       )}
       <PostFailed failed={failed} />
-      <input type="hidden" name="acao" value={action} />
+
       <ProblemIn.Provider value={problem}>
         <Posting.Provider value={running === null ? null : busy}>
           {children}
         </Posting.Provider>
       </ProblemIn.Provider>
-    </form>
+    </MutationForm>
   )
 }
 

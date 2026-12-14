@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // The Diário page (#593) on the real engine fixture: her entries, newest
 // first, and the one form route that registers, edits and removes an entry.
 import { makeEngine } from '@filmes/engine'
@@ -23,7 +24,7 @@ const form = (fields: Record<string, string>) => {
 }
 
 const post = (fields: Record<string, string>, origin = ORIGIN) =>
-  new Request(`${ORIGIN}/diario/enviar`, {
+  mutation(`${ORIGIN}/diario/enviar`, {
     method: 'POST',
     body: form(fields),
     headers: { origin },
@@ -41,7 +42,7 @@ const withDiaries = async <A>(
   }
 }
 
-const location = (response: Response) => response.headers.get('Location')
+const location = (response: import('./mutation').Result) => response.to
 
 // reading the Diário form:
 it('reads a new entry with every field', () => {
@@ -180,7 +181,7 @@ it('registers, edits and removes her entry, and says so', async () => {
       diaries,
       ORIGIN,
     )
-    expect(added.status).toBe(303)
+    expect(added.to).toBeDefined()
     expect(location(added)).toBe('/diario?feito=registrado')
     const [entry] = (await myDiaryPage(TEO, diaries, 1))?.entries ?? []
     expect(entry).toMatchObject({ rating: 9, writeup: 'O farol no fim.' })

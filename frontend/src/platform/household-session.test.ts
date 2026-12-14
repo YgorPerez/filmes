@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // Nova Sessão from a Casa (#489): the Casa's chip fills the form with its
 // members and Padrões, "Ler" reads "lá em casa", and the Session opened
 // from the form records the Casa; the Sessions list names it.
@@ -68,7 +69,7 @@ async function postForm(sessions: Sessions, fields: [string, string][]) {
   const notes = new Notes()
   const open = vi.fn<Sessions['open']>()
   const response = await sessionRequestAction(
-    new Request(`${ORIGIN}/sessoes/nova/enviar`, {
+    mutation(`${ORIGIN}/sessoes/nova/enviar`, {
       method: 'POST',
       body,
       headers: { origin: ORIGIN },
@@ -79,7 +80,7 @@ async function postForm(sessions: Sessions, fields: [string, string][]) {
     ORIGIN,
   )
   expect(open).not.toHaveBeenCalled()
-  const location = response.headers.get('Location') ?? ''
+  const location = response.to ?? ''
   const token = new URL(location, ORIGIN).searchParams.get('nota')
   return { location, draft: newSessionDraft(token ?? undefined, notes) }
 }

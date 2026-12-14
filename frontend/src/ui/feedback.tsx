@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ComponentProps } from 'react'
 import {
   REPORT_CHOICES,
@@ -15,7 +17,7 @@ import type {
 import { FEEDBACK } from './feedback.copy'
 import { CopyAddress } from './home-parts'
 import { SessionFrame } from './session-frame'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { buttonVariants } from './session-actions'
 import { Option } from './kit/option'
@@ -173,19 +175,19 @@ function NotOpen({
       </h1>
       {!told && <p className="text-fg-2">{form.unknownLead}</p>}
       <div className="flex flex-wrap items-center gap-lg">
-        <a
+        <AppLink
           href={told ? sessionPath(session) : '/sessoes'}
           className={buttonVariants({ variant: 'option' })}
         >
           {told ? form.toSession : form.toList}
-        </a>
+        </AppLink>
         {told?.mine && (
-          <a
+          <AppLink
             href={`${feedbackPath(session)}?corrigir=sim`}
             className={buttonVariants({ variant: 'link' })}
           >
             {form.correct}
-          </a>
+          </AppLink>
         )}
       </div>
     </section>
@@ -279,10 +281,16 @@ function FeedbackForm(props: FeedbackFormProps) {
     refusal,
     refusalOn(isFeedbackRefusal, feedbackPath(session)),
   )
-  const { onSubmit, busy, failed } = useFetchForm(onAnswer)
+  const { onSubmit, busy, failed } = useMutationSubmit(onAnswer)
   return (
-    <form
-      method="post"
+    <MutationForm
+      values={{
+        corrigir: correcting ? 'sim' : undefined,
+        presentes: props.editAttendees
+          ? page.attendees.map((a) => a.person)
+          : undefined,
+      }}
+
       action={`/feedback/${encodeURIComponent(session)}/enviar`}
       aria-label={FEEDBACK.form.label}
       className="group/feedback flex flex-col gap-3xl"
@@ -293,11 +301,9 @@ function FeedbackForm(props: FeedbackFormProps) {
         else onSubmit(event)
       }}
     >
-      <HiddenFields
-        page={page}
-        correcting={correcting}
-        editAttendees={props.editAttendees}
-      />
+      <button type="submit" name="tecla" value="enter" hidden>
+        {FEEDBACK.form.submit}
+      </button>
       {refused && !(fixed && FILM_REFUSALS.has(refused)) && (
         <div ref={alert}>
           <Alert>{refusalText(page, refused)}</Alert>
@@ -331,34 +337,7 @@ function FeedbackForm(props: FeedbackFormProps) {
         alone={page.attendees.length === 1}
         drops={droppedNotes(page, draft, choice)}
       />
-    </form>
-  )
-}
-
-/** Enter in any field sends the form: the first submit button is the one
- * Enter presses. With a search not run yet in its field, the server
- * searches instead (`searchAsked`). The correction and the Presentes
- * edited go hidden. */
-function HiddenFields({
-  page,
-  correcting,
-  editAttendees,
-}: {
-  page: FeedbackPage
-  correcting: boolean
-  editAttendees: boolean
-}) {
-  return (
-    <>
-      <button type="submit" name="tecla" value="enter" hidden>
-        {FEEDBACK.form.submit}
-      </button>
-      {correcting && <input type="hidden" name="corrigir" value="sim" />}
-      {editAttendees &&
-        page.attendees.map(({ person }) => (
-          <input key={person} type="hidden" name="presentes" value={person} />
-        ))}
-    </>
+    </MutationForm>
   )
 }
 

@@ -1,3 +1,12 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './mutation'
 // Hoje é este (#398): the Cartaz's Confirmar posts tonight's film (`filme`)
 // to `/sessoes/<id>/hoje`, which records it as the logged-in Dono
 // (`confirmTonight`): the Votos close and "Contar como foi" starts with
@@ -13,46 +22,45 @@ import {
 import type { ReplyRefusal } from '#/content/billboard-reply'
 import { sessionPath } from '#/content/session-paths'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 
 export async function tonightAction(
-  request: Request,
+  request: Mutation,
   owner: { readonly person: string } | null,
   id: string,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const page = sessionPath(id)
-  const film = (await request.formData()).get('filme')
+  const film = request.fields.get('filme')
   if (typeof film !== 'string' || !/^tt\d+$/u.test(film))
-    return seeOther(`${page}?erro=hoje`)
+    return destination(`${page}?erro=hoje`)
   const done = await engine.run(confirmTonight({ session: id, film }), {
     owner: poster.person,
   })
-  if (done.exitCode === 0) return seeOther(`${page}?feito=hoje`)
-  return seeOther(`${page}?erro=${refusalOf(done)}`)
+  if (done.exitCode === 0) return destination(`${page}?feito=hoje`)
+  return destination(`${page}?erro=${refusalOf(done)}`)
 }
 
 /** `POST /sessoes/<id>/reabrir`: a Dono among the Presentes undoes
  * tonight's film from the Cartaz's ⋯ (#1511), which opens the Votos again.
  * Back to the Session's page. */
 async function reopenAction(
-  request: Request,
+  request: Mutation,
   owner: { readonly person: string } | null,
   id: string,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const page = sessionPath(id)
   const done = await engine.run(reopenVotes({ session: id }), {
     owner: poster.person,
   })
-  if (done.exitCode === 0) return seeOther(`${page}?feito=reaberta`)
-  return seeOther(`${page}?erro=${refusalOf(done)}`)
+  if (done.exitCode === 0) return destination(`${page}?feito=reaberta`)
+  return destination(`${page}?erro=${refusalOf(done)}`)
 }
 
 /** Why Confirmar was refused. */
@@ -66,13 +74,13 @@ function refusalOf(outcome: { output: ErrorOutput }): ReplyRefusal {
 }
 
 /** The Confirmar's route for the app. */
-export const serveTonight = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveTonight = async (request: Mutation, id: string) => {
+  const { owner, origin } = await identity(request.http)
   return tonightAction(request, owner, id, appEngine(), origin)
 }
 
 /** The undo's route for the app. */
-export const serveReopen = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveReopen = async (request: Mutation, id: string) => {
+  const { owner, origin } = await identity(request.http)
   return reopenAction(request, owner, id, appEngine(), origin)
 }

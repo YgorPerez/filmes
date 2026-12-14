@@ -1,3 +1,6 @@
+import { mutate } from '#/content/mutations'
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import type { FilmMatch } from '@filmes/engine'
 import { useState } from 'react'
 import {
@@ -9,7 +12,7 @@ import { readNominateCheck } from '#/content/nominate-check'
 import { readNominateSearch } from '#/content/session-link'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { buttonVariants } from './session-actions'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import { useLiveSearch } from './kit/live-search'
 import { Alert } from './kit/status'
 import { NOMINATE } from './nominate.copy'
@@ -70,7 +73,7 @@ export function NominateInvite({
           ? NOMINATE.inviteLead
           : NOMINATE.invitedLead(yours)}
       </p>
-      <a
+      <AppLink
         href={href}
         className={buttonVariants({
           variant: 'option',
@@ -78,7 +81,7 @@ export function NominateInvite({
         })}
       >
         {yours === undefined ? NOMINATE.invite : NOMINATE.inviteAgain}
-      </a>
+      </AppLink>
     </section>
   )
 }
@@ -95,9 +98,9 @@ function NominateForm({
   wontEnter: boolean
 }) {
   return (
-    <form method="post" action={NOMINATE_POST}>
+    <MutationForm values={{ filme: film.id }} action={NOMINATE_POST}>
       <LinkFields link={link} />
-      <input type="hidden" name="filme" value={film.id} />
+
       <button
         type="submit"
         disabled={wontEnter}
@@ -106,7 +109,7 @@ function NominateForm({
       >
         {NOMINATE.buttonLabel(wontEnter)}
       </button>
-    </form>
+    </MutationForm>
   )
 }
 
@@ -147,14 +150,8 @@ type SendLinkNominate = (form: FormData) => Promise<LinkNominateReply>
 
 /** The app's: the form to `NOMINATE_POST`, asking for JSON back. */
 const postLinkNominate: SendLinkNominate = (form) =>
-  fetch(NOMINATE_POST, {
-    method: 'POST',
-    body: form,
-    headers: { Accept: 'application/json' },
-  })
-    .then((response) =>
-      response.ok ? (response.json() as Promise<LinkNominateReply>) : null,
-    )
+  mutate(NOMINATE_POST, form)
+    .then((result) => ('value' in result ? result.value : null))
     .catch(() => null)
     .then((reply) => reply ?? { error: true })
 
@@ -314,7 +311,7 @@ export function NominatePage({
           )}
         </>
       )}
-      <a
+      <AppLink
         href={back}
         className={buttonVariants({
           variant: 'option',
@@ -322,7 +319,7 @@ export function NominatePage({
         })}
       >
         {NOMINATE.back}
-      </a>
+      </AppLink>
     </section>
   )
 }

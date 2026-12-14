@@ -1,3 +1,4 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
 import { ratingField } from '#/content/rating-form'
 import { seenField } from '#/content/gallery-rating'
 import { GALLERY_RATING } from './gallery-rating.copy'
@@ -34,24 +35,19 @@ export function RatingPending({
   const entries = Object.entries(draft)
   const seen = entries.filter(([, value]) => value === 'seen').length
   return (
-    <form
-      method="post"
+    <MutationForm
+      values={Object.fromEntries(
+        entries.map(([film, value]) =>
+          value === 'seen'
+            ? [seenField(film), 'sim']
+            : [ratingField(film), value],
+        ),
+      )}
+
       action={action}
       onSubmit={onSend}
       className="flex items-center justify-between gap-md"
     >
-      {entries.map(([film, value]) =>
-        value === 'seen' ? (
-          <input key={film} type="hidden" name={seenField(film)} value="sim" />
-        ) : (
-          <input
-            key={film}
-            type="hidden"
-            name={ratingField(film)}
-            value={value}
-          />
-        ),
-      )}
       <div className="flex min-w-0 flex-col">
         <p
           aria-live="polite"
@@ -66,6 +62,6 @@ export function RatingPending({
       <Button type="submit" disabled={entries.length === 0}>
         {GALLERY_RATING.done}
       </Button>
-    </form>
+    </MutationForm>
   )
 }

@@ -3,6 +3,7 @@
 // types, and the form posts by `fetch`, a refusal shown in place. The
 // server's side is faked at its edges: the Catálogo search (a server
 // function) and `fetch`, answering `{ to }` as `answerFetch` does.
+import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -157,9 +158,8 @@ it('shows the refusal the post came back with, keeping the form', async () => {
     SESSIONS.refusals.presentes,
   )
   expect(scrolled).toHaveBeenCalled()
-  const [url, init] = answered.mock.calls[0] ?? []
+  const [url] = answered.mock.calls[0] ?? []
   expect(url).toBe(form().action)
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect(
     (screen.getByRole('checkbox', { name: /^Bruno/ }) as HTMLInputElement)
       .checked,

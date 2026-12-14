@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // Moderação on the app (#604, map #459), on the real engine fixture: the
 // forms of `/moderacao/acao` (Denunciar, Bloquear, Desbloquear and the
 // admins' Ocultar, Manter and Ocultar perfil), the admins' queue, her
@@ -29,7 +30,7 @@ const ORIGIN = 'http://localhost'
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/moderacao/acao`, {
+  return mutation(`${ORIGIN}/moderacao/acao`, {
     method: 'POST',
     body,
     headers: { origin },
@@ -87,7 +88,7 @@ const act = (
     moderationAction(post(fields, origin), user.owner, m, ORIGIN),
   )
 
-const location = (response: Response) => response.headers.get('Location')
+const location = (response: import('./mutation').Result) => response.to
 
 // Denunciar and the admins’ queue:
 it('a Denúncia goes to the queue with the names; Ocultar hides the Perfil, which she then sees with the notice', async () => {

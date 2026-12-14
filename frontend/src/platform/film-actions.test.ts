@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // The film page's actions (#473) on the real engine fixture: each form
 // posts as the logged-in Dono, and the page reads the change back.
 import { makeEngine, type Engine } from '@filmes/engine'
@@ -24,7 +25,7 @@ const FILM = 'tt9001801'
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/filme/${FILM}/acao`, {
+  return mutation(`${ORIGIN}/filme/${FILM}/acao`, {
     method: 'POST',
     headers: { Origin: origin },
     body,
@@ -37,7 +38,7 @@ const act = async (fixture: Fixture, ...forms: Record<string, string>[]) => {
   const engine: Engine = makeEngine(fixture.vars)
   try {
     const people = peopleFromEngine(engine)
-    const locations: (string | null)[] = []
+    const locations: (string | undefined)[] = []
     for (const fields of forms) {
       const response = await filmAction(
         post(fields),
@@ -46,7 +47,7 @@ const act = async (fixture: Fixture, ...forms: Record<string, string>[]) => {
         people,
         ORIGIN,
       )
-      locations.push(response.headers.get('Location'))
+      locations.push(response.to)
     }
     const page = await filmPageFor(engine.run, FILM, BRUNO.person)
     if (page === null || page === 'unknown') throw new Error('no page')
@@ -194,7 +195,7 @@ describe('filmAction', () => {
       people,
       ORIGIN,
     )
-    expect(login.headers.get('Location')).toBe('/entrar')
+    expect(login.to).toBe('/entrar')
     expect(other.status).toBe(403)
   })
 })

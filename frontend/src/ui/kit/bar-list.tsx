@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { FoldRow } from './fold-row'
 import { formatNumber } from './format-number'
@@ -70,12 +71,12 @@ function Row({
     <span className="flex min-w-0 flex-1 flex-col gap-2xs">
       <span className="flex items-baseline justify-between gap-sm text-body">
         {item.href ? (
-          <a
+          <AppLink
             className="min-w-0 wrap-anywhere text-ink underline"
             href={item.href}
           >
             {item.label}
-          </a>
+          </AppLink>
         ) : (
           <span className="min-w-0 wrap-anywhere text-ink">{item.label}</span>
         )}

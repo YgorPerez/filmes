@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { PanelSlider, PopularTag } from '@filmes/engine'
 import {
   useCallback,
@@ -132,7 +133,7 @@ export function PanelButton({
   const text = summary.join(' · ')
   return (
     <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-      <a
+      <AppLink
         href={`#${panel}`}
         onClick={
           onOpen &&
@@ -145,7 +146,7 @@ export function PanelButton({
       >
         <Icon name="tools" className="size-4 shrink-0" />
         {DJ_PANEL.adjust}
-      </a>
+      </AppLink>
       <span className="min-w-0 text-meta text-ink-2">
         {text === '' ? DJ_PANEL.allDefault : text}
       </span>

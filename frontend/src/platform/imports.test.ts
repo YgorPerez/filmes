@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -286,7 +287,7 @@ const post = (
   fields: Record<string, string | Blob>,
   headers: Record<string, string> = { Origin: ORIGIN },
 ) =>
-  new Request(`${ORIGIN}${path}`, {
+  mutation(`${ORIGIN}${path}`, {
     method: 'POST',
     headers,
     body: form(fields),
@@ -304,10 +305,8 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?feito=letterboxd',
-    )
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe('/pessoas/teo/importar?feito=letterboxd')
     expect(calls).toEqual([
       {
         person: 'teo',
@@ -341,7 +340,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    const location = new URL(String(response.headers.get('Location')), ORIGIN)
+    const location = new URL(String(response.to), ORIGIN)
     expect(Object.fromEntries(location.searchParams)).toEqual({
       feito: 'trakt',
       notas: '1',
@@ -376,7 +375,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBe(
       '/pessoas/teo/importar?feito=trakt&fora=2&series=1&episodios=4',
     )
   })
@@ -419,19 +418,13 @@ describe('importAction', () => {
     const neither = await upload(
       new File([new Uint8Array(zipOf([['notas.csv', 'x']]))], 'outro.zip'),
     )
-    expect(neither.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?erro=origem',
-    )
+    expect(neither.to).toBe('/pessoas/teo/importar?erro=origem')
     const notZip = await upload(zipFile())
-    expect(notZip.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?erro=origem',
-    )
+    expect(notZip.to).toBe('/pessoas/teo/importar?erro=origem')
     const otherCsv = await upload(
       new File(['Date,Name,Year\n'], 'ratings.csv', { type: 'text/csv' }),
     )
-    expect(otherCsv.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?erro=origem',
-    )
+    expect(otherCsv.to).toBe('/pessoas/teo/importar?erro=origem')
     expect(calls).toHaveLength(8)
   })
 })
@@ -449,9 +442,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(refused.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?erro=origem&de=outro',
-    )
+    expect(refused.to).toBe('/pessoas/teo/importar?erro=origem&de=outro')
     const profile = await importAction(
       post('/importar/teo/acao?de=perfil', { acao: 'rss', usuario: 'a b' }),
       'teo',
@@ -459,9 +450,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(profile.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?erro=usuario&de=perfil',
-    )
+    expect(profile.to).toBe('/pessoas/teo/importar?erro=usuario&de=perfil')
   })
 
   it('brings “Enviar tudo ao Trakt” back to Levar daqui (#1421)', async () => {
@@ -473,7 +462,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toMatch(/^\/meu-gosto\/levar\?/)
+    expect(response.to).toMatch(/^\/meu-gosto\/levar\?/)
     expect(calls).toMatchObject([{ action: { kind: 'trakt-send' } }])
   })
 
@@ -486,9 +475,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
-      '/meu-gosto/importar?feito=letterboxd',
-    )
+    expect(response.to).toBe('/meu-gosto/importar?feito=letterboxd')
     expect(calls).toMatchObject([
       { action: { kind: 'rss', user: 'olga_farol' } },
     ])
@@ -505,7 +492,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(anonymous.headers.get('Location')).toBe('/entrar')
+    expect(anonymous.to).toBe('/entrar')
     const elsewhere = await importAction(
       post('/importar/teo/acao', RSS, { Origin: 'https://elsewhere.example' }),
       'teo',
@@ -526,9 +513,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(noConsent.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?erro=consentimento',
-    )
+    expect(noConsent.to).toBe('/pessoas/teo/importar?erro=consentimento')
     const big = await importAction(
       post('/importar/teo/acao', RSS, {
         Origin: ORIGIN,
@@ -539,9 +524,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(big.headers.get('Location')).toBe(
-      '/pessoas/teo/importar?erro=grande',
-    )
+    expect(big.to).toBe('/pessoas/teo/importar?erro=grande')
     expect(calls).toEqual([])
   })
 })
@@ -571,9 +554,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
-      `/pessoas/teo/importar?erro=${erro}`,
-    )
+    expect(response.to).toBe(`/pessoas/teo/importar?erro=${erro}`)
     expect(calls).toHaveLength(1)
   })
 
@@ -596,7 +577,7 @@ describe('importAction', () => {
       imports,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(location)
+    expect(response.to).toBe(location)
     expect(log.mock.calls.length).toBe(code === 'outdated_database' ? 1 : 0)
     log.mockRestore()
   })
@@ -611,9 +592,7 @@ describe('queueAction', () => {
       imports,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
-      '/meu-gosto/fila?feito=confirmado',
-    )
+    expect(response.to).toBe('/meu-gosto/fila?feito=confirmado')
     expect(calls).toEqual([
       {
         action: { kind: 'confirm', id: 'x-1', film: 'tt1' },
@@ -635,16 +614,14 @@ describe('queueAction', () => {
       imports,
       ORIGIN,
     )
-    expect(from.headers.get('Location')).toBe(
-      '/meu-gosto/fila?feito=confirmado&de=olga',
-    )
+    expect(from.to).toBe('/meu-gosto/fila?feito=confirmado&de=olga')
     const refused = await queueAction(
       post('/fila/acao', { acao: 'confirmar', de: '../x' }),
       BRUNO,
       imports,
       ORIGIN,
     )
-    expect(refused.headers.get('Location')).toBe('/meu-gosto/fila?erro=pedido')
+    expect(refused.to).toBe('/meu-gosto/fila?erro=pedido')
   })
 
   it('says how many films left the queue after asking TMDB again', async () => {
@@ -658,7 +635,7 @@ describe('queueAction', () => {
       imports,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBe(
       '/meu-gosto/fila?feito=reprocessado&resolvidos=2&restam=1',
     )
   })
@@ -673,16 +650,14 @@ describe('queueAction', () => {
       imports,
       ORIGIN,
     )
-    expect(incomplete.headers.get('Location')).toBe(
-      '/meu-gosto/fila?erro=pedido',
-    )
+    expect(incomplete.to).toBe('/meu-gosto/fila?erro=pedido')
     const anonymous = await queueAction(
       post('/fila/acao', { acao: 'reprocessar' }),
       null,
       imports,
       ORIGIN,
     )
-    expect(anonymous.headers.get('Location')).toBe('/entrar')
+    expect(anonymous.to).toBe('/entrar')
     const elsewhere = await queueAction(
       post('/fila/acao', { acao: 'reprocessar' }, {}),
       BRUNO,
@@ -707,7 +682,7 @@ describe('queueAction', () => {
       imports,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(location)
+    expect(response.to).toBe(location)
     log.mockRestore()
   })
 })

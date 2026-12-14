@@ -1,3 +1,13 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+} from './mutation'
 // Pessoas (map #72, W4): the list, a Pessoa's page with her taste, and every
 // `pessoa` action the engine has (#87, #88). The pages read through
 // `People`; a form posts to `/pessoas/<slug>/acao`, which runs the action as
@@ -79,7 +89,6 @@ import { movedPart } from '#/content/my-taste-tabs'
 import { catalogSearch, tagSearch } from './catalog-search'
 import { seedCovers, seedExpansion, seedTiles } from './seed-grid'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
 export type { Owner }
@@ -604,20 +613,20 @@ function refusalOf(outcome: { output: ErrorOutput }): PersonRefusal {
  * of this site (the `Origin`, as the logout checks): the page gate does not
  * cover this route. Giving or taking access is for an admin only. */
 export async function personAction(
-  request: Request,
+  request: Mutation,
   person: string,
   owner: Owner | null,
   people: People,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.fields
   const back = backTo(personPath(person, person === poster.person), form)
   const action = parseAction(form)
   if (!action) {
     const problem = formProblem(form)
-    return seeOther(
+    return destination(
       back({
         erro: 'pedido',
         ...(problem && { campo: problemParam(problem) }),
@@ -625,20 +634,20 @@ export async function personAction(
     )
   }
   if (isAccessAction(action) && !poster.admin)
-    return new Response('Só um admin dá ou tira acesso', { status: 403 })
+    return rejected('Só um admin dá ou tira acesso', 403)
   const outcome = await people.act(person, action, poster)
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code === 'unknown_person')
-      return seeOther('/pessoas?erro=pessoa')
-    return seeOther(back({ erro: refusalOf(outcome) }))
+      return destination('/pessoas?erro=pessoa')
+    return destination(back({ erro: refusalOf(outcome) }))
   }
   const done = outcome.output
-  if (done === 'removida') return seeOther('/pessoas?feito=removida')
+  if (done === 'removida') return destination('/pessoas?feito=removida')
   // Her birth year from Avaliar pela Galeria (#1222): back there, at her
   // age's "Classificação até".
   if (form.get('voltar') === 'avaliar')
-    return seeOther(await ratingAt(people, person))
-  return seeOther(
+    return destination(await ratingAt(people, person))
+  return destination(
     typeof done === 'string'
       ? back({ feito: done })
       : back({ feito: done.notice, item: done.item }),
@@ -772,11 +781,11 @@ export function createRefusalOf(outcome: {
 function refusedCreate(
   refusal: PersonCreateRefusal,
   typed: TypedPerson,
-): Response {
+): Result {
   const params = new URLSearchParams({ erro: refusal })
   for (const [name, value] of Object.entries(queryOfTyped(typed)))
     if (value !== undefined) params.set(name, value)
-  return seeOther(`/pessoas?${params.toString()}`)
+  return destination(`/pessoas?${params.toString()}`)
 }
 
 /** `POST /pessoas/nova/enviar`: creates the Pessoa of the form as the
@@ -785,21 +794,21 @@ function refusedCreate(
  * typed. The engine syncs her into the database in the same write, so she
  * is a Presente at once. */
 export async function personCreateAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   people: People,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.fields
   const typed = typedPerson(form)
   const input = parseNewPerson(form)
   if (typeof input === 'string') return refusedCreate(input, typed)
   const outcome = await people.create(input, poster)
   if (outcome.exitCode !== 0)
     return refusedCreate(createRefusalOf(outcome), typed)
-  return seeOther(`${personPath(outcome.output, false)}?feito=criada`)
+  return destination(`${personPath(outcome.output, false)}?feito=criada`)
 }
 
 /** The logged-in Dono as the commit's author: the engine's `authorOf` of her
@@ -863,14 +872,14 @@ export const appPersonPage = (person: string, owner: Owner) =>
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const servePersonAction = async (request: Request, person: string) => {
-  const { owner, origin } = await appPoster(request)
+export const servePersonAction = async (request: Mutation, person: string) => {
+  const { owner, origin } = await identity(request.http)
   return personAction(request, person, owner, appPeople(), origin)
 }
 
 /** The create route for the app. */
-export const servePersonCreate = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const servePersonCreate = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return personCreateAction(request, owner, appPeople(), origin)
 }
 

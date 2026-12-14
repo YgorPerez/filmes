@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { PanelSlider } from '@filmes/engine'
 import { useId, type CSSProperties } from 'react'
 import { panelDefaultField, panelField } from '#/content/session-request'
@@ -185,7 +186,7 @@ export function DjSummary({
   const summary = panelSummary(sliders, steps, moods, tags, similar)
   const text = summary.length > 0 ? summary.join(' · ') : DJ_PANEL.allDefault
   return (
-    <a
+    <AppLink
       href={`#${panel}`}
       onClick={
         onOpen &&
@@ -200,6 +201,6 @@ export function DjSummary({
       <Icon name="tools" className="size-4 shrink-0" />
       {/* Named, so it reads as a setting that opens (#966). */}
       <span className="truncate">{DJ_PANEL.summary(text)}</span>
-    </a>
+    </AppLink>
   )
 }

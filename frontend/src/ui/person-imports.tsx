@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ReactNode, type Ref } from 'react'
 import type { FilmSource, PersonImports, SourceFilms } from '@filmes/engine'
 import {
@@ -16,7 +17,7 @@ import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
 import { KitIcon as Icon } from './kit/icon'
 import { FoldRow } from './kit/fold-row'
-import { PostAnswers, PostForm } from './kit/post-form'
+import { PostAnswers, ValidatedForm } from './kit/mutation-form'
 import { usePostedFeedback } from './kit/posted-feedback'
 import { useBack } from './came-from'
 import { CsvMapper } from './csv-mapper'
@@ -199,7 +200,7 @@ function ImportsPage({
       )}
       {sagas}
       {page.imports.length > 0 && <Files slug={slug} page={page} />}
-      <a
+      <AppLink
         href={exportPath(slug, page.own)}
         className={buttonClass({
           variant: 'secondary',
@@ -208,7 +209,7 @@ function ImportsPage({
       >
         {COPY.sources.toExport}
         <RowArrow />
-      </a>
+      </AppLink>
     </>
   )
 }
@@ -237,9 +238,12 @@ function PageFeedback({
           {(done.changed ?? 0) > 0 && (
             <>
               {' '}
-              <a href={notes} className="text-ink underline underline-offset-3">
+              <AppLink
+                href={notes}
+                className="text-ink underline underline-offset-3"
+              >
                 {COPY.changedLink}
-              </a>
+              </AppLink>
             </>
           )}
         </Notice>
@@ -379,19 +383,15 @@ function ImportForm({
   children: (busy: boolean) => ReactNode
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: action }}
       action={actionOf(slug, form)}
       upload={upload}
       label={label}
       className="flex flex-col gap-xl"
     >
-      {(busy) => (
-        <>
-          <input type="hidden" name="acao" value={action} />
-          {children(busy)}
-        </>
-      )}
-    </PostForm>
+      {(busy) => <>{children(busy)}</>}
+    </ValidatedForm>
   )
 }
 
@@ -538,7 +538,7 @@ function Waiting({
           </li>
         ))}
       </ul>
-      <a
+      <AppLink
         href={queue}
         className={buttonClass({
           variant: 'secondary',
@@ -547,7 +547,7 @@ function Waiting({
       >
         {results.toQueue}
         <RowArrow />
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -698,7 +698,7 @@ function TraktOff() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-sm">
       <Meta parts={[results.traktOff]} />
-      <a
+      <AppLink
         href={TRAKT_PATH}
         className={buttonClass({
           variant: 'secondary',
@@ -707,7 +707,7 @@ function TraktOff() {
       >
         {results.traktConnect}
         <RowArrow />
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -877,7 +877,7 @@ function LetterboxdGuide({
       <ol className="flex flex-col">
         <Step n={1} title={guide.open.title}>
           <p className="text-evidence text-ink-2">{guide.open.text}</p>
-          <a
+          <AppLink
             href={guide.open.href}
             target="_blank"
             rel="noreferrer"
@@ -888,7 +888,7 @@ function LetterboxdGuide({
           >
             {guide.open.link}
             <RowArrow />
-          </a>
+          </AppLink>
         </Step>
         <Step n={2} title={guide.export.title}>
           <p className="text-evidence text-ink-2">{guide.export.text}</p>
@@ -973,14 +973,14 @@ function TraktZip({
         {trakt.steps.map((step, index) => (
           <li key={step}>
             {index === 0 ? (
-              <a
+              <AppLink
                 href={trakt.href}
                 target="_blank"
                 rel="noreferrer"
                 className="underline underline-offset-3"
               >
                 {step}
-              </a>
+              </AppLink>
             ) : (
               step
             )}

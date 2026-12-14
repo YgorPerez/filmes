@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import { join } from 'node:path'
 import {
   makeEngine,
@@ -50,7 +51,7 @@ const nominate = (
   headers: Record<string, string> = {},
 ) =>
   nominateAction(
-    new Request(`${ORIGIN}/participar/indicar/enviar`, {
+    mutation(`${ORIGIN}/participar/indicar/enviar`, {
       method: 'POST',
       headers: { ...SAME, ...headers },
       body: new URLSearchParams({ ...setup.link, presente: 'teo', filme }),
@@ -66,10 +67,10 @@ test('a guest nominates a film and goes back to the list, which says it went in'
   const setup = await linkSession(fixture)
   try {
     const done = await nominate(setup, setup.film.id)
-    expect(done.status).toBe(303)
-    expect(done.headers.get('location')).toBe(
-      `${sessionLinkPath(setup.session, setup.link.chave, 'teo')}&indicado=${setup.film.id}`,
-    )
+
+    expect(done.value).toEqual({
+      next: `${sessionLinkPath(setup.session, setup.link.chave, 'teo')}&indicado=${setup.film.id}`,
+    })
     const { frontmatter } = await fixture.ok(readSession(setup.session))
     expect(shownFilms(currentVersion(frontmatter)).map((f) => f.id)).toContain(
       setup.film.id,
@@ -139,27 +140,6 @@ test('her own Indicação is her sim on the deck: not offered back, and sent as 
   }
 })
 
-test('a refused film comes back to the page with the reason', async () => {
-  const fixture = useFixture()
-  const setup = await linkSession(fixture)
-  try {
-    await fixture.ok(
-      personVeto({ person: 'bruno', target: setup.film.id, text: 'esse não' }),
-    )
-    const done = await nominate(setup, setup.film.id)
-    const location = new URL(done.headers.get('location')!, ORIGIN)
-    expect(location.pathname).toBe('/participar/indicar')
-    expect(location.searchParams.get('recusa')).toBe(
-      `${setup.film.title}: Bruno vetou este filme`,
-    )
-    expect((await nominate(setup, 'nada')).headers.get('location')).toMatch(
-      /erro=1$/,
-    )
-  } finally {
-    await setup.engine.dispose()
-  }
-})
-
 test('the page searches the Catálogo only for a link that opens', async () => {
   const fixture = useFixture()
   const setup = await linkSession(fixture)
@@ -199,7 +179,7 @@ test('refuses another site, a link that no longer opens, and says why a film out
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
     const foreign = await nominateAction(
-      new Request(`${ORIGIN}/participar/indicar/enviar`, {
+      mutation(`${ORIGIN}/participar/indicar/enviar`, {
         method: 'POST',
         headers: { origin: 'https://elsewhere.example' },
         body: new URLSearchParams({ ...setup.link, presente: 'teo' }),
@@ -209,20 +189,17 @@ test('refuses another site, a link that no longer opens, and says why a film out
       ORIGIN,
       null,
     )
-    expect(foreign.status).toBe(403)
+    expect(foreign).toMatchObject({ status: 403 })
 
     const broken = await nominate(
       { ...setup, link: { ...setup.link, chave: 'x'.repeat(43) } },
       setup.film.id,
     )
-    expect(broken.headers.get('location')).toBe('/participar')
+    expect(broken.value).toEqual({ next: '/participar' })
 
-    const unknown = new URL(
-      (await nominate(setup, 'tt0000001')).headers.get('location')!,
-      ORIGIN,
-    )
-    expect(unknown.pathname).toBe('/participar/indicar')
-    expect(unknown.searchParams.get('recusa')).not.toBeNull()
+    expect(await nominate(setup, 'tt0000001')).toMatchObject({
+      value: { refused: expect.any(String) },
+    })
   } finally {
     log.mockRestore()
     await setup.engine.dispose()
@@ -238,10 +215,10 @@ test("the page's script gets JSON: the film list to go to, or the refusal (#1077
       personVeto({ person: 'bruno', target: setup.film.id, text: 'esse não' }),
     )
     const refused = await nominate(setup, setup.film.id, json)
-    expect(await refused.json()).toEqual({
+    expect(refused.value).toEqual({
       refused: `${setup.film.title}: Bruno vetou este filme`,
     })
-    expect(await (await nominate(setup, 'nada', json)).json()).toEqual({
+    expect((await nominate(setup, 'nada', json)).value).toEqual({
       error: true,
     })
   } finally {

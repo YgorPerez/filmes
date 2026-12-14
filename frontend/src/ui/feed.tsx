@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
 import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
@@ -121,7 +122,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
   return (
     <>
       {/* The title is the link a screen reader hears. */}
-      <a
+      <AppLink
         href={href}
         tabIndex={-1}
         aria-hidden="true"
@@ -133,24 +134,24 @@ export function FeedRow({ item }: { item: FeedCard }) {
           sizes="64px"
           className="rounded-sm"
         />
-      </a>
+      </AppLink>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-caption text-fg-2">
-          <a
+          <AppLink
             href={`/u/${person.handle}`}
             className="tap-target font-semibold text-fg underline-offset-3 hover:underline"
           >
             {headline(item)}
-          </a>{' '}
+          </AppLink>{' '}
           <When item={item} />
         </p>
         <h2 className="text-title-s text-balance font-stretch-semi-condensed">
-          <a
+          <AppLink
             href={href}
             className="tap-target text-fg underline-offset-3 hover:underline"
           >
             {title}
-          </a>
+          </AppLink>
         </h2>
         {item.kind === 'diary' && <Entry item={item} />}
         {item.kind === 'list' && <List item={item} />}
@@ -163,7 +164,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
             {PROFILE.diary.reactions(counts.hearts, counts.comments)}
           </p>
         )}
-        <a
+        <AppLink
           href={href}
           className={buttonClass({
             variant: 'quiet',
@@ -171,7 +172,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
           })}
         >
           {item.kind === 'list' ? FEED.seeList : FEED.seeEntry}
-        </a>
+        </AppLink>
       </div>
     </>
   )

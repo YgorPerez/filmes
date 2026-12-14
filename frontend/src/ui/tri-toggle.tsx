@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { MouseEvent } from 'react'
 import { cx } from './ds/cx'
 
@@ -37,7 +38,7 @@ export function TriToggle({
       className="inline-flex shrink-0 rounded-sm border-(length:--border-width-stroke) border-line-strong bg-sunken font-ui"
     >
       {options.map((option, i) => (
-        <a
+        <AppLink
           key={option.key}
           href={option.href}
           aria-current={option.current ? 'true' : undefined}
@@ -53,7 +54,7 @@ export function TriToggle({
           )}
         >
           {option.label}
-        </a>
+        </AppLink>
       ))}
     </div>
   )

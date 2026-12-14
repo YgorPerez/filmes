@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { Icon } from './icons'
 
@@ -23,14 +24,14 @@ export function PageHeader({
   return (
     <header className="flex flex-col font-ui text-fg">
       {back && (
-        <a
+        <AppLink
           href={back.href}
           data-back=""
           className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-sm pr-2 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
         >
           <Icon name="back" size={20} />
           {back.label}
-        </a>
+        </AppLink>
       )}
       <div className="flex items-end justify-between gap-3">
         <h1 className="min-w-0 text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">

@@ -1,3 +1,12 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './mutation'
 // Como o app escolhe on the web (#1000, map #985): the logged-in Pessoa's
 // settings for the screen (`choiceSettingsPage`) and the form's post
 // (`choiceSettingsAction`), written by the engine through its DataStore,
@@ -19,7 +28,6 @@ import {
   parseChoiceForm,
 } from '#/content/choice-settings'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { ownerAuthor } from './people'
 
@@ -43,18 +51,18 @@ export async function choiceSettingsPage(
  * the screen saying how it went. Only a Dono, and only a form of this
  * site. */
 export async function choiceSettingsAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.fields
   const reset = isReset(form)
   const other = choicePersonOf(form)
   const back = (answer: Parameters<typeof choiceBack>[0]) =>
-    seeOther(choiceBack(answer, other))
+    destination(choiceBack(answer, other))
   const current = await choiceSettingsPage(engine, poster, other)
   if (current === null) return back({ refusal: 'falha' })
   const saved = await engine.run(
@@ -98,7 +106,7 @@ export const appLinkWeightPreview = (
   ask: Parameters<typeof linkWeightPreview>[2],
 ) => linkWeightPreview(appEngine(), owner, ask)
 
-export const serveChoiceSettings = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveChoiceSettings = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return choiceSettingsAction(request, owner, appEngine(), origin)
 }

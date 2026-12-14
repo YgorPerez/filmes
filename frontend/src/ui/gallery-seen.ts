@@ -1,3 +1,4 @@
+import { mutate } from '#/content/mutations'
 import { useState } from 'react'
 import {
   GALLERY_SEEN,
@@ -19,10 +20,8 @@ export type SendSeen = (form: FormData) => Promise<SeenAnswer>
 
 /** The app's: the form to `GALLERY_SEEN`, JSON back. */
 export const postSeen: SendSeen = (form) =>
-  fetch(GALLERY_SEEN, { method: 'POST', body: form })
-    .then((response) =>
-      response.ok ? (response.json() as Promise<SeenAnswer>) : null,
-    )
+  mutate(GALLERY_SEEN, form)
+    .then((result) => ('value' in result ? result.value : null))
     .catch(() => null)
     .then((answer) => answer ?? { error: 'indisponivel' })
 

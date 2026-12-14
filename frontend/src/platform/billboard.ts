@@ -1,3 +1,12 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './mutation'
 // The Cartaz [billboard] on the web (#114): a Session's page shows the
 // engine's `billboardModel`, and the Cartaz's Enviar posts its text to
 // `/sessoes/<id>/responder`. There the reply is recorded as the logged-in
@@ -46,7 +55,6 @@ import type { SessionLinkSearch } from '#/content/session-link-address'
 import { ownNominatePath } from '#/content/nominate-address'
 import { ownVotePath } from '#/content/session-votes-address'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Note, type Notes } from './notes'
 import { isSetupWarning } from '#/content/plain-warning'
 import {
@@ -341,21 +349,21 @@ async function unreadQuery(
  * happened (`?feito=`, `?nota=`) or why not (`?erro=`). Only a Dono, and
  * only a form of this site. */
 export async function replyAction(
-  request: Request,
+  request: Mutation,
   owner: { readonly person: string } | null,
   id: string,
   billboards: Billboards,
   notes: Notes,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const page = `/sessoes/${encodeURIComponent(id)}`
-  const form = await request.formData()
+  const form = request.fields
   const text = form.get('texto')
   // Only the header: nothing was marked.
   if (typeof text !== 'string' || !text.trim().includes('\n'))
-    return seeOther(`${page}?erro=nada`)
+    return destination(`${page}?erro=nada`)
   // An acrescentar with words the reading does not take stops here, before
   // anything is recorded, until the Dono sends it as it is (#272) or
   // applies the exclusion it read (`filtros`, #1411).
@@ -366,7 +374,7 @@ export async function replyAction(
     poster.person,
     billboards,
   )
-  if (asked !== null) return seeOther(`${page}?${asked}`)
+  if (asked !== null) return destination(`${page}?${asked}`)
   // A form sends its line breaks as CRLF.
   const done = await billboards.answer(
     id,
@@ -375,13 +383,13 @@ export async function replyAction(
     { filters: confirmed === 'filtros' },
   )
   if (done.exitCode !== 0)
-    return seeOther(`${page}?erro=${refusalOf(done, done.stage)}`)
+    return destination(`${page}?erro=${refusalOf(done, done.stage)}`)
   const feito: SessionNotice = done.output.regenerated ? 'regerada' : 'anotada'
   const token = notes.remember(done.output.note)
   // The version she answered: "Refeito" counts from it (#1092), also
   // when another Dono's reply made a version in between.
   const since = done.output.regenerated ? repliedVersion(text) : null
-  return seeOther(
+  return destination(
     `${page}?feito=${feito}${token ? `&nota=${token}` : ''}${
       since === null ? '' : `&desde=${since}`
     }`,
@@ -509,8 +517,8 @@ export const appVoteBatch = (
 
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */
-export const serveVotes = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveVotes = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return voteAction(
     request,
     appLinkEngine(),
@@ -521,8 +529,8 @@ export const serveVotes = async (request: Request) => {
 }
 
 /** The reply's route for the app. */
-export const serveReply = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveReply = async (request: Mutation, id: string) => {
+  const { owner, origin } = await identity(request.http)
   return replyAction(request, owner, id, appBillboards(), appNotes(), origin)
 }
 
@@ -533,7 +541,7 @@ export const appPairwisePage = (search: SessionLinkSearch) =>
   pairwisePage(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of a Presente's answer, for the app. */
-export const servePairwiseAnswer = (request: Request) => {
+export const servePairwiseAnswer = (request: Mutation) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return pairwiseAnswerAction(
     request,
@@ -544,7 +552,7 @@ export const servePairwiseAnswer = (request: Request) => {
 }
 
 /** The route of the Dono's decision on the answers, for the app. */
-export const servePairwiseDecision = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
+export const servePairwiseDecision = async (request: Mutation, id: string) => {
+  const { owner, origin } = await identity(request.http)
   return pairwiseDecisionAction(request, owner, id, appEngine(), origin)
 }

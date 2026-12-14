@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import { join } from 'node:path'
 import { makeEngine, recommendSession } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
@@ -29,7 +30,7 @@ test('the Dono’s phone deals turns from her, the others’ sins first; a não 
     if (!a || !b) throw new Error('Expected two films')
     const post = (body: string[][], origin = ORIGIN) =>
       phoneVoteAction(
-        new Request(`${ORIGIN}/sessoes/${session}/escolher`, {
+        mutation(`${ORIGIN}/sessoes/${session}/escolher`, {
           method: 'POST',
           headers: {
             origin,

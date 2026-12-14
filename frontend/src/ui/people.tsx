@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import { useEffect, useRef, useState } from 'react'
 import {
   isPersonCreateRefusal,
@@ -10,7 +12,7 @@ import { personPath } from '#/content/paths'
 import { HOUSEHOLDS_PATH } from '#/content/household-form'
 import { buttonVariants } from './kit/button-variants'
 import { PEOPLE } from './people.copy'
-import { useFetchForm } from './kit/fetch-form'
+import { useMutationSubmit } from './kit/mutation-submit'
 import { OwnerTag } from './kit/owner-tag'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import {
@@ -73,7 +75,7 @@ function PersonRow({ entry, mine }: { entry: PersonEntry; mine: boolean }) {
   const aliases = aliasesOf(entry.aliases, mine)
   return (
     <li>
-      <a
+      <AppLink
         href={personPath(person, mine)}
         className="flex min-h-[52px] items-stretch overflow-hidden rounded-nav-row border border-rule bg-surface text-ink no-underline hover:bg-surface-2"
       >
@@ -96,7 +98,7 @@ function PersonRow({ entry, mine }: { entry: PersonEntry; mine: boolean }) {
         <span className="flex items-center px-xl">
           <RowArrow />
         </span>
-      </a>
+      </AppLink>
     </li>
   )
 }
@@ -132,7 +134,7 @@ export function PeopleList({
       </div>
       {/* The Casas are groups of Pessoas (#487): their way in is here, so
           the bar keeps its four tabs. */}
-      <a
+      <AppLink
         href={HOUSEHOLDS_PATH}
         className={buttonVariants({
           variant: 'option',
@@ -140,7 +142,7 @@ export function PeopleList({
         })}
       >
         {PEOPLE.households}
-      </a>
+      </AppLink>
       {gone && <Alert>{PEOPLE.gone[gone]}</Alert>}
       {removed && <PlainNotice>{PEOPLE.removed}</PlainNotice>}
       {!people ? (
@@ -170,7 +172,7 @@ function useCreatePost(refusal: CreateState['refusal']) {
     refusal,
     refusalOn(isPersonCreateRefusal),
   )
-  const post = useFetchForm(onAnswer)
+  const post = useMutationSubmit(onAnswer)
   const field = refused === undefined ? undefined : FIELD_OF[refused]
   const [clearedAt, setClearedAt] = useState<number | null>(null)
   const focused = useRef<HTMLInputElement>(null)
@@ -218,8 +220,7 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
     useCreatePost(state?.refusal)
   return (
     <Disclosure summary={create.title} open={state?.refusal !== undefined}>
-      <form
-        method="post"
+      <MutationForm
         action="/pessoas/nova/enviar"
         aria-label={create.title}
         onSubmit={onSubmit}
@@ -275,7 +276,7 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
         <Submit variant="primary" disabled={busy !== null}>
           {busy === null ? create.submit : create.submitting}
         </Submit>
-      </form>
+      </MutationForm>
     </Disclosure>
   )
 }

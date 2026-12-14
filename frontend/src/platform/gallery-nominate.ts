@@ -1,3 +1,10 @@
+import {
+  type Mutation,
+  authorize,
+  identity,
+  isResult,
+  failureOf,
+} from './mutation'
 // The Galeria's Indicação (#567, map #452): a poster's menu lists the open
 // Sessions where the logged-in Dono is a Presente, and nominating the film
 // for one is #506's `nominateFilm`, as her. The answer says whether the
@@ -20,7 +27,6 @@ import {
 } from '#/content/gallery-nominate'
 import { appEngine, logEngineError } from './engine'
 import { nominationRefusals } from './nominate'
-import { appPoster, failureOf, formPoster } from './form-post'
 import type { Viewer } from './gallery-rating'
 import { attendeeSlugs, sessionFilms } from './session-fields'
 import { oneAtATime } from './session-votes'
@@ -104,26 +110,26 @@ export async function nominationCheckAsOwner(
  * Session as the logged-in Dono, who signs the commit, and answers the
  * page's script in JSON. */
 export async function nominateFromGalleryAction(
-  request: Request,
+  request: Mutation,
   owner: Viewer | null,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const asked = parseNominate(await request.formData())
+) {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const asked = parseNominate(request.fields)
   const answer =
     asked === null
       ? ({ error: 'pedido' } as const)
       : await oneAtATime(asked.session, () =>
           nominate(engine, poster.person, asked),
         )
-  return Response.json(answer, { headers: { 'Cache-Control': 'no-store' } })
+  return { value: answer }
 }
 
 /** The Indicação for the app, as the logged-in Dono. */
-export const serveNominateFromGallery = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveNominateFromGallery = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return nominateFromGalleryAction(request, owner, appEngine(), origin)
 }
 

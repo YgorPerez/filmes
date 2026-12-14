@@ -48,6 +48,11 @@ if (typeof HTMLFormElement !== 'undefined') {
       for (const control of off) control.disabled = true
       try {
         super(form, submitter === form ? null : submitter)
+        // happy-dom does not emit the browser's formdata event.
+        if (form)
+          form.dispatchEvent(
+            Object.assign(new Event('formdata'), { formData: this }),
+          )
       } finally {
         for (const control of off) control.disabled = false
       }

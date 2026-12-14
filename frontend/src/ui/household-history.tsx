@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useId } from 'react'
 import { householdYearInReviewPath } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
@@ -82,12 +83,12 @@ export function HouseholdHistorySection({
           <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
             {HISTORY.none}
           </p>
-          <a
+          <AppLink
             href={`/sessoes/nova?${new URLSearchParams({ casa: household }).toString()}`}
             className={buttonClass({ variant: 'secondary' })}
           >
             {HISTORY.start}
-          </a>
+          </AppLink>
         </div>
       ) : (
         <>
@@ -95,7 +96,7 @@ export function HouseholdHistorySection({
           <ul aria-label={HISTORY.title} className="flex flex-col">
             {history.sessions.map((s) => (
               <li key={s.id} className="border-rule not-first:border-t">
-                <a
+                <AppLink
                   href={sessionPath(s.id)}
                   className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
                 >
@@ -108,7 +109,7 @@ export function HouseholdHistorySection({
                       ...s.reactions.map(reactionText),
                     ]}
                   />
-                </a>
+                </AppLink>
               </li>
             ))}
           </ul>

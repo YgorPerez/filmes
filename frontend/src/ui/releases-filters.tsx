@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import {
   listOf,
   RELEASE_MINIMUMS,
@@ -63,7 +64,7 @@ function ListChip({ search, go }: { search: ReleasesSearch; go?: Go }) {
   const on = search.lista === 'sim'
   const next = withValue(search, 'lista', on ? undefined : 'sim')
   return (
-    <a
+    <AppLink
       href={releasesHref(next)}
       aria-current={on ? 'true' : undefined}
       onClick={
@@ -83,7 +84,7 @@ function ListChip({ search, go }: { search: ReleasesSearch; go?: Go }) {
     >
       {on && <Icon name="check" size={16} />}
       {RELEASES.filters.list}
-    </a>
+    </AppLink>
   )
 }
 

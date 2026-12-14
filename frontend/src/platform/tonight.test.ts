@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // Hoje é este (#398): the link suggests tonight's film once everyone voted,
 // the Cartaz's Confirmar records it as the logged-in Dono, and then the
 // link's Votos are closed.
@@ -17,7 +18,7 @@ import { tonightAction } from './tonight'
 
 const ORIGIN = 'https://cinema.example'
 
-const where = (response: Response) => response.headers.get('location')
+const where = (response: import('./mutation').Result) => response.to
 
 /** A Session of Dono (Bruno) and Iara, with Iara's side of its link. */
 async function opened(fixture: Fixture, engine: Engine, database: string) {
@@ -61,7 +62,7 @@ const confirmAs = (
   origin = ORIGIN,
 ) =>
   tonightAction(
-    new Request(`${ORIGIN}/sessoes/${session}/hoje`, {
+    mutation(`${ORIGIN}/sessoes/${session}/hoje`, {
       method: 'POST',
       headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
       body,
@@ -80,7 +81,7 @@ const lateNo = (
   film: string,
 ) =>
   voteAction(
-    new Request(`${ORIGIN}/participar/votos?${new URLSearchParams(iara)}`, {
+    mutation(`${ORIGIN}/participar/votos?${new URLSearchParams(iara)}`, {
       method: 'POST',
       headers: {
         origin: 'null',
@@ -160,7 +161,7 @@ test('Confirmar takes only a film of the list, from a Dono among the Presentes',
   withSession(useFixture(), async ({ engine, session, films }) => {
     const confirm = (owner: string, body: string, origin?: string) =>
       confirmAs(engine, session, owner, body, origin)
-    expect((await confirm('bruno', 'filme=1')).status).toBe(303)
+    expect((await confirm('bruno', 'filme=1')).to).toBeDefined()
     expect(where(await confirm('bruno', 'filme=1'))).toBe(
       `/sessoes/${session}?erro=hoje`,
     )

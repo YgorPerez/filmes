@@ -1,3 +1,10 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+} from './mutation'
 // The same-phone swipe (#1482, #1530): the Session's Votar opens it over
 // the Cartaz, and the Dono's phone goes around the sofa, one Presente at a
 // time (`ui/phone-turns.ts` keeps the turns). The voting loops until a
@@ -26,7 +33,6 @@ import {
 import { sessionLinkSearch } from '#/content/session-link-address'
 import { VOTE_BATCH_SIZE } from '#/content/session-votes-address'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, formPoster } from './form-post'
 import { serverEnv } from './server-env'
 import {
   resolveSessionLink,
@@ -199,16 +205,16 @@ const filmsOf = (form: FormData, name: string) =>
  * does not reach. Only a Dono among the Presentes, and only a form of
  * this site. */
 export async function phoneVoteAction(
-  request: Request,
+  request: Mutation,
   owner: { readonly person: string } | null,
   session: string,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.fields
   const person = form.get('presente')
   return oneAtATime(session, async () => {
     const link = await ownerLink(session, poster.person, engine, database)
@@ -275,11 +281,7 @@ export async function phoneVoteAction(
   })
 }
 
-const answer = (status: number) =>
-  new Response(null, {
-    status,
-    headers: { 'Cache-Control': 'private, no-store' },
-  })
+const answer = (status: number) => ({ status })
 
 // --- the app's -----------------------------------------------------------------
 
@@ -288,11 +290,11 @@ export const appPhoneDeal = (session: string, owner: string, ask: DealAsk) =>
   phoneDeal(session, owner, ask, appEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of a turn's Votos, for the app. */
-export const servePhoneVotes = (request: Request, id: string) =>
+export const servePhoneVotes = (request: Mutation, id: string) =>
   // Held from the moment it arrives: the hand-off does not wait for it,
   // and a Cartaz read meanwhile waits instead (#1584).
   holding(id, async () => {
-    const { owner, origin } = await appPoster(request)
+    const { owner, origin } = await identity(request.http)
     return phoneVoteAction(
       request,
       owner,

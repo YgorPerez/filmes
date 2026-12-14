@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import type { ClaimLinkRead, ClaimLinkState } from '@filmes/engine'
 import {
   claimKeeperActionPath,
@@ -84,19 +86,17 @@ function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
         {live ? CLAIM_KEEPER.live(live.expiresOn) : CLAIM_KEEPER.none}
       </p>
       <div className="flex flex-wrap gap-md">
-        <form method="post" action={action}>
-          <input type="hidden" name="acao" value="criar" />
+        <MutationForm values={{ acao: 'criar' }} action={action}>
           <Button type="submit">
             {live ? CLAIM_KEEPER.createAgain : CLAIM_KEEPER.create}
           </Button>
-        </form>
+        </MutationForm>
         {live && (
-          <form method="post" action={action}>
-            <input type="hidden" name="acao" value="revogar" />
+          <MutationForm values={{ acao: 'revogar' }} action={action}>
             <Button type="submit" variant="option">
               {CLAIM_KEEPER.revoke}
             </Button>
-          </form>
+          </MutationForm>
         )}
       </div>
     </Slip>
@@ -164,9 +164,12 @@ function LandingBody({
             ]
           }
         </p>
-        <a href="/entrar" className={buttonVariants({ variant: 'option' })}>
+        <AppLink
+          href="/entrar"
+          className={buttonVariants({ variant: 'option' })}
+        >
           {CLAIM_LANDING.enter}
-        </a>
+        </AppLink>
       </>
     )
   return (
@@ -177,12 +180,12 @@ function LandingBody({
       ) : (
         <p className="text-balance">{CLAIM_LANDING.lead(link.name)}</p>
       )}
-      <a
+      <AppLink
         href={claimLoginPath(chave)}
         className={buttonVariants({ className: 'sm:self-start' })}
       >
         {CLAIM_LANDING.google}
-      </a>
+      </AppLink>
     </>
   )
 }
@@ -191,12 +194,12 @@ function LandingBody({
  * for a Dono, who enters with her own account. */
 export function ClaimLinkRow({ slug, name }: { slug: string; name: string }) {
   return (
-    <a
+    <AppLink
       href={claimKeeperPath(slug)}
       className="flex min-h-touch items-center justify-between gap-md border-t border-rule font-display text-row-title text-ink no-underline"
     >
       {CLAIM_KEEPER.title(name)}
       <RowArrow />
-    </a>
+    </AppLink>
   )
 }

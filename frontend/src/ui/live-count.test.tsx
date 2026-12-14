@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // Pedir filme's live count (#1634): the line, the warning of few, and the
 // form posted as she taps, the last count in italics while the next comes.
+import '#/ui/mutation.fixture'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { RequestCount } from '#/content/request-count'
@@ -118,8 +119,8 @@ describe('StepCount', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(300))
     expect(screen.getByText('40 filmes passam.')).toBeTruthy()
-    const body = fetch.mock.calls[1]?.[1]?.body as URLSearchParams
-    expect(body.toString()).toBe(countBodyOf(next))
+    const body = fetch.mock.calls[1]?.[1]?.body as FormData
+    expect(countBodyOf(body)).toBe(countBodyOf(next))
   })
 
   it('asks nothing on a screen that does not narrow, nor for another screen alone', async () => {

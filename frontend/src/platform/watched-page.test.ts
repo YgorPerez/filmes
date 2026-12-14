@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // `/u/<handle>/viu/<film>` (#1682, map #1676): a film of her "Já viu" opens
 // for whoever sees it on her Perfil, with its Curtidas and comments, and
 // is the 404 everywhere else.
@@ -125,7 +126,7 @@ describe('the page of a film she watched', () => {
       for (const [name, value] of Object.entries(fields)) body.set(name, value)
       const response = await withEngine(fixture, (engine) =>
         reactionAction(
-          new Request(`${ORIGIN}/reacoes/enviar`, {
+          mutation(`${ORIGIN}/reacoes/enviar`, {
             method: 'POST',
             headers: { origin: ORIGIN },
             body,
@@ -135,7 +136,7 @@ describe('the page of a film she watched', () => {
           ORIGIN,
         ),
       )
-      expect(response.headers.get('Location')).toMatch(
+      expect(response.to).toMatch(
         /^\/u\/ana\/viu\/tt9000101(?:\?reacao=comentado)?#/u,
       )
     }

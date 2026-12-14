@@ -1,3 +1,12 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './mutation'
 // Sessions (map #72, W1): every Session, the form that opens a new one
 // (`recommendSession`, #94) with its Presentes, Regra, Climas and
 // Restrições, and the page of one Session. The form posts to
@@ -76,7 +85,6 @@ import {
   type SessionPerson,
 } from './session-edit'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-fields'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type FormFilled, type Notes } from './notes'
 import { appPeople, createRefusalOf, type People } from './people'
 import { inviteAttendees } from './notifications'
@@ -471,9 +479,9 @@ function stepParam(form: FormData, sep: '?' | '&'): string {
 /** Back to Nova Sessão with the note `token`, on the step the form was
  * posted from (#1504): a Casa, a Programa or "Ler" fill the steps and
  * leave her where she was. */
-function backToStep(form: FormData, token: string | undefined): Response {
+function backToStep(form: FormData, token: string | undefined): Result {
   const note = token ? `?nota=${token}` : ''
-  return seeOther(`/sessoes/nova${note}${stepParam(form, note ? '&' : '?')}`)
+  return destination(`/sessoes/nova${note}${stepParam(form, note ? '&' : '?')}`)
 }
 
 /** "Salvar como Programa" (#635): saves the form's Climas and Restrições
@@ -486,13 +494,13 @@ async function saveProgramAndBack(
   owner: Owner,
   programs: Programs,
   notes: Notes,
-): Promise<Response> {
+): Promise<Result> {
   const draft = draftOf(form)
   const token = notes.remember({ warnings: [], addition: null, form: draft })
   // Saved, back on the step it was saved from (#1504); a refusal opens
   // the step of its field.
   const back = (query: string, step = '') =>
-    seeOther(`${path}?${query}${token ? `&nota=${token}` : ''}${step}`)
+    destination(`${path}?${query}${token ? `&nota=${token}` : ''}${step}`)
   const parsed = parseSessionEdit(form)
   if ('refused' in parsed) return back(`erro=${parsed.refused}`)
   const refused = await saveProgramFrom(form, parsed.ok, owner, programs)
@@ -510,14 +518,14 @@ async function sentenceFields(
   owner: string,
   sessions: Sessions,
 ): Promise<
-  { fields: Partial<SessionRequestForm>; reading: PageReading } | Response
+  { fields: Partial<SessionRequestForm>; reading: PageReading } | Result
 > {
   const read = await sessions.read(text, owner)
   if (read.exitCode !== 0) {
     if (read.output.error.code === 'invalid_usage')
-      return seeOther('/sessoes/nova?erro=frase-longa')
+      return destination('/sessoes/nova?erro=frase-longa')
     logEngineError(read)
-    return seeOther(`/sessoes/nova?erro=${failureOf(read)}`)
+    return destination(`/sessoes/nova?erro=${failureOf(read)}`)
   }
   const named = read.output.request.household
   const theirs =
@@ -569,11 +577,11 @@ async function readSentence(
   owner: string,
   sessions: Sessions,
   notes: Notes,
-): Promise<Response> {
+): Promise<Result> {
   const text = field(form, 'pedido')
-  if (text === undefined) return seeOther('/sessoes/nova?erro=frase')
+  if (text === undefined) return destination('/sessoes/nova?erro=frase')
   const read = await sentenceFields(text, owner, sessions)
-  if (read instanceof Response) return read
+  if (isResult(read)) return read
   const token = notes.remember({
     warnings: [],
     addition: null,
@@ -593,13 +601,13 @@ async function requestToOpen(
   owner: string,
   sessions: Sessions,
 ): Promise<
-  { request: SessionRequestForm; reading: PageReading | null } | Response
+  { request: SessionRequestForm; reading: PageReading | null } | Result
 > {
   const parsed = parseSessionRequest(form)
   const text = field(form, 'pedido')
   const unread = text !== undefined && field(form, READ_SENTENCE) !== text
   const refuse = (refusal: SessionRequestRefusal) =>
-    seeOther(`/sessoes/nova?erro=${refusal}`)
+    destination(`/sessoes/nova?erro=${refusal}`)
   if (!unread)
     return 'refused' in parsed
       ? refuse(parsed.refused)
@@ -608,7 +616,7 @@ async function requestToOpen(
   if ('refused' in parsed && parsed.refused !== 'presentes')
     return refuse(parsed.refused)
   const read = await sentenceFields(text, owner, sessions)
-  if (read instanceof Response) return read
+  if (isResult(read)) return read
   const set = 'ok' in parsed ? parsed.ok : draftOf(form)
   const { rule, ...rest } = set
   const explicit = rule === 'default' && read.fields.rule ? rest : set
@@ -642,13 +650,13 @@ async function applyHousehold(
   owner: string,
   sessions: Sessions,
   notes: Notes,
-): Promise<Response> {
+): Promise<Result> {
   const draft = draftOf(form)
   let fields: Partial<SessionRequestForm> = { ...draft, household: undefined }
   let name: string | undefined
   if (slug !== '') {
     const household = await householdOf(sessions, owner, slug)
-    if (household instanceof Response) return household
+    if (isResult(household)) return household
     fields = household ? fillFromHousehold(draft, household) : draft
     name = household?.name
   }
@@ -673,11 +681,11 @@ async function householdOf(
   sessions: Sessions,
   owner: string,
   slug: string,
-): Promise<HouseholdChoice | null | Response> {
+): Promise<HouseholdChoice | null | Result> {
   const theirs = await householdsOf(sessions, owner)
   if (theirs.exitCode !== 0) {
     logEngineError(theirs)
-    return seeOther(`/sessoes/nova?erro=${failureOf(theirs)}`)
+    return destination(`/sessoes/nova?erro=${failureOf(theirs)}`)
   }
   return theirs.output.find((h) => h.household === slug) ?? null
 }
@@ -691,7 +699,7 @@ export async function householdDraft(
   slug: string,
 ): Promise<NewSessionDraft | null> {
   const household = await householdOf(sessions, owner, slug)
-  if (household === null || household instanceof Response) return null
+  if (household === null || isResult(household)) return null
   return { fields: fillFromHousehold({}, household), reading: null }
 }
 
@@ -703,11 +711,11 @@ async function applyPreset(
   name: string,
   sessions: Sessions,
   notes: Notes,
-): Promise<Response> {
+): Promise<Result> {
   const presets = await sessions.presets()
   if (presets.exitCode !== 0) {
     logEngineError(presets)
-    return seeOther(`/sessoes/nova?erro=${failureOf(presets)}`)
+    return destination(`/sessoes/nova?erro=${failureOf(presets)}`)
   }
   const preset = presets.output.find((p) => p.name === name)
   const draft = draftOf(form)
@@ -735,7 +743,7 @@ const withPreset = (
 }
 
 /** The search redirects without putting the request's fields in the URL. */
-function searchSimilar(form: FormData, notes: Notes): Response {
+function searchSimilar(form: FormData, notes: Notes): Result {
   const previous = notes.recall(field(form, 'nota'))
   const token = notes.remember({
     warnings: [],
@@ -747,7 +755,7 @@ function searchSimilar(form: FormData, notes: Notes): Response {
   const query = field(form, 'buscar')?.slice(0, 200)
   if (query) params.set('buscar', query)
   if (token) params.set('nota', token)
-  return seeOther(`/sessoes/nova?${params}`)
+  return destination(`/sessoes/nova?${params}`)
 }
 
 /** Whether the form asks to add a Pessoa (#971): her button, or Enter
@@ -767,7 +775,7 @@ async function addPersonAndBack(
   owner: Owner,
   people: Pick<People, 'create'>,
   notes: Notes,
-): Promise<Response> {
+): Promise<Result> {
   const draft = draftOf(form)
   const reading = notes.recall(field(form, 'nota'))?.reading
   const back = (
@@ -781,7 +789,7 @@ async function addPersonAndBack(
       reading,
     })
     if (token) query.set('nota', token)
-    return seeOther(`/sessoes/nova?${query.toString()}`)
+    return destination(`/sessoes/nova?${query.toString()}`)
   }
   const name = field(form, 'pessoa-nova')
   if (name === undefined)
@@ -809,13 +817,13 @@ async function addPersonAndBack(
 /** "Continuar nela" (#548): to the edit of today's open Session `id`,
  * filled with what the form asks, kept in a note. Opens nothing; the
  * edit's own form saves. */
-function continueIn(id: string, form: FormData, notes: Notes): Response {
+function continueIn(id: string, form: FormData, notes: Notes): Result {
   const token = notes.remember({
     warnings: [],
     addition: null,
     form: draftOf(form),
   })
-  return seeOther(`${sessionEditPath(id)}${token ? `?nota=${token}` : ''}`)
+  return destination(`${sessionEditPath(id)}${token ? `?nota=${token}` : ''}`)
 }
 
 /** `POST /sessoes/nova/enviar`: opens the Session the form asks for as the
@@ -828,7 +836,7 @@ function continueIn(id: string, form: FormData, notes: Notes): Response {
  * (`continuar=<id>`: `continueIn`). Only a Dono, and only a form of
  * this site (the `Origin`): the page gate does not cover this route. */
 export async function sessionRequestAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   sessions: Sessions,
   notes: Notes,
@@ -837,10 +845,10 @@ export async function sessionRequestAction(
   programs?: Programs,
   /** "Acrescentar" a Pessoa's engine (#971): the app's when absent. */
   people?: Pick<People, 'create'>,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.fields
   if (programSaveAsked(form))
     return saveProgramAndBack(
       form,
@@ -862,17 +870,17 @@ export async function sessionRequestAction(
   const today = field(form, 'continuar')
   if (today !== undefined) return continueIn(today, form, notes)
   const asked = await requestToOpen(form, poster.person, sessions)
-  if (asked instanceof Response) return asked
+  if (isResult(asked)) return asked
   const opened = await sessions.open(asked.request, poster.person)
   if (opened.exitCode !== 0)
-    return seeOther(`/sessoes/nova?erro=${refusalOf(opened)}`)
+    return destination(`/sessoes/nova?erro=${refusalOf(opened)}`)
   const { id, warnings } = opened.output
   const token = notes.remember({
     warnings,
     addition: null,
     ...(asked.reading && { reading: asked.reading }),
   })
-  return seeOther(
+  return destination(
     `/sessoes/${encodeURIComponent(id)}?feito=aberta${token ? `&nota=${token}` : ''}`,
   )
 }
@@ -883,21 +891,16 @@ export async function sessionRequestAction(
  * request the form would refuse, or a failed preparation, leaves the open
  * to compute (and refuse) as before. Only a Dono, from this site. */
 export async function sessionPrepareAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   sessions: Sessions,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const asked = await requestToOpen(
-    await request.formData(),
-    poster.person,
-    sessions,
-  )
-  if (!(asked instanceof Response))
-    await sessions.prepare?.(asked.request, poster.person)
-  return new Response(null, { status: 204 })
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const asked = await requestToOpen(request.fields, poster.person, sessions)
+  if (!isResult(asked)) await sessions.prepare?.(asked.request, poster.person)
+  return { status: 204 }
 }
 
 // --- "Ler" ---------------------------------------------------------------------
@@ -984,8 +987,8 @@ export const appRequestOptions = (viewer: string) =>
 
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveSessionRequest = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveSessionRequest = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return sessionRequestAction(
     request,
     owner,
@@ -996,8 +999,8 @@ export const serveSessionRequest = async (request: Request) => {
 }
 
 /** The Resumo's preparation for the app (#1583). */
-export const serveSessionPrepare = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveSessionPrepare = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return sessionPrepareAction(
     request,
     owner,
@@ -1039,7 +1042,7 @@ function editRefusalOf(outcome: { output: ErrorOutput }): SessionEditRefusal {
  * form saying why not (`?erro=`). Only a Dono among the Presentes, and
  * only a form of this site (the `Origin`). */
 export async function sessionEditAction(
-  request: Request,
+  request: Mutation,
   id: string,
   owner: Owner | null,
   edits: SessionEdits,
@@ -1047,12 +1050,12 @@ export async function sessionEditAction(
   origin: string | undefined,
   /** "Salvar como Programa"'s engine: the app's when absent. */
   programs?: Programs,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const back = (why: SessionEditRefusal) =>
-    seeOther(`${sessionEditPath(id)}?erro=${why}`)
-  const form = await request.formData()
+    destination(`${sessionEditPath(id)}?erro=${why}`)
+  const form = request.fields
   if (programSaveAsked(form))
     return saveProgramAndBack(
       form,
@@ -1069,13 +1072,13 @@ export async function sessionEditAction(
     warnings: done.output.warnings,
     addition: null,
   })
-  return seeOther(
+  return destination(
     `${sessionEditBack(id)}?feito=regerada${token ? `&nota=${token}` : ''}`,
   )
 }
 
 /** The edit form's route for the app. */
-export const serveSessionEdit = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveSessionEdit = async (request: Mutation, id: string) => {
+  const { owner, origin } = await identity(request.http)
   return sessionEditAction(request, id, owner, appEdits(), appNotes(), origin)
 }

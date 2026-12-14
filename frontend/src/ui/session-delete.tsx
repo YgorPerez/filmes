@@ -1,6 +1,7 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
 import { useId, useRef } from 'react'
 import { buttonVariants } from './session-actions'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
 import { Icon } from './ds/icons'
 import { mergeClasses } from './kit/class-merge'
 import { MENU_ROW } from './kit/menu-row'
@@ -16,7 +17,7 @@ export function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const description = useId()
-  const { onSubmit, busy, failed } = useFetchForm()
+  const { onSubmit, busy, failed } = useMutationSubmit()
   // The dialog opens only with the JavaScript: until the page hydrates the
   // button waits disabled, or a tap would be lost (#984).
   const live = useHydrated()
@@ -42,8 +43,7 @@ export function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
         aria-describedby={description}
         className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
       >
-        <form
-          method="post"
+        <MutationForm
           action={action}
           onSubmit={onSubmit}
           className="flex flex-col gap-lg"
@@ -63,7 +63,7 @@ export function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
             busy={busy !== null}
             onCancel={() => dialog.current?.close()}
           />
-        </form>
+        </MutationForm>
       </dialog>
     </>
   )

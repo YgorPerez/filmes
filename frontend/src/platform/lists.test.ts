@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import {
   listCreate,
   listGet,
@@ -11,10 +12,6 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { Route as Clone } from '#/routes/lista/clonar'
-import { Route as Create } from '#/routes/lista/criar'
-import { Route as Remove } from '#/routes/lista/excluir'
-import { Route as Save } from '#/routes/lista/salvar'
 import type { Owner } from './owners'
 import {
   cloneAction,
@@ -64,14 +61,14 @@ const post = (
 ) => {
   const body = new FormData()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}${path}`, {
+  return mutation(`${ORIGIN}${path}`, {
     method: 'POST',
     headers: { origin },
     body,
   })
 }
 
-const location = (response: Response) => response.headers.get('Location')
+const location = (response: import('./mutation').Result) => response.to
 
 /** The editor's whole form for `list`, with `extra` fields. */
 const editorForm = (
@@ -452,19 +449,4 @@ it('is null when the engine cannot answer', async () => {
   expect(
     (await fixture.ok(listGet({ id: list.id, viewer: 'ana' }))).title,
   ).toBe('Faróis')
-})
-
-describe('the Listas routes', () => {
-  it('send a POST with no login to the login', async () => {
-    for (const route of [Create, Save, Remove, Clone]) {
-      const handlers = route.options.server?.handlers as {
-        POST: (ctx: { request: Request }) => Promise<Response>
-      }
-      const response = await handlers.POST({
-        request: post('/lista/x', [['id', 'x']]),
-      })
-      expect(response.status).toBe(303)
-      expect(location(response)).toBe('/entrar')
-    }
-  })
 })

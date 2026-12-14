@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -40,7 +41,7 @@ async function setup(fixture: Fixture) {
     headers: Record<string, string> = SAME,
   ) =>
     joinCodeAction(
-      new Request(`${ORIGIN}/participar/codigo`, {
+      mutation(`${ORIGIN}/participar/codigo`, {
         method: 'POST',
         headers: { ...headers, 'x-forwarded-for': '203.0.113.7' },
         body: new URLSearchParams({ codigo: code }),
@@ -59,8 +60,8 @@ test('the code typed in lower case lands on the Session link', async () => {
   try {
     const answer = await type(code.toLowerCase())
 
-    expect(answer.status).toBe(303)
-    const location = answer.headers.get('location') ?? ''
+    expect(answer.to).toBeDefined()
+    const location = answer.to ?? ''
     expect(location).toMatch(/^\/participar\?sessao=/u)
     const search = Object.fromEntries(new URL(location, ORIGIN).searchParams)
     const link = await resolveSessionLink(
@@ -78,14 +79,10 @@ test('the code typed in lower case lands on the Session link', async () => {
 test('a told Session and an unknown code go back to the field, saying which', async () => {
   const { engine, session, code, type } = await setup(useFixture())
   try {
-    expect((await type('ZZZZZZ')).headers.get('location')).toBe(
-      '/participar?codigo=inexistente',
-    )
+    expect((await type('ZZZZZZ')).to).toBe('/participar?codigo=inexistente')
     const told = await engine.run(recordFeedback({ session, film: null }))
     expect(told.exitCode).toBe(0)
-    expect((await type(code)).headers.get('location')).toBe(
-      '/participar?codigo=contada',
-    )
+    expect((await type(code)).to).toBe('/participar?codigo=contada')
   } finally {
     await engine.dispose()
   }
@@ -96,14 +93,14 @@ test('after five wrong codes in a minute, even the right one waits', async () =>
   try {
     for (let n = 0; n < 4; n++) await type('ZZZZZZ', n * 1000)
     // The fifth wrong code says the wait at once (#1425).
-    expect((await type('ZZZZZZ', 4000)).headers.get('location')).toBe(
+    expect((await type('ZZZZZZ', 4000)).to).toBe(
       '/participar?codigo=espera&segundos=60',
     )
 
-    expect((await type(code, 6000)).headers.get('location')).toBe(
+    expect((await type(code, 6000)).to).toBe(
       '/participar?codigo=espera&segundos=58',
     )
-    expect((await type(code, 4000 + 60_000)).headers.get('location')).toMatch(
+    expect((await type(code, 4000 + 60_000)).to).toMatch(
       /^\/participar\?sessao=/u,
     )
   } finally {

@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // The rating screen (#144) on the real engine fixture: the Fila de Notas the
 // page shows, and "Pronto", which writes the draft's Notas in one go.
 import { makeEngine } from '@filmes/engine'
@@ -24,7 +25,7 @@ const ORIGIN = 'http://localhost'
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/notas/enviar`, {
+  return mutation(`${ORIGIN}/notas/enviar`, {
     method: 'POST',
     body,
     headers: { origin },
@@ -162,8 +163,8 @@ describe('Pronto', () => {
       ),
     )
 
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/meu-gosto/notas?feito=2')
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe('/meu-gosto/notas?feito=2')
     const file = readFileSync(join(fixture.data, 'people', 'teo.md'), 'utf8')
     expect(file).toContain('Pequenos Milagres')
     expect(file).toContain('Deserto Branco')
@@ -187,8 +188,8 @@ describe('Pronto', () => {
       ),
     )
 
-    expect(unknown.headers.get('Location')).toBe('/meu-gosto/notas?erro=alvo')
-    expect(nobody.headers.get('Location')).toBe('/entrar')
+    expect(unknown.to).toBe('/meu-gosto/notas?erro=alvo')
+    expect(nobody.to).toBe('/entrar')
     expect(elsewhere.status).toBe(403)
   })
 
@@ -199,7 +200,7 @@ describe('Pronto', () => {
       rateAction(post({}), TEO, r, ORIGIN),
     )
 
-    expect(empty.headers.get('Location')).toBe('/meu-gosto/notas?erro=pedido')
+    expect(empty.to).toBe('/meu-gosto/notas?erro=pedido')
   })
 })
 

@@ -1,17 +1,13 @@
-// A form that posts by `fetch` once the JavaScript is in (#235), for the
-// screens whose forms only need to know whether their post is running: a
-// plain `<form method="post">` before it (`useFetchForm`).
-
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { useFetchForm, type Answered } from './fetch-form'
+import { useMutationSubmit, type Answered } from './mutation-submit'
 import { Alert, PostFailed } from './status'
 
 type OnAnswer = (to: string, form: HTMLFormElement) => Answered
 
 const PostAnswer = createContext<OnAnswer | undefined>(undefined)
 
-/** What the screen does with the answer of each `PostForm` in `children`,
- * as `useFetchForm`'s `onAnswer` (`usePostedFeedback`); without it, the
+/** What the screen does with the answer of each `ValidatedForm` in `children`,
+ * as `useMutationSubmit`'s `onAnswer` (`usePostedFeedback`); without it, the
  * page goes to the answer. */
 export function PostAnswers({
   onAnswer,
@@ -76,8 +72,9 @@ function firstInvalid(form: HTMLFormElement): Checked | null {
  * said in Portuguese, under it when `children` read it (`said`, with
  * `fieldMessages`), over them otherwise. `check` says the form's own
  * problems first, without the post, when it returns false. */
-export function PostForm({
+export function ValidatedForm({
   action,
+  values,
   label,
   className,
   upload = false,
@@ -86,6 +83,7 @@ export function PostForm({
   children,
 }: {
   action: string
+  values?: Values
   label?: string
   className?: string
   upload?: boolean
@@ -97,12 +95,13 @@ export function PostForm({
     said: (name: string) => string | undefined,
   ) => ReactNode
 }) {
-  const { onSubmit, busy, failed } = useFetchForm(useContext(PostAnswer))
+  const { onSubmit, busy, failed } = useMutationSubmit(useContext(PostAnswer))
   const [invalid, setInvalid] = useState<InvalidField | null>(null)
   const said = (name: string) =>
     invalid?.name === name ? invalid.text : undefined
   return (
     <form
+      ref={bindValues(values)}
       method="post"
       action={action}
       encType={upload ? 'multipart/form-data' : undefined}
@@ -142,4 +141,46 @@ export function PostForm({
       {children(busy !== null, said)}
     </form>
   )
+}
+
+
+/** Forms with custom controls can handle a submit locally. Anything left
+ * unhandled uses the same navigation, cache invalidation and error UI. */
+export function MutationForm({children,onSubmit,values,ref,...props}: import('react').ComponentProps<'form'> & {values?:Values}){
+  const mutation=useMutationSubmit(useContext(PostAnswer))
+  return <form {...props} ref={bindValues(values,ref)} method="post" onSubmit={event=>{
+    onSubmit?.(event)
+    if(!event.defaultPrevented) mutation.onSubmit(event)
+  }}>
+    <PostFailed failed={mutation.failed}/>
+    {children}
+  </form>
+}
+
+
+type Values = Record<string, string | number | undefined | null | readonly string[]>
+
+/** Append state at collection time, including when a live preview reads the
+ * controls before submission. React cleans up the previous render's listener. */
+function bindValues(values?:Values,ref?:import('react').Ref<HTMLFormElement>){
+  if(!values) return ref
+  return (form:HTMLFormElement|null)=>{
+    if(!form)return
+    if(ref && typeof ref!=='function') ref.current=form
+    const cleanup=typeof ref==='function'?ref(form):undefined
+    const add=({formData}:FormDataEvent)=>{
+      for(const [name,value] of Object.entries(values)){
+        if(value==null)continue
+        if(Array.isArray(value))for(const entry of value)formData.append(name,String(entry))
+        else formData.append(name,String(value))
+      }
+    }
+    form.addEventListener('formdata',add)
+    return ()=>{
+      form.removeEventListener('formdata',add)
+      if(cleanup)cleanup()
+      else if(typeof ref==='function')ref(null)
+      else if(ref)ref.current=null
+    }
+  }
 }

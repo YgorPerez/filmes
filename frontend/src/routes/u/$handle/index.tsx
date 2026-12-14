@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { followNotice, readFollowState } from '#/content/follows'
 import { asFollowerSearch, PROFILE_HEADERS } from '#/content/profile'
@@ -6,7 +7,7 @@ import { moderationSearch } from '#/content/moderation-form'
 import { FollowButton } from '#/ui/follow-button'
 import { FollowerViewBar } from '#/ui/follower-view-bar'
 import { useListPages } from '#/ui/kit/infinite-list'
-import { PostAnswers } from '#/ui/kit/post-form'
+import { PostAnswers } from '#/ui/kit/mutation-form'
 import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
 import { ProfileLists, ProfileScreen, ProfileSkeleton } from '#/ui/profile'
 import { ProfileFavorites } from '#/ui/profile-favorites'
@@ -238,12 +239,12 @@ function Watched({
       more={list}
       {...(off && {
         note: (
-          <a
+          <AppLink
             href={myTastePath('conta', 'perfil')}
             className="underline underline-offset-3"
           >
             {WATCHED.section.off}
-          </a>
+          </AppLink>
         ),
       })}
     />

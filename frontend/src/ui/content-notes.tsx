@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ContentNote, ContentNotes } from '@filmes/engine'
 import { useState } from 'react'
 import type { LoadContentNotes } from './content-notes-loader'
@@ -33,7 +34,7 @@ export function ContentNotesList({ notes }: { notes: ContentNotes }) {
       )}
       {notes.source && (
         <p className="text-meta text-ink-2">
-          <a
+          <AppLink
             href="https://www.doesthedogdie.com"
             target="_blank"
             rel="noopener noreferrer"
@@ -41,7 +42,7 @@ export function ContentNotesList({ notes }: { notes: ContentNotes }) {
             className="underline"
           >
             {notes.source.attribution}
-          </a>
+          </AppLink>
         </p>
       )}
     </div>

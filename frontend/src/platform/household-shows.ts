@@ -1,3 +1,11 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+} from './mutation'
 // The Progresso da Casa in the app (#526): the "Continuar assistindo" of a
 // Casa's page, each show with the Casa's next episode, the episodes its
 // marking sheet offers and the cover; and `POST /casas/<slug>/series`,
@@ -31,7 +39,6 @@ import {
   type ShowMarking,
 } from '#/content/show-progress'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import type { ShowEntry, WatchingShow } from './show-progress'
 
@@ -146,21 +153,21 @@ async function act(
  * what happened. A Casa she cannot see goes to the list of Casas, as the
  * Casa's other forms. Only a Dono, and only a form of this site. */
 export async function householdShowAction(
-  request: Request,
+  request: Mutation,
   household: string,
   owner: Owner | null,
   shelf: HouseholdShelf,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const page = householdPath(household)
-  const marking = parseShowMarking(await request.formData())
-  if (marking === null) return seeOther(page)
+  const marking = parseShowMarking(request.fields)
+  if (marking === null) return destination(page)
   const done = await act(household, marking, shelf)
-  if (done === null) return seeOther(`${HOUSEHOLDS_PATH}?erro=casa`)
+  if (done === null) return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
   const query = new URLSearchParams(showDoneQuery(done))
-  return seeOther(`${page}?${query.toString()}#${HOUSEHOLD_SHOWS_ANCHOR}`)
+  return destination(`${page}?${query.toString()}#${HOUSEHOLD_SHOWS_ANCHOR}`)
 }
 
 // --- the app's ---------------------------------------------------------------
@@ -196,10 +203,10 @@ export const appHouseholdShows = (household: string, owner: Owner) =>
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */
 export const serveHouseholdShows = async (
-  request: Request,
+  request: Mutation,
   household: string,
 ) => {
-  const { owner, origin } = await appPoster(request)
+  const { owner, origin } = await identity(request.http)
   return householdShowAction(
     request,
     household,

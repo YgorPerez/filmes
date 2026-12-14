@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
 import { SHELL } from './shell.copy'
@@ -11,13 +12,13 @@ import { SkipLink, SkipTarget } from './skip-link'
  * system's word mark (#993), as the tab bar writes it from 900px. */
 function Brand() {
   return (
-    <a
+    <AppLink
       href="/"
       aria-label={SHELL.home}
       className="inline-flex min-h-11 items-center rounded-sm text-title-m text-brand-ink no-underline font-stretch-condensed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       {SHELL.brand}
-    </a>
+    </AppLink>
   )
 }
 
@@ -62,12 +63,12 @@ export function OutsideShell({
         <div className="mx-auto flex min-h-14 max-w-page items-center justify-between px-4">
           <Brand />
           {signIn && (
-            <a
+            <AppLink
               href={typeof signIn === 'string' ? signIn : '/entrar'}
               className={buttonClass({ variant: 'secondary' })}
             >
               {SHELL.signIn}
-            </a>
+            </AppLink>
           )}
         </div>
       </header>

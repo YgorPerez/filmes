@@ -1,3 +1,4 @@
+import { mutate } from '#/content/mutations'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useState } from 'react'
@@ -219,12 +220,10 @@ async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
   if (post.request) form.set('pedido', post.request)
   // The hand-off does not wait for it (#1584): a reload or a link away
   // must not drop it.
-  const sent = await fetch(phoneVotesPath(session), {
-    method: 'POST',
-    body: form,
-    keepalive: true,
+  const sent = await mutate(phoneVotesPath(session), form, {
+    fetch: (input, init) => fetch(input, { ...init, keepalive: true }),
   }).catch(() => null)
-  return sent?.ok ?? false
+  return sent !== null && 'status' in sent && sent.status === 204
 }
 
 /** The phone's match as tonight's film (#1511), as the Cartaz's Hoje é
@@ -232,11 +231,7 @@ async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
 const confirmMatch = (session: string, film: string) => {
   const form = new FormData()
   form.set('filme', film)
-  return fetch(`${sessionPath(session)}/hoje`, {
-    method: 'POST',
-    body: form,
-    redirect: 'manual',
-  })
+  return mutate(`${sessionPath(session)}/hoje`, form)
 }
 
 /** The same-phone swipe over the Cartaz (#1482, #1530): right after Nova

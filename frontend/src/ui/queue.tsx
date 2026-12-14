@@ -5,7 +5,7 @@ import { importsPath, MY_TASTE, QUEUE_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { QueueEntry, QueuePage, QueueSuggestion } from '#/platform/imports'
 import { QUEUE } from './queue.copy'
-import { PostAnswers, PostForm } from './kit/post-form'
+import { PostAnswers, ValidatedForm } from './kit/mutation-form'
 import { usePostedFeedback } from './kit/posted-feedback'
 import { Screen } from './ds/screen'
 import { KitIcon as Icon } from './kit/icon'
@@ -17,7 +17,7 @@ import { Button } from './ds/button'
 import type { FilmMatch } from '@filmes/engine'
 import { CatalogCombobox } from './catalog-combobox'
 import { filmOptions } from './search-items'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import { searchFilms } from './kit/film-search'
 import { useSearchCovers } from './kit/search-covers'
 import { FilmTitle } from './kit/film-title'
@@ -66,16 +66,19 @@ function QueueForm({
   children: (busy: boolean) => ReactNode
 }) {
   return (
-    <PostForm action="/fila/acao" label={label} className={className}>
+    <ValidatedForm
+      values={{ acao: action, id: id !== undefined ? id : undefined }}
+      action="/fila/acao"
+      label={label}
+      className={className}
+    >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value={action} />
-          {id !== undefined && <input type="hidden" name="id" value={id} />}
           <FromField />
           {children(busy)}
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

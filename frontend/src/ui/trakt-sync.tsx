@@ -1,10 +1,11 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
 import { FoldRow } from './kit/fold-row'
 import { buttonClass } from './ds/button-class'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { RowArrow } from './kit/row-arrow'
 import { Alert, Section, Submit } from './person-parts'
 import { TRAKT_SYNC as COPY } from './trakt-sync.copy'
@@ -86,7 +87,7 @@ export function TraktSync({
         />
       )}
       {own && (
-        <a
+        <AppLink
           href={TRAKT_PATH}
           className={buttonClass({
             // The Letterboxd upload is the page's one orange button.
@@ -96,7 +97,7 @@ export function TraktSync({
         >
           {mine ? COPY.manage : COPY.connectLink}
           <RowArrow />
-        </a>
+        </AppLink>
       )}
       {!mine && (
         <ProfileWay action={action} name={name} own={own} user={link.user} />
@@ -177,16 +178,15 @@ function SyncForm({
   name?: string
 }) {
   return (
-    <PostForm action={action} label={name}>
+    <ValidatedForm values={{ acao: 'trakt' }} action={action} label={name}>
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="trakt" />
           <Submit disabled={busy}>
             <BusyLabel busy={busy} label={label} pending={COPY.busy} />
           </Submit>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -201,14 +201,14 @@ function UserForm({
   own: boolean
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: 'trakt' }}
       action={action}
       label={COPY.readLabel}
       className="flex flex-col gap-xl"
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="trakt" />
           <FieldLabel label={COPY.user} hint={COPY.userHint}>
             <input
               type="text"
@@ -237,6 +237,6 @@ function UserForm({
           </Submit>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }

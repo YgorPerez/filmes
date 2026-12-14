@@ -1,8 +1,9 @@
+import { AppLink } from '#/ui/app-link'
 import { useState } from 'react'
 import type { SeenCheckFilm, SeenCheckPerson } from '@filmes/engine'
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { Alert } from './kit/status'
 import { KitIcon as Icon } from './kit/icon'
 import type { TitleKind } from './billboard.copy'
@@ -75,12 +76,12 @@ function FilmToggle({
         </span>
       </label>
       {marked && (
-        <a
+        <AppLink
           href={`#${ratingAnchor(person, film.id)}`}
           className="inline-flex min-h-touch items-center px-2xs text-caption font-bold text-fg underline underline-offset-2"
         >
           {SEEN_CHECK.tileRating(rating)}
-        </a>
+        </AppLink>
       )}
     </li>
   )
@@ -314,17 +315,14 @@ function PersonForm({
   row = false,
 }: PersonFormProps) {
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ ...fields, presente: person.person }}
       action={action}
       label={SEEN_CHECK.legend(person.name, kind)}
       className={`flex flex-col gap-md pt-sm pb-xs ${row ? 'px-xl max-[480px]:px-lg' : ''}`}
     >
       {(busy) => (
         <>
-          {Object.entries(fields).map(([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-          <input type="hidden" name="presente" value={person.person} />
           <fieldset>
             <legend className="sr-only">
               {SEEN_CHECK.legend(person.name, kind)}
@@ -383,7 +381,7 @@ function PersonForm({
           />
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

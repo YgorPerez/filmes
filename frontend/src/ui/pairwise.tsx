@@ -1,10 +1,11 @@
+import { AppLink } from '#/ui/app-link'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { OPENING } from './page-skeleton'
 import type { PairFilm, PairwisePage } from '#/platform/pairwise'
 import { GroupPickQuestion } from './group-pick'
 import { buttonVariants } from './session-actions'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { Alert } from './kit/status'
 import { Notice } from './ds/notice'
 import { GROUP_PICK } from './group-pick.copy'
@@ -123,9 +124,12 @@ function PairsDone({
       <p role="status" className="max-w-[60ch] text-pretty text-fg-2">
         {done ? PAIRWISE.done(owner, dona) : PAIRWISE.none}
       </p>
-      <a href={back} className={buttonVariants({ className: 'self-start' })}>
+      <AppLink
+        href={back}
+        className={buttonVariants({ className: 'self-start' })}
+      >
         {PAIRWISE.back}
-      </a>
+      </AppLink>
     </section>
   )
 }
@@ -134,13 +138,11 @@ function PairsDone({
 function PairFields({
   page,
   pair,
-  link,
   busy,
   progress,
 }: {
   page: PairwisePage
   pair: readonly [PairFilm, PairFilm]
-  link: PairwiseLink
   busy: boolean
   progress: RefObject<HTMLParagraphElement | null>
 }) {
@@ -165,11 +167,7 @@ function PairFields({
           />
         </p>
       </div>
-      <input type="hidden" name="sessao" value={link.session} />
-      <input type="hidden" name="chave" value={link.token} />
-      <input type="hidden" name="presente" value={link.person} />
-      <input type="hidden" name="a" value={pair[0].id} />
-      <input type="hidden" name="b" value={pair[1].id} />
+
       <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
         {pair.map((film) => (
           <Choice
@@ -252,7 +250,14 @@ function PairQuestion({
           {failed && <Alert>{PAIRWISE.failed}</Alert>}
           {/* One form per pair (#1037): the next pair never inherits the
               last one's post. */}
-          <PostForm
+          <ValidatedForm
+            values={{
+              sessao: link.session,
+              chave: link.token,
+              presente: link.person,
+              a: pair[0].id,
+              b: pair[1].id,
+            }}
             key={`${pair[0].id}-${pair[1].id}`}
             action="/participar/perguntas/enviar"
             label={PAIRWISE.title}
@@ -262,17 +267,16 @@ function PairQuestion({
               <PairFields
                 page={page}
                 pair={pair}
-                link={link}
                 busy={busy}
                 progress={progress}
               />
             )}
-          </PostForm>
+          </ValidatedForm>
         </>
       )}
-      <a href={back} className={buttonVariants({ variant: 'link' })}>
+      <AppLink href={back} className={buttonVariants({ variant: 'link' })}>
         {PAIRWISE.back}
-      </a>
+      </AppLink>
     </section>
   )
 }

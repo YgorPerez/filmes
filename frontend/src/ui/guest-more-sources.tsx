@@ -3,7 +3,7 @@ import type { GuestImportForm, GuestImportRefusal } from '#/content/guest-link'
 import { buttonVariants } from './session-actions'
 import { CsvMapper } from './csv-mapper'
 import { FilePicker } from './kit/file-picker'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { BusyLabel } from './kit/busy-label'
 import { GUEST_IMPORT } from './guest-link.copy'
 import { MORE_REFUSALS } from './guest-import-refusals'
@@ -40,7 +40,8 @@ function OtherFileForm({
   const { other, picker } = PERSON_IMPORTS
   const copy = GUEST_IMPORT.more.file
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: 'arquivo' }}
       action={action}
       label={copy.title}
       upload
@@ -50,7 +51,7 @@ function OtherFileForm({
       {(busy, said) => (
         <>
           <h3 className="text-title-s">{copy.title}</h3>
-          <input type="hidden" name="acao" value="arquivo" />
+
           <FilePicker
             name="arquivo"
             label={other.file}
@@ -76,7 +77,7 @@ function OtherFileForm({
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type {
   GroupChosenFilm,
   GroupReviewChoice,
@@ -230,9 +231,12 @@ function Highlight({
         className="w-full max-w-[200px]"
       />
       <p className="flex flex-col gap-2xs">
-        <a href={sessionPath(choice.session)} className="text-body text-ink">
+        <AppLink
+          href={sessionPath(choice.session)}
+          className="text-body text-ink"
+        >
           {title}
-        </a>
+        </AppLink>
         <span className="text-meta text-ink-2 tabular-nums">
           {[
             ...(mean ? [COPY.liked.mean(choice.liking)] : []),

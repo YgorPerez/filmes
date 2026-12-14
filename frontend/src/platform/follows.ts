@@ -1,3 +1,11 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+} from './mutation'
 // Seguir on the Perfil (#599, map #459): whether the logged-in Pessoa
 // follows the one at `/u/<handle>`, the button's POST (`follow`,
 // `unfollow`, #597) and the pages of who follows a Perfil and whom it
@@ -17,7 +25,6 @@ import {
 } from '@filmes/engine'
 import type { FollowNotice } from '#/content/follows'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
 /** Whether `owner` follows the Perfil at `handle`; null where the button
@@ -46,20 +53,20 @@ export async function followState(
 }
 
 const back = (handle: string, notice: FollowNotice) =>
-  seeOther(`/u/${encodeURIComponent(handle)}?seguir=${notice}`)
+  destination(`/u/${encodeURIComponent(handle)}?seguir=${notice}`)
 
 /** The button's POST: `acao=seguir` follows the Perfil at `handle`,
  * `acao=deixar` stops. */
 export async function followAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
   handle: string,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const action = (await request.formData()).get('acao')
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const action = request.fields.get('acao')
   if (action !== 'seguir' && action !== 'deixar') return back(handle, 'falha')
   const input = {
     handle,
@@ -77,8 +84,8 @@ export async function followAction(
 }
 
 /** The button's route for the app. */
-export const serveFollow = async (request: Request, handle: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveFollow = async (request: Mutation, handle: string) => {
+  const { owner, origin } = await identity(request.http)
   return followAction(request, owner, appEngine(), origin, handle)
 }
 

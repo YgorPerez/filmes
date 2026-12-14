@@ -17,7 +17,7 @@ import { FieldLabel } from './kit/field-label'
 import { FilePicker } from './kit/file-picker'
 import { FilmTitle } from './kit/film-title'
 import { Option } from './kit/option'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { StatTile } from './kit/stat-tile'
 import { Alert, Section, Submit } from './person-parts'
 import { Button } from './ds/button'
@@ -142,7 +142,8 @@ export function CsvMapper({
   const film = state.columns.imdb !== '' || state.columns.title !== ''
   return (
     <Section id="outro-csv" title={COPY.title} lead={COPY.lead} plain={plain}>
-      <PostForm
+      <ValidatedForm
+        values={{ acao: 'csv' }}
         action={target}
         upload
         label={COPY.title}
@@ -150,7 +151,6 @@ export function CsvMapper({
       >
         {(busy) => (
           <>
-            <input type="hidden" name="acao" value="csv" />
             <FilePicker
               name="arquivo"
               label={COPY.file}
@@ -193,7 +193,7 @@ export function CsvMapper({
             )}
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </Section>
   )
 }

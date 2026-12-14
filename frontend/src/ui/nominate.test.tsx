@@ -2,6 +2,7 @@
 // The Indicação page (#506): each film posts itself with the link, the
 // engine's refusal shows on the page, the films the check refused say why
 // before anyone taps (#1077), and a search that found nothing says so.
+import '#/ui/mutation.fixture'
 import {
   cleanup,
   fireEvent,
@@ -100,7 +101,7 @@ describe('NominatePage', () => {
   })
 
   it('posts to the server itself, and says to try again when it does not answer', async () => {
-    const asked: { url: string; accept: string | null }[] = []
+    const asked: { url: string; film: FormDataEntryValue | null }[] = []
     const replies = [
       () => Promise.reject(new Error('offline')),
       () => Promise.resolve(new Response('', { status: 500 })),
@@ -109,7 +110,7 @@ describe('NominatePage', () => {
     vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
       asked.push({
         url,
-        accept: new Headers(init.headers).get('Accept'),
+        film: (init.body as FormData).get('filme'),
       })
       return replies[asked.length - 1]!()
     })
@@ -135,7 +136,7 @@ describe('NominatePage', () => {
     expect(asked).toEqual(
       Array(3).fill({
         url: '/participar/indicar/enviar',
-        accept: 'application/json',
+        film: FILM.id,
       }),
     )
   })

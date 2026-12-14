@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useRef, type ReactNode } from 'react'
 import {
   GALLERY_SORTS,
@@ -255,7 +256,7 @@ export function QuickMenu<S = GallerySearch>({
         <ul aria-label={name} className="flex flex-col">
           {choices.map((choice) => (
             <li key={choice.key}>
-              <a
+              <AppLink
                 href={hrefOf(choice.next)}
                 aria-current={choice.on ? 'true' : undefined}
                 onClick={
@@ -281,7 +282,7 @@ export function QuickMenu<S = GallerySearch>({
                 )}
                 <span className="flex-1">{choice.label}</span>
                 {choice.on && <Icon name="check" size={16} />}
-              </a>
+              </AppLink>
             </li>
           ))}
         </ul>

@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useId, useRef } from 'react'
 import { encode } from 'uqr'
 import { buttonVariants } from './session-actions'
@@ -95,9 +96,9 @@ export function QrDialog({
         />
         {/* The link itself, to open or long-press and copy; it left the
             ⋯ menu (#1037). */}
-        <a href={url} className={buttonVariants({ variant: 'link' })}>
+        <AppLink href={url} className={buttonVariants({ variant: 'link' })}>
           {PARTICIPATION.share}
-        </a>
+        </AppLink>
         {/* A button, not a `method="dialog"` form: on the web the dialog
             sits inside the Cartaz's form. */}
         <button

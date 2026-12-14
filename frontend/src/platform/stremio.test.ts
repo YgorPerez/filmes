@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // The Stremio add-on on the server (#698): the manifest, the catalogs and
 // the `subtitles` request that marks a film as opened, by the token in the
 // path; and the Pessoa's ficha that connects, disconnects and answers the
@@ -29,7 +30,7 @@ const TOMORROW = { FILMES_HOJE: '2026-11-21' }
 const post = (path: string, fields: [string, string][], origin = ORIGIN) => {
   const body = new FormData()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}${path}`, {
+  return mutation(`${ORIGIN}${path}`, {
     method: 'POST',
     body,
     headers: { origin },
@@ -193,12 +194,12 @@ it('connecting gives the link in the fragment only', async () => {
       ORIGIN,
     ),
   )
-  const location = response.headers.get('location')!
+  const location = response.to!
   const panel = await withEngine(fixture, (engine) =>
     stremioPanel(engine, 'bruno', 'bruno'),
   )
 
-  expect(response.status).toBe(303)
+  expect(response.to).toBeDefined()
   expect(location).toMatch(
     /^\/meu-gosto\?stremio=conectado#stremio-link=[\w-]{43}$/,
   )
@@ -228,12 +229,8 @@ it('a Dono connects a Pessoa who is no Dono, never another Dono', async () => {
     stremioPanel(engine, 'vera', 'bruno'),
   )
 
-  expect(teo.headers.get('location')).toMatch(
-    /^\/pessoas\/teo\?stremio=conectado#/,
-  )
-  expect(vera.headers.get('location')).toBe(
-    '/pessoas/vera?stremio=outra-dona#stremio',
-  )
+  expect(teo.to).toMatch(/^\/pessoas\/teo\?stremio=conectado#/)
+  expect(vera.to).toBe('/pessoas/vera?stremio=outra-dona#stremio')
   expect(veraPanel).toEqual({
     connected: false,
     since: null,
@@ -259,9 +256,7 @@ it('disconnecting stops the link', async () => {
     stremioAddon(engine, token, 'manifest.json'),
   )
 
-  expect(response.headers.get('location')).toBe(
-    '/meu-gosto?stremio=desconectado#stremio',
-  )
+  expect(response.to).toBe('/meu-gosto?stremio=desconectado#stremio')
   expect(manifest.status).toBe(404)
 })
 
@@ -314,13 +309,9 @@ it('a Nota from the home answers the question; "Não vi" from her page too', asy
     TOMORROW,
   )
 
-  expect(rated.headers.get('location')).toBe('/?stremio=respondido#stremio')
-  expect(notSeen.headers.get('location')).toBe(
-    '/pessoas/teo?stremio=nao-viu#stremio',
-  )
-  expect(again.headers.get('location')).toBe(
-    '/pessoas/teo?stremio=sem-pergunta#stremio',
-  )
+  expect(rated.to).toBe('/?stremio=respondido#stremio')
+  expect(notSeen.to).toBe('/pessoas/teo?stremio=nao-viu#stremio')
+  expect(again.to).toBe('/pessoas/teo?stremio=sem-pergunta#stremio')
 })
 
 it('refuses a bad form, another site, no login and an unknown Pessoa', async () => {
@@ -361,7 +352,7 @@ it('refuses a bad form, another site, no login and an unknown Pessoa', async () 
         engine,
         ORIGIN,
       )
-    ).status,
+    ).to,
     (
       await stremioFormAction(
         post('/pessoas/ninguem/stremio', [['acao', 'conectar']]),
@@ -373,5 +364,5 @@ it('refuses a bad form, another site, no login and an unknown Pessoa', async () 
     ).status,
   ])
 
-  expect(statuses).toEqual([400, 403, 303, 404])
+  expect(statuses).toEqual([400, 403, '/entrar', 404])
 })

@@ -1,3 +1,10 @@
+import {
+  type Mutation,
+  authorize,
+  identity,
+  isResult,
+  failureOf,
+} from './mutation'
 // The Galeria's one-tap Já vi (#562, map #452): what the strip on a poster
 // says, written to the logged-in Dono's own file through the `pessoa`
 // actions that exist (a Já visto with or without a Nota, `personSeen`; the
@@ -22,7 +29,6 @@ import {
   type UndoToken,
 } from '#/content/gallery-seen'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster } from './form-post'
 import type { Viewer } from './gallery-rating'
 
 type Mark = Extract<SeenRequest, { kind: 'mark' }>
@@ -111,16 +117,15 @@ async function undo(
 /** `POST /galeria/ja-vi`: writes what the strip says to the logged-in
  * Dono, who signs the commit, and answers the page's script in JSON. */
 export async function markSeenAction(
-  request: Request,
+  request: Mutation,
   owner: Viewer | null,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const answer = (body: SeenAnswer) =>
-    Response.json(body, { headers: { 'Cache-Control': 'no-store' } })
-  const asked = parseSeen(await request.formData())
+) {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const answer = (body: SeenAnswer) => ({ value: body })
+  const asked = parseSeen(request.fields)
   if (asked === null) return answer({ error: 'pedido' })
   const by = {
     person: poster.person,
@@ -136,7 +141,7 @@ export async function markSeenAction(
 }
 
 /** The Já vi for the app, as the logged-in Dono. */
-export const serveMarkSeen = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveMarkSeen = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return markSeenAction(request, owner, appEngine(), origin)
 }

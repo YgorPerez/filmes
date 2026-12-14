@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { Icon } from './ds/icons'
 
@@ -40,13 +41,13 @@ export function SessionFrame({
         className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-4 pt-2 pb-10 has-[[data-action-bar]]:pb-0 min-[900px]:pt-6 ${wide ? 'min-[900px]:max-w-wide' : ''}`}
       >
         {backAction ?? (
-          <a
+          <AppLink
             href={backTo}
             className="-ml-2 inline-flex min-h-11 items-center gap-1 self-start rounded-sm px-2 text-control-m text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
           >
             <Icon name="back" size={20} />
             {back}
-          </a>
+          </AppLink>
         )}
         {children}
       </main>

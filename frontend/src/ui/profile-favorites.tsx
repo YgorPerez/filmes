@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ProfileFavorite } from '#/platform/profile'
 import { titlePath } from '#/content/paths'
 import { Poster } from './ds/poster'
@@ -28,7 +29,7 @@ export function ProfileFavorites({
       <ul className="grid grid-cols-4 gap-2 min-[560px]:gap-3">
         {favorites.map((favorite) => (
           <li key={favorite.film}>
-            <a
+            <AppLink
               href={titlePath(favorite.film, 'film')}
               className="flex flex-col gap-1.5 rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
@@ -40,7 +41,7 @@ export function ProfileFavorites({
               <span className="line-clamp-2 text-caption text-pretty">
                 {PROFILE.favorites.titled(favorite.title, favorite.year)}
               </span>
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>

@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // A Casa's Padrões (#489): the form's post sets the defaults as the Dono,
 // over the engine on the fixture.
 import { makeEngine, readHousehold, type Outcome } from '@filmes/engine'
@@ -32,7 +33,7 @@ const form = (fields: [string, string][]) => {
 }
 
 const post = (fields: [string, string][], origin = ORIGIN) =>
-  new Request(`${ORIGIN}/casas/casa-do-bruno/padroes`, {
+  mutation(`${ORIGIN}/casas/casa-do-bruno/padroes`, {
     method: 'POST',
     headers: { origin },
     body: form(fields),
@@ -56,7 +57,7 @@ const send = (
     owner,
     port,
     ORIGIN,
-  ).then((r) => r.headers.get('Location'))
+  ).then((r) => r.to)
 
 // the Padrões form:
 it('saves the defaults as the Dono and goes back to the Casa saying so', async () => {

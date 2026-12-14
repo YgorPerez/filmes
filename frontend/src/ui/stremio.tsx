@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import {
   stremioAction,
@@ -12,7 +14,7 @@ import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
-import { useFetchForm } from './kit/fetch-form'
+import { useMutationSubmit } from './kit/mutation-submit'
 import { FoldSection } from './kit/fold-section'
 import { Panel } from './ds/panel'
 import { Alert, PlainNotice } from './kit/status'
@@ -53,7 +55,7 @@ function Question({
   back: 'inicio' | 'pagina'
 }) {
   const { question } = STREMIO
-  const { onSubmit, busy } = useFetchForm()
+  const { onSubmit, busy } = useMutationSubmit()
   return (
     <li className="flex flex-col gap-sm border-rule py-sm not-first:border-t">
       <p>
@@ -64,16 +66,14 @@ function Question({
         </span>{' '}
         {question.rate}
       </p>
-      <form
-        method="post"
+      <MutationForm
+        values={{ acao: 'responder', filme: film, voltar: back }}
+
         action={stremioAction(slug)}
         aria-label={question.formLabel(title)}
         onSubmit={onSubmit}
         className="flex flex-wrap items-end gap-sm"
       >
-        <input type="hidden" name="acao" value="responder" />
-        <input type="hidden" name="filme" value={film} />
-        <input type="hidden" name="voltar" value={back} />
         <FieldLabel label={question.rating}>
           <select name="nota" defaultValue="8" className={`${FIELD} w-24`}>
             {Array.from({ length: 10 }, (_, i) => String(10 - i)).map((n) => (
@@ -95,7 +95,7 @@ function Question({
         >
           {question.notSeen}
         </Button>
-      </form>
+      </MutationForm>
     </li>
   )
 }
@@ -203,7 +203,7 @@ function NewLink({ fresh }: { fresh: boolean }) {
   return (
     <div className="flex flex-col gap-sm rounded-rail bg-surface-2 p-md">
       <p className="font-display text-field-label">{STREMIO.link.title}</p>
-      <a
+      <AppLink
         href={stremioInstall(link.origin, link.token)}
         className={buttonClass({
           variant: 'primary',
@@ -211,7 +211,7 @@ function NewLink({ fresh }: { fresh: boolean }) {
         })}
       >
         {STREMIO.link.install}
-      </a>
+      </AppLink>
       <FieldLabel label={STREMIO.link.copyLabel}>
         <input
           readOnly
@@ -237,10 +237,9 @@ function PlainForm({
   children: ReactNode
 }) {
   return (
-    <form method="post" action={stremioAction(slug)}>
-      <input type="hidden" name="acao" value={action} />
+    <MutationForm values={{ acao: action }} action={stremioAction(slug)}>
       {children}
-    </form>
+    </MutationForm>
   )
 }
 

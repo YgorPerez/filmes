@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type {
   BillboardFilm,
   BillboardLine,
@@ -22,7 +23,7 @@ import { useTitleKind } from './billboard-kind'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls, SheetMarks } from './billboard-card-marks'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import { usePageBody } from './kit/page-body'
 import { SessionFilmSheet } from './session-film-sheet'
 import { CartazIcon } from './billboard-icons'
@@ -104,7 +105,7 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
         className="w-full"
         cover={
           // The film's page (#1039): the IMDb is the chip beside the title.
-          <a
+          <AppLink
             href={titlePath(film.id, kind)}
             onClick={onOpen}
             // The title is the same link, one stop for the keyboard.
@@ -137,7 +138,7 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
                 {film.title}
               </span>
             )}
-          </a>
+          </AppLink>
         }
       />
       {stamp && <PosterStamp stamp={stamp} everyone={everyone} cover={cover} />}
@@ -270,7 +271,7 @@ function Chips({ film }: { film: BillboardFilm }) {
       ) : (
         film.details.ageRating && <AgeRating rating={film.details.ageRating} />
       )}
-      <a
+      <AppLink
         href={film.imdbUrl}
         target="_blank"
         rel="noopener noreferrer"
@@ -279,7 +280,7 @@ function Chips({ film }: { film: BillboardFilm }) {
         <span className={LINK_CHIP_FACE}>
           {card.imdb(film.imdbRatingText, film.votesText)}
         </span>
-      </a>
+      </AppLink>
     </div>
   )
 }

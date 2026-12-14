@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useState } from 'react'
 import { buttonVariants } from './button-variants'
 import { KitIcon as Icon } from './icon'
@@ -32,14 +33,14 @@ function youtubeId(trailer: string): string | null {
 
 function YoutubeLink({ trailer }: { trailer: string }) {
   return (
-    <a
+    <AppLink
       href={trailer}
       target="_blank"
       rel="noopener noreferrer"
       className={buttonVariants({ variant: 'link' })}
     >
       {TRAILER.youtube}
-    </a>
+    </AppLink>
   )
 }
 

@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import { useId } from 'react'
 import type { AccountDeletion } from '@filmes/engine'
 import type { AccountDeletionError } from '#/content/account-deletion-form'
@@ -70,7 +72,7 @@ export function AccountDeletionScreen({
             </ul>
             <p>{COPY.again}</p>
           </section>
-          <form method="post" action={action} className="flex flex-col gap-lg">
+          <MutationForm action={action} className="flex flex-col gap-lg">
             <FieldLabel
               label={COPY.confirm(deletion.handle)}
               error={
@@ -98,14 +100,14 @@ export function AccountDeletionScreen({
                 <Icon name="trash" size={20} />
                 {COPY.submit}
               </button>
-              <a
+              <AppLink
                 href={myTastePath('conta')}
                 className={buttonClass({ variant: 'secondary' })}
               >
                 {COPY.cancel}
-              </a>
+              </AppLink>
             </div>
-          </form>
+          </MutationForm>
         </>
       )}
     </Screen>
@@ -118,7 +120,7 @@ export function DeleteAccountLink({ href }: { href: string }) {
   return (
     <div className="mt-2xl">
       <Panel id="excluir-conta" title={COPY.zone} lead={COPY.linkLead}>
-        <a
+        <AppLink
           href={href}
           className={buttonClass({
             variant: 'danger',
@@ -127,7 +129,7 @@ export function DeleteAccountLink({ href }: { href: string }) {
         >
           <Icon name="trash" size={20} />
           {COPY.link}
-        </a>
+        </AppLink>
       </Panel>
     </div>
   )

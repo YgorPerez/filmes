@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
   useEffectEvent,
@@ -15,7 +17,7 @@ import {
 } from '#/content/session-votes-address'
 import type { VoteDeck } from '#/platform/session-votes'
 import { buttonVariants } from './session-actions'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
 import { KitIcon as Icon } from './kit/icon'
 import { Avatar } from './kit/person'
 import { Alert, PostFailed } from './kit/status'
@@ -232,7 +234,7 @@ function useArrowKeys(
 
 /** What the form posts: the version, the films of her round (`deck`,
  * for whether her turn is done, #1529), and her answers. */
-function DeckFields({
+function deckValues({
   version,
   films,
   votes,
@@ -246,29 +248,20 @@ function DeckFields({
   /** Her nãos the server already has (#1586): not sent again. */
   saved: ReadonlySet<string>
 }) {
-  return (
-    <>
-      <input type="hidden" name="versao" value={version} />
-      {films.map((f) => (
-        <input key={`deck-${f.id}`} type="hidden" name="deck" value={f.id} />
-      ))}
-      {votes.map((vote, i) =>
-        vote === 'no' && saved.has(films[i]?.id ?? '') ? null : (
-          <input
-            key={films[i]?.id}
-            type="hidden"
-            name={FIELD[vote]}
-            value={films[i]?.id}
-          />
-        ),
-      )}
-      {films
-        .filter((f, i) => rewatch.has(f.id) && !isSeen(votes[i]))
-        .map((f) => (
-          <input key={f.id} type="hidden" name="reveria" value={f.id} />
-        ))}
-    </>
-  )
+  const values: Record<string, string[]> = { deck: films.map((f) => f.id) }
+  votes.forEach((vote, i) => {
+    const id = films[i]?.id
+    if (!id || (vote === 'no' && saved.has(id))) return
+    const key = FIELD[vote]
+    ;(values[key] ??= []).push(id)
+  })
+  return {
+    ...values,
+    versao: version,
+    reveria: films
+      .filter((f, i) => rewatch.has(f.id) && !isSeen(votes[i]))
+      .map((f) => f.id),
+  }
 }
 
 /** The deck's films and her Votos on them: on Mudar votos, every film,
@@ -875,14 +868,14 @@ function DeckExit({
       <Icon name="home" className="size-6" />
     </button>
   ) : (
-    <a
+    <AppLink
       href={href}
       onClick={inPlace(close)}
       aria-label={VOTES.leave}
       className={look}
     >
       <Icon name="home" className="size-6" />
-    </a>
+    </AppLink>
   )
 }
 
@@ -989,13 +982,13 @@ function DeckLeave({
           >
             {VOTES.leaveNo}
           </button>
-          <a
+          <AppLink
             href={href}
             onClick={inPlace(close)}
             className={buttonVariants({ variant: 'link' })}
           >
             {VOTES.leaveYes}
-          </a>
+          </AppLink>
         </div>
       </div>
     </div>
@@ -1174,9 +1167,16 @@ export function VoteCards({
   return (
     <>
       {header?.(step)}
-      <form
+      <MutationForm
+        values={deckValues({
+          version: deck.version,
+          films,
+          votes,
+          rewatch: rewatch.films,
+          saved: now.saved,
+        })}
         ref={form}
-        method="post"
+
         action={action}
         onSubmit={(event) => {
           // Sent: the swipe is no longer in progress.
@@ -1186,13 +1186,6 @@ export function VoteCards({
         aria-busy={sending}
         className="flex flex-col gap-lg"
       >
-        <DeckFields
-          version={deck.version}
-          films={films}
-          votes={votes}
-          rewatch={rewatch.films}
-          saved={now.saved}
-        />
         {film ? (
           <DeckCard
             film={film}
@@ -1224,7 +1217,7 @@ export function VoteCards({
             />
           </>
         )}
-      </form>
+      </MutationForm>
     </>
   )
 }
@@ -1874,7 +1867,7 @@ function useVotePost() {
     onSubmit,
     busy,
     failed: lost,
-  } = useFetchForm((to) => {
+  } = useMutationSubmit((to) => {
     const url = new URL(to, window.location.origin)
     const retry =
       url.pathname === '/participar/votar' &&
@@ -1919,7 +1912,7 @@ function screenTitle(
 function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
   if (!home) return null
   return (
-    <a
+    <AppLink
       href={home}
       className={buttonVariants(
         plain
@@ -1928,7 +1921,7 @@ function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
       )}
     >
       {VOTES.list}
-    </a>
+    </AppLink>
   )
 }
 

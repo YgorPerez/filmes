@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import {
   useCallback,
   useEffect,
@@ -112,7 +114,7 @@ import { OnlyOurs } from './only-ours'
 import { oursOpen } from './only-ours-open'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
 import { askPhoneSwipe } from './phone-ask'
 import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
 import { MarkText, Option, OptionHint } from './kit/option'
@@ -275,12 +277,12 @@ function ReadingSaid({
       {missing.map((a) => (
         <p key={a.words} className="text-caption">
           {said.missing(a.words)}{' '}
-          <a
+          <AppLink
             href={`/sessoes/nova?${new URLSearchParams({ buscar: a.words }).toString()}`}
             className="font-semibold text-fg"
           >
             {said.missingSearch}
-          </a>
+          </AppLink>
         </p>
       ))}
       {films.map((a) => (
@@ -724,7 +726,7 @@ function useRequestPost(
     }
     return refused
   }
-  return { refused, alert, ...useFetchForm(onOpened) }
+  return { refused, alert, ...useMutationSubmit(onOpened) }
 }
 
 /** Who watches: the Casa, its chips and "Chamar mais alguém". The
@@ -955,9 +957,10 @@ function NewSessionForm(props: NewSessionFormProps) {
       similar: state.similarLabels,
     })
   return (
-    <form
+    <MutationForm
+      values={{ passo: flow.screen }}
       ref={start}
-      method="post"
+
       action="/sessoes/nova/enviar"
       aria-label={SESSIONS.form.label}
       onSubmit={(event) => {
@@ -980,7 +983,7 @@ function NewSessionForm(props: NewSessionFormProps) {
     >
       <EnterSends note={note} />
       {/* The step she posts from, to come back to (#1504). */}
-      <input type="hidden" name="passo" value={flow.screen} />
+
       {post.refused && (
         <div ref={alert}>
           <Alert>{SESSIONS.refusals[post.refused]}</Alert>
@@ -1012,7 +1015,7 @@ function NewSessionForm(props: NewSessionFormProps) {
           )
         }
       />
-    </form>
+    </MutationForm>
   )
 }
 
@@ -1412,12 +1415,12 @@ function SummaryBody({ form, state }: StepsProps) {
       {lines ? (
         <StepSummary lines={lines} onGo={flow.go}>
           {save}
-          <a
+          <AppLink
             href="/sessoes/nova?limpar=sim"
             className="self-start text-link underline"
           >
             Limpar
-          </a>
+          </AppLink>
         </StepSummary>
       ) : (
         save

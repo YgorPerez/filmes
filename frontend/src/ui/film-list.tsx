@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import type { FilmListJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { LIST_ACTIONS, listEditorPath } from '#/content/list-form'
@@ -79,7 +81,7 @@ export function FilmListScreen({
                   />
                 ) : (
                   // The title below is the link a screen reader hears.
-                  <a
+                  <AppLink
                     href={filmPath(item.film)}
                     tabIndex={-1}
                     aria-hidden="true"
@@ -91,7 +93,7 @@ export function FilmListScreen({
                       sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
                       priority={index === 0}
                     />
-                  </a>
+                  </AppLink>
                 )}
                 {list.ranked && (
                   <span
@@ -111,12 +113,12 @@ export function FilmListScreen({
                 {viewer === 'visitor' ? (
                   filmYear(item)
                 ) : (
-                  <a
+                  <AppLink
                     href={filmPath(item.film)}
                     className="tap-target text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
                   >
                     {filmYear(item)}
-                  </a>
+                  </AppLink>
                 )}
               </h2>
               {item.note !== null && (
@@ -160,7 +162,7 @@ function ListActions({
 }) {
   if (viewer === 'owner')
     return (
-      <a
+      <AppLink
         href={listEditorPath(id)}
         className={buttonClass({
           variant: 'secondary',
@@ -168,21 +170,21 @@ function ListActions({
         })}
       >
         {FILM_LIST.edit}
-      </a>
+      </AppLink>
     )
   if (viewer === 'visitor') return null
   return (
-    <form
-      method="post"
+    <MutationForm
+      values={{ id: id }}
+
       action={LIST_ACTIONS.clone}
       className="flex flex-col items-start gap-1.5 font-ui"
     >
-      <input type="hidden" name="id" value={id} />
       <button type="submit" className={buttonClass({ variant: 'secondary' })}>
         {FILM_LIST.clone}
       </button>
       <span className="text-caption text-fg-2">{FILM_LIST.cloneLead}</span>
-    </form>
+    </MutationForm>
   )
 }
 
@@ -226,9 +228,12 @@ export function ListShelf({
           {title}
         </h2>
         {more && (
-          <a href={more.href} className={buttonVariants({ variant: 'link' })}>
+          <AppLink
+            href={more.href}
+            className={buttonVariants({ variant: 'link' })}
+          >
             {more.text}
-          </a>
+          </AppLink>
         )}
       </div>
       {lists.length === 0 ? (
@@ -240,12 +245,12 @@ export function ListShelf({
               key={list.id}
               className="flex flex-col gap-xs border-t border-rule py-lg"
             >
-              <a
+              <AppLink
                 href={href(list)}
                 className="font-display text-row-title text-balance underline-offset-3 hover:underline"
               >
                 {list.title}
-              </a>
+              </AppLink>
               <p className="flex flex-wrap gap-x-md text-meta text-ink-2 tabular-nums">
                 <span>{FILM_LIST.films(list.items.length)}</span>
                 {list.ranked && <span>{FILM_LIST.ranked}</span>}

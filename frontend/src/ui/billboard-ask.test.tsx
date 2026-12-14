@@ -46,8 +46,9 @@ describe('Nada agradou?', () => {
     await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
 
     expect(onSubmit).toHaveBeenCalledOnce()
-    const text = document.querySelector<HTMLInputElement>('input[name="texto"]')
-    expect(text?.value).toContain('acrescentar: Encontro, algo leve')
+    expect(
+      new FormData(document.querySelector('form')!).get('texto'),
+    ).toContain('acrescentar: Encontro, algo leve')
   })
 
   it('offers the Climas, not the Painel steps conhecido and desconhecido (#1647)', () => {

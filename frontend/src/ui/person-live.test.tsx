@@ -4,6 +4,7 @@
 // A refusal shows in the form that got it, with what was typed; what went
 // through reloads the page's data through the router, and the fold it was
 // in closes, empty. The server's side is faked at `fetch`.
+import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -182,9 +183,8 @@ it('shows a refusal in the form that got it, keeping what was typed', async () =
   expect((await within(form).findByRole('alert')).textContent).toContain(
     PERSON.refusals('Iara').alvo,
   )
-  const [url, init] = answered.mock.calls[0] ?? []
+  const [url] = answered.mock.calls[0] ?? []
   expect(url).toBe(form.action)
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect(new FormData(form).get('texto')).toBe('nunca')
   expect(form.closest('details')?.open).toBe(true)
   expect(router.state.location.href).toBe('/pessoas/iara')

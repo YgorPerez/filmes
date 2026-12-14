@@ -312,9 +312,9 @@ describe('Editar Presentes of a told Sessão (#371)', () => {
     const { container } = render(
       <SessionAttendees session={told} people={PEOPLE} refusal="vazio" />,
     )
-    expect(
-      container.querySelector<HTMLInputElement>('input[name="contada"]')?.value,
-    ).toBe('sim')
+    expect(new FormData(container.querySelector('form')!).get('contada')).toBe(
+      'sim',
+    )
     expect(screen.getByText(SESSIONS.editAttendees.refusals.vazio)).toBeTruthy()
     expect(
       screen.getByRole('button', { name: SESSIONS.editAttendees.correct }),

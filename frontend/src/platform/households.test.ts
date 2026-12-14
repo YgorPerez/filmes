@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import {
   makeEngine,
   recommendSession,
@@ -43,14 +44,14 @@ const post = (
 ) => {
   const body = new FormData()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}${path}`, {
+  return mutation(`${ORIGIN}${path}`, {
     method: 'POST',
     headers: { origin },
     body,
   })
 }
 
-const locationOf = (response: Response) => response.headers.get('Location')
+const locationOf = (response: import('./mutation').Result) => response.to
 
 /** The Casas over a fresh engine on a copy of the fixture, disposed of
  * when the test ends. */

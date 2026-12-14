@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { MY_DATA_ZIP } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
@@ -11,13 +12,13 @@ export function MyDataDownload({ children }: { children?: ReactNode }) {
   return (
     <Panel id="meus-dados" title={MY_DATA.title} lead={MY_DATA.lead}>
       <div className="flex flex-wrap items-center gap-xs">
-        <a
+        <AppLink
           href={MY_DATA_ZIP}
           download
           className={buttonClass({ variant: 'secondary' })}
         >
           {MY_DATA.download}
-        </a>
+        </AppLink>
       </div>
       {children}
     </Panel>

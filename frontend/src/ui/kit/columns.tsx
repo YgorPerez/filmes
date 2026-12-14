@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useState, type ReactNode } from 'react'
 import { ChartTable } from './chart-table'
 import { formatNumber } from './format-number'
@@ -101,14 +102,14 @@ export function Columns({
         >
           {items.map((item) =>
             item.href !== undefined && item.value > 0 ? (
-              <a
+              <AppLink
                 key={item.label}
                 href={item.href}
                 aria-label={item.name ?? nameOf(item)}
                 className="underline underline-offset-2 hover:bg-surface-2 focus-visible:bg-surface-2"
               >
                 <Column item={item} max={max} />
-              </a>
+              </AppLink>
             ) : item.details === undefined ? (
               <Column key={item.label} item={item} max={max} />
             ) : (

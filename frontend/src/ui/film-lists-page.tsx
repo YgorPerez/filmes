@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ListsWithFilm } from '@filmes/engine'
 import { titleListsPath, titlePath } from '#/content/paths'
 import { useBack } from './came-from'
@@ -48,22 +49,22 @@ export function FilmListsScreen({ lists }: { lists: ListsWithFilm | null }) {
       {(lists.page > 1 || lists.more) && (
         <nav aria-label={page.pages} className="flex justify-between gap-4">
           {lists.page > 1 ? (
-            <a
+            <AppLink
               href={titleListsPath(lists.film, lists.kind, lists.page - 1)}
               className={PAGE_LINK}
             >
               {page.previous}
-            </a>
+            </AppLink>
           ) : (
             <span />
           )}
           {lists.more && (
-            <a
+            <AppLink
               href={titleListsPath(lists.film, lists.kind, lists.page + 1)}
               className={PAGE_LINK}
             >
               {page.next}
-            </a>
+            </AppLink>
           )}
         </nav>
       )}

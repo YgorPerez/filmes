@@ -1,7 +1,7 @@
 import { REACTIONS_SEND_PATH } from '#/content/reaction-form'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { REACTIONS } from './reactions.copy'
 
 // The Curtida of an item (#602; on the design system in #993): the heart
@@ -48,16 +48,17 @@ export function HeartButton({
       </p>
     )
   return (
-    <PostForm action={REACTIONS_SEND_PATH} className="self-start">
+    <ValidatedForm
+      values={{
+        acao: hearted ? 'descurtir' : 'curtir',
+        alvo: target,
+        voltar: back,
+      }}
+      action={REACTIONS_SEND_PATH}
+      className="self-start"
+    >
       {(busy) => (
         <>
-          <input
-            type="hidden"
-            name="acao"
-            value={hearted ? 'descurtir' : 'curtir'}
-          />
-          <input type="hidden" name="alvo" value={target} />
-          <input type="hidden" name="voltar" value={back} />
           <button
             type="submit"
             aria-pressed={hearted}
@@ -75,6 +76,6 @@ export function HeartButton({
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }

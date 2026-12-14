@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // A Casa's Coleção (#656): its films with how the Casa has them and
 // "Tirar", and the form that puts one more in.
+import '#/ui/mutation.fixture'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'

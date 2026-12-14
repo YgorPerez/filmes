@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
@@ -153,7 +154,7 @@ function pendingEvaluation() {
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new FormData()
   for (const [k, v] of Object.entries(fields)) body.set(k, v)
-  return new Request('http://localhost/operacoes/acao', {
+  return mutation('http://localhost/operacoes/acao', {
     method: 'POST',
     headers: { origin },
     body,
@@ -567,13 +568,13 @@ describe('the page, keeping and failing', () => {
 
 /** `operationsAction` as `owner`, on `ops` (a fake by default). */
 const act = (
-  request: Request,
+  request: import('./mutation').Mutation,
   owner: Operator | null,
   ops: Operations = fake(),
   runs = runsOf(ops),
 ) => operationsAction(request, owner, ops, runs, ORIGIN)
 
-const location = (response: Response) => response.headers.get('Location')
+const location = (response: import('./mutation').Result) => response.to
 
 describe('the form route', () => {
   it('takes only an admin Dono, from this site', async () => {
@@ -584,7 +585,7 @@ describe('the form route', () => {
     ).toBe(403)
     const refused = await act(post({ acao: 'enviar' }), DONO)
     expect(refused.status).toBe(403)
-    expect(await refused.text()).toBe('Só para admin')
+    expect(refused.message).toBe('Só para admin')
     expect(location(await act(post({ acao: 'x' }), ADMIN))).toBe(
       '/operacoes?erro=pedido',
     )

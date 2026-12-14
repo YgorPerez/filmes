@@ -169,8 +169,8 @@ it('checks the Presentes it was given, among every Pessoa (#548)', () => {
   fireEvent.focus(screen.getByRole('combobox', { name: /Chamar mais alguém/ }))
   expect(screen.getByRole('option', { name: 'Iara' })).toBeTruthy()
   expect(
-    container.querySelector('input[name="presentes-campo"]'),
-  ).toHaveProperty('value', 'sim')
+    new FormData(container.querySelector('form')!).get('presentes-campo'),
+  ).toBe('sim')
 })
 
 it('says why the form was refused', () => {

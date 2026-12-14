@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // The Galeria's one-tap Já vi (#562) on the real engine fixture: a Nota,
 // "Vi, sem nota" or "Já vi, mas reveria" written to the logged-in Dono's
 // own file, the stamp it gives back, and "Desfazer".
@@ -22,7 +23,7 @@ const post = (
 ) => {
   const body = new FormData()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}/galeria/ja-vi`, {
+  return mutation(`${ORIGIN}/galeria/ja-vi`, {
     method: 'POST',
     body,
     headers: { origin },
@@ -65,8 +66,8 @@ it('writes a Nota to the Dono, stamps the poster, and Desfazer takes it back', a
       engine,
       ORIGIN,
     )
-    expect(answer.status).toBe(200)
-    const body = (await answer.json()) as { mark: unknown; undo: string[] }
+    expect(answer.value).toBeDefined()
+    const body = answer.value as { mark: unknown; undo: string[] }
     expect(body.mark).toBe(8)
     expect(body.undo).toHaveLength(1)
     expect(await seenOf(engine, FILM)).toBe(8)
@@ -77,7 +78,7 @@ it('writes a Nota to the Dono, stamps the poster, and Desfazer takes it back', a
       engine,
       ORIGIN,
     )
-    expect(await undone.json()).toEqual({ mark: null, undo: [] })
+    expect(undone.value).toEqual({ mark: null, undo: [] })
     expect(await seenOf(engine, FILM)).toBeNull()
   })
 })
@@ -94,7 +95,7 @@ it('writes "Já vi, mas reveria" as a Já visto with no Nota and the Reveria, bo
       engine,
       ORIGIN,
     )
-    const body = (await answer.json()) as { mark: unknown; undo: string[] }
+    const body = answer.value as { mark: unknown; undo: string[] }
     // The stamp says JÁ VI, as it will once the page loads again.
     expect(body.mark).toBe('seen')
     expect(body.undo).toHaveLength(2)
@@ -121,7 +122,7 @@ it('refuses a Nota off the scale, a film out of the Catálogo, another site and 
           ['filme', FILM],
           ['nota', '11'],
         ])
-      ).json(),
+      ).value,
     ).toEqual({ error: 'pedido' })
     expect(
       await (
@@ -129,7 +130,7 @@ it('refuses a Nota off the scale, a film out of the Catálogo, another site and 
           ['filme', 'tt9999999'],
           ['nota', '8'],
         ])
-      ).json(),
+      ).value,
     ).toEqual({ error: 'alvo' })
     // A form of another site, and no login.
     const foreign = await markSeenAction(
@@ -144,7 +145,7 @@ it('refuses a Nota off the scale, a film out of the Catálogo, another site and 
       engine,
       ORIGIN,
     )
-    expect(foreign.status).toBe(403)
+    expect(foreign).toMatchObject({ status: 403 })
     const nobody = await markSeenAction(
       post([
         ['filme', FILM],
@@ -154,7 +155,7 @@ it('refuses a Nota off the scale, a film out of the Catálogo, another site and 
       engine,
       ORIGIN,
     )
-    expect(nobody.headers.get('location')).toBe('/entrar')
+    expect(nobody).toMatchObject({ to: '/entrar' })
     expect(await seenOf(engine, FILM)).toBeNull()
   })
 })

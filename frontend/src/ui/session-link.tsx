@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useId, type ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { hasVoted } from './link-votes'
@@ -120,7 +121,7 @@ export function LinkPicker({
       <ul className="flex flex-col gap-sm">
         {names.map((person) => (
           <li key={person.person}>
-            <a
+            <AppLink
               href={hrefFor(person.person)}
               data-route
               className={buttonVariants({
@@ -137,7 +138,7 @@ export function LinkPicker({
                   {` · ${PARTICIPATION.opened}`}
                 </span>
               )}
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>
@@ -170,7 +171,7 @@ export function LinkHeader({
         {`${PARTICIPATION.as} `}
         <strong className="">{person.name}</strong>
       </p>
-      <a
+      <AppLink
         href={person.owner ? cartaz : notYou}
         className={buttonVariants({
           variant: 'link',
@@ -178,7 +179,7 @@ export function LinkHeader({
         })}
       >
         {person.owner ? PARTICIPATION.toCartaz : PARTICIPATION.notYou}
-      </a>
+      </AppLink>
     </header>
   )
 }
@@ -285,12 +286,12 @@ const linkConfirm = (view: SessionLinkView) =>
 function Instead({ view }: { view: SessionLinkView }) {
   if (view.selected?.dono)
     return (
-      <a
+      <AppLink
         href={sessionPath(view.session)}
         className={buttonVariants({ variant: 'option' })}
       >
         {TONIGHT.confirmOnCartaz}
-      </a>
+      </AppLink>
     )
   return <p className="text-fg-2">{TONIGHT.ownerConfirms(view.owner)}</p>
 }
@@ -517,9 +518,9 @@ function VoteInvite({ deck }: { deck: string }) {
   // já viu? is open, its own "Pronto" bar holds the foot (#1226).
   return (
     <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center gap-md bg-canvas px-4 pt-sm pb-tab-safe group-has-[details[open]_[data-seen-bar]]/link:static">
-      <a href={deck} className={buttonVariants()}>
+      <AppLink href={deck} className={buttonVariants()}>
         {PARTICIPATION.vote}
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -585,7 +586,7 @@ export function VotedOptions({
         <OptionRows items={items} seen={seen} after={unvoted > 0 ? 1 : 0} />
       )}
       {links.revote && (
-        <a
+        <AppLink
           href={links.revote}
           className={buttonVariants({
             variant: 'link',
@@ -593,7 +594,7 @@ export function VotedOptions({
           })}
         >
           {VOTES.revote}
-        </a>
+        </AppLink>
       )}
     </div>
   )
@@ -639,7 +640,7 @@ function OptionRows({
 function OptionRow({ item }: { item: OptionItem }) {
   const hint = useId()
   return (
-    <a
+    <AppLink
       href={item.href}
       aria-label={item.label}
       aria-describedby={item.hint ? hint : undefined}
@@ -657,7 +658,7 @@ function OptionRow({ item }: { item: OptionItem }) {
         )}
       </span>
       <DsIcon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
-    </a>
+    </AppLink>
   )
 }
 
@@ -693,9 +694,9 @@ function QuestionsInvite({
       <p className="max-w-[60ch] text-pretty text-fg-2">
         {PARTICIPATION.questionsLead(owner, dona)}
       </p>
-      <a href={href} className={buttonVariants({ variant: 'link' })}>
+      <AppLink href={href} className={buttonVariants({ variant: 'link' })}>
         {VOTES.questions}
-      </a>
+      </AppLink>
     </aside>
   )
 }

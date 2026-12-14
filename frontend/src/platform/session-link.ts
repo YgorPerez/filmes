@@ -1,3 +1,4 @@
+import { type Mutation, type Result, rejected } from './mutation'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
   billboardModel,
@@ -631,12 +632,11 @@ export async function resolveSessionLink(
  * else the form and the link's address it names (still unchecked; the
  * caller revalidates it with `resolveSessionLink`). */
 export async function linkPost(
-  request: Request,
+  request: Mutation,
   origin: string | undefined,
-): Promise<Response | { form: FormData; search: SessionLinkSearch }> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const form = await request.formData()
+): Promise<Result | { form: FormData; search: SessionLinkSearch }> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const form = request.fields
   const search = sessionLinkSearch({
     sessao: field(form, 'sessao'),
     chave: field(form, 'chave'),

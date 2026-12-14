@@ -26,7 +26,7 @@ beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 
 const sentText = () =>
-  (document.querySelector('input[name="texto"]') as HTMLInputElement).value
+  String(new FormData(document.querySelector('form')!).get('texto') ?? '')
 
 const bringBack = () =>
   screen.getByRole('button', { name: 'Trazer de volta Pequenos Milagres' })

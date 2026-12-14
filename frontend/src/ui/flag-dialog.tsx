@@ -4,8 +4,8 @@ import { Button } from './ds/button'
 import { Choices, TextArea } from './ds/field'
 import type { IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
-import { useHydrated } from './kit/fetch-form'
-import { PostAnswers, PostForm } from './kit/post-form'
+import { useHydrated } from './kit/mutation-submit'
+import { PostAnswers, ValidatedForm } from './kit/mutation-form'
 import { REASON_OPTIONS } from './flag-reasons'
 import { MODERATION } from './moderation.copy'
 import { BusyLabel } from './kit/busy-label'
@@ -67,10 +67,13 @@ export function ModerationDialog({
         {/* The page stays (a Perfil, an entry): once it has the answer,
             the sheet closes over it. */}
         <PostAnswers onAnswer={() => close}>
-          <PostForm action={MODERATION_ACTION} className="flex flex-col gap-5">
+          <ValidatedForm
+            values={{ voltar: back }}
+            action={MODERATION_ACTION}
+            className="flex flex-col gap-5"
+          >
             {(busy) => (
               <>
-                <input type="hidden" name="voltar" value={back} />
                 {children}
                 <DialogActions
                   busy={busy}
@@ -81,7 +84,7 @@ export function ModerationDialog({
                 />
               </>
             )}
-          </PostForm>
+          </ValidatedForm>
         </PostAnswers>
       </Sheet>
     </>

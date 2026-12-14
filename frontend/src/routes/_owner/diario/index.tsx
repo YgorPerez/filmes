@@ -4,7 +4,7 @@ import { isDiaryId, isDiaryNotice, isDiaryRefusal } from '#/content/diary-form'
 import { readFilmCard, readMyRating } from '#/content/ratings'
 import { DiaryScreen } from '#/ui/diary'
 import { useListPages } from '#/ui/kit/infinite-list'
-import { PostAnswers } from '#/ui/kit/post-form'
+import { PostAnswers } from '#/ui/kit/mutation-form'
 import { myDiaryQuery } from '#/ui/social-queries'
 import { pendingShape } from '#/ui/page-pending'
 

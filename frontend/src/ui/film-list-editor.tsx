@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import type { FilmListJson } from '@filmes/engine'
 import {
   useEffect,
@@ -18,7 +20,7 @@ import {
   type ListRefusal,
 } from '#/content/list-form'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import { TextArea, TextField } from './ds/field'
 import { Notice } from './ds/notice'
 import { Panel } from './ds/panel'
@@ -283,12 +285,12 @@ function Editor({
       title={text.title}
       back={{ href: MY_LISTS, label: text.back }}
       actions={
-        <a
+        <AppLink
           href={publicListPath(list.owner, list.id)}
           className={buttonClass({ variant: 'secondary' })}
         >
           {text.see}
-        </a>
+        </AppLink>
       }
     >
       {refusal ? (
@@ -296,8 +298,13 @@ function Editor({
       ) : (
         done && <Notice tone="ok">{MY_LISTS_COPY.done[done]}</Notice>
       )}
-      <form
-        method="post"
+      <MutationForm
+        values={{
+          id: list.id,
+          filme: items.map((item) => item.film),
+          nota: items.map((item) => item.note),
+        }}
+
         action={LIST_ACTIONS.save}
         className="flex flex-col gap-6"
         onSubmit={() => {
@@ -320,7 +327,7 @@ function Editor({
         <button type="submit" name="tecla" value="enter" hidden>
           {text.save}
         </button>
-        <input type="hidden" name="id" value={list.id} />
+
         <Panel id="sobre-titulo" title={text.about}>
           <Details list={list} ranked={ranked} onRanked={setRanked} />
         </Panel>
@@ -379,22 +386,14 @@ function Editor({
                 )}
               />
             )}
-            {/* What the form saves, from the state: a row off the page has
-              no fields. Before the JavaScript, each row has its own. */}
-            {live &&
-              items.map((item) => (
-                <span key={item.film} hidden>
-                  <input type="hidden" name="filme" value={item.film} />
-                  <input type="hidden" name="nota" value={item.note} />
-                </span>
-              ))}
+
             <p aria-live="polite" className="sr-only">
               {said}
             </p>
           </Panel>
         </div>
         <SaveBar dirty={dirty} />
-      </form>
+      </MutationForm>
       <details className="flex flex-col gap-3 border-t border-line pt-6 font-ui">
         {/* Deletes the Lista: the danger outline and its bin, never a
             neutral link (#1366). */}
@@ -408,8 +407,9 @@ function Editor({
           <DsIcon name="trash" size={20} />
           {text.remove.summary}
         </summary>
-        <form
-          method="post"
+        <MutationForm
+          values={{ id: list.id }}
+
           action={LIST_ACTIONS.remove}
           onSubmit={() => {
             sent.current = true
@@ -418,11 +418,11 @@ function Editor({
           className="flex flex-col items-start gap-3 pt-3"
         >
           <p className="text-body-m text-fg-2">{text.remove.lead}</p>
-          <input type="hidden" name="id" value={list.id} />
+
           <Button type="submit" variant="danger" icon="trash">
             {text.remove.confirm}
           </Button>
-        </form>
+        </MutationForm>
       </details>
     </Screen>
   )
@@ -579,7 +579,6 @@ function Row({
       data-list-index={index}
       className={`flex flex-col gap-2 border-t border-line py-4 first:border-t-0 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:py-2 ${dragging ? 'bg-sunken' : ''}`}
     >
-      {!live && <input type="hidden" name="filme" value={item.film} />}
       <div className="flex items-start gap-2 sm:min-w-0 sm:flex-1 sm:items-center">
         {live && (
           <span
@@ -624,7 +623,7 @@ function Row({
             label={films.note(name)}
             hideLabel
             hint={films.noteHint}
-            name={live ? undefined : 'nota'}
+
             rows={2}
             value={item.note}
             onChange={(e) => onNote(e.target.value)}

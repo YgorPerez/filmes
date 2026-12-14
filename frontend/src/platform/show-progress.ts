@@ -1,3 +1,11 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+} from './mutation'
 // Continuar assistindo (#520): a Pessoa's shows in progress, each with the
 // next episode, the episodes the marking sheet offers and the cover, and the
 // shows she finished. The home shows the logged-in Dono's; her page, hers.
@@ -31,7 +39,6 @@ import {
 } from '#/content/show-progress'
 import { field } from '#/content/form-fields'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, formPoster, seeOther } from './form-post'
 import { ownerAuthor, type Owner } from './people'
 
 /** A show of hers on the page. */
@@ -153,24 +160,24 @@ const anchorOf = (where: ShowFormWhere) =>
  * logged-in Dono and goes back to the page the form names, saying what
  * happened. Only a Dono, and only a form of this site. */
 export async function showAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   shelf: ShowShelf,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.fields
   const person = field(form, 'pessoa')
   const where = whereOf(form)
   const show = field(form, 'serie') ?? ''
   const path = (who: string) =>
     showPagePath(where, who, who === poster.person, show)
   const action = parseShowAction(form)
-  if (!action) return seeOther(person === undefined ? '/' : path(person))
+  if (!action) return destination(person === undefined ? '/' : path(person))
   const done = await act(action, poster, shelf)
   const query = new URLSearchParams(showDoneQuery(done))
-  return seeOther(
+  return destination(
     `${path(action.person)}?${query.toString()}#${anchorOf(where)}`,
   )
 }
@@ -201,7 +208,7 @@ export const appShows = (person: string) => showsOf(person, appShelf())
 
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveShowAction = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveShowAction = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return showAction(request, owner, appShelf(), origin)
 }

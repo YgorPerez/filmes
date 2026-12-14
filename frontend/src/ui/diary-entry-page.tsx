@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { DiaryEntryJson, PublicCommentJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { diaryEntryPath, type ReactionAnswer } from '#/content/reaction-form'
@@ -91,12 +92,12 @@ function EntryTitle({
 }) {
   if (!linked) return entry.title
   return (
-    <a
+    <AppLink
       href={filmPath(entry.film)}
       className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
     >
       {entry.title}
-    </a>
+    </AppLink>
   )
 }
 
@@ -122,14 +123,14 @@ function EntryCover({
     )
   return (
     // The title above is the link a screen reader hears.
-    <a
+    <AppLink
       href={filmPath(entry.film)}
       tabIndex={-1}
       aria-hidden="true"
       className="block w-28 min-[560px]:w-40"
     >
       <Poster src={cover} title={entry.title} sizes="160px" priority />
-    </a>
+    </AppLink>
   )
 }
 

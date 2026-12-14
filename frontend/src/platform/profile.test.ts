@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import {
   diaryAdd,
   follow,
@@ -14,7 +15,6 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { Route as Switch } from '#/routes/perfil/publico'
 import type { Owner } from './owners'
 import {
   profileAction,
@@ -58,7 +58,7 @@ const withEngine = async <A>(
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/perfil/publico`, {
+  return mutation(`${ORIGIN}/perfil/publico`, {
     method: 'POST',
     headers: { origin },
     body,
@@ -146,9 +146,7 @@ it('is unknown for a handle with no Perfil, and for a closed one to others', asy
       engine,
       ORIGIN,
     )
-    expect(closed.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=fechado#perfil',
-    )
+    expect(closed.to).toBe('/meu-gosto/conta?perfil=fechado#perfil')
     expect(await profilePage(engine, 'ana', null, 1)).toBe('unknown')
     // She still sees hers.
     const own = await profilePage(engine, 'ana', 'ana', 1)
@@ -257,9 +255,7 @@ it('says whether her Perfil is open, and opens it again', async () => {
       engine,
       ORIGIN,
     )
-    expect(opened.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=aberto#perfil',
-    )
+    expect(opened.to).toBe('/meu-gosto/conta?perfil=aberto#perfil')
     expect((await profileSwitch(engine, ana.owner))?.public).toBe(true)
   })
 })
@@ -274,9 +270,7 @@ it('turns her watched films off for her followers and on again (#1681)', async (
       engine,
       ORIGIN,
     )
-    expect(off.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=esconde#perfil',
-    )
+    expect(off.to).toBe('/meu-gosto/conta?perfil=esconde#perfil')
     expect((await profileSwitch(engine, ana.owner))?.showWatched).toBe(false)
     const on = await showWatchedAction(
       post({ mostrar: 'sim' }),
@@ -284,9 +278,7 @@ it('turns her watched films off for her followers and on again (#1681)', async (
       engine,
       ORIGIN,
     )
-    expect(on.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=mostra#perfil',
-    )
+    expect(on.to).toBe('/meu-gosto/conta?perfil=mostra#perfil')
     expect((await profileSwitch(engine, ana.owner))?.showWatched).toBe(true)
     const bad = await showWatchedAction(
       post({ mostrar: 'talvez' }),
@@ -294,9 +286,7 @@ it('turns her watched films off for her followers and on again (#1681)', async (
       engine,
       ORIGIN,
     )
-    expect(bad.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=falha#perfil',
-    )
+    expect(bad.to).toBe('/meu-gosto/conta?perfil=falha#perfil')
   })
 })
 
@@ -330,16 +320,14 @@ it('refuses a form of another site, a bad value and no login', async () => {
       engine,
       ORIGIN,
     )
-    expect(bad.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=falha#perfil',
-    )
+    expect(bad.to).toBe('/meu-gosto/conta?perfil=falha#perfil')
     const anonymous = await profileAction(
       post({ publico: 'nao' }),
       null,
       engine,
       ORIGIN,
     )
-    expect(anonymous.headers.get('Location')).toBe('/entrar')
+    expect(anonymous.to).toBe('/entrar')
   })
   expect(
     (await withEngine(fixture, (e) => profileSwitch(e, ana.owner)))?.public,
@@ -363,19 +351,8 @@ it('says falha when the engine refuses', async () => {
       engine,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=falha#perfil',
-    )
+    expect(response.to).toBe('/meu-gosto/conta?perfil=falha#perfil')
   } finally {
     await engine.dispose()
   }
-})
-
-it('sends a POST with no login to the login', async () => {
-  const handlers = Switch.options.server?.handlers as {
-    POST: (ctx: { request: Request }) => Promise<Response>
-  }
-  const response = await handlers.POST({ request: post({ publico: 'nao' }) })
-  expect(response.status).toBe(303)
-  expect(response.headers.get('Location')).toBe('/entrar')
 })

@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // The Link de reivindicação through the app (#521): the keeper's form makes
 // the signed link, the public page reads it, and the Google login that
 // starts from it gives the Pessoa to the account that signs in.
@@ -75,7 +76,7 @@ async function claimSetup(fixture: Fixture) {
     const form = new FormData()
     form.set('acao', acao)
     const response = await claimKeeperAction(
-      new Request(`${ORIGIN}/pessoas/teo/reivindicacao`, {
+      mutation(`${ORIGIN}/pessoas/teo/reivindicacao`, {
         method: 'POST',
         headers: { origin: ORIGIN },
         body: form,
@@ -85,7 +86,7 @@ async function claimSetup(fixture: Fixture) {
       asVera,
       { origin: ORIGIN, database },
     )
-    return new URL(response.headers.get('location')!, ORIGIN)
+    return new URL(response.to!, ORIGIN)
   }
   /** Opens the link's Google login and comes back from Google. */
   const claim = async (chave: string) => {
@@ -172,7 +173,7 @@ test('a Dono gets no link: she enters with her own account', async () => {
   form.set('acao', 'criar')
 
   const response = await claimKeeperAction(
-    new Request(`${ORIGIN}/pessoas/bruno/reivindicacao`, {
+    mutation(`${ORIGIN}/pessoas/bruno/reivindicacao`, {
       method: 'POST',
       headers: { origin: ORIGIN },
       body: form,
@@ -183,8 +184,6 @@ test('a Dono gets no link: she enters with her own account', async () => {
     { origin: ORIGIN, database },
   )
 
-  expect(response.headers.get('location')).toBe(
-    '/pessoas/bruno/entregar?erro=dono',
-  )
+  expect(response.to).toBe('/pessoas/bruno/entregar?erro=dono')
   expect(await claimKeeperPage('nobody', asVera)).toBe('unknown')
 })

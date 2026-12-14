@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
   useRef,
@@ -12,7 +14,7 @@ import type { SessionItem, SessionPerson } from '#/platform/sessions'
 import { AttendeeCombobox, AttendeeSelect } from './attendee-combobox'
 import { SessionFrame } from './session-frame'
 import { buttonVariants } from './session-actions'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import { Option } from './kit/option'
 import { Alert } from './kit/status'
 import { PEOPLE } from './people.copy'
@@ -285,7 +287,7 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
             : SESSIONS.form.ratingModeLabel(person.name)
           return (
             <li key={person.person}>
-              <a
+              <AppLink
                 href={
                   person.owner
                     ? RATING_MODE_PATH
@@ -302,7 +304,7 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
                     ? SESSIONS.form.ratingModeOwnShort
                     : person.name
                   : label}
-              </a>
+              </AppLink>
             </li>
           )
         })}
@@ -359,13 +361,13 @@ export function SessionAttendees({
       {people === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
-        <form
-          method="post"
+        <MutationForm
+          values={{ contada: !session.open ? 'sim' : undefined }}
+
           action={`${path}/editar-presentes`}
           className="flex flex-col gap-xl"
           onSubmit={session.open ? onSubmit : undefined}
         >
-          {!session.open && <input type="hidden" name="contada" value="sim" />}
           {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
           <AttendeeOptions
             people={people}
@@ -380,7 +382,7 @@ export function SessionAttendees({
             {session.open ? copy.redo : copy.correct}
           </button>
           {session.open && <RedoingStatus redoing={redoing} />}
-        </form>
+        </MutationForm>
       )}
     </SessionFrame>
   )

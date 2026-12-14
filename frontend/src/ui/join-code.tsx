@@ -3,10 +3,10 @@ import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/join-code'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './kit/field'
 import { FieldLabel } from './kit/field-label'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { JOIN_CODE } from './join-code.copy'
 import { BusyLabel } from './kit/busy-label'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 
 // "Tenho um código" (#646): on a TV browser or a borrowed phone, the
 // Session's six characters from under the Cartaz's QR instead of the long
@@ -62,7 +62,7 @@ export function JoinCodeForm({
         {JOIN_CODE.title}
       </Title>
       <p className="max-w-[60ch] text-pretty text-fg-2">{JOIN_CODE.lead}</p>
-      <PostForm
+      <ValidatedForm
         action={JOIN_CODE_ACTION}
         label={JOIN_CODE.title}
         className="flex flex-col gap-md"
@@ -104,7 +104,7 @@ export function JoinCodeForm({
             </button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </section>
   )
 }

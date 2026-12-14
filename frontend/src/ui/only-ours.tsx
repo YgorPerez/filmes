@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import type { OnlyOursChoice, ServiceChoice } from '#/platform/only-ours'
 import { Segmented } from './ds/segmented'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import { ONLY_OURS } from './only-ours.copy'
 import { asHeld } from './service-ids'
 import { ServiceLogo } from './service-logo'

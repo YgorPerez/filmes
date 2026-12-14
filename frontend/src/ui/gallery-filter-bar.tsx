@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   GALLERY_AGE_RATINGS,
@@ -35,7 +36,7 @@ import {
   GallerySortMenu,
   type HrefOf,
 } from './gallery-quick-filters'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
 import { SeenAndRating } from './seen-and-rating'
@@ -315,9 +316,12 @@ function PlainFilters({
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit">{GALLERY.apply}</Button>
           {on > 0 && (
-            <a href={cleared} className={buttonClass({ variant: 'quiet' })}>
+            <AppLink
+              href={cleared}
+              className={buttonClass({ variant: 'quiet' })}
+            >
               {GALLERY.clear}
-            </a>
+            </AppLink>
           )}
         </div>
       </form>

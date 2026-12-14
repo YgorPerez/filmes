@@ -1,3 +1,4 @@
+import { type Mutation, authorize, identity, isResult } from './mutation'
 // `POST /sessoes/<id>/pedido/contar` (#1640): Editar o pedido's form, as it
 // is now, counted like Pedir filme's (#1634). The form is read as its save
 // reads it (`parseSessionEdit`, or what of it holds while a field is
@@ -13,9 +14,8 @@ import {
 import { countRequestOf } from '#/content/request-count'
 import { draftOf, parseSessionEdit } from '#/content/session-request'
 import { appEngine } from './engine'
-import { appPoster, formPoster } from './form-post'
 import type { Owner } from './owners'
-import { countJson, type CountRun } from './session-count'
+import { countResult, type CountRun } from './session-count'
 
 /** The kind of the Session `id` as the Dono `owner` sees it; a refusal
  * when she does not see it. */
@@ -28,15 +28,15 @@ export type KindRun = (
  * logged-in Dono; `total` is null when the engine refuses or fails, or the
  * Session is not hers to see. */
 export async function sessionEditCountAction(
-  request: Request,
+  request: Mutation,
   id: string,
   owner: Owner | null,
   runs: { readonly count: CountRun; readonly kind: KindRun },
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+) {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.fields
   const parsed = parseSessionEdit(form)
   const fields = 'ok' in parsed ? parsed.ok : draftOf(form)
   const kind = await runs.kind(id, poster.person)
@@ -46,7 +46,7 @@ export async function sessionEditCountAction(
   })
   const counted =
     kind.exitCode === 0 ? await runs.count(asked.request, poster.person) : null
-  return countJson({
+  return countResult({
     total: counted?.exitCode === 0 ? counted.output.total : null,
     uncounted: asked.uncounted,
     narrowing: asked.narrowing,
@@ -54,8 +54,8 @@ export async function sessionEditCountAction(
 }
 
 /** The edit's count for the app: the logged-in Dono, the process's engine. */
-export const serveSessionEditCount = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveSessionEditCount = async (request: Mutation, id: string) => {
+  const { owner, origin } = await identity(request.http)
   const engine = appEngine()
   return sessionEditCountAction(
     request,

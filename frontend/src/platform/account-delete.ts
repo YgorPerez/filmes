@@ -1,3 +1,12 @@
+import {
+  type Mutation,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './mutation'
+import { setResponseHeader } from '@tanstack/react-start/server'
 // "Excluir minha conta" (#606): the confirmation page's data and its POST.
 // The engine deletes her data (`deleteMyAccount`); then the app takes the
 // rest out of auth.sqlite: her Trakt connection (the token revoked on
@@ -12,7 +21,6 @@ import {
 } from '#/content/account-deletion-form'
 import { authFromEnvironment } from './auth'
 import { appEngine } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { requestAccount } from './request-scope'
 import { serverEnv } from './server-env'
@@ -28,17 +36,17 @@ export async function appAccountDeletion(owner: Owner) {
 }
 
 const back = (error: AccountDeletionError) =>
-  seeOther(`${ACCOUNT_DELETION_PAGE}?erro=${error}`)
+  destination(`${ACCOUNT_DELETION_PAGE}?erro=${error}`)
 
-export async function serveAccountDeletion(request: Request) {
-  const { owner, origin } = await appPoster(request)
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+export async function serveAccountDeletion(request: Mutation) {
+  const { owner, origin } = await identity(request.http)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   // The login found her Conta (`auth.ts`); the engine runs as it.
   const account = requestAccount()
   if (account === undefined) return back('indisponivel')
 
-  const form = await request.formData()
+  const form = request.fields
   const confirm = form.get('confirmar')
   const outcome = await appEngine().run(
     deleteMyAccount({ confirm: typeof confirm === 'string' ? confirm : '' }),
@@ -58,10 +66,6 @@ export async function serveAccountDeletion(request: Request) {
     email: poster.email,
     people: outcome.output.people,
   })
-  const headers = new Headers({
-    Location: `/entrar?${ACCOUNT_DELETED}`,
-    'Cache-Control': 'private, no-store',
-  })
-  headers.append('set-cookie', clear)
-  return new Response(null, { status: 303, headers })
+  setResponseHeader('Set-Cookie', clear)
+  return destination(`/entrar?${ACCOUNT_DELETED}`)
 }

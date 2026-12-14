@@ -13,7 +13,7 @@ import {
 import { SliderRow } from './dj-panel-parts'
 import { Select } from './ds/field'
 import { CHOICE_PILL } from './kit/choice-pill'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import { FoldRow } from './kit/fold-row'
 import { KitIcon as Icon } from './kit/icon'
 import { MarkText, Option } from './kit/option'

@@ -26,7 +26,7 @@ import { FieldLabel } from './kit/field-label'
 import { FoldRow } from './kit/fold-row'
 import { OwnerTag } from './kit/owner-tag'
 import { Avatar } from './kit/person'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { Alert, PlainNotice } from './kit/status'
 import { BusyLabel } from './kit/busy-label'
 
@@ -59,18 +59,14 @@ function ActionForm({
   children: (busy: boolean) => ReactNode
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: action }}
       action={householdActionPath(slug)}
       label={label}
       className={className}
     >
-      {(busy) => (
-        <>
-          <input type="hidden" name="acao" value={action} />
-          {children(busy)}
-        </>
-      )}
-    </PostForm>
+      {(busy) => <>{children(busy)}</>}
+    </ValidatedForm>
   )
 }
 

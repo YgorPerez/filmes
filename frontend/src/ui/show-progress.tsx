@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ShowDone, ShowFormWhere } from '#/content/show-progress'
 import { titlePath } from '#/content/paths'
 import type {
@@ -8,7 +9,7 @@ import type {
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
 import { KitIcon as Icon } from './kit/icon'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { Slip } from './kit/slip'
 import { Alert } from './kit/status'
 import { Notice } from './ds/notice'
@@ -27,24 +28,6 @@ import { BusyLabel } from './kit/busy-label'
 const ANCHOR = 'continuar-assistindo'
 
 type Episode = WatchingShow['episodes'][number]
-
-/** The fields every form of the list sends. */
-export function ShowFormFields({
-  target,
-  show,
-}: {
-  target: ShowFormTarget
-  show: string
-}) {
-  return (
-    <>
-      {Object.entries(target.fields).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-      <input type="hidden" name="serie" value={show} />
-    </>
-  )
-}
 
 /** The episodes by season, in watching order. */
 const bySeason = (episodes: readonly Episode[]) => {
@@ -98,14 +81,14 @@ function MarkSheet({
           className="size-[18px] shrink-0 text-fg-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
         />
       </summary>
-      <PostForm
+      <ValidatedForm
+        values={{ ...target.fields, serie: entry.show }}
         action={target.action}
         label={SHOW_PROGRESS.sheetLabel(entry.title)}
         className="flex flex-col gap-md border-t border-line p-lg"
       >
         {(busy) => (
           <>
-            <ShowFormFields target={target} show={entry.show} />
             <label htmlFor={id} className="font-semibold">
               {SHOW_PROGRESS.pick}
             </label>
@@ -126,7 +109,7 @@ function MarkSheet({
             </button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </details>
   )
 }
@@ -152,24 +135,30 @@ function WatchingRow({
         />
         <div className="flex min-w-0 flex-1 flex-col gap-2xs">
           <h3 className="text-title-s">
-            <a
+            <AppLink
               href={titlePath(entry.show, 'show')}
               className="underline after:absolute after:inset-0 after:content-['']"
             >
               {entry.title}
-            </a>
+            </AppLink>
           </h3>
           <p className="text-control-s">
             {SHOW_PROGRESS.next(entry.next.code)}
           </p>
           <p className="truncate text-caption text-fg-2">{entry.next.title}</p>
         </div>
-        <PostForm action={target.action} className="relative shrink-0">
+        <ValidatedForm
+          values={{
+            ...target.fields,
+            serie: entry.show,
+            ate: entry.next.episode,
+            agora: 'sim',
+          }}
+          action={target.action}
+          className="relative shrink-0"
+        >
           {(busy) => (
             <>
-              <ShowFormFields target={target} show={entry.show} />
-              <input type="hidden" name="ate" value={entry.next.episode} />
-              <input type="hidden" name="agora" value="sim" />
               <button
                 type="submit"
                 disabled={busy}
@@ -184,7 +173,7 @@ function WatchingRow({
               </button>
             </>
           )}
-        </PostForm>
+        </ValidatedForm>
       </div>
       <MarkSheet entry={entry} target={target} />
     </li>
@@ -202,12 +191,12 @@ function FinishedRow({ entry }: { entry: ShowEntry }) {
         className="w-10"
       />
       <div className="flex min-w-0 flex-col">
-        <a
+        <AppLink
           href={titlePath(entry.show, 'show')}
           className="truncate text-title-s underline after:absolute after:inset-0 after:content-['']"
         >
           {entry.title}
-        </a>
+        </AppLink>
         <span className="text-caption text-fg-2">
           {SHOW_PROGRESS.last(entry.last.code)}
         </span>
@@ -239,14 +228,17 @@ export function ShowDoneStatus({
             : SHOW_PROGRESS.marked(title, done.episodes.length)}
         </span>
         {done.kind === 'marked' && done.episodes.length > 0 && (
-          <PostForm action={target.action}>
+          <ValidatedForm
+            values={{
+              ...target.fields,
+              serie: done.show,
+              acao: 'desfazer',
+              episodio: done.episodes,
+            }}
+            action={target.action}
+          >
             {(busy) => (
               <>
-                <ShowFormFields target={target} show={done.show} />
-                <input type="hidden" name="acao" value="desfazer" />
-                {done.episodes.map((e) => (
-                  <input key={e} type="hidden" name="episodio" value={e} />
-                ))}
                 <button
                   type="submit"
                   disabled={busy}
@@ -260,7 +252,7 @@ export function ShowDoneStatus({
                 </button>
               </>
             )}
-          </PostForm>
+          </ValidatedForm>
         )}
       </div>
     </Notice>

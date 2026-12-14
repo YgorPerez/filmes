@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 // Each não saved the moment she taps it on the Link, its Desfazer, her
 // batch from the list they rebuilt, and her Nada agradou? (#1586).
 import { join } from 'node:path'
@@ -85,7 +86,7 @@ test('her Nada agradou? redoes the list with what she asked for', async () => {
       ['pedir-clima', 'leve'],
     ])
     const answer = await voteAction(
-      new Request(
+      mutation(
         `${ORIGIN}/participar/votos?${new URLSearchParams({ ...link, presente: 'iara' })}`,
         {
           method: 'POST',
@@ -101,7 +102,7 @@ test('her Nada agradou? redoes the list with what she asked for', async () => {
       ORIGIN,
       null,
     )
-    const to = new URL(answer.headers.get('location') ?? '', ORIGIN)
+    const to = new URL(answer.to ?? '', ORIGIN)
     expect(to.searchParams.get('feito')).toBe('pedido')
     const read = await fixture.ok(readSession(session))
     const context = read.frontmatter.get('context')

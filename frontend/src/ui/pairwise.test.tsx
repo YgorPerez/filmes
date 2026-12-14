@@ -27,7 +27,7 @@ const BACK = '/participar?sessao=2026-11-20-teo'
 
 const form = () => screen.getByRole('form', { name: PAIRWISE.title })
 const hidden = (name: string) =>
-  form().querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value
+  new FormData(form() as HTMLFormElement).get(name)
 
 describe('PairwiseQuestion', () => {
   it('asks one pair, with the link and the pair in the form', () => {

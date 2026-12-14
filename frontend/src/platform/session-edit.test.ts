@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import {
   makeEngine,
   recommendSession,
@@ -42,7 +43,7 @@ const open = async (fixture: Fixture, attendees: string[]) =>
 const post = (id: string, fields: [string, string][], origin = ORIGIN) => {
   const body = new FormData()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}/sessoes/${id}/pedido/enviar`, {
+  return mutation(`${ORIGIN}/sessoes/${id}/pedido/enviar`, {
     method: 'POST',
     body,
     headers: { origin },
@@ -211,7 +212,7 @@ describe('sessionEditAction', () => {
       await sendEdit(edits, id, fields),
       await sessionEditPage(id, 'bruno', edits),
     ])
-    expect((response as Response).headers.get('Location')).toMatch(
+    expect((response as import('./mutation').Result).to).toMatch(
       new RegExp(`^/sessoes/${id}\\?feito=regerada`),
     )
     expect(page).toMatchObject({
@@ -238,7 +239,7 @@ describe('sessionEditAction', () => {
       await sendEdit(edits, id, fields),
       await sessionEditPage(id, 'bruno', edits),
     ])
-    expect((response as Response).headers.get('Location')).toMatch(
+    expect((response as import('./mutation').Result).to).toMatch(
       new RegExp(`^/sessoes/${id}\\?feito=regerada`),
     )
     expect(page).toMatchObject({ attendees: ['bruno', 'iara', 'teo'] })
@@ -247,7 +248,7 @@ describe('sessionEditAction', () => {
   it('goes back to the form saying why not', async () => {
     const fixture = useFixture()
     const { id, told } = await openAndTold(fixture)
-    const where = (response: Response) => response.headers.get('Location')
+    const where = (response: import('./mutation').Result) => response.to
     const locations = await withEdits(fixture, async (edits) => [
       where(await sendEdit(edits, id, [['duracao', 'muito']])),
       where(await sendEdit(edits, id, [['parecido', 'tt0000001']])),
@@ -293,9 +294,7 @@ describe('sessionEditAction, Só o que temos (#500)', () => {
     const response = await withEdits(fixture, (edits) =>
       sendEdit(edits, id, [['so-o-que-temos', 'sim']]),
     )
-    expect(response.headers.get('Location')).toBe(
-      `/sessoes/${id}/pedido?erro=servicos`,
-    )
+    expect(response.to).toBe(`/sessoes/${id}/pedido?erro=servicos`)
   })
 })
 
@@ -358,7 +357,7 @@ describe('sessionEditAction, who may post', () => {
         ORIGIN,
       ),
     ])
-    expect(anyone?.headers.get('Location')).toBe('/entrar')
+    expect(anyone?.to).toBe('/entrar')
     expect(elsewhere?.status).toBe(403)
   })
 })

@@ -50,7 +50,7 @@ async function sheet(user: ReturnType<typeof userEvent.setup>, n: number) {
   return within(open())
 }
 const text = () =>
-  (document.querySelector('input[name="texto"]') as HTMLInputElement).value
+  String(new FormData(document.querySelector('form')!).get('texto') ?? '')
 
 describe('only the swipe says Já vi, mas reveria and Nunca mais (#1542)', () => {
   it('the film’s sheet has the stars and Comentar, no Nunca mais nor reveria', async () => {

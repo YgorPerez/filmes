@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import type {
   ErrorCode,
   ErrorReason,
@@ -84,7 +85,7 @@ const refusal = (code: ErrorCode, reason?: ErrorReason) => () =>
 const post = (fields: Record<string, string | Blob>, origin = ORIGIN) => {
   const form = new FormData()
   for (const [name, value] of Object.entries(fields)) form.set(name, value)
-  return new Request(`${ORIGIN}/meus-dados/restaurar`, {
+  return mutation(`${ORIGIN}/meus-dados/restaurar`, {
     method: 'POST',
     headers: { origin },
     body: form,
@@ -97,8 +98,8 @@ const upload = () =>
     pacote: new File([PACKAGE], 'filmes-meus-dados.zip'),
   })
 
-const locationOf = (response: Response) =>
-  new URL(response.headers.get('Location') ?? '', ORIGIN)
+const locationOf = (response: import('./mutation').Result) =>
+  new URL(response.to ?? '', ORIGIN)
 
 // restoreAction:
 it('a package uploaded is previewed, kept for her Conta, and confirmed', async () => {
@@ -114,7 +115,7 @@ it('a package uploaded is previewed, kept for her Conta, and confirmed', async (
     pending,
   )
 
-  expect(previewed.status).toBe(303)
+  expect(previewed.to).toBeDefined()
   const at = locationOf(previewed)
   expect(at.pathname).toBe('/meu-gosto/dados')
   expect(at.hash).toBe('#meus-dados')

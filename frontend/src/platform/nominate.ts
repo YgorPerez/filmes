@@ -1,3 +1,4 @@
+import { type Mutation, identity, isResult } from './mutation'
 // The Indicação on the Link da Sessão (#506): any Presente, the Dono too
 // (by her login, from her Cartaz), searches the Catálogo and nominates a
 // film. The engine redoes the Session with it after the films of the
@@ -14,7 +15,6 @@
 import { nominateFilm, nominationCheck, type Engine } from '@filmes/engine'
 import { field } from '#/content/form-fields'
 import {
-  nominatePath,
   YOUR_NOMINATION,
   type LinkNominateReply,
 } from '#/content/nominate-address'
@@ -24,7 +24,6 @@ import {
 } from '#/content/session-link-address'
 import { catalogSearch, type SearchAnswer } from './catalog-search'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, seeOther } from './form-post'
 import { serverEnv } from './server-env'
 import { linkPost, resolveSessionLink } from './session-link'
 import { oneAtATime } from './session-votes'
@@ -101,54 +100,40 @@ export async function nominateCheckAnswer(
   }
 }
 
-const wantsJson = (request: Request) =>
-  (request.headers.get('Accept') ?? '').includes('application/json')
-
 /** `POST /participar/indicar/enviar`: nominates the form's `filme` for
  * the chosen Presente, and goes to the link's film list; back to the page
  * with `recusa` (the engine's reason) when the film does not pass, or
  * `erro=1` when it failed. A link that no longer opens goes to
  * `/participar`. */
 export async function nominateAction(
-  request: Request,
+  request: Mutation,
   engine: Engine,
   database: string,
   origin: string | undefined,
   viewer: string | null,
-): Promise<Response> {
+) {
   const posted = await linkPost(request, origin)
-  if (posted instanceof Response) return posted
+  if (isResult(posted)) return posted
   const { form, search } = posted
   const film = field(form, 'filme')
-  const json = wantsJson(request)
-  const answer = (body: LinkNominateReply, redirect: string) =>
-    json
-      ? Response.json(body, { headers: { 'Cache-Control': 'no-store' } })
-      : seeOther(redirect)
+  const answer = (value: LinkNominateReply) => ({ value })
   return oneAtATime(search.sessao ?? '', async () => {
     const link = await resolveSessionLink(search, engine, database, viewer)
-    if (!link?.selected || !search.chave)
-      return answer({ next: '/participar' }, '/participar')
+    if (!link?.selected || !search.chave) return answer({ next: '/participar' })
     const { person } = link.selected
-    const page = nominatePath(link.session, search.chave, person)
-    if (!film || !/^tt\d+$/.test(film))
-      return answer({ error: true }, `${page}&erro=1`)
+    if (!film || !/^tt\d+$/.test(film)) return answer({ error: true })
     const done = await engine.run(
       nominateFilm({ session: link.session, person, film }),
     )
     // The film list says it went in (#935).
     if (done.exitCode === 0) {
       const next = `${sessionLinkPath(link.session, search.chave, person)}&indicado=${film}`
-      return answer({ next }, next)
+      return answer({ next })
     }
     const { reason, message } = done.output.error
-    if (reason === 'nomination_refused')
-      return answer(
-        { refused: message },
-        `${page}&${new URLSearchParams({ recusa: message })}`,
-      )
+    if (reason === 'nomination_refused') return answer({ refused: message })
     logEngineError(done)
-    return answer({ error: true }, `${page}&erro=1`)
+    return answer({ error: true })
   })
 }
 
@@ -173,8 +158,8 @@ export const appNominateCheck = (
   )
 
 /** The Indicação's route, for the app. */
-export const serveNominate = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveNominate = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return nominateAction(
     request,
     appEngine(),

@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import type {
   DiaryEntryJson,
@@ -147,13 +148,13 @@ function Tile({ text, href }: { text: string; href: string }) {
   const number = text.slice(0, space)
   const word = text.slice(space + 1)
   return (
-    <a
+    <AppLink
       href={href}
       className="flex min-h-16 flex-col justify-center rounded-md border border-line bg-raised px-2 py-2 text-center text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       <span className="text-title-m tabular-nums">{number}</span>{' '}
       <span className="text-caption text-fg-2">{word}</span>
-    </a>
+    </AppLink>
   )
 }
 
@@ -286,12 +287,12 @@ function Entry({
   return (
     <>
       <h3 className="text-title-s text-balance font-stretch-semi-condensed">
-        <a
+        <AppLink
           href={diaryEntryPath(handle, entry.id)}
           className="flex min-h-11 items-center text-fg underline-offset-3 hover:underline"
         >
           {entry.title}
-        </a>
+        </AppLink>
       </h3>
       <DiaryEntryMeta entry={entry} />
       <DiaryEntryWriteup entry={entry} />

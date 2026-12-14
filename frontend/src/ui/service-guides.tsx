@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { FoldRow } from './kit/fold-row'
 import { PERSON_IMPORTS } from './imports.copy'
 
@@ -23,14 +24,14 @@ export function ServiceGuides({ open }: { open?: string } = {}) {
               {steps.map((step, index) => (
                 <li key={step}>
                   {index === 0 && href !== null ? (
-                    <a
+                    <AppLink
                       href={href}
                       target="_blank"
                       rel="noreferrer"
                       className="underline underline-offset-3"
                     >
                       {step}
-                    </a>
+                    </AppLink>
                   ) : (
                     step
                   )}

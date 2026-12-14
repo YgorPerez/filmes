@@ -1,3 +1,12 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './mutation'
 // "Restaurar de um pacote" (#642, map #461): the ZIP of "Baixar meus
 // dados" sent back. The upload is a dry run (`restoreMyData` with
 // `dryRun`): the ZIP waits here, in the process, under a random token
@@ -16,7 +25,6 @@ import {
 import { MY_DATA_PAGE } from '#/content/my-taste-tabs'
 import type { RestoreRefusal } from '#/content/my-data-restore'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { requestAccount } from './request-scope'
 
@@ -89,7 +97,7 @@ export class PendingRestores {
 const SLIP = '#meus-dados'
 
 const refused = (reason: RestoreRefusal) =>
-  seeOther(`${MY_DATA_PAGE}?restauro-erro=${reason}${SLIP}`)
+  destination(`${MY_DATA_PAGE}?restauro-erro=${reason}${SLIP}`)
 
 /** The engine's refusal as the page says it. */
 const reasonOf = (outcome: Exclude<Outcome<unknown>, { exitCode: 0 }>) => {
@@ -103,17 +111,17 @@ const reasonOf = (outcome: Exclude<Outcome<unknown>, { exitCode: 0 }>) => {
 /** The restore's POST: `acao=previa` with the file `pacote` previews it;
  * `acao=confirmar` with the token `restaurar` restores it. */
 export async function restoreAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   account: string | undefined,
   source: RestoreSource,
   origin: string | undefined,
   pending: PendingRestores,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   if (account === undefined) return refused('sem-conta')
-  const form = await request.formData()
+  const form = request.fields
   const author = { name: poster.name, email: poster.email }
   if (form.get('acao') === 'confirmar') {
     const token = form.get('restaurar')
@@ -121,7 +129,7 @@ export async function restoreAction(
     if (zip === null) return refused('expirou')
     const done = await source({ account, zip, dryRun: false, author })
     if (done.exitCode !== 0) return refused(reasonOf(done))
-    return seeOther(`${MY_DATA_PAGE}?restauro=feito${SLIP}`)
+    return destination(`${MY_DATA_PAGE}?restauro=feito${SLIP}`)
   }
   const file = form.get('pacote')
   if (!(file instanceof File) || file.size === 0) return refused('sem-arquivo')
@@ -129,15 +137,15 @@ export async function restoreAction(
   const preview = await source({ account, zip, dryRun: true, author })
   if (preview.exitCode !== 0) return refused(reasonOf(preview))
   const token = pending.keep(account, zip, preview.output)
-  return seeOther(`${MY_DATA_PAGE}?restaurar=${token}${SLIP}`)
+  return destination(`${MY_DATA_PAGE}?restaurar=${token}${SLIP}`)
 }
 
 let pending: PendingRestores | undefined
 const appPending = () => (pending ??= new PendingRestores())
 
 /** The restore's route for the app. */
-export const serveRestore = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveRestore = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return restoreAction(
     request,
     owner,

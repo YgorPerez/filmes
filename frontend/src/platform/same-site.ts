@@ -7,7 +7,7 @@
  * then `Sec-Fetch-Site`, which a page cannot forge, says where the form
  * was. Without it, the `Origin` must be this site's. */
 export function fromThisSite(
-  request: Request,
+  request: Pick<Request, 'headers'>,
   origin: string | undefined,
 ): boolean {
   const site = request.headers.get('sec-fetch-site')

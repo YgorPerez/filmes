@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The Lista da Casa (#502): its section on the Casa's page and the
 // "Queremos ver" pills of the Cartaz card and the film sheet.
+import '#/ui/mutation.fixture'
 import {
   cleanup,
   render,

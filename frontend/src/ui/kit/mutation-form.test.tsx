@@ -3,6 +3,7 @@
 // has its data again, runs what the screen asked for only then, and never
 // sends a post twice: an answer it cannot go by is said in place. The
 // server's side is faked at `fetch`, the page's data at the route's loader.
+import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -13,7 +14,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { PostAnswers, PostForm } from './post-form'
+import { PostAnswers, ValidatedForm } from './mutation-form'
 import { POST_FAILED } from './status'
 
 afterEach(() => {
@@ -33,7 +34,7 @@ function pageData(next: 'waits' | 'fails' = 'waits') {
   return { loads, finish: () => finish() }
 }
 
-/** A `PostForm` on `/fila` under a router, as the app has it. */
+/** A `ValidatedForm` on `/fila` under a router, as the app has it. */
 function showForm(
   loads: () => Promise<void> | void,
   onAnswer: ComponentProps<typeof PostAnswers>['onAnswer'] = () => false,
@@ -43,13 +44,13 @@ function showForm(
       loader: loads,
       component: () => (
         <PostAnswers onAnswer={onAnswer}>
-          <PostForm action="/fila/acao" label="Descartar">
+          <ValidatedForm action="/fila/acao" label="Descartar">
             {(busy) => (
               <button type="submit" disabled={busy}>
                 {busy ? 'Descartando…' : 'Descartar'}
               </button>
             )}
-          </PostForm>
+          </ValidatedForm>
         </PostAnswers>
       ),
     }),
@@ -155,9 +156,9 @@ it('takes no browser bubble with a check, and posts nothing it refuses', async (
   )
   const check = vi.fn<(form: HTMLFormElement) => boolean>(() => false)
   render(
-    <PostForm action="/fila/acao" label="Descartar" check={check}>
+    <ValidatedForm action="/fila/acao" label="Descartar" check={check}>
       {() => <button type="submit">Descartar</button>}
-    </PostForm>,
+    </ValidatedForm>,
   )
 
   await send()
@@ -174,7 +175,7 @@ it('says a field the browser would stop on in Portuguese, without the post', asy
     Promise.resolve(Response.json({ to: '/fila?feito=1' })),
   )
   render(
-    <PostForm action="/fila/acao" label="Descartar">
+    <ValidatedForm action="/fila/acao" label="Descartar">
       {() => (
         <>
           <label>
@@ -184,7 +185,7 @@ it('says a field the browser would stop on in Portuguese, without the post', asy
           <button type="submit">Descartar</button>
         </>
       )}
-    </PostForm>,
+    </ValidatedForm>,
   )
 
   await send()
@@ -205,7 +206,7 @@ it('says a field the browser would stop on in Portuguese, without the post', asy
 it('lets the field say it under itself, with fieldMessages', async () => {
   answering(() => Promise.resolve(Response.json({ to: '/fila?feito=1' })))
   render(
-    <PostForm action="/fila/acao" label="Descartar" fieldMessages>
+    <ValidatedForm action="/fila/acao" label="Descartar" fieldMessages>
       {(_, said) => (
         <>
           <input name="nome" aria-label="Nome" required />
@@ -213,7 +214,7 @@ it('lets the field say it under itself, with fieldMessages', async () => {
           <button type="submit">Descartar</button>
         </>
       )}
-    </PostForm>,
+    </ValidatedForm>,
   )
 
   await send()

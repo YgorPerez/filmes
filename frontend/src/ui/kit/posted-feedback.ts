@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** `feedback`, the box of the notice or alert, and `onAnswer`, for
- * `useFetchForm`: it lets the page go to the answer, and scrolls the box
+ * `useMutationSubmit`: it lets the page go to the answer, and scrolls the box
  * into view once the page loaded it. */
 export function usePostedFeedback() {
   const feedback = useRef<HTMLDivElement>(null)

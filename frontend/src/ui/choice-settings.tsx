@@ -18,7 +18,7 @@ import { formatNumber } from './kit/format-number'
 import { Screen } from './ds/screen'
 import { LinkList } from './ds/link-list'
 import { YOU_BACK } from './tab-landings.copy'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { Alert, PlainNotice } from './kit/status'
 import { Section, SelectField, Submit } from './person-parts'
 import { usePreviewedWeight } from './link-weight-preview'
@@ -209,17 +209,11 @@ const bonusEntries = ({ values, defaults }: ChoiceSettingsJson) =>
     standard: defaults.bonuses[bonus],
   }))
 
-/** The Pessoa a Dono sets them for (#1300), as the form's field. */
-function PersonField({ person }: { person?: string }) {
-  return person === undefined ? null : (
-    <input type="hidden" name="pessoa" value={person} />
-  )
-}
-
 /** "Voltar ao padrão", once something is off the default. */
 function ResetForm({ person }: { person?: string }) {
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: 'padrao', pessoa: person }}
       action={CHOICE_ACTION}
       label={CHOICE.reset}
       className="flex flex-col gap-sm"
@@ -227,12 +221,11 @@ function ResetForm({ person }: { person?: string }) {
       {(busy) => (
         <>
           <p className="text-meta text-ink-2">{CHOICE.resetLead}</p>
-          <input type="hidden" name="acao" value="padrao" />
-          <PersonField person={person} />
+
           <Submit disabled={busy}>{CHOICE.reset}</Submit>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -273,7 +266,8 @@ export function ChoiceSettingsScreen({
       {done && <PlainNotice>{CHOICE_DONE[done]}</PlainNotice>}
       {refusal && <Alert>{CHOICE_REFUSALS[refusal]}</Alert>}
       <p className="text-meta text-ink-2">{CHOICE.changed(changed)}</p>
-      <PostForm
+      <ValidatedForm
+        values={{ pessoa: person }}
         // The lists start from her values: a post that changes them
         // (Salvar, Voltar ao padrão) builds them anew.
         key={JSON.stringify(values)}
@@ -283,7 +277,6 @@ export function ChoiceSettingsScreen({
       >
         {(busy) => (
           <>
-            <PersonField person={person} />
             <Minimums settings={settings} />
             <Weights
               id="elos"
@@ -302,7 +295,7 @@ export function ChoiceSettingsScreen({
             </Submit>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
       {changed > 0 && <ResetForm person={person} />}
     </Screen>
   )

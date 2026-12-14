@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The group swipe's deck (#182): one film at a time, Não or Sim, and the
 // form that posts every Voto at once.
+import '#/ui/mutation.fixture'
 import {
   act,
   cleanup,
@@ -14,7 +15,6 @@ import {
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, onTestFinished, vi } from 'vite-plus/test'
-import { FETCH_HEADER } from '#/content/fetch-answer'
 import { markSwipeTutorial } from '#/content/session-link'
 import { votePath, voteSearch } from '#/content/session-votes-address'
 import { VOTES } from './session-votes.copy'
@@ -451,7 +451,6 @@ it('keeps the votes on screen when the server could not record them', async () =
   expect(url).toBe(
     new URL(votePath('votos', LINK), window.location.origin).href,
   )
-  expect(new Headers(init?.headers).get(FETCH_HEADER)).toBe('1')
   const body = init?.body
   if (!(body instanceof FormData)) throw new Error('Expected a vote form')
   expect([...body]).toEqual(fields)

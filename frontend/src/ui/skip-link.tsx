@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { SHELL } from './shell.copy'
 
@@ -12,12 +13,12 @@ const TARGET = 'conteudo'
 /** The link, out of sight until the keyboard reaches it. */
 export function SkipLink() {
   return (
-    <a
+    <AppLink
       href={`#${TARGET}`}
       className="sr-only z-30 rounded-md bg-raised px-4 py-3 font-ui text-control-m text-brand-ink underline underline-offset-3 focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:min-h-11 focus:outline-2 focus:outline-offset-2 focus:outline-brand-ink"
     >
       {SHELL.skip}
-    </a>
+    </AppLink>
   )
 }
 

@@ -2,6 +2,7 @@
 // A Casa's page (#487): each form waits while it posts. What the pages show
 // and post is in the stories' plays (`households.stories`,
 // `household.stories`).
+import '#/ui/mutation.fixture'
 import {
   cleanup,
   fireEvent,

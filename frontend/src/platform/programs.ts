@@ -1,3 +1,13 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+} from './mutation'
 // A Dono's own Programas on the web (#635, the engine's #634): saved from
 // the session forms ("Salvar como Programa": `saveProgramFrom`, which
 // `sessions.ts` calls), listed on Meu gosto with the fixed ones, edited or
@@ -34,7 +44,6 @@ import {
   householdDefaultsFromEngine,
   type DefaultsChoices,
 } from './household-defaults'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { ownerAuthor } from './people'
 
@@ -196,17 +205,19 @@ async function answerOf(
  * goes back to Meu gosto saying how it went (`?programa=`). Only a Dono,
  * and only a form of this site. */
 export async function programsAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   programs: Programs,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.fields
   const action = parseProgramAction(form)
-  if (action === null) return new Response('Pedido inválido', { status: 400 })
-  return seeOther(programsBack(await answerOf(action, form, poster, programs)))
+  if (action === null) return rejected('Pedido inválido', 400)
+  return destination(
+    programsBack(await answerOf(action, form, poster, programs)),
+  )
 }
 
 /** Meu gosto's "Programas": the ones she sees, whether she changed a
@@ -254,7 +265,7 @@ export const appMyPrograms = (viewer: string) => {
 }
 
 /** Meu gosto's Programas route for the app. */
-export const servePrograms = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const servePrograms = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return programsAction(request, owner, appPrograms(), origin)
 }

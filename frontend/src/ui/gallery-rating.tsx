@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
   useRef,
@@ -202,7 +204,7 @@ function PlainRate({
       >
         <PosterFace film={film} open={false} />
       </summary>
-      <form method="post" action={action} className="mt-2 flex flex-col gap-2">
+      <MutationForm action={action} className="mt-2 flex flex-col gap-2">
         <Select
           name={ratingField(film.id)}
           label={GALLERY_RATING.strip(film.title)}
@@ -215,7 +217,7 @@ function PlainRate({
         >
           {GALLERY_RATING.plain.save}
         </button>
-      </form>
+      </MutationForm>
     </details>
   )
 }
@@ -259,13 +261,13 @@ function Poster({
           {face}
         </button>
       ) : (
-        <a
+        <AppLink
           href={filmRatingPath(film.id)}
           aria-label={name}
           className={POSTER_TAP}
         >
           {face}
-        </a>
+        </AppLink>
       )}
     </div>
   )

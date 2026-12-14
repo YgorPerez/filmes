@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { buttonVariants } from './kit/button-variants'
 import { KitIcon as Icon } from './kit/icon'
@@ -16,13 +17,13 @@ export function ImportsFrame({
     <main className="mx-auto flex max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
       <header className="flex flex-wrap items-center justify-between gap-xl">
         {/* A way back, not a chip: the arrow and a link (#923). */}
-        <a
+        <AppLink
           href={backTo}
           className={buttonVariants({ variant: 'link', className: 'gap-xs' })}
         >
           <Icon name="arrow" className="size-[18px] rotate-180" />
           {back}
-        </a>
+        </AppLink>
       </header>
       {children}
     </main>

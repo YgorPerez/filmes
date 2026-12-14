@@ -1,6 +1,7 @@
 // The Galeria's posts (#562, #566, #567): each sends its form to its
 // route and reads the JSON back; a refused or failed request reads as
 // `indisponivel`, so the poster says why instead of hanging.
+import '#/ui/mutation.fixture'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { postNominate } from './gallery-nominate'
 import { postSeen } from './gallery-seen'

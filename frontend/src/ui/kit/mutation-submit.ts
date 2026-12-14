@@ -1,17 +1,7 @@
-// A form that posts without reloading once the JavaScript is in (#235).
-// The form stays a plain POST: before the JavaScript, the browser sends it
-// as always. With it, the submit goes by `fetch` with the same fields and
-// the button pressed, to the same route, whose 303 the server turns into
-// `{ to }` (`answerFetch`, in `server.ts`); the page then goes to `to`
-// through the router, keeping the scroll, and loads again what it shows
-// when `to` is the page it was on, before the address changes when it can
-// (#1041). A post is never sent twice: the server
-// may have done it even when its answer did not come back.
-
 import type { QueryClient } from '@tanstack/react-query'
 import { useHydrated, useRouter } from '@tanstack/react-router'
 import { useRef, useState, type FormEvent } from 'react'
-import { FETCH_HEADER } from '#/content/fetch-answer'
+import {mutate} from '#/content/mutations'
 import { ownerQuery } from '#/content/owner'
 
 export { useHydrated }
@@ -39,21 +29,13 @@ function sameMatches(
   }
 }
 
-/** The answer's `to`; null for one that is not `{ to }` (a 403, a 500). */
-async function answerOf(response: Response): Promise<string | null> {
-  if (!response.ok) return null
-  const body: unknown = await response.json().catch(() => null)
-  const to = (body as { to?: unknown } | null)?.to
-  return typeof to === 'string' ? to : null
-}
-
 /** `onSubmit` for a `<form method="post">`; `busy`, the `name` of the
  * button whose post is running (`''` for one without a name), null when
  * none is; and `failed`, true when the last post got no answer to go by:
  * the page then says so (`PostFailed`) instead of sending it again. A
  * second submit while one runs is dropped. `onAnswer` sees the `to` (and
  * the form posted) first (`Answered`). */
-export function useFetchForm(
+export function useMutationSubmit(
   onAnswer?: (to: string, form: HTMLFormElement) => Answered,
 ) {
   const router = useRouter({ warn: false })
@@ -97,15 +79,6 @@ export function useFetchForm(
     if (loaded && typeof answered === 'function') answered()
   }
 
-  const answer = async (response: Response, form: HTMLFormElement) => {
-    const to = await answerOf(response)
-    if (to !== null) return go(to, form)
-    // The server went somewhere else (the login, when the session ended):
-    // the page goes there too.
-    if (response.redirected) return window.location.assign(response.url)
-    setFailed(true)
-  }
-
   /** Posts `form` by `fetch`, as if `submitter` pressed: for a button
    * outside its form (the `form` attribute), which has no submit event of
    * its own to take. */
@@ -114,15 +87,12 @@ export function useFetchForm(
     running.current = true
     setBusy(submitter?.getAttribute('name') ?? '')
     setFailed(false)
-    void fetch(form.action, {
-      method: 'POST',
-      body: new FormData(form, submitter),
-      headers: { [FETCH_HEADER]: '1' },
-    })
-      .then(
-        (response) => answer(response, form),
-        () => setFailed(true),
-      )
+    void mutate(form.action,new FormData(form,submitter))
+      .then(result => {
+        if('to' in result && result.to) return go(result.to,form)
+        setFailed(true)
+      })
+      .catch(()=>setFailed(true))
       .finally(() => {
         running.current = false
         setBusy(null)

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { draftOf } from '#/content/session-request'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './kit/mutation-submit'
 import type { StepScreenId } from './request-step-lines'
 import {
   clearRequestDraft,

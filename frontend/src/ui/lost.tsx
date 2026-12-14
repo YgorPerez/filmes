@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { JOIN_PATH } from '#/content/join-code'
 import { buttonClass } from './ds/button-class'
@@ -48,12 +49,15 @@ export function NotFound({
   if (!owner)
     return (
       <Page title={LOST.notFound.title} lead={LOST.notFoundAlone.lead}>
-        <a href="/entrar" className={buttonClass()}>
+        <AppLink href="/entrar" className={buttonClass()}>
           {LOST.notFoundAlone.signIn}
-        </a>
-        <a href={JOIN_PATH} className={buttonClass({ variant: 'secondary' })}>
+        </AppLink>
+        <AppLink
+          href={JOIN_PATH}
+          className={buttonClass({ variant: 'secondary' })}
+        >
           {LOST.notFoundAlone.joinCode}
-        </a>
+        </AppLink>
       </Page>
     )
   const copy = {
@@ -63,15 +67,15 @@ export function NotFound({
   }[what]
   return (
     <Page title={copy.title} lead={copy.lead}>
-      <a href="/" className={buttonClass()}>
+      <AppLink href="/" className={buttonClass()}>
         {copy.home}
-      </a>
-      <a
+      </AppLink>
+      <AppLink
         href={what === 'household' ? '/casas' : '/sessoes'}
         className={buttonClass({ variant: 'secondary' })}
       >
         {copy.sessions}
-      </a>
+      </AppLink>
     </Page>
   )
 }
@@ -85,9 +89,9 @@ export function LoadFailed({ onRetry }: { onRetry: () => void }) {
       <button type="button" onClick={onRetry} className={buttonClass()}>
         {copy.retry}
       </button>
-      <a href="/" className={buttonClass({ variant: 'secondary' })}>
+      <AppLink href="/" className={buttonClass({ variant: 'secondary' })}>
         {copy.home}
-      </a>
+      </AppLink>
     </Page>
   )
 }

@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import { join } from 'node:path'
 import {
   confirmTonight,
@@ -25,7 +26,7 @@ const post = (
   fields: Record<string, string>,
   headers: Record<string, string> = { origin: ORIGIN },
 ) =>
-  new Request(`${ORIGIN}${quickReactionPath(session, person)}/enviar`, {
+  mutation(`${ORIGIN}${quickReactionPath(session, person)}/enviar`, {
     method: 'POST',
     headers,
     body: new URLSearchParams(fields),
@@ -105,10 +106,8 @@ test('the Como foi link gives one Presente her Nota in one tap', async () => {
       database,
       ORIGIN,
     )
-    expect(sent.status).toBe(303)
-    expect(sent.headers.get('location')).toBe(
-      `${quickReactionPath(id, 'teo')}?chave=${teo}`,
-    )
+    expect(sent.to).toBeDefined()
+    expect(sent.to).toBe(`${quickReactionPath(id, 'teo')}?chave=${teo}`)
     expect(await page('teo', teo)).toMatchObject({ state: 'film', rating: 8 })
     expect(await fixture.ok(recordedFeedback(id))).toMatchObject({
       chosen: film,
@@ -180,8 +179,8 @@ test('a tampered, borrowed or old key is refused', async () => {
       database,
       ORIGIN,
     )
-    expect(refused.status).toBe(303)
-    expect(refused.headers.get('location')).toBe(
+    expect(refused.to).toBeDefined()
+    expect(refused.to).toBe(
       `${quickReactionPath(id, 'teo')}?chave=${teo.slice(0, -1)}x`,
     )
     const elsewhere = await quickReactionAction(
@@ -222,15 +221,11 @@ test('Não vi records nothing, and a Nota without a film is refused', async () =
       )
     const back = `${quickReactionPath(id, 'teo')}?chave=${teo}`
     // No film yet: nothing to rate.
-    expect((await send('8')).headers.get('location')).toBe(`${back}&erro=1`)
-    expect((await send('nao-vi')).headers.get('location')).toBe(
-      `${back}&erro=1`,
-    )
+    expect((await send('8')).to).toBe(`${back}&erro=1`)
+    expect((await send('nao-vi')).to).toBe(`${back}&erro=1`)
     await confirm()
-    expect((await send('nao-vi')).headers.get('location')).toBe(
-      `${back}&nao-vi=1`,
-    )
-    expect((await send('11')).headers.get('location')).toBe(`${back}&erro=1`)
+    expect((await send('nao-vi')).to).toBe(`${back}&nao-vi=1`)
+    expect((await send('11')).to).toBe(`${back}&erro=1`)
     expect(await fixture.ok(recordedFeedback(id))).toBeNull()
   } finally {
     await engine.dispose()

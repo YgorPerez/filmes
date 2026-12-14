@@ -3,6 +3,7 @@
 // the page goes where the route answers through the router, and the
 // draft hears the answer without a reload. The server's side is faked at
 // its edge, `fetch`, answering `{ to }` as `answerFetch` does.
+import '#/ui/mutation.fixture'
 import type { FilmCard, RatingQueue } from '@filmes/engine'
 import {
   createMemoryHistory,
@@ -115,7 +116,6 @@ it('writes the Notas by fetch, and the draft lets them go', async () => {
   expect(screen.queryByRole('region', { name: RATINGS.bar })).toBeNull()
   expect(scrolled).toHaveBeenCalled()
   const [, init] = answered.mock.calls[0] ?? []
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect((init?.body as FormData | undefined)?.get('nota.tt9000601')).toBe('8')
 })
 

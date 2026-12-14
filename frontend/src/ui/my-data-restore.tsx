@@ -1,9 +1,10 @@
+import { AppLink } from '#/ui/app-link'
 import type { RestoreReport } from '@filmes/engine'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { RESTORE_PATH, type RestoreRefusal } from '#/content/my-data-restore'
 import { buttonClass } from './ds/button-class'
 import { FilePicker } from './kit/file-picker'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { Alert, PlainNotice } from './kit/status'
 import { MY_DATA_RESTORE } from './my-data-restore.copy'
 import { BusyLabel } from './kit/busy-label'
@@ -58,7 +59,8 @@ function Preview({ token, report }: PreviewProps) {
   const kept = sum(report.kept)
   const ignored = ignoredLines(report.ignored)
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: 'confirmar', restaurar: token }}
       action={RESTORE_PATH}
       label={copy.previewTitle}
       className="flex flex-col gap-sm"
@@ -80,8 +82,7 @@ function Preview({ token, report }: PreviewProps) {
           )}
           {kept > 0 && <p className="text-ink-2">{copy.kept(kept)}</p>}
           {ignored.length > 0 && <Ignored lines={ignored} />}
-          <input type="hidden" name="acao" value="confirmar" />
-          <input type="hidden" name="restaurar" value={token} />
+
           <div className="flex flex-wrap items-center gap-xs">
             {added.length > 0 && (
               <button
@@ -96,16 +97,16 @@ function Preview({ token, report }: PreviewProps) {
                 />
               </button>
             )}
-            <a
+            <AppLink
               href={myTastePath('dados', 'meus-dados')}
               className={buttonClass({ variant: 'quiet' })}
             >
               {copy.cancel}
-            </a>
+            </AppLink>
           </div>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -129,7 +130,8 @@ function Ignored({ lines }: { lines: readonly string[] }) {
 function Upload({ refusal }: { refusal?: RestoreRefusal }) {
   const copy = MY_DATA_RESTORE
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: 'previa' }}
       action={RESTORE_PATH}
       label={copy.title}
       upload
@@ -137,7 +139,6 @@ function Upload({ refusal }: { refusal?: RestoreRefusal }) {
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="previa" />
           <FilePicker
             name="pacote"
             label={copy.file.label}
@@ -163,7 +164,7 @@ function Upload({ refusal }: { refusal?: RestoreRefusal }) {
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

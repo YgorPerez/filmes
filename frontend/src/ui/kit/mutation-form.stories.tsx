@@ -3,10 +3,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { ShadcnButton as Button } from '../shadcn/button'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './mutation-form'
 
 const meta = {
-  component: PostForm,
+  component: ValidatedForm,
   args: {
     action: '/fila/acao',
     label: 'Descartar',
@@ -17,7 +17,7 @@ const meta = {
       </Button>
     ),
   },
-} satisfies Meta<typeof PostForm>
+} satisfies Meta<typeof ValidatedForm>
 
 export default meta
 

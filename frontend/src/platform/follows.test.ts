@@ -1,3 +1,4 @@
+import { mutation } from './mutation.fixture'
 import {
   makeEngine,
   setProfilePublic,
@@ -50,7 +51,7 @@ const post = (
 ) => {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/u/${handle}/seguir`, {
+  return mutation(`${ORIGIN}/u/${handle}/seguir`, {
     method: 'POST',
     headers: { origin },
     body,
@@ -74,8 +75,8 @@ it('follows and unfollows a Perfil, and says so on the way back', async () => {
       ORIGIN,
       'beto',
     )
-    expect(followed.status).toBe(303)
-    expect(followed.headers.get('Location')).toBe('/u/beto?seguir=seguindo')
+    expect(followed.to).toBeDefined()
+    expect(followed.to).toBe('/u/beto?seguir=seguindo')
     expect(await followState(engine, 'beto', ana.owner)).toEqual({
       following: true,
     })
@@ -87,7 +88,7 @@ it('follows and unfollows a Perfil, and says so on the way back', async () => {
       ORIGIN,
       'beto',
     )
-    expect(left.headers.get('Location')).toBe('/u/beto?seguir=deixou')
+    expect(left.to).toBe('/u/beto?seguir=deixou')
     expect(await followState(engine, 'beto', ana.owner)).toEqual({
       following: false,
     })
@@ -114,7 +115,7 @@ it('sends a visitor to log in, refuses another site, and fails on what the engin
       ORIGIN,
       'ana',
     )
-    expect(anonymous.headers.get('Location')).toBe('/entrar')
+    expect(anonymous.to).toBe('/entrar')
     const foreign = await followAction(
       post('ana', { acao: 'seguir' }, 'https://outro.example'),
       ana.owner,
@@ -132,7 +133,7 @@ it('sends a visitor to log in, refuses another site, and fails on what the engin
         ORIGIN,
         'ana',
       )
-      expect(refused.headers.get('Location')).toBe('/u/ana?seguir=falha')
+      expect(refused.to).toBe('/u/ana?seguir=falha')
     }
   })
 })

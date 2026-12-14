@@ -1,3 +1,5 @@
+import { MutationForm } from '#/ui/kit/mutation-form'
+import { AppLink } from '#/ui/app-link'
 import {
   Fragment,
   lazy,
@@ -35,7 +37,7 @@ import { BILLBOARD, titleKind } from './billboard.copy'
 import { Dropped, LegendKey } from './billboard-top'
 import { forgetMarks, openStorage } from './billboard-marks'
 import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
 import { usePageBody } from './kit/page-body'
 import { RowArrow } from './kit/row-arrow'
 import { Slip } from './kit/slip'
@@ -81,12 +83,12 @@ import { FilmTitle } from './kit/film-title'
 /** "Contar como foi": the Session's Feedback form. */
 function FeedbackLink({ session }: { session: string }) {
   return (
-    <a
+    <AppLink
       href={feedbackPath(session)}
       className={buttonVariants({ variant: 'option', className: 'self-start' })}
     >
       {SESSIONS.list.feedback}
-    </a>
+    </AppLink>
   )
 }
 
@@ -184,7 +186,7 @@ function SessionRow({
       <Slip
         as="article"
         head={
-          <a
+          <AppLink
             href={sessionPath(s.id)}
             className="flex min-h-touch items-center gap-lg text-fg no-underline hover:underline"
           >
@@ -201,7 +203,7 @@ function SessionRow({
               <RowState session={s} viewer={viewer} />
             </span>
             <RowArrow />
-          </a>
+          </AppLink>
         }
       >
         <div className="flex flex-col gap-sm">
@@ -276,12 +278,12 @@ export function SessionList({
         <h1 className="text-display font-stretch-condensed">{list.title}</h1>
         <div className="flex flex-wrap items-center gap-sm">
           {viewer !== undefined && (sessions?.length ?? 0) > 0 && (
-            <a
+            <AppLink
               href={groupStatsPath([viewer])}
               className={buttonVariants({ variant: 'option' })}
             >
               {list.stats}
-            </a>
+            </AppLink>
           )}
           {/* One orange button (#272): the empty list has its own. */}
           {(pendingOnly || (sessions?.length ?? 0) > 0) && (
@@ -294,7 +296,7 @@ export function SessionList({
         className="flex flex-wrap gap-sm border-b border-line pb-xl"
       >
         {filters.map(({ href, label, current }) => (
-          <a
+          <AppLink
             key={href}
             href={href}
             aria-current={current ? 'page' : undefined}
@@ -304,7 +306,7 @@ export function SessionList({
             })}
           >
             {label}
-          </a>
+          </AppLink>
         ))}
       </nav>
       {deleted && <Notice tone="ok">{list.deleted}</Notice>}
@@ -385,12 +387,12 @@ function UnknownSession() {
       <h1 className="text-display font-stretch-condensed">{session.unknown}</h1>
       <p className="text-fg-2">{session.unknownLead}</p>
       <div className="flex flex-wrap gap-sm">
-        <a
+        <AppLink
           href={SESSIONS_PATH}
           className={buttonVariants({ variant: 'option' })}
         >
           {session.toList}
-        </a>
+        </AppLink>
         <NewSessionLink>{session.toNew}</NewSessionLink>
       </div>
     </section>
@@ -487,7 +489,7 @@ function SessionHead({
 function VoteButton({ session, href }: { session: string; href: string }) {
   const kept = useVotingKept(session)
   return (
-    <a
+    <AppLink
       href={href}
       onClick={(event) => {
         event.preventDefault()
@@ -496,7 +498,7 @@ function VoteButton({ session, href }: { session: string; href: string }) {
       className={buttonVariants(kept ? { variant: 'option' } : {})}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
-    </a>
+    </AppLink>
   )
 }
 
@@ -620,7 +622,7 @@ function LayerRow({
 }) {
   const hydrated = useHydrated()
   return (
-    <a
+    <AppLink
       href={href}
       onClick={(event) => {
         if (!hydrated) return
@@ -631,7 +633,7 @@ function LayerRow({
     >
       <Icon name={icon} />
       {children}
-    </a>
+    </AppLink>
   )
 }
 
@@ -674,10 +676,10 @@ function PanelRow({
           {text}
         </p>
       ) : (
-        <a href={edit} className={MENU_ROW}>
+        <AppLink href={edit} className={MENU_ROW}>
           <Icon name="sliders" />
           {text}
-        </a>
+        </AppLink>
       )}
     </li>
   )
@@ -731,22 +733,22 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
       )}
       {s.open && (
         <li>
-          <a href={feedbackPath(s.id)} className={MENU_ROW}>
+          <AppLink href={feedbackPath(s.id)} className={MENU_ROW}>
             <Icon name="film" />
             {SESSIONS.list.feedback}
-          </a>
+          </AppLink>
         </li>
       )}
       <EditRows page={page} />
       <NightRows page={page} onClose={onClose} onNominate={onNominate} />
       <li>
-        <a
+        <AppLink
           href={groupStatsPath(s.attendees.map((attendee) => attendee.person))}
           className={MENU_ROW}
         >
           <Icon name="chart" />
           {SESSIONS.session.groupStats}
-        </a>
+        </AppLink>
       </li>
     </ul>
   )
@@ -762,21 +764,21 @@ function EditRows({ page }: { page: CartazPage }) {
     <>
       {canEditAttendees && (
         <li>
-          <a
+          <AppLink
             href={`${sessionPath(s.id)}?editar=presentes`}
             className={MENU_ROW}
           >
             <Icon name="people" />
             {SESSIONS.editAttendees.title}
-          </a>
+          </AppLink>
         </li>
       )}
       {edit !== null && (
         <li>
-          <a href={edit} className={MENU_ROW}>
+          <AppLink href={edit} className={MENU_ROW}>
             <Icon name="tools" />
             {SESSION_EDIT.menu}
-          </a>
+          </AppLink>
         </li>
       )}
       {page.billboard && s.open && (
@@ -786,12 +788,12 @@ function EditRows({ page }: { page: CartazPage }) {
         <li>
           {/* Undoes tonight's film, the match too (#1511): the Votos
               open again. */}
-          <form method="post" action={`${sessionPath(s.id)}/reabrir`}>
+          <MutationForm action={`${sessionPath(s.id)}/reabrir`}>
             <button type="submit" className={MENU_ROW}>
               <Icon name="undo" />
               {SESSIONS.session.reopen}
             </button>
-          </form>
+          </MutationForm>
         </li>
       )}
     </>
@@ -878,9 +880,9 @@ function AdditionSaid({
       {(read === null || read.taste) && (
         <>
           {' '}
-          <a href="/pessoas" className="font-semibold text-fg">
+          <AppLink href="/pessoas" className="font-semibold text-fg">
             {session.additionLink}
-          </a>
+          </AppLink>
         </>
       )}
     </p>
@@ -1129,23 +1131,23 @@ function Tape({ page }: TapeProps) {
       )}
       <CartazNotes notes={card?.notes} />
       <div className="flex flex-wrap items-center gap-lg">
-        <a href={again} className={buttonVariants({ variant: 'option' })}>
+        <AppLink href={again} className={buttonVariants({ variant: 'option' })}>
           {session.again}
-        </a>
+        </AppLink>
         {diary && (
-          <a href={diary} className={buttonVariants({ variant: 'link' })}>
+          <AppLink href={diary} className={buttonVariants({ variant: 'link' })}>
             {session.diary}
-          </a>
+          </AppLink>
         )}
         {/* A Dono who was there corrects what was told (#344); what only
             Como foi wrote she has yet to tell (#1074, #1076). */}
         {s.attendees.some((a) => a.owner) && (
-          <a
+          <AppLink
             href={`${feedbackPath(s.id)}?corrigir=sim`}
             className={buttonVariants({ variant: 'link' })}
           >
             {s.partial ? SESSIONS.list.feedback : session.correct}
-          </a>
+          </AppLink>
         )}
       </div>
     </section>
@@ -1223,7 +1225,7 @@ function useReplyPost(
       | { queryClient?: QueryClient }
       | undefined
   )?.queryClient
-  const post = useFetchForm((to, form) => {
+  const post = useMutationSubmit((to, form) => {
     const url = new URL(to, window.location.origin)
     if (
       url.origin !== window.location.origin ||
@@ -1458,7 +1460,7 @@ type SessionBillboardProps = {
   since: number | undefined
   shelf: CartazPage['billboard']
   post: {
-    onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
+    onSubmit: ReturnType<typeof useMutationSubmit>['onSubmit']
     busy: string | null
   }
   sent: boolean
@@ -1517,7 +1519,7 @@ type TonightProps = {
   suggest: boolean
   surprise: Surprise | null
   post: {
-    onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
+    onSubmit: ReturnType<typeof useMutationSubmit>['onSubmit']
     busy: string | null
   }
 }

@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import { shelvesOf } from './editorial-shelves'
 import { GALLERY } from './gallery.copy'
@@ -59,7 +60,7 @@ export function GalleryShelves({
             const tap = shelf.go
             return (
               <CarouselItem key={href}>
-                <a
+                <AppLink
                   href={href}
                   aria-current={current ? 'page' : undefined}
                   onClick={
@@ -77,7 +78,7 @@ export function GalleryShelves({
                 >
                   {current && <Icon name="check" size={16} />}
                   {shelf.label}
-                </a>
+                </AppLink>
               </CarouselItem>
             )
           })}

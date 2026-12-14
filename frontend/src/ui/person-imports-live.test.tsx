@@ -4,6 +4,7 @@
 // the route answers through the router, and a form that went through is
 // emptied, as the reload emptied it. The server's side is faked at its
 // edge, `fetch`, answering `{ to }` as `answerFetch` does.
+import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -121,7 +122,6 @@ it('imports the profile by fetch, says what came, and empties the form', async (
   expect(scrolled).toHaveBeenCalled()
   const [url, init] = answered.mock.calls[0] ?? []
   expect(url).toMatch(/\/importar\/bruno\/acao\?de=perfil$/)
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect((init?.body as FormData | undefined)?.get('usuario')).toBe('bruno')
   expect((field as HTMLInputElement).value).toBe('')
 })

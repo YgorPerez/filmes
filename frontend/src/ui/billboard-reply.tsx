@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
 import { buttonVariants } from './session-actions'
@@ -20,7 +21,7 @@ const SEND_ID = 'enviar'
  * 47 Tabs to reach it (#1091). */
 export function SkipToSend() {
   return (
-    <a
+    <AppLink
       href={`#${SEND_ID}`}
       onClick={(event) => {
         event.preventDefault()
@@ -29,7 +30,7 @@ export function SkipToSend() {
       className="sr-only hidden self-start text-link text-ink-2 underline underline-offset-3 focus:not-sr-only focus:min-h-touch focus:items-center [form:has(#enviar:enabled)_&]:inline-flex"
     >
       {reply.skipToSend}
-    </a>
+    </AppLink>
   )
 }
 
@@ -131,9 +132,9 @@ function Unread({ unread }: { unread: Unread }) {
           {reply.sendAnyway}
         </button>
         {toRequest && (
-          <a href={editRequest} className={buttonVariants()}>
+          <AppLink href={editRequest} className={buttonVariants()}>
             {reply.editRequest}
-          </a>
+          </AppLink>
         )}
       </div>
     </div>

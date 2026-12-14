@@ -1,3 +1,10 @@
+import {
+  type Mutation,
+  type Result,
+  destination,
+  rejected,
+  failureOf,
+} from './mutation'
 // The group swipe on the Link da Sessão (#182). A Presente votes yes or no
 // on each film of the screen, or says she saw it and liked it or not (Vi e
 // gostei / Vi e não gostei, #378), or, from a film's sheet, Nunca mais
@@ -53,7 +60,6 @@ import {
   type VoteNotice,
   type VoteRefusal,
 } from '#/content/session-votes-address'
-import { failureOf, seeOther } from './form-post'
 import { resolveSessionLink, type SessionLinkView } from './session-link'
 import { fromThisSite } from './same-site'
 import { logEngineError } from './engine'
@@ -503,24 +509,21 @@ export function voteBatch(
  * changed, and returns to the deck with what happened. `viewer` is the
  * logged-in Dono's Pessoa, or null: only she votes as the opener (#376). */
 export async function voteAction(
-  request: Request,
+  request: Mutation,
   engine: Engine,
   database: string,
   origin: string | undefined,
   viewer: string | null,
-): Promise<Response> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const search = sessionLinkSearch(
-    Object.fromEntries(new URL(request.url).searchParams),
-  )
+): Promise<Result> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const search = sessionLinkSearch(Object.fromEntries(request.search))
   const back = () =>
-    seeOther(
+    destination(
       search.sessao && search.chave
         ? sessionLinkPath(search.sessao, search.chave, search.presente)
         : '/participar',
     )
-  const form = await request.formData()
+  const form = request.fields
   return oneAtATime(search.sessao ?? '', async () => {
     const link = await resolveSessionLink(search, engine, database, viewer)
     if (!link?.selected) return back()
@@ -529,7 +532,7 @@ export async function voteAction(
     // deck says so.
     const stale = filmsOf(form, 'sim').filter((film) => !onScreen.has(film))
     const deck = (outcome: { feito?: VoteNotice; erro?: VoteRefusal }) =>
-      seeOther(
+      destination(
         votePath(
           'votar',
           search,

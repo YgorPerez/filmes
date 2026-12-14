@@ -1,3 +1,12 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './mutation'
 // A Casa's Padrões (#489): the form on the Casa page posts to
 // `/casas/<slug>/padroes`, which sets the Casa's defaults as the logged-in
 // Dono (`setHouseholdDefaults`) and goes back to the Casa page with
@@ -20,7 +29,6 @@ import {
 } from '#/content/household-defaults'
 import { HOUSEHOLDS_PATH, householdPath } from '#/content/household-form'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { moodChoices } from './session-edit'
 
@@ -73,24 +81,24 @@ export async function defaultsChoices(
 
 /** `POST /casas/<slug>/padroes`. */
 export async function householdDefaultsAction(
-  request: Request,
+  request: Mutation,
   household: string,
   owner: Owner | null,
   port: HouseholdDefaultsPort,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const back = (query: string) =>
-    seeOther(`${householdPath(household)}?${query}#padroes`)
+    destination(`${householdPath(household)}?${query}#padroes`)
   const refused = (why: HouseholdDefaultsRefusal) => back(`padroes-erro=${why}`)
-  const parsed = parseHouseholdDefaults(await request.formData())
+  const parsed = parseHouseholdDefaults(request.fields)
   if ('refused' in parsed) return refused(parsed.refused)
   const done = await port.set(household, parsed.ok, poster)
   if (done.exitCode === 0) return back('padroes=salvos')
   const { code } = done.output.error
   if (code === 'unknown_household')
-    return seeOther(`${HOUSEHOLDS_PATH}?erro=casa`)
+    return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
   if (code === 'invalid_usage') return refused('pedido')
   logEngineError(done)
   return refused(failureOf(done))
@@ -103,9 +111,9 @@ const appPort = () => householdDefaultsFromEngine(appEngine())
 export const appDefaultsChoices = () => defaultsChoices(appPort())
 
 export const serveHouseholdDefaults = async (
-  request: Request,
+  request: Mutation,
   household: string,
 ) => {
-  const { owner, origin } = await appPoster(request)
+  const { owner, origin } = await identity(request.http)
   return householdDefaultsAction(request, household, owner, appPort(), origin)
 }

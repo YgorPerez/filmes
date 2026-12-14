@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/app-link'
 import type { Release } from '@filmes/engine'
 import {
   filmPath,
@@ -59,13 +60,13 @@ function ReleaseItem({
   return (
     <li className="flex flex-col">
       {card}
-      <a
+      <AppLink
         href={tmdbFilmUrl(item.tmdbId)}
         aria-label={RELEASES.tmdbLabel(item.title)}
         className="inline-flex min-h-11 items-center self-start font-ui text-caption text-brand-ink underline underline-offset-4"
       >
         {RELEASES.tmdb}
-      </a>
+      </AppLink>
     </li>
   )
 }
@@ -167,7 +168,7 @@ function FilteredEmpty({
       icon="filter"
       title={RELEASES.filteredEmpty}
       action={
-        <a
+        <AppLink
           href={
             search.ordem === undefined
               ? RELEASES_PATH
@@ -183,7 +184,7 @@ function FilteredEmpty({
           className={buttonClass({ variant: 'secondary' })}
         >
           {RELEASES.clearFilters}
-        </a>
+        </AppLink>
       }
     >
       {RELEASES.filteredEmptyHint}

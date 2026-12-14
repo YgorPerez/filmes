@@ -9,7 +9,7 @@ import { TargetField, type Describe } from './film-lookup'
 import { WANTED_COPY } from './household-list.copy'
 import { buttonClass } from './ds/button-class'
 import { RemoveFold } from './remove-fold'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './kit/mutation-form'
 import { Alert, PlainNotice } from './kit/status'
 import { BusyLabel } from './kit/busy-label'
 
@@ -32,14 +32,13 @@ function RemoveForm({
 }) {
   return (
     <RemoveFold label={t.remove} what={title}>
-      <PostForm
+      <ValidatedForm
+        values={{ acao: 'tirar', filme: film }}
         action={householdListPath(household)}
         label={t.removeLabel(title)}
       >
         {(busy) => (
           <>
-            <input type="hidden" name="acao" value="tirar" />
-            <input type="hidden" name="filme" value={film} />
             <button
               type="submit"
               disabled={busy}
@@ -54,7 +53,7 @@ function RemoveForm({
             </button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </RemoveFold>
   )
 }
@@ -107,14 +106,14 @@ function AddForm({
 }) {
   const [picked, setPicked] = useState(false)
   return (
-    <PostForm
+    <ValidatedForm
+      values={{ acao: 'por' }}
       action={householdListPath(household)}
       label={t.addForm}
       className="flex flex-col gap-lg border-t border-rule pt-lg"
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="por" />
           <TargetField
             name="filme"
             label={t.film}
@@ -134,7 +133,7 @@ function AddForm({
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

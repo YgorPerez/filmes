@@ -1,3 +1,11 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+} from './mutation'
 // The Perfil (#594, map #459): what `/u/<handle>` shows anyone, through
 // the Visibilidade of the engine (`publicProfile`, `diaryList`), and the
 // switch on Meu gosto that opens or closes hers (`setProfilePublic`). A
@@ -28,7 +36,6 @@ import { ACCOUNT_PAGE } from '#/content/my-taste-tabs'
 import type { ProfileNotice } from '#/content/profile'
 import { appEngine, logEngineError } from './engine'
 import { watchedCards, type WatchedCard } from './feed'
-import { appPoster, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
 /** Her Perfil as `viewer` sees it; `'unknown'` where she has none for him,
@@ -314,19 +321,19 @@ export async function profileSwitch(
 }
 
 const back = (notice: ProfileNotice) =>
-  seeOther(`${ACCOUNT_PAGE}?perfil=${notice}#perfil`)
+  destination(`${ACCOUNT_PAGE}?perfil=${notice}#perfil`)
 
 /** The switch's POST: `publico=sim` opens her Perfil, `publico=nao` closes
  * it. Only her own: the engine refuses anyone else's. */
 export async function profileAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const value = (await request.formData()).get('publico')
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const value = request.fields.get('publico')
   if (value !== 'sim' && value !== 'nao') return back('falha')
   const outcome = await engine.run(
     setProfilePublic({
@@ -347,14 +354,14 @@ export async function profileAction(
  * everything she watched, `mostrar=nao` keeps it to the Diário and the
  * Listas. Only her own: the engine refuses anyone else's. */
 export async function showWatchedAction(
-  request: Request,
+  request: Mutation,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const value = (await request.formData()).get('mostrar')
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const value = request.fields.get('mostrar')
   if (value !== 'sim' && value !== 'nao') return back('falha')
   const outcome = await engine.run(
     setShowWatched({
@@ -372,8 +379,8 @@ export async function showWatchedAction(
 }
 
 /** The watched switch's route for the app. */
-export const serveShowWatched = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveShowWatched = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return showWatchedAction(request, owner, appEngine(), origin)
 }
 
@@ -385,8 +392,8 @@ export const appProfileWatchedPage = (
 ) => profileWatchedPage(appEngine(), handle, viewer, after)
 
 /** The switch's route for the app. */
-export const serveProfileSwitch = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveProfileSwitch = async (request: Mutation) => {
+  const { owner, origin } = await identity(request.http)
   return profileAction(request, owner, appEngine(), origin)
 }
 

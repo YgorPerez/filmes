@@ -1,6 +1,5 @@
 import { isRedirect } from '@tanstack/react-router'
 import { describe, expect, it } from 'vite-plus/test'
-import { Route as Send } from '#/routes/notas/enviar'
 import { Route as Screen } from '#/routes/_owner/meu-gosto/notas'
 
 describe('the rating screen routes', () => {
@@ -39,19 +38,5 @@ describe('the rating screen routes', () => {
     expect(target({ feito: 2 })).toBe('/galeria/avaliar?feito=2')
     expect(target({ filme: 'tt9000102' })).toBeNull()
     expect(target({ buscar: 'mare' })).toBeNull()
-  })
-
-  it('sends Pronto with no Dono session to the login', async () => {
-    const handlers = Send.options.server?.handlers as {
-      POST: (ctx: { request: Request }) => Promise<Response>
-    }
-    const response = await handlers.POST({
-      request: new Request('http://localhost/notas/enviar', {
-        method: 'POST',
-        body: new FormData(),
-      }),
-    })
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/entrar')
   })
 })

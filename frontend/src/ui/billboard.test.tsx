@@ -77,7 +77,7 @@ const visibleText = (element: HTMLElement) => {
   return copy.textContent
 }
 const text = () =>
-  (document.querySelector('input[name="texto"]') as HTMLInputElement).value
+  String(new FormData(document.querySelector('form')!).get('texto') ?? '')
 
 describe('the Falta strip', () => {
   const shortfall =
