@@ -180,12 +180,11 @@ test('a Calendário bar opens every film behind it, past [stats] max_films (#172
     'tt9000303',
     'tt9000401',
   ]
-  for (const [i, film] of films.entries())
-    await fixture.ok(
-      diaryAdd({ film, watched: `2025-06-${String(i + 1).padStart(2, '0')}` }),
-      {},
-      ana.as,
-    )
+  for (const [i, film] of films.entries()) {
+    const day = `2025-06-${String(i + 1).padStart(2, '0')}`
+    legacyEntry(fixture.docs, ana.person, `${day}-1`, { film, watched: day })
+  }
+  await fixture.ok(reloadData)
 
   const { calendar } = await fixture.ok(
     personStats({ person: ana.person, period: { year: 2025 } }),
