@@ -66,6 +66,7 @@ import type { Level, Link } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { YamlValue } from '../data/yaml.ts'
 import type { ChoiceSettings } from '../recommendation/choice-settings.ts'
+import type { TraktEdit } from './trakt-edits.ts'
 import type { WatchlistEntry } from './watchlist.ts'
 
 /** An old Ajuste's elo [link], in the order of the file's error message
@@ -218,6 +219,9 @@ export interface Person {
   /** The day she finished or skipped the swipe's first-time tutorial
    * (`swipe_tutorial:`, #1341); absent until then. */
   readonly swipeTutorial?: string
+  /** What she changed of the watches her Trakt gave (`trakt_edits:`,
+   * #1745), in order; absent when none. */
+  readonly traktEdits?: readonly TraktEdit[]
   readonly body: string
 }
 

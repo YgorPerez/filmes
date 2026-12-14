@@ -55,6 +55,11 @@ import {
 } from './Person.ts'
 import { existingUsers } from './visibility.ts'
 import { decodeWatchlist, encodeWatchlist } from './watchlist.ts'
+import {
+  decodeTraktEdits,
+  encodeTraktEdits,
+  type TraktEdit,
+} from './trakt-edits.ts'
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
@@ -303,6 +308,15 @@ const decodeSwipeTutorial = (
     : Effect.fail(invalid(`${file}: swipe_tutorial: ${pyReprValue(value)}`))
 }
 
+/** Her `trakt_edits:` (#1745); nothing when she has none. */
+const decodeTraktEditsOf = (
+  file: string,
+  list: readonly YamlValue[],
+): Effect.Effect<{ traktEdits?: TraktEdit[] }, EngineError> =>
+  Effect.map(decodeTraktEdits(file, list), (edits) =>
+    edits.length === 0 ? {} : { traktEdits: edits },
+  )
+
 /** `frente.get(key) or []`, iterated as Python would. */
 const listOf = (map: YamlMapping, key: string): readonly YamlValue[] => {
   const value = field(map, key)
@@ -364,6 +378,7 @@ const decodeParts = (
       ...(yield* decodeSettings(file, frontmatter.get('settings'))),
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
       ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
+      ...(yield* decodeTraktEditsOf(file, listOf(frontmatter, 'trakt_edits'))),
       body,
     }
   })
@@ -470,6 +485,8 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set('birth_year', pyInt(person.birthYear))
   if (person.swipeTutorial !== undefined)
     front.set('swipe_tutorial', person.swipeTutorial)
+  if (person.traktEdits !== undefined && person.traktEdits.length > 0)
+    front.set('trakt_edits', encodeTraktEdits(person.traktEdits))
   return front
 }
 

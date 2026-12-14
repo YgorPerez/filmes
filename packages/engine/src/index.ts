@@ -1208,6 +1208,13 @@ export {
   type TraktSyncInput,
 } from './imports/trakt-sync.ts'
 export {
+  traktWatchEdit,
+  traktWatchRemove,
+  type TraktWatchEditInput,
+  type TraktWatchRemoveInput,
+  type TraktWatchResult,
+} from './imports/trakt-edit.ts'
+export {
   importImdb,
   type ImdbFactCounts,
   type ImdbImport,
