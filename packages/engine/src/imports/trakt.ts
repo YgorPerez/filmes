@@ -20,6 +20,7 @@ import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { readPeople, resolvePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
+import { applyTraktEdits } from '../people/trakt-edits.ts'
 import {
   TRAKT_ATTRIBUTION,
   type Attribution,
@@ -187,6 +188,42 @@ const insertFact = (
   )
 }
 
+/** A play of her Trakt history (#1745): its film, its instant and its
+ * history id on Trakt, when the export gave one. */
+export interface TraktPlay {
+  readonly film: string
+  readonly instant: string
+  readonly play: bigint | null
+}
+
+/** Her Trakt plays (history rows, films and shows), by the fato_id of the
+ * Já visto each loads as. */
+export const traktPlays = (
+  db: Connection,
+  person: Person,
+): Effect.Effect<
+  ReadonlyMap<string, TraktPlay>,
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const rows = yield* personTraktRows(person)
+    const films = yield* resolveTraktRows(db, rows.films)
+    const shows = yield* resolveShowRows(db, rows.shows)
+    const plays = new Map<string, TraktPlay>()
+    for (const [row, [film]] of [...films.found, ...shows.found])
+      if (!row.watchlist && row.rating === null)
+        plays.set(
+          factId(TRAKT_KIND, 'ja_visto', person.slug, film, row.instant),
+          {
+            film,
+            instant: row.instant,
+            play: row.play ?? null,
+          },
+        )
+    return plays
+  })
+
 /** A film the Catalog could not resolve, as the report shows it. */
 export interface TraktUnresolved {
   readonly name: string | null
@@ -294,6 +331,7 @@ export const loadPersonTrakt = (
     const shows = yield* resolveShowRows(db, rows.shows)
     for (const [row, [id]] of shows.found)
       yield* insertFact(db, person.slug, source, id, row)
+    yield* applyTraktEdits(db, person.slug, source, person.traktEdits ?? [])
     return {
       resolved: { imdb: resolved.imdb.size, tmdb: resolved.tmdb.size },
       unresolved,

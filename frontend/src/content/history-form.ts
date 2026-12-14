@@ -1,8 +1,10 @@
 // What the Histórico's forms post (`POST /historico/enviar`, #1743, map
 // #1740) and what the page hears back in its query: `?feito=` what was
-// done, or `?erro=` why not. An app watch (`origem=app`) is edited or
-// removed by its fato_id; a Diário entry (`origem=diario`), until #1744
-// moves them into the app's watches, by its id. Shared by the page and the
+// done, or `?erro=` why not, and `?aviso=` when a change kept here did not
+// reach Trakt. An app watch (`origem=app`) is edited or removed by its
+// fato_id, and so is a watch her connected Trakt gave (`origem=trakt`,
+// #1745: only its day and Nota); a Diário entry (`origem=diario`), until
+// #1744 moves them into the app's watches, by its id. Shared by the page and the
 // server (`platform/history.ts`), so nothing here imports the engine.
 
 import { dayOf, isDiaryId } from './diary-form'
@@ -12,9 +14,9 @@ import { field, oneOf, within } from './form-fields'
 export const HISTORY_PATH = '/historico'
 export const HISTORY_SEND_PATH = `${HISTORY_PATH}/enviar`
 
-/** Where an editable watch lives: her file's `## Já vistos`, or a Diário
- * entry. */
-export const HISTORY_ORIGINS = ['app', 'diario'] as const
+/** Where an editable watch lives: her file's `## Já vistos`, a Diário
+ * entry, or her connected Trakt (#1745). */
+export const HISTORY_ORIGINS = ['app', 'diario', 'trakt'] as const
 export type HistoryOrigin = (typeof HISTORY_ORIGINS)[number]
 
 /** What the edit says of the watch; every field is sent, the form coming
@@ -44,7 +46,7 @@ const FACT_ID = /^[a-z_]+:[\w-]+$/
 const RATING = /^(?:[1-9]|10)$/
 
 const idOf = (origin: HistoryOrigin, id: string | undefined) =>
-  id !== undefined && (origin === 'app' ? FACT_ID.test(id) : isDiaryId(id))
+  id !== undefined && (origin === 'diario' ? isDiaryId(id) : FACT_ID.test(id))
     ? id
     : undefined
 
@@ -105,10 +107,23 @@ const HISTORY_REFUSALS = [
 export type HistoryRefusal = (typeof HISTORY_REFUSALS)[number]
 export const isHistoryRefusal = within(HISTORY_REFUSALS)
 
+/** Why a change kept here did not reach Trakt, in `?aviso=` (#1745):
+ * Trakt refused her grant (`reconectar`), or failed, did not take it or
+ * did not know the film (`trakt`). */
+const HISTORY_WARNINGS = ['trakt', 'reconectar'] as const
+export type HistoryWarning = (typeof HISTORY_WARNINGS)[number]
+export const isHistoryWarning = within(HISTORY_WARNINGS)
+
 /** The origin of an editable item, by its source; none for an import's
- * (Trakt edits come in #1745). */
+ * other than Trakt's. */
 export const originOf = (kind: string): HistoryOrigin | null =>
-  kind === 'app' ? 'app' : kind === 'diary' ? 'diario' : null
+  kind === 'app'
+    ? 'app'
+    : kind === 'diary'
+      ? 'diario'
+      : kind === 'trakt'
+        ? 'trakt'
+        : null
 
 /** The id a form names for the item: the fato_id of an app watch, the
  * Diário entry's id of one it leads. */

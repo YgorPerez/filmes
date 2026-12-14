@@ -17,7 +17,12 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { Route as Send } from '#/routes/historico/enviar'
 import { diaryFromEngine } from './diary'
-import { historyAction, historyPage } from './history'
+import {
+  historyAction,
+  historyPage,
+  traktWatchesFromEngine,
+  type TraktWatches,
+} from './history'
 import type { Owner } from './owners'
 import { peopleFromEngine } from './people'
 
@@ -83,6 +88,7 @@ const send = async (
   fixture: Fixture,
   owner: Owner,
   fields: Record<string, string>,
+  trakt?: TraktWatches,
 ) =>
   withEngine(fixture, async (engine) => {
     const response = await historyAction(
@@ -90,6 +96,7 @@ const send = async (
       owner,
       peopleFromEngine(engine),
       diaryFromEngine(engine),
+      trakt ?? traktWatchesFromEngine(engine),
       ORIGIN,
     )
     const page = await historyPage(engine, owner.person, owner.person)
@@ -233,6 +240,67 @@ describe('historyAction', () => {
       (await send(fixture, beto.owner, { acao: 'apagar', origem: 'trakt' }))
         .location,
     ).toBe('/historico?erro=pedido')
+  })
+
+  it('sends a Trakt watch’s day and Nota to Trakt, and says when Trakt did not take it', async () => {
+    const fixture = useFixture()
+    const { beto } = await withBeto(fixture)
+    const posts: unknown[] = []
+    const trakt = (warnings: string[]): TraktWatches => ({
+      write: async (post, owner) => {
+        posts.push({ post, owner: owner.person })
+        return {
+          exitCode: 0,
+          output: { person: owner.person, id: post.id, sent: false, warnings },
+        }
+      },
+    })
+    const edited = await send(
+      fixture,
+      beto.owner,
+      {
+        acao: 'editar',
+        origem: 'trakt',
+        id: 'trakt:1a2b3c4d5e6f',
+        dia: '01/03/2025',
+        nota: '7',
+      },
+      trakt(['O Trakt de Beto recusou a conexão; reconecte o Trakt...']),
+    )
+    expect(edited.location).toBe('/historico?feito=editado&aviso=reconectar')
+    const removed = await send(
+      fixture,
+      beto.owner,
+      { acao: 'apagar', origem: 'trakt', id: 'trakt:1a2b3c4d5e6f' },
+      trakt(['A mudança ficou no filmes, mas o envio ao Trakt falhou.']),
+    )
+    expect(removed.location).toBe('/historico?feito=apagado&aviso=trakt')
+    expect(posts).toEqual([
+      {
+        owner: 'beto',
+        post: expect.objectContaining({
+          kind: 'edit',
+          origin: 'trakt',
+          id: 'trakt:1a2b3c4d5e6f',
+          fields: expect.objectContaining({ watched: '2025-03-01', rating: 7 }),
+        }),
+      },
+      {
+        owner: 'beto',
+        post: { kind: 'remove', origin: 'trakt', id: 'trakt:1a2b3c4d5e6f' },
+      },
+    ])
+  })
+
+  it('refuses a Trakt watch when her Trakt is not connected here', async () => {
+    const fixture = useFixture()
+    const { beto } = await withBeto(fixture)
+    const { location } = await send(fixture, beto.owner, {
+      acao: 'apagar',
+      origem: 'trakt',
+      id: 'trakt:1a2b3c4d5e6f',
+    })
+    expect(location).toMatch(/^\/historico\?erro=/)
   })
 
   it('sends a post with no Dono session to the login', async () => {

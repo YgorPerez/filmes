@@ -3,16 +3,21 @@
 // and the Perfil; and the one form route (`HISTORY_SEND_PATH`) that edits
 // or removes one of hers. An app watch is a `pessoa` edit of her Já visto
 // (`People`), a Diário entry a `diaryEdit` or `diaryRemove`, until #1744
-// moves the entries into the app's watches. An import's watch is not hers
-// to change here (Trakt comes in #1745). Server only.
+// moves the entries into the app's watches. A watch her connected Trakt
+// gave is a `traktWatchEdit` or `traktWatchRemove` (#1745), which also go
+// to Trakt; another import's watch is not hers to change here. Server
+// only.
 
 import {
   filmCovers,
   history,
+  traktWatchEdit,
+  traktWatchRemove,
   type Engine,
   type ErrorOutput,
   type HistoryItem,
   type Outcome,
+  type TraktWatchResult,
   type ViewAs,
 } from '@filmes/engine'
 import {
@@ -21,6 +26,7 @@ import {
   type HistoryNotice,
   type HistoryPost,
   type HistoryRefusal,
+  type HistoryWarning,
 } from '#/content/history-form'
 import type { PersonAction } from '#/content/person-action'
 import { diaryFromEngine, type Diaries } from './diary'
@@ -100,13 +106,54 @@ function appAction(post: HistoryPost): PersonAction {
   }
 }
 
+/** Edits or removes a watch her connected Trakt gave, here and there. */
+export type TraktWatches = {
+  write: (post: HistoryPost, owner: Owner) => Promise<Outcome<TraktWatchResult>>
+}
+
+export function traktWatchesFromEngine(engine: Engine): TraktWatches {
+  return {
+    write: (post, owner) => {
+      const by = {
+        person: owner.person,
+        id: post.id,
+        author: { name: owner.name, email: owner.email },
+      }
+      if (post.kind === 'remove')
+        return engine.run(traktWatchRemove(by), { owner: owner.person })
+      const { watched, rating } = post.fields
+      return engine.run(
+        traktWatchEdit({
+          ...by,
+          rating,
+          // A Trakt play always has a day: "não lembro" keeps it.
+          ...(typeof watched === 'string' && { watched }),
+        }),
+        { owner: owner.person },
+      )
+    },
+  }
+}
+
+/** Why a change kept here did not reach Trakt, if it did not. */
+const warningOf = (outcome: Outcome<unknown>): HistoryWarning | null => {
+  if (outcome.exitCode !== 0) return null
+  const result = outcome.output as Partial<TraktWatchResult>
+  if (result.warnings === undefined || result.warnings.length === 0) return null
+  return result.warnings.some((w) => w.includes('reconecte'))
+    ? 'reconectar'
+    : 'trakt'
+}
+
 /** Runs the post as the logged-in Dono on her own watch. */
 function write(
   post: HistoryPost,
   owner: Owner,
   people: People,
   diaries: Diaries,
+  trakt: TraktWatches,
 ): Promise<Outcome<unknown>> {
+  if (post.origin === 'trakt') return trakt.write(post, owner)
   if (post.origin === 'app')
     return people.act(owner.person, appAction(post), owner)
   if (post.kind === 'remove')
@@ -155,16 +202,21 @@ export async function historyAction(
   owner: Owner | null,
   people: People,
   diaries: Diaries,
+  trakt: TraktWatches,
   origin: string | undefined,
 ): Promise<Response> {
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
   const post = parseHistoryForm(await request.formData())
   if (post === null) return back({ erro: 'pedido' })
-  const outcome = await write(post, poster, people, diaries)
+  const outcome = await write(post, poster, people, diaries, trakt)
   if (outcome.exitCode !== 0)
     return back({ erro: refusalOf(outcome as { output: ErrorOutput }) })
-  return back({ feito: DONE[post.kind] })
+  const warning = post.origin === 'trakt' ? warningOf(outcome) : null
+  return back({
+    feito: DONE[post.kind],
+    ...(warning !== null && { aviso: warning }),
+  })
 }
 
 /** A page of the Histórico for the app. */
@@ -184,6 +236,7 @@ export const serveHistory = async (request: Request) => {
     owner,
     peopleFromEngine(engine),
     diaryFromEngine(engine),
+    traktWatchesFromEngine(engine),
     origin,
   )
 }

@@ -74,18 +74,29 @@ export const HISTORY = {
     onlyMe: FILM_WATCH.onlyMe,
     onlyMeHint:
       'Marcado, só você vê esta vez; sem marcar, ela aparece no seu Perfil.',
+    /** A watch her connected Trakt gave (#1745). */
+    traktHint: 'O dia e a nota mudam também no seu Trakt.',
     save: FILM_WATCH.save,
     saving: FILM_WATCH.saving,
   },
   remove: {
     open: 'Apagar',
     confirm: 'Apagar esta vez do Histórico? A nota dela sai junto.',
+    confirmTrakt:
+      'Apagar esta vez do Histórico e do seu Trakt? A nota dela sai junto.',
     button: 'Sim, apagar',
     pending: 'Apagando…',
   },
   notices: {
     editado: 'Pronto: mudou.',
     apagado: 'Apagado do Histórico.',
+  },
+  /** The change stayed here but did not reach Trakt (#1745). */
+  warnings: {
+    trakt:
+      'A mudança ficou no filmes, mas não chegou ao Trakt. Ela continua valendo aqui.',
+    reconectar:
+      'A mudança ficou no filmes, mas o Trakt recusou a conexão. Reconecte o Trakt em Importar para voltar a enviar.',
   },
   refusals: {
     pedido: 'Confira o dia: ele precisa existir e não pode ser depois de hoje.',
