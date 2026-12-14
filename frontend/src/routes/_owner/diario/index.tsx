@@ -1,9 +1,13 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { filmParam, searchFor, searchParam } from '#/content/catalog-search'
-import { isDiaryId, isDiaryNotice, isDiaryRefusal } from '#/content/diary-form'
+import {
+  isDiaryId,
+  isDiaryNotice,
+  isDiaryRefusal,
+} from '#/content/person-action'
 import { readFilmCard, readMyRating } from '#/content/people'
-import { DiaryScreen } from '#/ui/diary'
-import { useListPages } from '#/ui/infinite-list'
+import { DiaryScreen } from '#/ui/profile'
+import { useListPages } from '#/ui/social-queries'
 import { PostAnswers } from '#/ui/post-form'
 import { myDiaryQuery } from '#/ui/social-queries'
 import { pendingShape } from '#/ui/page-pending'

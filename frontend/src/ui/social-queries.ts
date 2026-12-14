@@ -1,40 +1,117 @@
-import {
-  readArrivalsPage,
-  readMyDiary,
-  readFeedPage,
-  readFeedWatched,
-  readWriteupsPage,
-} from '#/content/feed'
-import { DIARY_PAGE_SIZE } from '#/content/diary-form'
-import {
-  readFriendsLanding,
-  readFollowList,
-  readProfileDiary,
-  readProfilePage,
-  readProfileWatched,
-} from '#/content/profile'
+import { readArrivalsPage, readMyDiary, readFeedPage, readFeedWatched, readWriteupsPage } from '#/content/film-page'
+import { DIARY_PAGE_SIZE } from '#/content/person-action'
+import { readFriendsLanding, readFollowList, readProfileDiary, readProfilePage, readProfileWatched } from '#/content/owner'
 import type { DiaryList } from '@filmes/engine'
-import type { ArrivalsScreenPage } from '#/platform/catalog-search'
-import type { FeedScreenPage, WriteupsScreenPage } from '#/platform/feed'
+import type { ArrivalsScreenPage } from '#/platform/people'
 import type {
+  FeedScreenPage,
+  WriteupsScreenPage,
   FollowListPage,
   FollowSide,
   ProfileDiaryPage,
   ProfilePage,
   ProfileWatchedScreenPage,
-} from '#/platform/profile'
-import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
-import { cursorListQuery, useListPages } from './infinite-list'
+} from '#/platform/lists'
+import {
+  queryOptions,
+  useQuery,
+  type QueryClient,
+  infiniteQueryOptions,
+  keepPreviousData,
+  useInfiniteQuery,
+  useSuspenseInfiniteQuery,
+  type QueryKey,
+} from '@tanstack/react-query'
+import { useCallback } from 'react'
 
-// The lists of the Diário, the Feed, the Perfil and Seguir as TanStack
-// Query holds them (#895, map #887): one infinite query each, which the
-// route's loader fills and the screen grows as it scrolls. The Feed pages
-// by the engine's cursor; the others by page number, which is the cursor
-// here. Client-safe.
+// The lists that grow as they scroll (#894, map #887): TanStack Query's infinite query over the engine's cursor, one
+// page per call, so the next page never reads the ones before it again. The route's loader fills the query on the
+// server (`ensureInfiniteQueryData`), the page arrives with the first page, and the screen asks for the next when
+// `VirtualGrid` says the end is near. Client-safe.
+
+/** A list read is never read again on its own: refetching an infinite
+ * query reads every page it holds, one after the other, which is what the
+ * cursor spares. Left alone for 5 minutes (TanStack Query's `gcTime`), it
+ * is dropped, and the next visit starts from the first page. */
+const LIST_STALE = Number.POSITIVE_INFINITY
+
+/** The infinite query of a list whose pages say the cursor of the next
+ * (`nextOf`, null on the last). `read` reads the page after `cursor`, the
+ * first without one; a page that cannot be read is null, and after the
+ * first it fails the fetch, so the screen can ask for it again. */
+export function cursorListQuery<P>(queryKey: QueryKey, read: (cursor: string | undefined) => Promise<P | null>, nextOf: (page: P) => string | null) {
+  return infiniteQueryOptions({
+    queryKey,
+    queryFn: async ({ pageParam }) => {
+      const page = await read(pageParam)
+      if (page === null && pageParam !== undefined) throw new Error('page unavailable')
+      return page
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last: P | null) => (last === null ? null : nextOf(last)) ?? undefined,
+    staleTime: LIST_STALE,
+    retry: 1,
+  })
+}
+
+export type CursorListQuery<P> = ReturnType<typeof cursorListQuery<P>>
+
+/** The pages of a list read so far, and the way to the next. */
+export interface ListPages<P> {
+  readonly pages: ReadonlyArray<P | null>
+  /** Asks for the next page, once at a time; nothing on the last. */
+  readonly more: () => void
+  readonly loading: boolean
+  /** The last ask for a page failed. */
+  readonly failed: boolean
+}
+
+/** The pages of `query`, which the route's loader already filled. */
+export function useListPages<P>(query: CursorListQuery<P>): ListPages<P> {
+  const result = useSuspenseInfiniteQuery(query)
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = result
+  const more = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+  return {
+    pages: result.data.pages,
+    more,
+    loading: isFetchingNextPage,
+    failed: result.isFetchNextPageError,
+  }
+}
+
+/** The pages of `query` where the address changes it in place (the
+ * Galeria's filters, #1040): while the new list comes, the last one's
+ * pages stay, `pending`, so the screen keeps its header and waits only in
+ * the grid, never the whole page's skeleton. Null before any list came
+ * (the loader fills the first, so only a failed read). */
+export function useKeptListPages<P>(query: CursorListQuery<P>): (ListPages<P> & { readonly pending: boolean }) | null {
+  const result = useInfiniteQuery({
+    ...query,
+    placeholderData: keepPreviousData,
+  })
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = result
+  const pending = result.isPlaceholderData
+  const more = useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage && !pending) void fetchNextPage()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, pending])
+  if (result.data === undefined) return null
+  return {
+    pages: result.data.pages,
+    more,
+    loading: isFetchingNextPage,
+    failed: result.isFetchNextPageError,
+    pending,
+  }
+}
+
+// The lists of the Diário, the Feed, the Perfil and Seguir as TanStack Query holds them (#895, map #887): one
+// infinite query each, which the route's loader fills and the screen grows as it scrolls. The Feed pages by the
+// engine's cursor; the others by page number, which is the cursor here. Client-safe.
 
 /** The page number a cursor holds; the first without one. */
-const pageOf = (cursor: string | undefined) =>
-  cursor === undefined ? 1 : Number(cursor)
+const pageOf = (cursor: string | undefined) => (cursor === undefined ? 1 : Number(cursor))
 
 /** The cursor of the page after `page`, when `more`. */
 const after = (page: number, more: boolean) => (more ? String(page + 1) : null)
@@ -61,11 +138,7 @@ export const useFeedWatched = () => useQuery(feedWatchedQuery()).data ?? []
  * and "Também viram" into their queries and the people search for
  * `pessoa`. The engine that cannot run is the page that failed to open,
  * with nothing kept. */
-export async function loadFeed(
-  client: QueryClient,
-  pessoa: string,
-  reviews = false,
-) {
+export async function loadFeed(client: QueryClient, pessoa: string, reviews = false) {
   const feedKey = feedQuery().queryKey
   const watchedKey = feedWatchedQuery().queryKey
   const writeupsKey = writeupsQuery().queryKey
@@ -79,8 +152,7 @@ export async function loadFeed(
   })
   if (feed === null) throw new Error('feed unavailable')
   if (writeups === null) throw new Error('writeups unavailable')
-  if (feed !== undefined)
-    client.setQueryData(feedKey, { pages: [feed], pageParams: [undefined] })
+  if (feed !== undefined) client.setQueryData(feedKey, { pages: [feed], pageParams: [undefined] })
   if (watched !== undefined) client.setQueryData(watchedKey, watched)
   if (writeups !== undefined)
     client.setQueryData(writeupsKey, {
@@ -133,8 +205,7 @@ export const myDiaryQuery = () =>
   cursorListQuery(
     ['diario'],
     (cursor) => readMyDiary({ data: { page: pageOf(cursor) } }),
-    (list: DiaryList) =>
-      after(list.page, list.page * DIARY_PAGE_SIZE < list.total),
+    (list: DiaryList) => after(list.page, list.page * DIARY_PAGE_SIZE < list.total),
   )
 
 /** The Perfil at `handle`: the first page is the whole Perfil, the
@@ -148,19 +219,14 @@ export const profileQuery = (handle: string, asFollower = false) =>
         ? readProfilePage({ data: { handle, page: 1, ...view } })
         : readProfileDiary({ data: { handle, page: pageOf(cursor), ...view } })
     },
-    (page) =>
-      page === 'unknown'
-        ? null
-        : after(page.diary.page, page.diary.page < page.diary.pages),
+    (page) => (page === 'unknown' ? null : after(page.diary.page, page.diary.page < page.diary.pages)),
   )
 
 /** The Perfil's "Já viu" (#1681), a page at a time by the engine's
  * cursor, as `/u/<handle>` (or its follower's view) shows it. */
 export const profileWatchedQuery = (handle: string, asFollower = false) =>
   cursorListQuery<ProfileWatchedScreenPage | null>(
-    asFollower
-      ? ['perfil', handle, 'viu', 'seguidor']
-      : ['perfil', handle, 'viu'],
+    asFollower ? ['perfil', handle, 'viu', 'seguidor'] : ['perfil', handle, 'viu'],
     (after) =>
       readProfileWatched({
         data: { handle, ...(after !== undefined && { after }), asFollower },
@@ -172,17 +238,13 @@ export const profileWatchedQuery = (handle: string, asFollower = false) =>
 export const followListQuery = (handle: string, side: FollowSide) =>
   cursorListQuery<FollowListPage | 'unknown'>(
     ['seguir', handle, side],
-    (cursor) =>
-      readFollowList({ data: { handle, side, page: pageOf(cursor) } }),
-    (page) =>
-      page === 'unknown' ? null : after(page.list.page, page.list.more),
+    (cursor) => readFollowList({ data: { handle, side, page: pageOf(cursor) } }),
+    (page) => (page === 'unknown' ? null : after(page.list.page, page.list.more)),
   )
 
 /** The follow list the pages hold: whose it is (the first page's) and the
  * people in order; null when the first could not be read. */
-export function followListView(
-  pages: ReadonlyArray<FollowListPage | 'unknown' | null>,
-) {
+export function followListView(pages: ReadonlyArray<FollowListPage | 'unknown' | null>) {
   const first = pages[0]
   if (first === undefined || first === null || first === 'unknown') return null
   const read = pages.filter((page) => page !== null && page !== 'unknown')
@@ -198,9 +260,7 @@ export function followListView(
 
 /** The Perfil the pages hold: the first page's Perfil, Favoritos and Listas, and
  * her Diário on every page read; null when the first could not be read. */
-export function profileView(
-  pages: ReadonlyArray<ProfilePage | ProfileDiaryPage | 'unknown' | null>,
-) {
+export function profileView(pages: ReadonlyArray<ProfilePage | ProfileDiaryPage | 'unknown' | null>) {
   const first = pages[0]
   if (first === undefined || first === null || first === 'unknown') return null
   if (!('profile' in first)) return null
@@ -213,9 +273,7 @@ export function profileView(
     favorites: first.favorites,
     diary: {
       entries: read.flatMap((page) => page.diary.entries),
-      counts: Object.fromEntries(
-        read.flatMap((page) => Object.entries(page.diary.counts)),
-      ),
+      counts: Object.fromEntries(read.flatMap((page) => Object.entries(page.diary.counts))),
       more: last !== undefined && last.page < last.pages,
     },
   }
@@ -223,3 +281,28 @@ export function profileView(
 
 /** The Perfil the pages hold, as `profileView` gives it. */
 export type ProfileView = NonNullable<ReturnType<typeof profileView>>
+
+// Whether Explorar's tabs show Chegou (#1419, #1478): only when one of her Casas has Serviços. Its first page says
+// so, and stays in the query cache for the tap that opens it. Client-safe.
+
+export async function arrivalsTab(client: QueryClient): Promise<boolean> {
+  const query = arrivalsQuery()
+  try {
+    const first = (await client.ensureInfiniteQueryData(query)).pages[0]
+    // The engine cannot run here: nothing kept for Chegou's own read.
+    if (!first) client.removeQueries(query)
+    return (first?.withServices ?? 0) > 0
+  } catch {
+    return false
+  }
+}
+
+/** Up to two initials: the first letter of the first two words. */
+export const initialsOf = (name: string) =>
+  name
+    .split(/[\s+]+/u)
+    .map((word) => word.replace(/[^\p{L}\p{N}]/gu, '').charAt(0))
+    .filter(Boolean)
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readAccountDeletion } from '#/content/account-deletion'
+import { readAccountDeletion } from '#/content/people'
 import { isAccountDeletionError } from '#/content/paths'
 import { AccountDeletionScreen } from '#/ui/my-data'
 

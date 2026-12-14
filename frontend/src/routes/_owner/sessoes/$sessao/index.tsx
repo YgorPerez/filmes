@@ -1,7 +1,7 @@
 import {
   phoneVotesMutation,
   tonightMutation,
-} from '#/content/billboard-mutations'
+} from '#/content/session-mutations'
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
@@ -13,13 +13,13 @@ import {
   readSessionPage,
   surpriseParam,
 } from '#/content/sessions'
-import { CardWanted } from '#/ui/household-list-wanted'
+import { CardWanted } from '#/ui/household-settings'
 import { NotFound } from '#/ui/outside-shell'
 import { SessionAttendees } from '#/ui/session-link'
 import { SessionScreen, type Surprise } from '#/ui/sessions'
-import { sessionNoteQuery, surpriseQuery } from '#/ui/session-queries'
+import { sessionNoteQuery, surpriseQuery } from '#/ui/my-taste-queries'
 import { pendingShape } from '#/ui/page-pending'
-import { readPhoneDeal } from '#/content/phone-swipe'
+import { readPhoneDeal } from '#/content/sessions'
 import {
   forgetPhoneAsk,
   onOpenVoting,
@@ -28,8 +28,8 @@ import {
   keptPhone,
   savedTurnsOf,
   type SavedTurns,
-} from '#/ui/phone-turns'
-import { PhoneSwipe, type PhonePost } from '#/ui/phone-swipe'
+} from '#/ui/vote-sides'
+import { PhoneSwipe, type PhonePost } from '#/ui/session-votes'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
 

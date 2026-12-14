@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { BillboardExample } from '#/ui/billboard-example'
+import { BillboardExample } from '#/ui/billboard'
 
 // "Ver um exemplo" (#1178), open to anyone: a made-up night's Cartaz,
 // written in the code, so it reads no Pessoa and no Sessão and needs no

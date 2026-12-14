@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readReleases } from '#/content/releases'
-import { releasesSearch, type ReleasesSearch } from '#/content/releases-address'
-import { arrivalsTab } from '#/ui/explore-tabs-query'
-import { Releases } from '#/ui/releases'
+import { readReleases } from '#/content/gallery'
+import { releasesSearch, type ReleasesSearch } from '#/content/paths'
+import { arrivalsTab } from '#/ui/social-queries'
+import { Releases } from '#/ui/shelf-page'
 import { pendingShape } from '#/ui/page-pending'
 
 // The Lançamentos (#641): Nos cinemas and Chegando, by date or, with

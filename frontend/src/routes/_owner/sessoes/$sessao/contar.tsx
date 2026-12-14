@@ -10,9 +10,9 @@ import {
   readFeedbackCorrection,
   readFeedbackPage,
   withCorrection,
-} from '#/content/feedback'
+} from '#/content/sessions'
 import { readSessions, toldSession } from '#/content/sessions'
-import { FeedbackScreen } from '#/ui/feedback'
+import { FeedbackScreen } from '#/ui/operations'
 
 export const Route = createFileRoute('/_owner/sessoes/$sessao/contar')({
   validateSearch: (search) => ({

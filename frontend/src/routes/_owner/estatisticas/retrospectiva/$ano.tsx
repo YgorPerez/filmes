@@ -4,8 +4,8 @@ import {
   readGroupYearInReviewPage,
   pathYear,
 } from '#/content/stats'
-import { GroupYearInReviewScreen } from '#/ui/group-stats'
-import { UnknownPerson } from '#/ui/person'
+import { GroupYearInReviewScreen } from '#/ui/stats'
+import { UnknownPerson } from '#/ui/people'
 import { pendingShape } from '#/ui/page-pending'
 
 // A group's Retrospectiva of a year (#625), at

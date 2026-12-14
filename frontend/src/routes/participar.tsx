@@ -7,11 +7,11 @@ import {
   sessionLinkHeaders,
   sessionLinkHome,
   sessionLinkPath,
-} from '#/content/session-link-address'
+} from '#/content/paths'
 import { readSessionLink } from '#/content/session-link'
 import { sessionPath } from '#/content/paths'
 import { GuestJoin } from '#/ui/guest-link'
-import { JOIN_CODE } from '#/ui/guest-import-refusals'
+import { JOIN_CODE } from '#/ui/import-status'
 import {
   JoinCodeForm,
   LinkHeader,
@@ -20,7 +20,7 @@ import {
 } from '#/ui/session-link'
 import { SiteFooter } from '#/ui/feed'
 import { BrandBar } from '#/ui/outside-shell'
-import { PARTICIPATION } from '#/ui/billboard-request'
+import { PARTICIPATION } from '#/ui/billboard-lines'
 
 /** How long a read of the link serves the next preload or tap. */
 const SHARED_MS = 5_000

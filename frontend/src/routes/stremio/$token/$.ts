@@ -8,11 +8,11 @@ export const Route = createFileRoute('/stremio/$token/$')({
   server: {
     handlers: {
       GET: async ({ params }) => {
-        const { serveStremioAddon } = await import('#/platform/stremio')
+        const { serveStremioAddon } = await import('#/platform/push')
         return serveStremioAddon(params.token, params._splat ?? '')
       },
       OPTIONS: async () => {
-        const { stremioPreflight } = await import('#/platform/stremio')
+        const { stremioPreflight } = await import('#/platform/push')
         return stremioPreflight()
       },
     },

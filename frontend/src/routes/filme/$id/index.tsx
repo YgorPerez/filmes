@@ -1,12 +1,12 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
-import { filmSearch } from '#/content/film-action'
+import { filmSearch } from '#/content/person-action'
 import {
   readTitleBundle,
   readTitleFrame,
   TITLE_HEADERS,
 } from '#/content/film-page'
 import { signInPath, titlePath } from '#/content/paths'
-import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-page'
+import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-view'
 import { OpenShell } from '#/ui/shell'
 
 // A film's page (#472), by its IMDb id, with "Amigos que viram" (#600)

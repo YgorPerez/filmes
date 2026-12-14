@@ -1,10 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { pairwisePath } from '#/content/paths'
 import { readVoteDeck } from '#/content/session-link'
-import { voteSearch } from '#/content/session-link-address'
-import { SheetWanted } from '#/ui/household-list-wanted'
-import { reminderLink } from '#/ui/push-client'
-import { PushOffer } from '#/ui/push-offer'
+import { voteSearch } from '#/content/paths'
+import { SheetWanted } from '#/ui/household-settings'
+import { reminderLink } from '#/ui/my-taste-queries'
+import { PushOffer } from '#/ui/my-data'
 import { VoteScreen } from '#/ui/session-votes'
 
 // The group swipe (#182): the chosen Presente votes on the films of the

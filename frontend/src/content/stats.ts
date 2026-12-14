@@ -16,8 +16,7 @@ export function groupSlugs(value: unknown): string[] {
 }
 
 export function slugList(value: unknown): string[] {
-  if (!Array.isArray(value) || !value.every((v) => typeof v === 'string'))
-    throw new Error('slugs required')
+  if (!Array.isArray(value) || !value.every((v) => typeof v === 'string')) throw new Error('slugs required')
   return value
 }
 
@@ -39,12 +38,9 @@ type Who = { household: string } | { people: string[] }
 
 export function groupReviewAddress(value: unknown): { who: Who; year: number } {
   const { household, people, year } = (value ?? {}) as Record<string, unknown>
-  if (typeof year !== 'number' || !Number.isInteger(year))
-    throw new Error('year required')
-  if (typeof household === 'string' && household !== '')
-    return { who: { household }, year }
-  if (Array.isArray(people) && people.every((p) => typeof p === 'string'))
-    return { who: { people }, year }
+  if (typeof year !== 'number' || !Number.isInteger(year)) throw new Error('year required')
+  if (typeof household === 'string' && household !== '') return { who: { household }, year }
+  if (Array.isArray(people) && people.every((p) => typeof p === 'string')) return { who: { people }, year }
   throw new Error('household or people required')
 }
 
@@ -71,11 +67,7 @@ export function searchYear(value: unknown): number | null {
 /** The kind in the address (`?tipo=series`, #629): the films unless it
  * names another. */
 export function searchKind(value: unknown): StatsKind {
-  return value === KIND_PARAM.shows
-    ? 'shows'
-    : value === KIND_PARAM.all
-      ? 'all'
-      : 'films'
+  return value === KIND_PARAM.shows ? 'shows' : value === KIND_PARAM.all ? 'all' : 'films'
 }
 
 /** The search of a page with the switch: the kind's word, left out for
@@ -139,8 +131,7 @@ export function reviewAddress(value: unknown): {
   year: number
 } {
   const { person, year } = (value ?? {}) as Record<string, unknown>
-  if (typeof year !== 'number' || !Number.isInteger(year))
-    throw new Error('year required')
+  if (typeof year !== 'number' || !Number.isInteger(year)) throw new Error('year required')
   return { person: pathSlug(person), year }
 }
 
@@ -155,3 +146,52 @@ export const readYearInReviewPage = createServerFn({ method: 'GET' })
     const { appYearInReviewPage } = await import('#/platform/stats')
     return appYearInReviewPage(data.person, data.year)
   })
+
+// The Estatísticas and the Retrospectiva on a Perfil (#627): open to anyone, as the logged-in Pessoa (or nobody) sees
+// them.
+
+export function publicStatsAddress(value: unknown): {
+  handle: string
+  year: number | null
+} {
+  const { handle, year } = (value ?? {}) as Record<string, unknown>
+  return { handle: pathSlug(handle), year: searchYear(year) }
+}
+
+/** What `/u/<handle>/estatisticas` shows: `'unknown'` where she has no
+ * Perfil for the viewer, null when the engine cannot run. */
+export const readPublicStatsPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(publicStatsAddress)
+  .handler(async ({ context, data }) => {
+    const { appPublicStatsPage } = await import('#/platform/stats')
+    return appPublicStatsPage(data.handle, context.owner?.person ?? null, data.year)
+  })
+
+export function publicReviewAddress(value: unknown): {
+  handle: string
+  year: number
+} {
+  const { handle, year } = (value ?? {}) as Record<string, unknown>
+  if (typeof year !== 'number' || !Number.isInteger(year)) throw new Error('year required')
+  return { handle: pathSlug(handle), year }
+}
+
+/** What `/u/<handle>/retrospectiva/<ano>` shows: `'unknown'` where she has
+ * no Perfil for the viewer or the year is not offered, null when the
+ * engine cannot run. */
+export const readPublicYearInReviewPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(publicReviewAddress)
+  .handler(async ({ context, data }) => {
+    const { appPublicYearInReviewPage } = await import('#/platform/stats')
+    return appPublicYearInReviewPage(data.handle, context.owner?.person ?? null, data.year)
+  })
+
+/** The site's address (`https://...`), for the `og:image` of her
+ * Retrospectiva (#628), which a link preview needs whole; null without
+ * `APP_ORIGIN`. */
+export const readSiteOrigin = createServerFn({ method: 'GET' }).handler(async () => {
+  const { serverEnv } = await import('#/platform/server-env')
+  return serverEnv().APP_ORIGIN ?? null
+})

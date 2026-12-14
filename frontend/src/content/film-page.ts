@@ -2,22 +2,20 @@ import { createServerFn } from '@tanstack/react-start'
 import type { QueryClient } from '@tanstack/react-query'
 import { filmParam } from './catalog-search'
 import { ownerMiddleware, requireOwner, pathSlug } from './owner'
-import { sessionLinkSearch } from './session-link-address'
+import { sessionLinkSearch, listsPage } from './paths'
 import { getRequest } from '@tanstack/react-start/server'
 import { pushAlertQuery, readPushAlert } from './operations'
-import { listsPage } from './paths'
+import { diaryPage } from './person-action'
 
 /** The credits page's sources (`CREDITS`, #292), read on the server so the
  * engine stays out of the browser's bundle. Public: no Dono needed. */
-export const readCredits = createServerFn({ method: 'GET' }).handler(
-  async () => {
-    const { CREDITS } = await import('@filmes/engine')
-    return CREDITS.map(({ source, url, notice }) => ({ source, url, notice }))
-  },
-)
+export const readCredits = createServerFn({ method: 'GET' }).handler(async () => {
+  const { CREDITS } = await import('@filmes/engine')
+  return CREDITS.map(({ source, url, notice }) => ({ source, url, notice }))
+})
 
-// A film's Notas de conteúdo (#639), loaded when its section opens: for a
-// logged-in Dono, or with the Link da Sessão the page was opened by.
+// A film's Notas de conteúdo (#639), loaded when its section opens: for a logged-in Dono, or with the Link da Sessão
+// the page was opened by.
 
 /** The film's notes (`appContentNotes`), or null. */
 const readContentNotes = createServerFn({ method: 'GET' })
@@ -37,14 +35,11 @@ const readContentNotes = createServerFn({ method: 'GET' })
   })
 
 /** The loader of a page under the Link da Sessão: its key goes along. */
-export const linkContentNotes =
-  (link: { sessao?: string; chave?: string; presente?: string }) =>
-  (film: string) =>
-    readContentNotes({ data: { ...link, filme: film } })
+export const linkContentNotes = (link: { sessao?: string; chave?: string; presente?: string }) => (film: string) =>
+  readContentNotes({ data: { ...link, filme: film } })
 
-// The posters of a Catálogo search's results (#924): the result row asks
-// for them once the films are on screen, so the search itself never waits
-// on TMDB.
+// The posters of a Catálogo search's results (#924): the result row asks for them once the films are on screen, so
+// the search itself never waits on TMDB.
 
 /** How many films one call asks for: a search's list shows fewer. */
 const MAX_FILMS = 12
@@ -52,15 +47,7 @@ const MAX_FILMS = 12
 /** The ids of `value` that are IMDb film ids, each once, at most
  * `MAX_FILMS`. */
 const coverIds = (value: unknown): readonly string[] =>
-  Array.isArray(value)
-    ? [
-        ...new Set(
-          value.filter(
-            (id): id is string => typeof id === 'string' && /^tt\d+$/.test(id),
-          ),
-        ),
-      ].slice(0, MAX_FILMS)
-    : []
+  Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string' && /^tt\d+$/.test(id)))].slice(0, MAX_FILMS) : []
 
 /** The posters of some films, for a logged-in Dono. */
 export const readSearchCovers = createServerFn({ method: 'GET' })
@@ -86,16 +73,9 @@ const readSiteOrigin = createServerFn({ method: 'GET' }).handler(async () => {
 
 /** What a title's page reads beside the title: the admin's push strip
  * and the site's address, the browser's own once the page is there. */
-export const readTitleFrame = (
-  owner: { admin: boolean } | null,
-  queryClient?: QueryClient,
-) =>
+export const readTitleFrame = (owner: { admin: boolean } | null, queryClient?: QueryClient) =>
   Promise.all([
-    owner?.admin
-      ? queryClient
-        ? queryClient.ensureQueryData(pushAlertQuery)
-        : readPushAlert()
-      : null,
+    owner?.admin ? (queryClient ? queryClient.ensureQueryData(pushAlertQuery) : readPushAlert()) : null,
     typeof window === 'undefined' ? readSiteOrigin() : window.location.origin,
   ])
 
@@ -116,13 +96,10 @@ export const readTitleBundle = createServerFn({ method: 'GET' })
     }
   })
   .handler(async ({ context, data }) => {
-    const { appFilmPage, appFilmSocial, appFriendsWatched, appWatchProviders } =
-      await import('#/platform/film-page')
+    const { appFilmPage, appFilmSocial, appFriendsWatched, appWatchProviders } = await import('#/platform/film-page')
     const [page, friends, providers, social] = await Promise.all([
       appFilmPage(data.id, context.owner),
-      data.includeFriends && context.owner !== null
-        ? appFriendsWatched(data.id, context.owner)
-        : null,
+      data.includeFriends && context.owner !== null ? appFriendsWatched(data.id, context.owner) : null,
       appWatchProviders(data.id),
       appFilmSocial(data.id, context.owner?.person ?? null),
     ])
@@ -142,9 +119,8 @@ export const readFilmLists = createServerFn({ method: 'GET' })
     return appFilmLists(data.id, context.owner?.person ?? null, data.page)
   })
 
-// How a Nota prevista came about (#651), loaded when its name on the
-// "previsto" line opens the panel: for a logged-in Dono, or with the Link
-// da Sessão the page was opened by, for the Presente it names.
+// How a Nota prevista came about (#651), loaded when its name on the "previsto" line opens the panel: for a logged-in
+// Dono, or with the Link da Sessão the page was opened by, for the Presente it names.
 
 const SLUG = /^[a-z0-9-]{1,80}$/
 
@@ -156,8 +132,7 @@ const readPredictionBreakdown = createServerFn({ method: 'GET' })
     const film = filmParam(search.filme)
     const person = search.pessoa
     if (film === undefined) throw new Error('film required')
-    if (typeof person !== 'string' || !SLUG.test(person))
-      throw new Error('person required')
+    if (typeof person !== 'string' || !SLUG.test(person)) throw new Error('person required')
     return { film, person, link: sessionLinkSearch(search) }
   })
   .handler(async ({ context, data }) => {
@@ -169,14 +144,11 @@ const readPredictionBreakdown = createServerFn({ method: 'GET' })
   })
 
 /** The loader of a Dono's page. */
-export const ownerPredictionBreakdown = (person: string, film: string) =>
-  readPredictionBreakdown({ data: { pessoa: person, filme: film } })
+export const ownerPredictionBreakdown = (person: string, film: string) => readPredictionBreakdown({ data: { pessoa: person, filme: film } })
 
 /** The loader of a page under the Link da Sessão: its key goes along. */
-export const linkPredictionBreakdown =
-  (link: { sessao?: string; chave?: string; presente?: string }) =>
-  (person: string, film: string) =>
-    readPredictionBreakdown({ data: { ...link, pessoa: person, filme: film } })
+export const linkPredictionBreakdown = (link: { sessao?: string; chave?: string; presente?: string }) => (person: string, film: string) =>
+  readPredictionBreakdown({ data: { ...link, pessoa: person, filme: film } })
 
 /** What `/nome/<id>` shows (`namePage`), with the logged-in Dono's marks;
  * with no Dono, the Catálogo's part alone (#1633): the engine reads
@@ -189,8 +161,8 @@ export const readNamePage = createServerFn({ method: 'GET' })
     return appNamePage(data, context.owner)
   })
 
-// The read of `/u/<handle>/viu/<film>` (#1682, map #1676). Shared by the page
-// and the server, so nothing here imports the engine outside a handler.
+// The read of `/u/<handle>/viu/<film>` (#1682, map #1676). Shared by the page and the server, so nothing here imports
+// the engine outside a handler.
 
 const FILM = /^tt\d+$/
 
@@ -211,6 +183,90 @@ export const readWatchedPage = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     // No film has an id like that.
     if (data.film === null) return 'unknown' as const
-    const { appWatchedPage } = await import('#/platform/notes')
+    const { appWatchedPage } = await import('#/platform/operations')
     return appWatchedPage(data.handle, data.film, context.owner?.person ?? null)
+  })
+
+// The Chegou page (#1176): `/chegou`, and the next page as it scrolls. Shared by the page and the server, so nothing
+// here imports the engine outside a handler.
+
+export const ARRIVALS_PATH = '/chegou'
+
+/** The `next` of the page before, as the engine gave it; anything else is
+ * the first page. */
+const arrivalsBefore = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' && value.length <= 200 ? value : undefined)
+
+/** A page of what arrived on the Serviços of the logged-in Dono's Casas. */
+export const readArrivalsPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => ({
+    before: arrivalsBefore((data as { before?: unknown } | null)?.before),
+  }))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appArrivalsPage } = await import('#/platform/people')
+    return appArrivalsPage(context.owner.person, data.before)
+  })
+
+/** What the Diário page (`DIARY_PATH`) lists: the logged-in Dono's
+ * entries on one page, newest first (`myDiaryPage`), or null when the
+ * engine cannot run. A request with no Dono is refused: the page gate does
+ * not protect a server function. */
+export const readMyDiary = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const { page } = (value ?? {}) as Record<string, unknown>
+    return { page: diaryPage(page) ?? 1 }
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appMyDiary } = await import('#/platform/lists')
+    return appMyDiary(context.owner, data.page)
+  })
+
+// The Feed (#599): `/feed`, and "Carregar mais" asking for the next page. Shared by the page and the server, so
+// nothing here imports the engine outside a handler.
+
+/** `?antes=` of `/feed`: the `next` of the page before, as the engine gave
+ * it; anything else is the first page. */
+export const feedBefore = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
+
+/** A page of the logged-in Pessoa's Feed. */
+export const readFeedPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => ({
+    before: feedBefore((data as { before?: unknown } | null)?.before),
+  }))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appFeedPage } = await import('#/platform/lists')
+    return appFeedPage(context.owner.person, data.before)
+  })
+
+/** The first rows of the logged-in Pessoa's "Também viram" (#1681). */
+export const readFeedWatched = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireOwner(context.owner)
+    const { appWatchedRows } = await import('#/platform/lists')
+    return appWatchedRows(context.owner.person)
+  })
+
+// The Resenhas tab of Amigos (#1680): its first page and each page after, as the list scrolls. Shared by the page and
+// the server, so nothing here imports the engine outside a handler.
+
+/** The `next` of the page before, as the engine gave it; anything else is
+ * the first page. */
+const cursorOf = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
+
+/** A page of the Resenhas the logged-in Pessoa sees. */
+export const readWriteupsPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => ({
+    cursor: cursorOf((data as { cursor?: unknown } | null)?.cursor),
+  }))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appWriteupsPage } = await import('#/platform/lists')
+    return appWriteupsPage(context.owner.person, data.cursor)
   })

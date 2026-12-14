@@ -1,30 +1,16 @@
-import {
-  type ReactNode,
-  useId,
-  useState,
-  type KeyboardEvent,
-  type Ref,
-} from 'react'
+import { type ReactNode, useId, useState, type KeyboardEvent, type Ref } from 'react'
 import { FilmCover } from './ds/film-cover'
-import { FilmTitle } from './ds/film-title'
-import {
-  type SearchItem,
-  CATALOG_SEARCH,
-  MIN_LENGTH,
-  useLiveSearch,
-  useSearchCovers,
-} from './search-items'
-import type { SearchAnswer } from '#/platform/catalog-search'
-import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './ds/field-class'
+import { FilmTitle } from './ds/film-cover'
+import { type SearchItem, CATALOG_SEARCH, MIN_LENGTH, useLiveSearch, useSearchCovers } from './film-search'
+import type { SearchAnswer } from '#/platform/people'
+import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './ds/button-class'
 import { InlineIcon } from './ds/icons'
-import { Alert } from './ds/status'
+import { Alert } from './ds/notice'
 
-// The row of a Catálogo search result (#924), the same in every search:
-// the top bar's box, `/buscar`, and each film picker (Diário, the Lista
-// editor, the Casa, Dar notas, Indicar, Parecido com, Outro filme). A film
-// has its small tape, its title (the Brazilian one, the year and the
-// original when it differs), and the directors and the votes; a name, its
-// roles. Never the raw id.
+// The row of a Catálogo search result (#924), the same in every search: the top bar's box, `/buscar`, and each film
+// picker (Diário, the Lista editor, the Casa, Dar notas, Indicar, Parecido com, Outro filme). A film has its small
+// tape, its title (the Brazilian one, the year and the original when it differs), and the directors and the votes; a
+// name, its roles. Never the raw id.
 
 /** The tape's width: a phone row of 44px holds it. */
 const TAPE = 'w-10'
@@ -46,22 +32,9 @@ export function SearchResultRow({
 }) {
   return (
     <span className="flex min-w-0 flex-1 items-center gap-md">
-      {item.film && (
-        <FilmCover
-          small
-          poster={poster}
-          title={item.title}
-          sizes="40px"
-          className={TAPE}
-        />
-      )}
+      {item.film && <FilmCover small poster={poster} title={item.title} sizes="40px" className={TAPE} />}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <FilmTitle
-          title={item.title}
-          year={item.year}
-          original={item.original}
-          titleClassName="font-semibold"
-        />
+        <FilmTitle title={item.title} year={item.year} original={item.original} titleClassName="font-semibold" />
         {(item.meta !== '' || aside) && (
           <span className="text-meta text-ink-2">
             {item.meta}
@@ -75,20 +48,16 @@ export function SearchResultRow({
   )
 }
 
-// The one Catálogo search of the screens that pick a film (#924): a
-// combobox (ARIA 1.2, list autocomplete), as the top bar's box (#476). As
-// she types, the list under the field offers what the Catálogo found, each
-// option the shared result row; the arrows walk it, Enter takes the option
-// walked to (the first, with none walked to), Esc closes the list, a tap
-// takes an option. Enter never sends the form around the field: the field
-// is inside a Diário's, a Lista's or a Casa's form.
+// The one Catálogo search of the screens that pick a film (#924): a combobox (ARIA 1.2, list autocomplete), as the
+// top bar's box (#476). As she types, the list under the field offers what the Catálogo found, each option the shared
+// result row; the arrows walk it, Enter takes the option walked to (the first, with none walked to), Esc closes the
+// list, a tap takes an option. Enter never sends the form around the field: the field is inside a Diário's, a Lista's
+// or a Casa's form.
 //
-// Enter before the answer to what she typed has come (the search waits for
-// her to stop typing, then asks) is held, and takes the first option when
-// the answer lands (#1107). When two or more options are the whole title
-// she typed ("À Beira do Abismo" is a film of 1946 and one of 2012), Enter
-// opens the list instead of picking: the order by votes does not know
-// which she means.
+// Enter before the answer to what she typed has come (the search waits for her to stop typing, then asks) is held,
+// and takes the first option when the answer lands (#1107). When two or more options are the whole title she typed
+// ("À Beira do Abismo" is a film of 1946 and one of 2012), Enter opens the list instead of picking: the order by
+// votes does not know which she means.
 
 /** An option of the list: its row, and what picking it gives. */
 export type ComboOption<T> = {
@@ -102,30 +71,15 @@ export type ComboOption<T> = {
 }
 
 /** Where the arrows move `active` among `count` options; -1 is none. */
-const step = (active: number, count: number, key: string) =>
-  key === 'ArrowDown'
-    ? (active + 1) % count
-    : active <= 0
-      ? count - 1
-      : active - 1
+const step = (active: number, count: number, key: string) => (key === 'ArrowDown' ? (active + 1) % count : active <= 0 ? count - 1 : active - 1)
 
 /** What the field says under it: why there is no list. */
-function Status({
-  answer,
-  count,
-}: {
-  answer: SearchAnswer | null
-  count: number
-}) {
+function Status({ answer, count }: { answer: SearchAnswer | null; count: number }) {
   if (answer === null) return null
-  if ('refused' in answer)
-    return <Alert>{CATALOG_SEARCH.refusals[answer.refused]}</Alert>
+  if ('refused' in answer) return <Alert>{CATALOG_SEARCH.refusals[answer.refused]}</Alert>
   return (
     // The count is for a screen reader: the list itself shows the films.
-    <p
-      role="status"
-      className={count === 0 ? 'text-meta text-ink-2' : 'sr-only'}
-    >
+    <p role="status" className={count === 0 ? 'text-meta text-ink-2' : 'sr-only'}>
       {count === 0 ? CATALOG_SEARCH.none : CATALOG_SEARCH.count(count)}
     </p>
   )
@@ -203,11 +157,7 @@ function Options<T>({
             index === active ? 'bg-surface-2' : ''
           }`}
         >
-          <SearchResultRow
-            item={option.item}
-            poster={covers[option.item.key] ?? null}
-            aside={option.aside}
-          />
+          <SearchResultRow item={option.item} poster={covers[option.item.key] ?? null} aside={option.aside} />
         </li>
       ))}
     </ul>
@@ -259,27 +209,17 @@ function useCombo<T>({
 
   /** Enter on `list`, with none walked to: the first option, unless two
    * or more are the whole title typed, which opens the list. */
-  const first = (
-    list: readonly ComboOption<T>[],
-    fill: (text: string) => void,
-  ) => {
+  const first = (list: readonly ComboOption<T>[], fill: (text: string) => void) => {
     if (list.filter((o) => o.exact).length > 1) setOpen(true)
     else if (list[0]) choose(list[0], fill)
   }
 
-  const live = useLiveSearch(
-    true,
-    typed,
-    initial,
-    search,
-    (landed, { text, fill }) => {
-      onAnswer?.(landed)
-      if (held === null) return
-      setHeld(null)
-      if (held === text && landed && 'found' in landed)
-        first(optionsOf(landed), fill)
-    },
-  )
+  const live = useLiveSearch(true, typed, initial, search, (landed, { text, fill }) => {
+    onAnswer?.(landed)
+    if (held === null) return
+    setHeld(null)
+    if (held === text && landed && 'found' in landed) first(optionsOf(landed), fill)
+  })
   const { query, answer, answered, searching, fill } = live
   const found = answer && 'found' in answer ? optionsOf(answer) : []
   const options = open && query.trim() !== '' ? found : []
@@ -333,21 +273,13 @@ function useCombo<T>({
 
 /** The field's own ×, 44px and in the room's ink, in place of the
  * browser's small blue one (#1238). A press keeps the focus in the field. */
-function ClearButton({
-  onClear,
-}: {
-  onClear: (input: HTMLInputElement | null) => void
-}) {
+function ClearButton({ onClear }: { onClear: (input: HTMLInputElement | null) => void }) {
   return (
     <button
       type="button"
       aria-label={CATALOG_SEARCH.clear}
       onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) =>
-        onClear(
-          event.currentTarget.parentElement?.querySelector('input') ?? null,
-        )
-      }
+      onClick={(event) => onClear(event.currentTarget.parentElement?.querySelector('input') ?? null)}
       className="absolute top-0 right-0 grid size-touch cursor-pointer place-items-center rounded-md text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
     >
       <InlineIcon name="close" className="size-5" />
@@ -372,20 +304,7 @@ export function CatalogCombobox<T>({
   inputRef,
   inputProps,
 }: ComboboxProps<T>) {
-  const {
-    query,
-    answer,
-    searching,
-    found,
-    open,
-    setOpen,
-    active,
-    options,
-    expanded,
-    take,
-    onKeyDown,
-    type,
-  } = useCombo({
+  const { query, answer, searching, found, open, setOpen, active, options, expanded, take, onKeyDown, type } = useCombo({
     typed: initialQuery ?? initial?.query ?? '',
     initial,
     search,
@@ -397,9 +316,7 @@ export function CatalogCombobox<T>({
   const list = useId()
   const field = useId()
   const optionId = (index: number) => `${list}-${index}`
-  const covers = useSearchCovers(
-    options.filter((o) => o.item.film).map((o) => o.item.key),
-  )
+  const covers = useSearchCovers(options.filter((o) => o.item.film).map((o) => o.item.key))
 
   return (
     <div className="flex flex-col gap-xs">
@@ -426,9 +343,7 @@ export function CatalogCombobox<T>({
           aria-autocomplete="list"
           aria-expanded={expanded}
           aria-controls={list}
-          aria-activedescendant={
-            expanded && active >= 0 ? optionId(active) : undefined
-          }
+          aria-activedescendant={expanded && active >= 0 ? optionId(active) : undefined}
           aria-busy={searching}
           value={query}
           placeholder={placeholder}
@@ -444,10 +359,7 @@ export function CatalogCombobox<T>({
           className={`${FIELD} ${FIELD_LENS_ROOM} w-full [&::-webkit-search-cancel-button]:hidden ${searching ? 'pr-36' : query ? 'pr-12' : ''}`}
         />
         {searching && (
-          <span
-            role="status"
-            className="pointer-events-none absolute top-1/2 right-12 -translate-y-1/2 text-meta text-ink-2"
-          >
+          <span role="status" className="pointer-events-none absolute top-1/2 right-12 -translate-y-1/2 text-meta text-ink-2">
             {CATALOG_SEARCH.searching}
           </span>
         )}
@@ -460,19 +372,10 @@ export function CatalogCombobox<T>({
             }}
           />
         )}
-        <Options
-          list={list}
-          options={options}
-          active={active}
-          optionId={optionId}
-          take={take}
-          covers={covers}
-        />
+        <Options list={list} options={options} active={active} optionId={optionId} take={take} covers={covers} />
       </span>
       {error && <FieldError {...error} />}
-      {open && !searching && query.trim().length >= 2 && (
-        <Status answer={answer} count={found.length} />
-      )}
+      {open && !searching && query.trim().length >= 2 && <Status answer={answer} count={found.length} />}
     </div>
   )
 }

@@ -1,11 +1,11 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { moved, MOVED_TO } from '#/content/moved'
+import { moved, MOVED_TO } from '#/content/paths'
 import { personSearch, readProblemParam } from '#/content/person-action'
 import { readPersonPage, readShows } from '#/content/people'
-import { readShowDone, showSearch } from '#/content/show-progress'
+import { readShowDone, showSearch } from '#/content/person-action'
 import { readStremioPanel } from '#/content/operations'
-import { PersonScreen, UnknownPerson } from '#/ui/person'
-import { StremioSection } from '#/ui/stremio'
+import { PersonScreen, UnknownPerson } from '#/ui/people'
+import { StremioSection } from '#/ui/my-data'
 import { pendingShape } from '#/ui/page-pending'
 
 // A Pessoa's page. The Dono's own is Meu gosto (`/meu-gosto`), with the

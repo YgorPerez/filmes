@@ -1,24 +1,19 @@
 import { AppLink } from './ds/button'
 import { useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
-import { TabBar } from './ds/tab-bar'
+import { TabBar } from './ds/segmented'
 import { Icon } from './ds/icons'
 import { NotFound, OutsideShell, SkipLink, SkipTarget } from './outside-shell'
-import { SHELL, TAB_HREFS, tabOf } from './tab-of'
+import { SHELL, TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
 
-// The app shell (#987, map #985): the design system's four tabs (Hoje,
-// Explorar, Amigos, Você; `ds/tab-bar.tsx`), fixed at the bottom on the
-// phone and a bar at the top from 900px, with "filmes" beside them. There
-// is no other menu: every screen is under one tab (`tab-of.ts`), at most
-// two taps from it, and the tab's landing lists what lives there; the
-// Dono's name, Sair and Operações are under Você. A screen with its own
-// action bar (the Cartaz's Enviar, Contar, Dar notas, the Galeria's, Nova
-// Sessão), marked `data-action-bar`, hides the bottom tabs on the phone
-// while the bar is on the page: one fixed bar at the bottom, never two. An
-// admin also sees, over the page, the strip of a push that keeps failing.
-// No footer under the page: the sources' credits are a row of Você (#1537).
-// The screens
+// The app shell (#987, map #985): the design system's four tabs (Hoje, Explorar, Amigos, Você; `ds/tab-bar.tsx`),
+// fixed at the bottom on the phone and a bar at the top from 900px, with "filmes" beside them. There is no other
+// menu: every screen is under one tab (`tab-of.ts`), at most two taps from it, and the tab's landing lists what lives
+// there; the Dono's name, Sair and Operações are under Você. A screen with its own action bar (the Cartaz's Enviar,
+// Contar, Dar notas, the Galeria's, Nova Sessão), marked `data-action-bar`, hides the bottom tabs on the phone while
+// the bar is on the page: one fixed bar at the bottom, never two. An admin also sees, over the page, the strip of a
+// push that keeps failing. No footer under the page: the sources' credits are a row of Você (#1537). The screens
 // inside keep their own look until their tickets (#991–#994) move them.
 
 /** The frame's column: 720px, and 1040px from 900px, the tab bar's. */
@@ -41,9 +36,7 @@ function useActionBarRoom() {
         bar = found
         if (bar) sizes.observe(bar)
       }
-      const next = bar
-        ? `${Math.ceil(bar.getBoundingClientRect().height)}px`
-        : ''
+      const next = bar ? `${Math.ceil(bar.getBoundingClientRect().height)}px` : ''
       if (next === room) return
       room = next
       if (next) root.style.setProperty('--action-bar-room', next)
@@ -67,17 +60,11 @@ function useActionBarRoom() {
 function PushStrip({ status }: { status: PushStatus }) {
   return (
     <div className="border-b border-line bg-sunken font-ui text-fg">
-      <p
-        role="alert"
-        className={`mx-auto flex items-start gap-2 px-4 py-3 text-body-m ${FRAME}`}
-      >
+      <p role="alert" className={`mx-auto flex items-start gap-2 px-4 py-3 text-body-m ${FRAME}`}>
         <Icon name="alert" size={20} className="mt-px shrink-0" />
         <span>
           {SHELL.pushBanner(status.pending, status.failures)}{' '}
-          <AppLink
-            href="/operacoes#envio"
-            className="font-semibold text-brand-ink underline underline-offset-3"
-          >
+          <AppLink href="/operacoes#envio" className="font-semibold text-brand-ink underline underline-offset-3">
             {SHELL.pushBannerLink}
           </AppLink>
         </span>
@@ -111,34 +98,18 @@ const LANDINGS: ReadonlySet<string> = new Set(Object.values(TAB_HREFS))
  * an admin, the page, and the tabs at the bottom on the phone.
  * `path` is the page's, to mark its tab (`""` marks none). Each page sets
  * its own column inside the frame's. */
-export function AppShell({
-  owner,
-  path,
-  alert,
-  children,
-}: {
-  owner: ShellOwner
-  path: string
-  alert: PushStatus | null
-  children: ReactNode
-}) {
+export function AppShell({ owner, path, alert, children }: { owner: ShellOwner; path: string; alert: PushStatus | null; children: ReactNode }) {
   useActionBarRoom()
   const tab = useShellTab(path, owner.person)
   return (
     <div className="group/shell flex min-h-dvh flex-col">
       <SkipLink />
-      <div
-        data-tab-bar=""
-        className="contents max-[899px]:group-has-[[data-action-bar]]/shell:hidden"
-      >
+      <div data-tab-bar="" className="contents max-[899px]:group-has-[[data-action-bar]]/shell:hidden">
         <TabBar current={tab} hrefs={TAB_HREFS} />
       </div>
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
-      <div
-        data-app-frame=""
-        className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0"
-      >
+      <div data-app-frame="" className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0">
         <SkipTarget>{children}</SkipTarget>
       </div>
     </div>

@@ -1,14 +1,12 @@
 import { extendTailwindMerge } from 'tailwind-merge'
 
-// Class lists merged the Tailwind way: of two classes that set the same
-// thing, the later one stays. A primitive puts the caller's `className` last,
-// so `formButtonClass({ className: 'min-h-[64px]' })` replaces the variant's
+// Class lists merged the Tailwind way: of two classes that set the same thing, the later one stays. A primitive puts
+// the caller's `className` last, so `formButtonClass({ className: 'min-h-[64px]' })` replaces the variant's
 // `min-h-touch` instead of losing to it in the CSS order (#268).
 //
-// tailwind-merge only knows Tailwind's own scales; these are the tokens of
-// the old theme (`ui/tokens.css`) and of the room's (`ui/ds/tokens.css`), so
-// it can tell `text-control-m` (a size) from `text-on-brand` (a colour).
-// `cx.test.ts` checks the lists against the two files.
+// tailwind-merge only knows Tailwind's own scales; these are the tokens of the old theme (`ui/tokens.css`) and of the
+// room's (`ui/ds/tokens.css`), so it can tell `text-control-m` (a size) from `text-on-brand` (a colour). `cx.test.ts`
+// checks the lists against the two files.
 
 export const TOKENS = {
   color: [
@@ -181,9 +179,7 @@ const merge = extendTailwindMerge({
 
 /** The classes, the later of two conflicting ones winning; falsy parts
  * drop out. */
-export const cx = (
-  ...classes: readonly (string | false | null | undefined)[]
-) => merge(...classes.filter((c): c is string => typeof c === 'string'))
+export const cx = (...classes: readonly (string | false | null | undefined)[]) => merge(...classes.filter((c): c is string => typeof c === 'string'))
 
 /** A `cva` that merges the caller's `className` last, so it replaces the
  * variant's classes it conflicts with. */

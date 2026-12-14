@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readTraktPage } from '#/content/operations'
-import { isTraktError } from '#/content/import-action'
+import { isTraktError } from '#/content/gallery-search'
 import { TraktScreen } from '#/ui/login'
 import { AppShell } from '#/ui/shell'
 

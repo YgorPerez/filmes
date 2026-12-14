@@ -5,7 +5,7 @@ import {
   searchKind,
   searchYear,
 } from '#/content/stats'
-import { UnknownPerson } from '#/ui/person'
+import { UnknownPerson } from '#/ui/people'
 import { StatsScreen } from '#/ui/stats'
 import { pendingShape } from '#/ui/page-pending'
 

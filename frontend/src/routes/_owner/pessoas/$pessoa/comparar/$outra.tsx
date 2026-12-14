@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readComparePage } from '#/content/stats'
-import { UnknownPerson } from '#/ui/person'
+import { UnknownPerson } from '#/ui/people'
 import { CompareScreen } from '#/ui/stats'
 
 // Her taste beside another Pessoa's (#622), from a row of her

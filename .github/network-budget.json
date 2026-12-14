@@ -16,15 +16,15 @@
       "serverFns": 0
     },
     "nav:/amigos": {
-      "requests": 4,
-      "jsBytes": 197452,
+      "requests": 3,
+      "jsBytes": 146460,
       "cssBytes": 0,
       "apiBytes": 399,
       "serverFns": 1
     },
     "nav:/explorar": {
       "requests": 3,
-      "jsBytes": 118178,
+      "jsBytes": 97734,
       "cssBytes": 0,
       "apiBytes": 14639,
       "serverFns": 1

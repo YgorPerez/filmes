@@ -1,29 +1,19 @@
-import { type ListState } from '#/content/list-filter-params'
-import {
-  type FilterGroup,
-  type FilterOption,
-  FilterSheet,
-} from './ds/filter-sheet'
+import type { ListState } from '#/content/gallery-search'
+import { type FilterGroup, type FilterOption, FilterSheet, FilterBand, type OtherChip } from './ds/filter-sheet'
 import { Segmented } from './ds/segmented'
 import { SEEN_AND_RATING } from './session-actions'
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { FilterBand, type OtherChip } from './ds/filter-band'
+import { useCallback, useEffect, useState, type ReactNode, type MouseEvent } from 'react'
 import { activeCount, type FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
-import {
-  LIST_FILTERS,
-  type Learned,
-  ITEM_SEARCHES,
-  labelIn,
-} from './list-filter-groups'
+import { LIST_FILTERS, type Learned, ITEM_SEARCHES, labelIn } from './gallery-query'
+import { AppLink } from './ds/button'
+import { cx } from './ds/cx'
 
-// The list filters of the Galeria and of Nova Sessão on the design
-// system's sheet (#989, map #985): the groups from the engine's options,
-// each value on or off in three states; a draft while the sheet is open,
-// with the count of what it leaves asked as she taps (`count`, a beat
-// after the last tap); the band of what is on over the results, where a
-// tap takes a value out and the toast offers it back. The screen decides
-// what applying does (an address, a form's hidden fields).
+// The list filters of the Galeria and of Nova Sessão on the design system's sheet (#989, map #985): the groups from
+// the engine's options, each value on or off in three states; a draft while the sheet is open, with the count of what
+// it leaves asked as she taps (`count`, a beat after the last tap); the band of what is on over the results, where a
+// tap takes a value out and the toast offers it back. The screen decides what applying does (an address, a form's
+// hidden fields).
 
 /** How long "Tirei X. Desfazer" stays (#1043). */
 const TOAST_MS = 6000
@@ -59,9 +49,7 @@ export function useLearned(state: ListState) {
     })
     void Promise.allSettled(lookups).then((results) => {
       if (stale.signal.aborted) return
-      for (const result of results)
-        if (result.status === 'fulfilled' && result.value)
-          learn(result.value.group, result.value.item)
+      for (const result of results) if (result.status === 'fulfilled' && result.value) learn(result.value.group, result.value.item)
     })
     return () => stale.abort()
   }, [unknown, learn])
@@ -75,11 +63,7 @@ const COUNT_DELAY = 300
  * change, while the sheet is open; null while it is on its way. The draft
  * goes by its JSON, so a draft equal to the last asks nothing; `count`
  * must keep its identity (a module's function, or `useCallback`). */
-function useCount<T>(
-  draft: T,
-  open: boolean,
-  count: (draft: T) => Promise<number | null>,
-): number | null {
+function useCount<T>(draft: T, open: boolean, count: (draft: T) => Promise<number | null>): number | null {
   const [counted, setCounted] = useState<{
     key: string
     n: number | null
@@ -108,15 +92,7 @@ function useCount<T>(
 
 /** The sheet's draft of `applied` while it is open: opening copies the
  * applied filters, closing drops the draft, applying hands it over. */
-function useFilterSheet<T>({
-  applied,
-  count,
-  onApply,
-}: {
-  applied: T
-  count: (draft: T) => Promise<number | null>
-  onApply: (next: T) => void
-}) {
+function useFilterSheet<T>({ applied, count, onApply }: { applied: T; count: (draft: T) => Promise<number | null>; onApply: (next: T) => void }) {
   const [draft, setDraft] = useState<T | null>(null)
   const open = draft !== null
   const shown = draft ?? applied
@@ -175,11 +151,7 @@ type ListFilterProps<T> = {
 
 /** What the toast says of the first value of `list` that `next` no longer
  * has; undefined when none went. */
-function removedFrom(
-  list: ListState,
-  next: FilterState,
-  label: (group: string, value: string) => string,
-) {
+function removedFrom(list: ListState, next: FilterState, label: (group: string, value: string) => string) {
   const gone = Object.entries(list).flatMap(([group, values]) =>
     Object.entries(values)
       .filter(([value]) => next[group]?.[value] === undefined)
@@ -187,22 +159,12 @@ function removedFrom(
   )[0]
   if (gone === undefined) return undefined
   const name = label(gone.group, gone.value)
-  return gone.state === 'include'
-    ? LIST_FILTERS.removed(name)
-    : LIST_FILTERS.removedExcluded(name)
+  return gone.state === 'include' ? LIST_FILTERS.removed(name) : LIST_FILTERS.removedExcluded(name)
 }
 
 /** The band of what is on: a tap on a chip takes its value out, and
  * `onRemoved` hears what the toast says of it. */
-function Band<T>({
-  controls,
-  onOpen,
-  onRemoved,
-}: {
-  controls: ListFilterProps<T>
-  onOpen: () => void
-  onRemoved: (label: string) => void
-}) {
+function Band<T>({ controls, onOpen, onRemoved }: { controls: ListFilterProps<T>; onOpen: () => void; onRemoved: (label: string) => void }) {
   const { applied, listOf, withList, onApply } = controls
   const list = listOf(applied)
   const label = labelIn((controls.named ?? controls.groups)(list))
@@ -245,15 +207,8 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
   }
   return (
     <>
-      {props.opener?.(
-        open,
-        props.on?.(applied) ?? activeCount(listOf(applied)),
-      )}
-      <Band
-        controls={props}
-        onOpen={open}
-        onRemoved={(label) => setRemoved({ label, before: applied })}
-      />
+      {props.opener?.(open, props.on?.(applied) ?? activeCount(listOf(applied)))}
+      <Band controls={props} onOpen={open} onRemoved={(label) => setRemoved({ label, before: applied })} />
       <FilterSheet
         open={sheet.open}
         onClose={sheet.close}
@@ -291,12 +246,10 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
   )
 }
 
-// "Já vi?" and "Classificação" (#1294): one block in the Galeria's Filtros
-// and in Ajustar, in the same place and the same order, so the two sheets
-// ask them alike. Each screen gives its own choice of what was seen (the
-// Galeria's is hers, a Sessão's is everyone's) and its own rating field
-// (the Galeria's "Classificação até", a Sessão's child), or, where the
-// rating lives elsewhere, the line that says where.
+// "Já vi?" and "Classificação" (#1294): one block in the Galeria's Filtros and in Ajustar, in the same place and the
+// same order, so the two sheets ask them alike. Each screen gives its own choice of what was seen (the Galeria's is
+// hers, a Sessão's is everyone's) and its own rating field (the Galeria's "Classificação até", a Sessão's child), or,
+// where the rating lives elsewhere, the line that says where.
 
 type SeenChoice<V extends string> = {
   readonly label: string
@@ -317,21 +270,8 @@ export function SeenAndRating<V extends string>({
   rating: ReactNode
 }) {
   return (
-    <div
-      role="group"
-      aria-label={SEEN_AND_RATING.label}
-      className="flex flex-col gap-3"
-    >
-      {seen && (
-        <Segmented
-          label={seen.label}
-          showLabel
-          name={seen.name}
-          options={seen.options}
-          value={seen.value}
-          onChange={seen.onChange}
-        />
-      )}
+    <div role="group" aria-label={SEEN_AND_RATING.label} className="flex flex-col gap-3">
+      {seen && <Segmented label={seen.label} showLabel name={seen.name} options={seen.options} value={seen.value} onChange={seen.onChange} />}
       {rating}
     </div>
   )
@@ -344,3 +284,66 @@ export const RatingElsewhere = ({ children }: { children: ReactNode }) => (
     <p className="text-caption text-fg-2">{children}</p>
   </div>
 )
+
+// The toggle triplo (#1543): a filter of three states right in the filter row, one tap each and no menu ("Tanto faz ·
+// Já vi · Não vi"). Each state is a link, so it works before the JavaScript and a state is an address; with `go`, a
+// tap stays on the page. The state on is lifted and heavier, on the velvet's tint when it is not the first ("Tanto
+// faz", the filter off), and says so with `aria-current`, not by tone alone.
+
+export type TriToggleOption = {
+  readonly key: string
+  readonly label: string
+  readonly href: string
+  readonly current: boolean
+}
+
+export function TriToggle({
+  label,
+  options,
+  go,
+  dense = false,
+}: {
+  /** What the filter is about, for the screen reader. */
+  label: string
+  /** Three states, the first the filter off. */
+  options: readonly TriToggleOption[]
+  /** With the JavaScript, goes to the state `key` in place. */
+  go?: (key: string) => void
+  /** Narrower states, for a row that keeps one line on a phone (#1646). */
+  dense?: boolean
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="inline-flex shrink-0 rounded-sm border-(length:--border-width-stroke) border-line-strong bg-sunken font-ui"
+    >
+      {options.map((option, i) => (
+        <AppLink
+          key={option.key}
+          href={option.href}
+          aria-current={option.current ? 'true' : undefined}
+          onClick={go && inPlace(go, option.key)}
+          className={cx(
+            'flex min-h-11 items-center rounded-xs text-control-s whitespace-nowrap no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
+            dense ? 'px-2' : 'px-3',
+            !option.current && 'text-fg-2 hover:text-fg',
+            option.current && (i === 0 ? 'bg-lifted font-bold text-fg' : 'bg-brand-tint font-bold text-brand-ink'),
+          )}
+        >
+          {option.label}
+        </AppLink>
+      ))}
+    </div>
+  )
+}
+
+/** A plain click goes in place; with a modifier key, the browser does
+ * what it always does (a new tab, a new window). */
+function inPlace(go: (key: string) => void, key: string) {
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return
+    event.preventDefault()
+    go(key)
+  }
+}

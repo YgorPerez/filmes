@@ -1,8 +1,8 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readFilmLists, TITLE_HEADERS } from '#/content/film-page'
 import { signInPath, listsPage, titleListsPath } from '#/content/paths'
-import { FilmListsScreen } from '#/ui/film-lists-page'
-import { UnknownFilm } from '#/ui/film-page'
+import { FilmListsScreen } from '#/ui/film-list'
+import { UnknownFilm } from '#/ui/film-view'
 import { OpenShell } from '#/ui/shell'
 
 // Every public Lista a film is in (#1174), 50 a page (`?pagina=`), as

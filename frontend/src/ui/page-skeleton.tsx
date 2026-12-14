@@ -1,12 +1,10 @@
 import type { ReactNode } from 'react'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 
-// The page while its data comes (#995): the router shows it in the app
-// shell, in the place of the page, when opening takes longer than a blink
-// (`router.tsx`). Each shape is the screen it stands for, its title and its
-// blocks where they will land, built only from `ds/skeleton.tsx`, so the
-// first chunk of every page stays small. No spinner and no "Carregando":
-// the reader hears it once, in the hidden line.
+// The page while its data comes (#995): the router shows it in the app shell, in the place of the page, when opening
+// takes longer than a blink (`router.tsx`). Each shape is the screen it stands for, its title and its blocks where
+// they will land, built only from `ds/skeleton.tsx`, so the first chunk of every page stays small. No spinner and no
+// "Carregando": the reader hears it once, in the hidden line.
 
 /** The screens a page can look like while it opens. */
 export type PageShape =
@@ -56,8 +54,7 @@ function Row() {
   )
 }
 
-const repeat = (count: number, piece: () => ReactNode) =>
-  Array.from({ length: count }, (_, index) => <div key={index}>{piece()}</div>)
+const repeat = (count: number, piece: () => ReactNode) => Array.from({ length: count }, (_, index) => <div key={index}>{piece()}</div>)
 
 function Shelf() {
   return (
@@ -120,9 +117,7 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
     <>
       <Title width="40%" />
       <Skeleton className="mt-4 h-11 rounded-md" />
-      <div className="mt-4 grid grid-cols-3 gap-3 min-[600px]:grid-cols-4 min-[900px]:grid-cols-5">
-        {repeat(9, Poster)}
-      </div>
+      <div className="mt-4 grid grid-cols-3 gap-3 min-[600px]:grid-cols-4 min-[900px]:grid-cols-5">{repeat(9, Poster)}</div>
     </>
   ),
   film: () => (
@@ -195,10 +190,7 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
 /** The page of `shape` while it opens, in the width of the page. */
 export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
   return (
-    <main
-      aria-busy="true"
-      className="mx-auto w-full max-w-page px-2xl py-2xl min-[900px]:max-w-wide"
-    >
+    <main aria-busy="true" className="mx-auto w-full max-w-page px-2xl py-2xl min-[900px]:max-w-wide">
       <p role="status" className="sr-only">
         {OPENING}
       </p>

@@ -41,6 +41,10 @@ export default defineConfig({
     printWidth: 80,
     overrides: [
       {
+        files: ['frontend/src/{content,platform,ui}/**/*.{ts,tsx}'],
+        options: { printWidth: 150 },
+      },
+      {
         files: [
           'packages/engine/src/**/*.ts',
           'packages/engine/test/*/*.test.ts',

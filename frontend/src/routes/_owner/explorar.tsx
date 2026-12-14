@@ -3,7 +3,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { readExploreLanding } from '#/content/gallery'
 import { arrivalsQuery } from '#/ui/social-queries'
 import { gallerySearch } from '#/content/gallery-search'
-import { arrivalsTab } from '#/ui/explore-tabs-query'
+import { arrivalsTab } from '#/ui/social-queries'
 import { GalleryScreen } from '#/ui/gallery'
 import {
   galleryQuery,
@@ -13,7 +13,7 @@ import {
   postSeen,
   postWatchlist,
 } from '#/ui/gallery-query'
-import { useKeptListPages } from '#/ui/infinite-list'
+import { useKeptListPages } from '#/ui/social-queries'
 import { PageSkeleton } from '#/ui/page-skeleton'
 import { pendingShape } from '#/ui/page-pending'
 

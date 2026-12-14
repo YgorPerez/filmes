@@ -2,20 +2,18 @@ import { type CSSProperties, type RefObject, Fragment, useId } from 'react'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './film-details'
 import { InlineIcon as Icon } from './ds/icons'
-import { NewSticker } from './session-marks'
-import { PosterCover } from './ds/tape-case'
+import { NewSticker } from './session-frame'
+import { PosterCover } from './ds/film-cover'
 import { VOTES } from './vote-sides'
-import { GROW, type useSwipe, type Vote } from './vote-swipe'
-import { SwipeStamp } from './vote-cue'
-import { FilmTitle } from './ds/film-title'
+import { GROW, type useSwipe, type Vote } from './vote-sides'
+import { SwipeStamp } from './session-frame'
+import { FilmTitle } from './ds/film-cover'
 import { useHydrated } from './post-form'
 
-// One film's card on the swipe's deck (#420, the Dono's choice of
-// 2026-11-28: Tinder's card): the whole poster at the deck's width, with
-// rounded corners and no crop, and over its bottom, on a gradient into the
-// case's black, the title, the facts and the round arrow to the full
-// sheet. That gradient is the one DESIGN.md allows (The Flat Color Rule),
-// and this file the only one the lint lets draw it.
+// One film's card on the swipe's deck (#420, the Dono's choice of 2026-11-28: Tinder's card): the whole poster at the
+// deck's width, with rounded corners and no crop, and over its bottom, on a gradient into the case's black, the
+// title, the facts and the round arrow to the full sheet. That gradient is the one DESIGN.md allows (The Flat Color
+// Rule), and this file the only one the lint lets draw it.
 
 type Film = VoteDeck['films'][number]
 
@@ -48,10 +46,7 @@ const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
 
 /** The card's place: the top one where the drag or the throw puts it,
  * the one behind smaller, growing as the top one goes. */
-const cardStyle = (
-  top: Top | undefined,
-  behind: { progress: number } | undefined,
-): CSSProperties =>
+const cardStyle = (top: Top | undefined, behind: { progress: number } | undefined): CSSProperties =>
   top
     ? { ...top.style, width: CARD_WIDTH }
     : {
@@ -145,9 +140,7 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
         // A long word wraps whole inside the card, never cut at its edge
         // (#1105) nor broken inside (#1426): the type follows the card.
         <span aria-hidden="true" className="@container mb-[40%] w-full">
-          <span className="card-title block px-2xl font-stretch-condensed text-balance text-fg-2">
-            {film.title}
-          </span>
+          <span className="card-title block px-2xl font-stretch-condensed text-balance text-fg-2">{film.title}</span>
         </span>
       }
     />
@@ -186,14 +179,7 @@ type CardTextProps = {
  * title, the ClassInd badge, the public facts, her own Nota prevista, and
  * what the film is about and why it is here: the synopsis's first
  * sentence and her first reason (#939), two lines each at most. */
-function CardText({
-  film,
-  titleId,
-  heading,
-  prediction,
-  synopsis,
-  reason,
-}: CardTextProps) {
+function CardText({ film, titleId, heading, prediction, synopsis, reason }: CardTextProps) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2xs">
       {/* A film that came in after her last Voto (#380), over the
@@ -225,14 +211,9 @@ function CardText({
           ))}
         </p>
       </div>
-      {prediction && (
-        <p className="text-caption text-fg tabular-nums">{prediction}</p>
-      )}
+      {prediction && <p className="text-caption text-fg tabular-nums">{prediction}</p>}
       {synopsis && (
-        <p
-          lang={film.sheet?.synopsisLanguage}
-          className="line-clamp-2 text-caption text-fg-2"
-        >
+        <p lang={film.sheet?.synopsisLanguage} className="line-clamp-2 text-caption text-fg-2">
           {synopsis}
         </p>
       )}

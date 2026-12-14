@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import { CHOSEN_CHECKED, CHOSEN_PRESSED } from './ds/chosen'
+import { CHOSEN_CHECKED, CHOSEN_PRESSED } from './ds/button-class'
 import { Option } from './ds/option'
 
 const RATING_SCALE = {
@@ -12,24 +12,18 @@ const RATING_SCALE = {
   none: 'sem Nota',
 } as const
 
-// The one 1–10 scale of a Nota (#923; DESIGN.md, Escala de nota): Dar
-// notas, the Diário, the film's page and Contar como foi give the same Nota
-// through it. Ten cells, two rows of five on a phone so each keeps a 44px
-// target, one row once its own box is 480px. The chosen cell is the velvet, in bold, the
-// one chosen look of `ds/chosen.ts` (#1215), since the Nota is hers and
-// amber is what the app thinks (#1035, Two Lights Rule). Every screen that
-// asks a Nota uses this one, the Cartaz's Já vi and Como foi too (#1215). The
-// group is named "Nota de 1 a 10" (or the screen's own words) and each cell
-// "Nota N", so a screen reader hears what the digits are.
+// The one 1–10 scale of a Nota (#923; DESIGN.md, Escala de nota): Dar notas, the Diário, the film's page and Contar
+// como foi give the same Nota through it. Ten cells, two rows of five on a phone so each keeps a 44px target, one row
+// once its own box is 480px. The chosen cell is the velvet, in bold, the one chosen look of `ds/chosen.ts` (#1215),
+// since the Nota is hers and amber is what the app thinks (#1035, Two Lights Rule). Every screen that asks a Nota
+// uses this one, the Cartaz's Já vi and Como foi too (#1215). The group is named "Nota de 1 a 10" (or the screen's
+// own words) and each cell "Nota N", so a screen reader hears what the digits are.
 //
-// Two ways in. With `name`, the cells are radios of a form that posts
-// before the JavaScript (`formValue` gives each one's value, `none` adds the
-// "sem Nota" option). With `onRate`, they are buttons that rate on a tap,
-// `value` pressed. With `submit` (#970), they are the form's submit buttons,
-// each posting its Nota as that field: one tap rates, with or without the
-// JavaScript. A checked "sem Nota" takes the one chosen look, the velvet
-// outline on the light velvet (#1350, #1423), and the filled velvet stays
-// the screen's action.
+// Two ways in. With `name`, the cells are radios of a form that posts before the JavaScript (`formValue` gives each
+// one's value, `none` adds the "sem Nota" option). With `onRate`, they are buttons that rate on a tap, `value`
+// pressed. With `submit` (#970), they are the form's submit buttons, each posting its Nota as that field: one tap
+// rates, with or without the JavaScript. A checked "sem Nota" takes the one chosen look, the velvet outline on the
+// light velvet (#1350, #1423), and the filled velvet stays the screen's action.
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const
 
@@ -90,22 +84,14 @@ export type RatingScaleProps = FieldProps | TapProps | SubmitProps
  * Galeria's rating strip shows them too (#1297). */
 export function RatingEnds() {
   return (
-    <div
-      aria-hidden="true"
-      className="flex justify-between text-meta text-fg-2"
-    >
+    <div aria-hidden="true" className="flex justify-between text-meta text-fg-2">
       <span>{RATING_SCALE.low}</span>
       <span>{RATING_SCALE.high}</span>
     </div>
   )
 }
 
-function Radios({
-  name,
-  defaultValue,
-  formValue = String,
-  required,
-}: Pick<FieldProps, 'name' | 'defaultValue' | 'formValue' | 'required'>) {
+function Radios({ name, defaultValue, formValue = String, required }: Pick<FieldProps, 'name' | 'defaultValue' | 'formValue' | 'required'>) {
   return (
     <div className="@container">
       <div className={GRID}>
@@ -128,17 +114,7 @@ function Radios({
   )
 }
 
-function Buttons({
-  onRate,
-  submit,
-  value,
-  disabled,
-}: {
-  onRate?: (n: number) => void
-  submit?: string
-  value?: number | null
-  disabled?: boolean
-}) {
+function Buttons({ onRate, submit, value, disabled }: { onRate?: (n: number) => void; submit?: string; value?: number | null; disabled?: boolean }) {
   return (
     <div className="@container">
       <div className={GRID}>
@@ -164,15 +140,8 @@ function Buttons({
 
 export function RatingScale(props: RatingScaleProps) {
   const id = useId()
-  const {
-    label = RATING_SCALE.label,
-    showLabel = true,
-    hint,
-    ends = true,
-  } = props
-  const nameClass = showLabel
-    ? 'mb-xs font-display text-field-label'
-    : 'sr-only'
+  const { label = RATING_SCALE.label, showLabel = true, hint, ends = true } = props
+  const nameClass = showLabel ? 'mb-xs font-display text-field-label' : 'sr-only'
   const hintLine = hint && <p className="text-meta text-fg-2">{hint}</p>
   if (props.onRate || props.submit !== undefined)
     return (
@@ -181,12 +150,7 @@ export function RatingScale(props: RatingScaleProps) {
           {label}
         </span>
         {hintLine}
-        <Buttons
-          onRate={props.onRate}
-          submit={props.submit}
-          value={props.value}
-          disabled={'disabled' in props ? props.disabled : undefined}
-        />
+        <Buttons onRate={props.onRate} submit={props.submit} value={props.value} disabled={'disabled' in props ? props.disabled : undefined} />
         {ends && <RatingEnds />}
       </div>
     )
@@ -194,23 +158,11 @@ export function RatingScale(props: RatingScaleProps) {
     <fieldset className="flex min-w-0 flex-col gap-xs">
       <legend className={nameClass}>{label}</legend>
       {hintLine}
-      <Radios
-        name={props.name}
-        defaultValue={props.defaultValue}
-        formValue={props.formValue}
-        required={props.required}
-      />
+      <Radios name={props.name} defaultValue={props.defaultValue} formValue={props.formValue} required={props.required} />
       {ends && <RatingEnds />}
       {props.none !== undefined && (
         <div className="flex flex-wrap gap-xs">
-          <Option
-            type="radio"
-            name={props.name}
-            value=""
-            defaultChecked={
-              props.defaultValue === null || props.defaultValue === undefined
-            }
-          >
+          <Option type="radio" name={props.name} value="" defaultChecked={props.defaultValue === null || props.defaultValue === undefined}>
             {props.none}
           </Option>
         </div>

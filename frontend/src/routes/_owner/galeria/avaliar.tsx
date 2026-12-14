@@ -1,5 +1,5 @@
-import { SagaPicker } from '#/ui/saga-picker'
-import { useOwnerSagas } from '#/ui/owner-sagas-query'
+import { SagaPicker } from '#/ui/film-lookup'
+import { useOwnerSagas } from '#/ui/my-taste-queries'
 import { useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ratingModeSearch } from '#/content/gallery-search'
@@ -8,9 +8,9 @@ import {
   ratingModeQuery,
   GALLERY_RATING,
 } from '#/ui/gallery-query'
-import { GalleryRatingScreen } from '#/ui/gallery-rating'
-import { useListPages } from '#/ui/infinite-list'
-import { useLeaveQuestion } from '#/ui/leave'
+import { GalleryRatingScreen } from '#/ui/ratings'
+import { useListPages } from '#/ui/social-queries'
+import { useLeaveQuestion } from '#/ui/mutation-submit'
 import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/galeria/avaliar')({

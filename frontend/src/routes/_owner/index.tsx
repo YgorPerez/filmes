@@ -5,10 +5,10 @@ import {
   readShowDone,
   showSearch,
   type ShowSearch,
-} from '#/content/show-progress'
-import { ROW_PAGE } from '#/content/shelf-address'
-import { readHomeShelves, readShelfPage } from '#/content/shelves'
-import { isStremioAnswer, type StremioAnswer } from '#/content/stremio'
+} from '#/content/person-action'
+import { ROW_PAGE } from '#/content/paths'
+import { readHomeShelves, readShelfPage } from '#/content/gallery'
+import { isStremioAnswer, type StremioAnswer } from '#/content/person-action'
 import { nameSearch, readProblemParam } from '#/content/person-action'
 import { PENDING_FEEDBACK_PATH } from '#/content/paths'
 import { Home } from '#/ui/home'
@@ -21,9 +21,9 @@ const GuideName = import.meta.env.SSR
     }))
 
 const StremioReminder = import.meta.env.SSR
-  ? (await import('#/ui/stremio')).StremioReminder
+  ? (await import('#/ui/my-data')).StremioReminder
   : lazy(async () => ({
-      default: (await import('#/ui/stremio')).StremioReminder,
+      default: (await import('#/ui/my-data')).StremioReminder,
     }))
 
 export const Route = createFileRoute('/_owner/')({

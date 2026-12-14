@@ -1,10 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { isChoiceDone, isChoiceRefusal } from '#/content/person-action'
-import {
-  readChoiceSettings,
-  readLinkWeightPreview,
-} from '#/content/choice-settings-page'
-import { ChoiceSettingsScreen } from '#/ui/choice-settings'
+import { readChoiceSettings, readLinkWeightPreview } from '#/content/people'
+import { ChoiceSettingsScreen } from '#/ui/my-taste-page'
 import {
   LinkWeightPreviewer,
   type PreviewLinkWeight,
