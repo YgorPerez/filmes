@@ -1,5 +1,4 @@
 import {
-  type Mutation,
   authorize,
   identity,
   isResult,
@@ -18,7 +17,7 @@ import {
   ACCOUNT_DELETED,
   ACCOUNT_DELETION_PAGE,
   type AccountDeletionError,
-} from '#/content/account-deletion-form'
+} from '#/content/account-deletion-address'
 import { authFromEnvironment } from './auth'
 import { appEngine } from './engine'
 import type { Owner } from './owners'
@@ -38,20 +37,17 @@ export async function appAccountDeletion(owner: Owner) {
 const back = (error: AccountDeletionError) =>
   destination(`${ACCOUNT_DELETION_PAGE}?erro=${error}`)
 
-export async function serveAccountDeletion(request: Mutation) {
-  const { owner, origin } = await identity(request.http)
+export async function serveAccountDeletion(request: Request, confirm: string) {
+  const { owner, origin } = await identity(request)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   // The login found her Conta (`auth.ts`); the engine runs as it.
   const account = requestAccount()
   if (account === undefined) return back('indisponivel')
 
-  const form = request.fields
-  const confirm = form.get('confirmar')
-  const outcome = await appEngine().run(
-    deleteMyAccount({ confirm: typeof confirm === 'string' ? confirm : '' }),
-    { owner: poster.person },
-  )
+  const outcome = await appEngine().run(deleteMyAccount({ confirm }), {
+    owner: poster.person,
+  })
   if (outcome.exitCode !== 0) {
     const { reason } = outcome.output.error
     if (reason === 'wrong_handle') return back('handle')

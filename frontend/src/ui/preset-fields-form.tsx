@@ -1,4 +1,4 @@
-import type { Submit } from '#/content/mutation-call'
+import type { Submit } from './mutation-submit'
 import { controlValues } from './post-form'
 import { useState, type ReactNode } from 'react'
 import type { HouseholdDefaults } from '#/content/household-defaults'

@@ -1,3 +1,4 @@
+import { requestContext } from './mutation-context'
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, requireOwner } from './owner'
 
@@ -9,4 +10,15 @@ export const readAccountDeletion = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appAccountDeletion } = await import('#/platform/account-delete')
     return appAccountDeletion(context.owner)
+  })
+
+export const deleteAccount = createServerFn({ method: 'POST' })
+  .validator((data: { confirm: string }) => {
+    if (typeof data?.confirm !== 'string')
+      throw new Error('Missing confirmation')
+    return { confirm: data.confirm }
+  })
+  .handler(async ({ data }) => {
+    const { serveAccountDeletion } = await import('#/platform/account-delete')
+    return serveAccountDeletion(requestContext().http, data.confirm)
   })

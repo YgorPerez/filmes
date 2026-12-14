@@ -3,18 +3,6 @@ import { input } from './mutation-input'
 import { submit, segment } from './mutation-call'
 import { context, parameter } from './mutation-context'
 
-const accountDeletionInput = input({ confirmation: 'confirmar' })
-const accountDeletionMutation = createServerFn({ method: 'POST' })
-  .validator(accountDeletionInput.validate)
-  .handler(async ({ data }) => {
-    const { serveAccountDeletion } = await import('#/platform/account-delete')
-    return serveAccountDeletion(context(data))
-  })
-export const accountDeletionSubmit = submit(
-  accountDeletionMutation,
-  accountDeletionInput.read,
-)
-
 const setupSkipInput = input({ step: 'passo' })
 const setupSkipMutation = createServerFn({ method: 'POST' })
   .validator(setupSkipInput.validate)

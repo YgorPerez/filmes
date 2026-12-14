@@ -1,4 +1,4 @@
-import type { Submit } from '#/content/mutation-call'
+import type { Submit } from './mutation-submit'
 import {
   useLayoutEffect,
   useImperativeHandle,

@@ -635,6 +635,7 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   const age = section(page, 'Idade')
   await reactHydrated(age.getByLabel(/Ano em que nasceu/u))
   await age.getByLabel(/Ano em que nasceu/u).fill('2016')
+  await expect(age.getByLabel(/Ano em que nasceu/u)).toHaveValue('2016')
   await age.getByRole('button', { name: 'Salvar' }).click()
   await expect(age).toContainText('tem 9 anos')
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)

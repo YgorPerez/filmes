@@ -1,6 +1,5 @@
-/** "Excluir minha conta" (#606): the confirmation page, and where it posts. */
+/** "Excluir minha conta" (#606): the confirmation page. */
 export const ACCOUNT_DELETION_PAGE = '/meu-gosto/excluir-conta'
-export const ACCOUNT_DELETION_POST = '/conta/excluir'
 
 /** The login page's query after a deletion: it says the Conta is gone. */
 export const ACCOUNT_DELETED = 'conta=excluida'

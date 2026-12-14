@@ -1,10 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useHydrated, useRouter } from '@tanstack/react-router'
 import { useRef, useState, type FormEvent } from 'react'
-import type { Submit } from '#/content/mutation-call'
 import { ownerQuery } from '#/content/owner'
 
 export { useHydrated }
+
+export type Submit = (address: string, form: FormData) => Promise<object>
 
 // A screen can own its busy state and answer handler, while the form
 // supplies the operation. External submit buttons pass it directly.

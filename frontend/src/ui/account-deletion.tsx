@@ -1,4 +1,4 @@
-import { accountDeletionSubmit } from '#/content/people-mutations'
+import { deleteAccount } from '#/content/account-deletion'
 import { MutationForm, PostAnswers } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import { useId } from 'react'
@@ -6,7 +6,7 @@ import type { AccountDeletion } from '@filmes/engine'
 import {
   ACCOUNT_DELETION_PAGE,
   type AccountDeletionError,
-} from '#/content/account-deletion-form'
+} from '#/content/account-deletion-address'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { ACCOUNT_DELETION as COPY } from './account-deletion.copy'
 import { longDate } from './dates'
@@ -21,7 +21,7 @@ import { Alert } from './ds/status'
 
 // "Excluir minha conta" (#606, research #590): what goes at once, what
 // stays for a while (the backups, with the date), what is not ours (Trakt),
-// and her handle typed to confirm. A plain POST: the answer logs her out.
+// and her handle typed to confirm. Success logs her out.
 
 const panel = 'flex flex-col gap-sm'
 const list = 'flex list-disc flex-col gap-xs pl-xl'
@@ -40,11 +40,9 @@ function afterConfirmation(to: string, form: HTMLFormElement) {
  * a Conta (the git store). */
 export function AccountDeletionScreen({
   deletion,
-  action,
   error,
 }: {
   deletion: AccountDeletion | null
-  action: string
   error?: AccountDeletionError
 }) {
   const errorId = useId()
@@ -88,8 +86,12 @@ export function AccountDeletionScreen({
           </section>
           <PostAnswers onAnswer={afterConfirmation}>
             <MutationForm
-              submit={accountDeletionSubmit}
-              action={action}
+              submit={(_, form) => {
+                const confirm = form.get('confirmar')
+                return deleteAccount({
+                  data: { confirm: typeof confirm === 'string' ? confirm : '' },
+                })
+              }}
               className="flex flex-col gap-lg"
             >
               <FieldLabel

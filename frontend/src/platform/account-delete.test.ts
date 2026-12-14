@@ -1,4 +1,3 @@
-import { mutation } from './mutation.fixture'
 // "Excluir minha conta" (#606) through the app: the POST of the
 // confirmation page runs the engine as her Conta, then takes her logins
 // and MCP grants out of auth.sqlite and logs this browser out. The engine
@@ -91,12 +90,11 @@ async function veraLoggedIn(fixture: Fixture) {
 const post = (cookie: string, confirm: string | null, origin = ORIGIN) => {
   return withRequestScope(() =>
     serveAccountDeletion(
-      mutation({
+      new Request(ORIGIN, {
+        method: 'POST',
         headers: { Cookie: cookie, Origin: origin },
-        fields: new URLSearchParams(
-          confirm === null ? {} : { confirmar: confirm },
-        ),
       }),
+      confirm ?? '',
     ),
   )
 }
@@ -187,10 +185,11 @@ test('on the git store, the page has nothing to show and the form refuses', asyn
   ).toBeNull()
   const response = await scope.withRequestScope(() =>
     deletion.serveAccountDeletion(
-      mutation({
+      new Request(ORIGIN, {
+        method: 'POST',
         headers: { Cookie: cookie, Origin: ORIGIN },
-        fields: new URLSearchParams({ confirmar: 'vera' }),
       }),
+      'vera',
     ),
   )
   expect(response.to).toBe('/meu-gosto/excluir-conta?erro=indisponivel')

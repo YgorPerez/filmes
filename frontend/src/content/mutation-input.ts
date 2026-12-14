@@ -24,6 +24,17 @@ function object(value: unknown) {
   return value
 }
 
+function appendDynamic(
+  fields: URLSearchParams,
+  data: unknown,
+  known: Set<string>,
+) {
+  for (const [name, values] of Object.entries(object(data))) {
+    if (known.has(name)) throw new Error('Duplicate input')
+    for (const value of strings(values)) fields.append(name, value)
+  }
+}
+
 export function input<
   const S extends Mapping,
   const M extends Mapping = {},
@@ -61,12 +72,7 @@ export function input<
       if (Object.hasOwn(data, key)) fields.set(name, text(data[key]))
     for (const [key, name] of Object.entries(many ?? {}))
       for (const value of strings(data[key])) fields.append(name, value)
-    if (dynamic) {
-      for (const [name, values] of Object.entries(object(data[dynamic]))) {
-        if (known.has(name)) throw new Error('Duplicate input')
-        for (const value of strings(values)) fields.append(name, value)
-      }
-    }
+    if (dynamic) appendDynamic(fields, data[dynamic], known)
     return fields
   }
   return { read, validate }

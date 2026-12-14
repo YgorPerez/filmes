@@ -191,14 +191,15 @@ export function roomForOpenSessions(open: number) {
   )
 }
 
-/** Waits until React has hydrated `target` (it sets its props on the
- * node then), for a page whose controls look the same before: a form
- * submitted before that posts plainly, not in place (#984). */
+// Hydration attaches props before the first client commit releases the
+// form. Filling an inert number input can silently lose the first edit.
 export const reactHydrated = (target: Locator) =>
   expect
     .poll(() =>
-      target.evaluate((node) =>
-        Object.keys(node).some((key) => key.startsWith('__reactProps$')),
+      target.evaluate(
+        (node) =>
+          !node.closest('form[inert]') &&
+          Object.keys(node).some((key) => key.startsWith('__reactProps$')),
       ),
     )
     .toBe(true)

@@ -1,11 +1,5 @@
 type Options = { signal?: AbortSignal; fetch?: typeof fetch }
 type Call<T, R> = (options: Options & { data: T }) => Promise<R>
-export type Submit = (
-  address: string,
-  form: FormData,
-  options?: Options,
-) => Promise<object>
-
 export function submit<T, R>(
   call: Call<T, R>,
   read: (form: FormData, url: URL) => T,
