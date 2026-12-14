@@ -28,11 +28,17 @@
 // slope fell to 0 gave every film the same Nota prevista with no spread,
 // and Explorar said "previsto 8,5 · 100%" on every card.
 //
+// One or two neighbours (#1793) say how far apart they are, which is no
+// spread at all for one: below `MIN_TASTE_RATERS`, the deviation is read as
+// at least `prior_deviation`, so their prediction is never as sure as the
+// same agreement among many.
+//
 // Both read the deviation and the residual rounded to 2 places, as the
 // Session keeps them, so a Cartaz read from a version says what the
 // Recomendação said.
 
 import { pyRound } from '../compat/index.ts'
+import { MIN_TASTE_RATERS } from '../evidence/ruler.ts'
 import type { Weights } from '../runtime/Weights.ts'
 
 export type ConfidenceWeights = Weights['prediction_confidence']
@@ -78,7 +84,8 @@ const standardError = (
   weights: ConfidenceWeights,
 ): number => {
   const { prior_raters, prior_deviation } = weights
-  const d = pyRound(deviation, 2)
+  const read = pyRound(deviation, 2)
+  const d = raters < MIN_TASTE_RATERS ? Math.max(read, prior_deviation) : read
   const r = pyRound(residual, 2)
   const variance =
     (raters * d * d + prior_raters * prior_deviation * prior_deviation) /
