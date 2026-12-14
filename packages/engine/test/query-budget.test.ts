@@ -1,6 +1,8 @@
 import budgets from '../../../.github/query-budget.json' with { type: 'json' }
 import { expect, test } from 'vite-plus/test'
 import {
+  accountLogin,
+  makeEngine,
   billboard,
   browseCatalog,
   diaryAdd,
@@ -57,8 +59,7 @@ const knownScans: Record<string, string[]> = {
   ],
 }
 
-// One session for the read-only cases. Passing explicit vars to ok
-// gives each call a fresh engine, including its pool and result cache.
+// One session for the read-only cases.
 async function prepare(fixture: Fixture) {
   const { session } = await fixture.ok(
     recommendSession({ attendees: ['bruno', 'iara'] }),
@@ -106,7 +107,19 @@ for (const [name, run] of Object.entries(operations)) {
     const { fixture, session } =
       name === 'feed' ? await prepareFeed(useFixture()) : shared()
     const { check, scans } = checkScans(name)
-    const counts = await measureQueries(() => run(fixture, session.id), check)
+    // Warm only users.sqlite, keeping the catalog and result cache cold.
+    // Install the observer before warming so reused statements still count.
+    const engine = makeEngine(fixture.vars)
+    const ok: Fixture['ok'] = async (effect, _, options) => {
+      const outcome = await engine.run(effect, options)
+      if (outcome.exitCode !== 0) throw new Error(outcome.output.error.message)
+      return outcome.output
+    }
+    const counts = await measureQueries(
+      () => ok(accountLogin('budget-probe')),
+      () => run({ ...fixture, ok }, session.id),
+      check,
+    ).finally(engine.dispose)
     expect(scans).toEqual([])
     const ceilings: Record<string, number> =
       budgets[name as keyof typeof budgets]

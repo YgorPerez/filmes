@@ -84,6 +84,11 @@ export const folderDocuments = (env: EnvironmentShape) => {
     })
   return {
     locate,
+    fileVersion: (path: string) =>
+      Effect.map(locate(path), (file) => {
+        const stat = statSync(file, { bigint: true, throwIfNoEntry: false })
+        return stat?.isFile() ? `${stat.dev}:${stat.ino}:${stat.ctimeNs}` : null
+      }),
     ready: Effect.gen(function* () {
       const root = yield* env.path('data')
       if (

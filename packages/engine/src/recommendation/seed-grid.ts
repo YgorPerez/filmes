@@ -433,6 +433,8 @@ export const warmSeedGrids: GridEffect<number> = Effect.gen(function* () {
   const people = yield* sqlite.read((db) => db.all(WITH_SEEDS))
   let warmed = 0
   for (const row of people) {
+    // Leave a CPU window for incoming requests between grids.
+    yield* Effect.sleep(50)
     const grid = computeSeedGrid({ attendees: [text(row, 'pessoa')] })
     if (yield* Effect.isSuccess(grid)) warmed++
   }

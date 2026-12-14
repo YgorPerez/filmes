@@ -354,7 +354,10 @@ const openFile = (
  * busy timeout and then refuse: the write goes on, and a later one
  * switches. */
 const toWal = (connection: Connection) =>
-  Effect.ignore(connection.exec('PRAGMA journal_mode = WAL'))
+  Effect.andThen(
+    Effect.ignore(connection.exec('PRAGMA journal_mode = WAL')),
+    connection.exec('PRAGMA synchronous = NORMAL'),
+  )
 
 /** The schema version a rebuild stamped in the file; 0 when none did. */
 const stampOf = (db: DatabaseSync): number =>

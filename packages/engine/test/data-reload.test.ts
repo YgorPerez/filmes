@@ -7,6 +7,7 @@ import { readFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
+import { withObserver } from '@filmes/engine/sqlite-observer'
 import {
   diaryAdd,
   importTrakt,
@@ -129,4 +130,38 @@ describe('reloadData', () => {
       output: { error: { code: 'missing_database' } },
     })
   })
+})
+
+test('reload commits all stages together', async () => {
+  const fixture = useFixture()
+  let writes = 0
+  await withObserver(
+    {
+      opened(name, db) {
+        if (name !== 'filmes') return
+        const exec = db.exec.bind(db)
+        db.exec = (sql) => {
+          if (sql === 'BEGIN IMMEDIATE') writes++
+          exec(sql)
+        }
+      },
+      gitFork() {
+        throw new Error('Unexpected git call')
+      },
+    },
+    () => fixture.ok(reloadData),
+  )
+  expect(writes).toBe(1)
+})
+
+test('a second reload leaves unchanged facts in place', async () => {
+  const fixture = useFixture()
+  await fixture.ok(
+    personSeen({ person: 'bruno', film: 'tt9000102', rating: '4' }),
+  )
+  expect((await fixture.ok(reloadData)).people).toContain('bruno')
+  using db = new DatabaseSync(fixture.database)
+  db.exec(`CREATE TRIGGER keep_ratings BEFORE DELETE ON notas BEGIN
+    SELECT RAISE(ABORT, 'unchanged rating'); END`)
+  expect((await fixture.ok(reloadData)).people).toContain('bruno')
 })

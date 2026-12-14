@@ -49,6 +49,7 @@ import { basename, dirname, extname, join } from 'node:path'
 import { Context, Effect, Layer, Redacted, Schema } from 'effect'
 import { parse as parseToml } from 'smol-toml'
 import { engineError, type EngineError } from './EngineError.ts'
+import { DatabasePool } from '../sqlite/pool.ts'
 import { Weights } from './Weights.ts'
 
 /** The derived database's default `mmap_size`, in MB: moderate, as the
@@ -179,6 +180,7 @@ const checkToday = (value: string): Effect.Effect<string, EngineError> => {
 }
 
 export interface EnvironmentShape {
+  readonly usersPool: DatabasePool
   /** The config folder (`FILMES_CONFIG`). */
   readonly config: string
   /** Every path that is set, absolute or as given. `cache` and `users`
@@ -348,7 +350,10 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const pinned = get('FILMES_HOJE')
   const today = pinned === undefined ? undefined : yield* checkToday(pinned)
 
+  const usersPool = new DatabasePool()
+  yield* Effect.addFinalizer(() => Effect.sync(() => usersPool.close()))
   return Environment.of({
+    usersPool,
     config,
     paths,
     weights,

@@ -10,9 +10,8 @@
 // #120 starts its own purpose and resumes its flow with the payload.
 
 import { randomBytes } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
 import { normalizeEmail } from './people-directory'
-import { tokenHash as hash } from './auth-database'
+import { tokenHash as hash, type AuthDatabase } from './auth-database'
 
 export type GoogleEndpoints = {
   authorize: string
@@ -34,7 +33,7 @@ export const stubEndpoints = (origin: string): GoogleEndpoints => ({
 })
 
 export type GoogleLoginOptions = {
-  database: () => DatabaseSync
+  database: () => AuthDatabase
   clientId: string
   clientSecret: string
   /** The app's callback, registered on the Google OAuth client. */
