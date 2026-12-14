@@ -369,6 +369,46 @@ const tieOf = (owner: string, item: HistoryItem) =>
       : item.id
   }`
 
+/** One import day of hers as a row: a lone watch stays a watch; several
+ * are one item, unless an admin hid the day. */
+const importDayRow = (
+  rule: Visibility,
+  owner: string,
+  id: string,
+  watches: readonly HistoryItem[],
+): Row | null => {
+  const first = watches[0]!
+  const at = atOf(first)
+  const target = importDayTarget(owner, id)
+  if (
+    watches.length > 1 &&
+    !rule.canSee({ owner, visibility: 'public', hidden: false, target })
+  )
+    return null
+  return {
+    key:
+      watches.length === 1
+        ? keyOf(at, 'w', tieOf(owner, first))
+        : keyOf(at, 'i', `${owner} ${id}`),
+    owner,
+    build: (person) =>
+      Effect.succeed(
+        watches.length === 1
+          ? { kind: 'watch', at, person, watch: watchOf(first) }
+          : {
+              kind: 'imports',
+              at,
+              person,
+              id,
+              target,
+              source: sourceOf(first.source),
+              day: first.day,
+              watches: watches.map(watchOf),
+            },
+      ),
+  }
+}
+
 /** Her watches as rows of the Feed: one per watch, the imported ones
  * gathered by source and day, the Sessão ones with who watched. */
 const watchRows = (
@@ -410,36 +450,8 @@ const watchRows = (
       })
   }
   for (const [id, watches] of days) {
-    const first = watches[0]!
-    const at = atOf(first)
-    const target = importDayTarget(owner, id)
-    if (
-      watches.length > 1 &&
-      !rule.canSee({ owner, visibility: 'public', hidden: false, target })
-    )
-      continue
-    rows.push({
-      key:
-        watches.length === 1
-          ? keyOf(at, 'w', tieOf(owner, first))
-          : keyOf(at, 'i', `${owner} ${id}`),
-      owner,
-      build: (person) =>
-        Effect.succeed(
-          watches.length === 1
-            ? { kind: 'watch', at, person, watch: watchOf(first) }
-            : {
-                kind: 'imports',
-                at,
-                person,
-                id,
-                target,
-                source: sourceOf(first.source),
-                day: first.day,
-                watches: watches.map(watchOf),
-              },
-        ),
-    })
+    const row = importDayRow(rule, owner, id, watches)
+    if (row !== null) rows.push(row)
   }
   return rows
 }

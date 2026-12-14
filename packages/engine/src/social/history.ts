@@ -448,6 +448,13 @@ interface Read {
 
 type Services = DataStore | Environment | Sqlite
 
+/** A Letterboxd review row: the film, its day and the text. */
+const reviewOfRow = (row: Record<string, unknown>) => ({
+  film: String(row['film']),
+  day: str(row['day']),
+  text: String(row['text']),
+})
+
 /** Her Histórico as `viewer` may see it, in one read of her Fatos. A
  * Perfil the viewer does not see is `not_found`, as on the Perfil; she
  * sees hers always. */
@@ -474,15 +481,7 @@ const readHistory = (
     const facts = rows
       .map(factOf)
       .filter(shownFact(rule, person, showHistory, self))
-    const built = watchesOf(
-      person,
-      facts,
-      reviews.map((row) => ({
-        film: String(row['film']),
-        day: str(row['day']),
-        text: String(row['text']),
-      })),
-    ).filter(
+    const built = watchesOf(person, facts, reviews.map(reviewOfRow)).filter(
       ({ item }) =>
         self ||
         rule.canSee({
@@ -502,16 +501,17 @@ const readHistory = (
         key,
         item: {
           ...item,
-          editable:
-            self &&
-            (item.source.kind === 'app' ||
-              item.source.kind === 'session' ||
-              (item.source.kind === 'trakt' && trakt)),
+          editable: self && editableKind(item.source.kind, trakt),
           ...hiddenNotice(rule, item.target),
         },
       })),
     }
   })
+
+/** Whether she changes a watch of this kind: the app's, a Sessão's ("só
+ * eu") and, with Trakt connected, Trakt's. */
+const editableKind = (kind: HistoryItem['source']['kind'], trakt: boolean) =>
+  kind === 'app' || kind === 'session' || (kind === 'trakt' && trakt)
 
 /** A page of her Histórico that `viewer` may see. A Perfil the viewer does
  * not see is `not_found`, as on the Perfil; she sees hers always. */
