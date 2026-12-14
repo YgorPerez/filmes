@@ -3,7 +3,7 @@
   "areas": {
     "frontend/src": {
       "files": 276,
-      "loc": 114025
+      "loc": 114024
     },
     "packages/engine/src": {
       "files": 130,
@@ -20,6 +20,6 @@
   },
   "total": {
     "files": 455,
-    "loc": 217300
+    "loc": 217299
   }
 }

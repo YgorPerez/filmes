@@ -52,8 +52,7 @@ export function authorize<Owner extends object>(request: Pick<Mutation, 'headers
 // Storybook loads the form helpers without Start's server transform. Resolve
 // the account and environment only when a server handler needs them.
 export async function identity(request: Request) {
-  const { currentOwner } = await import('./owners')
-  const { serverEnv } = await import('./server-env')
+  const [{ currentOwner }, { serverEnv }] = await Promise.all([import('./owners'), import('./server-env')])
   return { owner: await currentOwner(request), origin: serverEnv().APP_ORIGIN }
 }
 
