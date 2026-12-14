@@ -162,8 +162,9 @@ export default defineTool({
     '`synopsis` (do TMDB em pt-BR; null sem chave do TMDB ou sem o dado), `watchProviders` (onde assistir no Brasil, dados da JustWatch: `flatrate`, `free`, `ads`, `rent`, `buy`, `link` e `checkedOn`, o dia em que as ofertas foram conferidas; ausente quando o TMDB não conhece o filme ou está sem chave; ao citar, diga "dados: JustWatch"), `imdbRating`, `imdbVotes`, `year`, `runtimeMinutes` ' +
     '`coverage` ({withFact, attendees, withoutFact: slugs}), `ageRating` (a classificação indicativa brasileira: L, 10, 12, 14, 16 ou 18; null sem ela) ' +
     'e `cast` (os 3 primeiros do elenco; o resto da Ficha técnica vem de `film_details`). `onlyGuesses` marca filme sem Fato nenhum, que só entra no fim quando faltam Candidatos com Fato. ' +
-    '`predictedRating`, quando existe, dá por Presente a Nota prevista de 1 a 10 pelos vizinhos de gosto ({value, raw, raters, deviation}): ' +
-    '`value` é a calibrada pelas Notas da própria Pessoa, a que o Cartaz mostra; `raw` é a dos vizinhos antes da Calibração. ' +
+    '`predictedRating`, quando existe, dá por Presente a Nota prevista de 1 a 10 pelos vizinhos de gosto ({value, raw, raters, deviation, confidence}): ' +
+    '`value` é a calibrada pelas Notas da própria Pessoa, a que o Cartaz mostra; `raw` é a dos vizinhos antes da Calibração; ' +
+    '`confidence` (0 a 1) é a chance de a nota dela ficar a até 1 ponto de `value`, que sobe com mais vizinhos e quando eles concordam. ' +
     'O filme com `bet: true` é a Aposta: a 5ª vaga vai para um filme com Nota prevista boa e pouca Evidência, sorteado pelo id da Sessão; ' +
     'apresente-o como aposta, não como certeza. Mantida, continua Aposta; Já vi ou Trocar nela sorteia outra no refazer. ' +
     '`cautiousBet: true` indica que o Histórico de apostas exigiu uma Nota prevista maior para a Aposta, com o Motivo em `filmLines`. ' +
@@ -481,7 +482,7 @@ export default defineTool({
       .optional()
       .describe(
         'Filtros de lista, como os da Galeria: "terror ou suspense dos anos 90, sem nada da Netflix", "sem anime", "nada do Tarantino". ' +
-          'Gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada e pessoa, cada um com valores a incluir e a excluir. ' +
+          'Gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga, compositor e estúdio, cada um com valores a incluir e a excluir. ' +
           'Nunca afrouxa. Com session, fica nos refazeres seguintes sem repetir; filtros novos substituem, e `{}` tira',
       ),
     noWithPeople: z

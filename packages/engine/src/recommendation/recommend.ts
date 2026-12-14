@@ -135,6 +135,7 @@ import {
 } from './choice-settings.ts'
 import { SIGNALS } from './signals/index.ts'
 import { predictRatings } from './taste-neighbors.ts'
+import { predictionConfidence } from './prediction-confidence.ts'
 import {
   scaleOf,
   type LinkWeightOverride,
@@ -157,6 +158,9 @@ export interface PredictedRating {
   /** How uncertain `value` is: the standard deviation of each neighbour's
    * reading on her scale, 1 to 10, rounded to 2 places. */
   readonly deviation: number
+  /** The chance her Nota lands within `[prediction_confidence] margin` of
+   * `value`, 0 to 1, from `raters` and `deviation` (#1702). */
+  readonly confidence: number
 }
 
 export interface RecommendedFilm extends FilmHeader {
@@ -285,6 +289,9 @@ export interface RankOptions {
    * that may be the Aposta, the best Nota prevista first, up to `count`.
    * No draw: `seed` is not read. */
   readonly bestBets?: boolean
+  /** The Aposta shelf's Pessoa's stored Notas previstas when fresh (#1703):
+   * the shelf orders by them in place of the round's. */
+  readonly storedPredictions?: ReadonlyMap<string, BetOdds>
   /** Record what the tag Restrições took out of the top (#537): the
    * Session's Recomendação asks for it. */
   readonly recordRemoved?: boolean
@@ -1071,7 +1078,20 @@ const placeBestBets = (
   ordered: ReadonlyArray<Ordered>,
 ): RankEffect<Placement> =>
   Effect.gen(function* () {
-    const betOdds = yield* betCandidates(r, ordered, [1])
+    const computed = yield* betCandidates(r, ordered, [1])
+    const stored = r.options.storedPredictions
+    const [person] = r.options.attendees
+    const betOdds =
+      stored === undefined || person === undefined
+        ? computed
+        : new Map(
+            [...computed.keys()].flatMap((id) => {
+              const odds = stored.get(id)
+              return odds === undefined
+                ? []
+                : [[id, { id, odds: new Map([[person, odds]]) }] as const]
+            }),
+          )
     const { floors } = betPolicy(
       r.options.attendees,
       yield* readBetRecord(r.round, r.options.session),
@@ -1081,6 +1101,7 @@ const placeBestBets = (
     const best = bestBets(
       [...betOdds.values()],
       r.weights.bet.min_predicted,
+      r.weights.prediction_confidence,
       floors,
     ).flatMap((id) => byId.get(id) ?? [])
     const approved = yield* fill(r, best, r.options.count)
@@ -1246,16 +1267,24 @@ const predictedRatingsOf = (
     const predicted: Array<[string, PredictedRating]> = []
     for (const p of round.attendees) {
       const prediction = (yield* predictRatings(round, p)).get(filmId)
-      if (prediction !== undefined)
+      if (prediction !== undefined) {
+        const value = pyRound(prediction.value, 2)
+        const deviation = pyRound(prediction.deviation, 2)
+        const { raters } = prediction
         predicted.push([
           p,
           {
-            value: pyRound(prediction.value, 2),
+            value,
             raw: pyRound(prediction.raw, 2),
-            raters: prediction.raters,
-            deviation: pyRound(prediction.deviation, 2),
+            raters,
+            deviation,
+            confidence: predictionConfidence(
+              { value, raters, deviation },
+              round.weights.prediction_confidence,
+            ).confidence,
           },
         ])
+      }
     }
     return predicted
   })

@@ -11,7 +11,8 @@
 // another Conta sees, each of them becomes "Pessoa excluída"
 // (`sessions/anonymise.ts`). Another Pessoa's file that names her by name
 // says "Pessoa excluída" instead. The derived database loses their rows in
-// the same transaction; users.sqlite loses the Conta, the Acessos, her name
+// the same transaction, and the cache database their stored Notas
+// previstas (#1703); users.sqlite loses the Conta, the Acessos, her name
 // and e-mail in `changes`, and records the erasure (`data/erasure.ts`).
 //
 // A Conta of a Dono of before sign-up keeps the Pessoas of before while
@@ -24,6 +25,7 @@
 // (`auth.sqlite`), which drops them when this succeeds.
 
 import { Clock, Effect } from 'effect'
+import { PredictionStore } from '../catalog/PredictionStore.ts'
 import { accountById, readAccounts } from '../data/accounts.ts'
 import { ENGINE_AUTHOR, DataStore } from '../data/DataStore.ts'
 import {
@@ -251,6 +253,8 @@ export const deleteMyAccount = (input: DeleteMyAccountInput) =>
           return sessions
         }),
     )
+    // Her Notas previstas, kept in the cache database outside the store.
+    yield* (yield* PredictionStore).forget([...slugs])
     yield* eraseAccountRows({
       account: account.id,
       email: account.email,

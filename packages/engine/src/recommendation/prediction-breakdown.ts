@@ -1,7 +1,8 @@
 // How a Nota prevista came about (#651, map #461): how many of her taste
 // neighbours rated the film, where each one's rating sits on her scale
 // (lowest, median, highest), the films each shares with her (median), and
-// the number before and after the Calibração. It reads the round of the
+// the number before and after the Calibração, and how sure it is (#1702).
+// It reads the round of the
 // Recomendação (`roundRaters`, `predict`), so its `value` is the
 // `predictedRating` the Cartaz shows. The neighbours are MovieLens users,
 // anonymous: no id leaves. Computed on request, nothing stored.
@@ -18,6 +19,10 @@ import { Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { catalogFilm, type Candidate } from './candidates.ts'
 import type { Round } from './signals/Signal.ts'
+import {
+  predictionConfidence,
+  type ConfidenceWeights,
+} from './prediction-confidence.ts'
 import {
   onHerScale,
   predict,
@@ -54,6 +59,19 @@ export interface ExplainedPrediction {
     readonly films: number
     /** `value − raw`: below 0 her neighbours rate higher than her. */
     readonly shift: number
+  }
+  /** How sure `value` is (#1702), from how many rated the film and how
+   * much they agree. */
+  readonly confidence: {
+    /** The chance her Nota lands within `margin` of `value`, 0 to 1. */
+    readonly value: number
+    /** The standard deviation of the raters' readings on her scale after
+     * the Calibração, 1 to 10, rounded to 2 places: how much they agree. */
+    readonly deviation: number
+    /** In points of 10, `[prediction_confidence] margin`. */
+    readonly margin: number
+    /** `value` less its doubt, the order of Explorar's Nota prevista. */
+    readonly safe: number
   }
 }
 
@@ -92,11 +110,17 @@ const spreadOf = (
 const explain = (
   round: RoundRaters,
   raters: ReadonlyArray<Rater>,
+  weights: ConfidenceWeights,
 ): ExplainedPrediction | null => {
   const prediction = predict(round.scale, round.calibration, raters)
   if (prediction === null) return null
   const value = pyRound(prediction.value, 2)
   const raw = pyRound(prediction.raw, 2)
+  const deviation = pyRound(prediction.deviation, 2)
+  const { confidence, safe } = predictionConfidence(
+    { value, raters: prediction.raters, deviation },
+    weights,
+  )
   return {
     spread: spreadOf(round, raters),
     sharedFilms: median(raters.map((r) => r.shared)),
@@ -106,6 +130,7 @@ const explain = (
       films: round.calibration.films,
       shift: pyRound(value - raw, 2),
     },
+    confidence: { value: confidence, deviation, margin: weights.margin, safe },
   }
 }
 
@@ -148,12 +173,13 @@ export const predictionBreakdown = (
           )
         const round = yield* roundOf(db, person, film)
         const raters = round.byFilm.get(film.id) ?? []
+        const { weights } = yield* Environment
         return {
           person,
           film: film.id,
           neighbors: round.neighbors,
           raters: raters.length,
-          prediction: explain(round, raters),
+          prediction: explain(round, raters, weights.prediction_confidence),
         }
       }),
     )

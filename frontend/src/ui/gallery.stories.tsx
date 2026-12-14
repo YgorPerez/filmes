@@ -20,9 +20,28 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const FirstPage: Story = {
+  args: { gallery: { ...GALLERY_PAGE, total: 148157 } },
+  render: (args) => (
+    <div className="max-[560px]:max-w-[390px]">
+      <GalleryScreen {...args} />
+    </div>
+  ),
   play: async ({ canvasElement, args }) => {
     const page = within(canvasElement)
-    await expect(page.getByText('1.234 filmes')).toBeVisible()
+    const count = page.getByText('148.157')
+    await expect(count).toBeVisible()
+    const rate = page
+      .getByRole('link', { name: 'Dar notas' })
+      .getBoundingClientRect()
+    for (const item of [
+      count,
+      page.getByText('Mais votados', { selector: 'summary span' }),
+    ]) {
+      const box = item.getBoundingClientRect()
+      await expect(box.top).toBeLessThan(rate.bottom)
+      await expect(box.bottom).toBeGreaterThan(rate.top)
+      await expect(item.scrollWidth).toBeLessThanOrEqual(item.clientWidth)
+    }
     await expect(
       page.getByRole('link', { name: 'Pequenos Milagres (2019)' }),
     ).toBeVisible()
@@ -41,8 +60,7 @@ export const LoadingMore: Story = {
   },
 }
 
-/** The Séries de TV (#531): "Séries" is the current kind, and the count
- * and the grid say séries. */
+/** The Séries de TV (#531): "Séries" is the current kind, and the grid says séries. */
 export const Shows: Story = {
   args: {
     gallery: {
@@ -83,7 +101,7 @@ export const Shows: Story = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByText('3 séries')).toBeVisible()
+    await expect(page.getByText('3')).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Séries', current: 'page' }),
     ).toBeVisible()
@@ -102,7 +120,7 @@ export const Empty: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText('Nenhum filme com esses filtros')).toBeVisible()
-    await expect(page.getByText('0 filmes')).toBeVisible()
+    await expect(page.getByText('0')).toBeVisible()
   },
 }
 
@@ -264,6 +282,22 @@ export const StreamingOff: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('status')).toBeVisible()
+  },
+}
+
+/** The Nota prevista order before her first stored set is there (#1703):
+ * the most voted, and the caption says they are being computed. */
+export const PredictedComputing: Story = {
+  args: {
+    gallery: { ...GALLERY_PAGE, computing: true },
+    search: { ordem: 'prevista' },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(
+        'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+      ),
+    ).toBeVisible()
   },
 }
 

@@ -14,6 +14,7 @@ import {
   StrengthMark,
 } from './ds/evidence-line'
 import { Hint } from './kit/hint'
+import { noteWithConfidence } from './ds/nota'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { sessionSourceText } from './source-text'
@@ -72,8 +73,9 @@ export function BillboardEvidence({
 }
 
 /** Each Presente's Nota prevista, in the people's order, under the title
- * of "Por que": "previsto · Ana 8,3 · Iara 7,1", the numbers in the aisle
- * light's ink. Her name carries the hint of how many taste neighbours back
+ * of "Por que": "previsto · Ana 8,3 (84%) · Iara 7,1 (60%)", the numbers
+ * in the aisle light's ink, each with how sure it is when the version kept
+ * its spread (#1702). Her name carries the hint of how many taste neighbours back
  * it, when the version kept it; where the page gives a loader (#651), it
  * opens "Como chegamos nisso" instead, unless `explain` is off (the
  * Cartaz card, #1644). A Presente with no Nota prevista is
@@ -110,6 +112,9 @@ export function Predicted({
           slug: person.slug,
           label: person.label,
           text: rating.text,
+          ...(rating.confidence !== undefined && {
+            confidence: rating.confidence,
+          }),
         }))}
         film={film}
         load={load}
@@ -131,7 +136,9 @@ export function Predicted({
                 {person.label}
               </Hint>
             )}{' '}
-            <span className="font-semibold text-mark-ink">{rating.text}</span>
+            <span className="font-semibold text-mark-ink">
+              {noteWithConfidence(rating.text, rating.confidence)}
+            </span>
           </span>
         )
       })}

@@ -48,6 +48,7 @@ function ReleaseItem({
         title: item.title,
         posterUrl: item.poster,
         predicted: item.predicted,
+        confidence: item.confidence,
       }}
       facts={shortDate(item.date, year)}
       href={item.filmId === null ? undefined : filmPath(item.filmId)}

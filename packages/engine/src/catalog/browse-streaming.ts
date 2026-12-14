@@ -126,6 +126,8 @@ export const streamingOn: Effect.Effect<boolean, never, Environment | Run> =
 export interface Position {
   readonly key: number | string
   readonly id: string
+  /** The secondary order of `rating`: vote count before id. */
+  readonly tie?: number
 }
 
 /** A film the walk looks at, with its place in the order. */

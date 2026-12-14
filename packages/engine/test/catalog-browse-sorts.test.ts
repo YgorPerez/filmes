@@ -1,8 +1,9 @@
-// The Galeria's orders of #1543, on the fixture's 120 films: Mais antigos,
+// The Galeria's orders of #1543, on the fixture's 120 films: Mais antigos
+// (by year here; in a year, by the release date of #1701),
 // Mais curtos and Mais longos (a film with no runtime last: Ficha Vazia and
-// Rolo Perdido have none), and the Pessoa's Nota prevista among the 500
-// most voted films that pass the filters and she has not rated, a film
-// with none last.
+// Rolo Perdido have none), and the Pessoa's Nota prevista on every film
+// that passes the filters and she has not rated, from her stored set
+// (#1703), a film with none last.
 import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
@@ -49,9 +50,9 @@ describe('the SQL orders of #1543', () => {
     const films = await all(fixture, { sort: 'oldest' })
 
     expect(films).toHaveLength(120)
-    expect(films.map((f) => f.id)).toEqual(
-      films.toSorted(byKey((f) => f.year ?? 99999, false)).map((f) => f.id),
-    )
+    // In a year, the release date orders (#1701, in its own test).
+    const years = films.map((f) => f.year ?? 99999)
+    expect(years).toEqual(years.toSorted((a, b) => a - b))
     expect(films[0]?.year).toBeLessThan(films.at(-1)?.year ?? 0)
   })
 
@@ -99,7 +100,7 @@ describe('Nota prevista', () => {
 
     const rated = await ratedBy(fixture, 'bruno')
     expect(rated.size).toBeGreaterThan(0)
-    expect(page.predicted).toEqual({ among: 120 - rated.size })
+    expect(page.predicted).toEqual({ computing: false })
     expect(page.total).toBe(120 - rated.size)
     expect(films).toHaveLength(120 - rated.size)
     expect(films.some((f) => rated.has(f.id))).toBe(false)
@@ -123,7 +124,7 @@ describe('Nota prevista', () => {
 })
 
 describe('Nota prevista, its reach', () => {
-  test('ranks only among the films that pass the filters, and says how many', async () => {
+  test('ranks only the films that pass the filters, and counts them', async () => {
     const fixture = useFixture()
     const vars = tasteWeights(fixture, 3, 5)
 
@@ -141,7 +142,7 @@ describe('Nota prevista, its reach', () => {
     const rated = await ratedBy(fixture, 'bruno')
     const pool = dramas.films.filter((f) => !rated.has(f.id))
 
-    expect(page.predicted).toEqual({ among: pool.length })
+    expect(page.predicted).toEqual({ computing: false })
     expect(page.total).toBe(pool.length)
     const poolIds = new Set(pool.map((f) => f.id))
     expect(page.films.every((f) => poolIds.has(f.id))).toBe(true)
@@ -153,7 +154,7 @@ describe('Nota prevista, its reach', () => {
     const page = await fixture.ok(browseCatalog({ sort: 'predicted' }))
     const rated = (await ratedBy(fixture, 'bruno')).size
 
-    expect(page.predicted?.among).toBe(120 - rated)
+    expect(page.total).toBe(120 - rated)
     expect(page.films).toHaveLength(24)
   })
 })

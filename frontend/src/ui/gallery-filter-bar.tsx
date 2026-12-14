@@ -300,6 +300,9 @@ function PlainFilters({
         className="mt-3 flex flex-col gap-4 rounded-md border border-line bg-raised p-4"
       >
         <Kept keep={keep} />
+        {search.lista_id && (
+          <input type="hidden" name="lista_id" value={search.lista_id} />
+        )}
         <Extras search={search} marks={marks} />
         <GalleryOfferFilters search={search} services={marks.marks} />
         <FilterFields
@@ -343,6 +346,8 @@ function chipLabel(
       return GALLERY.chips.ano[search.ano ?? 'este']
     case 'visto':
       return search.visto === 'sim' ? GALLERY.seenYes : GALLERY.seenNo
+    case 'lista_id':
+      return GALLERY.filmList
     case 'lista':
       return GALLERY.watchlist
     case 'maior_nota':

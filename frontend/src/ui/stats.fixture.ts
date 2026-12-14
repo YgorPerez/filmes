@@ -115,9 +115,9 @@ const NOTHING: PersonStats = withTabs({
   progress: {
     lists: [],
     awards: [],
-    topRated: { seen: 0, total: 0 },
+    topRated: { seen: 0, total: 0, titles: [] },
     series: { complete: [], almostComplete: [] },
-    watchlist: { current: 0, listed: 0, seen: 0 },
+    watchlist: { current: 0, listed: 0, seen: 0, titles: [] },
     filmLists: [],
   },
 })
@@ -153,6 +153,11 @@ const BRUNO_CROWD: PersonStats['crowd'] = {
   ],
 }
 
+const PROGRESS_TITLES = [
+  { filmId: 'tt0000003', title: 'Maré Cheia', year: 2019, seen: false },
+  { filmId: 'tt0000001', title: 'O Farol de Areia', year: 2012, seen: true },
+]
+
 const BRUNO_PROGRESS: PersonStats['progress'] = {
   lists: [
     {
@@ -160,27 +165,55 @@ const BRUNO_PROGRESS: PersonStats['progress'] = {
       label: 'na Criterion Collection',
       seen: 41,
       total: 1480,
+      titles: PROGRESS_TITLES,
     },
-    { key: 'Q42369', label: 'na competição de Cannes', seen: 63, total: 1902 },
+    {
+      key: 'Q42369',
+      label: 'na competição de Cannes',
+      seen: 63,
+      total: 1902,
+      titles: PROGRESS_TITLES,
+    },
   ],
   awards: [
-    { key: 'Q102427', label: 'Oscar de melhor filme', seen: 38, total: 96 },
-    { key: 'Q179808', label: 'Palma de Ouro', seen: 12, total: 71 },
+    {
+      key: 'Q102427',
+      label: 'Oscar de melhor filme',
+      seen: 38,
+      total: 96,
+      titles: PROGRESS_TITLES,
+    },
+    {
+      key: 'Q179808',
+      label: 'Palma de Ouro',
+      seen: 12,
+      total: 71,
+      titles: PROGRESS_TITLES,
+    },
   ],
-  topRated: { seen: 57, total: 250 },
+  topRated: { seen: 57, total: 250, titles: PROGRESS_TITLES },
   series: {
-    complete: [{ key: 'Q1', label: 'Trilogia do Farol', seen: 3, total: 3 }],
+    complete: [
+      {
+        key: 'Q1',
+        label: 'Trilogia do Farol',
+        seen: 3,
+        total: 3,
+        titles: PROGRESS_TITLES.slice(1),
+      },
+    ],
     almostComplete: [
       {
         key: 'Q2',
         label: 'Saga da Maré',
         seen: 2,
         total: 3,
+        titles: PROGRESS_TITLES,
         missing: { filmId: 'tt0000003', title: 'Maré Cheia', year: 2019 },
       },
     ],
   },
-  watchlist: { current: 34, listed: 50, seen: 16 },
+  watchlist: { current: 34, listed: 50, seen: 16, titles: PROGRESS_TITLES },
   filmLists: [
     {
       id: 'a1b2c3d4e5',
@@ -189,6 +222,7 @@ const BRUNO_PROGRESS: PersonStats['progress'] = {
       ownerName: 'Bruno',
       seen: 18,
       total: 24,
+      titles: PROGRESS_TITLES,
     },
     {
       id: 'f6e5d4c3b2',
@@ -197,6 +231,7 @@ const BRUNO_PROGRESS: PersonStats['progress'] = {
       ownerName: 'Iara',
       seen: 3,
       total: 12,
+      titles: PROGRESS_TITLES,
     },
   ],
 }
@@ -246,12 +281,18 @@ export const FULL: StatsPage = {
       showRatings: 1,
     },
     decades: [
-      { decade: 1950, films: 6, rated: 4, mean: 8.5 },
-      { decade: 1970, films: 21, rated: 15, mean: 8.1 },
-      { decade: 1990, films: 74, rated: 60, mean: 7.6 },
-      { decade: 2000, films: 120, rated: 98, mean: 7.1 },
-      { decade: 2010, films: 141, rated: 102, mean: 7.0 },
-      { decade: 2020, films: 50, rated: 39, mean: 6.9 },
+      { decade: 1950, films: 6, rated: 4, mean: 8.5, titles: [] },
+      { decade: 1970, films: 21, rated: 15, mean: 8.1, titles: [] },
+      { decade: 1990, films: 74, rated: 60, mean: 7.6, titles: [] },
+      { decade: 2000, films: 120, rated: 98, mean: 7.1, titles: [] },
+      {
+        decade: 2010,
+        films: 141,
+        rated: 102,
+        mean: 7.0,
+        titles: item('Drama', 1, 9).titles,
+      },
+      { decade: 2020, films: 50, rated: 39, mean: 6.9, titles: [] },
     ],
     genres: ranking(
       [
@@ -320,7 +361,7 @@ export const FEW: StatsPage = {
       buckets: buckets([0, 0, 0, 0, 0, 0, 1, 0, 1, 0]),
       showRatings: 0,
     },
-    decades: [{ decade: 2010, films: 4, rated: 2, mean: 8 }],
+    decades: [{ decade: 2010, films: 4, rated: 2, mean: 8, titles: [] }],
     genres: ranking([item('Drama', 3, 8, 2), item('Romance', 1, null)]),
   }),
 }
@@ -345,7 +386,7 @@ export const YEAR: StatsPage = {
       directors: 14,
       countries: 5,
     },
-    decades: [{ decade: 2020, films: 16, rated: 12, mean: 7.4 }],
+    decades: [{ decade: 2020, films: 16, rated: 12, mean: 7.4, titles: [] }],
     mostWatchedFilms: [],
     calendar: {
       months: [14, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map((viewings, i) => ({

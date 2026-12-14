@@ -99,6 +99,6 @@ export const Tied: Story = {
       name: 'Roteiro mais vistos, por filmes',
     })
     await expect(within(list).getAllByRole('listitem')).toHaveLength(5)
-    await expect(list.querySelectorAll('svg')).toHaveLength(0)
+    await expect(list.querySelectorAll('svg rect')).toHaveLength(0)
   },
 }

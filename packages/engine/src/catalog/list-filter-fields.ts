@@ -14,4 +14,7 @@ export const LIST_FILTER_FIELDS = [
   'awards',
   'curatedLists',
   'people',
+  'sagas',
+  'composers',
+  'studios',
 ] as const satisfies ReadonlyArray<keyof ListFilter>

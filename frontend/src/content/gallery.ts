@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
+import { searchParam } from './catalog-search'
 import { ratingModeSearch } from './gallery-rating'
 import { gallerySearch } from './gallery-search'
-import { ownerMiddleware, requireOwner } from './owner'
+import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 
 /** What a page of a list asks for: the query and the cursor the last
  * page gave (none for the first, #894). */
@@ -29,6 +30,17 @@ export const readGallery = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appGallery } = await import('#/platform/gallery')
     return appGallery(context.owner.person, data.search, data.cursor)
+  })
+
+/** What film `id`'s poster says now for the logged-in Dono (#1695): her
+ * Já visto and the list it is on, after an action in its sheet or page. */
+export const readPosterMark = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appPosterMark } = await import('#/platform/gallery')
+    return appPosterMark(context.owner.person, data)
   })
 
 /** How many films the Galeria's filters leave (#989), for the filter
@@ -74,4 +86,23 @@ export const readRatingMode = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appRatingMode } = await import('#/platform/gallery-rating')
     return appRatingMode(context.owner, data.search, data.cursor)
+  })
+
+/** The Galeria's saga and credit searches (#1692). */
+export const readFilterItems = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const { field, query } = (value ?? {}) as Record<string, unknown>
+    const text = searchParam(query)
+    if (
+      text === undefined ||
+      (field !== 'sagas' && field !== 'composers' && field !== 'studios')
+    )
+      throw new Error('invalid filter search')
+    return { field, query: text } as const
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appFilterItems } = await import('#/platform/gallery')
+    return appFilterItems(data.field, data.query)
   })

@@ -79,7 +79,7 @@ const side = (
       Effect.all({
         ratings: ratings(db, set),
         genres: genres(db, set, tuning),
-        decades: decades(db, set),
+        decades: decades(db, set, tuning),
         directors: directors(db, set, tuning),
       }),
       (sections) => ({

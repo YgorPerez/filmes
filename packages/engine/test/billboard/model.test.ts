@@ -918,19 +918,19 @@ describe('the Cartaz model', () => {
 // Milagres; Teo has none. With k = 3 and min_shared = 5 the prediction for
 // Bruno is 8,31, an 8,84 calibrated to his Notas
 // (test/recommendation/bet.test.ts).
-describe('the predicted rating (#175)', () => {
-  const pequenosMilagres = async (fixture: Fixture) => {
-    const session = await fixture.ok(
-      recommendSession({ attendees: ['bruno', 'teo'], count: 50 }),
-      tasteWeights(fixture, 3, 5),
-    )
-    const id = session.session.id
-    return {
-      id,
-      film: session.films.find((f) => f.title === 'Pequenos Milagres')!,
-    }
+const pequenosMilagres = async (fixture: Fixture) => {
+  const session = await fixture.ok(
+    recommendSession({ attendees: ['bruno', 'teo'], count: 50 }),
+    tasteWeights(fixture, 3, 5),
+  )
+  const id = session.session.id
+  return {
+    id,
+    film: session.films.find((f) => f.title === 'Pequenos Milagres')!,
   }
+}
 
+describe('the predicted rating (#175)', () => {
   test('each Presente with a prediction has it on the 1 to 10 scale; one without has none', async () => {
     const fixture = useFixture()
     const { id, film } = await pequenosMilagres(fixture)
@@ -941,8 +941,15 @@ describe('the predicted rating (#175)', () => {
     )
 
     const card = model.films.find((f) => f.id === film.id)
+    // 3 neighbours who agree to 0,82: 84% sure (#1702).
     expect(card?.predictedRatings).toEqual([
-      { person: 'bruno', value: 8.84, text: '8,8', raters: 3 },
+      {
+        person: 'bruno',
+        value: 8.84,
+        text: '8,8',
+        raters: 3,
+        confidence: 0.84,
+      },
     ])
   })
 
@@ -955,10 +962,20 @@ describe('the predicted rating (#175)', () => {
     const model = await fixture.ok(billboardModel({ session: id }))
 
     expect(model.films.find((f) => f.id === film.id)?.predictedRatings).toEqual(
-      [{ person: 'bruno', value: 8.84, text: '8,8', raters: 3 }],
+      [
+        {
+          person: 'bruno',
+          value: 8.84,
+          text: '8,8',
+          raters: 3,
+          confidence: 0.84,
+        },
+      ],
     )
   })
+})
 
+describe('the predicted rating (#175)', () => {
   test('a prediction stored without its raters still shows, without them', async () => {
     const fixture = useFixture()
     const { id, film } = await pequenosMilagres(fixture)

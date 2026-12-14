@@ -13,6 +13,7 @@ import { HIGH_RATING } from '../evidence/ruler.ts'
 import type { RecommendedFilm } from '../recommendation/recommend.ts'
 import { rank } from '../recommendation/recommend.ts'
 import type { CandidateSelection } from '../recommendation/candidates.ts'
+import type { ConfidenceWeights } from '../recommendation/prediction-confidence.ts'
 import { IMDB_RATING_TABLE } from '../recommendation/signals/imdb-rating.ts'
 import { Environment } from '../runtime/Environment.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
@@ -182,6 +183,7 @@ const scoreHeldOut = (
   tally: Tally,
   person: MeasuredPerson,
   films: ReadonlyArray<RecommendedFilm>,
+  confidence: ConfidenceWeights,
 ): void => {
   for (const film of films) {
     const rating = person.heldOutRatings.get(film.id)!
@@ -190,13 +192,46 @@ const scoreHeldOut = (
       bucket: bucketOf(film, person.person),
       hit: rating >= HIGH_RATING,
     })
-    const prediction = predictedRating(film, person.person)
+    const prediction = predictedRating(film, person.person, confidence)
     if (prediction !== null)
-      tally.predicted.push({ ...prediction, rating: onTenScale(rating) })
+      tally.predicted.push({
+        ...prediction,
+        person: person.person,
+        rating: onTenScale(rating),
+      })
   }
 }
 
-const measuresOf = (tally: Tally, perPerson: boolean): Measures => {
+const emptyTally = (): Tally => ({
+  measured: 0,
+  retrieved: 0,
+  heldOut4Plus: 0,
+  withEvidence: 0,
+  filmsTop5: 0,
+  scored: [],
+  predicted: [],
+  similarities: [],
+})
+
+/** Adds one Pessoa's top 50 (and its top 5) to the tally. */
+const countTop = (
+  tally: Tally,
+  person: MeasuredPerson,
+  films: ReadonlyArray<RecommendedFilm>,
+): void => {
+  const top = films.slice(0, 5)
+  tally.measured += 1
+  tally.retrieved += films.filter((film) => person.targets.has(film.id)).length
+  tally.heldOut4Plus += person.targets.size
+  tally.withEvidence += top.filter(backed).length
+  tally.filmsTop5 += top.length
+}
+
+const measuresOf = (
+  tally: Tally,
+  perPerson: boolean,
+  confidence: ConfidenceWeights,
+): Measures => {
   const { retrieved, heldOut4Plus, withEvidence, filmsTop5 } = tally
   return {
     people: tally.measured,
@@ -207,7 +242,7 @@ const measuresOf = (tally: Tally, perPerson: boolean): Measures => {
     recall50: heldOut4Plus ? retrieved / heldOut4Plus : null,
     coverageTop5: filmsTop5 ? withEvidence / filmsTop5 : null,
     calibration: calibration(tally.scored, perPerson),
-    predictedRatingError: predictedRatingError(tally.predicted),
+    predictedRatingError: predictedRatingError(tally.predicted, confidence),
     similarityTop5: meanSimilarity(tally.similarities),
   }
 }
@@ -230,16 +265,7 @@ export const measure = <R>(
   Effect.gen(function* () {
     const env = yield* Environment
     const run = yield* Run
-    const tally: Tally = {
-      measured: 0,
-      retrieved: 0,
-      heldOut4Plus: 0,
-      withEvidence: 0,
-      filmsTop5: 0,
-      scored: [],
-      predicted: [],
-      similarities: [],
-    }
+    const tally = emptyTally()
     for (const person of people) {
       // The ranking sees the day of the cut and these weights; its warnings
       // are not the evaluation's (Python's were a list of its own).
@@ -256,19 +282,18 @@ export const measure = <R>(
       const films = yield* ranked(50, selection)
       const heldOut = heldOutSelection(selection, person.heldOutRatings)
       if (heldOut.films.size > 0)
-        scoreHeldOut(tally, person, yield* ranked(heldOut.films.size, heldOut))
+        scoreHeldOut(
+          tally,
+          person,
+          yield* ranked(heldOut.films.size, heldOut),
+          weights.prediction_confidence,
+        )
       const top = films.slice(0, 5)
       tally.similarities.push(
         yield* options.similarity(top.map((film) => film.id)),
       )
-      tally.measured += 1
-      tally.retrieved += films.filter((film) =>
-        person.targets.has(film.id),
-      ).length
-      tally.heldOut4Plus += person.targets.size
-      tally.withEvidence += top.filter(backed).length
-      tally.filmsTop5 += top.length
+      countTop(tally, person, films)
       yield* advance
     }
-    return measuresOf(tally, options.perPerson)
+    return measuresOf(tally, options.perPerson, weights.prediction_confidence)
   })

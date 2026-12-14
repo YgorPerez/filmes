@@ -124,6 +124,23 @@ describe('browseRequestOf', () => {
 })
 
 describe('galleryHref', () => {
+  it('links saga, composer and studio filters by QID on both sides', () => {
+    const search = gallerySearch({
+      saga: 'Q1,Q2',
+      compositor: 'Q3',
+      'sem-estudio': 'Q4',
+      estudio: 'wrong',
+    })
+    expect(galleryHref(search)).toBe(
+      '/explorar?saga=Q1%2CQ2&compositor=Q3&sem-estudio=Q4',
+    )
+    expect(browseRequestOf(search, 'bruno')).toMatchObject({
+      include: { sagas: ['Q1', 'Q2'], composers: ['Q3'] },
+      exclude: { studios: ['Q4'] },
+    })
+    expect(filtersOn(search)).toBe(4)
+  })
+
   it('writes the query back in a fixed order, the plain Galeria with none', () => {
     expect(galleryHref({})).toBe('/explorar')
     expect(galleryHref({ visto: 'nao', genero: 'Drama', nota: 7.5 })).toBe(
@@ -352,4 +369,18 @@ describe('include and exclude (#989)', () => {
     })
     expect(browseRequestOf(search, 'bruno').q).toBe('horas')
   })
+})
+
+it('keeps the Lista from progress apart from the watchlist', () => {
+  const search = gallerySearch(
+    defaultParseSearch('?lista_id=a1b2c3d4e5&visto=nao'),
+  )
+  expect(galleryHref(search)).toBe('/explorar?lista_id=a1b2c3d4e5&visto=nao')
+  expect(browseRequestOf(search, 'ana')).toEqual({
+    person: 'ana',
+    filmList: 'a1b2c3d4e5',
+    seen: 'unseen',
+    sort: 'votes',
+  })
+  expect(gallerySearch({ lista_id: 'bad' })).toEqual({})
 })

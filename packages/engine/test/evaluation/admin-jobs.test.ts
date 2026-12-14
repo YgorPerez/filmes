@@ -3,12 +3,14 @@
 import { join } from 'node:path'
 import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
+  browseCatalog,
   checkDatabase,
   makeAdminJobs,
   makeEngine,
   type EvaluationProgress,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
+import { tasteWeights } from '../recommendation/support.ts'
 
 const useJobs = () => {
   const fixture = useFixture()
@@ -54,7 +56,9 @@ describe('admin jobs in a worker (#1032)', () => {
     expect((await second).exitCode).toBe(0)
     expect(heard.at(-1)).toBe(100)
   })
+})
 
+describe('admin jobs in a worker (#1032)', () => {
   test('the replay of the Sessions runs in the worker too', async () => {
     const { jobs } = useJobs()
     const replay = jobs.replaySessions()
@@ -62,5 +66,32 @@ describe('admin jobs in a worker (#1032)', () => {
     const outcome = await replay
     if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
     expect(outcome.output.summary.sessions).toBe(outcome.output.sessions.length)
+  })
+
+  test("a Pessoa's Notas previstas are computed and stored in the worker (#1703)", async () => {
+    const fixture = useFixture()
+    const vars = { ...fixture.vars, ...tasteWeights(fixture, 3, 5) }
+    const jobs = makeAdminJobs(vars)
+    const asked: string[] = []
+    const engine = makeEngine(vars, { predictions: (p) => asked.push(p) })
+    onTestFinished(async () => {
+      await jobs.dispose()
+      await engine.dispose()
+    })
+
+    const run = jobs.predictions('bruno')
+    expect(jobs.predictions('bruno')).toBe(run)
+    const outcome = await run
+    if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
+    const page = await engine.run(
+      browseCatalog({ sort: 'predicted', person: 'bruno' }),
+    )
+    if (page.exitCode !== 0) throw new Error(JSON.stringify(page))
+
+    expect(outcome.output.person).toBe('bruno')
+    expect(outcome.output.films).toBeGreaterThan(0)
+    expect(page.output.predicted).toEqual({ computing: false })
+    expect(page.output.films[0]?.predicted).toBeGreaterThan(0)
+    expect(asked).toEqual([])
   })
 })

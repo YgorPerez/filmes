@@ -3,13 +3,16 @@
 // a worker thread (`admin-worker.ts`) with its own engine, so the app and
 // the MCP keep answering while one measures for minutes. One job at a time
 // per process: a second request for the job that is running (or waiting)
-// joins it, and a different job waits for the running one to end.
+// joins it, and a different job waits for the running one to end. A
+// Pessoa's stored Notas previstas (#1703) are computed here too, so a
+// Galeria sorted by them never holds a request for the whole Catálogo.
 
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import type { Outcome } from '../runtime/Engine.ts'
 import type { Vars } from '../runtime/Environment.ts'
+import type { ComputedPredictions } from '../catalog/stored-predictions.ts'
 import type { Evaluation, EvaluationProgress } from './evaluate.ts'
 import type { SessionsReplay } from './replay-sessions.ts'
 
@@ -17,6 +20,7 @@ import type { SessionsReplay } from './replay-sessions.ts'
 export type AdminJob =
   | { readonly kind: 'evaluate'; readonly grid: boolean }
   | { readonly kind: 'replay' }
+  | { readonly kind: 'predictions'; readonly person: string }
 
 /** What the worker is given. */
 export interface WorkerData {
@@ -38,6 +42,10 @@ export interface AdminJobs {
   ) => Promise<Outcome<Evaluation>>
   /** The replay of the Sessions in the worker. */
   readonly replaySessions: () => Promise<Outcome<SessionsReplay>>
+  /** Computes and stores the Pessoa's Notas previstas in the worker. */
+  readonly predictions: (
+    person: string,
+  ) => Promise<Outcome<ComputedPredictions>>
   /** Stops the running worker, if any. */
   readonly dispose: () => Promise<void>
 }
@@ -60,7 +68,42 @@ type Entry = {
 }
 
 const keyOf = (job: AdminJob) =>
-  job.kind === 'replay' ? 'replay' : `evaluate:${job.grid}`
+  job.kind === 'replay'
+    ? 'replay'
+    : job.kind === 'predictions'
+      ? `predictions:${job.person}`
+      : `evaluate:${job.grid}`
+
+/** Runs one job in a new worker thread, which `running` holds while it
+ * lives; resolves to its outcome, or to an internal error if it died. */
+const spawnWorker = (
+  thread: {
+    readonly worker: string | URL
+    readonly vars: Vars
+    readonly running: Set<Worker>
+  },
+  job: AdminJob,
+  listeners: Entry['listeners'],
+) =>
+  new Promise<Outcome<unknown>>((resolve) => {
+    const { worker, vars, running } = thread
+    const spawned = new Worker(worker, {
+      workerData: { vars, job } satisfies WorkerData,
+    })
+    running.add(spawned)
+    let outcome: Outcome<unknown> | undefined
+    spawned.on('message', (message: WorkerMessage) => {
+      if ('outcome' in message) outcome = message.outcome
+      else for (const listen of listeners) listen(message.progress)
+    })
+    spawned.on('error', (error) => {
+      outcome ??= internal(`${error.name}: ${error.message}`)
+    })
+    spawned.on('exit', (code) => {
+      running.delete(spawned)
+      resolve(outcome ?? internal(`admin worker exited with code ${code}`))
+    })
+  })
 
 /** The process's admin jobs on the engine of `vars`. `worker` is the
  * worker's entry file; the source's by default. */
@@ -75,24 +118,7 @@ export function makeAdminJobs(
   let queue: Promise<unknown> = Promise.resolve()
 
   const spawn = (job: AdminJob, entry: Pick<Entry, 'listeners'>) =>
-    new Promise<Outcome<unknown>>((resolve) => {
-      const thread = new Worker(worker, {
-        workerData: { vars, job } satisfies WorkerData,
-      })
-      running.add(thread)
-      let outcome: Outcome<unknown> | undefined
-      thread.on('message', (message: WorkerMessage) => {
-        if ('outcome' in message) outcome = message.outcome
-        else for (const listen of entry.listeners) listen(message.progress)
-      })
-      thread.on('error', (error) => {
-        outcome ??= internal(`${error.name}: ${error.message}`)
-      })
-      thread.on('exit', (code) => {
-        running.delete(thread)
-        resolve(outcome ?? internal(`admin worker exited with code ${code}`))
-      })
-    })
+    spawnWorker({ worker, vars, running }, job, entry.listeners)
 
   const run = (
     job: AdminJob,
@@ -118,6 +144,10 @@ export function makeAdminJobs(
       run({ kind: 'evaluate', grid }, listen) as Promise<Outcome<Evaluation>>,
     replaySessions: () =>
       run({ kind: 'replay' }) as Promise<Outcome<SessionsReplay>>,
+    predictions: (person) =>
+      run({ kind: 'predictions', person }) as Promise<
+        Outcome<ComputedPredictions>
+      >,
     dispose: async () => {
       await Promise.all([...running].map((thread) => thread.terminate()))
     },

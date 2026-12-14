@@ -35,14 +35,13 @@ export const GALLERY = {
   lead: 'O Catálogo inteiro. Cada capa abre o filme.',
   /** Under Séries (#1043). */
   leadShows: 'O Catálogo inteiro. Cada capa abre a série.',
-  count: (n: number) => (n === 1 ? '1 filme' : `${thousands(n)} filmes`),
+  count: thousands,
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
   films: 'Filmes',
   /** The Séries de TV (#531): the switch, the count and the grid. */
   kinds: 'Filmes ou séries',
   shows: 'Séries',
-  showCount: (n: number) => (n === 1 ? '1 série' : `${thousands(n)} séries`),
   moreShows: 'Mais séries',
   showsEmpty: 'Nenhuma série com esses filtros',
   showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
@@ -102,6 +101,7 @@ export const GALLERY = {
   seenYes: 'Já vi',
   seenNo: 'Não vi',
   watchlist: 'Na minha lista',
+  filmList: 'Lista de filmes',
   /** The streaming services (#559): only the films one offers in Brazil
    * by subscription, free or with ads. */
   services: 'Onde assistir',
@@ -141,12 +141,17 @@ export const GALLERY = {
   /** The button in the filter row (#1543): the order on, which opens the
    * choice. */
   sortBy: (order: string) => `Ordenar: ${order}`,
-  /** Under the Nota prevista order (#1543, #1588): the count is the ranked
-   * pool, at most the 500 most voted (`PREDICTED_AMONG`), and the films
-   * she already rated stay out of it. */
-  predictedCount: (count: string, show: boolean) =>
-    `${count}, ${show ? 'as mais votadas' : 'os mais votados'} com esses filtros`,
-  predictedRated: 'Ordem pela Nota prevista, sem os que já têm Nota.',
+  ratingOrder: 'Da maior para a menor nota do IMDb.',
+  /** #1702: the order is the safe score, the prediction less its doubt;
+   * #1703: over every film she has not rated, the ones with none last. */
+  predictedRated:
+    'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota; os sem Nota prevista vêm no fim.',
+  /** #1703: until her first stored set is there, the page is Mais votados. */
+  predictedComputing:
+    'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+  /** The default vote floor for sorting by the IMDb rating (#1700). */
+  ratingFloor: (votes: number) =>
+    `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
   /** Explorar's search box (#1478). */
   search: 'Buscar no Catálogo',
   searchPlaceholder: 'Buscar um título',

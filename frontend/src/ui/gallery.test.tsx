@@ -11,6 +11,20 @@ import type { GalleryView } from '#/platform/gallery'
 import { GalleryScreen } from './gallery'
 
 vi.mock('#/content/gallery', () => ({
+  readFilterItems: async ({
+    data,
+  }: {
+    data: { field: string; query: string }
+  }) => {
+    const items = [
+      ['sagas', 'Q1', 'Trilogia do Cais'],
+      ['composers', 'Q2', 'Joana Brito'],
+      ['studios', 'Q3', 'Estúdio Aurora'],
+    ] as const
+    return items.flatMap(([field, id, label]) =>
+      field === data.field && id === data.query ? [{ id, label }] : [],
+    )
+  },
   readGalleryCount: vi.fn<() => Promise<number>>(async () => 3),
 }))
 
@@ -90,7 +104,79 @@ it('shows each film as a poster that opens its page, with the year and the IMDb'
   expect(within(links[0]!).getByText('2021 · 7,4 IMDb')).toBeTruthy()
   // No poster: the title on the cover.
   expect(within(links[1]!).getAllByText('Sal & Ferrugem')).toHaveLength(2)
-  expect(screen.getByText('1.234 filmes')).toBeTruthy()
+  expect(screen.getByText('1.234')).toBeTruthy()
+})
+
+it('under the Nota prevista order, shows the previsto with its confidence in place of the IMDb (#1703)', () => {
+  const predicted: GalleryView = {
+    ...GALLERY,
+    films: GALLERY.films.map((film, i) =>
+      i === 0 ? { ...film, predicted: { value: 8.5, confidence: 0.8 } } : film,
+    ),
+  }
+  render(<GalleryScreen gallery={predicted} search={{ ordem: 'prevista' }} />)
+
+  const links = within(grid()).getAllByRole('link', { name: /\(\d{4}\)$/ })
+  expect(within(links[0]!).queryByText(/IMDb/)).toBeNull()
+  expect(within(links[0]!).getByText('previsto 8,5 · 80%')).toBeTruthy()
+  // A film with no Nota prevista, last, keeps its year.
+  expect(within(links[1]!).getByText('2023')).toBeTruthy()
+})
+
+it('says the Notas previstas are being computed while the page is Mais votados (#1703)', () => {
+  render(
+    <GalleryScreen
+      gallery={{ ...GALLERY, computing: true }}
+      search={{ ordem: 'prevista' }}
+    />,
+  )
+
+  expect(
+    screen.getByText(
+      'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+    ),
+  ).toBeTruthy()
+  expect(screen.queryByText(/Ordem pela nota segura/)).toBeNull()
+})
+
+it('explains the vote floor under IMDb rating order, unless the address sets one', () => {
+  const { rerender } = render(
+    <GalleryScreen gallery={GALLERY} search={{ ordem: 'nota' }} />,
+  )
+
+  expect(
+    screen.getByText(
+      'Da maior para a menor nota do IMDb, só filmes com 25 mil votos ou mais',
+    ),
+  ).toBeTruthy()
+
+  rerender(
+    <GalleryScreen gallery={GALLERY} search={{ ordem: 'nota', votos: 1000 }} />,
+  )
+  expect(screen.getByText('Da maior para a menor nota do IMDb.')).toBeTruthy()
+})
+
+it('names the filters from a link and removes only the tapped chip', async () => {
+  const onSearch = vi.fn<(next: GallerySearch) => void>()
+  render(
+    <GalleryScreen
+      gallery={GALLERY}
+      search={{ saga: 'Q1', compositor: 'Q2', 'sem-estudio': 'Q3' }}
+      onSearch={onSearch}
+    />,
+  )
+  const remove = await screen.findByRole('button', {
+    name: 'Tirar sem Estúdio Aurora',
+  })
+  expect(
+    screen.getByRole('button', { name: 'Tirar Trilogia do Cais' }),
+  ).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Tirar Joana Brito' })).toBeTruthy()
+  await userEvent.click(remove)
+  expect(onSearch).toHaveBeenLastCalledWith({ saga: 'Q1', compositor: 'Q2' })
+  await userEvent.click(screen.getByRole('button', { name: /^Mais filtros/ }))
+  for (const name of ['Buscar saga', 'Buscar compositor', 'Buscar estúdio'])
+    expect(screen.getByLabelText(name)).toBeTruthy()
 })
 
 it('keeps the header and the band while a change of filters comes, the grid waiting (#1040)', () => {
@@ -105,7 +191,7 @@ it('keeps the header and the band while a change of filters comes, the grid wait
   expect(screen.getByRole('heading', { name: 'Explorar' })).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Tirar Drama' })).toBeTruthy()
   expect(screen.getByText('Contando os filmes…')).toBeTruthy()
-  expect(screen.queryByText('1.234 filmes')).toBeNull()
+  expect(screen.queryByText('1.234')).toBeNull()
   expect(screen.queryByRole('list', { name: 'Filmes' })).toBeNull()
 })
 
@@ -210,7 +296,7 @@ it('says when no film passes, with a way back to the whole Galeria', () => {
       .getAllByRole('link', { name: 'Tirar os filtros', hidden: true })
       .map((link) => link.getAttribute('href')),
   ).toEqual(['/explorar', '/explorar'])
-  expect(screen.getByText('0 filmes')).toBeTruthy()
+  expect(screen.getByText('0')).toBeTruthy()
 })
 
 describe('under a streaming service (#559)', () => {
@@ -232,7 +318,7 @@ describe('under a streaming service (#559)', () => {
     expect(
       screen.getByText('Procurei nos 200 mais votados com esses filtros'),
     ).toBeTruthy()
-    expect(screen.queryByText('1.234 filmes')).toBeNull()
+    expect(screen.queryByText('1.234')).toBeNull()
     // Each look asks TMDB for 200 films: scrolling does not.
     expect(more.more).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Mais filmes' })).toBeNull()
@@ -296,7 +382,7 @@ describe('under a streaming service (#559)', () => {
     expect(screen.getByRole('status').textContent).toBe(
       'O filtro de streaming não vale agora.',
     )
-    expect(screen.getByText('1.234 filmes')).toBeTruthy()
+    expect(screen.getByText('1.234')).toBeTruthy()
   })
 })
 
@@ -340,7 +426,7 @@ describe('Filmes / Séries (#531)', () => {
       />,
     )
 
-    expect(screen.getByText('3 séries')).toBeTruthy()
+    expect(screen.getByText('3')).toBeTruthy()
     // No shelves of film prizes (#1043).
     expect(screen.queryByRole('navigation', { name: 'Prateleiras' })).toBeNull()
     expect(
@@ -444,7 +530,9 @@ describe('Explorar (#1478), second part', () => {
     expect(comedy.getAttribute('href')).toBe('/explorar?genero=Comedy')
     await userEvent.click(comedy)
     expect(onSearch).toHaveBeenLastCalledWith({ genero: 'Comedy' })
-    expect(screen.getByText('Ordenar: Mais votados')).toBeTruthy()
+    expect(
+      screen.getByText('Mais votados', { selector: 'summary span' }),
+    ).toBeTruthy()
     expect(
       within(screen.getByRole('list', { name: 'Ordem', hidden: true }))
         .getByRole('link', { name: 'Mais novos', hidden: true })
@@ -465,9 +553,9 @@ it('says Não vi once, in the Já vi toggle, with no chip of it, and Dar notas b
     />,
   )
   expect(screen.queryByRole('button', { name: 'Tirar Não vi' })).toBeNull()
-  const count = screen.getByText(/filmes?$/u, { selector: 'p' })
+  const count = screen.getByText('1.234')
   const rate = screen.getByRole('link', { name: 'Dar notas' })
-  const sort = screen.getByText('Ordenar: Mais votados')
+  const sort = screen.getByLabelText('Ordenar: Mais votados')
   expect(
     count.compareDocumentPosition(rate) & Node.DOCUMENT_POSITION_FOLLOWING,
   ).toBeTruthy()
@@ -501,3 +589,25 @@ it('says the Galeria cannot open when the engine cannot run', () => {
   expect(screen.getByText('Não deu para abrir a Galeria agora.')).toBeTruthy()
   expect(screen.queryByRole('list', { name: 'Filmes' })).toBeNull()
 })
+
+it.each([
+  [
+    'prevista',
+    'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota; os sem Nota prevista vêm no fim.',
+  ],
+  [
+    'nota',
+    'Da maior para a menor nota do IMDb, só filmes com 25 mil votos ou mais',
+  ],
+] as const)(
+  'keeps the %s explanation after the controls (#1699)',
+  (ordem, caption) => {
+    render(<GalleryScreen gallery={GALLERY} search={{ ordem }} />)
+    expect(screen.getByText('1.234')).toBeTruthy()
+    const rate = screen.getByRole('link', { name: 'Dar notas' })
+    expect(
+      rate.compareDocumentPosition(screen.getByText(caption)) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  },
+)

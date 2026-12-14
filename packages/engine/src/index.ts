@@ -43,12 +43,15 @@ export {
   type SearchKind,
 } from './catalog/search.ts'
 export { searchKey } from './catalog/search-key.ts'
+export {
+  searchFilterItems,
+  type FilterItemField,
+} from './catalog/list-filter-search.ts'
 export { personIds } from './catalog/person-name.ts'
 export {
   BROWSE_LIMIT,
   BROWSE_LIMIT_MAX,
   BROWSE_SORTS,
-  PREDICTED_AMONG,
   RELEASE_YEARS,
   type ReleaseYear,
   browseCatalog,
@@ -63,6 +66,10 @@ export {
   type BrowseSort,
   warmGallery,
 } from './catalog/browse.ts'
+export {
+  computePredictions,
+  type ComputePredictionsRequest,
+} from './catalog/stored-predictions.ts'
 export {
   AWARD_STATUSES,
   type AwardOption,

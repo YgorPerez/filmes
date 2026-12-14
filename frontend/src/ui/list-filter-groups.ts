@@ -1,4 +1,5 @@
-import type { BrowseOption } from '@filmes/engine'
+import type { BrowseOption, FilterItemField } from '@filmes/engine'
+import { readFilterItems } from '#/content/gallery'
 import {
   LIST_GROUPS,
   NOMINATED,
@@ -36,6 +37,22 @@ export const findPeople = async (text: string): Promise<FilterOption[]> => {
   return answer && 'found' in answer
     ? answer.found.people.map((p) => ({ value: p.id, label: p.label }))
     : []
+}
+
+const findItems = (field: FilterItemField) => async (query: string) =>
+  (await readFilterItems({ data: { field, query } })).map(({ id, label }) => ({
+    value: id,
+    label,
+  }))
+
+/** The searches that can also name a QID in a link. */
+export const ITEM_SEARCHES: Readonly<
+  Record<string, NonNullable<FilterGroup['search']>>
+> = {
+  people: { label: LIST_FILTERS.findPerson, find: findPeople },
+  sagas: { label: LIST_FILTERS.findSaga, find: findItems('sagas') },
+  composers: { label: LIST_FILTERS.findComposer, find: findItems('composers') },
+  studios: { label: LIST_FILTERS.findStudio, find: findItems('studios') },
 }
 
 const browse = (options: readonly BrowseOption[]): FilterOption[] =>
@@ -114,6 +131,9 @@ function offered(
       .map((t) => ({ value: t.name, label: t.label ?? t.name }))
       .filter((t) => !taken.has(keyOf(t.label))),
     people: [],
+    sagas: [],
+    composers: [],
+    studios: [],
   }
 }
 
@@ -165,21 +185,19 @@ export function listGroups(
       ...(group === 'tags' && {
         search: { label: LIST_FILTERS.findTag, find: findTags },
       }),
-      ...(group === 'people' && {
-        search: { label: LIST_FILTERS.findPerson, find: findPeople },
-      }),
+      ...(ITEM_SEARCHES[group] && { search: ITEM_SEARCHES[group] }),
     }
   })
 }
 
-/** A value's name when the groups know it, or null for a person known
- * only by her QID (a search found her): the night line by Recomendar
+/** A value's name when the groups know it, or null for an item known
+ * only by its QID: the night line by Recomendar
  * (#1239). */
 export const knownLabelIn =
   (groups: readonly FilterGroup[]) =>
   (group: string, value: string): string | null => {
     const label = labelIn(groups)(group, value)
-    return group === 'people' && label === value ? null : label
+    return ITEM_SEARCHES[group] && label === value ? null : label
   }
 
 /** A value's name in the band, from the groups. */

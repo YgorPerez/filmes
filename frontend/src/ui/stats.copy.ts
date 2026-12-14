@@ -60,6 +60,11 @@ const signed = (value: number) => {
 const films = (n: number) => (n === 1 ? '1 filme' : `${count(n)} filmes`)
 
 export const STATS = {
+  gallery: 'Ver na Galeria',
+  missing: 'Faltam',
+  /** A title the Catálogo no longer has (#1034). */
+  outsideCatalog: 'Um filme fora do Catálogo',
+  seen: 'Vistos',
   title: (own: boolean, name: string) =>
     own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
   lead: (own: boolean, name: string, year: number | null) => {
@@ -252,6 +257,8 @@ export const STATS = {
   /** Her Séries de TV (#629). */
   shows: {
     title: 'Séries',
+    /** A Série de TV the Catálogo no longer has (#1034). */
+    outsideCatalog: 'Uma série fora do Catálogo',
     tiles: {
       shows: (n: number) => (n === 1 ? 'série' : 'séries'),
       episodes: (n: number) => (n === 1 ? 'episódio' : 'episódios'),

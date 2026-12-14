@@ -1,3 +1,4 @@
+import { filmPath } from '#/content/releases-address'
 import type { CrowdFilm, StatsCrowd } from '@filmes/engine'
 import { Panel } from './ds/panel'
 import { PREVIEW, ShowAll } from './stats-ranking'
@@ -26,9 +27,12 @@ function FilmRows({
           key={film.film}
           className="flex items-baseline justify-between gap-sm border-b border-rule pb-xs"
         >
-          <span className="min-w-0 truncate text-body text-ink">
+          <a
+            href={filmPath(film.film)}
+            className="min-w-0 wrap-anywhere text-body text-ink underline"
+          >
             {filmName(film)}
-          </span>
+          </a>
           <span className="shrink-0 text-meta text-ink-2 tabular-nums">
             {STATS.crowd.row(film.rating, film.imdb, film.difference)}
           </span>

@@ -36,7 +36,7 @@ describe('browse_catalog', () => {
     assert.deepEqual(ids(byId), ['tt9000105', 'tt9053003'])
   })
 
-  test('takes the orders of #1543: shortest, and predicted with how many it ranked', async () => {
+  test('takes the orders of #1543: shortest, and predicted, stored in the call (#1703)', async () => {
     const c = await connect(useFixture(), 'bruno')
 
     const short = await c.ok('browse_catalog', { sort: 'shortest', limit: 3 })
@@ -47,8 +47,36 @@ describe('browse_catalog', () => {
       runtimes,
       runtimes.toSorted((a: number, b: number) => a - b),
     )
-    // Bruno's rated films are out of the ranked pool (#1588).
-    assert.deepEqual(predicted.predicted, { among: 109 })
+    // Bruno's rated films are out of the pool (#1588); with no worker, the
+    // engine stores his Notas previstas in the call (#1703).
+    assert.deepEqual(predicted.predicted, { computing: false })
+    assert.equal(predicted.total, 109)
+  })
+
+  test('sorts by IMDb rating above 25,000 votes unless minVotes replaces the floor', async () => {
+    const c = await connect(useFixture(), 'bruno')
+
+    const ranked = await c.ok('browse_catalog', {
+      sort: 'rating',
+      limit: 60,
+    })
+    const explicitFloor = await c.ok('browse_catalog', {
+      sort: 'rating',
+      minVotes: 25000,
+      limit: 60,
+    })
+    const lowerFloor = await c.ok('browse_catalog', {
+      sort: 'rating',
+      minVotes: 1000,
+      limit: 60,
+    })
+
+    assert.equal(ranked.total, explicitFloor.total)
+    assert.deepEqual(ids(ranked), ids(explicitFloor))
+    assert.ok(
+      ranked.films.every((film: { votes: number }) => film.votes >= 25000),
+    )
+    assert.equal(ids(lowerFloor)[0], 'tt9005605')
   })
 
   test('kind show browses the Séries de TV; films otherwise (#531)', async () => {
@@ -156,6 +184,27 @@ describe('browse_catalog', () => {
 
     assert.ok(seen.total > 0)
     assert.equal(unseen.total + seen.total, all.total)
+  })
+
+  test('finds sagas and credits by name or id in the requested field', async () => {
+    const c = await connect(useFixture())
+    const saga = await c.ok('browse_catalog', {
+      include: { sagas: ['Universo da Briga'] },
+      exclude: { sagas: ['Q9016506'] },
+    })
+    assert.deepEqual(ids(saga), ['tt9053903'])
+    const credits = await c.ok('browse_catalog', {
+      include: { composers: ['Joana Brito'], studios: ['estudio aurora'] },
+    })
+    assert.deepEqual(ids(credits), ['tt9055801'])
+    const unknown = await c.error('browse_catalog', {
+      exclude: { studios: ['Joana Brito'] },
+    })
+    assert.equal(unknown.error.code, 'unknown_target')
+    const ambiguous = await c.error('browse_catalog', {
+      include: { sagas: ['Universo'] },
+    })
+    assert.equal(ambiguous.error.code, 'invalid_usage')
   })
 
   test('include and exclude take names, as the single fields do (#988)', async () => {

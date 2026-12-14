@@ -65,14 +65,12 @@ const wordsOf = (search: GallerySearch) =>
   search.tipo === 'serie'
     ? {
         list: GALLERY.shows,
-        count: GALLERY.showCount,
         more: GALLERY.moreShows,
         empty: GALLERY.showsEmpty,
         emptyHint: GALLERY.showsEmptyHint,
       }
     : {
         list: GALLERY.films,
-        count: GALLERY.count,
         more: GALLERY.more,
         empty: GALLERY.empty,
         emptyHint: GALLERY.emptyHint,
@@ -231,35 +229,34 @@ function GoLink({
   )
 }
 
-/** The count, in sight over the grid. Under a streaming service (#559)
- * the count is unknown, and it says how far it looked. */
-function CountBar({
+/** Under a streaming service the total is unknown (#559). */
+function SortCaption({
   gallery,
   search,
 }: {
   gallery: GalleryView
   search: GallerySearch
 }) {
-  return (
-    <p
-      aria-live="polite"
-      className="font-ui text-control-m text-fg tabular-nums"
-    >
-      {gallery.streaming !== undefined
-        ? GALLERY.looked(gallery.streaming.looked, search.ordem ?? 'votos')
-        : search.ordem === 'prevista'
-          ? GALLERY.predictedCount(
-              wordsOf(search).count(gallery.total),
-              search.tipo === 'serie',
-            )
-          : wordsOf(search).count(gallery.total)}
-      {search.ordem === 'prevista' && (
-        <span className="block text-caption text-fg-2">
-          {GALLERY.predictedRated}
-        </span>
-      )}
+  const { streaming } = gallery
+  const order = search.ordem ?? 'votos'
+  const caption = [
+    streaming && GALLERY.looked(streaming.looked, order),
+    order === 'prevista' &&
+      (gallery.computing === true
+        ? GALLERY.predictedComputing
+        : GALLERY.predictedRated),
+    order === 'nota' &&
+      (search.votos === undefined
+        ? GALLERY.ratingFloor(gallery.options.topRated.minVotes)
+        : GALLERY.ratingOrder),
+  ]
+    .filter(Boolean)
+    .join('. ')
+  return caption ? (
+    <p aria-live="polite" className="font-ui text-caption text-fg-2">
+      {caption}
     </p>
-  )
+  ) : null
 }
 
 /** What the engine said about the filters: the streaming one off. */
@@ -348,7 +345,7 @@ function RateLink({ search }: { search: GallerySearch }) {
   return (
     <a
       href={ratingModeHref(filters, RATING_MODE_PATH)}
-      className="inline-flex min-h-11 items-center text-control-s text-brand-ink underline underline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+      className="inline-flex min-h-11 shrink-0 items-center text-control-s text-brand-ink underline underline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       {GALLERY.rate}
     </a>
@@ -486,12 +483,22 @@ function Results({
       {/* The count, Dar notas beside it (#1594), and Ordenar at the end
           of the line (#1558), the chips' row above kept to the filters.
           Positioned: on the phone, Ordenar's menu spans this line. */}
-      <div className="relative flex flex-wrap items-center gap-x-3 gap-y-1">
-        <CountBar gallery={gallery} search={search} />
-        <RateLink search={search} />
-        <div className="ml-auto">
-          <GallerySortMenu search={search} go={go} end />
+      <div className="flex flex-col gap-1">
+        <div className="relative flex items-center gap-3">
+          {!gallery.streaming && (
+            <p
+              aria-live="polite"
+              className="font-ui text-control-m text-fg tabular-nums"
+            >
+              {GALLERY.count(gallery.total)}
+            </p>
+          )}
+          <RateLink search={search} />
+          <div className="ml-auto min-w-0">
+            <GallerySortMenu search={search} go={go} end />
+          </div>
         </div>
+        <SortCaption gallery={gallery} search={search} />
       </div>
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (

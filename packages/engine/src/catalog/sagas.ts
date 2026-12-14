@@ -11,7 +11,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { cachedRead } from '../runtime/ResultCache.ts'
 import { num, numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { searchKey } from './search-key.ts'
+import { rankOf, searchKey } from './search-key.ts'
 import { groupSagas, type KnownSaga, type Saga } from './saga-catalog.ts'
 import { sagaLabels } from './saga-labels.ts'
 export type { Saga } from './saga-catalog.ts'
@@ -50,7 +50,7 @@ SELECT s.id AS saga, s.rotulo AS rotulo, f.id, f.votos,
  ORDER BY s.id, f.votos DESC, f.id`
 
 /** Every saga with 2 or more films, read once per database file. */
-const allSagas = (db: Connection) =>
+export const allSagas = (db: Connection) =>
   db.memo('sagas', Effect.map(db.all(SAGA_FILMS_SQL), groupSagas))
 
 /** Whether `part` is covered by `whole` (#1595): every film of it is in the
@@ -98,7 +98,7 @@ const wholeSagas = (db: Connection) =>
  * the Wikidata label, which the search also finds), and, with `wholes`,
  * without the sagas whose films are all in another (#1559, #1595): the list
  * offers each saga once. A part is still a saga by its id. */
-const knownSagas = (wholes: boolean) =>
+export const knownSagas = (wholes: boolean) =>
   Effect.gen(function* () {
     const labels = yield* sagaLabels
     const sqlite = yield* Sqlite
@@ -110,19 +110,6 @@ const knownSagas = (wholes: boolean) =>
         : { ...saga, label, keys: [searchKey(label), ...saga.keys] }
     })
   })
-
-/** Where `query` is in the key: whole, at the start, at a word, anywhere
- * (as `searchCatalog`'s rank); null when it is not. */
-const rankOf = (key: string, query: string): number | null =>
-  key === query
-    ? 0
-    : key.startsWith(query)
-      ? 1
-      : ` ${key}`.includes(` ${query}`)
-        ? 2
-        : key.includes(query)
-          ? 3
-          : null
 
 const publicSaga = ({
   votes: _votes,

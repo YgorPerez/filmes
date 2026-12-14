@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Poster } from './poster'
-import { formatNota } from './nota'
+import { predictedText } from './nota'
 import { Skeleton, SkeletonText } from './skeleton'
 
 // The film's poster card (#986): the unit of every grid (Explorar, the
@@ -9,7 +9,8 @@ import { Skeleton, SkeletonText } from './skeleton'
 // then one line of facts: the year, the length and, when the app has one
 // for whoever looks, her Nota prevista in the aisle light's ink, written
 // "previsto 9,7": no star, which read as a rating next to a film the IMDb
-// rates lower (#1349). A seal over the poster's corner says one thing the card must not
+// rates lower (#1349); with how sure it is when the engine says,
+// "previsto 9,7 · 80%" (#1702). A seal over the poster's corner says one thing the card must not
 // lose (Escolha do app, Novo). The whole card is one link; a film the
 // app has no page for (a release out of the Catálogo) is the same card
 // with no link. `facts` replaces the year and the length when the line
@@ -28,6 +29,8 @@ export type PosterCardFilm = {
   posterUrl?: string | null
   /** The Nota prevista for whoever looks, 1 to 10. */
   predicted?: number | null
+  /** How sure it is, 0 to 1 (#1702): "previsto 8,5 · 80%". */
+  confidence?: number | null
 }
 
 export function PosterCard({
@@ -85,13 +88,29 @@ export function PosterCard({
       <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-caption text-fg-2 tabular-nums">
         {facts && <span>{facts}</span>}
         {film.predicted != null && (
-          <span className="font-semibold text-mark-ink">
-            previsto {formatNota(film.predicted)}
-            <span className="sr-only"> para você</span>
-          </span>
+          <PredictedFact value={film.predicted} confidence={film.confidence} />
         )}
       </p>
     </Box>
+  )
+}
+
+/** "previsto 8,5 · 80%" in the aisle light's ink (#1349, #1702): the
+ * Nota prevista for whoever looks and how sure it is; a screen reader
+ * hears whose it is and the word "confiança". */
+export function PredictedFact({
+  value,
+  confidence,
+}: {
+  value: number
+  confidence?: number | null
+}) {
+  const { shown, heard } = predictedText(value, confidence)
+  return (
+    <span className="font-semibold text-mark-ink">
+      <span aria-hidden="true">{shown}</span>
+      <span className="sr-only">{heard}</span>
+    </span>
   )
 }
 

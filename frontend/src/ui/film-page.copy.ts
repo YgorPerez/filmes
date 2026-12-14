@@ -37,8 +37,9 @@ export const FILM_PAGE = {
   /** Her review from the Letterboxd (#930), shown as her text, without
    * quotes around it. */
   review: 'Sua resenha',
-  predicted: (value: string, raters: number) =>
-    `Nota prevista para você: ${value}, pela nota de ${raters} ${raters === 1 ? 'pessoa' : 'pessoas'} de gosto parecido`,
+  /** With how sure it is (#1702). */
+  predicted: (value: string, raters: number, confidence: number) =>
+    `Nota prevista para você: ${value}, com ${Math.round(confidence * 100)}% de confiança, pela nota de ${raters} ${raters === 1 ? 'pessoa' : 'pessoas'} de gosto parecido`,
   /** Not a promise the lines may not keep (#1043). */
   why: 'Por que pode ser para você',
   /** The same list, on a film she saw or whose strongest line weighs

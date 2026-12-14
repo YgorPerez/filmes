@@ -15,6 +15,7 @@ import { Sheet } from './ds/sheet'
 import { FILM_PAGE } from './film-page.copy'
 import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
 import { answerOf, filmViewQuery, type FilmViewData } from './film-view-query'
+import { stampPoster } from './gallery-query'
 import { PostAnswers } from './kit/post-form'
 import { nameClicks, takeSheet } from './film-sheet-back'
 
@@ -123,7 +124,8 @@ const TITLE_ROUTES: ReadonlySet<string> = new Set(['/filme/$id/', '/serie/$id'])
 
 /** What an action in a film's sheet does with its answer: one that comes
  * back to the film stays in the sheet (`after`), which reads the film
- * again, and so does the film's own page when it opens next. */
+ * again, and so does the film's own page when it opens next; the poster
+ * under the sheet says what she just did (#1695). */
 export function useFilmAnswer(id: string) {
   // Neither in a story or a test that renders the sheet alone.
   const client = useContext(QueryClientContext)
@@ -137,6 +139,7 @@ export function useFilmAnswer(id: string) {
     if (answer === null) return false
     setAfter(answer)
     void client?.invalidateQueries({ queryKey: filmViewQuery(id).queryKey })
+    if (client) void stampPoster(client, id)
     void router?.invalidate({
       filter: (match) =>
         TITLE_ROUTES.has(match.routeId) &&

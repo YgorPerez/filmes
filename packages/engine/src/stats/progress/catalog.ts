@@ -3,12 +3,14 @@
 
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
-import { num, text } from '../../sqlite/row.ts'
-import { asJson, type FilmSet } from '../film-set.ts'
+import { text } from '../../sqlite/row.ts'
+import { withProgress, type ProgressFilm } from './titles.ts'
+import type { FilmSet } from '../film-set.ts'
 import type { RankingTuning } from '../ranking.ts'
 
 export interface TopRatedProgress {
   readonly seen: number
+  readonly titles: readonly ProgressFilm[]
   /** `[stats] top_rated_size`, or fewer when the Catalog has fewer. */
   readonly total: number
 }
@@ -20,6 +22,7 @@ export interface WatchlistProgress {
   readonly listed: number
   /** How many of those are in the set. */
   readonly seen: number
+  readonly titles: readonly ProgressFilm[]
 }
 
 const TOP_RATED = `
@@ -51,25 +54,25 @@ export const topRatedProgress = (
   set: FilmSet,
   tuning: RankingTuning,
 ): Effect.Effect<TopRatedProgress, SqliteError> =>
-  Effect.map(topRated(db, tuning), (films) => {
-    const seen = new Set(set.films)
-    return {
-      seen: films.filter((film) => seen.has(film)).length,
-      total: films.length,
-    }
+  Effect.gen(function* () {
+    const films = yield* topRated(db, tuning)
+    const result = yield* withProgress(
+      db,
+      set,
+      [{ item: {}, films }],
+      tuning.max_films,
+    )
+    return result[0]!
   })
 
 const WATCHLIST = `
-SELECT count(DISTINCT w.filme_id) AS listados,
-       count(DISTINCT CASE WHEN w.filme_id IN (SELECT value FROM json_each(?2))
-                           THEN w.filme_id END) AS vistos,
-       count(DISTINCT CASE WHEN NOT EXISTS (
-                SELECT 1 FROM ja_vistos j
-                WHERE j.pessoa = w.pessoa AND j.filme_id = w.filme_id)
-                           THEN w.filme_id END) AS atuais
+SELECT DISTINCT w.filme_id, NOT EXISTS (
+  SELECT 1 FROM ja_vistos j WHERE j.pessoa = w.pessoa AND j.filme_id = w.filme_id
+) AS atual
 FROM watchlist w WHERE w.pessoa = ?1
   AND NOT EXISTS (SELECT 1 FROM filmes s
     WHERE s.id = w.filme_id AND s.kind = 'show')
+ORDER BY w.filme_id
 `
 
 /** Her watchlist: each source keeps the list of its latest export (#280),
@@ -77,9 +80,13 @@ FROM watchlist w WHERE w.pessoa = ?1
 export const watchlistProgress = (
   db: Connection,
   set: FilmSet,
+  maxFilms: number,
 ): Effect.Effect<WatchlistProgress, SqliteError> =>
-  Effect.map(db.get(WATCHLIST, set.person, asJson(set.films)), (row) => ({
-    current: row === undefined ? 0 : num(row, 'atuais'),
-    listed: row === undefined ? 0 : num(row, 'listados'),
-    seen: row === undefined ? 0 : num(row, 'vistos'),
-  }))
+  Effect.gen(function* () {
+    const rows = yield* db.all(WATCHLIST, set.person)
+    const films = rows.map((row) => text(row, 'filme_id'))
+    const current = rows.filter((row) => row['atual'] === 1).length
+    const result = yield* withProgress(db, set, [{ item: {}, films }], maxFilms)
+    const { seen, total, titles } = result[0]!
+    return { current, listed: total, seen, titles }
+  })

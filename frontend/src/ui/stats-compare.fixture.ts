@@ -49,8 +49,8 @@ const BRUNO = side('bruno', 'Bruno', [1, 0, 2, 4, 9, 18, 40, 52, 31, 12], {
     highestRated: [],
   },
   decades: [
-    { decade: 1990, films: 40, rated: 30, mean: 7.8 },
-    { decade: 2010, films: 120, rated: 100, mean: 7.1 },
+    { decade: 1990, films: 40, rated: 30, mean: 7.8, titles: [] },
+    { decade: 2010, films: 120, rated: 100, mean: 7.1, titles: [] },
   ],
   directors: {
     mostWatched: [item('Helena Prado', 6), item('Rui Tavares', 3)],
@@ -63,7 +63,7 @@ const QUIM = side('quim', 'Quim', [0, 1, 1, 2, 3, 4, 3, 2, 1, 1], {
     mostWatched: [item('Comédia', 9), item('Drama', 6)],
     highestRated: [],
   },
-  decades: [{ decade: 2000, films: 12, rated: 10, mean: 6.4 }],
+  decades: [{ decade: 2000, films: 12, rated: 10, mean: 6.4, titles: [] }],
 })
 
 export const CLOSE: CompareStats = {

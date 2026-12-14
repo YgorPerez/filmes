@@ -11,6 +11,8 @@ import {
   personSeenOf,
   personWatchlistOf,
   popularTags,
+  searchFilterItems,
+  type FilterItemField,
   type BrowseOptions,
   type BrowsePerson,
   type BrowseStreaming,
@@ -48,6 +50,9 @@ export interface GalleryFilm {
   /** The list it is on (#566): `filmes` for her Lista do filmes, the
    * service's name for an imported one, or null. */
   readonly watchlist: string | null
+  /** Under the Nota prevista order (#1702): her Nota prevista, 1 to 10,
+   * and how sure it is, 0 to 1. */
+  readonly predicted?: { readonly value: number; readonly confidence: number }
 }
 
 /** The choices of the filters (#989): the engine's, and the tags the
@@ -77,6 +82,9 @@ export interface GalleryPage {
   /** With a title search (#1478), on the first page: the people it finds,
    * for the row over the covers. */
   readonly people?: ReadonlyArray<BrowsePerson>
+  /** Under the Nota prevista order (#1703): her Notas previstas are being
+   * computed for the first time, and the page is Mais votados. */
+  readonly computing?: true
 }
 
 /** The pages the Galeria holds, as the screen shows them. */
@@ -91,6 +99,9 @@ export interface GalleryView {
   readonly options: GalleryOptions
   /** The people the title search finds (#1478); none without one. */
   readonly people?: ReadonlyArray<BrowsePerson>
+  /** Under the Nota prevista order (#1703): her Notas previstas are being
+   * computed for the first time, and the pages are Mais votados. */
+  readonly computing?: boolean
 }
 
 const ratingText = (rating: number | null) =>
@@ -186,6 +197,10 @@ export async function galleryPage(
       poster: cardOf.get(film.id)?.poster ?? null,
       seen: seen?.[film.id] ?? null,
       watchlist: lists?.[film.id] ?? null,
+      ...(film.predicted != null &&
+        film.confidence != null && {
+          predicted: { value: film.predicted, confidence: film.confidence },
+        }),
     })),
     total: page.total,
     next: page.next,
@@ -196,6 +211,7 @@ export async function galleryPage(
     ...(cursor === undefined &&
       page.people !== undefined &&
       page.people.length > 0 && { people: page.people }),
+    ...(page.predicted?.computing === true && { computing: true }),
   }
 }
 
@@ -212,13 +228,36 @@ async function galleryCount(
   const owner = { owner: person }
   const options = valueOf(await engine.run(browseOptions, owner))
   if (options === null) return null
-  const { sort: _sort, ...request } = browseRequestOf(
-    knownMoods(search, options),
-    subject,
-  )
+  // The sort stays: the Nota do IMDb order has its vote floor (#1700).
+  const request = browseRequestOf(knownMoods(search, options), subject)
   const count = valueOf(await engine.run(browseCount(request), owner))
   return count?.total ?? null
 }
+
+/** What a poster says (#1695): her Já visto and the list it is on. */
+export type PosterMark = Pick<GalleryFilm, 'seen' | 'watchlist'>
+
+/** The mark of film `id`'s poster for `person`, as a page of the Galeria
+ * stamps it, read after an action in the film's sheet or page changed it;
+ * null when the engine cannot run here. */
+export async function posterMark(
+  engine: Engine,
+  person: string,
+  id: string,
+): Promise<PosterMark | null> {
+  const owner = { owner: person }
+  const about = { person, films: [id] }
+  const [seen, lists] = await Promise.all([
+    engine.run(personSeenOf(about), owner).then(valueOf),
+    engine.run(personWatchlistOf(about), owner).then(valueOf),
+  ])
+  if (seen === null || lists === null) return null
+  return { seen: seen[id] ?? null, watchlist: lists[id] ?? null }
+}
+
+/** The mark of a poster for the app, as the logged-in Dono sees it. */
+export const appPosterMark = (person: string, id: string) =>
+  posterMark(appEngine(), person, id)
 
 /** The count of the filters for the app, as the logged-in Dono looks. */
 export const appGalleryCount = (
@@ -233,3 +272,8 @@ export const appGallery = (
   search: GallerySearch,
   cursor?: string,
 ) => galleryPage(appEngine(), person, search, { cursor })
+
+/** Matches for a search in the filter sheet or a chip's QID from a link. */
+export async function appFilterItems(field: FilterItemField, query: string) {
+  return valueOf(await appEngine().run(searchFilterItems(field, query))) ?? []
+}

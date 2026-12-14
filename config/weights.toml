@@ -117,6 +117,19 @@ neutral_band = 0.05
 # pesa n / (n + `pseudo_count`); o resto fica sem correção.
 pseudo_count = 20
 
+[prediction_confidence]
+# Confiança da Nota prevista (#1702): quantos vizinhos de gosto deram nota ao
+# filme e quanto concordam. O desvio deles é puxado para `prior_deviation` como
+# se mais `prior_raters` vizinhos discordassem tanto (poucos que concordam dizem
+# menos que muitos), e o erro é esse desvio / √vizinhos. A confiança é a chance
+# de a Nota dela ficar a até `margin` pontos da prevista (erro normal); a nota
+# segura é a prevista menos `z` erros, a ordem da Nota prevista no Explorar, nos
+# Lançamentos e na prateleira Aposta. O `evaluate` a mede.
+z = 1.0
+margin = 1.0
+prior_deviation = 2.0
+prior_raters = 1
+
 [compatibility]
 # Compatibilidade entre Pessoas (#403), na página da Pessoa: 1 menos a diferença
 # média entre o percentil da Nota de cada uma, cada Nota na Escala de quem a

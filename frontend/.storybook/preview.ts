@@ -5,6 +5,15 @@ import '../src/styles.css'
 import './fonts.css'
 
 const preview: Preview = {
+  // Each story opens as a fresh page: what the app keeps in this browser
+  // (every key starts with "filmes", as the Nova Sessão draft
+  // `filmes-pedido:`) must not carry from the story before. Storybook's own
+  // keys stay, and a story that needs some state sets it in its own
+  // `beforeEach`, which runs after this one.
+  beforeEach() {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith('filmes')) localStorage.removeItem(key)
+  },
   parameters: {
     viewport: {
       options: {

@@ -56,8 +56,10 @@ const topFive = async (canvasElement: HTMLElement) => {
 const whoNumbersAndSessions = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   const region = (name: string) => screen.getByRole('region', { name })
-  await expect(region('Quem mais apareceu').textContent).toBe(
-    'Quem mais apareceuDiretorHelena Prado6 filmesElencoFernanda Montenegro4 filmes',
+  const people = region('Quem mais apareceu')
+  await expect(people.textContent).toContain('DiretorHelena Prado6 filmes')
+  await expect(people.textContent).toContain(
+    'ElencoFernanda Montenegro4 filmes',
   )
   const numbers = region('O ano em números').textContent
   await expect(numbers).toContain('112 filmes pela primeira vez e 8 Reprises.')

@@ -18,6 +18,7 @@ import { mainCountry } from './main-country.ts'
 import { modelTags } from './model-tags.ts'
 import { people } from './people.ts'
 import { realCatalog } from './real-catalog.ts'
+import { releaseYear } from './release-year.ts'
 import { searchIndex } from './search-index.ts'
 import { sessions } from './sessions.ts'
 import { similarity } from './similarity.ts'
@@ -38,6 +39,7 @@ export const STEPS: ReadonlyArray<Step> = [
   subgenres,
   csvTables,
   filmSeries,
+  releaseYear,
   tmdbTitles,
   tmdbExtras,
   embeddings,

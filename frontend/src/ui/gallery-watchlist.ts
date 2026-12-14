@@ -8,7 +8,9 @@ import type { GalleryFilm } from '#/platform/gallery'
 
 // The Galeria's "Quero ver" (#566): the list each poster is on now (the
 // view's, or what the last toggle answered), and why the last toggle wrote
-// nothing.
+// nothing. The toggle's answer holds for the poster it was over: a newer
+// one (the sheet stamped it, #1695, or the Galeria was read again) says
+// its own.
 
 /** Posts the toggle's form; the answer, or `indisponivel` with none. */
 export type SendWatchlist = (form: FormData) => Promise<WatchlistAnswer>
@@ -23,12 +25,19 @@ export const postWatchlist: SendWatchlist = (form) =>
     .then((answer) => answer ?? { error: 'indisponivel' })
 
 export function useWatchlistMarks(send: SendWatchlist | undefined) {
-  const [lists, setLists] = useState<Readonly<Record<string, string | null>>>(
-    {},
-  )
+  const [lists, setLists] = useState<
+    Readonly<
+      Record<
+        string,
+        { readonly list: string | null; readonly over: GalleryFilm }
+      >
+    >
+  >({})
   const [refused, setRefused] = useState<WatchlistRefusal | null>(null)
-  const listOf = (film: GalleryFilm): string | null =>
-    film.id in lists ? (lists[film.id] ?? null) : film.watchlist
+  const listOf = (film: GalleryFilm): string | null => {
+    const toggled = lists[film.id]
+    return toggled?.over === film ? toggled.list : film.watchlist
+  }
   return {
     refused,
     listOf,
@@ -40,7 +49,10 @@ export function useWatchlistMarks(send: SendWatchlist | undefined) {
       const answer = await send(form)
       if ('error' in answer) return setRefused(answer.error)
       setRefused(null)
-      setLists((now) => ({ ...now, [film.id]: answer.watchlist }))
+      setLists((now) => ({
+        ...now,
+        [film.id]: { list: answer.watchlist, over: film },
+      }))
     },
   }
 }
