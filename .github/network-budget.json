@@ -9,7 +9,7 @@
       "serverFns": 0
     },
     "cold:/": {
-      "requests": 29,
+      "requests": 23,
       "jsBytes": 902848,
       "cssBytes": 110637,
       "apiBytes": 0,
@@ -23,8 +23,8 @@
       "serverFns": 3
     },
     "nav:/explorar": {
-      "requests": 31,
-      "jsBytes": 199902,
+      "requests": 17,
+      "jsBytes": 119380,
       "cssBytes": 0,
       "apiBytes": 14654,
       "serverFns": 3

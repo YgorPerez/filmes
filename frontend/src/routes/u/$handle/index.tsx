@@ -26,7 +26,7 @@ import {
   profileWatchedQuery,
   type ProfileView,
 } from '#/ui/social-queries'
-import { ProfileWatched } from '#/ui/watched-page'
+import { ProfileWatched } from '#/ui/feed'
 import { myTastePath } from '#/content/my-taste-tabs'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:

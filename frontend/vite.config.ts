@@ -62,22 +62,56 @@ export default defineConfig({
                   priority: 20,
                 },
                 { name: 'startup', tags: ['$initial'], priority: 10 },
+                // These small server function references all depend only on
+                // the client entry. Avoid a separate request for each one.
+                {
+                  name: 'reads',
+                  test: /\/content\/(?:shelf-address|shelves|gallery|film-page|reactions|households|claim-link)\.ts$/,
+                  minSize: 0,
+                },
+                // Widely used by editors and detail screens, but not by Home.
+                {
+                  name: 'film-labels',
+                  test: /\/ui\/(?:film-declared|film-sections)\.ts$/,
+                  priority: 7,
+                },
+                {
+                  name: 'rating',
+                  test: /\/ui\/rating-(?:scale|draft)\.tsx?$/,
+                  priority: 7,
+                },
+                {
+                  name: 'catalog-picker',
+                  test: /\/ui\/(?:catalog-combobox|ds\/(?:film-cover|film-title|tape-case))\.tsx$/,
+                  priority: 7,
+                },
+                {
+                  name: 'imports',
+                  test: /\/ui\/(?:imports|import-status|ds\/file-picker)\.tsx?$/,
+                  priority: 7,
+                },
                 // Shared formatting and labels need no screen components.
                 // Keep them below the shared views in the dependency graph.
                 {
                   name: 'labels',
-                  test: /\/ui\/(?:import-status|setup-steps|session-actions|social-labels|diary-text|ds\/nota)\.ts$/,
+                  test: /\/ui\/(?:setup-steps|session-actions|social-labels|diary-text|ds\/nota)\.ts$/,
                   minShareCount: 25,
                   priority: 6,
                 },
                 // Group by fan-out alone. A size filter can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
                 { name: 'shared', minShareCount: 25, priority: 5 },
-                // Friends and the profile links in its navigation are read
-                // together. Keep their small route entries in one request.
+                // Home and Friends share the tab landing and feed dependencies.
+                // Keep profile editing and the diary out of this group.
                 {
                   name: 'social',
-                  test: /\/routes\/(?:_owner\/(?:amigos\/[^/]+|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/shell\.tsx$)/,
+                  priority: 2,
+                  includeDependenciesRecursively: true,
+                },
+                {
+                  name: 'profiles',
+                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },
               ],

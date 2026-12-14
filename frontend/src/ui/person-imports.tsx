@@ -22,12 +22,12 @@ import { usePostedFeedback } from './mutation-submit'
 import { useBack } from './came-from'
 import {
   CsvMapper,
+  ServiceGuides,
   TraktReadNow,
   TraktSync,
   type TraktLinkView,
   type ExportList,
 } from './imports'
-import { ServiceGuides } from './watch-providers'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './import-status'
 import { Notice } from './ds/notice'
 import { Breakable } from './ds/breakable'

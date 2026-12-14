@@ -7,7 +7,7 @@ import {
 } from '#/content/session-request'
 import type { ChildPerson } from './new-session-draft'
 import { ChildSelect } from './new-session'
-import { RatingElsewhere, SeenAndRating } from './session-film-sheet'
+import { RatingElsewhere, SeenAndRating } from './list-filters'
 import { SESSIONS } from './session-actions'
 
 // The Sessão's "Já vi?" and "Classificação" (#1294), the Galeria's block

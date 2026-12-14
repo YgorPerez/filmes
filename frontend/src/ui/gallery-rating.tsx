@@ -20,7 +20,7 @@ import {
 import { filmRatingPath } from '#/content/releases-address'
 import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
-import { BringTaste } from './login'
+import { BringTaste } from './bring-taste'
 import { BRING_TASTE } from './setup-steps'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'

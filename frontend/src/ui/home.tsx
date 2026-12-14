@@ -26,7 +26,7 @@ import {
   hasNotas,
   isFirstVisit,
 } from './setup-steps'
-import { BringTasteSources } from './login'
+import { BringTasteSources } from './bring-taste'
 import { CHOSEN } from './billboard-lines'
 import { ValidatedForm } from './post-form'
 import { useHydrated } from './mutation-submit'

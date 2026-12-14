@@ -27,9 +27,8 @@ import {
 } from './guest-import-refusals'
 import { BusyLabel } from './ds/busy-label'
 import type { CsvPreviewer } from '#/content/csv-map'
-import { CsvMapper } from './imports'
+import { CsvMapper, ServiceGuides } from './imports'
 import { PERSON_IMPORTS } from './import-status'
-import { ServiceGuides } from './watch-providers'
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that

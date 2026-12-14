@@ -23,7 +23,8 @@ import type { GalleryFilm, GalleryPage } from '#/platform/gallery'
 import { FilmScreen } from './film-page'
 import { FILM_PAGE } from './film-sections'
 import { FILM_PAGE_SAMPLE } from './film-page.fixture'
-import { FilmSheetHost, FilmViewSheet, useFilmLinkClick } from './film-view'
+import { FilmViewSheet } from './film-view'
+import { FilmSheetHost, useFilmLinkClick } from './gallery'
 import { answerOf, filmViewQuery } from './film-view-query'
 import { galleryQuery, nominationSessionsQuery } from './gallery-query'
 
@@ -98,13 +99,13 @@ const page = (films: GalleryFilm[], next: string | null): GalleryPage => ({
 })
 
 /** Posts the sheet's first action; the server answers back to the film. */
-function postInSheet(to: string) {
+async function postInSheet(to: string) {
   vi.stubGlobal(
     'fetch',
     vi.fn(() => Promise.resolve(Response.json({ to }))),
   )
   fireEvent.click(screen.getByRole('link', { name: 'Cais 2 (2012)' }))
-  const sheet = screen.getByRole('dialog', { hidden: true })
+  const sheet = await screen.findByRole('dialog', { hidden: true })
   const form = Array.from(sheet.querySelectorAll('form')).find((f) =>
     f.getAttribute('action')?.endsWith('/acao'),
   )
@@ -132,7 +133,7 @@ describe('FilmSheetHost', () => {
     client.setQueryData(nominationSessionsQuery().queryKey, [])
     renderHost(client)
 
-    postInSheet(`/filme/${id}?feito=nota`)
+    await postInSheet(`/filme/${id}?feito=nota`)
 
     await waitFor(() =>
       expect(client.getQueryData(unseen)).toEqual({
@@ -159,7 +160,7 @@ describe('FilmSheetHost', () => {
 
   it('reads no mark when no Galeria holds the film', async () => {
     renderHost()
-    postInSheet(`/filme/${FILM_PAGE_SAMPLE.id}?feito=nota`)
+    await postInSheet(`/filme/${FILM_PAGE_SAMPLE.id}?feito=nota`)
     await waitFor(() =>
       expect(
         screen.getByRole('dialog', { hidden: true }).textContent,
@@ -168,11 +169,11 @@ describe('FilmSheetHost', () => {
     expect(read.mark).toEqual([])
   })
 
-  it('opens the film in a sheet on a plain click, and closes it', () => {
+  it('opens the film in a sheet on a plain click, and closes it', async () => {
     renderHost()
     const link = screen.getByRole('link', { name: 'Cais 2 (2012)' })
     expect(fireEvent.click(link)).toBe(false)
-    const sheet = screen.getByRole('dialog', { hidden: true })
+    const sheet = await screen.findByRole('dialog', { hidden: true })
     expect(
       within(sheet).getByRole('heading', {
         level: 2,

@@ -34,7 +34,18 @@ import {
   type WatchlistMarks,
 } from './gallery-marks'
 import { AppLink, Button, IconButton } from './ds/button'
-import { useRef, type ReactNode, useCallback, useEffect, useState } from 'react'
+import {
+  createContext,
+  useContext,
+  lazy,
+  Suspense,
+  type MouseEvent,
+  useRef,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+} from 'react'
 import type { GalleryView, GalleryFilm } from '#/platform/gallery'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
@@ -55,8 +66,8 @@ import { Select, TextField } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
 import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { useHydrated } from './mutation-submit'
-import { SeenAndRating } from './session-film-sheet'
 import {
+  SeenAndRating,
   ListFilterControls,
   useLearned,
   type OtherFilterChip,
@@ -71,7 +82,7 @@ import { MENU_LABEL, MENU_ROW, MENU_PANEL } from './ds/menu-row'
 import { Poster } from './ds/poster'
 import { PredictedFact, PosterCardSkeleton } from './ds/poster-card'
 import { RatingStrip } from './rating-strip'
-import { useFilmLinkClick, FilmSheetHost } from './film-view'
+import { takeSheet } from './film-sheet-back'
 import { shelvesOf } from './setup-steps'
 import { Carousel, CarouselContent, CarouselItem } from './shadcn/carousel'
 import { CATALOG_SEARCH } from './search-items'
@@ -984,9 +995,11 @@ function moreOn(search: GallerySearch): number {
 function QuickRow({
   children,
   wrap = false,
+  reserveBand = false,
 }: {
   children: ReactNode
   wrap?: boolean
+  reserveBand?: boolean
 }) {
   const { ref, edges } = useHiddenEdges<HTMLDivElement>(!wrap)
   const [menu, setMenu] = useState(false)
@@ -999,7 +1012,9 @@ function QuickRow({
     return () => row.removeEventListener('toggle', toggled, true)
   }, [ref, wrap])
   return (
-    <div className="relative">
+    // FilterBand adds a row of chips (min-h-11 and py-2) on hydration.
+    // Keep the results under the pointer while a click is in progress.
+    <div className={cx('relative', reserveBand && 'scripting:pb-15')}>
       <div
         ref={ref}
         data-more={edges ?? undefined}
@@ -1065,6 +1080,14 @@ type GalleryFilterBarProps = {
   hrefOf?: HrefOf
 }
 
+// Já vi has its own toggle, so it alone never adds a row of chips.
+const needsFilterBand = (
+  search: GallerySearch,
+  onSearch: GalleryFilterBarProps['onSearch'],
+) =>
+  onSearch !== undefined &&
+  filtersOn(search) > (search.visto === undefined ? 0 : 1)
+
 export function GalleryFilterBar({
   options,
   search,
@@ -1123,7 +1146,7 @@ export function GalleryFilterBar({
     )
     if (!quick) return plain
     return (
-      <QuickRow wrap>
+      <QuickRow wrap reserveBand={needsFilterBand(search, onSearch)}>
         {plain}
         <GalleryQuickFilters
           options={options}
@@ -2488,5 +2511,68 @@ export function GalleryScreen({
         <Sheet seen={seen} lists={lists} nominations={nominations} />
       </Page>
     </FilmSheetHost>
+  )
+}
+
+const GalleryFilmSheet = lazy(async () => ({
+  default: (await import('./film-view')).GalleryFilmSheet,
+}))
+
+/** Opens a film's sheet over the screen; null where no sheet is set up. */
+const OpenFilm = createContext<((id: string) => void) | null>(null)
+
+/** The `onClick` of a link to a film's page (#990): where a sheet is set
+ * up, a plain click opens it in place of the page; a click that asks for
+ * a new tab or window (a modifier key, the middle button) is the link's. */
+export function useFilmLinkClick(id: string) {
+  const open = useContext(OpenFilm)
+  if (open === null) return undefined
+  return (event: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return
+    event.preventDefault()
+    open(id)
+  }
+}
+
+/** The film sheet for the links under it (`useFilmLinkClick`), of the
+ * `kind` the screen lists. */
+export function FilmSheetHost({
+  kind,
+  children,
+}: {
+  kind?: 'film' | 'show'
+  children: ReactNode
+}) {
+  const [film, setFilm] = useState<string | null>(null)
+  // Back from a name in the sheet (#1534) opens it again on the film.
+  // After the first render: the server's had no sheet.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      const kept = takeSheet()
+      if (kept) setFilm(kept.film)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return (
+    <OpenFilm.Provider value={setFilm}>
+      {children}
+      {film !== null && (
+        <Suspense fallback={null}>
+          <GalleryFilmSheet
+            key={film}
+            id={film}
+            kind={kind}
+            onClose={() => setFilm(null)}
+          />
+        </Suspense>
+      )}
+    </OpenFilm.Provider>
   )
 }

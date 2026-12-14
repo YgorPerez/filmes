@@ -18,15 +18,7 @@ import type {
   FriendsWatched as FriendsWatchedData,
   RelatedFilm,
 } from '@filmes/engine'
-import {
-  useId,
-  type ReactNode,
-  createContext,
-  useContext,
-  useEffect,
-  useState,
-  type MouseEvent,
-} from 'react'
+import { useId, type ReactNode, useContext, useState } from 'react'
 import { dayAndMonth, shortDate } from './dates'
 import { ServiceLogo } from './watch-providers'
 import { WATCH, providerGroups, type ProviderGroup } from './service-ids'
@@ -52,7 +44,7 @@ import { Sheet } from './ds/sheet'
 import { answerOf, filmViewQuery, type FilmViewData } from './film-view-query'
 import { stampPoster } from './gallery-query'
 import { PostAnswers } from './post-form'
-import { nameClicks, takeSheet } from './film-sheet-back'
+import { nameClicks } from './film-sheet-back'
 
 // What the film's page has that the Galeria's sheet does not (#1175):
 // under the title, the shortcuts to its sections and the share button;
@@ -865,7 +857,7 @@ export function useFilmAnswer(id: string) {
 
 /** The sheet of film `id`, read by its query; an action's answer that
  * comes back to the film stays here. */
-function GalleryFilmSheet({
+export function GalleryFilmSheet({
   id,
   kind,
   onClose,
@@ -892,62 +884,5 @@ function GalleryFilmSheet({
         after={after}
       />
     </PostAnswers>
-  )
-}
-
-/** Opens a film's sheet over the screen; null where no sheet is set up. */
-const OpenFilm = createContext<((id: string) => void) | null>(null)
-
-/** The `onClick` of a link to a film's page (#990): where a sheet is set
- * up, a plain click opens it in place of the page; a click that asks for
- * a new tab or window (a modifier key, the middle button) is the link's. */
-export function useFilmLinkClick(id: string) {
-  const open = useContext(OpenFilm)
-  if (open === null) return undefined
-  return (event: MouseEvent<HTMLAnchorElement>) => {
-    if (
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    )
-      return
-    event.preventDefault()
-    open(id)
-  }
-}
-
-/** The film sheet for the links under it (`useFilmLinkClick`), of the
- * `kind` the screen lists. */
-export function FilmSheetHost({
-  kind,
-  children,
-}: {
-  kind?: 'film' | 'show'
-  children: ReactNode
-}) {
-  const [film, setFilm] = useState<string | null>(null)
-  // Back from a name in the sheet (#1534) opens it again on the film.
-  // After the first render: the server's had no sheet.
-  useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const kept = takeSheet()
-      if (kept) setFilm(kept.film)
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [])
-  return (
-    <OpenFilm.Provider value={setFilm}>
-      {children}
-      {film !== null && (
-        <GalleryFilmSheet
-          key={film}
-          id={film}
-          kind={kind}
-          onClose={() => setFilm(null)}
-        />
-      )}
-    </OpenFilm.Provider>
   )
 }
