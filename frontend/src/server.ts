@@ -17,7 +17,9 @@ const ready = engineReady()
 
 // What the Galeria's live count reads, read once the engine is reloaded
 // (#1085), so the first count after a restart reads warm pages.
-void ready.then(() => warmEngine())
+void ready.then(() => {
+  setTimeout(() => void warmEngine(), 1000).unref()
+})
 
 // The daily Avisos (#584), once the engine is reloaded: every day at 12:00
 // in São Paulo, and now if today's run is missing.

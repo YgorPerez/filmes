@@ -88,7 +88,10 @@ const NO_SHELF: HomeShelf = {
 }
 
 /** The Claude app holds a connection (an OAuth grant) for the email. */
-export function hasConnector(db: DatabaseSync, email: string): boolean {
+export function hasConnector(
+  db: Pick<DatabaseSync, 'prepare'>,
+  email: string,
+): boolean {
   return (
     db
       .prepare(

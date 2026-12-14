@@ -26,6 +26,7 @@ import { reloadFilmLists } from '../social/list-tables.ts'
 import { reloadFollows } from '../social/follows.ts'
 import { reloadHeartsComments } from '../social/reactions-tables.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
+import { stageReload } from './reload-tables.ts'
 
 export interface DataReload {
   /** The Pessoas loaded, by slug. */
@@ -37,9 +38,9 @@ export interface DataReload {
 /** Reloads the database's rows from filmes-dados: every Pessoa, the
  * Diário (#592), whom she follows, her Letterboxd, Trakt, IMDb and Simkl
  * imports, every Session, the episode histories (#513), every Lista, the
- * Curtidas and Comentários públicos, and the Favoritos (#1174). Each step is its own
- * write; the app holds its requests until the last one ends. */
-export const reloadData = Effect.gen(function* () {
+ * Curtidas and Comentários públicos, and the Favoritos (#1174). All steps share
+ * the transaction supplied by the caller. */
+const reloadSteps = Effect.gen(function* () {
   const people = yield* reloadPeople
   yield* reloadDiary
   yield* reloadFollows
@@ -62,3 +63,19 @@ export const reloadData = Effect.gen(function* () {
   )
   return { people, sessions } satisfies DataReload
 })
+
+/** Keep the standalone reload operations usable on their own, but lend
+ * them the outer writer here. A late failure rolls back every stage. */
+export const reloadData = Effect.flatMap(Sqlite, (sqlite) =>
+  sqlite.write((db) =>
+    Effect.gen(function* () {
+      const publish = yield* stageReload(db)
+      const result = yield* Effect.provideService(reloadSteps, Sqlite, {
+        ...sqlite,
+        write: (step) => step(db),
+      })
+      yield* db.exec(publish)
+      return result
+    }),
+  ),
+)

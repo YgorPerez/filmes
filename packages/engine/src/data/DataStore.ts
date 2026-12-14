@@ -172,6 +172,10 @@ export interface DataStoreShape {
   ) => Effect.Effect<void, EngineError>
   /** Deletes the document; one that is not there is fine. */
   readonly remove: (path: string) => Effect.Effect<void, EngineError>
+  /** Folder changes outside users.sqlite, for the login cache. */
+  readonly fileVersion?: (
+    path: string,
+  ) => Effect.Effect<string | null, EngineError>
   /** Where the document is, for an error message. */
   readonly locate: (path: string) => Effect.Effect<string, EngineError>
   /** Fails with `missing_data` when filmes-dados is not there. */

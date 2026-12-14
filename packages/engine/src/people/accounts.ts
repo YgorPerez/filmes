@@ -36,6 +36,7 @@ import {
 } from '../data/accounts.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { casefold, personSlug, pyStrip } from '../compat/text.ts'
+import { connectionCache } from '../sqlite/pool.ts'
 import { Run } from '../runtime/Run.ts'
 import { personCreate } from './actions.ts'
 import { claimByEmail, finishClaim } from './claim.ts'
@@ -249,16 +250,42 @@ export const signIn = (
     return signedIn(claimed, yield* readPersonBySlug(claimed.person), false)
   })
 
+const ownerCache = connectionCache<{
+  login: PersonLogin
+  file: string | null
+}>()
+
 /** The `self` Pessoa of a logged-in account, while she is Dono; null for an
  * account that is not there, or whose Pessoa is gone or not Dono. */
 export const accountLogin = (id: string) =>
   Effect.gen(function* () {
-    const account = yield* readAccounts((db) => accountById(db, id))
-    if (account === null) return null
-    const person = yield* readPersonBySlug(account.person).pipe(
+    const { cache, version, hit, account } = yield* readAccounts((db) => {
+      const state = ownerCache(db)
+      const cached = state.cache.get(id, state.version)
+      return {
+        ...state,
+        hit: cached,
+        account: cached ? null : accountById(db, id),
+      }
+    })
+    const slug = hit?.login.person ?? account?.person
+    const email = hit?.login.email ?? account?.email
+    if (!slug || !email) return null
+    // Folder documents can change independently of users.sqlite.
+    const store = yield* DataStore
+    const file = store.fileVersion
+      ? yield* store
+          .fileVersion(personFile(slug))
+          .pipe(Effect.orElseSucceed(() => null))
+      : null
+    if (store.fileVersion && !file) return null
+    if (hit && hit.file === file) return { ...hit.login }
+    const person = yield* readPersonBySlug(slug).pipe(
       Effect.orElseSucceed(() => null),
     )
-    return person === null ? null : loginOf(person, account.email)
+    const login = person === null ? null : loginOf(person, email)
+    if (login) cache.set(id, version, { login: { ...login }, file })
+    return login
   })
 
 /** The account Google's e-mail names, for a login cookie from before
