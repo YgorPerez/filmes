@@ -199,24 +199,41 @@ export function verifyPush({
       .split('\n')
       .filter(Boolean)
     const plan = planForDiff(files)
-    const commands: { command: string[]; folder: string }[] = plan.vitest.map(
+    // On a PR/ticket branch, the full suite belongs to CI: running all 600+
+    // test files locally on `git push` stalls parallel worktrees for 10+ min
+    // whenever a config, workflow, or shared file changes. Only direct pushes
+    // to `master` run the un-scoped full suite locally.
+    const runFullLocally = Boolean(plan.full) && ref === MAIN
+    const folders = runFullLocally
+      ? plan.vitest
+      : plan.full
+        ? plan.vitest.filter((folder) =>
+            folder === '.'
+              ? files.some(
+                  (f) => f.startsWith('scripts/') || f.startsWith('.github/'),
+                )
+              : files.some((f) => f.startsWith(`${folder}/`)),
+          )
+        : plan.vitest
+    const commands: { command: string[]; folder: string }[] = folders.map(
       (folder) => ({
-        // A full plan runs every test: what changed is outside the import
-        // graph, so `--changed` would pick none.
         command: [
           'pnpm',
           'exec',
           'vp',
           'test',
           'run',
-          ...(plan.full ? [] : ['--changed', base]),
+          ...(runFullLocally ? [] : ['--changed', base]),
           '--passWithNoTests',
         ],
         folder: join(root, folder),
       }),
     )
     if (commands.length === 0) {
-      say(`${ref}: nothing to test since ${base.slice(0, 7)}.`)
+      say(
+        `${ref}: nothing to test since ${base.slice(0, 7)}` +
+          (plan.full ? ` (full suite deferred to CI: ${plan.full}).` : '.'),
+      )
       continue
     }
     if (skipTests !== undefined) {

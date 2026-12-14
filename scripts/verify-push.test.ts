@@ -196,19 +196,51 @@ describe('verifyPush', () => {
     ])
   })
 
-  it('a change outside the import graph runs every Vitest test, not only the changed ones', () => {
-    const { clone, commit } = repositories()
+  it('a full-plan change defers the full suite to CI on a ticket branch, and runs it on master', () => {
+    const { clone, main, commit } = repositories()
     const sha = commit('pnpm-lock.yaml')
-    const { run, runs } = fakeRun()
+    const ticket = fakeRun()
+    const said: string[] = []
     verifyPush({
       root: clone,
       remote: 'origin',
       input: line('refs/heads/ticket/10-y', sha),
-      run,
+      run: ticket.run,
+      say: (t) => said.push(t),
+      env: {},
+    })
+    expect(ticket.runs.filter((r) => r.command.includes('vp'))).toEqual([])
+    expect(said.join('\n')).toMatch(/full suite deferred to CI/)
+
+    // A ticket push that touches both a full-plan file and a package file
+    // still runs `--changed` in that package only.
+    const withScript = commit('scripts/helper.ts')
+    const mixed = fakeRun()
+    verifyPush({
+      root: clone,
+      remote: 'origin',
+      input: line('refs/heads/ticket/10-y', withScript),
+      run: mixed.run,
       say: () => {},
       env: {},
     })
-    const vitest = runs.filter((r) => r.command.includes('vp'))
+    const mixedVitest = mixed.runs.filter((r) => r.command.includes('vp'))
+    expect(mixedVitest.map((r) => r.folder)).toEqual([clone])
+    expect(mixedVitest[0]?.command).toContain('--changed')
+
+    // A direct push to master still runs the full suite locally.
+    git(clone, 'switch', '-q', 'master')
+    const masterSha = commit('pnpm-lock.yaml', 'master-lock')
+    const onMaster = fakeRun()
+    verifyPush({
+      root: clone,
+      remote: 'origin',
+      input: line('refs/heads/master', masterSha, main),
+      run: onMaster.run,
+      say: () => {},
+      env: {},
+    })
+    const vitest = onMaster.runs.filter((r) => r.command.includes('vp'))
     expect(vitest.map((r) => r.folder)).toEqual([
       join(clone, 'frontend'),
       join(clone, 'packages/engine'),
