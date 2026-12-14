@@ -22,6 +22,7 @@ import { readPersonBySlug } from '../people/people.ts'
 import { readFilmList } from './FilmList.ts'
 import { findPublicComment } from './comment-file.ts'
 import { importDayItem } from './history-day.ts'
+import { diaryWatchItems } from './history.ts'
 import { importDayTargetParts, watchedTargetParts } from './target-names.ts'
 import { watchedFilms } from './watched.ts'
 import type { SocialItem, Visibility } from './visibility.ts'
@@ -45,6 +46,22 @@ const parseTarget = (target: string): TargetName | null => {
 
 type Services = DataStore | Environment | Sqlite
 
+/** Whose watch each Diário entry became (#1744). */
+const diaryOwners = (ids: readonly string[]) =>
+  Effect.map(
+    Effect.flatMap(Sqlite, (sqlite) =>
+      sqlite.read((db) =>
+        db.all(
+          `SELECT entry, person FROM watch_notes
+            WHERE entry IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(ids),
+        ),
+      ),
+    ),
+    (rows) =>
+      new Map(rows.map((row) => [String(row['entry']), String(row['person'])])),
+  )
+
 type FindError = EngineError | SqliteError
 
 const finders: Readonly<
@@ -54,25 +71,14 @@ const finders: Readonly<
   >
 > = {
   diary: (id) =>
-    Effect.gen(function* () {
-      const row = yield* (yield* Sqlite).read((db) =>
-        db.get(
-          'SELECT person, visibility FROM watch_notes WHERE entry = ?',
-          id,
-        ),
-      )
-      if (row === undefined) return null
-      const owner = String(row['person'])
-      const shown = yield* readPersonBySlug(owner).pipe(
-        Effect.map((person) => person.profile.showHistory),
-        Effect.orElseSucceed(() => false),
-      )
-      return {
-        owner,
-        visibility:
-          shown && row['visibility'] === 'public' ? 'public' : 'private',
-        hidden: false,
-      }
+    Effect.flatMap(diaryOwners([id]), (owners) => {
+      const owner = owners.get(id)
+      return owner === undefined
+        ? Effect.succeed(null)
+        : Effect.map(
+            diaryWatchItems(owner),
+            (items) => items.get(`diary:${id}`) ?? null,
+          )
     }),
   list: (id) =>
     Effect.map(readFilmList(id), (list) =>
@@ -108,6 +114,17 @@ export const targetFinder = (
     const marks = targets.flatMap((t) => watchedTargetParts(t) ?? [])
     const films = yield* watchedFilms(marks.map((mark) => mark.handle))
     const people = new Set(marks.map((mark) => mark.handle))
+    // A watch that was a Diário entry: one read of her Histórico each.
+    const entries = targets.flatMap((t) => {
+      const name = parseTarget(t)
+      return name?.kind === 'diary' ? [name.id] : []
+    })
+    const owners: ReadonlyMap<string, string> =
+      entries.length === 0 ? new Map() : yield* diaryOwners(entries)
+    const diaries = new Map<string, SocialItem>()
+    for (const owner of new Set(owners.values()))
+      for (const [target, item] of yield* diaryWatchItems(owner))
+        diaries.set(target, item)
     const seen = (
       target: string,
     ): Effect.Effect<SocialItem | null, FindError, Services> => {
@@ -136,7 +153,9 @@ export const targetFinder = (
           ? undefined
           : name.kind === 'seen'
             ? () => seen(target)
-            : finders[name.kind]
+            : name.kind === 'diary' && owners.has(name.id)
+              ? () => Effect.succeed(diaries.get(target) ?? null)
+              : finders[name.kind]
       if (name === null || find === undefined) return Effect.succeed(null)
       return Effect.map(find(name.id), (item) =>
         item === null ? null : { ...item, target },

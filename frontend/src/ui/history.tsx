@@ -40,6 +40,7 @@ import { YOU_BACK } from './tab-landings.copy'
 // "só eu", and Apagar, which asks first, both in folds that work before
 // the JavaScript; a watch her connected Trakt gave (#1745) has the same
 // two, with only its day and Nota, and says the change goes to Trakt too;
+// a Sessão's has Editar with only "só eu" (map #1740), never Apagar;
 // another import's says where to change it. The Perfil shows
 // the same list, read-only, to whoever may see it. It grows as it scrolls,
 // a page of the engine's cursor at a time.
@@ -233,8 +234,14 @@ function HistoryRow({
         {own &&
           (item.editable && origin !== null ? (
             <div className="flex flex-wrap items-start gap-2">
-              <EditFold item={item} origin={origin} />
-              <RemoveFold item={item} origin={origin} />
+              {origin === 'sessao' ? (
+                <SessionFold item={item} />
+              ) : (
+                <>
+                  <EditFold item={item} origin={origin} />
+                  <RemoveFold item={item} origin={origin} />
+                </>
+              )}
             </div>
           ) : (
             <p className="text-caption text-fg-2">
@@ -424,6 +431,50 @@ function AppFields({ item }: { item: HistoryCard }) {
       </div>
       <p className="text-caption text-fg-2">{edit.onlyMeHint}</p>
     </>
+  )
+}
+
+/** A Sessão's watch: only "só eu" (map #1740), kept in her file, never
+ * in the Sessão's. */
+function SessionFold({ item }: { item: HistoryCard }) {
+  const { edit } = HISTORY
+  return (
+    <details className="group w-full">
+      <summary className={SUMMARY}>{edit.open}</summary>
+      <PostForm
+        action={HISTORY_SEND_PATH}
+        label={edit.title(item.title)}
+        className="mt-2 flex flex-col gap-3"
+      >
+        {(busy) => (
+          <>
+            <Names item={item} origin="sessao" action="editar" />
+            <div className="self-start">
+              <Option
+                name="so-eu"
+                defaultChecked={item.visibility === 'private'}
+              >
+                {edit.onlyMe}
+              </Option>
+            </div>
+            <p className="text-caption text-fg-2">{edit.sessionHint}</p>
+            <div>
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonClass({ variant: 'secondary' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={edit.save}
+                  pending={edit.saving}
+                />
+              </button>
+            </div>
+          </>
+        )}
+      </PostForm>
+    </details>
   )
 }
 

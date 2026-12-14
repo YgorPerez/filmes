@@ -17,3 +17,13 @@ CREATE TABLE watch_notes (
 );
 CREATE INDEX watch_notes_by_person ON watch_notes(person);
 CREATE INDEX watch_notes_by_entry ON watch_notes(entry);
+
+-- The Sessões whose watch a Presente marked "só eu" (map #1740), from
+-- `hidden_sessions:` in her people/<slug>.md, never in the Sessão's file:
+-- her Fatos of that Sessão are private (`private_facts`), and she leaves the
+-- others' "com quem" in the Feed.
+CREATE TABLE hidden_sessions (
+    person  TEXT NOT NULL,
+    session TEXT NOT NULL,
+    PRIMARY KEY (person, session)
+) WITHOUT ROWID;

@@ -10,8 +10,11 @@
 //
 // The start-up reload runs it before it loads the Pessoas, in one commit,
 // and then nothing is left to move: a second run finds no entry. An entry
-// of a Pessoa who is no longer there just goes. In maintenance the store
-// refuses the write and the reload goes on; the next start moves them.
+// of a Pessoa who is no longer there goes, and the log names it. An entry
+// that does not read (a field out of format) is never deleted: it stays
+// where it is, the log names it, and the others move. In maintenance the
+// store refuses the write and the reload goes on; the next start moves
+// them.
 // A restored package (`imports/restore.ts`) turns its entries into lines
 // the same way (`entrySeen`).
 
@@ -25,7 +28,8 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import type { GitError } from '../data/git.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import {
-  readDiaryEntries,
+  diaryPath,
+  readDiaryEntriesLeniently,
   removeDiaryEntry,
   type DiaryEntry,
 } from './diary-file.ts'
@@ -58,7 +62,11 @@ export const migrateDiary: Effect.Effect<
   DataStore | Environment
 > = Effect.gen(function* () {
   const store = yield* DataStore
-  const entries = yield* readDiaryEntries()
+  const { entries, unread } = yield* readDiaryEntriesLeniently
+  for (const path of unread)
+    yield* Effect.logWarning(
+      `diário: ${path} não foi lido e fica onde está; corrija o arquivo e reinicie`,
+    )
   if (entries.length === 0) return 0
   return yield* store
     .transactionFiles(
@@ -72,7 +80,11 @@ export const migrateDiary: Effect.Effect<
                 person = (yield* addItem(person, 'seen', entrySeen(entry)))
                   .person
               yield* savePerson(person)
-            }
+            } else
+              for (const entry of hers)
+                yield* Effect.logWarning(
+                  `diário: ${diaryPath(entry.author, entry.id)} é de uma Pessoa que não existe mais: apagada`,
+                )
             for (const entry of hers) yield* removeDiaryEntry(entry)
           }
           return entries.length

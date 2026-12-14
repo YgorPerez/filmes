@@ -23,11 +23,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
 import { filmName, unknownToTrakt } from '../sessions/trakt.ts'
-import {
-  history,
-  HISTORY_PAGE_MAX,
-  type HistoryItem,
-} from '../social/history.ts'
+import { ownWatch, type HistoryItem } from '../social/history.ts'
 import type { Transport } from '../sources/Source.ts'
 import {
   guardTraktSend,
@@ -83,24 +79,6 @@ const UNNAMED =
 const NOT_SENT =
   'A mudança ficou no filmes, mas não foi ao Trakt: o Trakt não está conectado com o seu sim.'
 
-/** The item of her Histórico with `id`, read as she sees hers. */
-const findItem = (slug: string, id: string) =>
-  Effect.gen(function* () {
-    let before: string | undefined
-    for (;;) {
-      const page = yield* history({
-        person: slug,
-        viewer: slug,
-        limit: HISTORY_PAGE_MAX,
-        ...(before !== undefined && { before }),
-      })
-      const found = page.items.find((item) => item.id === id)
-      if (found !== undefined) return found
-      if (page.next === null) return null
-      before = page.next
-    }
-  })
-
 /** Her Trakt watch, or why it is not hers to change. */
 const traktWatch = (person: Person, id: string) =>
   Effect.gen(function* () {
@@ -111,7 +89,7 @@ const traktWatch = (person: Person, id: string) =>
         'o Trakt não está configurado neste servidor (FILMES_TRAKT_CLIENT_ID)',
         'trakt_off',
       )
-    const item = yield* findItem(person.slug, id)
+    const item = yield* ownWatch(person.slug, id)
     if (item === null || item.source.kind !== 'trakt')
       return yield* engineError(
         'not_found',

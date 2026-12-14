@@ -295,7 +295,8 @@ test("a Sessão's chosen film is a watch on the Sessão's day, with the Nota of 
     day: '2026-11-20',
     rating: 7,
     source: { kind: 'session', session: session.id },
-    editable: false,
+    // Only its "só eu" (map #1740).
+    editable: true,
   })
 })
 

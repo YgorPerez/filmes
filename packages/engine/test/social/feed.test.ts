@@ -106,7 +106,8 @@ test('has the public watches of whom she follows, not the "só eu" ones nor thos
           kind: 'film',
           day: '2026-11-18',
           recorded: '2026-11-20',
-          source: { kind: 'app', name: 'página do filme', session: null },
+          // The Fonte's name can name a Sessão: the Feed never says it.
+          source: { kind: 'app', name: '', session: null },
           rating: 9,
           text: 'O farol no fim.',
           spoiler: true,

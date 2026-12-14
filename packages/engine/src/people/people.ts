@@ -317,6 +317,12 @@ const decodeTraktEditsOf = (
     edits.length === 0 ? {} : { traktEdits: edits },
   )
 
+/** Her `hidden_sessions:` (map #1740); nothing when she has none. */
+const decodeHiddenSessions = (
+  list: readonly YamlValue[],
+): { hiddenSessions?: string[] } =>
+  list.length === 0 ? {} : { hiddenSessions: list.map(pyStrValue) }
+
 /** `frente.get(key) or []`, iterated as Python would. */
 const listOf = (map: YamlMapping, key: string): readonly YamlValue[] => {
   const value = field(map, key)
@@ -379,6 +385,7 @@ const decodeParts = (
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
       ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
       ...(yield* decodeTraktEditsOf(file, listOf(frontmatter, 'trakt_edits'))),
+      ...decodeHiddenSessions(listOf(frontmatter, 'hidden_sessions')),
       body,
     }
   })
@@ -487,6 +494,8 @@ export const encodePerson = (person: Person): YamlMapping => {
     front.set('swipe_tutorial', person.swipeTutorial)
   if (person.traktEdits !== undefined && person.traktEdits.length > 0)
     front.set('trakt_edits', encodeTraktEdits(person.traktEdits))
+  if (person.hiddenSessions !== undefined && person.hiddenSessions.length > 0)
+    front.set('hidden_sessions', [...person.hiddenSessions])
   return front
 }
 

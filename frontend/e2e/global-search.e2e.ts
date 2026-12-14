@@ -48,6 +48,11 @@ test('with nothing left, “Buscar sem os filtros” keeps only the title', asyn
   await loginAsBruno(page)
   // Today is 2026 and the fixture's newest film is of 2024.
   await page.goto('/explorar?q=farol&ano=passado')
+  // The band of filters on comes in once the page hydrates and pushes the
+  // empty state 60px down: a click before it lands above the link.
+  await expect(
+    page.getByRole('button', { name: 'Tirar Lançados no ano passado' }),
+  ).toBeVisible()
   await page.getByRole('link', { name: 'Buscar sem os filtros' }).click()
   await expect(page).toHaveURL(/\/explorar\?q=farol$/)
   await expect(

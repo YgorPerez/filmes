@@ -15,15 +15,19 @@
 // first), the Nota (the latest one in it, 1 to 10), what she wrote and its
 // spoiler (an app watch's "o que achou" of #1742, a former Diário entry's
 // Resenha among them since #1744, else a Letterboxd review of that film and
-// day), whether it is a Reprise (a rewatch mark, or an earlier
-// dated watch of the film), whether she may edit it (an app Fato; Trakt
-// while connected, #1740) and whether it is "só eu". Newest first by the
-// day, "não lembro" last; the cursor is a total order.
+// day, or of no day for a watch with none), whether it is a Reprise (a
+// rewatch mark, or an earlier dated watch of the film), whether she may edit
+// it (an app Fato; Trakt while connected, #1740) and whether it is "só eu"
+// (one of her app Fatos in it is, or she hid its Sessão: `private_facts`).
+// Newest first by the day, "não lembro" last; the cursor is a total order.
 //
 // Who sees what goes through `visibilityFor`: she sees everything; anyone
-// else sees nothing of a Perfil they do not see, never a private Fato, and
+// else sees nothing of a Perfil they do not see, never a private Fato (the
+// watch is built from the Fatos left, and is gone when none is), and
 // nothing at all with "Mostrar meu Histórico no Perfil" off (#1743): the
-// Perfil stays open, the Histórico empty. The Nota of a
+// Perfil stays open, the Histórico empty. Anyone else never reads the
+// Fonte's name nor the Fatos folded in, which can name a Sessão and so its
+// Presentes (`cartaz <id>`). The Nota of a
 // Pergunta par a par, a Declarado, a Relato and a series Nota derived from
 // episodes are no watch.
 
@@ -40,6 +44,7 @@ import {
   hiddenNotice,
   visibilityFor,
   type HiddenNotice,
+  type SocialItem,
   type ViewAs,
   type Viewer,
   type Visibility,
@@ -63,9 +68,9 @@ export type HistorySourceKind =
 export interface HistorySource {
   readonly kind: HistorySourceKind
   /** The Fonte as the Fato has it ("Letterboxd de Olga", "página do
-   * filme", "diário"). */
+   * filme", "cartaz <sessão>"); empty for anyone but her. */
   readonly name: string
-  /** The Sessão, for a `session` watch. */
+  /** The Sessão, for a `session` watch; `null` for anyone but her. */
   readonly session: string | null
 }
 
@@ -92,16 +97,19 @@ export interface HistoryItem {
   readonly spoiler: boolean
   /** Reprise: an earlier watch of the film, or her rewatch mark. */
   readonly rewatch: boolean
-  /** Whether the viewer may edit or delete it: hers, and from the app, or
-   * from her connected Trakt. */
+  /** Whether the viewer may change it: hers, and from the app (edit and
+   * delete), from her connected Trakt (its day and Nota, delete), or from a
+   * Sessão (only its "só eu", map #1740). */
   readonly editable: boolean
-  /** `private` only when every Fato of it is "só eu". */
+  /** `private` when one of her Fatos in it is "só eu": an app watch she
+   * marked, or a Sessão she hid. Only she reads a private one. */
   readonly visibility: 'public' | 'private'
   /** What a Curtida, a comment or a Denúncia names: the former Diário
    * entry's (`diary:<id>`, #1744), or her film in "Já viu"
    * (`seen:<slug>.<tconst>`). */
   readonly target: string
-  /** Every Fato folded into it, the leading one first. */
+  /** Every Fato folded into it, the leading one first; empty for anyone
+   * but her. */
   readonly facts: readonly string[]
   /** Only when an admin hid it (#603). */
   readonly hidden?: HiddenNotice
@@ -197,7 +205,8 @@ const FACTS_SQL = `
   )
   SELECT x.*, w.entry AS diary_id,
          w.rewatched AS app_rewatched, w.writeup AS app_writeup,
-         w.spoiler AS app_spoiler, w.visibility AS app_visibility,
+         w.spoiler AS app_spoiler,
+         x.fato_id IN (SELECT fato_id FROM private_facts) AS private,
          ${titleColumnsSql('f')}, f.ano AS year, f.kind AS kind
     FROM fatos x
     LEFT JOIN watch_notes w ON w.fato_id = x.fato_id
@@ -241,7 +250,7 @@ const factOf = (row: Row): Fact => {
     },
     rating: typeof row['nota'] === 'number' ? row['nota'] : null,
     rewatch: row['reprise'] === 1 || row['app_rewatched'] === 1,
-    private: row['app_visibility'] === 'private',
+    private: row['private'] === 1,
     diaryId: str(row['diary_id']),
     text: str(row['app_writeup']),
     spoiler: row['app_spoiler'] === 1,
@@ -294,7 +303,7 @@ interface Built {
 /** A Letterboxd review: the film, the day she watched it, the text. */
 interface Review {
   readonly film: string
-  readonly day: string
+  readonly day: string | null
   readonly text: string
 }
 
@@ -324,7 +333,8 @@ const build = (
     text: written?.text ?? review?.text ?? null,
     spoiler: written?.spoiler ?? false,
     rewatch: rewatched || sorted.some((fact) => fact.rewatch),
-    visibility: sorted.every((fact) => fact.private)
+    // Anyone else reads only the public Fatos: a private one here is hers.
+    visibility: sorted.some((fact) => fact.private)
       ? ('private' as const)
       : ('public' as const),
     target:
@@ -339,19 +349,22 @@ const build = (
   }
 }
 
-/** The review of the watch: of its film and day, else, for the film's
- * only watch, the latest review of the film. */
+/** The review of the watch: of its film and day. A review with no day,
+ * or the film's only watch when it has no day either, takes the film's
+ * latest review: nothing says it was of another time. */
 const reviewOf = (
   reviews: readonly Review[],
   watch: readonly Fact[],
   only: boolean,
 ) => {
   const film = watch[0]!.film
-  const days = new Set(watch.map((fact) => fact.day))
+  const days = new Set(watch.flatMap((fact) => fact.day ?? []))
   const ofFilm = reviews.filter((review) => review.film === film)
   return (
-    ofFilm.findLast((review) => days.has(review.day)) ??
-    (only ? ofFilm.at(-1) : undefined)
+    ofFilm.findLast((review) => review.day !== null && days.has(review.day)) ??
+    (only
+      ? ofFilm.findLast((review) => review.day === null || days.size === 0)
+      : undefined)
   )
 }
 
@@ -386,6 +399,13 @@ const traktConnected = (person: string) =>
     )
   })
 
+/** Whether her Histórico shows on her Perfil (#1743). */
+export const showsHistory = (person: string) =>
+  readPersonBySlug(person).pipe(
+    Effect.map((p) => p.profile.showHistory),
+    Effect.orElseSucceed(() => false),
+  )
+
 /** Whether the viewer may see her Fato. */
 const shownFact =
   (rule: Visibility, person: string, showHistory: boolean, self: boolean) =>
@@ -398,36 +418,53 @@ const shownFact =
         hidden: false,
       }))
 
-/** A page of her Histórico that `viewer` may see. A Perfil the viewer does
- * not see is `not_found`, as on the Perfil; she sees hers always. */
-export const history = (
-  input: HistoryInput,
-): Effect.Effect<
-  HistoryPage,
-  EngineError | SqliteError,
-  DataStore | Environment | Sqlite
-> =>
+/** A watch as the viewer reads it: whole for her; for anyone else without
+ * the Fonte's name, the Sessão and the Fatos folded in, any of which can
+ * name a Sessão and so its Presentes. */
+const readBy =
+  (self: boolean) =>
+  (item: HistoryItem): HistoryItem =>
+    self
+      ? item
+      : {
+          ...item,
+          source: { kind: item.source.kind, name: '', session: null },
+          facts: [],
+        }
+
+interface Keyed {
+  readonly item: HistoryItem
+  /** Its place in the cursor's order. */
+  readonly key: string
+}
+
+/** Every watch of her Histórico the viewer sees, newest first. */
+interface Read {
+  /** The viewer is she, as herself. */
+  readonly self: boolean
+  /** Whole: the Fonte's name, the Sessão and the Fatos still in. */
+  readonly watches: readonly Keyed[]
+}
+
+type Services = DataStore | Environment | Sqlite
+
+/** Her Histórico as `viewer` may see it, in one read of her Fatos. A
+ * Perfil the viewer does not see is `not_found`, as on the Perfil; she
+ * sees hers always. */
+const readHistory = (
+  person: string,
+  viewer: Viewer,
+  as?: ViewAs,
+): Effect.Effect<Read, EngineError | SqliteError, Services> =>
   Effect.gen(function* () {
-    const limit = input.limit ?? HISTORY_PAGE_SIZE
-    if (!Number.isInteger(limit) || limit < 1 || limit > HISTORY_PAGE_MAX)
-      return yield* engineError(
-        'invalid_usage',
-        `o tamanho da página vai de 1 a ${HISTORY_PAGE_MAX}: ${limit}`,
-      )
-    const rule = yield* visibilityFor(input.viewer, input.as)
-    const person = input.person
+    const rule = yield* visibilityFor(viewer, as)
     const self = !rule.asFollower && rule.viewer === person
     if (!self && !rule.canSeeProfile(person))
       return yield* engineError(
         'not_found',
         `nenhum Perfil se chama '${person}'`,
       )
-    const showHistory = self
-      ? true
-      : yield* readPersonBySlug(person).pipe(
-          Effect.map((p) => p.profile.showHistory),
-          Effect.orElseSucceed(() => false),
-        )
+    const showHistory = self ? true : yield* showsHistory(person)
     const { rows, reviews } = yield* (yield* Sqlite).read((db) =>
       Effect.all({
         rows: db.all(FACTS_SQL, person, person),
@@ -437,12 +474,12 @@ export const history = (
     const facts = rows
       .map(factOf)
       .filter(shownFact(rule, person, showHistory, self))
-    const watches = watchesOf(
+    const built = watchesOf(
       person,
       facts,
       reviews.map((row) => ({
         film: String(row['film']),
-        day: String(row['day']),
+        day: str(row['day']),
         text: String(row['text']),
       })),
     ).filter(
@@ -456,9 +493,43 @@ export const history = (
         }),
     )
     const trakt =
-      self && watches.some(({ item }) => item.source.kind === 'trakt')
+      self && built.some(({ item }) => item.source.kind === 'trakt')
         ? yield* traktConnected(person)
         : false
+    return {
+      self,
+      watches: built.map(({ item, key }) => ({
+        key,
+        item: {
+          ...item,
+          editable:
+            self &&
+            (item.source.kind === 'app' ||
+              item.source.kind === 'session' ||
+              (item.source.kind === 'trakt' && trakt)),
+          ...hiddenNotice(rule, item.target),
+        },
+      })),
+    }
+  })
+
+/** A page of her Histórico that `viewer` may see. A Perfil the viewer does
+ * not see is `not_found`, as on the Perfil; she sees hers always. */
+export const history = (
+  input: HistoryInput,
+): Effect.Effect<HistoryPage, EngineError | SqliteError, Services> =>
+  Effect.gen(function* () {
+    const limit = input.limit ?? HISTORY_PAGE_SIZE
+    if (!Number.isInteger(limit) || limit < 1 || limit > HISTORY_PAGE_MAX)
+      return yield* engineError(
+        'invalid_usage',
+        `o tamanho da página vai de 1 a ${HISTORY_PAGE_MAX}: ${limit}`,
+      )
+    const { self, watches } = yield* readHistory(
+      input.person,
+      input.viewer,
+      input.as,
+    )
     const start =
       input.before === undefined
         ? 0
@@ -466,14 +537,7 @@ export const history = (
     const from = start < 0 ? watches.length : start
     const page = watches.slice(from, from + limit)
     return {
-      items: page.map(({ item }) => ({
-        ...item,
-        editable:
-          self &&
-          (item.source.kind === 'app' ||
-            (item.source.kind === 'trakt' && trakt)),
-        ...hiddenNotice(rule, item.target),
-      })),
+      items: page.map(({ item }) => readBy(self)(item)),
       total: watches.length,
       next:
         from + limit < watches.length && page.length > 0
@@ -481,6 +545,41 @@ export const history = (
           : null,
     }
   })
+
+/** None of a Perfil the viewer does not see. */
+const noneUnseen = <A, R>(
+  read: Effect.Effect<readonly A[], EngineError | SqliteError, R>,
+) =>
+  read.pipe(
+    Effect.catchIf(
+      (error) => error._tag === 'EngineError' && error.code === 'not_found',
+      () => Effect.succeed([] as readonly A[]),
+    ),
+  )
+
+/** Every watch of her Histórico the viewer sees, as `history` gives them;
+ * none of a Perfil the viewer does not see. */
+export const wholeHistory = (person: string, viewer: Viewer) =>
+  noneUnseen(
+    Effect.map(readHistory(person, viewer), ({ self, watches }) =>
+      watches.map(({ item }) => readBy(self)(item)),
+    ),
+  )
+
+/** The same, whole: the Fonte's name, the Sessão and the Fatos still in,
+ * for a read that keeps them to itself (the Feed, which tells a Sessão's
+ * watch by its Fatos and never shows them). */
+export const historyWithFacts = (person: string, viewer: Viewer) =>
+  noneUnseen(
+    Effect.map(readHistory(person, viewer), ({ watches }) =>
+      watches.map(({ item }) => item),
+    ),
+  )
+
+/** The watch with `id`, or that was the Diário entry `id` (#1744). */
+const findWatch = (watches: readonly Keyed[], id: string) =>
+  watches.find(({ item }) => item.id === id || item.target === `diary:${id}`)
+    ?.item
 
 export interface HistoryWatchInput {
   /** Her slug. */
@@ -494,54 +593,54 @@ export interface HistoryWatchInput {
  * there, or unseen, is `not_found`. */
 export const historyWatch = (
   input: HistoryWatchInput,
-): Effect.Effect<
-  HistoryItem,
-  EngineError | SqliteError,
-  DataStore | Environment | Sqlite
-> =>
+): Effect.Effect<HistoryItem, EngineError | SqliteError, Services> =>
   Effect.gen(function* () {
-    const target = `diary:${input.id}`
-    let before: string | undefined
-    for (;;) {
-      const page = yield* history({
-        person: input.person,
-        viewer: input.viewer,
-        limit: HISTORY_PAGE_MAX,
-        ...(before !== undefined && { before }),
-      })
-      const found = page.items.find(
-        (item) => item.id === input.id || item.target === target,
+    const { self, watches } = yield* readHistory(input.person, input.viewer)
+    const found = findWatch(watches, input.id)
+    if (found === undefined)
+      return yield* engineError(
+        'not_found',
+        `nenhuma vez do Histórico é '${input.id}'`,
       )
-      if (found !== undefined) return found
-      if (page.next === null)
-        return yield* engineError(
-          'not_found',
-          `nenhuma vez do Histórico é '${input.id}'`,
-        )
-      before = page.next
-    }
+    return readBy(self)(found)
   })
 
-/** Every watch of her Histórico the viewer sees; none of a Perfil the
- * viewer does not see. */
-export const wholeHistory = (person: string, viewer: Viewer, before?: string) =>
-  Effect.gen(function* () {
-    const items: HistoryItem[] = []
-    let next = before
-    for (;;) {
-      const page = yield* history({
-        person,
-        viewer,
-        limit: HISTORY_PAGE_MAX,
-        ...(next !== undefined && { before: next }),
-      })
-      items.push(...page.items)
-      if (page.next === null) return items
-      next = page.next
-    }
-  }).pipe(
-    Effect.catchIf(
-      (error) => error._tag === 'EngineError' && error.code === 'not_found',
-      () => Effect.succeed([] as HistoryItem[]),
-    ),
+/** Her watch with `id` (or that was the Diário entry `id`), as she sees
+ * hers; `null` for none. For a change she makes to her own Histórico. */
+export const ownWatch = (
+  person: string,
+  id: string,
+): Effect.Effect<HistoryItem | null, EngineError | SqliteError, Services> =>
+  Effect.map(
+    readHistory(person, person),
+    ({ watches }) => findWatch(watches, id) ?? null,
   )
+
+/** Her watches that were Diário entries (#1744), by their `diary:` target,
+ * as the visibility rule sees them, whoever looks, by the rule `history`
+ * follows: public while her Histórico shows on her Perfil and the watch is
+ * no "só eu" one. */
+export const diaryWatchItems = (
+  person: string,
+): Effect.Effect<
+  ReadonlyMap<string, SocialItem>,
+  EngineError | SqliteError,
+  Services
+> =>
+  Effect.gen(function* () {
+    const { watches } = yield* readHistory(person, person)
+    const shown = yield* showsHistory(person)
+    return new Map(
+      watches
+        .filter(({ item }) => item.target.startsWith('diary:'))
+        .map(({ item }): [string, SocialItem] => [
+          item.target,
+          {
+            owner: person,
+            visibility:
+              shown && item.visibility === 'public' ? 'public' : 'private',
+            hidden: false,
+          },
+        ]),
+    )
+  })

@@ -5,9 +5,10 @@
 // films are the distinct ones, and every viewing after a film's first in
 // the year is a repeat, so a Reprise of a film first seen before the year
 // counts its runtime once there. A Lista (#631) narrows either to its films.
-// The public set (#630) leaves out what only her "só eu" watches
-// and "só eu" app watches (#1742) give: those Assistidas, and the films only
-// they make Já vistos.
+// The public set (#630) leaves out what only her "só eu" watches give (an
+// app watch's, #1742, a former Diário entry's among them, or a Sessão's she
+// hid, map #1740: `private_facts`): those Assistidas, and the films only they
+// make Já vistos.
 
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
@@ -57,8 +58,7 @@ export const IS_SHOW = `EXISTS (SELECT 1 FROM filmes s
 
 /** `?2` is 1 for the public set. */
 const SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
-  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM watch_notes
-    WHERE visibility = 'private'))
+  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM private_facts))
   AND ${NOT_SHOW} ORDER BY filme_id`
 
 const REPEATS = `SELECT filme_id FROM assistidas WHERE pessoa = ?1 AND reprise

@@ -63,7 +63,7 @@ const decode = Schema.decodeUnknownEffect(Frontmatter)
 const ID = /^(\d{4}-\d{2}-\d{2})-(\d+)$/
 
 /** `diary/<slug>/<id>.md`. */
-const diaryPath = (author: string, id: string): string =>
+export const diaryPath = (author: string, id: string): string =>
   `${DIARY_FOLDER}/${author}/${id}.md`
 
 /** Every entry's path, `[author, id]`. */
@@ -142,16 +142,25 @@ const entryOf = (
     }
   })
 
-/** Every entry, or only the author's. */
-export const readDiaryEntries = (
-  author?: string,
-): Effect.Effect<readonly DiaryEntry[], EngineError, DataStore> =>
-  Effect.flatMap(entryPaths, (paths) =>
-    Effect.forEach(
-      paths.filter((p) => author === undefined || p.author === author),
-      (p) => readEntry(p.author, p.id),
-    ),
-  )
+/** Every entry that reads, with the paths of those that do not (a field
+ * out of format): the migration keeps those and says so. */
+export const readDiaryEntriesLeniently: Effect.Effect<
+  {
+    readonly entries: readonly DiaryEntry[]
+    readonly unread: readonly string[]
+  },
+  EngineError,
+  DataStore
+> = Effect.gen(function* () {
+  const entries: DiaryEntry[] = []
+  const unread: string[] = []
+  for (const p of yield* entryPaths) {
+    const read = yield* Effect.result(readEntry(p.author, p.id))
+    if (read._tag === 'Success') entries.push(read.success)
+    else unread.push(diaryPath(p.author, p.id))
+  }
+  return { entries, unread }
+})
 
 /** Deletes the entry's document. */
 export const removeDiaryEntry = (

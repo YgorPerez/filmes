@@ -4,12 +4,14 @@
 // or removes one of hers. An app watch is a `pessoa` edit of her Já visto
 // (`People`); a Diário entry became one (#1744). A watch her connected Trakt
 // gave is a `traktWatchEdit` or `traktWatchRemove` (#1745), which also go
-// to Trakt; another import's watch is not hers to change here. Server
+// to Trakt; a Sessão's watch only takes "só eu" (`sessionWatchPrivacy`,
+// map #1740); another import's watch is not hers to change here. Server
 // only.
 
 import {
   filmCovers,
   history,
+  sessionWatchPrivacy,
   traktWatchEdit,
   traktWatchRemove,
   type Engine,
@@ -133,6 +135,30 @@ export function traktWatchesFromEngine(engine: Engine): TraktWatches {
   }
 }
 
+/** Marks her watch of a Sessão "só eu", or public again. */
+export type SessionWatches = {
+  setPrivate: (
+    id: string,
+    hidden: boolean,
+    owner: Owner,
+  ) => Promise<Outcome<unknown>>
+}
+
+export function sessionWatchesFromEngine(engine: Engine): SessionWatches {
+  return {
+    setPrivate: (id, hidden, owner) =>
+      engine.run(
+        sessionWatchPrivacy({
+          person: owner.person,
+          id,
+          private: hidden,
+          author: { name: owner.name, email: owner.email },
+        }),
+        { owner: owner.person },
+      ),
+  }
+}
+
 /** Why a change kept here did not reach Trakt, if it did not. */
 const warningOf = (outcome: Outcome<unknown>): HistoryWarning | null => {
   if (outcome.exitCode !== 0) return null
@@ -149,8 +175,12 @@ function write(
   owner: Owner,
   people: People,
   trakt: TraktWatches,
+  sessions: SessionWatches,
 ): Promise<Outcome<unknown>> {
   if (post.origin === 'trakt') return trakt.write(post, owner)
+  // A Sessão's watch is never removed here: the form has no Apagar.
+  if (post.origin === 'sessao' && post.kind === 'edit')
+    return sessions.setPrivate(post.id, post.fields.private, owner)
   return people.act(owner.person, appAction(post), owner)
 }
 
@@ -179,13 +209,14 @@ export async function historyAction(
   owner: Owner | null,
   people: People,
   trakt: TraktWatches,
+  sessions: SessionWatches,
   origin: string | undefined,
 ): Promise<Response> {
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
   const post = parseHistoryForm(await request.formData())
   if (post === null) return back({ erro: 'pedido' })
-  const outcome = await write(post, poster, people, trakt)
+  const outcome = await write(post, poster, people, trakt, sessions)
   if (outcome.exitCode !== 0)
     return back({ erro: refusalOf(outcome as { output: ErrorOutput }) })
   const warning = post.origin === 'trakt' ? warningOf(outcome) : null
@@ -212,6 +243,7 @@ export const serveHistory = async (request: Request) => {
     owner,
     peopleFromEngine(engine),
     traktWatchesFromEngine(engine),
+    sessionWatchesFromEngine(engine),
     origin,
   )
 }
