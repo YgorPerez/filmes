@@ -1,9 +1,12 @@
 import { accountDeletionSubmit } from '#/content/people-mutations'
-import { MutationForm } from '#/ui/post-form'
+import { MutationForm, PostAnswers } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import { useId } from 'react'
 import type { AccountDeletion } from '@filmes/engine'
-import type { AccountDeletionError } from '#/content/account-deletion-form'
+import {
+  ACCOUNT_DELETION_PAGE,
+  type AccountDeletionError,
+} from '#/content/account-deletion-form'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { ACCOUNT_DELETION as COPY } from './account-deletion.copy'
 import { longDate } from './dates'
@@ -22,6 +25,16 @@ import { Alert } from './ds/status'
 
 const panel = 'flex flex-col gap-sm'
 const list = 'flex list-disc flex-col gap-xs pl-xl'
+
+// Each wrong confirmation starts over, even when the URL already says
+// erro=handle. Wait for navigation to finish before restoring the viewport.
+function afterConfirmation(to: string, form: HTMLFormElement) {
+  if (to !== `${ACCOUNT_DELETION_PAGE}?erro=handle`) return false
+  return () => {
+    form.reset()
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+}
 
 /** The confirmation page; `deletion` null when this server cannot delete
  * a Conta (the git store). */
@@ -73,46 +86,48 @@ export function AccountDeletionScreen({
             </ul>
             <p>{COPY.again}</p>
           </section>
-          <MutationForm
-            submit={accountDeletionSubmit}
-            action={action}
-            className="flex flex-col gap-lg"
-          >
-            <FieldLabel
-              label={COPY.confirm(deletion.handle)}
-              error={
-                error === undefined
-                  ? undefined
-                  : { id: errorId, text: COPY.errors[error] }
-              }
+          <PostAnswers onAnswer={afterConfirmation}>
+            <MutationForm
+              submit={accountDeletionSubmit}
+              action={action}
+              className="flex flex-col gap-lg"
             >
-              <input
-                name="confirmar"
-                required
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                className={FIELD}
-                aria-invalid={error === 'handle'}
-                aria-describedby={error === undefined ? undefined : errorId}
-              />
-            </FieldLabel>
-            <div className="flex flex-wrap gap-sm">
-              <button
-                type="submit"
-                className={buttonClass({ variant: 'danger' })}
+              <FieldLabel
+                label={COPY.confirm(deletion.handle)}
+                error={
+                  error === undefined
+                    ? undefined
+                    : { id: errorId, text: COPY.errors[error] }
+                }
               >
-                <Icon name="trash" size={20} />
-                {COPY.submit}
-              </button>
-              <AppLink
-                href={myTastePath('conta')}
-                className={buttonClass({ variant: 'secondary' })}
-              >
-                {COPY.cancel}
-              </AppLink>
-            </div>
-          </MutationForm>
+                <input
+                  name="confirmar"
+                  required
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className={FIELD}
+                  aria-invalid={error === 'handle'}
+                  aria-describedby={error === undefined ? undefined : errorId}
+                />
+              </FieldLabel>
+              <div className="flex flex-wrap gap-sm">
+                <button
+                  type="submit"
+                  className={buttonClass({ variant: 'danger' })}
+                >
+                  <Icon name="trash" size={20} />
+                  {COPY.submit}
+                </button>
+                <AppLink
+                  href={myTastePath('conta')}
+                  className={buttonClass({ variant: 'secondary' })}
+                >
+                  {COPY.cancel}
+                </AppLink>
+              </div>
+            </MutationForm>
+          </PostAnswers>
         </>
       )}
     </Screen>
