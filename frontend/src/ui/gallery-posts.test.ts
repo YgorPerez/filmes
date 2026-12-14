@@ -1,46 +1,85 @@
-// The Galeria's posts (#562, #566, #567): each sends its form to its
-// route and reads the JSON back; a refused or failed request reads as
-// `indisponivel`, so the poster says why instead of hanging.
-import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { postNominate } from './gallery-nominate'
 import { postSeen } from './gallery-seen'
 import { postWatchlist } from './gallery-watchlist'
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
+type GalleryAnswer = Awaited<
+  ReturnType<typeof postSeen | typeof postWatchlist | typeof postNominate>
+>
+type GallerySubmit = (
+  route: string,
+  form: FormData,
+) => Promise<{ value: GalleryAnswer } | { status: number }>
 
-const answering = (answer: () => Promise<Response>) => {
-  const answered = vi.fn<typeof fetch>(answer)
-  vi.stubGlobal('fetch', answered)
-  return answered
-}
-
-const form = () => {
-  const sent = new FormData()
-  sent.append('filme', 'tt9000104')
-  return sent
-}
+const mutations = vi.hoisted(() => ({
+  markSeenSubmit: vi.fn<GallerySubmit>(),
+  toggleWatchlistSubmit: vi.fn<GallerySubmit>(),
+  nominateFromGallerySubmit: vi.fn<GallerySubmit>(),
+}))
+vi.mock('#/content/catalog-mutations', () => mutations)
 
 describe.each([
-  ['Já vi', postSeen, '/galeria/ja-vi', { mark: 8, undo: [] }],
-  ['Quero ver', postWatchlist, '/galeria/quero-ver', { watchlist: 'filmes' }],
-  ['Indicação', postNominate, '/galeria/indicar', { nominated: 'entrou' }],
-] as const)('the Galeria post of %s', (_, post, route, answer) => {
-  it('posts the form to its route and reads the answer', async () => {
-    const fetched = answering(() => Promise.resolve(Response.json(answer)))
-    const sent = form()
-    expect(await post(sent)).toEqual(answer)
-    expect(fetched).toHaveBeenCalledWith(route, { method: 'POST', body: sent })
-  })
+  [
+    'Já vi',
+    postSeen,
+    mutations.markSeenSubmit,
+    '/galeria/ja-vi',
+    { nota: '8' },
+    { mark: 8, undo: [] },
+  ],
+  [
+    'Quero ver',
+    postWatchlist,
+    mutations.toggleWatchlistSubmit,
+    '/galeria/quero-ver',
+    { lista: 'sim' },
+    { watchlist: 'filmes' },
+  ],
+  [
+    'Indicação',
+    postNominate,
+    mutations.nominateFromGallerySubmit,
+    '/galeria/indicar',
+    { sessao: 'sexta' },
+    { nominated: 'entrou' },
+  ],
+] as const)(
+  'the Galeria post of %s',
+  (_, post, submit, route, fields, answer) => {
+    beforeEach(() => {
+      submit.mockReset()
+    })
 
-  it('reads a refused request as unavailable', async () => {
-    answering(() => Promise.resolve(new Response('', { status: 500 })))
-    expect(await post(form())).toEqual({ error: 'indisponivel' })
-  })
+    const form = () => {
+      const sent = new FormData()
+      sent.set('filme', 'tt9000104')
+      for (const [name, value] of Object.entries(fields)) sent.set(name, value)
+      return sent
+    }
 
-  it('reads a request that never arrived as unavailable', async () => {
-    answering(() => Promise.reject(new TypeError('offline')))
-    expect(await post(form())).toEqual({ error: 'indisponivel' })
-  })
-})
+    it('sends the form to its mutation and returns the saved value', async () => {
+      submit.mockResolvedValueOnce({ value: answer })
+      const sent = form()
+      expect(await post(sent)).toEqual(answer)
+      expect(submit).toHaveBeenCalledWith(route, sent)
+    })
+
+    it('keeps the reason when the mutation returns a domain error', async () => {
+      const value = { error: 'pedido' } as const
+      submit.mockResolvedValueOnce({ value })
+      expect(await post(form())).toEqual(value)
+    })
+
+    it('reads a refused request as unavailable', async () => {
+      submit.mockResolvedValueOnce({ status: 403 })
+      expect(await post(form())).toEqual({ error: 'indisponivel' })
+      expect(submit).toHaveBeenCalledWith(route, expect.any(FormData))
+    })
+
+    it('reads a request that never arrived as unavailable', async () => {
+      submit.mockRejectedValueOnce(new TypeError('offline'))
+      expect(await post(form())).toEqual({ error: 'indisponivel' })
+      expect(submit).toHaveBeenCalledWith(route, expect.any(FormData))
+    })
+  },
+)
