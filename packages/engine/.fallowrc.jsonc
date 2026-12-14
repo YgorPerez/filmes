@@ -7,4 +7,26 @@
     // (`frontend/vite.worker.config.ts`). No import points to it.
     "src/evaluation/admin-worker.ts",
   ],
+  "boundaries": {
+    "zones": [
+      { "name": "sqlite", "patterns": ["src/sqlite/**"] },
+      { "name": "compat", "patterns": ["src/compat/**"] },
+      { "name": "runtime", "patterns": ["src/runtime/**"] },
+      { "name": "recommendation", "patterns": ["src/recommendation/**"] },
+      { "name": "billboard", "patterns": ["src/billboard/**"] },
+      { "name": "sessions", "patterns": ["src/sessions/**"] },
+      { "name": "stats", "patterns": ["src/stats/**"] },
+      { "name": "rebuild", "patterns": ["src/rebuild/**"] },
+    ],
+    "rules": [
+      // Low-level SQLite layer does not depend on recommendation, billboard,
+      // sessions, or stats.
+      {
+        "from": "sqlite",
+        "allow": ["sqlite", "runtime", "compat", "rebuild"],
+      },
+      // Compat shims stay self-contained.
+      { "from": "compat", "allow": ["compat"] },
+    ],
+  },
 }
