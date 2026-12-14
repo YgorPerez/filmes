@@ -122,13 +122,6 @@ export const THIN_YEAR: YearInReviewPage = {
   covers: {},
 }
 
-/** Iara's 2025: nothing seen with a date. */
-export const EMPTY_REVIEW: YearInReviewPage = {
-  name: 'Iara',
-  review: NOTHING,
-  covers: {},
-}
-
 /** Lia's 2025: no film, only episodes (#629). */
 export const SHOWS_ONLY_YEAR: YearInReviewPage = {
   name: 'Lia',

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ValidatedForm } from './kit/mutation-form'
+import { ValidatedForm } from './mutation-form'
 import { OPERATIONS } from './operations.copy'
 import { Alert, Disclosure, Section, Submit } from './person-parts'
 
@@ -7,7 +7,7 @@ import { Alert, Disclosure, Section, Submit } from './person-parts'
 // action in `acao`. The Operações screens take the alert, the fold, the
 // section and the submit button of the Dono screens from here, with the rest of their
 // parts, which keeps person-parts under fallow's coupling threshold (its
-// fan-in at most the project's p95), as person-parts does for kit/status.
+// fan-in at most the project's p95), as person-parts does for ds/status.
 
 export { Alert, Disclosure, Section, Submit }
 

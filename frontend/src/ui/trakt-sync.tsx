@@ -1,15 +1,15 @@
 import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { TRAKT_PATH } from '#/content/trakt-form'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
-import { FoldRow } from './kit/fold-row'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { FoldRow } from './ds/fold-row'
 import { buttonClass } from './ds/button-class'
-import { ValidatedForm } from './kit/mutation-form'
-import { RowArrow } from './kit/row-arrow'
+import { ValidatedForm } from './mutation-form'
+import { RowArrow } from './ds/row-arrow'
 import { Alert, Section, Submit } from './person-parts'
 import { TRAKT_SYNC as COPY } from './trakt-sync.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 /** What the import page knows of a Pessoa's Trakt (#269). */
 export type TraktLinkView = {

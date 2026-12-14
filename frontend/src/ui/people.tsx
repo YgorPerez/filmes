@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import { AppLink } from '#/ui/app-link'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -10,11 +10,11 @@ import type { PersonEntry } from '#/platform/people'
 import type { PeopleRefusal } from '#/content/people-search'
 import { personPath } from '#/content/paths'
 import { HOUSEHOLDS_PATH } from '#/content/household-form'
-import { buttonVariants } from './kit/button-variants'
+import { formButtonClass } from './ds/button-class'
 import { PEOPLE } from './people.copy'
-import { useMutationSubmit } from './kit/mutation-submit'
-import { OwnerTag } from './kit/owner-tag'
-import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
+import { useMutationSubmit } from './mutation-submit'
+import { OwnerTag } from './owner-tag'
+import { refusalOn, useRefusalInPlace } from './refusal-in-place'
 import {
   Alert,
   Disclosure,
@@ -24,7 +24,7 @@ import {
   Submit,
   ActionTextField,
 } from './person-parts'
-import { RowArrow } from './kit/row-arrow'
+import { RowArrow } from './ds/row-arrow'
 
 /** The create form as it comes back: why it was refused, what was typed. */
 export type CreateState = {
@@ -136,7 +136,7 @@ export function PeopleList({
           the bar keeps its four tabs. */}
       <AppLink
         href={HOUSEHOLDS_PATH}
-        className={buttonVariants({
+        className={formButtonClass({
           variant: 'option',
           className: 'self-start',
         })}

@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import type {
   Billboard as BillboardModel,
   BillboardLine,
@@ -44,7 +44,7 @@ import { focusInToast } from './toast-focus'
 import { BILLBOARD, titleKind } from './billboard.copy'
 import { BillboardKind, useTitleKind } from './billboard-kind'
 import { ShelfLabel } from './session-marks'
-import { KitIcon } from './kit/icon'
+import { InlineIcon } from './ds/icons'
 
 // The Cartaz [billboard] of a Session (`cartaz/__init__.py`, `cartaz.js`):
 // the request on the shelf label, the legend, what left the previous
@@ -739,7 +739,7 @@ function SharedLines({
     <details className="group/shared">
       <summary className="flex min-h-touch cursor-pointer list-none items-center gap-xs text-control-s text-fg-2 [&::-webkit-details-marker]:hidden">
         <span>{BILLBOARD.sharedCount(lines.length)}</span>
-        <KitIcon
+        <InlineIcon
           name="chevron"
           className="size-4 shrink-0 transition-[rotate] group-open/shared:rotate-180 motion-reduce:transition-none"
         />

@@ -21,7 +21,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { SEED_GRID } from './seed-grid.copy'
-import { POST_FAILED } from './kit/status'
+import { POST_FAILED } from './ds/status'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
@@ -44,7 +44,7 @@ const { searched, GODFATHER } = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('./kit/film-search', () => ({
+vi.mock('./film-search', () => ({
   searchFilms: (query: string) => {
     searched.push(query)
     // An id the fake server fails on, as a server down.

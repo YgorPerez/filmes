@@ -23,9 +23,9 @@ import { PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
 import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
 import { filmViewQuery, type FilmViewData } from './film-view-query'
 import { useFilmAnswer } from './film-view-sheet'
-import { PostAnswers } from './kit/mutation-form'
+import { PostAnswers } from './mutation-form'
 import { SESSION_SHEET } from './session-film-sheet.copy'
-import { TrailerPlayer } from './kit/trailer-player'
+import { TrailerPlayer } from './trailer-player'
 
 // The film's sheet opened from a Session (#1534): the whole film page, the
 // same `FilmView` as `/filme/<id>` and the Galeria's sheet, never weaker

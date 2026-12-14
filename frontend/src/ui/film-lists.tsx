@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import type { FilmListJson } from '@filmes/engine'
 import {
   LIST_ACTIONS,

@@ -5,13 +5,13 @@ import { OPENING } from './page-skeleton'
 import type { PairFilm, PairwisePage } from '#/platform/pairwise'
 import { GroupPickQuestion } from './group-pick'
 import { buttonVariants } from './session-actions'
-import { ValidatedForm } from './kit/mutation-form'
-import { Alert } from './kit/status'
+import { ValidatedForm } from './mutation-form'
+import { Alert } from './ds/status'
 import { Notice } from './ds/notice'
 import { GROUP_PICK } from './group-pick.copy'
 import { PAIRWISE } from './pairwise.copy'
 import { FilmCover } from './session-marks'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 /** The link's address, carried by the answer's form. */
 export type PairwiseLink = { session: string; token: string; person: string }

@@ -1,5 +1,5 @@
 import type { TasteAnalysis, TasteItem } from '@filmes/engine'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 import { Panel } from './ds/panel'
 import { Item, Meta } from './person-parts'
 import { TASTE_ANALYSIS } from './person-taste-analysis.copy'

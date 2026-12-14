@@ -11,7 +11,7 @@ import {
 import { postNominate } from '#/ui/gallery-nominate'
 import { postSeen } from '#/ui/gallery-seen'
 import { postWatchlist } from '#/ui/gallery-watchlist'
-import { useKeptListPages } from '#/ui/kit/infinite-list'
+import { useKeptListPages } from '#/ui/infinite-list'
 import { PageSkeleton } from '#/ui/page-skeleton'
 import { pendingShape } from '#/ui/page-pending'
 

@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import {
   createContext,
   useContext,
@@ -18,19 +18,19 @@ import {
 } from '#/content/person-action'
 import { ROW_ACTION } from './person-action-style'
 import { PERSON } from './person.copy'
-import { FIELD } from './kit/field'
-import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
-import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { FieldLabel } from './kit/field-label'
-import { KitIcon as Icon } from './kit/icon'
-import { Alert, PlainNotice, PostFailed } from './kit/status'
+import { FIELD } from './ds/field-class'
+import { useMutationSubmit, useHydrated } from './mutation-submit'
+import { refusalOn, useRefusalInPlace } from './refusal-in-place'
+import { FieldLabel } from './ds/field-label'
+import { InlineIcon as Icon } from './ds/icons'
+import { Alert, PlainNotice, PostFailed } from './ds/status'
 import { ShadcnButton as Button } from './shadcn/button'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
 // them: the alert and the notice, a section's card, the fields, the forms
 // that post an action and their submit button. The alert and the notice
-// are kit/status's; these screens take them from here with the rest of
-// their parts, which keeps kit/status under fallow's coupling threshold
+// are ds/status's; these screens take them from here with the rest of
+// their parts, which keeps ds/status under fallow's coupling threshold
 // (its fan-in at most the project's p95).
 
 export { Alert, PlainNotice, PostFailed }

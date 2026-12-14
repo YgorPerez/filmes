@@ -4,8 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { useHydrated } from './kit/mutation-submit'
-import { FoldRow } from './kit/fold-row'
+import { useHydrated } from './mutation-submit'
+import { FoldRow } from './ds/fold-row'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
   STEPS,

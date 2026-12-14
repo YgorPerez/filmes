@@ -11,8 +11,8 @@ import {
 } from 'react'
 import { DJ_PANEL } from './dj-panel.copy'
 import { Button } from './ds/button'
-import { buttonVariants } from './kit/button-variants'
-import { KitIcon as Icon } from './kit/icon'
+import { formButtonClass } from './ds/button-class'
+import { InlineIcon as Icon } from './ds/icons'
 import type { TagAnswer } from '#/platform/catalog-search'
 import { useTagChips, type TagChip } from './tag-chips'
 import { SliderRow, type PanelSteps } from './dj-panel-parts'
@@ -142,7 +142,7 @@ export function PanelButton({
             onOpen()
           })
         }
-        className={buttonVariants({ variant: 'commit', className: 'gap-sm' })}
+        className={formButtonClass({ variant: 'commit', className: 'gap-sm' })}
       >
         <Icon name="tools" className="size-4 shrink-0" />
         {DJ_PANEL.adjust}

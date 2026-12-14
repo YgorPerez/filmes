@@ -13,7 +13,7 @@ import { sessionPath } from '#/content/session-paths'
 import { GuestJoin } from '#/ui/guest-link'
 import { JoinCodeForm } from '#/ui/join-code'
 import { JOIN_CODE } from '#/ui/join-code.copy'
-import { SiteFooter } from '#/ui/kit/site-footer'
+import { SiteFooter } from '#/ui/site-footer'
 import { BrandBar } from '#/ui/outside-shell'
 import { LinkHeader, LinkPicker, LinkUnavailable } from '#/ui/session-link'
 import { PARTICIPATION } from '#/ui/session-link.copy'
@@ -35,7 +35,7 @@ export const Route = createFileRoute('/participar')({
   // Her Quem já viu? (#543) is read apart, by her films page (#1059).
   // `beforeLoad` runs on each preload and again on the tap: the read is
   // shared for a few seconds, so tapping her name asks the server once
-  // (#1041). A post through `useFetchForm` marks it stale.
+  // (#1041). A post through `useMutationSubmit` marks it stale.
   beforeLoad: async ({ search, location, context: { queryClient } }) => {
     const asked = askedLinkPage(location.pathname)
     const { link, closed } = await queryClient.fetchQuery({

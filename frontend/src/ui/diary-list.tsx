@@ -7,11 +7,11 @@ import { DIARY } from './diary.copy'
 import { DiaryEntryForm, type DiaryEntryValues } from './diary-entry-form'
 import { shortDate } from './dates'
 import { MENU_ROW } from './ds/menu-row'
-import type { MorePages } from './kit/more-button'
-import { PagedList } from './kit/paged-list'
+import type { MorePages } from './more-button'
+import { PagedList } from './paged-list'
 import { ITEM_ROW, ItemBody, Meta } from './person-parts'
-import { SpoilerFold } from './kit/spoiler-fold'
-import { RowMenu } from './kit/row-menu'
+import { SpoilerFold } from './spoiler-fold'
+import { RowMenu } from './ds/row-menu'
 
 // Her Diário (#593): the entries, newest first, each with its day, its
 // Nota, whether it was a Revisão and whether only she sees it, then the

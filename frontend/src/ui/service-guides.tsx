@@ -1,5 +1,5 @@
 import { AppLink } from '#/ui/app-link'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 import { PERSON_IMPORTS } from './imports.copy'
 
 // How to get the file of each site the Importar reads (IMDb, Simkl,

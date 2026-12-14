@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { PushDeviceView, PushSettingsView } from '#/platform/push'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
-import { Alert } from './kit/status'
+import { Alert } from './ds/status'
 import { Panel } from './ds/panel'
 import {
   currentEndpoint,
@@ -17,7 +17,7 @@ import {
   nextKinds,
 } from './push-client'
 import { PUSH_SETTINGS as COPY } from './push-settings.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // Meu gosto's "Avisos neste aparelho" (#582, map #457): a switch for this
 // browser, which asks the permission and subscribes it, and her list of

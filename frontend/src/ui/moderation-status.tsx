@@ -2,7 +2,7 @@ import type {
   ModerationNotice,
   ModerationRefusal,
 } from '#/content/moderation-form'
-import { Alert, PlainNotice } from './kit/status'
+import { Alert, PlainNotice } from './ds/status'
 import { MODERATION } from './moderation.copy'
 
 /** What the last Moderação form did, on the page it went back to: the

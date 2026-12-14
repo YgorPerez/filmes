@@ -6,7 +6,7 @@ import type { Compatibility, CompatibilityFilm } from '@filmes/engine'
 import { comparePath, personPath } from '#/content/paths'
 import type { ReactNode } from 'react'
 import { Panel } from './ds/panel'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 import { Meta } from './person-parts'
 import { COMPATIBILITY } from './person-compatibility.copy'
 

@@ -1,7 +1,7 @@
 import { AppLink } from '#/ui/app-link'
 import { statsPath, yearInReviewPath, type StatsKind } from '#/content/paths'
 import { CHOSEN_CURRENT } from './ds/chosen'
-import { buttonVariants } from './kit/button-variants'
+import { formButtonClass } from './ds/button-class'
 import { STATS } from './stats.copy'
 import { YEAR_IN_REVIEW } from './year-in-review.copy'
 
@@ -25,7 +25,7 @@ export interface StatsLinks {
 }
 
 // The year shown is her choice: the chosen look (#1283).
-const TAB = buttonVariants({ variant: 'option', className: CHOSEN_CURRENT })
+const TAB = formButtonClass({ variant: 'option', className: CHOSEN_CURRENT })
 
 const KINDS: ReadonlyArray<StatsKind> = ['films', 'shows', 'all']
 
@@ -123,7 +123,7 @@ export function StatsYearTabs({
       {review !== null && (
         <AppLink
           href={links.review(slug, review, kind)}
-          className={buttonVariants({ variant: 'link' })}
+          className={formButtonClass({ variant: 'link' })}
         >
           {YEAR_IN_REVIEW.link.year(review)} →
         </AppLink>

@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import { ratingField } from '#/content/rating-form'
 import { seenField } from '#/content/gallery-rating'
 import { GALLERY_RATING } from './gallery-rating.copy'

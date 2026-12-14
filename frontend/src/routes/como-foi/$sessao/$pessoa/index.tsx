@@ -6,7 +6,7 @@ import {
 } from '#/content/quick-reaction-address'
 import { readQuickReaction } from '#/content/quick-reaction'
 import { sessionLinkHeaders } from '#/content/session-link-address'
-import { SiteFooter } from '#/ui/kit/site-footer'
+import { SiteFooter } from '#/ui/site-footer'
 import { QuickReaction } from '#/ui/quick-reaction'
 import { QUICK_REACTION } from '#/ui/quick-reaction.copy'
 

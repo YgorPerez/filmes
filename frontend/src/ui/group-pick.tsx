@@ -2,13 +2,13 @@ import { AppLink } from '#/ui/app-link'
 import { useRef, type RefObject } from 'react'
 import type { PairwisePage, PickGroup } from '#/platform/pairwise'
 import { buttonVariants } from './session-actions'
-import { ValidatedForm } from './kit/mutation-form'
-import { Alert } from './kit/status'
+import { ValidatedForm } from './mutation-form'
+import { Alert } from './ds/status'
 import { GROUP_PICK } from './group-pick.copy'
 import type { PairwiseLink } from './pairwise'
 import { FilmCover } from './session-marks'
-import { useMarkedAtHydration } from './kit/marked-at-hydration'
-import { useHydrated } from './kit/mutation-submit'
+import { useMarkedAtHydration } from './marked-at-hydration'
+import { useHydrated } from './mutation-submit'
 
 /** One group, as a compact row (#1099): a checkbox with the group's name,
  * its labels and its three tapes side by side; the titles are for the

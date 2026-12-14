@@ -12,16 +12,16 @@ import {
   type CsvPreviewer,
 } from '#/content/csv-map'
 import { CSV_MAPPER as COPY } from './csv-mapper.copy'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
-import { FilePicker } from './kit/file-picker'
-import { FilmTitle } from './kit/film-title'
-import { Option } from './kit/option'
-import { ValidatedForm } from './kit/mutation-form'
-import { StatTile } from './kit/stat-tile'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { FilePicker } from './ds/file-picker'
+import { FilmTitle } from './ds/film-title'
+import { Option } from './ds/option'
+import { ValidatedForm } from './mutation-form'
+import { StatTile } from './ds/stat-tile'
 import { Alert, Section, Submit } from './person-parts'
 import { Button } from './ds/button'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // "Outro CSV" (#645): any CSV, with the columns she maps. The browser reads
 // the header, so each field offers the file's columns (the likely one

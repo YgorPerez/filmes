@@ -10,14 +10,14 @@ import { FilterFields } from './ds/filter-fields'
 import { FILTER_SHEET } from './ds/filter-sheet.copy'
 import { cycle, type FilterState } from './ds/filter-state'
 import { TriChip } from './ds/tri-chip'
-import { useHydrated } from './kit/mutation-submit'
-import { Option } from './kit/option'
-import { ValidatedForm } from './kit/mutation-form'
+import { useHydrated } from './mutation-submit'
+import { Option } from './ds/option'
+import { ValidatedForm } from './mutation-form'
 import { SelectField, ActionTextField } from './person-parts'
 import { ONLY_OURS } from './only-ours.copy'
 import { movedSteps } from './preset-summary'
 import { SESSIONS } from './sessions.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // The form of what a Programa marks: a Casa's Padrões (#489) and a
 // Programa on Meu gosto (#1154) are the same fields.

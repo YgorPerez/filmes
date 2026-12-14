@@ -5,7 +5,7 @@ import {
   type StatsKind,
 } from '#/content/paths'
 import { ImportsFrame } from './imports'
-import { PageHead } from './kit/page-head'
+import { PageHead } from './ds/page-head'
 import { Alert } from './person-parts'
 import { PUBLIC_STATS } from './public-stats.copy'
 import { PeriodTabs, StatsBody } from './stats'

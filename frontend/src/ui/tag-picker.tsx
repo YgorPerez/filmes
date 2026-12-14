@@ -1,9 +1,9 @@
 import type { PopularTag, TagMatch } from '@filmes/engine'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { TagAnswer } from '#/platform/catalog-search'
-import { FIELD } from './kit/field'
-import { KitIcon as Icon } from './kit/icon'
-import { Option } from './kit/option'
+import { FIELD } from './ds/field-class'
+import { InlineIcon as Icon } from './ds/icons'
+import { Option } from './ds/option'
 import { labelOf, type TagChip, type TagChips } from './tag-chips'
 import { TAG_PICKER } from './tag-picker.copy'
 

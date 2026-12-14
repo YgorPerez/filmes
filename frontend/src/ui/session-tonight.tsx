@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import { AppLink } from '#/ui/app-link'
 import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler, ReactNode } from 'react'
@@ -7,8 +7,8 @@ import { FilmDetails } from './film-details'
 import { buttonVariants } from './session-actions'
 import { TONIGHT, type Missing } from './session-tonight.copy'
 import { WatchProvidersBlock } from './watch-providers'
-import { FilmTitle } from './kit/film-title'
-import { KitIcon } from './kit/icon'
+import { FilmTitle } from './ds/film-title'
+import { InlineIcon } from './ds/icons'
 
 /** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
  * without who is still voting. */
@@ -133,7 +133,7 @@ export function SessionTonight({
 function ConfirmedMark() {
   return (
     <span className="inline-flex items-center gap-2xs text-caption font-semibold text-fg">
-      <KitIcon name="check" className="size-[14px] text-ok" />
+      <InlineIcon name="check" className="size-[14px] text-ok" />
       {TONIGHT.confirmedMark}
     </span>
   )

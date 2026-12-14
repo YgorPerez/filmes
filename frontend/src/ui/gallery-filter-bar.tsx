@@ -36,7 +36,7 @@ import {
   GallerySortMenu,
   type HrefOf,
 } from './gallery-quick-filters'
-import { useHydrated } from './kit/mutation-submit'
+import { useHydrated } from './mutation-submit'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
 import { SeenAndRating } from './seen-and-rating'

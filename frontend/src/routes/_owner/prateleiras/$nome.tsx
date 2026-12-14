@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { useListPages } from '#/ui/kit/infinite-list'
+import { useListPages } from '#/ui/infinite-list'
 import { shelfQuery } from '#/ui/shelf-query'
 import { ShelfScreen, ShelfSkeleton, UnknownShelf } from '#/ui/shelf-page'
 

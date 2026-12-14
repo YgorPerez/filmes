@@ -8,14 +8,14 @@ import type {
 } from '#/platform/show-progress'
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
-import { KitIcon as Icon } from './kit/icon'
-import { ValidatedForm } from './kit/mutation-form'
-import { Slip } from './kit/slip'
-import { Alert } from './kit/status'
+import { InlineIcon as Icon } from './ds/icons'
+import { ValidatedForm } from './mutation-form'
+import { Slip } from './ds/slip'
+import { Alert } from './ds/status'
 import { Notice } from './ds/notice'
 import { SHOW_PROGRESS } from './show-progress.copy'
 import { personTarget, type ShowFormTarget } from './show-form-target'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // Continuar assistindo (#520): a Pessoa's shows in progress, each with its
 // cover, the next episode ("T2E5 a seguir") and its title, a "Vi" that marks

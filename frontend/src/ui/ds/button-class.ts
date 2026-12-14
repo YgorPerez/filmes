@@ -1,4 +1,6 @@
-import { cx } from './cx'
+import { cva } from 'class-variance-authority'
+import { CHOSEN_PRESSED } from './chosen'
+import { cx, withMergedClasses } from './cx'
 
 // The classes of the design system's buttons (#986), apart from the
 // components in `button.tsx`, so a link can look like a button.
@@ -7,7 +9,9 @@ export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
 export type ButtonSize = 'md' | 'lg'
 
 const BASE =
-  'inline-flex cursor-pointer select-none items-center justify-center gap-2 font-ui no-underline transition-[border-color,transform] duration-(--duration-state) ease-(--ease-house) active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+  'inline-flex cursor-pointer select-none items-center justify-center gap-2 font-ui no-underline transition-[border-color,transform] duration-(--duration-state) ease-(--ease-house) active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100'
+const FOCUS =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
 const VARIANTS: Record<ButtonVariant, string> = {
   // Disabled, the velvet goes: a faded velvet read as a light velvet, the
@@ -38,9 +42,32 @@ export function buttonClass({
 }: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
   return cx(
     BASE,
+    FOCUS,
     SIZES[size],
     VARIANTS[variant],
     variant === 'quiet' && 'min-h-11 px-2',
     className,
   )
 }
+
+// Form controls and links share the button base. Their secondary action
+// can also stay pressed, or commit a change in a nested form.
+const variants = cva(cx(BASE, 'min-h-touch gap-sm text-control-m'), {
+  variants: {
+    variant: {
+      primary: cx(VARIANTS.primary, 'px-xl'),
+      big: cx(VARIANTS.primary, 'min-h-13 w-full px-3xl'),
+      option: `rounded-md border-(length:--border-width-stroke) border-rule-strong bg-surface px-xl text-ink hover:border-ink aria-pressed:border-2 ${CHOSEN_PRESSED}`,
+      // The step a form exists for when the screen's one velvet is taken
+      // or too loud (#330: "Gravar" of an edit, "Tirar de vez"): the
+      // secondary in bold. Never the pressed look, which says chosen:
+      // under a marked group option, it read as one more choice (#347).
+      commit:
+        'rounded-md border-(length:--border-width-stroke) border-rule-strong bg-surface px-xl text-control-m font-bold text-ink hover:border-ink',
+      link: 'justify-start px-0 text-control-s text-ink-2 underline underline-offset-3 active:scale-100',
+    },
+  },
+  defaultVariants: { variant: 'primary' },
+})
+
+export const formButtonClass = withMergedClasses(variants)

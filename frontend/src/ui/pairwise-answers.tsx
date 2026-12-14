@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import type { WaitingAnswers } from '@filmes/engine'
 import { buttonVariants } from './session-actions'
 import type { FormEventHandler } from 'react'

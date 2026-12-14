@@ -8,7 +8,7 @@ import type { FilmListJson } from '@filmes/engine'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FilmListEditor } from './film-list-editor'
 
-vi.mock('./kit/film-search', () => ({
+vi.mock('./film-search', () => ({
   searchFilms: (query: string) =>
     Promise.resolve({
       query,

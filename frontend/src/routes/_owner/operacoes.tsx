@@ -29,7 +29,7 @@ export const Route = createFileRoute('/_owner/operacoes')({
   beforeLoad: ({ context }) => {
     if (!context.owner.admin) throw notFound()
   },
-  // A post loads the page again itself, once (`useFetchForm`), the shell's
+  // A post loads the page again itself, once (`useMutationSubmit`), the shell's
   // strip of a failing push with it.
   loader: async ({ deps }) => {
     const [page, flags] = await Promise.all([

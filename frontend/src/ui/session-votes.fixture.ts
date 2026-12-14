@@ -137,17 +137,6 @@ export const OWNER_DECK: VoteDeck = {
   people: BRUNO_SEES,
 }
 
-/** Iara's deck after she voted. */
-const AFTER_FILMS = withSheets(VOTED.films, 'iara')
-
-export const GUEST_AFTER: VoteDeck = {
-  version: VOTED.version,
-  films: AFTER_FILMS,
-  round: AFTER_FILMS.filter((f) => !f.mine),
-  left: VOTED.left,
-  people: IARA_SEES,
-}
-
 /** Each film's page as the sheet reads it (#1534): the sample page, named
  * and drawn as the link's film. */
 const pageOf = (film: (typeof FILMS)[number]) => ({

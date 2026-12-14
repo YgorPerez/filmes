@@ -141,13 +141,11 @@ jobs:
         run: node scripts/code-budget.ts
 
       # Diff-based fallow + React Doctor gate on `spec/*` PRs: fails only when
-      # HEAD is worse than the merge base, unless a person adds
-      # `code-health-reviewed`.
+      # HEAD is worse than the merge base.
       - name: Code health
         if: needs.plan.outputs.mode == 'affected' && github.event_name == 'pull_request'
         env:
           BASE: origin/${{ github.base_ref }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: node scripts/check-code-health.ts "$BASE"
 
       # Each package's `tsc`, with the Effect diagnostics.

@@ -9,7 +9,6 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
   parseQueue,
@@ -397,7 +396,7 @@ describe('QueueScreen, reprocessing and refusals', () => {
   })
 })
 
-describe('QueueScreen, before the JavaScript', () => {
+describe('QueueScreen, search results', () => {
   const LOST = 'filme-perdido-2001-91d7fc73cdee'
   const answer = (films: unknown[]) =>
     ({
@@ -412,7 +411,7 @@ describe('QueueScreen, before the JavaScript', () => {
       },
     }) as never
   const page = (search: unknown) => {
-    document.body.innerHTML = renderToString(
+    cleanup(); render(
       <QueueScreen
         queue={QUEUE_PAGE}
         search={{ item: LOST, answer: search } as never}

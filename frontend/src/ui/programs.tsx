@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import type { ReactNode } from 'react'
 import {
   PROGRAM_SAVE_REFUSALS,
@@ -10,9 +10,9 @@ import type { MyPrograms } from '#/platform/programs'
 import type { SessionPreset } from '#/platform/sessions'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './preset-summary'
-import { buttonVariants } from './kit/button-variants'
-import { useMutationSubmit } from './kit/mutation-submit'
-import { KitIcon as Icon } from './kit/icon'
+import { formButtonClass } from './ds/button-class'
+import { useMutationSubmit } from './mutation-submit'
+import { InlineIcon as Icon } from './ds/icons'
 import { buttonClass } from './ds/button-class'
 import { Panel } from './ds/panel'
 import {
@@ -59,7 +59,7 @@ export function SaveProgram({
       className="scroll-mt-2xl open:basis-full"
     >
       <summary
-        className={buttonVariants({
+        className={formButtonClass({
           variant: 'option',
           className:
             'w-fit list-none gap-sm [&::-webkit-details-marker]:hidden',

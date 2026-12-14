@@ -10,7 +10,7 @@ const catalogAnswer = vi.hoisted(() => ({ value: null as unknown }))
 vi.mock('#/content/tag-search', () => ({
   searchTagsFor: () => Promise.resolve(tagAnswer.value),
 }))
-vi.mock('./kit/film-search', () => ({
+vi.mock('./film-search', () => ({
   searchCatalog: () => Promise.resolve(catalogAnswer.value),
 }))
 

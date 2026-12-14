@@ -1,11 +1,11 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import { useId, useRef } from 'react'
 import { buttonVariants } from './session-actions'
-import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
+import { useMutationSubmit, useHydrated } from './mutation-submit'
 import { Icon } from './ds/icons'
-import { mergeClasses } from './kit/class-merge'
-import { MENU_ROW } from './kit/menu-row'
-import { PostFailed } from './kit/status'
+import { cx } from './ds/cx'
+import { COMPACT_MENU_ROW as MENU_ROW } from './ds/menu-row'
+import { PostFailed } from './ds/status'
 
 type SessionDeleteProps = {
   action: string
@@ -26,7 +26,7 @@ export function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
       <button
         type="button"
         // Destructive: danger's red, last in the menu (#934).
-        className={mergeClasses(
+        className={cx(
           MENU_ROW,
           'text-error disabled:cursor-default disabled:opacity-60',
         )}

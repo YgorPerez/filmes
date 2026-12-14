@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import {
   sessionEditBack,
   sessionEditPath,
@@ -10,7 +10,7 @@ import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { usePanel } from './dj-panel'
 import { chipMoods } from './dj-panel-moods'
 import { SessionFrame } from './session-frame'
-import { useHydrated } from './kit/mutation-submit'
+import { useHydrated } from './mutation-submit'
 import {
   ACTION_BAR,
   STEP_FORM,

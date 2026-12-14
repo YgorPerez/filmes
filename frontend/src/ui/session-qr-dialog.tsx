@@ -2,7 +2,7 @@ import { AppLink } from '#/ui/app-link'
 import { useId, useRef } from 'react'
 import { encode } from 'uqr'
 import { buttonVariants } from './session-actions'
-import { ShareButton } from './kit/share-button'
+import { ShareButton } from './share-button'
 import { PARTICIPATION, SESSION_QR } from './session-link.copy'
 
 // The "Chamar" dialog (#396, #1509), with the QR encoder: `session-qr` loads

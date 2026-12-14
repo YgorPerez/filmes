@@ -62,7 +62,7 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
   // note, or a draw, changes only them, and the Cartaz stays on screen
   // while the screen reads them (`session-queries.ts`, #1041).
   loaderDeps: ({ search }) => ({ editar: search.editar }),
-  // A post loads the page again itself, once (`useFetchForm`). A Sessão
+  // A post loads the page again itself, once (`useMutationSubmit`). A Sessão
   // that does not exist is the 404 (status and page), not a page that
   // says so.
   loader: async ({ params, deps, location, context: { queryClient } }) => {

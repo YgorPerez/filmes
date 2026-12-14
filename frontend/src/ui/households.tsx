@@ -9,14 +9,14 @@ import {
 import type { HouseholdEntry, HouseholdPerson } from '#/platform/households'
 import { HOUSEHOLDS } from './households.copy'
 import { buttonClass } from './ds/button-class'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
-import { ValidatedForm } from './kit/mutation-form'
-import { RowArrow } from './kit/row-arrow'
-import { Alert, PlainNotice } from './kit/status'
-import { BusyLabel } from './kit/busy-label'
+import { ValidatedForm } from './mutation-form'
+import { RowArrow } from './ds/row-arrow'
+import { Alert, PlainNotice } from './ds/status'
+import { BusyLabel } from './ds/busy-label'
 
 // The Casas (#487): the list of the Dono's (`/casas`) and the new-Casa form
 // (`/casas/nova`). A Casa's own page is `household.tsx`. Casas live under

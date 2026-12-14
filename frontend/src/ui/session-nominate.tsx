@@ -8,9 +8,9 @@ import {
 } from './gallery-nominate'
 import { readOwnerNominateCheck } from '#/content/nominate-check'
 import { Sheet } from './ds/sheet'
-import { searchFilms, type SearchAnswer } from './kit/film-search'
-import { useLiveSearch } from './kit/live-search'
-import { Alert } from './kit/status'
+import { searchFilms, type SearchAnswer } from './film-search'
+import { useLiveSearch } from './live-search'
+import { Alert } from './ds/status'
 import { NOMINATE } from './nominate.copy'
 import {
   NominateButton,

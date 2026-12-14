@@ -3,11 +3,11 @@ import type { RestoreReport } from '@filmes/engine'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { RESTORE_PATH, type RestoreRefusal } from '#/content/my-data-restore'
 import { buttonClass } from './ds/button-class'
-import { FilePicker } from './kit/file-picker'
-import { ValidatedForm } from './kit/mutation-form'
-import { Alert, PlainNotice } from './kit/status'
+import { FilePicker } from './ds/file-picker'
+import { ValidatedForm } from './mutation-form'
+import { Alert, PlainNotice } from './ds/status'
 import { MY_DATA_RESTORE } from './my-data-restore.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // "Restaurar de um pacote" (#642), under "Baixar meus dados": the upload,
 // then what it would bring (nothing is written yet), then the confirm.

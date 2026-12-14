@@ -8,8 +8,8 @@ import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import { FilmDetails } from './film-details'
 import { CHOSEN } from './billboard-chosen.copy'
-import { Avatar } from './kit/person'
-import { FilmTitle } from './kit/film-title'
+import { Avatar } from './ds/avatar'
+import { FilmTitle } from './ds/film-title'
 
 // The chosen film on a closed Cartaz (#264): below "Por que", opened by
 // the same rule, one line per Presente with the Nota prevista the

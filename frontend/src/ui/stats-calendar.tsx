@@ -1,10 +1,10 @@
 import { AppLink } from '#/ui/app-link'
 import type { StatsCalendar, StatsFilm } from '@filmes/engine'
-import { CalendarHeat } from './kit/calendar-heat'
-import { Columns, type ColumnItem } from './kit/columns'
+import { CalendarHeat } from './ds/calendar-heat'
+import { Columns, type ColumnItem } from './ds/columns'
 import { StatsTitles } from './stats-ranking'
 import { Panel } from './ds/panel'
-import { StatTile } from './kit/stat-tile'
+import { StatTile } from './ds/stat-tile'
 import { monthName, STATS } from './stats.copy'
 
 // The calendar of the Estatísticas (#621): the longest streak of weeks,

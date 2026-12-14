@@ -3,8 +3,8 @@ import { signInPath } from '#/content/login-back'
 import { buttonClass } from './ds/button-class'
 import { FILM_PAGE } from './film-page.copy'
 import { SECTION_IDS, type FilmSection } from './film-sections'
-import { useHydrated } from './kit/mutation-submit'
-import { ShareButton } from './kit/share-button'
+import { useHydrated } from './mutation-submit'
+import { ShareButton } from './share-button'
 
 // What the film's page has that the Galeria's sheet does not (#1175):
 // under the title, the shortcuts to its sections and the share button;

@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import { AppLink } from '#/ui/app-link'
 import type { FilmListJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
@@ -8,7 +8,6 @@ import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import { buttonVariants } from './kit/button-variants'
 import { useBack } from './came-from'
 import { FILM_LIST } from './film-list.copy'
 import { SocialPage } from './social-page'
@@ -230,7 +229,7 @@ export function ListShelf({
         {more && (
           <AppLink
             href={more.href}
-            className={buttonVariants({ variant: 'link' })}
+            className={formButtonClass({ variant: 'link' })}
           >
             {more.text}
           </AppLink>

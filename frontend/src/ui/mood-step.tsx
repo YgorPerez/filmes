@@ -7,8 +7,8 @@ import {
   type TriState,
 } from './ds/filter-state'
 import { TriChip } from './ds/tri-chip'
-import { useHydrated } from './kit/mutation-submit'
-import { Option } from './kit/option'
+import { useHydrated } from './mutation-submit'
+import { Option } from './ds/option'
 import { REQUEST_STEPS } from './request-steps.copy'
 
 // The Clima step of Pedir filme and Editar o pedido (#1580, map #1503):

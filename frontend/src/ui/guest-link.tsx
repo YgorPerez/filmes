@@ -7,15 +7,15 @@ import {
   type JoinRefusal,
 } from '#/content/guest-link'
 import { buttonVariants } from './session-actions'
-import { FIELD } from './kit/field'
-import { KitIcon as Icon } from './kit/icon'
-import { FieldLabel } from './kit/field-label'
-import { FilePicker } from './kit/file-picker'
-import { ValidatedForm } from './kit/mutation-form'
-import { Alert } from './kit/status'
+import { FIELD } from './ds/field-class'
+import { InlineIcon as Icon } from './ds/icons'
+import { FieldLabel } from './ds/field-label'
+import { FilePicker } from './ds/file-picker'
+import { ValidatedForm } from './mutation-form'
+import { Alert } from './ds/status'
 import { Notice } from './ds/notice'
 import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that

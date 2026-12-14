@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import { AppLink } from '#/ui/app-link'
 import type { ClaimLinkRead, ClaimLinkState } from '@filmes/engine'
 import {
@@ -12,11 +12,11 @@ import {
 import { personPath } from '#/content/paths'
 import { CLAIM_KEEPER, CLAIM_LANDING } from './claim-link.copy'
 import { ImportsFrame } from './imports'
-import { buttonVariants } from './kit/button-variants'
-import { PageHead } from './kit/page-head'
-import { RowArrow } from './kit/row-arrow'
-import { Slip } from './kit/slip'
-import { Alert, PlainNotice } from './kit/status'
+import { formButtonClass } from './ds/button-class'
+import { PageHead } from './ds/page-head'
+import { RowArrow } from './ds/row-arrow'
+import { Slip } from './ds/slip'
+import { Alert, PlainNotice } from './ds/status'
 import { ShadcnButton as Button } from './shadcn/button'
 
 // The Link de reivindicação (#521). The keeper's page, under the Pessoa's:
@@ -166,7 +166,7 @@ function LandingBody({
         </p>
         <AppLink
           href="/entrar"
-          className={buttonVariants({ variant: 'option' })}
+          className={formButtonClass({ variant: 'option' })}
         >
           {CLAIM_LANDING.enter}
         </AppLink>
@@ -182,7 +182,7 @@ function LandingBody({
       )}
       <AppLink
         href={claimLoginPath(chave)}
-        className={buttonVariants({ className: 'sm:self-start' })}
+        className={formButtonClass({ className: 'sm:self-start' })}
       >
         {CLAIM_LANDING.google}
       </AppLink>

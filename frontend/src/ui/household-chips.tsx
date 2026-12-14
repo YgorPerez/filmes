@@ -2,9 +2,9 @@ import { useId } from 'react'
 import type { PanelSlider } from '@filmes/engine'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { CHOICE_PILL } from './kit/choice-pill'
-import { MarkText } from './kit/option'
-import { KitIcon as Icon } from './kit/icon'
+import { CHOICE_PILL } from './ds/choice-pill'
+import { MarkText } from './ds/option'
+import { InlineIcon as Icon } from './ds/icons'
 import { presetSummary } from './preset-summary'
 
 // The Casas on Nova Sessão (#489), at the top of "Quem vai assistir?"

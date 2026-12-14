@@ -15,9 +15,9 @@ import { Screen } from './ds/screen'
 import { PERSON_IMPORTS } from './imports.copy'
 import type { ImportDoneView, PersonImportsView } from './person-imports'
 import { IMPORT_EXPORT as COPY } from './import-export.copy'
-import { BusyLabel } from './kit/busy-label'
-import { ValidatedForm } from './kit/mutation-form'
-import { RowArrow } from './kit/row-arrow'
+import { BusyLabel } from './ds/busy-label'
+import { ValidatedForm } from './mutation-form'
+import { RowArrow } from './ds/row-arrow'
 import { Alert, Submit } from './person-parts'
 
 /** One of her Listas, as the export part names it. */
@@ -111,7 +111,7 @@ function FileRow({
 /** Letterboxd's files (#1301): the diary (Notas and Já vistos), the
  * watchlist and, on her own page, each of her Listas, each with the step on
  * letterboxd.com. */
-export function LetterboxdExport({
+function LetterboxdExport({
   slug,
   lists,
 }: {
@@ -161,13 +161,7 @@ export function LetterboxdExport({
 /** "Enviar tudo ao Trakt" (#1301): on her own page, with her account
  * connected, one post that sends what her Trakt lacks; not connected, the
  * line that says to connect first (the slip above has the way). */
-export function TraktSend({
-  slug,
-  connected,
-}: {
-  slug: string
-  connected: boolean
-}) {
+function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
   const { trakt } = COPY
   return (
     <ExportPart id="exportar-trakt" app="Trakt" lead={trakt.lead}>
@@ -212,7 +206,7 @@ export function TraktSend({
 }
 
 /** The Notas as the IMDb CSV, which Simkl and MovieLens read (#1301). */
-export function ImdbExport({ slug }: { slug: string }) {
+function ImdbExport({ slug }: { slug: string }) {
   const { imdb } = COPY
   return (
     <ExportPart id="exportar-imdb" app={imdb.app} lead={imdb.lead}>

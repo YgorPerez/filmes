@@ -7,9 +7,9 @@ import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextArea } from './ds/field'
 import { Notice } from './ds/notice'
-import { ValidatedForm } from './kit/mutation-form'
+import { ValidatedForm } from './mutation-form'
 import { REACTIONS } from './reactions.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // The Comentários públicos of an item (#602), oldest first: who wrote,
 // the day, "editado", the text. Her own comment has Editar, whose form

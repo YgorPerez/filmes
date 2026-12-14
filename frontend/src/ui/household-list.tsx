@@ -9,9 +9,9 @@ import { TargetField, type Describe } from './film-lookup'
 import { WANTED_COPY } from './household-list.copy'
 import { buttonClass } from './ds/button-class'
 import { RemoveFold } from './remove-fold'
-import { ValidatedForm } from './kit/mutation-form'
-import { Alert, PlainNotice } from './kit/status'
-import { BusyLabel } from './kit/busy-label'
+import { ValidatedForm } from './mutation-form'
+import { Alert, PlainNotice } from './ds/status'
+import { BusyLabel } from './ds/busy-label'
 
 // The Lista da Casa on the Casa's page (#502): the films the Casa wants to
 // see, the latest first, each with who put it there and Tirar; under them

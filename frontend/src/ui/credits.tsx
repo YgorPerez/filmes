@@ -2,7 +2,7 @@ import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import type { Credit } from '@filmes/engine'
 import { CREDIT_USES, CREDITS_PAGE } from './credits.copy'
-import { PageHead } from './kit/page-head'
+import { PageHead } from './ds/page-head'
 import tmdbLogo from './tmdb-logo.svg?url'
 
 // `/creditos` (#292): every source filmes reads, linked, with what it gives

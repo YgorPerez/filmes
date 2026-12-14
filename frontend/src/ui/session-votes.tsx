@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
@@ -17,10 +17,10 @@ import {
 } from '#/content/session-votes-address'
 import type { VoteDeck } from '#/platform/session-votes'
 import { buttonVariants } from './session-actions'
-import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
-import { KitIcon as Icon } from './kit/icon'
-import { Avatar } from './kit/person'
-import { Alert, PostFailed } from './kit/status'
+import { useMutationSubmit, useHydrated } from './mutation-submit'
+import { InlineIcon as Icon } from './ds/icons'
+import { Avatar } from './ds/avatar'
+import { Alert, PostFailed } from './ds/status'
 import { CHOSEN_PRESSED } from './ds/chosen'
 import { linkContentNotes } from '#/content/content-notes'
 import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
@@ -60,7 +60,7 @@ import { useLiveVotes, type LiveVotes } from './vote-live'
 import { VoteAsk } from './vote-ask'
 import { VOTE_ASK } from './vote-ask.copy'
 import { SIDE } from './vote-sides'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // The group swipe's deck (#182, #275, #377, #420): one film at a time
 // over the whole screen, Tinder-like: a card with the whole poster in its

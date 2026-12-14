@@ -6,13 +6,12 @@ import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import type { LatestSession, SetupView } from '#/platform/setup-guide'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
-import { Icon as DsIcon } from './ds/icons'
 import { HOME } from './home.copy'
 import { BringTasteSources } from './bring-taste'
 import { BRING_TASTE } from './bring-taste.copy'
 import { CHOSEN } from './billboard-chosen.copy'
-import { ValidatedForm } from './kit/mutation-form'
-import { useHydrated } from './kit/mutation-submit'
+import { ValidatedForm } from './mutation-form'
+import { useHydrated } from './mutation-submit'
 import {
   guideSteps,
   homeSteps,
@@ -20,10 +19,10 @@ import {
   stateOf,
   type GuideStep,
 } from './setup-steps'
-import { KitIcon as Icon } from './kit/icon'
+import { InlineIcon as Icon, Icon as DsIcon } from './ds/icons'
 import { buttonVariants } from './session-actions'
-import { TmdbImage } from './kit/tmdb-image'
-import { BusyLabel } from './kit/busy-label'
+import { TmdbImage } from './ds/tmdb-image'
+import { BusyLabel } from './ds/busy-label'
 
 // The home's parts in the Sala de cinema (DESIGN.md, #991): the question
 // and the screen's one velvet button, "Pedir filme"; the latest Sessão as

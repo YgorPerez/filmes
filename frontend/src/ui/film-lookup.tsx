@@ -5,21 +5,21 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { searchFieldOf } from '#/content/person-action'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { PERSON } from './person.copy'
-import { FIELD } from './kit/field'
-import { useGetForm, useHydrated } from './kit/mutation-submit'
+import { FIELD } from './ds/field-class'
+import { useGetForm, useHydrated } from './mutation-submit'
 import { ShadcnButton as Button } from './shadcn/button'
 import {
   searchCatalog,
   searchFilms,
   type CatalogScope,
   type SearchAnswer,
-} from './kit/film-search'
-import { FieldLabel } from './kit/field-label'
-import { leave } from './kit/leave'
-import { useSearchCovers } from './kit/search-covers'
-import { KitIcon as Icon } from './kit/icon'
-import { Alert } from './kit/status'
-import { buttonVariants } from './kit/button-variants'
+} from './film-search'
+import { FieldLabel } from './ds/field-label'
+import { leave } from './leave'
+import { useSearchCovers } from './search-covers'
+import { InlineIcon as Icon } from './ds/icons'
+import { Alert } from './ds/status'
+import { formButtonClass } from './ds/button-class'
 import { CatalogCombobox, type ComboOption } from './catalog-combobox'
 import { SearchResultRow } from './search-result-row'
 import { filmItem, filmOptions, foundTitle, nameItem } from './search-items'
@@ -54,7 +54,7 @@ function LinkButton({
     <AppLink
       href={href}
       aria-label={label}
-      className={buttonVariants({ variant, className: 'self-start' })}
+      className={formButtonClass({ variant, className: 'self-start' })}
     >
       {children}
     </AppLink>

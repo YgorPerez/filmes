@@ -1,7 +1,7 @@
 import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
-import { buttonVariants } from './kit/button-variants'
-import { KitIcon as Icon } from './kit/icon'
+import { formButtonClass } from './ds/button-class'
+import { InlineIcon as Icon } from './ds/icons'
 
 /** The frame of the Imports screens: the letreiro and the way back. */
 export function ImportsFrame({
@@ -19,7 +19,7 @@ export function ImportsFrame({
         {/* A way back, not a chip: the arrow and a link (#923). */}
         <AppLink
           href={backTo}
-          className={buttonVariants({ variant: 'link', className: 'gap-xs' })}
+          className={formButtonClass({ variant: 'link', className: 'gap-xs' })}
         >
           <Icon name="arrow" className="size-[18px] rotate-180" />
           {back}

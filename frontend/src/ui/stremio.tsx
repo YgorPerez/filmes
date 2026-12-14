@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import { AppLink } from '#/ui/app-link'
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import {
@@ -12,12 +12,12 @@ import type { StremioPanel, StremioQuestions } from '#/platform/stremio'
 import { shortDate } from './dates'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
-import { useMutationSubmit } from './kit/mutation-submit'
-import { FoldSection } from './kit/fold-section'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { useMutationSubmit } from './mutation-submit'
+import { FoldSection } from './ds/fold-section'
 import { Panel } from './ds/panel'
-import { Alert, PlainNotice } from './kit/status'
+import { Alert, PlainNotice } from './ds/status'
 import { STREMIO, STREMIO_ANSWERS, STREMIO_DONE } from './stremio.copy'
 
 // The Stremio add-on (#698): her ficha, which connects, makes a new link or

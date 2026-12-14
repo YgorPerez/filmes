@@ -1,4 +1,4 @@
-import { MutationForm } from '#/ui/kit/mutation-form'
+import { MutationForm } from '#/ui/mutation-form'
 import { AppLink } from '#/ui/app-link'
 import {
   useCallback,
@@ -114,14 +114,14 @@ import { OnlyOurs } from './only-ours'
 import { oursOpen } from './only-ours-open'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
-import { useMutationSubmit, useHydrated } from './kit/mutation-submit'
+import { useMutationSubmit, useHydrated } from './mutation-submit'
 import { askPhoneSwipe } from './phone-ask'
-import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { MarkText, Option, OptionHint } from './kit/option'
-import { CHOICE_PILL } from './kit/choice-pill'
+import { refusalOn, useRefusalInPlace } from './refusal-in-place'
+import { MarkText, Option, OptionHint } from './ds/option'
+import { CHOICE_PILL } from './ds/choice-pill'
 import { PresentChild } from './present-child'
 import { type YoungestChild, youngestPresent } from './youngest-present'
-import { KitIcon as Icon } from './kit/icon'
+import { InlineIcon as Icon } from './ds/icons'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
 import {
@@ -145,7 +145,7 @@ import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
 import { StaleLine } from './stale-line'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 import {
   clearRequestDraft,
   controlsOf,

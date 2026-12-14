@@ -9,7 +9,7 @@ import { useId, type ReactNode } from 'react'
 import { FactsAgeRating } from './age-rating'
 import { fichaRating } from './ficha-rating'
 import { FILM_DETAILS } from './film-details.copy'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 import {
   Carousel,
   CarouselContent,

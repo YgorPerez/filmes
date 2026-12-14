@@ -2,7 +2,7 @@ import { AppLink } from '#/ui/app-link'
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/imports-search'
 import { BRING_TASTE } from './bring-taste.copy'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 
 // "Traga o seu gosto" (#1512) and "Traga o gosto de <nome>" (#1538): every
 // source the import reads as its own card, each opening its row of the

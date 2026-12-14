@@ -1,37 +1,11 @@
-import { AppLink } from '#/ui/app-link'
 import type { PanelSlider } from '@filmes/engine'
 import { useId, type CSSProperties } from 'react'
 import { panelDefaultField, panelField } from '#/content/session-request'
 import { DJ_PANEL } from './dj-panel.copy'
-import { KitIcon as Icon } from './kit/icon'
-import { capitalized, movedSteps } from './preset-summary'
-import { SEED_GRID } from './seed-grid.copy'
-import { tagsSummary, type TagChip } from './tag-chips'
-
-// The Painel's pieces the Cartaz shows too (#495): a slider and the summary
-// line. Apart from `dj-panel`, so the Cartaz does not load the tag picker
-// and the rest of the new Session's Painel (#898).
+import { capitalized } from './preset-summary'
 
 /** The step of each slider, by its name in code. */
 export type PanelSteps = Readonly<Record<string, number>>
-
-/** The summary line's items: the steps off the default ("Desconhecido"),
- * then the Climas checked, then the tags ("só heist"), then the films of
- * the Parecido ("parecidos com X e Y", #499). */
-function panelSummary(
-  sliders: readonly PanelSlider[],
-  steps: PanelSteps,
-  moods: readonly string[],
-  tags: readonly TagChip[],
-  similar: readonly string[],
-): string[] {
-  return [
-    ...movedSteps(sliders, steps),
-    ...moods,
-    ...tagsSummary(tags),
-    ...(similar.length > 0 ? [SEED_GRID.summary(similar)] : []),
-  ]
-}
 
 type SliderRowProps = {
   slider: PanelSlider
@@ -156,51 +130,5 @@ function Scale({ slider }: { slider: PanelSlider }) {
         </span>
       </div>
     </div>
-  )
-}
-
-/** The line above Recomendar: the steps off the default, the Climas and
- * the tags ("Painel: Desconhecido · leve · só heist"). A link to the panel before the JavaScript; then
- * it opens the panel (a sheet on a phone). */
-export function DjSummary({
-  panel,
-  sliders,
-  steps,
-  moods,
-  tags = [],
-  similar = [],
-  onOpen,
-}: {
-  /** The panel's id. */
-  panel: string
-  sliders: readonly PanelSlider[]
-  steps: PanelSteps
-  /** The Climas checked. */
-  moods: readonly string[]
-  /** The tag chips. */
-  tags?: readonly TagChip[]
-  /** The films of the Parecido, by their labels (#499). */
-  similar?: readonly string[]
-  onOpen?: () => void
-}) {
-  const summary = panelSummary(sliders, steps, moods, tags, similar)
-  const text = summary.length > 0 ? summary.join(' · ') : DJ_PANEL.allDefault
-  return (
-    <AppLink
-      href={`#${panel}`}
-      onClick={
-        onOpen &&
-        ((e) => {
-          e.preventDefault()
-          onOpen()
-        })
-      }
-      aria-label={DJ_PANEL.open(text)}
-      className="flex min-h-touch min-w-0 items-center gap-sm text-meta font-semibold text-ink"
-    >
-      <Icon name="tools" className="size-4 shrink-0" />
-      {/* Named, so it reads as a setting that opens (#966). */}
-      <span className="truncate">{DJ_PANEL.summary(text)}</span>
-    </AppLink>
   )
 }
