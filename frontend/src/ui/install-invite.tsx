@@ -32,7 +32,7 @@ function sayLater() {
 }
 
 /** The card as it shows; `InstallInvite` runs it. */
-export function InstallInvitePanel({
+function InstallInvitePanel({
   onInstall,
   onLater,
 }: {

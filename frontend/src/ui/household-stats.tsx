@@ -2,8 +2,8 @@ import type { GroupStatsPage } from '#/platform/group-stats'
 import { membersOf } from './group-members'
 import { GroupStatsSections } from './group-stats'
 import { HOUSEHOLD_STATS } from './household-stats.copy'
-import { FoldSection } from './kit/fold-section'
-import { Alert } from './kit/status'
+import { FoldSection } from './ds/fold-section'
+import { Alert } from './ds/status'
 
 // A Casa's Estatísticas (#626, map #586), on its page after the Sessões:
 // the group stats of its members over the Sessions that started from it,

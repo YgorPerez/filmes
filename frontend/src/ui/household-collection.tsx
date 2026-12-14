@@ -7,12 +7,12 @@ import type { CollectionFilm } from '#/platform/household-collection'
 import { COLLECTION } from './household-collection.copy'
 import { buttonClass } from './ds/button-class'
 import { RemoveFold } from './remove-fold'
-import { FoldSection } from './kit/fold-section'
-import { Option } from './kit/option'
-import { PostForm } from './kit/post-form'
-import { Alert, PlainNotice } from './kit/status'
+import { FoldSection } from './ds/fold-section'
+import { Option } from './ds/option'
+import { PostForm } from './post-form'
+import { Alert, PlainNotice } from './ds/status'
 import { TargetField } from './film-lookup'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // A Casa's Coleção (#656), on its page after the Serviços: the films it
 // has on disc or as a file, which Só o que temos lets through even with no

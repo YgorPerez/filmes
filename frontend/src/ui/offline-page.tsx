@@ -1,4 +1,4 @@
-import { buttonVariants } from './kit/button-variants'
+import { formButtonClass } from './ds/button-class'
 import { OFFLINE } from './offline-page.copy'
 import { OutsideShell } from './outside-shell'
 
@@ -21,7 +21,7 @@ export function OfflinePage() {
           <p className="max-w-[60ch] text-pretty text-ink-2">{OFFLINE.lead}</p>
         </div>
         <form method="get">
-          <button type="submit" className={buttonVariants()}>
+          <button type="submit" className={formButtonClass()}>
             {OFFLINE.retry}
           </button>
         </form>

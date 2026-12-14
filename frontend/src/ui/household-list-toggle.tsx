@@ -11,12 +11,12 @@ import {
   SheetWanted,
   type ListLink,
 } from './household-list-wanted'
-import { buttonVariants } from './kit/button-variants'
-import { KitIcon as Icon } from './kit/icon'
-import { MarkText, PRESSED_PILL } from './kit/option'
-import { useFetchForm } from './kit/fetch-form'
-import { PostAnswers, PostForm } from './kit/post-form'
-import { PostFailed } from './kit/status'
+import { formButtonClass } from './ds/button-class'
+import { InlineIcon as Icon } from './ds/icons'
+import { MarkText, PRESSED_PILL } from './ds/option'
+import { useFetchForm } from './fetch-form'
+import { PostAnswers, PostForm } from './post-form'
+import { PostFailed } from './ds/status'
 
 // "Queremos ver" (#502): a pill per Casa that puts the film on its Lista da
 // Casa or takes it off, pressed while the film is on it. On a Cartaz card
@@ -82,7 +82,7 @@ function PillFields({
         aria-pressed={on}
         aria-label={WANTED_COPY.toggleLabel(pill.list.name, on)}
         onClick={onPress}
-        className={buttonVariants({
+        className={formButtonClass({
           variant: 'option',
           className: `gap-sm ${PRESSED_PILL}`,
         })}

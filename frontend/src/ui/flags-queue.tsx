@@ -6,10 +6,10 @@ import {
 } from '#/content/moderation-form'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
-import { PostForm } from './kit/post-form'
+import { PostForm } from './post-form'
 import { Alert, Section } from './person-parts'
 import { MODERATION, targetLabel } from './moderation.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // Denúncias, in Operações (#604, map #459): the open ones, oldest first,
 // each with the item, who reported, the reason and the text, and the

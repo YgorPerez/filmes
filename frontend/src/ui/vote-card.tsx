@@ -2,14 +2,14 @@ import type { CSSProperties, RefObject } from 'react'
 import { Fragment, useId } from 'react'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './age-rating'
-import { KitIcon as Icon } from './kit/icon'
+import { InlineIcon as Icon } from './ds/icons'
 import { NewSticker } from './session-marks'
-import { PosterCover } from './kit/tape-case'
+import { PosterCover } from './ds/tape-case'
 import { VOTES } from './session-votes.copy'
 import { GROW, type useSwipe, type Vote } from './vote-swipe'
 import { SwipeStamp } from './vote-cue'
-import { FilmTitle } from './kit/film-title'
-import { useHydrated } from './kit/fetch-form'
+import { FilmTitle } from './ds/film-title'
+import { useHydrated } from './fetch-form'
 
 // One film's card on the swipe's deck (#420, the Dono's choice of
 // 2026-11-28: Tinder's card): the whole poster at the deck's width, with

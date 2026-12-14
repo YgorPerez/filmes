@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { mergeClasses } from './kit/class-merge'
+import { cx } from './ds/cx'
 import { initialsOf } from './initials'
 
 // A streaming service's logo (#938), wherever a service shows: the Casa's
@@ -29,10 +29,7 @@ export function ServiceLogo({
   className?: string
 }) {
   const [failed, setFailed] = useState(false)
-  const box = mergeClasses(
-    'size-8 shrink-0 rounded-case border border-rule',
-    className,
-  )
+  const box = cx('size-8 shrink-0 rounded-case border border-rule', className)
   if (logo === null || failed)
     return (
       <span
@@ -41,7 +38,7 @@ export function ServiceLogo({
           : { 'aria-hidden': true })}
         data-logo="initials"
         data-initials={initialsOf(name)}
-        className={mergeClasses(
+        className={cx(
           box,
           'inline-flex items-center justify-center bg-surface-2 font-display text-avatar leading-none font-semibold text-ink before:content-[attr(data-initials)]',
         )}
@@ -58,7 +55,7 @@ export function ServiceLogo({
       width={32}
       height={32}
       onError={() => setFailed(true)}
-      className={mergeClasses(box, 'object-cover')}
+      className={cx(box, 'object-cover')}
     />
   )
 }

@@ -17,7 +17,7 @@ const searched = vi.hoisted(() => ({
   answer: null as SearchAnswer | null,
 }))
 
-vi.mock('./kit/film-search', () => ({
+vi.mock('./film-search', () => ({
   searchFilms: () => Promise.resolve(searched.answer),
 }))
 
@@ -223,7 +223,7 @@ describe('the rating screen', () => {
     await user.click(card().getByRole('button', { name: 'Nota 8' }))
 
     expect(screen.queryByRole('article')).toBeNull()
-    expect(screen.getByText(RATINGS.goal(20))).toBeTruthy()
+    expect(screen.getByText(RATINGS.goal(20)).className).toContain('font-hand')
     await user.click(screen.getByRole('button', { name: RATINGS.more }))
     expect(
       screen.getByRole('link', { name: RATINGS.ratingMode.link }),
@@ -372,7 +372,9 @@ describe('the rating card, at its edges', () => {
         written={3}
       />,
     )
-    expect(screen.getByText(RATINGS.writtenNext)).toBeTruthy()
+    expect(screen.getByText(RATINGS.writtenNext).className).toContain(
+      'font-hand',
+    )
   })
 })
 

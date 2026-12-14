@@ -10,7 +10,7 @@ import { weekdayDate } from './dates'
 import { ReviewYears } from './group-stats'
 import { HISTORY } from './household-history.copy'
 import { Meta } from './person-parts'
-import { Alert } from './kit/status'
+import { Alert } from './ds/status'
 
 // A Casa's Sessões (#492), on its page after the Serviços: the Satisfação
 // of each member over the Casa's own Sessions, which is what a Session of

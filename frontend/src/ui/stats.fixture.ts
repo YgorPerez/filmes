@@ -122,7 +122,7 @@ export const NO_SHOWS: PersonStats['shows'] = {
 
 /** Her stats with the tabs the engine gives them: the years of her films
  * and episodes, and whether she has a show. */
-export const withTabs = (stats: Omit<PersonStats, 'tabs'>): PersonStats => ({
+const withTabs = (stats: Omit<PersonStats, 'tabs'>): PersonStats => ({
   ...stats,
   tabs: {
     years: [
@@ -392,38 +392,6 @@ export const FULL: StatsPage = {
   }),
 }
 
-/** Quim: four films, two Notas: nothing has enough for "Maior nota". */
-export const FEW: StatsPage = {
-  name: 'Quim',
-  reviewYears: [],
-  stats: withTabs({
-    ...NOTHING,
-    person: 'quim',
-    totals: {
-      films: 4,
-      minutes: 0,
-      withoutDuration: 4,
-      directors: 3,
-      countries: 1,
-    },
-    ratings: {
-      count: 2,
-      mean: 8,
-      buckets: buckets([0, 0, 0, 0, 0, 0, 1, 0, 1, 0]),
-      showRatings: 0,
-    },
-    decades: [{ decade: 2010, films: 4, rated: 2, mean: 8, titles: [] }],
-    genres: ranking([item('Drama', 3, 8, 2), item('Romance', 1, null)]),
-  }),
-}
-
-/** Iara: nothing seen yet. */
-export const EMPTY: StatsPage = {
-  name: 'Iara',
-  stats: NOTHING,
-  reviewYears: [],
-}
-
 const YEAR_MONTHS = [14, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].map(
   (viewings, i) => ({
     month: `2025-${String(i + 1).padStart(2, '0')}`,
@@ -472,53 +440,6 @@ export const YEAR: StatsPage = {
   }),
 }
 
-/** A heavy rater's year of 12 films (#1289): most lists have every count
- * at 1, and the genres run past the first five. */
-export const HEAVY_YEAR: StatsPage = {
-  ...YEAR,
-  stats: {
-    ...YEAR.stats,
-    genres: ranking(
-      [
-        item('Drama', 7, 7.9),
-        item('Suspense', 4, 7.2),
-        item('Comédia', 3, 6.5),
-        item('Romance', 3, 7),
-        item('Crime', 2, 8),
-        item('Guerra', 2, 7.5),
-        item('Mistério', 2, 7.1),
-        item('Animação', 1, 9),
-      ],
-      [item('Drama', 7, 7.9), item('Suspense', 4, 7.2)],
-    ),
-    countries: ranking([item('Brasil', 1, 8), item('Japão', 1, 7)]),
-    languages: EMPTY_RANKING,
-    crew: {
-      ...EMPTY_CREW,
-      directors: ranking([
-        item('Helena Prado', 1, 9),
-        item('Akira Kurosawa', 1, 8),
-      ]),
-    },
-    themes: { tags: EMPTY_RANKING, moods: EMPTY_RANKING },
-  },
-}
-
-/** Bruno's 2023: no Assistida with a date. */
-export const EMPTY_YEAR: StatsPage = {
-  ...FULL,
-  stats: withTabs({
-    ...NOTHING,
-    person: 'bruno',
-    period: { year: 2023 },
-    calendar: {
-      ...CALENDAR,
-      released: { inYear: 0, earlier: 0 },
-      years: [2022, 2024, 2025],
-    },
-  }),
-}
-
 const show = (
   showId: string,
   title: string,
@@ -536,7 +457,7 @@ const show = (
 })
 
 /** Bruno's Séries de TV of all time (#629): three shows, one finished. */
-export const BRUNO_SHOWS: PersonStats['shows'] = {
+const BRUNO_SHOWS: PersonStats['shows'] = {
   shows: 3,
   episodes: 64,
   minutes: 2_910,
@@ -556,19 +477,6 @@ export const BRUNO_SHOWS: PersonStats['shows'] = {
   ],
   creators: ranking([item('Marta Kovač', 2, 8.5)]),
   genres: ranking([item('Drama', 3, 8), item('Mistério', 1, null)]),
-}
-
-/** Bruno with his films and his shows. */
-export const WITH_SHOWS: StatsPage = {
-  ...FULL,
-  stats: withTabs({ ...FULL.stats, shows: BRUNO_SHOWS }),
-}
-
-/** Lia: no film, only episodes. */
-export const ONLY_SHOWS: StatsPage = {
-  name: 'Lia',
-  reviewYears: [2024],
-  stats: withTabs({ ...NOTHING, person: 'lia', shows: BRUNO_SHOWS }),
 }
 
 /** Bruno's shows of 2025 (#629): a month by month, one show finished. */

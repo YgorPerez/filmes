@@ -12,13 +12,13 @@ import type { SessionItem, SessionPerson } from '#/platform/sessions'
 import { AttendeeCombobox, AttendeeSelect } from './attendee-combobox'
 import { SessionFrame } from './session-frame'
 import { buttonVariants } from './session-actions'
-import { useHydrated } from './kit/fetch-form'
-import { Option } from './kit/option'
-import { Alert } from './kit/status'
+import { useHydrated } from './fetch-form'
+import { Option } from './ds/option'
+import { Alert } from './ds/status'
 import { PEOPLE } from './people.copy'
 import { Section, ActionTextField } from './person-parts'
 import { SESSIONS } from './sessions.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 /** What "Acrescentar" under the Presentes came back with (#971): the slug
  * of the Pessoa it made, or why not and the name typed. */

@@ -12,7 +12,7 @@ const tester = new RuleTester({
 tester.run('cohesion/hand-drawn-icons', cohesion.rules['hand-drawn-icons'], {
   valid: [
     "import { Link } from '@tanstack/react-router'",
-    "import { Icon } from './kit/icon'",
+    "import { Icon } from './ds/icons'",
   ],
   invalid: [
     {

@@ -9,9 +9,9 @@ import { readNominateCheck } from '#/content/nominate-check'
 import { readNominateSearch } from '#/content/session-link'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { buttonVariants } from './session-actions'
-import { useHydrated } from './kit/fetch-form'
-import { useLiveSearch } from './kit/live-search'
-import { Alert } from './kit/status'
+import { useHydrated } from './fetch-form'
+import { useLiveSearch } from './live-search'
+import { Alert } from './ds/status'
 import { NOMINATE } from './nominate.copy'
 import {
   NominateButton,
@@ -49,7 +49,7 @@ function LinkFields({ link }: { link: NominateLink }) {
 }
 
 /** Why the film did not enter, as the engine said it. */
-export function NominateRefusal({ reason }: { reason: string }) {
+function NominateRefusal({ reason }: { reason: string }) {
   return <Alert>{NOMINATE.refused(reason)}</Alert>
 }
 

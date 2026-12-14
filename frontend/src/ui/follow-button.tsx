@@ -1,7 +1,7 @@
 import type { FollowNotice } from '#/content/follows'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
-import { PostForm } from './kit/post-form'
+import { PostForm } from './post-form'
 import { FOLLOW } from './follow.copy'
 
 // The follow button of `/u/<handle>` (#599, map #459; on the design system

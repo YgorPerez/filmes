@@ -1,6 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { PRESENT_CHILD, PRESENT_CHILD_SHOWN } from '#/content/session-request'
-import { Option } from './kit/option'
+import { Option } from './ds/option'
 import { SelectField } from './person-parts'
 import { PRESENT_CHILD_COPY } from './present-child.copy'
 import { type ChildPerson, youngestPresent } from './youngest-present'

@@ -30,7 +30,7 @@ import {
 } from './household-list-toggle'
 import { CardWanted, SheetWanted } from './household-list-wanted'
 import { CASA_LIST, LIST_SECTION, VOLEI_LIST } from './household-list.fixture'
-import type { SearchAnswer } from './kit/film-search'
+import type { SearchAnswer } from './film-search'
 
 const FOUND: SearchAnswer = {
   query: 'casa',
@@ -56,8 +56,8 @@ const FOUND: SearchAnswer = {
   },
 }
 
-vi.mock('./kit/film-search', async (actual) => ({
-  ...(await actual<typeof import('./kit/film-search')>()),
+vi.mock('./film-search', async (actual) => ({
+  ...(await actual<typeof import('./film-search')>()),
   searchFilms: () => Promise.resolve(FOUND),
 }))
 

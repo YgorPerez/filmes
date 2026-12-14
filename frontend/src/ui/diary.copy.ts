@@ -1,4 +1,4 @@
-import { SPOILER } from './kit/spoiler-fold.copy'
+import { SPOILER } from './spoiler-fold.copy'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
 import { weekdayDate } from './dates'
 import { ratingText } from './ds/nota'

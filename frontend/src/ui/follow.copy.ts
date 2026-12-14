@@ -1,7 +1,7 @@
 // The words of Seguir and the Feed (#599): the button on `/u/<handle>`, the
 // lists of who follows a Perfil and whom it follows, and `/feed`.
 
-import { SPOILER } from './kit/spoiler-fold.copy'
+import { SPOILER } from './spoiler-fold.copy'
 import { ratingText } from './ds/nota'
 
 /** "1 pessoa", "3 pessoas". */

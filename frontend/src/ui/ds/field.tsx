@@ -1,3 +1,4 @@
+import { FIELD_BOX } from './field-class'
 import {
   useId,
   type InputHTMLAttributes,
@@ -21,8 +22,7 @@ import { Icon, type IconName } from './icons'
 // values that can be several at once is not a select: it is a group of
 // chips in the filter sheet.
 
-const BOX =
-  'block min-h-12 w-full rounded-md border-(length:--border-width-stroke) border-transparent bg-sunken px-3.5 font-ui text-body-m text-fg placeholder:text-fg-2 focus:outline-2 focus:outline-offset-0 focus:outline-fg aria-invalid:border-error aria-invalid:focus:border-error aria-invalid:focus:outline-error'
+const BOX = `block min-h-12 w-full ${FIELD_BOX}`
 
 function Frame({
   id,

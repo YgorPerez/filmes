@@ -46,6 +46,7 @@ import {
   pastTutorial,
   phoneSwipe,
   pickOther,
+  reactHydrated,
   recommendNew,
   roomForOpenSessions,
   sessionLinkOn,
@@ -2178,10 +2179,9 @@ test('the Dono votes from her Cartaz on the same phone, and the Cartaz follows',
   await snap(page, info, 'sessao-cartaz-votar')
   const href = new URL((await vote.getAttribute('href')) ?? '', page.url())
   const swipe = phoneSwipe(page)
-  await expect(async () => {
-    if ((await swipe.count()) === 0) await vote.click()
-    await expect(swipe).toBeVisible({ timeout: 2000 })
-  }).toPass()
+  await reactHydrated(vote)
+  await vote.click()
+  await expect(swipe).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`${cartaz}$`, 'u'))
   await pastTutorial(page)
   await expect(swipe.getByRole('heading', { name: first })).toBeVisible()

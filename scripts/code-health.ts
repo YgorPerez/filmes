@@ -5,10 +5,9 @@
 // Plain `node` runs the scripts that import this, so it uses only erasable
 // TypeScript syntax.
 
-export const REVIEWED_LABEL = 'code-health-reviewed'
-
 /** The part of `fallow health --format json` the comparison reads. */
 export interface HealthJson {
+  summary: { functions_analyzed: number }
   health_score: { penalties: Record<string, number> }
   vital_signs: { functions_over_60_loc_per_k: number; p95_fan_in: number }
   file_scores: { path: string; fan_in: number }[]
@@ -27,6 +26,7 @@ export interface DoctorJson {
 /** A package's code health, in the terms the comparison uses. */
 export interface CodeHealth {
   penalties: Record<string, number>
+  functionCount: number
   functionsOver60PerThousand: number
   /** The tree's fan-in limit, `max(p95, 10)`, which the coupling penalty
    * uses. */
@@ -202,6 +202,7 @@ export function readCodeHealth({
 }): CodeHealth {
   return {
     penalties: health.health_score.penalties,
+    functionCount: health.summary.functions_analyzed,
     functionsOver60PerThousand: health.vital_signs.functions_over_60_loc_per_k,
     fanInLimit: Math.max(health.vital_signs.p95_fan_in, 10),
     fanIns: new Map(
@@ -218,9 +219,43 @@ export function readCodeHealth({
 const total = (files: Map<string, number>) =>
   [...files.values()].reduce((sum, count) => sum + count, 0)
 
+/** Read package-local moves from git diff --name-status -z -M --diff-filter=R. */
+export function renamedFiles(diff: string, pkg: string) {
+  const fields = diff.split('\0')
+  const moves = new Map<string, string>()
+  const prefix = pkg + '/'
+  for (let i = 0; i + 2 < fields.length; i += 3) {
+    const from = fields[i + 1]
+    const to = fields[i + 2]
+    if (from.startsWith(prefix) && to.startsWith(prefix))
+      moves.set(from.slice(prefix.length), to.slice(prefix.length))
+  }
+  return moves
+}
+
+// Fallow rounds to one decimal per thousand. Only discount a rate increase
+// if even the highest possible new count is no larger than the lowest old one.
+function longFunctionsCouldHaveIncreased(base: CodeHealth, head: CodeHealth) {
+  const lower = Math.ceil(
+    ((Math.round(base.functionsOver60PerThousand * 10) * 2 - 1) *
+      base.functionCount) /
+      20000,
+  )
+  const upper = Math.floor(
+    ((Math.round(head.functionsOver60PerThousand * 10) * 2 + 1) *
+      head.functionCount) /
+      20000,
+  )
+  return !Number.isFinite(lower + upper) || upper > lower
+}
+
 /** What got worse from `base` to `head`, one sentence each with the fix.
  * Empty when nothing did. */
-export function regressions(base: CodeHealth, head: CodeHealth): string[] {
+export function regressions(
+  base: CodeHealth,
+  head: CodeHealth,
+  moves: ReadonlyMap<string, string> = new Map(),
+): string[] {
   const found: string[] = []
 
   const coupled = (tree: CodeHealth) =>
@@ -229,6 +264,14 @@ export function regressions(base: CodeHealth, head: CodeHealth): string[] {
       .map(([file]) => file)
       .sort()
   const coupledAtBase = new Set(coupled(base))
+  for (const [from, to] of moves) {
+    if (!coupledAtBase.has(from)) continue
+    const before = base.fanIns.get(from) ?? 0
+    const after = head.fanIns.get(to) ?? 0
+    if (after > before) continue
+    coupledAtBase.delete(from)
+    coupledAtBase.add(to)
+  }
   const coupledAtHead = coupled(head)
   const newlyCoupled = coupledAtHead.filter((file) => !coupledAtBase.has(file))
   if (newlyCoupled.length > 0)
@@ -240,7 +283,10 @@ export function regressions(base: CodeHealth, head: CodeHealth): string[] {
       `coupling: the files above the fan-in limit went from ${coupledAtBase.size} to ${coupledAtHead.length}.`,
     )
 
-  if (head.functionsOver60PerThousand > base.functionsOver60PerThousand)
+  if (
+    head.functionsOver60PerThousand > base.functionsOver60PerThousand &&
+    longFunctionsCouldHaveIncreased(base, head)
+  )
     found.push(
       `size: functions over 60 lines went from ${base.functionsOver60PerThousand} to ${head.functionsOver60PerThousand} per thousand. Split the function that grew past 60 lines.`,
     )
@@ -290,27 +336,11 @@ export function regressions(base: CodeHealth, head: CodeHealth): string[] {
   return found
 }
 
-/** The report the job prints and posts, and whether it passes. A person's
- * label lets a regression through; nothing else does. */
-export function codeHealthReport({
-  found,
-  labels,
-}: {
-  found: string[]
-  labels: readonly string[]
-}) {
-  if (found.length === 0)
-    return {
-      passed: true,
-      report:
-        '### Code health\n\nNothing got worse than at the merge base: fallow health, fallow dead-code and React Doctor.',
-    }
-  const reviewed = labels.includes(REVIEWED_LABEL)
-  const list = found.map((sentence) => `- ${sentence}`).join('\n')
-  return {
-    passed: reviewed,
-    report: reviewed
-      ? `### Code health\n\nWorse than at the merge base, and a person accepted it with the \`${REVIEWED_LABEL}\` label:\n\n${list}`
-      : `### Code health\n\nWorse than at the merge base:\n\n${list}\n\nFix these, or, if the regression is deliberate, a person adds the \`${REVIEWED_LABEL}\` label. No agent adds it.`,
-  }
+export function codeHealthReport(found: string[]) {
+  const passed = found.length === 0
+  const report = passed
+    ? 'Nothing got worse than at the merge base: fallow health, fallow dead-code and React Doctor.'
+    : 'Worse than at the merge base:\n\n' +
+      found.map((sentence) => `- ${sentence}`).join('\n')
+  return { passed, report: `### Code health\n\n${report}` }
 }

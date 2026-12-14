@@ -6,10 +6,10 @@ import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Notice } from './ds/notice'
 import { SkeletonText } from './ds/skeleton'
-import { PostForm } from './kit/post-form'
+import { PostForm } from './post-form'
 import { MODERATION } from './moderation.copy'
 import { SocialPage } from './social-page'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // Bloqueados, under Amigos (#604; its own screen in #993, map #985): whom
 // she blocks, a row each with Desbloquear. Bloquear lands here, since the

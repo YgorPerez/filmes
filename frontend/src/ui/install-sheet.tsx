@@ -178,7 +178,7 @@ function InstallSteps({
 }
 
 /** The sheet with the steps of a path. */
-export function InstallSheet({
+function InstallSheet({
   path,
   href,
   open,

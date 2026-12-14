@@ -35,9 +35,9 @@ import { LoadMore } from './ds/load-more'
 import { PosterCardSkeleton } from './ds/poster-card'
 import { SkeletonText } from './ds/skeleton'
 import { SegmentedLinks } from './ds/segmented-links'
-import { useHydrated } from './kit/fetch-form'
-import type { MorePages } from './kit/more-button'
-import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
+import { useHydrated } from './fetch-form'
+import type { MorePages } from './more-button'
+import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 
 // Explorar is the Galeria (#556, map #452; #1478): the whole Catálogo as
 // a grid of tapes, each opening the film's sheet (#990), under Explorar's

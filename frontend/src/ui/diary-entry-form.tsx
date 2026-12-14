@@ -3,13 +3,13 @@ import type { CurrentRating } from '@filmes/engine'
 import { brDay } from '#/content/diary-form'
 import { DIARY_SEND_PATH } from '#/content/paths'
 import { DIARY } from './diary.copy'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
-import { Option } from './kit/option'
-import { PostForm } from './kit/post-form'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { Option } from './ds/option'
+import { PostForm } from './post-form'
 import { RatingScale } from './rating-scale'
 import { Button } from './ds/button'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // The form of one Diário entry (#593): a new one for the film she picked,
 // or an edit of hers. The day she watched it, as dd/mm/aaaa (empty is

@@ -1,7 +1,7 @@
 import { REACTIONS_SEND_PATH } from '#/content/reaction-form'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { PostForm } from './kit/post-form'
+import { PostForm } from './post-form'
 import { REACTIONS } from './reactions.copy'
 
 // The Curtida of an item (#602; on the design system in #993): the heart

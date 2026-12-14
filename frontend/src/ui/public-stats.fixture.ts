@@ -1,4 +1,4 @@
-// The Perfil's Estatísticas and Retrospectiva for the stories (#627): the
+// The Perfil's Estatísticas and Retrospectiva for the tests (#627): the
 // fixtures of her own pages as the engine gives them to a visitor, without
 // the watchlist, her Sessions or the Filme escolhido.
 
@@ -6,8 +6,8 @@ import type { PublicStats } from '@filmes/engine'
 import type { PublicYearInReviewPage } from '#/platform/public-stats'
 import type { StatsPage } from '#/platform/stats'
 import type { YearInReviewPage } from '#/platform/year-in-review'
-import { EMPTY, FULL, YEAR } from './stats.fixture'
-import { EMPTY_REVIEW, FULL_YEAR } from './year-in-review.fixture'
+import { FULL } from './stats.fixture'
+import { FULL_YEAR } from './year-in-review.fixture'
 
 const publicOf = (page: StatsPage, handle: string): PublicStats => {
   const { stats } = page
@@ -66,7 +66,4 @@ const reviewOf = (
 }
 
 export const PUBLIC_FULL = publicOf(FULL, 'bruno')
-export const PUBLIC_YEAR = publicOf(YEAR, 'bruno')
-export const PUBLIC_EMPTY = publicOf(EMPTY, 'iara')
 export const PUBLIC_FULL_YEAR = reviewOf(FULL_YEAR, 'bruno')
-export const PUBLIC_EMPTY_YEAR = reviewOf(EMPTY_REVIEW, 'iara')

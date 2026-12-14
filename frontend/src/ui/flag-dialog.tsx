@@ -4,11 +4,11 @@ import { Button } from './ds/button'
 import { Choices, TextArea } from './ds/field'
 import type { IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
-import { useHydrated } from './kit/fetch-form'
-import { PostAnswers, PostForm } from './kit/post-form'
+import { useHydrated } from './fetch-form'
+import { PostAnswers, PostForm } from './post-form'
 import { REASON_OPTIONS } from './flag-reasons'
 import { MODERATION } from './moderation.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // Denunciar (#604, map #459; a sheet of the design system in #993): a
 // quiet button that raises a sheet with the reason and what happened,

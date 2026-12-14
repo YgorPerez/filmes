@@ -1,5 +1,5 @@
 import { shortDate } from './dates'
-import { Alert } from './kit/status'
+import { Alert } from './ds/status'
 import { MODERATION } from './moderation.copy'
 
 /** The notice of a Perfil an admin hid (#603): to her, on Meu gosto and on

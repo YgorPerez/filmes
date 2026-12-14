@@ -15,10 +15,10 @@ import type {
 import { FEEDBACK } from './feedback.copy'
 import { CopyAddress } from './home-parts'
 import { SessionFrame } from './session-frame'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
+import { useFetchForm, useHydrated } from './fetch-form'
+import { refusalOn, useRefusalInPlace } from './refusal-in-place'
 import { buttonVariants } from './session-actions'
-import { Option } from './kit/option'
+import { Option } from './ds/option'
 import { PriceSticker } from './session-marks'
 import {
   Alert,
@@ -41,9 +41,9 @@ import {
   PersonAvatar,
   NightRequest,
 } from './session-parts'
-import { FilmTitle } from './kit/film-title'
-import { KitIcon as Icon } from './kit/icon'
-import { BusyLabel } from './kit/busy-label'
+import { FilmTitle } from './ds/film-title'
+import { InlineIcon as Icon } from './ds/icons'
+import { BusyLabel } from './ds/busy-label'
 import { Sheet } from './ds/sheet'
 import { Notice } from './ds/notice'
 
