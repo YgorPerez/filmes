@@ -17,6 +17,7 @@ import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
+import type { ResultCache } from '../runtime/ResultCache.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
@@ -54,7 +55,7 @@ export {
 /** The longest text of a Denúncia. */
 export const FLAG_TEXT_MAX = 1000
 
-type Services = DataStore | Environment | Sqlite | Run
+type Services = DataStore | Environment | Sqlite | ResultCache | Run
 
 const notFound = (what: string) =>
   engineError('not_found', `nada encontrado em '${what}'`)

@@ -175,19 +175,6 @@ export const readHouseholdSeen = createServerFn({ method: 'GET' })
     return appHouseholdSeenLines(data.household, data.ids, context.owner)
   })
 
-/** A Cartaz: the lists its cards toggle (`cartazWanted`), the Session's
- * Casa's when it has one. */
-export const readCartazWanted = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator((value: unknown) =>
-    typeof value === 'string' ? pathSlug(value) : null,
-  )
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appCartazWanted } = await import('#/platform/household-list')
-    return appCartazWanted(context.owner, data)
-  })
-
 /** What the Casa's page keeps of its query for the list: the notice
  * (`?lista=`). */
 export const householdListSearch = (search: Record<string, unknown>) => ({

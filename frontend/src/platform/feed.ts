@@ -11,15 +11,16 @@ import {
   FEED_PAGE_SIZE,
   feedWatched,
   filmCovers,
+  filmTileMeta,
   socialCounts,
   watchedTarget,
   type Engine,
   type FeedItem,
   type FeedPerson,
+  type FilmTileMeta,
   type WatchedMark,
 } from '@filmes/engine'
 import { appEngine, logEngineError } from './engine'
-import { cardsById } from './session-link'
 
 /** An item's Curtidas and comments, as the viewer sees them. */
 export type FeedCounts = { readonly hearts: number; readonly comments: number }
@@ -76,6 +77,15 @@ const filmOf = (item: FeedItem) =>
       ? item.list.preview[0]?.film
       : item.pick.film
 
+async function tileMetaById(
+  engine: Engine,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, FilmTileMeta>> {
+  if (ids.length === 0) return new Map()
+  const tiles = await engine.run(filmTileMeta(ids))
+  return new Map(tiles.exitCode === 0 ? tiles.output.map((t) => [t.id, t]) : [])
+}
+
 /** A page of `viewer`'s Feed after `before`; null when the engine cannot
  * run. */
 export async function feedPage(
@@ -94,7 +104,7 @@ export async function feedPage(
   const { items } = page.output
   const films = items.flatMap((item) => filmOf(item) ?? [])
   const [cards, counts] = await Promise.all([
-    cardsById(engine, films),
+    tileMetaById(engine, films),
     countsOf(engine, items.map(targetOf), viewer),
   ])
   return {

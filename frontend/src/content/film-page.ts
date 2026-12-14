@@ -1,9 +1,10 @@
+import type { QueryClient } from '@tanstack/react-query'
 import { createServerFn } from '@tanstack/react-start'
 import { filmParam } from './catalog-search'
 import { ownerMiddleware, requireOwner, pathSlug } from './owner'
 import { sessionLinkSearch } from './session-link-address'
 import { getRequest } from '@tanstack/react-start/server'
-import { readPushAlert } from './operations'
+import { pushAlertQuery, readPushAlert } from './operations'
 import { listsPage } from './paths'
 
 // A film's Notas de conteúdo (#639), loaded when its section opens: for a
@@ -76,52 +77,47 @@ const readSiteOrigin = createServerFn({ method: 'GET' }).handler(async () => {
 
 /** What a title's page reads beside the title: the admin's push strip
  * and the site's address, the browser's own once the page is there. */
-export const readTitleFrame = (owner: { admin: boolean } | null) =>
+export const readTitleFrame = (
+  owner: { admin: boolean } | null,
+  queryClient?: QueryClient,
+) =>
   Promise.all([
-    owner?.admin ? readPushAlert() : null,
+    owner?.admin
+      ? queryClient
+        ? queryClient.ensureQueryData(pushAlertQuery)
+        : readPushAlert()
+      : null,
     typeof window === 'undefined' ? readSiteOrigin() : window.location.origin,
   ])
 
-/** What `/filme/<id>` shows (`filmPage`), with the logged-in Dono's own
- * part; with no Dono, the Catálogo's part alone (#1175): the engine reads
- * nothing of any Pessoa without a viewer. */
-export const readFilmPage = createServerFn({ method: 'GET' })
+/** Coalesced title page load for `/filme/<id>`, `/serie/<id>`, and the
+ * Galeria's film sheet: runs `appFilmPage`, `appFriendsWatched` (when
+ * requested and logged in), `appWatchProviders`, and `appFilmSocial` in
+ * parallel in a single RPC. */
+export const readTitleBundle = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator(pathSlug)
-  .handler(async ({ context, data }) => {
-    const { appFilmPage } = await import('#/platform/film-page')
-    return appFilmPage(data, context.owner)
+  .validator((data: unknown) => {
+    const { id, includeFriends } = (data ?? {}) as {
+      id?: unknown
+      includeFriends?: unknown
+    }
+    return {
+      id: pathSlug(id),
+      includeFriends: includeFriends === true,
+    }
   })
-
-/** "Amigos que viram" on `/filme/<id>` (#600), for the logged-in Dono;
- * null with nobody logged in, who follows no one (#1175). */
-export const readFriendsWatched = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator(pathSlug)
   .handler(async ({ context, data }) => {
-    if (context.owner === null) return null
-    const { appFriendsWatched } = await import('#/platform/film-page')
-    return appFriendsWatched(data, context.owner)
-  })
-
-/** "Onde assistir" on `/filme/<id>` (#990): the Catálogo's, so open to
- * anyone (#1175). */
-export const readWatchProviders = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator(pathSlug)
-  .handler(async ({ data }) => {
-    const { appWatchProviders } = await import('#/platform/film-page')
-    return appWatchProviders(data)
-  })
-
-/** "Em N Listas" and "Nos Favoritos de" on `/filme/<id>` (#1174), as the
- * logged-in Pessoa may see them. */
-export const readFilmSocial = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator(pathSlug)
-  .handler(async ({ context, data }) => {
-    const { appFilmSocial } = await import('#/platform/film-page')
-    return appFilmSocial(data, context.owner?.person ?? null)
+    const { appFilmPage, appFilmSocial, appFriendsWatched, appWatchProviders } =
+      await import('#/platform/film-page')
+    const [page, friends, providers, social] = await Promise.all([
+      appFilmPage(data.id, context.owner),
+      data.includeFriends && context.owner !== null
+        ? appFriendsWatched(data.id, context.owner)
+        : null,
+      appWatchProviders(data.id),
+      appFilmSocial(data.id, context.owner?.person ?? null),
+    ])
+    return { page, friends, providers, social }
   })
 
 /** A page of `/filme/<id>/listas` (#1174): every public Lista with the

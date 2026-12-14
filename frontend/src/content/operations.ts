@@ -67,3 +67,12 @@ export const readPushAlert = createServerFn({ method: 'GET' })
     const { appPushAlert } = await import('#/platform/operations')
     return appPushAlert(context.owner)
   })
+
+/** Cached push alert query for `_owner` and `/filme/$id` so navigations
+ * reuse the banner state for 60s without re-fetching. */
+export const pushAlertQuery = {
+  queryKey: ['push-alert'] as const,
+  queryFn: () => readPushAlert(),
+  staleTime: 60_000,
+  revalidateIfStale: true,
+}

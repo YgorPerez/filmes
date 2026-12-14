@@ -401,4 +401,9 @@ const computeReleases = (
 export const releases = (
   request: ReleasesRequest,
 ): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
-  cachedRead('releases', request, { perViewer: true }, computeReleases(request))
+  cachedRead(
+    'releases',
+    request,
+    { perViewer: true, scope: { viewer: true } },
+    computeReleases(request),
+  )

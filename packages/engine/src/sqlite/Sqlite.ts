@@ -438,6 +438,22 @@ const closeNow = (db: DatabaseSync) => {
   db.close()
 }
 
+/** Which domain counters a cached read depends on (`ResultCache`). */
+export interface CacheScope {
+  /** Catalog-only when true and no other domain fields are set. */
+  readonly catalog?: boolean
+  /** Person slugs whose documents/rows are read. */
+  readonly people?: ReadonlyArray<string>
+  /** Include the logged-in `Owner` slug in `people` when present. */
+  readonly viewer?: boolean
+  /** Session ids read, or `true` for all sessions. */
+  readonly sessions?: true | ReadonlyArray<string>
+  /** Social data (follows, diary, lists, reactions, watched marks). */
+  readonly social?: boolean
+  /** Fall back to every write. */
+  readonly all?: boolean
+}
+
 export class Sqlite extends Context.Service<
   Sqlite,
   {
@@ -448,9 +464,21 @@ export class Sqlite extends Context.Service<
     readonly write: <A, E, R>(
       use: (connection: Connection) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | EngineError | SqliteError, R>
+    /** Like `write`, but invalidates only the cache scopes touched by
+     * `paths()` instead of flushing every user's `ResultCache` entries. */
+    readonly writeScoped: <A, E, R>(
+      paths: () => Iterable<string>,
+      use: (connection: Connection) => Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E | EngineError | SqliteError, R>
     /** Runs `effect` holding the write lock, with no connection: a write
      * to filmes-dados when there is no database file to sync. */
     readonly exclusive: <A, E, R>(
+      effect: Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E, R>
+    /** Like `exclusive`, invalidating only the cache scopes touched by
+     * `paths()`. */
+    readonly exclusiveScoped: <A, E, R>(
+      paths: () => Iterable<string>,
       effect: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E, R>
     /** Runs `effect` holding the write lock with every connection to the
@@ -463,6 +491,11 @@ export class Sqlite extends Context.Service<
      * process (`write`, `exclusive`, `replace`) or another file or write
      * at the path. `missing_database` when the file is not there. */
     readonly version: Effect.Effect<string, EngineError | SqliteError>
+    /** Scoped version stamp for `ResultCache` entries that depend only on
+     * specific domains (catalog, person slugs, sessions, social). */
+    readonly versionFor: (
+      scope: CacheScope,
+    ) => Effect.Effect<string, EngineError | SqliteError>
   }
 >()('@filmes/engine/sqlite/Sqlite') {
   static readonly layer: Layer.Layer<Sqlite, never, Environment> = Layer.effect(
@@ -482,20 +515,117 @@ export class Sqlite extends Context.Service<
       // The writer a `write` holds: a new file found by a read meanwhile
       // leaves it to that `write` to close.
       let writing: Pooled | undefined
-      // This process's writes, bumped before and after each one.
-      let generation = 0
-      const bumping = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      // Scoped version counters for `ResultCache`.
+      let catalogVersion = 0
+      let globalVersion = 0
+      let anyWriteVersion = 0
+      let socialVersion = 0
+      let sessionsVersion = 0
+      const personVersions = new Map<string, number>()
+      const sessionVersions = new Map<string, number>()
+      let lastIdentity: string | undefined
+      let lastOwnStamp: string | undefined
+
+      const bumpMap = (map: Map<string, number>, key: string) => {
+        map.set(key, (map.get(key) ?? 0) + 1)
+      }
+
+      const PERSON_HEADS = new Set(['people', 'imports'])
+      const SOCIAL_HEADS = new Set([
+        'diary',
+        'lists',
+        'favorites',
+        'follows',
+        'reactions',
+        'comments',
+        'social',
+      ])
+
+      const bumpPath = (raw: string) => {
+        const [head = '', second = ''] = raw.replace(/^\/+/u, '').split('/')
+        const slug = second.replace(/\.(?:md|json|jsonl)$/u, '')
+        if (PERSON_HEADS.has(head) && slug) {
+          bumpMap(personVersions, slug)
+          socialVersion += 1
+        } else if (head === 'sessions' && slug) {
+          bumpMap(sessionVersions, slug)
+          sessionsVersion += 1
+          socialVersion += 1
+        } else if (SOCIAL_HEADS.has(head)) {
+          socialVersion += 1
+          if (slug) bumpMap(personVersions, slug)
+        } else {
+          globalVersion += 1
+        }
+      }
+
+      const bumpForPaths = (paths: Iterable<string>) => {
+        anyWriteVersion += 1
+        let sawAny = false
+        for (const raw of paths) {
+          sawAny = true
+          bumpPath(raw)
+        }
+        if (!sawAny) globalVersion += 1
+      }
+
+      const recordOwnStamp = (path: string) => {
+        const identity = identityOf(path)
+        const stamp = changeStampOf(path)
+        if (identity !== undefined) lastIdentity = identity
+        if (stamp !== undefined) lastOwnStamp = stamp
+      }
+
+      const syncExternalStamp = (path: string): boolean => {
+        const identity = identityOf(path)
+        const stamp = changeStampOf(path)
+        if (identity === undefined || stamp === undefined) return false
+        if (lastIdentity !== undefined && identity !== lastIdentity) {
+          catalogVersion += 1
+          globalVersion += 1
+        } else if (lastOwnStamp !== undefined && stamp !== lastOwnStamp) {
+          globalVersion += 1
+        }
+        lastIdentity = identity
+        lastOwnStamp = stamp
+        return true
+      }
+
+      const bumpingGlobal = <A, E, R>(
+        effect: Effect.Effect<A, E, R>,
+        bumpCatalog = false,
+      ) =>
         Effect.ensuring(
           Effect.andThen(
             Effect.sync(() => {
-              generation += 1
+              anyWriteVersion += 1
+              globalVersion += 1
+              if (bumpCatalog) catalogVersion += 1
             }),
             effect,
           ),
           Effect.sync(() => {
-            generation += 1
+            anyWriteVersion += 1
+            globalVersion += 1
+            if (bumpCatalog) catalogVersion += 1
           }),
         )
+
+      const formatScope = (scope: CacheScope): string => {
+        let out = `c${catalogVersion}:g${globalVersion}`
+        if (scope.all) out += `:a${anyWriteVersion}`
+        if (scope.social) out += `:so${socialVersion}`
+        if (scope.sessions === true) out += `:ss${sessionsVersion}`
+        else if (Array.isArray(scope.sessions) && scope.sessions.length > 0) {
+          const ids = [...new Set<string>(scope.sessions)].sort()
+          out += `:s[${ids.map((id) => `${id}=${sessionVersions.get(id) ?? 0}`).join(',')}]`
+        }
+        if (scope.people && scope.people.length > 0) {
+          const slugs = [...new Set(scope.people)].sort()
+          out += `:p[${slugs.map((slug) => `${slug}=${personVersions.get(slug) ?? 0}`).join(',')}]`
+        }
+        return out
+      }
 
       const closeAll = () => {
         current = undefined
@@ -587,6 +717,50 @@ export class Sqlite extends Context.Service<
         })
       })
 
+      const runWrite = <A, E, R>(
+        use: (connection: Connection) => Effect.Effect<A, E, R>,
+        onDone?: (path: string) => void,
+      ) =>
+        Effect.flatMap(environment.path('database'), (path) =>
+          Effect.acquireUseRelease(
+            Effect.tap(lendWriter, (lent) =>
+              Effect.sync(() => {
+                writing = lent
+              }),
+            ),
+            ({ connection }) =>
+              connection.exec('BEGIN IMMEDIATE').pipe(
+                Effect.andThen(() => use(connection)),
+                Effect.tap(() => connection.exec('COMMIT')),
+              ),
+            // A failed or interrupted use leaves the transaction open.
+            (lent) =>
+              Effect.sync(() => {
+                writing = undefined
+                if (lent !== writer) closeNow(lent.db)
+                else if (lent.db.isTransaction) lent.db.exec('ROLLBACK')
+                recordOwnStamp(path)
+                onDone?.(path)
+              }),
+          ),
+        )
+
+      const versionFor = (
+        scope: CacheScope,
+      ): Effect.Effect<string, EngineError | SqliteError> =>
+        Effect.flatMap(environment.path('database'), (path) =>
+          Effect.acquireUseRelease(
+            lendReader,
+            () =>
+              Effect.suspend(() =>
+                syncExternalStamp(path)
+                  ? Effect.succeed(formatScope(scope))
+                  : Effect.fail(missingDatabase(path)),
+              ),
+            returnReader,
+          ),
+        )
+
       return Sqlite.of({
         read: (use, options) =>
           options === undefined
@@ -604,50 +778,31 @@ export class Sqlite extends Context.Service<
                 (db) => use(makeConnection(db)),
                 close,
               ),
-        write: (use) =>
+        write: (use) => writeLock.withPermits(1)(bumpingGlobal(runWrite(use))),
+        writeScoped: (paths, use) =>
           writeLock.withPermits(1)(
-            bumping(
-              Effect.acquireUseRelease(
-                Effect.tap(lendWriter, (lent) =>
-                  Effect.sync(() => {
-                    writing = lent
-                  }),
-                ),
-                ({ connection }) =>
-                  connection.exec('BEGIN IMMEDIATE').pipe(
-                    Effect.andThen(() => use(connection)),
-                    Effect.tap(() => connection.exec('COMMIT')),
-                  ),
-                // A failed or interrupted use leaves the transaction open.
-                (lent) =>
-                  Effect.sync(() => {
-                    writing = undefined
-                    if (lent !== writer) closeNow(lent.db)
-                    else if (lent.db.isTransaction) lent.db.exec('ROLLBACK')
-                  }),
-              ),
+            runWrite(use, () => {
+              bumpForPaths(paths())
+            }),
+          ),
+        exclusive: (effect) => writeLock.withPermits(1)(bumpingGlobal(effect)),
+        exclusiveScoped: (paths, effect) =>
+          writeLock.withPermits(1)(
+            Effect.ensuring(
+              effect,
+              Effect.sync(() => {
+                bumpForPaths(paths())
+              }),
             ),
           ),
-        exclusive: (effect) => writeLock.withPermits(1)(bumping(effect)),
         replace: (effect) =>
           writeLock.withPermits(1)(
-            bumping(Effect.andThen(Effect.sync(closeAll), effect)),
+            bumpingGlobal(Effect.andThen(Effect.sync(closeAll), effect), true),
           ),
         // Stamped with a reader lent, which has opened the file: the
         // first connection to a file in WAL creates its `-wal`.
-        version: Effect.flatMap(environment.path('database'), (path) =>
-          Effect.acquireUseRelease(
-            lendReader,
-            () =>
-              Effect.suspend(() => {
-                const stamp = changeStampOf(path)
-                return stamp === undefined
-                  ? Effect.fail(missingDatabase(path))
-                  : Effect.succeed(`${stamp}\0${generation}`)
-              }),
-            returnReader,
-          ),
-        ),
+        version: versionFor({ all: true }),
+        versionFor,
       })
     }),
   )

@@ -585,18 +585,23 @@ test('a cache of 0 MB keeps nothing', async () => {
   expect(await moods(engine)).toContain('novo')
 })
 
-test('a write through the engine shows on the next read', async () => {
+test('a scoped write invalidates that person without flushing catalog or other people', async () => {
   const fixture = useFixture()
 
   const engine = engineOf(fixture)
-  const unseen = await unseenBy(engine, 'bruno')
-  const film = unseen[0]!
+  const beforeMoods = await moods(engine)
+  const brunoUnseen = await unseenBy(engine, 'bruno')
+  const teoUnseen = await unseenBy(engine, 'teo')
+  const film = brunoUnseen[0]!
   addMood(fixture)
 
   valueOf(await engine.run(personSeen({ person: 'bruno', film })))
 
+  // Bruno's person-scoped read is invalidated and reflects the write.
   expect(await unseenBy(engine, 'bruno')).not.toContain(film)
-  expect(await moods(engine)).toContain('novo')
+  // Catalog-scoped browseOptions and Teo's read stay warm.
+  expect(await moods(engine)).toEqual(beforeMoods)
+  expect(await unseenBy(engine, 'teo')).toEqual(teoUnseen)
 })
 
 test('a page of one Pessoa is not the page of another', async () => {

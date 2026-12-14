@@ -17,7 +17,6 @@ import {
   readSessionPage,
   surpriseParam,
 } from '#/content/sessions'
-import { readCartazWanted } from '#/content/household-collection'
 import { CardWanted } from '#/ui/household-list-wanted'
 import { NotFound } from '#/ui/lost'
 import { SessionAttendees } from '#/ui/session-link'
@@ -86,10 +85,8 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
     if (page === 'unknown') throw notFound()
     const editing = deps.editar && page?.session.attendees.some((a) => a.owner)
     const options = editing ? await readRequestOptions() : null
-    // The Lista da Casa each card toggles (#502).
-    const wanted = page?.billboard
-      ? await readCartazWanted({ data: page.billboard.household ?? null })
-      : []
+    // The Lista da Casa each card toggles (#502), folded into `readSessionPage`.
+    const wanted = page?.wanted ?? []
     return {
       page,
       editing,

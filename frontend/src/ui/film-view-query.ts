@@ -5,12 +5,7 @@ import {
   type FilmNotice,
   type FilmRefusal,
 } from '#/content/film-action'
-import {
-  readFilmPage,
-  readFilmSocial,
-  readFriendsWatched,
-  readWatchProviders,
-} from '#/content/film-page'
+import { readTitleBundle } from '#/content/film-page'
 import type { FilmSocial } from '#/platform/film-page'
 import {
   readShowDone,
@@ -34,15 +29,8 @@ export type FilmViewData = {
 export const filmViewQuery = (id: string) =>
   queryOptions({
     queryKey: ['filme', id],
-    queryFn: async (): Promise<FilmViewData> => {
-      const [page, friends, providers, social] = await Promise.all([
-        readFilmPage({ data: id }),
-        readFriendsWatched({ data: id }),
-        readWatchProviders({ data: id }),
-        readFilmSocial({ data: id }),
-      ])
-      return { page, friends, providers, social }
-    },
+    queryFn: (): Promise<FilmViewData> =>
+      readTitleBundle({ data: { id, includeFriends: true } }),
   })
 
 /** What an action's answer says (a film action's notice or refusal, a
