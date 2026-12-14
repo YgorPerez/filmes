@@ -35,7 +35,7 @@ import {
 } from './diary-file.ts'
 
 /** The Fonte of a watch that was a Diário entry. */
-export const DIARY_SOURCE = 'diário'
+const DIARY_SOURCE = 'diário'
 
 /** The entry as a line of her `## Já vistos`. */
 export const entrySeen = (entry: DiaryEntry): Seen => ({

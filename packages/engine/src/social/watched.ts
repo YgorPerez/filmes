@@ -60,7 +60,7 @@ export interface SessionPick {
 }
 
 /** Her public marks, as `marksOf` reads them. */
-export interface PublicMarks {
+interface PublicMarks {
   /** Newest first. */
   readonly picks: readonly SessionPick[]
   /** The undated marks, newest recorded first. */
@@ -280,7 +280,7 @@ const marksOfShown = (
 
 /** The public marks of each of `people` the viewer may see; the others are
  * left out of the map. */
-export const marksOf = (
+const marksOf = (
   rule: Visibility,
   people: readonly string[],
 ): Effect.Effect<

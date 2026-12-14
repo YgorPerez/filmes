@@ -14,7 +14,7 @@ import type { Seen } from './Person.ts'
 export const WRITEUP_MAX = 20_000
 
 /** The day of a new watch when the request says nothing. */
-export const TODAY = 'today'
+const TODAY = 'today'
 
 /** What a request says of a watch; a field left out keeps what it had. */
 export interface WatchFields {

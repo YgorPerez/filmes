@@ -120,7 +120,7 @@ export const encodeTraktEdits = (edits: readonly TraktEdit[]): YamlValue[] =>
   )
 
 /** The fato_id of a Nota an edit gave a watch that had none. */
-export const editedRatingId = (slug: string, edit: TraktEdit) =>
+const editedRatingId = (slug: string, edit: TraktEdit) =>
   factId('trakt', 'notas', slug, edit.film, 'edit', edit.on)
 
 const placeholders = (n: number) =>

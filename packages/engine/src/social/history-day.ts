@@ -31,7 +31,7 @@ import {
 } from './visibility.ts'
 
 /** Whether the watch came from an import (not the app, not a Sessão). */
-export const imported = (item: HistoryItem) =>
+const imported = (item: HistoryItem) =>
   item.source.kind !== 'app' && item.source.kind !== 'session'
 
 /** The id of the import day the watch belongs to; `null` for a watch of
