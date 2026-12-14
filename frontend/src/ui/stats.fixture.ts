@@ -35,19 +35,43 @@ const FAROL = {
 }
 const MARE = { filmId: 'tt0000002', title: 'Maré Baixa', year: 2015, rating: 7 }
 
-/** The films behind each bar of a calendar (#1724): two for every year,
- * month and weekday with a viewing. */
+/** `n` films behind a bar, the most recently watched first: O Farol de
+ * Areia, Maré Baixa, then numbered ones. */
+const barFilms = (n: number) =>
+  Array.from({ length: n }, (_, i) =>
+    i === 0
+      ? FAROL
+      : i === 1
+        ? MARE
+        : {
+            filmId: `tt01000${String(i).padStart(2, '0')}`,
+            title: `Filme ${i + 1}`,
+            year: 2000 + i,
+            rating: null,
+          },
+  )
+
+/** The films behind each bar of a calendar (#1724): one per viewing, all
+ * of them, so a busy month lists more than `[stats] max_films`. */
 const calendarTitles = (
   months: PersonStats['calendar']['months'],
   weekdays: PersonStats['calendar']['weekdays'],
 ): PersonStats['calendar']['titles'] => {
-  const seen = months.filter((m) => m.viewings > 0)
+  const years = new Map<string, number>()
+  for (const { month, viewings } of months)
+    years.set(month.slice(0, 4), (years.get(month.slice(0, 4)) ?? 0) + viewings)
   return {
     years: Object.fromEntries(
-      seen.map((m) => [m.month.slice(0, 4), [FAROL, MARE]]),
+      [...years]
+        .filter(([, n]) => n > 0)
+        .map(([year, n]) => [year, barFilms(n)]),
     ),
-    months: Object.fromEntries(seen.map((m) => [m.month, [FAROL, MARE]])),
-    weekdays: weekdays.map((n) => (n > 0 ? [FAROL, MARE] : [])),
+    months: Object.fromEntries(
+      months
+        .filter((m) => m.viewings > 0)
+        .map((m) => [m.month, barFilms(m.viewings)]),
+    ),
+    weekdays: weekdays.map((n) => barFilms(n)),
   }
 }
 

@@ -216,28 +216,35 @@ test('calendar: the films behind each year, month and weekday (#1724)', async ()
   const all = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
 
   const names = (films: ReadonlyArray<{ title: string | null }> = []) =>
-    films.map((film) => film.title ?? '').toSorted((a, b) => a.localeCompare(b))
-  // January: two on 01-01, O Farol on 01-09 and Linha Cruzada on 01-17.
+    films.map((film) => film.title)
+  // January, the most recently watched first: Linha Cruzada on 01-17, O
+  // Farol on 01-09, and the two of 01-01 by title.
   expect(names(year.calendar.titles.months['2024-01'])).toEqual([
-    'Cidade de Vidro',
     'Linha Cruzada',
-    'Maré Baixa',
     'O Farol de Areia',
+    'Cidade de Vidro',
+    'Maré Baixa',
   ])
   expect(names(year.calendar.titles.months['2024-03'])).toEqual(['Maré Baixa'])
   expect(year.calendar.titles.months['2024-02']).toBeUndefined()
-  // Tuesdays: O Farol on 01-09 and Maré Baixa on 03-05.
+  // Tuesdays: Maré Baixa on 03-05, then O Farol on 01-09.
   expect(names(year.calendar.titles.weekdays[1])).toEqual([
     'Maré Baixa',
     'O Farol de Areia',
   ])
   expect(year.calendar.titles.weekdays[3]).toEqual([])
-  // All time, each film once per year: the 2023 O Farol, and 2024's four.
+  // All time, each film once per year, at its latest day there: Maré
+  // Baixa's 03-05 puts it first.
   expect(names(all.calendar.titles.years['2023'])).toEqual(['O Farol de Areia'])
-  expect(all.calendar.titles.years['2024']).toHaveLength(4)
+  expect(names(all.calendar.titles.years['2024'])).toEqual([
+    'Maré Baixa',
+    'Linha Cruzada',
+    'O Farol de Areia',
+    'Cidade de Vidro',
+  ])
   expect(all.calendar.titles.years['2024']?.[0]).toMatchObject({
     filmId: expect.stringMatching(/^tt/),
-    year: expect.any(Number),
+    year: 2015,
   })
 })
 

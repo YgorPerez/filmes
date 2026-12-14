@@ -69,8 +69,9 @@ export const DecemberYear: Story = {
   },
 }
 
-/** A bar opens the films behind it (#1724): a plain link to a `#part`,
- * whose block the CSS shows; "Fechar" hides it again. */
+/** A bar opens every film behind it (#1724): a plain link to a `#part`,
+ * whose block the CSS shows; another bar's link swaps it, and "Fechar"
+ * hides it again. */
 export const OpenABar: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -84,8 +85,20 @@ export const OpenABar: Story = {
     await expect(
       within(block()).getByRole('link', { name: 'Maré Baixa (2015)' }),
     ).toHaveAttribute('href', '/filme/tt0000002')
-    await userEvent.click(within(block()).getByRole('link', { name: 'Fechar' }))
+    // All its films, not the first 10 of a ranking.
+    const january = () =>
+      canvasElement.ownerDocument.getElementById('calendario-2025-01')!
+    await userEvent.click(
+      canvas.getByRole('link', { name: '14 filmes em janeiro de 2025' }),
+    )
+    await expect(
+      within(january()).getByRole('link', { name: 'Filme 14 (2013)' }),
+    ).toBeVisible()
     await expect(block()).not.toBeVisible()
+    await userEvent.click(
+      within(january()).getByRole('link', { name: 'Fechar' }),
+    )
+    await expect(january()).not.toBeVisible()
   },
 }
 

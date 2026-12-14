@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The Calendário's bars open their films (#1724): each bar above 0 is a
 // plain link to a `#part` of the page, whose block lists the films behind
-// it, each to its film page.
+// it, all of them, each to its film page.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { PublicStatsScreen } from './public-stats'
@@ -32,8 +32,13 @@ it("a year's months and weekdays above 0 are links to their films", () => {
   expect(filmsOf('3 filmes em fevereiro de 2025')).toEqual([
     ['O Farol de Areia (2012)', '/filme/tt0000001'],
     ['Maré Baixa (2015)', '/filme/tt0000002'],
+    ['Filme 3 (2002)', '/filme/tt0100002'],
     ['Fechar', '#calendario'],
   ])
+  // A busy month opens all its films, past [stats] max_films (10).
+  const january = filmsOf('14 filmes em janeiro de 2025')
+  expect(january).toHaveLength(15)
+  expect(january.at(-2)).toEqual(['Filme 14 (2013)', '/filme/tt0100013'])
   expect(filmsOf('1 filme às quintas')[0]).toEqual([
     'O Farol de Areia (2012)',
     '/filme/tt0000001',
@@ -67,5 +72,6 @@ it('on a public Perfil, the bars open the films the page shows', () => {
       .getByRole('link', { name: '17 filmes em 2025' })
       .getAttribute('href'),
   ).toBe('#calendario-2025')
-  expect(filmsOf('17 filmes em 2025')).toHaveLength(3)
+  // Every film of the year, and Fechar.
+  expect(filmsOf('17 filmes em 2025')).toHaveLength(18)
 })

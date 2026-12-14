@@ -36,7 +36,7 @@ export const filmSections = (
     totals: timedPart('totals', totals(db, set)),
     ratings: timedPart('ratings', ratings(db, set)),
     decades: timedPart('decades', decades(db, set, tuning)),
-    calendar: timedPart('calendar', calendar(db, set, tuning)),
+    calendar: timedPart('calendar', calendar(db, set)),
     genres: timedPart('genres', genres(db, set, tuning)),
     countries: timedPart('countries', countries(db, set, tuning)),
     languages: timedPart('languages', languages(db, set, tuning)),

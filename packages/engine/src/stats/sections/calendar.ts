@@ -8,13 +8,7 @@ import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num } from '../../sqlite/row.ts'
 import { asJson, NOT_SHOW, type FilmSet, type Viewing } from '../film-set.ts'
-import {
-  filmRows,
-  filmSummary,
-  statsFilm,
-  type RankingTuning,
-  type StatsFilm,
-} from '../ranking.ts'
+import { filmRows, statsFilm, type StatsFilm } from '../ranking.ts'
 import { followsWeek, isoWeek, mondayOf, weekday } from '../weeks.ts'
 
 export interface StatsMonth {
@@ -66,8 +60,8 @@ export interface StatsCalendar {
   readonly years: ReadonlyArray<number>
   /** The films behind each bar (#1724): per year (`YYYY`), per month
    * (`YYYY-MM`, only those with an Assistida) and per weekday (Monday
-   * first), each film once, her highest Notas first, at most
-   * `[stats] max_films`. */
+   * first): every film of her Assistidas there, each once, the most
+   * recently watched first. */
   readonly titles: StatsCalendarTitles
 }
 
@@ -172,25 +166,36 @@ const viewingYears = (
     (rows) => rows.map((row) => num(row, 'ano')),
   )
 
-/** Each key's films, once each, her highest Notas first. */
+/** Each key's films, once each, at her latest watch day there, the most
+ * recent first (ties by title): every film behind the bar, none cut. */
 const grouped = (
   viewings: ReadonlyArray<Viewing>,
   keyOf: (viewing: Viewing) => string,
   films: ReadonlyMap<string, StatsFilm>,
-  maxFilms: number,
 ): Record<string, ReadonlyArray<StatsFilm>> => {
-  const groups = new Map<string, Set<string>>()
+  const groups = new Map<string, Map<string, string>>()
   for (const viewing of viewings) {
     const key = keyOf(viewing)
-    groups.set(key, (groups.get(key) ?? new Set()).add(viewing.film))
+    const latest = groups.get(key) ?? new Map<string, string>()
+    const date = latest.get(viewing.film)
+    if (date === undefined || viewing.date > date)
+      latest.set(viewing.film, viewing.date)
+    groups.set(key, latest)
   }
   return Object.fromEntries(
-    [...groups].map(([key, ids]) => [
+    [...groups].map(([key, latest]) => [
       key,
-      filmSummary(
-        [...ids].flatMap((id) => films.get(id) ?? []),
-        maxFilms,
-      ).titles,
+      [...latest]
+        .flatMap(([id, date]) => {
+          const film = films.get(id)
+          return film === undefined ? [] : [{ film, date }]
+        })
+        .toSorted(
+          (a, b) =>
+            b.date.localeCompare(a.date) ||
+            (a.film.title ?? '').localeCompare(b.film.title ?? '', 'pt-BR'),
+        )
+        .map(({ film }) => film),
     ]),
   )
 }
@@ -198,7 +203,6 @@ const grouped = (
 const titles = (
   db: Connection,
   set: FilmSet,
-  tuning: RankingTuning,
 ): Effect.Effect<StatsCalendarTitles, SqliteError> => {
   const { viewings } = set
   if (viewings.length === 0)
@@ -210,11 +214,10 @@ const titles = (
         return [film.filmId, film] as const
       }),
     )
-    const max = tuning.max_films
-    const days = grouped(viewings, (v) => String(weekday(v.date)), films, max)
+    const days = grouped(viewings, (v) => String(weekday(v.date)), films)
     return {
-      years: grouped(viewings, (v) => v.date.slice(0, 4), films, max),
-      months: grouped(viewings, (v) => v.date.slice(0, 7), films, max),
+      years: grouped(viewings, (v) => v.date.slice(0, 4), films),
+      months: grouped(viewings, (v) => v.date.slice(0, 7), films),
       weekdays: Array.from({ length: 7 }, (_, day) => days[day] ?? []),
     }
   })
@@ -223,7 +226,6 @@ const titles = (
 export const calendar = (
   db: Connection,
   set: FilmSet,
-  tuning: RankingTuning,
 ): Effect.Effect<StatsCalendar, SqliteError> =>
   Effect.gen(function* () {
     const { viewings } = set
@@ -239,6 +241,6 @@ export const calendar = (
       repeats: { first: viewings.length - repeats, repeats },
       released: yield* released(db, set),
       years: yield* viewingYears(db, set),
-      titles: yield* titles(db, set, tuning),
+      titles: yield* titles(db, set),
     }
   })
