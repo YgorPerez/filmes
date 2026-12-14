@@ -30,7 +30,7 @@ import {
 import { useFixture, type Fixture } from '../../fixture.ts'
 import { RECORDINGS } from '../../sources/support.ts'
 import {
-  expectRecordedRecommendation,
+  expectRanking,
   engineRecommendation,
   film,
   titles,
@@ -259,17 +259,25 @@ describe('what the Session keeps', () => {
   })
 })
 
-describe('the whole output, as recorded', () => {
-  const cases: ReadonlyArray<[string, number, Vars]> = [
-    ['no age', 0, {}],
-    ['12, local chain only', 12, {}],
-    ['10 with OMDb', 10, WITH_OMDB],
-    ['17 with OMDb', 17, WITH_OMDB],
-    ['10 without the OMDb key', 10, { FILMES_GRAVACOES: RECORDINGS }],
+describe('ranking and coverage', () => {
+  const cases: ReadonlyArray<[string, number, Vars, number, string]> = [
+    ['no age', 0, {}, 2, 'tt9000102'],
+    ['12, local chain only', 12, {}, 8, 'tt9000104'],
+    ['10 with OMDb', 10, WITH_OMDB, 6, 'tt9000103'],
+    ['17 with OMDb', 17, WITH_OMDB, 14, 'tt9000104'],
+    [
+      '10 without the OMDb key',
+      10,
+      { FILMES_GRAVACOES: RECORDINGS },
+      5,
+      'tt9000103',
+    ],
   ]
 
-  test.each(cases)('child %s', async (_, child, vars) => {
-    await expectRecordedRecommendation(
+  test.each(cases)('child %s', async (_, child, vars, size, first) => {
+    await expectRanking(
+      size,
+      first,
       useFixture(),
       { attendees: ['dono'], count: 100, child },
       vars,

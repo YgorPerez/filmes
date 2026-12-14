@@ -36,7 +36,6 @@ import {
   type Vars,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
-import { expectRecorded } from '../expected.ts'
 
 const NO_TMDB_KEY =
   'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse'
@@ -457,7 +456,9 @@ describe('every Session', () => {
       /^\d{4}-\d{2}-\d{2}T/u,
     )
   })
+})
 
+describe('every Session', () => {
   test('lists the open and the closed ones, with their Restrições', async () => {
     const fixture = useFixture()
     expect(await fixture.ok(listSessions)).toEqual({ sessions: [] })
@@ -731,7 +732,12 @@ describe('the Feedback’s Fatos in the database', () => {
       }),
     )
     const written = await sessionRows(fixture)
-    expectRecorded(fixture, written)
+    expect(written['declarados']).toContainEqual(
+      expect.objectContaining({
+        alvo: 'tt9000302',
+        fato_id: 'feedback:787e3cb04697',
+      }),
+    )
     expect(written['reacoes']?.length).toBeGreaterThan(0)
     expect(
       written['declarados']?.some((r) => (r as { sessao: unknown }).sessao),

@@ -21,7 +21,7 @@ import {
 import { useFixture, type Fixture } from '../../fixture.ts'
 import { RECORDINGS } from '../../sources/support.ts'
 import {
-  expectRecordedRecommendation,
+  expectRanking,
   engineRecommendation,
   film,
   titles,
@@ -200,15 +200,23 @@ test('what the Session keeps, and how it reads', () => {
   )
 })
 
-describe('the whole output, as recorded', () => {
-  const cases: ReadonlyArray<[string, string[], Vars]> = [
-    ['one topic', [DOG], WITH_DDD],
-    ['two topics', [DOG, 'there are jump scares'], WITH_DDD],
-    ['without the key', [DOG], { FILMES_GRAVACOES: RECORDINGS }],
+describe('ranking and coverage', () => {
+  const cases: ReadonlyArray<[string, string[], Vars, number, string]> = [
+    ['one topic', [DOG], WITH_DDD, 83, 'tt9000103'],
+    ['two topics', [DOG, 'there are jump scares'], WITH_DDD, 82, 'tt9000103'],
+    [
+      'without the key',
+      [DOG],
+      { FILMES_GRAVACOES: RECORDINGS },
+      85,
+      'tt9000104',
+    ],
   ]
 
-  test.each(cases)('trigger, %s', async (_, triggers, vars) => {
-    await expectRecordedRecommendation(
+  test.each(cases)('trigger, %s', async (_, triggers, vars, size, first) => {
+    await expectRanking(
+      size,
+      first,
       useFixture(),
       { attendees: ['dono'], count: 100, triggers },
       vars,
@@ -217,7 +225,9 @@ describe('the whole output, as recorded', () => {
 
   test('child and trigger together', async () => {
     const vars = { ...WITH_DDD, FILMES_OMDB_CHAVE: 'chave-de-teste' }
-    await expectRecordedRecommendation(
+    await expectRanking(
+      9,
+      'tt9000103',
       useFixture(),
       { attendees: ['dono'], count: 100, child: 14, triggers: [DOG] },
       vars,

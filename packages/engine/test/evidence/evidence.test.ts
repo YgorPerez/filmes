@@ -1,4 +1,4 @@
-// What the golden vectors do not pin: the Evidence a film line and a
+// The Evidence a film line and a
 // Presente with no Fact get, the shape the result prints, and the names of
 // the closed lists, which are Python's in English.
 import * as names from '../python-names.ts'

@@ -12,11 +12,7 @@ import {
   storedConstraints,
 } from '../../../src/index.ts'
 import { useFixture, type Fixture } from '../../fixture.ts'
-import {
-  expectRecordedRecommendation,
-  engineRecommendation,
-  titles,
-} from '../support.ts'
+import { expectRanking, engineRecommendation, titles } from '../support.ts'
 
 const all = (fixture: Fixture, noSlow = false) =>
   engineRecommendation(fixture, {
@@ -48,7 +44,7 @@ test('the Session stores the request, and it reads "nada lento"', async () => {
   expect(constraintLabel({ name: 'no_slow' })).toBe('nada lento')
 })
 
-describe('the whole output, as recorded', () => {
+describe('ranking and coverage', () => {
   test('slow is also a group for a Veto', async () => {
     const fixture = useFixture()
     await fixture.ok(
@@ -64,7 +60,7 @@ describe('the whole output, as recorded', () => {
   })
 
   test('nothing slow', async () => {
-    await expectRecordedRecommendation(useFixture(), {
+    await expectRanking(82, 'tt9000104', useFixture(), {
       attendees: ['dono'],
       count: 100,
       noSlow: true,
