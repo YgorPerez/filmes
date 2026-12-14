@@ -89,9 +89,9 @@ export function Columns({
             minWidth: items.length * slot,
           }}
         >
-          {items.map((item, index) =>
+          {items.map((item) =>
             item.details === undefined ? (
-              <Column key={index} item={item} max={max} />
+              <Column key={item.label} item={item} max={max} />
             ) : (
               <button
                 type="button"
