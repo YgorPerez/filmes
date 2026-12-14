@@ -105,7 +105,10 @@ export const Watches: Story = {
     const film = page.getByRole('link', { name: 'Rio Abaixo' })
     await expect(film).not.toBeVisible()
     await userEvent.click(page.getByText(FEED.seeFilms(3)))
-    await expect(film).toHaveAttribute('href', '/u/beto/historico/ja_visto%3Att9000303')
+    await expect(film).toHaveAttribute(
+      'href',
+      '/u/beto/historico/ja_visto%3Att9000303',
+    )
     await expect(page.getByLabelText(FEED.ratingLabel(6))).toBeVisible()
   },
 }
