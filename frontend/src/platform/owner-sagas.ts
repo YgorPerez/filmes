@@ -1,10 +1,5 @@
-import {
-  type Mutation,
-  authorize,
-  identity,
-  isResult,
-  destination,
-} from './form-post'
+import type { OwnerSagaCommand } from '#/content/taste-inputs'
+import { authorize, identity, isResult, destination } from './form-post'
 import { recordSeenBatch, type Engine } from '@filmes/engine'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { ownerSagaBack } from '#/content/owner-saga-address'
@@ -26,7 +21,7 @@ export async function ownerSagaChoice(
 }
 
 async function ownerSagaPost(
-  request: Mutation,
+  request: OwnerSagaCommand,
   owner: Viewer | null,
   engine: Engine,
   origin?: string,
@@ -46,8 +41,8 @@ async function ownerSagaPost(
   const subject = await whoseRating(engine, poster, person)
   if (subject.kind !== 'ok') return answer('falha')
 
-  const form = request.fields
-  const saga = form.get('saga')
+  const form = request.data
+  const saga = form.saga
   if (!isSagaId(saga)) return answer('falha')
   const target = subject.progress.person
   const choice = await sagaChoice(engine, saga, target)
@@ -78,7 +73,7 @@ async function ownerSagaPost(
   return answer('gravada')
 }
 
-export async function serveOwnerSaga(request: Mutation) {
+export async function serveOwnerSaga(request: OwnerSagaCommand) {
   const { owner, origin } = await identity(request.http)
   return ownerSagaPost(request, owner, appEngine(), origin)
 }

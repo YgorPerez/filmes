@@ -1,5 +1,5 @@
+import type { ModerationActionCommand } from '#/content/social-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -186,14 +186,14 @@ async function run(
  * what it did. Only a Dono, from a form of this site; the admins' answers
  * only an admin. */
 export async function moderationAction(
-  request: Mutation,
+  request: ModerationActionCommand,
   owner: Moderator | null,
   moderation: Moderation,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
+  const form = request.data
   const action = parseModeration(form)
   const back = moderationBack(form)
   if (action === undefined) return destination(`${back}?moderacao-erro=pedido`)
@@ -223,7 +223,9 @@ export async function moderationAction(
 const appModeration = () => moderationFromEngine(appEngine())
 
 /** The form's route for the app: the logged-in Dono, the process's engine. */
-export const serveModerationAction = async (request: Mutation) => {
+export const serveModerationAction = async (
+  request: ModerationActionCommand,
+) => {
   const { owner, origin } = await identity(request.http)
   return moderationAction(request, owner, appModeration(), origin)
 }

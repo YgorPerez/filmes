@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { cloneList } from '#/content/list-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import type { FilmListJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { listEditorPath } from '#/content/list-form'

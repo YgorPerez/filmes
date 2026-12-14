@@ -1,5 +1,5 @@
+import type { SetupSkipCommand } from '#/content/people-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -188,14 +188,14 @@ const isSetupStep = (value: unknown): value is SetupStep =>
  * logged-in Dono, and goes back home. Only a Dono, and only a form of this
  * site. A step it does not know writes nothing. */
 export async function setupSkipAction(
-  request: Mutation,
+  request: SetupSkipCommand,
   owner: Owner | null,
   source: SetupGuideSource,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const step = request.fields.get('passo')
+  const step = request.data.step
   if (isSetupStep(step)) valueOf(await source.skip(poster, step))
   return destination('/')
 }
@@ -254,7 +254,7 @@ export const appMyStart = (owner: Owner) =>
   startData(owner, appSetupGuide(appConnected), serverEnv().APP_ORIGIN)
 
 /** The skip form's route for the app. */
-export const serveSetupSkip = async (request: Mutation) => {
+export const serveSetupSkip = async (request: SetupSkipCommand) => {
   const { owner, origin } = await identity(request.http)
   return setupSkipAction(request, owner, appSetupGuide(appConnected), origin)
 }

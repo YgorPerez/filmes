@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { filmActionSubmit } from '#/content/catalog-mutations'
-import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ReactNode } from 'react'
 import { declaredOf } from './film-declared'
 import type { FilmPageViewer } from '@filmes/engine'

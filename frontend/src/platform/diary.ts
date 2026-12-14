@@ -1,5 +1,5 @@
+import type { DiaryCommand } from '#/content/social-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -127,14 +127,14 @@ function refused(post: DiaryPost, why: DiaryRefusal): Result {
  * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
  * site: the page gate does not cover this route. */
 export async function diaryAction(
-  request: Mutation,
+  request: DiaryCommand,
   owner: Rater | null,
   diaries: Diaries,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const post = parseDiaryForm(request.fields)
+  const post = parseDiaryForm(request.data)
   if (post === null) return back({ erro: 'pedido' }, 1)
   const outcome = await diaries.write(post, poster)
   if (outcome.exitCode !== 0) return refused(post, refusalOf(outcome))
@@ -148,7 +148,7 @@ export const appMyDiary = (owner: { person: string }, page: number) =>
   myDiaryPage(owner, appDiaries(), page)
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
-export const serveDiary = async (request: Mutation) => {
+export const serveDiary = async (request: DiaryCommand) => {
   const { owner, origin } = await identity(request.http)
   return diaryAction(request, owner, appDiaries(), origin)
 }

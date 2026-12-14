@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { FoldRow } from './ds/fold-row'
 import { PERSON_IMPORTS } from './imports.copy'
 

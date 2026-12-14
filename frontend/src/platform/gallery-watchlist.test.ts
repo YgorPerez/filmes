@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { toggleWatchlistInput } from '#/content/catalog-inputs'
+import { command } from '../../test/domain-command'
 // The Galeria's "Quero ver" (#566) on the real engine fixture: the toggle
 // in a poster's menu puts the film on the logged-in Dono's Lista do filmes
 // and takes it off, and a film only an import brought stays where it is.
@@ -29,7 +30,7 @@ const post = (
 ) => {
   const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation({
+  return command(toggleWatchlistInput, {
     fields: body,
     headers: { origin },
   })

@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { personActionInput, personCreateInput } from '#/content/people-inputs'
+import { command, submitted } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -191,7 +192,9 @@ const ACTION_FORMS: [Record<string, string>, PersonAction][] = [
 
 describe('parseAction', () => {
   it.each(ACTION_FORMS)('reads the form %j', (fields, action) => {
-    expect(parseAction(form(fields))).toEqual(action)
+    expect(parseAction(submitted(personActionInput, form(fields)))).toEqual(
+      action,
+    )
   })
 })
 
@@ -217,7 +220,7 @@ describe('parseAction', () => {
     { acao: 'tirar-cuidador', cuidador: '../bruno' },
     { acao: 'renomear', nome: '  ' },
   ])('refuses the form %j', (fields) => {
-    expect(parseAction(form(fields))).toBeNull()
+    expect(parseAction(submitted(personActionInput, form(fields)))).toBeNull()
   })
 })
 
@@ -267,7 +270,7 @@ function fakePeople(
 }
 
 const post = (fields: Record<string, string>, origin: string | null = ORIGIN) =>
-  mutation({
+  command(personActionInput, {
     headers: origin ? { Origin: origin } : {},
     fields: form(fields),
   })
@@ -410,7 +413,7 @@ const postNew = (
   fields: Record<string, string>,
   origin: string | null = ORIGIN,
 ) =>
-  mutation({
+  command(personCreateInput, {
     headers: origin ? { Origin: origin } : {},
     fields: form(fields),
   })
@@ -865,7 +868,7 @@ const useAccessForm = () => {
     person: string,
     fields: Record<string, string>,
   ) => {
-    const request = mutation({
+    const request = command(personActionInput, {
       headers: { Origin: ORIGIN },
       fields: form(fields),
     })

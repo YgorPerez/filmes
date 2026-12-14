@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { tonightSubmit } from '#/content/billboard-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler, ReactNode } from 'react'
 import { AgeRating } from './age-rating'

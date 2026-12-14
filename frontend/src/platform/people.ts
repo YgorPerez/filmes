@@ -1,6 +1,9 @@
-import type { MutationFields } from '#/content/form-fields'
+import type {
+  PersonActionInput,
+  PersonActionCommand,
+  PersonCreateCommand,
+} from '#/content/people-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -614,7 +617,7 @@ function refusalOf(outcome: { output: ErrorOutput }): PersonRefusal {
  * of this site (the `Origin`, as the logout checks): the page gate does not
  * cover this route. Giving or taking access is for an admin only. */
 export async function personAction(
-  request: Mutation,
+  request: PersonActionCommand,
   person: string,
   owner: Owner | null,
   people: People,
@@ -622,7 +625,7 @@ export async function personAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
+  const form = request.data
   const back = backTo(personPath(person, person === poster.person), form)
   const action = parseAction(form)
   if (!action) {
@@ -646,7 +649,7 @@ export async function personAction(
   if (done === 'removida') return destination('/pessoas?feito=removida')
   // Her birth year from Avaliar pela Galeria (#1222): back there, at her
   // age's "Classificação até".
-  if (form.get('voltar') === 'avaliar')
+  if (form.back === 'avaliar')
     return destination(await ratingAt(people, person))
   return destination(
     typeof done === 'string'
@@ -666,10 +669,10 @@ async function ratingAt(people: People, person: string): Promise<string> {
  * and in which ficha (`em`), and the fragment brings the page back to that
  * ficha, where the form was. */
 const backTo =
-  (path: string, form: MutationFields) =>
+  (path: string, form: PersonActionInput) =>
   (query: Record<string, string>): string => {
     // The Guia de início's name form comes back home (#926).
-    if (form.get('voltar') === 'inicio')
+    if (form.back === 'inicio')
       return `/?${new URLSearchParams({ ...query, em: 'nome' }).toString()}#guia`
     const spot = spotOf(form)
     const params = new URLSearchParams({
@@ -795,14 +798,14 @@ function refusedCreate(
  * typed. The engine syncs her into the database in the same write, so she
  * is a Presente at once. */
 export async function personCreateAction(
-  request: Mutation,
+  request: PersonCreateCommand,
   owner: Owner | null,
   people: People,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
+  const form = request.data
   const typed = typedPerson(form)
   const input = parseNewPerson(form)
   if (typeof input === 'string') return refusedCreate(input, typed)
@@ -873,13 +876,16 @@ export const appPersonPage = (person: string, owner: Owner) =>
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const servePersonAction = async (request: Mutation, person: string) => {
+export const servePersonAction = async (
+  request: PersonActionCommand,
+  person: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return personAction(request, person, owner, appPeople(), origin)
 }
 
 /** The create route for the app. */
-export const servePersonCreate = async (request: Mutation) => {
+export const servePersonCreate = async (request: PersonCreateCommand) => {
   const { owner, origin } = await identity(request.http)
   return personCreateAction(request, owner, appPeople(), origin)
 }

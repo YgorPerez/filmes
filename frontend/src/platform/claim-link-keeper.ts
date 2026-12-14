@@ -1,5 +1,5 @@
+import type { ClaimKeeperActionCommand } from '#/content/people-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -67,7 +67,7 @@ export async function claimKeeperPage(
  * once; `revogar` revokes the live one. Only a Dono, only a form of this
  * site. */
 export async function claimKeeperAction(
-  request: Mutation,
+  request: ClaimKeeperActionCommand,
   person: string,
   owner: Owner | null,
   engine: Engine,
@@ -75,7 +75,7 @@ export async function claimKeeperAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, site.origin)
   if (isResult(poster)) return poster
-  const action = request.fields.get('acao')
+  const action = request.data.action
   const back = (query: Record<string, string>) =>
     destination(claimKeeperPath(person, query))
   if (action === 'revogar') {
@@ -113,7 +113,7 @@ export const appClaimKeeperPage = (person: string, chave?: string) =>
 
 /** The keeper's form route for the app. */
 export const serveClaimKeeperAction = async (
-  request: Mutation,
+  request: ClaimKeeperActionCommand,
   person: string,
 ) => {
   const { owner, origin } = await identity(request.http)

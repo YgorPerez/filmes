@@ -1,6 +1,5 @@
 import { rateSubmit } from '#/content/taste-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import type { FilmCard, RatingQueue } from '@filmes/engine'
 import { MY_TASTE } from '#/content/paths'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
@@ -40,7 +39,7 @@ import { RatingSearch, type LoadRatings } from './rating-search'
 import { RATINGS } from './ratings.copy'
 import { FilmTitle } from './ds/film-title'
 import { foundTitle } from './search-items'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 
 // The rating screen (#144; #274 made it say what each tap did; #923 made

@@ -1,3 +1,4 @@
+import { moderationActionInput } from '#/content/social-inputs'
 import { FLAG_REASONS as ENGINE_REASONS } from '@filmes/engine'
 import { describe, expect, it } from 'vite-plus/test'
 import {
@@ -11,7 +12,7 @@ import {
 const form = (fields: Record<string, string>) => {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return body
+  return moderationActionInput.read(body)
 }
 
 describe('the Moderação forms', () => {

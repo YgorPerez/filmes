@@ -6,6 +6,7 @@ import {
   ratingModeHref,
   ratingModeSearch,
 } from './gallery-rating'
+import { markSeenInput } from './catalog-inputs'
 import { parseSeen } from './gallery-seen'
 
 const formOf = (fields: readonly (readonly [string, string | Blob])[]) => {
@@ -58,11 +59,14 @@ describe('parseRatingMode', () => {
   })
 })
 
+const markOf = (fields: [string, string][]) =>
+  markSeenInput.read(formOf(fields))
+
 describe('parseSeen', () => {
   it('reads "Vi, sem nota", "reveria" and a Nota', () => {
     const mark = (nota: string) =>
       parseSeen(
-        formOf([
+        markOf([
           ['filme', 'tt9000101'],
           ['nota', nota],
         ]),
@@ -83,30 +87,30 @@ describe('parseSeen', () => {
   it('refuses a bad film, a file, and more than two undo tokens', () => {
     expect(
       parseSeen(
-        formOf([
+        markOf([
           ['filme', 'x'],
           ['nota', 'sem'],
         ]),
       ),
     ).toBeNull()
-    expect(
-      parseSeen(
+    expect(() =>
+      markSeenInput.read(
         formOf([
           ['filme', new Blob(['tt9000101'])],
           ['nota', 'sem'],
         ]),
       ),
-    ).toBeNull()
+    ).toThrow('Expected text')
     expect(
       parseSeen(
-        formOf([
+        markOf([
           ['desfazer', 'seen:a'],
           ['desfazer', 'seen:b'],
           ['desfazer', 'seen:c'],
         ]),
       ),
     ).toBeNull()
-    expect(parseSeen(formOf([['desfazer', 'seen:a']]))).toEqual({
+    expect(parseSeen(markOf([['desfazer', 'seen:a']]))).toEqual({
       kind: 'undo',
       tokens: ['seen:a'],
     })

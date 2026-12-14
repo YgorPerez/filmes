@@ -15,7 +15,7 @@ it('keeps repeated list items aligned with their notes, including blank notes', 
     films: ['tt1', 'tt2'],
     notes: ['', 'Rever'],
   })
-  expect(list.validate(data).getAll('nota')).toEqual(['', 'Rever'])
+  expect(list.decode(data).notes).toEqual(['', 'Rever'])
 })
 
 it('preserves per-film and repeated controls without letting them replace named values', () => {
@@ -30,14 +30,37 @@ it('preserves per-film and repeated controls without letting them replace named 
     yes: [],
     ratings: { 'nota-tt1': ['8', '9'] },
   })
-  expect(ballot.validate(data).getAll('nota-tt1')).toEqual(['8', '9'])
+  expect(ballot.decode(data).ratings['nota-tt1']).toEqual(['8', '9'])
   expect(() =>
-    ballot.validate({ ...data, ratings: { presente: ['bruno'] } }),
+    ballot.decode({ ...data, ratings: { presente: ['bruno'] } }),
   ).toThrow('Duplicate input')
-  expect(() => ballot.validate(Object.assign({}, data, { yes: [4] }))).toThrow(
+  expect(() => ballot.decode(Object.assign({}, data, { yes: [4] }))).toThrow(
     'Expected text',
   )
   expect(() =>
-    ballot.validate(Object.assign({}, data, { person: false })),
+    ballot.decode(Object.assign({}, data, { person: false })),
   ).toThrow('Expected text')
+})
+
+it('only forwards declared properties and rejects malformed repeated controls', () => {
+  const request = input(
+    { rule: 'regra' },
+    { attendees: 'presentes' },
+    'filters',
+  )
+  const data = {
+    attendees: ['ana'],
+    filters: { genero: ['Drama'] },
+    extra: 'ignored',
+  }
+  expect(request.decode(data)).toEqual({
+    attendees: ['ana'],
+    filters: { genero: ['Drama'] },
+  })
+  expect(() =>
+    request.decode(Object.assign({}, data, { filters: { genero: 'Drama' } })),
+  ).toThrow('Expected a list')
+  expect(() =>
+    request.decode(Object.assign({}, data, { filters: null })),
+  ).toThrow('Expected an object')
 })

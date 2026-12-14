@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './button'
 import { useState, type ReactNode } from 'react'
 import { ChartTable } from './chart-table'
 import { formatNumber } from './format-number'

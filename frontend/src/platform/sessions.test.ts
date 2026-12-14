@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -101,7 +102,7 @@ const form = (fields: [string, string][]) => {
 }
 
 const post = (fields: [string, string][], origin: string | null = ORIGIN) =>
-  mutation({
+  command(requestInput, {
     fields: form(fields),
     headers: origin === null ? {} : { origin },
   })
@@ -355,7 +356,7 @@ describe('parseSessionRequest, on what is missing or wrong', () => {
 
 /** `sessionRequestAction` as `owner` (Bruno by default). */
 const act = (
-  request: import('./form-post').Mutation,
+  request: ReturnType<typeof post>,
   sessions: Sessions,
   owner: typeof BRUNO | null = BRUNO,
   notes = new Notes(),
@@ -393,7 +394,7 @@ describe('sessionRequestAction', () => {
 
 describe('sessionPrepareAction (#1583)', () => {
   const prepareAs = (
-    request: import('./form-post').Mutation,
+    request: ReturnType<typeof post>,
     sessions: Sessions,
     owner = BRUNO,
   ) => sessionPrepareAction(request, owner, sessions, ORIGIN)
@@ -711,7 +712,7 @@ describe('“Ler” in sessionRequestAction failing', () => {
 
   it('sends who is not logged in to the login, and refuses another site', async () => {
     const act = (
-      request: import('./form-post').Mutation,
+      request: ReturnType<typeof post>,
       owner: typeof BRUNO | null = BRUNO,
     ) =>
       sessionRequestAction(request, owner, fake().sessions, new Notes(), ORIGIN)

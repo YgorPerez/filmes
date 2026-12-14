@@ -1,4 +1,5 @@
-import type { MutationFields } from '#/content/form-fields'
+import type { ProgramsInput } from '#/content/taste-inputs'
+import { requestInput, type RequestCommand } from './session-input'
 // A Dono's own Programas (#635, the engine's #634): "Salvar como Programa"
 // in Nova Sessão and in Editar o pedido posts the form with
 // `salvar-programa=sim` and the name in `programa-nome`; Meu gosto's
@@ -9,7 +10,7 @@ import type { MutationFields } from '#/content/form-fields'
 // `POST /meu-gosto/programas/enviar`, and hears back in `?programa=`.
 // Shared by the pages and the server, so nothing here imports the engine.
 
-import { field, within } from './form-fields'
+import { within } from './form-fields'
 
 /** Why a Programa was not saved, in the form's `?erro=`: no name or a name
  * too long, a name another Programa has, nothing marked. */
@@ -46,9 +47,15 @@ export const programsBack = (answer: ProgramAnswer) =>
 /** Whether a session form asks to save itself as a Programa: by its
  * button, or by Enter while the name field holds one (Enter elsewhere, with
  * no name, sends the form as always). */
-export const programSaveAsked = (form: MutationFields): boolean =>
-  form.get('salvar-programa') === 'sim' ||
-  (form.get('tecla') === 'enter' && field(form, 'programa-nome') !== undefined)
+export function programSaveAsked(
+  input: FormData | RequestCommand['data'],
+): boolean {
+  const form = input instanceof FormData ? requestInput.read(input) : input
+  return (
+    form.saveProgram === 'sim' ||
+    (form.key === 'enter' && Boolean(form.programName?.trim()))
+  )
+}
 
 export type ProgramAction =
   | { kind: 'edit'; name: string; previous: string }
@@ -58,11 +65,11 @@ export type ProgramAction =
 /** Meu gosto's form as an action; null for one it does not send. A new
  * name left empty is the engine's to refuse. What an edit marks is read
  * apart, as a Casa's Padrões (`parseHouseholdDefaults`). */
-export function parseProgramAction(form: MutationFields): ProgramAction | null {
-  const name = field(form, 'nome')
-  switch (form.get('acao')) {
+export function parseProgramAction(form: ProgramsInput): ProgramAction | null {
+  const name = form.name?.trim() || undefined
+  switch (form.action) {
     case 'editar': {
-      const previous = field(form, 'anterior')
+      const previous = form.previous?.trim() || undefined
       return previous === undefined
         ? null
         : { kind: 'edit', name: name ?? '', previous }

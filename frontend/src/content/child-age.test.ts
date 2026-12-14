@@ -7,6 +7,7 @@ import { parseAction } from './person-action'
 import {
   draftOf,
   parseSessionEdit,
+  parseRestrictions,
   parseSessionRequest,
   PRESENT_CHILD,
   PRESENT_CHILD_SHOWN,
@@ -94,33 +95,15 @@ describe('a child Programa’s age (#1276)', () => {
 
 describe('nascimento', () => {
   it('reads the year, or `tirar`', () => {
-    expect(
-      parseAction(
-        form([
-          ['acao', 'nascimento'],
-          ['ano', '2016'],
-        ]),
-      ),
-    ).toEqual({
+    expect(parseAction({ action: 'nascimento', year: '2016' })).toEqual({
       kind: 'birthYear',
       birthYear: 2016,
     })
-    expect(
-      parseAction(
-        form([
-          ['acao', 'nascimento'],
-          ['tirar', 'sim'],
-        ]),
-      ),
-    ).toEqual({ kind: 'birthYear', birthYear: null })
-    expect(
-      parseAction(
-        form([
-          ['acao', 'nascimento'],
-          ['ano', '16'],
-        ]),
-      ),
-    ).toBeNull()
+    expect(parseAction({ action: 'nascimento', remove: 'sim' })).toEqual({
+      kind: 'birthYear',
+      birthYear: null,
+    })
+    expect(parseAction({ action: 'nascimento', year: '16' })).toBeNull()
   })
 })
 
@@ -140,4 +123,23 @@ describe('the rating mode of a child', () => {
     )
     expect(ratingModeFor('iara')).toBe('/galeria/avaliar?pessoa=iara')
   })
+})
+
+it('reads validated filter lists like the corresponding session controls', () => {
+  const filters = {
+    crianca: ['9'],
+    'so-tags': ['space', 'time'],
+    'sem-ja-visto-campo': ['sim'],
+    genero: ['Drama', 'Comedy'],
+  }
+  const controls = form(
+    Object.entries(filters).flatMap(([name, values]) =>
+      values.map((value) => [name, value] as const),
+    ),
+  )
+  expect(parseRestrictions(filters)).toEqual(parseRestrictions(controls))
+  expect(parseRestrictions(filters)).toMatchObject({
+    ok: { child: 9, unseen: false, onlyTags: ['space', 'time'] },
+  })
+  expect(parseRestrictions({ crianca: ['18'] })).toEqual({ refused: 'crianca' })
 })

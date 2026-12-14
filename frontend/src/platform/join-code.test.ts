@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { joinCodeInput } from '#/content/link-input'
+import { command } from '../../test/domain-command'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -41,7 +42,7 @@ async function setup(fixture: Fixture) {
     headers: Record<string, string> = SAME,
   ) =>
     joinCodeAction(
-      mutation({
+      command(joinCodeInput, {
         headers: { ...headers, 'x-forwarded-for': '203.0.113.7' },
         fields: new URLSearchParams({ codigo: code }),
       }),

@@ -1,3 +1,7 @@
+import { guestJoinInput } from '#/content/link-input'
+import { quickReactionInput } from '#/content/billboard-input'
+import { linkSagaInput } from '#/content/taste-inputs'
+import { command } from '../../test/domain-command'
 import { mutation } from '../../test/mutation'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -76,11 +80,10 @@ const joinAs = (
   headers?: Record<string, string>,
 ) =>
   guestJoinAction(
-    post(
-      '/participar/entrar',
-      new URLSearchParams({ ...setup.link, ...fields }),
-      headers,
-    ),
+    command(guestJoinInput, {
+      fields: new URLSearchParams({ ...setup.link, ...fields }),
+      headers: headers ?? SAME,
+    }),
     setup.engine,
     setup.database,
     ORIGIN,
@@ -262,7 +265,7 @@ async function ratedAfterTheNight({
   const chave = new URL(url!).searchParams.get('chave')!
   const body = new URLSearchParams({ chave, nota: '8' })
   await quickReactionAction(
-    post(`/como-foi/${session}/olga/enviar`, body),
+    command(quickReactionInput, { fields: body, headers: SAME }),
     session,
     'olga',
     engine,
@@ -335,7 +338,12 @@ test(
     form.append('filme', 'tt9016502')
     form.set('nota-tt9016502', '8')
     const sent = await linkSagaAction(
-      post(guestSagaPostPath(session, link.chave, 'olga'), form),
+      command(linkSagaInput, {
+        headers: SAME,
+        fields: form,
+        search: new URL(guestSagaPostPath(session, link.chave, 'olga'), ORIGIN)
+          .searchParams,
+      }),
       engine,
       database,
       ORIGIN,

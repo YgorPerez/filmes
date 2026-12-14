@@ -1,4 +1,5 @@
-import { type Mutation, type Result, destination, rejected } from './form-post'
+import type { JoinCodeCommand } from '#/content/link-input'
+import { type Result, destination, rejected } from './form-post'
 // "Tenho um código" (#646): `POST /participar/codigo` with the Session's
 // six characters. An open Session's code goes to its Link da Sessão,
 // signed as the Dono's QR is; a told one, or none, back to the field,
@@ -6,7 +7,6 @@ import { type Mutation, type Result, destination, rejected } from './form-post'
 // minute. No login: the link it leads to needs none. Server only.
 
 import { sessionByCode, type Engine, type JoinCodeMatch } from '@filmes/engine'
-import { field } from '#/content/form-fields'
 import { joinCodeRefusedPath } from '#/content/join-code'
 import { appEngine, logEngineError } from './engine'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
@@ -22,13 +22,13 @@ const APP_LIMIT = attemptLimit({ max: 5, windowMs: MINUTE, waitMs: MINUTE })
 /** Who is typing: the address nginx saw, the last of `X-Forwarded-For`
  * (it appends the client's to what she sent; behind Cloudflare, the
  * visitor's, from `CF-Connecting-IP`: `nginx/cloudflare-ips.conf`). */
-function clientOf(request: Mutation): string {
+function clientOf(request: JoinCodeCommand): string {
   const forwarded = request.headers.get('x-forwarded-for')
   return forwarded?.split(',').at(-1)?.trim() || 'direct'
 }
 
 export async function joinCodeAction(
-  request: Mutation,
+  request: JoinCodeCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
@@ -45,7 +45,7 @@ export async function joinCodeAction(
   }
   const before = waiting()
   if (before) return before
-  const typed = field(request.fields, 'codigo') ?? ''
+  const typed = request.data.code?.trim() ?? ''
   const found = await engine.run(sessionByCode(typed))
   if (found.exitCode !== 0) logEngineError(found)
   const match: JoinCodeMatch =
@@ -70,7 +70,7 @@ export async function joinCodeAction(
 }
 
 /** The route's handler, for the app. */
-export const serveJoinCode = (request: Mutation) => {
+export const serveJoinCode = (request: JoinCodeCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return joinCodeAction(
     request,

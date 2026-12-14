@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { votesInput } from '#/content/link-input'
+import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import {
   makeEngine,
@@ -39,13 +40,15 @@ async function linkedSession(fixture: ReturnType<typeof useFixture>) {
    * the opener (#376). */
   const post = (presente: string, body: string) =>
     voteAction(
-      mutation({
-        search: new URLSearchParams({ ...link, presente }),
-        headers: {
-          origin: ORIGIN,
-        },
-        fields: body,
-      }),
+      {
+        ...command(votesInput, {
+          headers: {
+            origin: ORIGIN,
+          },
+          fields: body,
+        }),
+        search: sessionLinkSearch({ ...link, presente }),
+      },
       engine,
       database,
       ORIGIN,
@@ -92,13 +95,15 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
       },
     ) =>
       voteAction(
-        mutation({
-          search: new URLSearchParams(search),
-          headers: {
-            ...from,
-          },
-          fields: body,
-        }),
+        {
+          ...command(votesInput, {
+            headers: {
+              ...from,
+            },
+            fields: body,
+          }),
+          search: sessionLinkSearch(search),
+        },
         engine,
         database,
         ORIGIN,
@@ -244,13 +249,15 @@ test('two Presentes posting at once both count', async () => {
     const link = Object.fromEntries(new URL(url).searchParams)
     const post = (presente: string, body: string) =>
       voteAction(
-        mutation({
-          search: new URLSearchParams({ ...link, presente }),
-          headers: {
-            origin: ORIGIN,
-          },
-          fields: body,
-        }),
+        {
+          ...command(votesInput, {
+            headers: {
+              origin: ORIGIN,
+            },
+            fields: body,
+          }),
+          search: sessionLinkSearch({ ...link, presente }),
+        },
         engine,
         database,
         ORIGIN,
@@ -305,13 +312,15 @@ test('a sim from an older deck on a film that already left is named on the deck'
     const link = Object.fromEntries(new URL(url).searchParams)
     const post = (presente: string, body: string) =>
       voteAction(
-        mutation({
-          search: new URLSearchParams({ ...link, presente }),
-          headers: {
-            origin: ORIGIN,
-          },
-          fields: body,
-        }),
+        {
+          ...command(votesInput, {
+            headers: {
+              origin: ORIGIN,
+            },
+            fields: body,
+          }),
+          search: sessionLinkSearch({ ...link, presente }),
+        },
         engine,
         database,
         ORIGIN,
@@ -378,13 +387,15 @@ test('only the logged-in Dono votes as the opener; a visitor with the link canno
     }
     const post = (viewer: string | null, body: string) =>
       voteAction(
-        mutation({
-          search: new URLSearchParams(asOpener),
-          headers: {
-            origin: ORIGIN,
-          },
-          fields: body,
-        }),
+        {
+          ...command(votesInput, {
+            headers: {
+              origin: ORIGIN,
+            },
+            fields: body,
+          }),
+          search: sessionLinkSearch(asOpener),
+        },
         engine,
         database,
         ORIGIN,

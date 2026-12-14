@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import { titlePath } from '#/content/paths'
 import { createContext, useContext, useState, type ReactNode } from 'react'

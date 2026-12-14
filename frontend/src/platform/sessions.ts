@@ -1,6 +1,5 @@
-import type { MutationFields } from '#/content/form-fields'
+import type { RequestCommand } from '#/content/session-input'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -54,7 +53,6 @@ import {
   type SessionSummary,
   streamingServices,
 } from '@filmes/engine'
-import { field, searchAsked } from '#/content/form-fields'
 import { fillFromHousehold } from '#/content/household-fill'
 import {
   sessionEditBack,
@@ -62,7 +60,6 @@ import {
   type SessionEditRefusal,
 } from '#/content/session-edit'
 import {
-  READ_SENTENCE,
   draftOf,
   parseSessionEdit,
   parseSessionRequest,
@@ -472,15 +469,18 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
 /** The step of Pedir filme the form was posted from (`passo`, #1504), as
  * a query parameter after `sep` to come back to it; none without one. The
  * page's route checks the step. */
-function stepParam(form: MutationFields, sep: '?' | '&'): string {
-  const step = field(form, 'passo')
+function stepParam(form: RequestCommand['data'], sep: '?' | '&'): string {
+  const step = form.step?.trim() || undefined
   return step && /^[a-z]+$/.test(step) ? `${sep}passo=${step}` : ''
 }
 
 /** Back to Nova Sessão with the note `token`, on the step the form was
  * posted from (#1504): a Casa, a Programa or "Ler" fill the steps and
  * leave her where she was. */
-function backToStep(form: MutationFields, token: string | undefined): Result {
+function backToStep(
+  form: RequestCommand['data'],
+  token: string | undefined,
+): Result {
   const note = token ? `?nota=${token}` : ''
   return destination(`/sessoes/nova${note}${stepParam(form, note ? '&' : '?')}`)
 }
@@ -490,7 +490,7 @@ function backToStep(form: MutationFields, token: string | undefined): Result {
  * as the Dono left it (a note) and `?programa=salvo`, or `?erro=` saying
  * why not. A field the form would refuse is refused first. */
 async function saveProgramAndBack(
-  form: MutationFields,
+  form: RequestCommand['data'],
   path: string,
   owner: Owner,
   programs: Programs,
@@ -504,7 +504,12 @@ async function saveProgramAndBack(
     destination(`${path}?${query}${token ? `&nota=${token}` : ''}${step}`)
   const parsed = parseSessionEdit(form)
   if ('refused' in parsed) return back(`erro=${parsed.refused}`)
-  const refused = await saveProgramFrom(form, parsed.ok, owner, programs)
+  const refused = await saveProgramFrom(
+    form.programName?.trim() ?? '',
+    parsed.ok,
+    owner,
+    programs,
+  )
   return refused === null
     ? back('programa=salvo', stepParam(form, '&'))
     : back(`erro=${refused}`)
@@ -574,12 +579,12 @@ function yearsAsDecade(fields: ReadFields): ReadFields {
  * the sentence's), in a note (`?nota=`); or says why not (`?erro=frase`
  * with no sentence, `frase-longa` when the engine will not read it). */
 async function readSentence(
-  form: MutationFields,
+  form: RequestCommand['data'],
   owner: string,
   sessions: Sessions,
   notes: Notes,
 ): Promise<Result> {
-  const text = field(form, 'pedido')
+  const text = form.request?.trim() || undefined
   if (text === undefined) return destination('/sessoes/nova?erro=frase')
   const read = await sentenceFields(text, owner, sessions)
   if (isResult(read)) return read
@@ -598,15 +603,15 @@ async function readSentence(
  * Regra gives way to the sentence's. With the reading, to say on the
  * Cartaz. Or the redirect saying why not. */
 async function requestToOpen(
-  form: MutationFields,
+  form: RequestCommand['data'],
   owner: string,
   sessions: Sessions,
 ): Promise<
   { request: SessionRequestForm; reading: PageReading | null } | Result
 > {
   const parsed = parseSessionRequest(form)
-  const text = field(form, 'pedido')
-  const unread = text !== undefined && field(form, READ_SENTENCE) !== text
+  const text = form.request?.trim() || undefined
+  const unread = text !== undefined && form.readSentence?.trim() !== text
   const refuse = (refusal: SessionRequestRefusal) =>
     destination(`/sessoes/nova?erro=${refusal}`)
   if (!unread)
@@ -646,7 +651,7 @@ const householdsOf = (sessions: Sessions, owner: string) =>
  * Programa) and the Casa in `casa`. "Sem Casa" (an empty slug) only takes
  * the Casa away; a Casa she is no longer in leaves the form as it was. */
 async function applyHousehold(
-  form: MutationFields,
+  form: RequestCommand['data'],
   slug: string,
   owner: string,
   sessions: Sessions,
@@ -665,7 +670,7 @@ async function applyHousehold(
     warnings: [],
     addition: null,
     form: fields,
-    reading: notes.recall(field(form, 'nota'))?.reading,
+    reading: notes.recall(form.note?.trim() || undefined)?.reading,
     ...(name !== undefined && { filled: { by: 'household', name } }),
   })
   return backToStep(form, token)
@@ -708,7 +713,7 @@ export async function householdDraft(
  * top, the Programa's Climas and Restrições (`mergeReadFields`, as "Ler"),
  * in a note. A name no Programa has any more leaves the form as it was. */
 async function applyPreset(
-  form: MutationFields,
+  form: RequestCommand['data'],
   name: string,
   sessions: Sessions,
   notes: Notes,
@@ -724,7 +729,7 @@ async function applyPreset(
     warnings: [],
     addition: null,
     form: preset ? withPreset(form, draft, preset.fields) : draft,
-    reading: notes.recall(field(form, 'nota'))?.reading,
+    reading: notes.recall(form.note?.trim() || undefined)?.reading,
     ...(preset && { filled: { by: 'preset', name: preset.name } }),
   })
   return backToStep(form, token)
@@ -733,7 +738,7 @@ async function applyPreset(
 /** `draft` with the Programa on top; a child Programa keeps the child's
  * age the form had (#1276), not its own L. */
 const withPreset = (
-  form: MutationFields,
+  form: RequestCommand['data'],
   draft: Partial<SessionRequestForm>,
   fields: Parameters<typeof mergeReadFields>[1],
 ): Partial<SessionRequestForm> => {
@@ -744,8 +749,8 @@ const withPreset = (
 }
 
 /** The search redirects without putting the request's fields in the URL. */
-function searchSimilar(form: MutationFields, notes: Notes): Result {
-  const previous = notes.recall(field(form, 'nota'))
+function searchSimilar(form: RequestCommand['data'], notes: Notes): Result {
+  const previous = notes.recall(form.note?.trim() || undefined)
   const token = notes.remember({
     warnings: [],
     addition: null,
@@ -753,7 +758,7 @@ function searchSimilar(form: MutationFields, notes: Notes): Result {
     reading: previous?.reading,
   })
   const params = new URLSearchParams()
-  const query = field(form, 'buscar')?.slice(0, 200)
+  const query = (form.search?.trim() || undefined)?.slice(0, 200)
   if (query) params.set('buscar', query)
   if (token) params.set('nota', token)
   return destination(`/sessoes/nova?${params}`)
@@ -761,9 +766,9 @@ function searchSimilar(form: MutationFields, notes: Notes): Result {
 
 /** Whether the form asks to add a Pessoa (#971): her button, or Enter
  * with a name typed in her field. */
-const personAsked = (form: MutationFields) =>
-  form.get('acrescentar-pessoa') === 'sim' ||
-  (form.get('tecla') === 'enter' && field(form, 'pessoa-nova') !== undefined)
+const personAsked = (form: RequestCommand['data']) =>
+  form.addPerson === 'sim' ||
+  (form.key === 'enter' && Boolean(form.newPerson?.trim()))
 
 /** "Acrescentar" under "Quem vai assistir?" (#971): creates the Pessoa of
  * the name typed (not a Dono, no alias; a Dono comes in by Pessoas, with
@@ -772,13 +777,13 @@ const personAsked = (form: MutationFields) =>
  * (`?pessoa-erro=`, the refusals of "Acrescentar Pessoa") and the name
  * typed. */
 async function addPersonAndBack(
-  form: MutationFields,
+  form: RequestCommand['data'],
   owner: Owner,
   people: Pick<People, 'create'>,
   notes: Notes,
 ): Promise<Result> {
   const draft = draftOf(form)
-  const reading = notes.recall(field(form, 'nota'))?.reading
+  const reading = notes.recall(form.note?.trim() || undefined)?.reading
   const back = (
     fields: Partial<SessionRequestForm>,
     query: URLSearchParams,
@@ -792,7 +797,7 @@ async function addPersonAndBack(
     if (token) query.set('nota', token)
     return destination(`/sessoes/nova?${query.toString()}`)
   }
-  const name = field(form, 'pessoa-nova')
+  const name = form.newPerson?.trim() || undefined
   if (name === undefined)
     return back(draft, new URLSearchParams({ 'pessoa-erro': 'nome' }))
   const created = await people.create(
@@ -818,7 +823,11 @@ async function addPersonAndBack(
 /** "Continuar nela" (#548): to the edit of today's open Session `id`,
  * filled with what the form asks, kept in a note. Opens nothing; the
  * edit's own form saves. */
-function continueIn(id: string, form: MutationFields, notes: Notes): Result {
+function continueIn(
+  id: string,
+  form: RequestCommand['data'],
+  notes: Notes,
+): Result {
   const token = notes.remember({
     warnings: [],
     addition: null,
@@ -837,7 +846,7 @@ function continueIn(id: string, form: MutationFields, notes: Notes): Result {
  * (`continuar=<id>`: `continueIn`). Only a Dono, and only a form of
  * this site (the `Origin`): the page gate does not cover this route. */
 export async function sessionRequestAction(
-  request: Mutation,
+  request: RequestCommand,
   owner: Owner | null,
   sessions: Sessions,
   notes: Notes,
@@ -849,7 +858,7 @@ export async function sessionRequestAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
+  const form = request.data
   if (programSaveAsked(form))
     return saveProgramAndBack(
       form,
@@ -858,17 +867,23 @@ export async function sessionRequestAction(
       programs ?? appPrograms(),
       notes,
     )
-  if (searchAsked(form, 'buscar')) return searchSimilar(form, notes)
+  if (
+    form.searchCatalog === 'sim' ||
+    (form.key === 'enter' &&
+      form.search?.trim() &&
+      form.search.trim() !== form.searched?.trim())
+  )
+    return searchSimilar(form, notes)
   if (personAsked(form))
     return addPersonAndBack(form, poster, people ?? appPeople(), notes)
-  if (form.get('ler') === 'sim')
+  if (form.read === 'sim')
     return readSentence(form, poster.person, sessions, notes)
-  const preset = field(form, 'programa')
+  const preset = form.preset?.trim() || undefined
   if (preset !== undefined) return applyPreset(form, preset, sessions, notes)
-  const household = form.get('usar-casa')
+  const household = form.useHousehold
   if (typeof household === 'string')
     return applyHousehold(form, household, poster.person, sessions, notes)
-  const today = field(form, 'continuar')
+  const today = form.continueIn?.trim() || undefined
   if (today !== undefined) return continueIn(today, form, notes)
   const asked = await requestToOpen(form, poster.person, sessions)
   if (isResult(asked)) return asked
@@ -892,14 +907,14 @@ export async function sessionRequestAction(
  * request the form would refuse, or a failed preparation, leaves the open
  * to compute (and refuse) as before. Only a Dono, from this site. */
 export async function sessionPrepareAction(
-  request: Mutation,
+  request: RequestCommand,
   owner: Owner | null,
   sessions: Sessions,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const asked = await requestToOpen(request.fields, poster.person, sessions)
+  const asked = await requestToOpen(request.data, poster.person, sessions)
   if (!isResult(asked)) await sessions.prepare?.(asked.request, poster.person)
   return { status: 204 }
 }
@@ -988,7 +1003,7 @@ export const appRequestOptions = (viewer: string) =>
 
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveSessionRequest = async (request: Mutation) => {
+export const serveSessionRequest = async (request: RequestCommand) => {
   const { owner, origin } = await identity(request.http)
   return sessionRequestAction(
     request,
@@ -1000,7 +1015,7 @@ export const serveSessionRequest = async (request: Mutation) => {
 }
 
 /** The Resumo's preparation for the app (#1583). */
-export const serveSessionPrepare = async (request: Mutation) => {
+export const serveSessionPrepare = async (request: RequestCommand) => {
   const { owner, origin } = await identity(request.http)
   return sessionPrepareAction(
     request,
@@ -1043,7 +1058,7 @@ function editRefusalOf(outcome: { output: ErrorOutput }): SessionEditRefusal {
  * form saying why not (`?erro=`). Only a Dono among the Presentes, and
  * only a form of this site (the `Origin`). */
 export async function sessionEditAction(
-  request: Mutation,
+  request: RequestCommand,
   id: string,
   owner: Owner | null,
   edits: SessionEdits,
@@ -1056,7 +1071,7 @@ export async function sessionEditAction(
   if (isResult(poster)) return poster
   const back = (why: SessionEditRefusal) =>
     destination(`${sessionEditPath(id)}?erro=${why}`)
-  const form = request.fields
+  const form = request.data
   if (programSaveAsked(form))
     return saveProgramAndBack(
       form,
@@ -1079,7 +1094,7 @@ export async function sessionEditAction(
 }
 
 /** The edit form's route for the app. */
-export const serveSessionEdit = async (request: Mutation, id: string) => {
+export const serveSessionEdit = async (request: RequestCommand, id: string) => {
   const { owner, origin } = await identity(request.http)
   return sessionEditAction(request, id, owner, appEdits(), appNotes(), origin)
 }

@@ -1,3 +1,4 @@
+import { personActionInput } from '#/content/people-inputs'
 // Where a Pessoa page's post comes back to (#273) and what its query keeps:
 // the ficha that posted, the refused field, the notice and the refusal.
 import { describe, expect, it } from 'vite-plus/test'
@@ -14,7 +15,7 @@ import {
 const form = (fields: Record<string, string>) => {
   const data = new FormData()
   for (const [name, value] of Object.entries(fields)) data.set(name, value)
-  return data
+  return personActionInput.read(data)
 }
 
 describe('spotOf', () => {

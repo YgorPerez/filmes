@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { groupPickSubmit } from '#/content/link-mutations'
-import { AppLink } from '#/ui/app-link'
 import { useRef, type RefObject } from 'react'
 import type { PairwisePage, PickGroup } from '#/platform/pairwise'
 import { buttonVariants } from './session-actions'

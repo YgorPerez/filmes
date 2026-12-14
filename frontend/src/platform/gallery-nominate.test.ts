@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { nominateFromGalleryInput } from '#/content/catalog-inputs'
+import { command } from '../../test/domain-command'
 // The Galeria's Indicação (#567) on the real engine fixture: the poster's
 // menu lists the open Sessions where the logged-in Dono is a Presente, and
 // nominating a film from it answers whether it entered, was already on the
@@ -54,7 +55,7 @@ const nominate = (engine: Engine, session: string, film: string) => {
   body.append('sessao', session)
   body.append('filme', film)
   return nominateFromGalleryAction(
-    mutation({
+    command(nominateFromGalleryInput, {
       fields: body,
       headers: { origin: ORIGIN },
     }),

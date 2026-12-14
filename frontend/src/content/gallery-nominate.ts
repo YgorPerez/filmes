@@ -1,4 +1,4 @@
-import type { MutationFields } from '#/content/form-fields'
+import type { NominateFromGalleryInput } from '#/content/catalog-inputs'
 // The Galeria's Indicação (#567, map #452): a poster's menu posts to
 // `GALLERY_NOMINATE` the open Session (`sessao`) and the film (`filme`),
 // and gets JSON back (`NominateAnswer`). With no open Session, the menu
@@ -32,9 +32,11 @@ export type NominateAnswer =
   | { readonly error: NominateFailure }
 
 /** The menu's form, or null for one the page never sends. */
-export function parseNominate(form: MutationFields): NominateRequest | null {
-  const session = form.get('sessao')
-  const film = form.get('filme')
+export function parseNominate(
+  form: NominateFromGalleryInput,
+): NominateRequest | null {
+  const session = form.session
+  const film = form.film
   if (typeof film !== 'string' || !/^tt\d+$/.test(film)) return null
   if (typeof session !== 'string' || !/^[\w-]{1,80}$/.test(session)) return null
   return { session, film }

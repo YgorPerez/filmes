@@ -1,42 +1,35 @@
 import { createServerFn } from '@tanstack/react-start'
-import { input } from './mutation-input'
-import { submit, segment } from './mutation-call'
-import { context, parameter } from './mutation-context'
+import {
+  attendeeEditInput,
+  sessionDeletionInput,
+  requestInput,
+  reopenInput,
+} from './session-input'
+import { routeInput, submit, segment } from './mutation-call'
+import { requestContext, parameter } from './mutation-context'
 
-const attendeeEditInput = input({ told: 'contada' }, { attendees: 'presentes' })
 const attendeeEditMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      session: string
-      input: ReturnType<typeof attendeeEditInput.read>
-    }) => ({
-      session: data.session,
-      fields: attendeeEditInput.validate(data.input),
-    }),
-  )
+  .validator(routeInput('session', attendeeEditInput))
   .handler(async ({ data }) => {
     const { serveAttendeeEdit } = await import('#/platform/edit-attendees')
-    return serveAttendeeEdit(context(data.fields), parameter(data.session))
+    return serveAttendeeEdit(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const attendeeEditSubmit = submit(attendeeEditMutation, (form, url) => ({
   session: segment(url, 2),
   input: attendeeEditInput.read(form),
 }))
 
-const sessionDeletionInput = input({ mode: 'modo', back: 'voltar' })
 const sessionDeletionMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      session: string
-      input: ReturnType<typeof sessionDeletionInput.read>
-    }) => ({
-      session: data.session,
-      fields: sessionDeletionInput.validate(data.input),
-    }),
-  )
+  .validator(routeInput('session', sessionDeletionInput))
   .handler(async ({ data }) => {
     const { serveSessionDeletion } = await import('#/platform/session-delete')
-    return serveSessionDeletion(context(data.fields), parameter(data.session))
+    return serveSessionDeletion(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const sessionDeletionSubmit = submit(
   sessionDeletionMutation,
@@ -46,25 +39,15 @@ export const sessionDeletionSubmit = submit(
   }),
 )
 
-const requestInput = input(
-  { request: 'pedido', household: 'casa', rule: 'regra' },
-  { attendees: 'presentes', moods: 'climas' },
-  'filters',
-)
 const sessionEditCountMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      session: string
-      input: ReturnType<typeof requestInput.read>
-    }) => ({
-      session: data.session,
-      fields: requestInput.validate(data.input),
-    }),
-  )
+  .validator(routeInput('session', requestInput))
   .handler(async ({ data }) => {
     const { serveSessionEditCount } =
       await import('#/platform/session-edit-count')
-    return serveSessionEditCount(context(data.fields), parameter(data.session))
+    return serveSessionEditCount(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const sessionEditCountSubmit = submit(
   sessionEditCountMutation,
@@ -75,35 +58,27 @@ export const sessionEditCountSubmit = submit(
 )
 
 const sessionEditMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      session: string
-      input: ReturnType<typeof requestInput.read>
-    }) => ({
-      session: data.session,
-      fields: requestInput.validate(data.input),
-    }),
-  )
+  .validator(routeInput('session', requestInput))
   .handler(async ({ data }) => {
     const { serveSessionEdit } = await import('#/platform/sessions')
-    return serveSessionEdit(context(data.fields), parameter(data.session))
+    return serveSessionEdit(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const sessionEditSubmit = submit(sessionEditMutation, (form, url) => ({
   session: segment(url, 2),
   input: requestInput.read(form),
 }))
 
-const reopenInput = input({})
 const reopenMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      session: string
-      input: ReturnType<typeof reopenInput.read>
-    }) => ({ session: data.session, fields: reopenInput.validate(data.input) }),
-  )
+  .validator(routeInput('session', reopenInput))
   .handler(async ({ data }) => {
     const { serveReopen } = await import('#/platform/tonight')
-    return serveReopen(context(data.fields), parameter(data.session))
+    return serveReopen(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const reopenSubmit = submit(reopenMutation, (form, url) => ({
   session: segment(url, 2),
@@ -111,10 +86,10 @@ export const reopenSubmit = submit(reopenMutation, (form, url) => ({
 }))
 
 const sessionCountMutation = createServerFn({ method: 'POST' })
-  .validator(requestInput.validate)
+  .validator(requestInput.decode)
   .handler(async ({ data }) => {
     const { serveSessionCount } = await import('#/platform/session-count')
-    return serveSessionCount(context(data))
+    return serveSessionCount({ ...requestContext(), data })
   })
 export const sessionCountSubmit = submit(
   sessionCountMutation,
@@ -122,10 +97,10 @@ export const sessionCountSubmit = submit(
 )
 
 const sessionRequestMutation = createServerFn({ method: 'POST' })
-  .validator(requestInput.validate)
+  .validator(requestInput.decode)
   .handler(async ({ data }) => {
     const { serveSessionRequest } = await import('#/platform/sessions')
-    return serveSessionRequest(context(data))
+    return serveSessionRequest({ ...requestContext(), data })
   })
 export const sessionRequestSubmit = submit(
   sessionRequestMutation,
@@ -133,10 +108,10 @@ export const sessionRequestSubmit = submit(
 )
 
 const sessionPrepareMutation = createServerFn({ method: 'POST' })
-  .validator(requestInput.validate)
+  .validator(requestInput.decode)
   .handler(async ({ data }) => {
     const { serveSessionPrepare } = await import('#/platform/sessions')
-    return serveSessionPrepare(context(data))
+    return serveSessionPrepare({ ...requestContext(), data })
   })
 export const sessionPrepareSubmit = submit(
   sessionPrepareMutation,

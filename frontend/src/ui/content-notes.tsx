@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ContentNote, ContentNotes } from '@filmes/engine'
 import { useState } from 'react'
 import type { LoadContentNotes } from './content-notes-loader'

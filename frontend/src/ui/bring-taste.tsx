@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/imports-search'
 import { BRING_TASTE } from './bring-taste.copy'

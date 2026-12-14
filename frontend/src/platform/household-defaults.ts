@@ -1,5 +1,5 @@
+import type { HouseholdDefaultsCommand } from '#/content/household-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -81,7 +81,7 @@ export async function defaultsChoices(
 
 /** `POST /casas/<slug>/padroes`. */
 export async function householdDefaultsAction(
-  request: Mutation,
+  request: HouseholdDefaultsCommand,
   household: string,
   owner: Owner | null,
   port: HouseholdDefaultsPort,
@@ -92,7 +92,7 @@ export async function householdDefaultsAction(
   const back = (query: string) =>
     destination(`${householdPath(household)}?${query}#padroes`)
   const refused = (why: HouseholdDefaultsRefusal) => back(`padroes-erro=${why}`)
-  const parsed = parseHouseholdDefaults(request.fields)
+  const parsed = parseHouseholdDefaults(request.data)
   if ('refused' in parsed) return refused(parsed.refused)
   const done = await port.set(household, parsed.ok, poster)
   if (done.exitCode === 0) return back('padroes=salvos')
@@ -111,7 +111,7 @@ const appPort = () => householdDefaultsFromEngine(appEngine())
 export const appDefaultsChoices = () => defaultsChoices(appPort())
 
 export const serveHouseholdDefaults = async (
-  request: Mutation,
+  request: HouseholdDefaultsCommand,
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)

@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 // `POST /sessoes/nova/contar` (#1634): the form counted as the Dono, JSON
 // back, nothing written; another site's form or no Dono is refused.
 import type { Outcome } from '@filmes/engine'
@@ -17,7 +18,7 @@ const BRUNO = {
 const post = (fields: [string, string][], origin = ORIGIN) => {
   const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation({
+  return command(requestInput, {
     fields: body,
     headers: { origin },
   })

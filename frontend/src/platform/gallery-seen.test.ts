@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { markSeenInput } from '#/content/catalog-inputs'
+import { command } from '../../test/domain-command'
 // The Galeria's one-tap Já vi (#562) on the real engine fixture: a Nota,
 // "Vi, sem nota" or "Já vi, mas reveria" written to the logged-in Dono's
 // own file, the stamp it gives back, and "Desfazer".
@@ -23,7 +24,7 @@ const post = (
 ) => {
   const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation({
+  return command(markSeenInput, {
     fields: body,
     headers: { origin },
   })

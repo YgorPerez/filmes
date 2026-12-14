@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { nominateInput } from '#/content/link-input'
+import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import {
   makeEngine,
@@ -51,7 +52,7 @@ const nominate = (
   headers: Record<string, string> = {},
 ) =>
   nominateAction(
-    mutation({
+    command(nominateInput, {
       headers: { ...SAME, ...headers },
       fields: new URLSearchParams({ ...setup.link, presente: 'teo', filme }),
     }),
@@ -178,7 +179,7 @@ test('refuses another site, a link that no longer opens, and says why a film out
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
     const foreign = await nominateAction(
-      mutation({
+      command(nominateInput, {
         headers: { origin: 'https://elsewhere.example' },
         fields: new URLSearchParams({ ...setup.link, presente: 'teo' }),
       }),

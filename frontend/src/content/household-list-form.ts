@@ -1,4 +1,4 @@
-import type { MutationFields } from '#/content/form-fields'
+import type { HouseholdListInput } from '#/content/household-inputs'
 // The Lista da Casa's forms (#502) and what they hear back. A Dono posts
 // to `POST /casas/<slug>/lista` from the Casa's page or a Cartaz card; a
 // Presente posts to `POST /participar/lista` from the Link da Sessão's film
@@ -6,7 +6,7 @@ import type { MutationFields } from '#/content/form-fields'
 // Dono's may say `volta`, the page of this site to go back to (the Cartaz).
 // Shared by the pages and the server, so nothing here imports the engine.
 
-import { field, oneOf } from './form-fields'
+import { oneOf } from './form-fields'
 import { householdPath } from './household-form'
 
 /** Where a Dono's forms post. */
@@ -30,13 +30,16 @@ const isLocalPath = (path: string | undefined): path is string =>
 
 /** The form, or null when it is not one. */
 export function parseHouseholdListForm(
-  form: MutationFields,
+  form: HouseholdListInput,
 ): HouseholdListForm | null {
-  const action = oneOf(['por', 'tirar'] as const, field(form, 'acao'))
-  const film = field(form, 'filme')
+  const action = oneOf(
+    ['por', 'tirar'] as const,
+    form.action?.trim() || undefined,
+  )
+  const film = form.film?.trim() || undefined
   if (action === undefined || film === undefined || !/^tt\d+$/.test(film))
     return null
-  const back = field(form, 'volta')
+  const back = form.back?.trim() || undefined
   return {
     add: action === 'por',
     film,
@@ -45,8 +48,8 @@ export function parseHouseholdListForm(
 }
 
 /** A Dono's "Pôr na lista" with no film picked from the search (#938). */
-export const noFilmPicked = (form: MutationFields) =>
-  field(form, 'acao') === 'por' && field(form, 'filme') === undefined
+export const noFilmPicked = (form: HouseholdListInput) =>
+  form.action?.trim() === 'por' && !form.film?.trim()
 
 /** What the Casa's page says after a list form (`?lista=`); `filme` is a
  * "Pôr na lista" with no film picked. */

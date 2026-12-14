@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { CastMember, DetailEntity, FilmDetails } from '@filmes/engine'
 import { useId, type ReactNode } from 'react'
 import { FactsAgeRating } from './age-rating'

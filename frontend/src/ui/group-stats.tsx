@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { GroupChosenFilm, GroupStats } from '@filmes/engine'
 import { groupYearInReviewPath } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'

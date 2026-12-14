@@ -1,5 +1,4 @@
 import { diarySubmit } from '#/content/social-mutations'
-import { AppLink } from '#/ui/app-link'
 import { useId } from 'react'
 import type { CurrentRating } from '@filmes/engine'
 import { brDay } from '#/content/diary-form'
@@ -10,7 +9,7 @@ import { FieldLabel } from './ds/field-label'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { RatingScale } from './rating-scale'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { BusyLabel } from './ds/busy-label'
 
 // The form of one Diário entry (#593): a new one for the film she picked,

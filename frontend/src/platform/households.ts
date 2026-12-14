@@ -1,5 +1,8 @@
+import type {
+  HouseholdCreateCommand,
+  HouseholdActionCommand,
+} from '#/content/household-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -48,7 +51,6 @@ import {
   type HouseholdRefusal,
   type NewHouseholdForm,
 } from '#/content/household-form'
-import { field } from '#/content/form-fields'
 import type { HouseholdDefaults } from '#/content/household-defaults'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
@@ -381,17 +383,17 @@ const goneTo = () => destination(`${HOUSEHOLDS_PATH}?erro=casa`)
  * her in it, and opens its page (`?feito=criada`); refused, back to the
  * form with why and the name typed. */
 export async function householdCreateAction(
-  request: Mutation,
+  request: HouseholdCreateCommand,
   owner: Owner | null,
   households: Households,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
+  const form = request.data
   const refused = (refusal: HouseholdRefusal) => {
     const params = new URLSearchParams({ erro: refusal })
-    const name = field(form, 'nome')
+    const name = form.name?.trim() || undefined
     if (name !== undefined) params.set('nome', name)
     return destination(`${NEW_HOUSEHOLD_PATH}?${params.toString()}`)
   }
@@ -417,7 +419,7 @@ const NOTICES: Record<
  * Casa goes to the list (`?feito=excluida`), and so does one the Dono can
  * no longer see (`?erro=casa`): she took herself out, or it is gone. */
 export async function householdAction(
-  request: Mutation,
+  request: HouseholdActionCommand,
   household: string,
   owner: Owner | null,
   households: Households,
@@ -427,7 +429,7 @@ export async function householdAction(
   if (isResult(poster)) return poster
   const back = (query: string) =>
     destination(`${householdPath(household)}?${query}`)
-  const action = parseHouseholdAction(request.fields)
+  const action = parseHouseholdAction(request.data)
   if (typeof action === 'string') return back(`erro=${action}`)
   const done = await households.act(household, action, poster)
   if (done.exitCode !== 0)
@@ -454,13 +456,13 @@ export const appNewHouseholdPage = (owner: Owner) =>
 export const appHouseholdPage = (household: string, owner: Owner) =>
   householdPage(household, appHouseholds(), owner)
 
-export const serveHouseholdCreate = async (request: Mutation) => {
+export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
   const { owner, origin } = await identity(request.http)
   return householdCreateAction(request, owner, appHouseholds(), origin)
 }
 
 export const serveHouseholdAction = async (
-  request: Mutation,
+  request: HouseholdActionCommand,
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)

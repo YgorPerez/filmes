@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './button'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Icon } from './icons'

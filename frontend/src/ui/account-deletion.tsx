@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { deleteAccount } from '#/content/account-deletion'
 import { MutationForm, PostAnswers } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import { useId } from 'react'
 import type { AccountDeletion } from '@filmes/engine'
 import {

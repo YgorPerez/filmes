@@ -1,25 +1,24 @@
 import { createServerFn } from '@tanstack/react-start'
-import { input } from './mutation-input'
-import { submit, segment } from './mutation-call'
-import { context, parameter } from './mutation-context'
+import {
+  householdActionInput,
+  householdCollectionInput,
+  householdListInput,
+  householdDefaultsInput,
+  householdShowsInput,
+  householdCreateInput,
+  linkListInput,
+} from './household-inputs'
+import { routeInput, submit, segment } from './mutation-call'
+import { requestContext, parameter } from './mutation-context'
 
-const householdActionInput = input(
-  { action: 'acao', name: 'nome', person: 'pessoa' },
-  { services: 'servico' },
-)
 const householdActionMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      household: string
-      input: ReturnType<typeof householdActionInput.read>
-    }) => ({
-      household: data.household,
-      fields: householdActionInput.validate(data.input),
-    }),
-  )
+  .validator(routeInput('household', householdActionInput))
   .handler(async ({ data }) => {
     const { serveHouseholdAction } = await import('#/platform/households')
-    return serveHouseholdAction(context(data.fields), parameter(data.household))
+    return serveHouseholdAction(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const householdActionSubmit = submit(
   householdActionMutation,
@@ -29,27 +28,14 @@ export const householdActionSubmit = submit(
   }),
 )
 
-const householdCollectionInput = input({
-  action: 'acao',
-  film: 'filme',
-  format: 'formato',
-})
 const householdCollectionMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      household: string
-      input: ReturnType<typeof householdCollectionInput.read>
-    }) => ({
-      household: data.household,
-      fields: householdCollectionInput.validate(data.input),
-    }),
-  )
+  .validator(routeInput('household', householdCollectionInput))
   .handler(async ({ data }) => {
     const { serveHouseholdCollection } =
       await import('#/platform/household-collection')
     return serveHouseholdCollection(
-      context(data.fields),
-      parameter(data.household),
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
     )
   })
 export const householdCollectionSubmit = submit(
@@ -60,24 +46,14 @@ export const householdCollectionSubmit = submit(
   }),
 )
 
-const householdListInput = input({
-  action: 'acao',
-  film: 'filme',
-  back: 'volta',
-})
 const householdListMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      household: string
-      input: ReturnType<typeof householdListInput.read>
-    }) => ({
-      household: data.household,
-      fields: householdListInput.validate(data.input),
-    }),
-  )
+  .validator(routeInput('household', householdListInput))
   .handler(async ({ data }) => {
     const { serveHouseholdList } = await import('#/platform/household-list')
-    return serveHouseholdList(context(data.fields), parameter(data.household))
+    return serveHouseholdList(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const householdListSubmit = submit(
   householdListMutation,
@@ -87,23 +63,14 @@ export const householdListSubmit = submit(
   }),
 )
 
-const householdDefaultsInput = input({}, {}, 'filters')
 const householdDefaultsMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      household: string
-      input: ReturnType<typeof householdDefaultsInput.read>
-    }) => ({
-      household: data.household,
-      fields: householdDefaultsInput.validate(data.input),
-    }),
-  )
+  .validator(routeInput('household', householdDefaultsInput))
   .handler(async ({ data }) => {
     const { serveHouseholdDefaults } =
       await import('#/platform/household-defaults')
     return serveHouseholdDefaults(
-      context(data.fields),
-      parameter(data.household),
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
     )
   })
 export const householdDefaultsSubmit = submit(
@@ -114,23 +81,14 @@ export const householdDefaultsSubmit = submit(
   }),
 )
 
-const householdShowsInput = input(
-  { action: 'acao', show: 'serie', upTo: 'ate', now: 'agora' },
-  { episodes: 'episodio' },
-)
 const householdShowsMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      household: string
-      input: ReturnType<typeof householdShowsInput.read>
-    }) => ({
-      household: data.household,
-      fields: householdShowsInput.validate(data.input),
-    }),
-  )
+  .validator(routeInput('household', householdShowsInput))
   .handler(async ({ data }) => {
     const { serveHouseholdShows } = await import('#/platform/household-shows')
-    return serveHouseholdShows(context(data.fields), parameter(data.household))
+    return serveHouseholdShows(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const householdShowsSubmit = submit(
   householdShowsMutation,
@@ -140,30 +98,21 @@ export const householdShowsSubmit = submit(
   }),
 )
 
-const householdCreateInput = input({ name: 'nome' }, { members: 'pessoas' })
 const householdCreateMutation = createServerFn({ method: 'POST' })
-  .validator(householdCreateInput.validate)
+  .validator(householdCreateInput.decode)
   .handler(async ({ data }) => {
     const { serveHouseholdCreate } = await import('#/platform/households')
-    return serveHouseholdCreate(context(data))
+    return serveHouseholdCreate({ ...requestContext(), data })
   })
 export const householdCreateSubmit = submit(
   householdCreateMutation,
   householdCreateInput.read,
 )
 
-const linkListInput = input({
-  session: 'sessao',
-  token: 'chave',
-  person: 'presente',
-  action: 'acao',
-  film: 'filme',
-  back: 'volta',
-})
 const linkListMutation = createServerFn({ method: 'POST' })
-  .validator(linkListInput.validate)
+  .validator(linkListInput.decode)
   .handler(async ({ data }) => {
     const { serveLinkList } = await import('#/platform/household-list-link')
-    return serveLinkList(context(data))
+    return serveLinkList({ ...requestContext(), data })
   })
 export const linkListSubmit = submit(linkListMutation, linkListInput.read)

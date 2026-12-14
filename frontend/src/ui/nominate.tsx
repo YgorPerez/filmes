@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { nominateSubmit } from '#/content/link-mutations'
 
-import { AppLink } from '#/ui/app-link'
 import type { FilmMatch } from '@filmes/engine'
 import { useState } from 'react'
 import {

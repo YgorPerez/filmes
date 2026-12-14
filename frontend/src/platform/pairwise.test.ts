@@ -1,4 +1,6 @@
-import { mutation } from '../../test/mutation'
+import { pairwiseDecisionInput } from '#/content/billboard-input'
+import { pairwiseAnswerInput, groupPickInput } from '#/content/link-input'
+import { command } from '../../test/domain-command'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -22,13 +24,12 @@ import { issueSessionLink } from './session-link'
 
 const ORIGIN = 'https://cinema.example'
 
-const post = (
-  path: string,
+const post = <T>(
+  input: { read(form: FormData): T; decode(data: T): T },
   fields: Record<string, string>,
   headers: Record<string, string> = { origin: ORIGIN },
 ) =>
-  mutation({
-    search: new URL(path, ORIGIN).searchParams,
+  command(input, {
     headers,
     fields: new URLSearchParams(fields),
   })
@@ -81,14 +82,14 @@ test('a Presente answers the pairs one at a time through the Session link', asyn
       origin: string | null = ORIGIN,
     ) =>
       pairwiseAnswerAction(
-        post('/participar/perguntas/enviar', form),
+        post(pairwiseAnswerInput, form),
         engine,
         database,
         origin ?? undefined,
       )
     const send = (headers: Record<string, string>) =>
       pairwiseAnswerAction(
-        post('/participar/perguntas/enviar', fields, headers),
+        post(pairwiseAnswerInput, fields, headers),
         engine,
         database,
         ORIGIN,
@@ -144,7 +145,7 @@ test('the Dono sees the waiting answers and records them on her yes', async () =
     await linkSession(useFixture())
   try {
     await pairwiseAnswerAction(
-      post('/participar/perguntas/enviar', {
+      post(pairwiseAnswerInput, {
         ...link,
         presente: 'teo',
         a: 'tt9000201',
@@ -176,14 +177,14 @@ test('the Dono sees the waiting answers and records them on her yes', async () =
       owner = { person: 'bruno' },
     ) =>
       pairwiseDecisionAction(
-        post(`${page}/perguntas`, fields),
+        post(pairwiseDecisionInput, fields),
         owner,
         session,
         engine,
         ORIGIN,
       )
     const nobody = await pairwiseDecisionAction(
-      post(`${page}/perguntas`, { presente: 'teo', decisao: 'gravar' }),
+      post(pairwiseDecisionInput, { presente: 'teo', decisao: 'gravar' }),
       null,
       session,
       engine,
@@ -254,7 +255,7 @@ test('a Presente with few Notas picks groups of films before the pairs (#415)', 
     const back = pairwisePath(session, link.chave, 'teo')
     const send = (fields: Record<string, string>) =>
       groupPickAction(
-        post('/participar/perguntas/grupos', {
+        post(groupPickInput, {
           ...link,
           presente: 'teo',
           ...fields,

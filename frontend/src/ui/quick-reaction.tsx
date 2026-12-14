@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { quickReactionSubmit } from '#/content/billboard-mutations'
-import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { NOT_SEEN } from '#/content/quick-reaction-address'
 import type { QuickReactionView } from '#/platform/quick-reaction'

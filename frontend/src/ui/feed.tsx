@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
 import { diaryEntryPath, watchedPath } from '#/content/reaction-form'

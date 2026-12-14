@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { reopenSubmit } from '#/content/session-mutations'
 import { MutationForm, PostAnswers } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import {
   Fragment,
   lazy,

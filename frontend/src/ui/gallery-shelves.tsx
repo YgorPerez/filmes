@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import { shelvesOf } from './editorial-shelves'
 import { GALLERY } from './gallery.copy'

@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { showActionInput } from '#/content/catalog-inputs'
+import { command } from '../../test/domain-command'
 // Continuar assistindo (#520): what the home and her page read of her shows,
 // and the marking forms, over a stand-in engine.
 import { makeEngine, type Outcome } from '@filmes/engine'
@@ -95,7 +96,7 @@ const post = (
   const body = new URLSearchParams()
   for (const [name, value] of Object.entries(fields))
     for (const one of [value].flat()) body.append(name, one)
-  return mutation({
+  return command(showActionInput, {
     fields: body,
     headers: origin === null ? {} : { origin },
   })

@@ -1,10 +1,10 @@
-import type { MutationFields } from '#/content/form-fields'
+import type { DiaryInput } from '#/content/social-inputs'
 // What the Diário's forms post (`POST /diario/enviar`, #593) and what the
 // page hears back in its query: `?feito=` what was done, or `?erro=` why
 // not. Shared by the page and the server (`platform/diary.ts`), so nothing
 // here imports the engine.
 
-import { field, within } from './form-fields'
+import { within } from './form-fields'
 
 /** What an entry says, as the engine takes it (`diaryAdd`, `diaryEdit`). */
 export type DiaryFields = {
@@ -80,28 +80,28 @@ export const diaryPage = (value: unknown): number | undefined => {
     : undefined
 }
 
-function fieldsOf(form: MutationFields): DiaryFields | null {
-  const typed = field(form, 'data')
+function fieldsOf(form: DiaryInput): DiaryFields | null {
+  const typed = form.day?.trim() || undefined
   const day = typed === undefined ? undefined : dayOf(typed)
-  const rating = field(form, 'nota')
+  const rating = form.rating?.trim() || undefined
   if (typed !== undefined && day === undefined) return null
   if (rating !== undefined && !RATING.test(rating)) return null
   return {
-    watched: form.get('nao-lembro') === 'sim' ? null : day,
+    watched: form.unknownDay === 'sim' ? null : day,
     rating: rating === undefined ? null : Number(rating.split('/')[0]),
-    rewatched: form.get('revisao') === 'sim',
-    writeup: field(form, 'resenha') ?? null,
-    spoiler: form.get('spoiler') === 'sim',
-    visibility: form.get('visibilidade') === 'privada' ? 'private' : 'public',
+    rewatched: form.rewatched === 'sim',
+    writeup: form.review?.trim() || null,
+    spoiler: form.spoiler === 'sim',
+    visibility: form.visibility === 'privada' ? 'private' : 'public',
   }
 }
 
 /** The post, or null when a field holds what the page never sends. */
-export function parseDiaryForm(form: MutationFields): DiaryPost | null {
-  const page = diaryPage(field(form, 'pagina')) ?? 1
-  const film = field(form, 'filme')
-  const id = field(form, 'id')
-  switch (form.get('acao')) {
+export function parseDiaryForm(form: DiaryInput): DiaryPost | null {
+  const page = diaryPage(form.page?.trim()) ?? 1
+  const film = form.film?.trim() || undefined
+  const id = form.id?.trim() || undefined
+  switch (form.action) {
     case 'registrar': {
       const fields = fieldsOf(form)
       if (film === undefined || !FILM.test(film) || fields === null) return null

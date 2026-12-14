@@ -1,4 +1,4 @@
-import type { MutationFields } from '#/content/form-fields'
+import { personCreateInput, type PersonCreateInput } from './people-inputs'
 // What the "Acrescentar Pessoa" form of `/pessoas` posts
 // (`POST /pessoas/nova/enviar`) and what the list hears back when it is
 // refused: `/pessoas?erro=<refusal>` with what the Dono typed, so one typo
@@ -10,7 +10,7 @@ import type { MutationFields } from '#/content/form-fields'
 // commas), `dono` (checkbox, `sim`), `email` and, for who is no Dono,
 // `nascimento`, a child's birth year (#1222).
 
-import { field, within } from './form-fields'
+import { within } from './form-fields'
 
 /** The new Pessoa as the form says it, with the engine's names
  * (`personCreate`). */
@@ -71,12 +71,12 @@ export type TypedQuery = {
 }
 
 /** What the form held. */
-export const typedPerson = (form: MutationFields): TypedPerson => ({
-  name: field(form, 'nome'),
-  aliases: field(form, 'apelidos'),
-  owner: field(form, 'dono') === 'sim' || undefined,
-  email: field(form, 'email'),
-  birthYear: field(form, 'nascimento'),
+export const typedPerson = (form: PersonCreateInput): TypedPerson => ({
+  name: form.name?.trim() || undefined,
+  aliases: form.aliases?.trim() || undefined,
+  owner: form.owner?.trim() === 'sim' || undefined,
+  email: form.email?.trim() || undefined,
+  birthYear: form.birthYear?.trim() || undefined,
 })
 
 /** The query that brings it back. */
@@ -115,8 +115,10 @@ export const typedOfQuery = (query: TypedQuery): TypedPerson => ({
  * who is not a Dono is left out: only a Dono has one, to log in; so is a
  * birth year typed for a Dono, who is no child. */
 export function parseNewPerson(
-  form: MutationFields,
+  source: FormData | PersonCreateInput,
 ): NewPersonForm | 'nome' | 'email' | 'nascimento' {
+  const form =
+    source instanceof FormData ? personCreateInput.read(source) : source
   const typed = typedPerson(form)
   if (!typed.name) return 'nome'
   const aliases = (typed.aliases ?? '')

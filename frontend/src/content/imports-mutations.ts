@@ -1,7 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
-import { input } from './mutation-input'
+import { queueActionInput } from './imports-input'
 import { submit, segment, upload } from './mutation-call'
-import { context, parameter, multipart } from './mutation-context'
+import {
+  requestContext,
+  context,
+  parameter,
+  multipart,
+} from './mutation-context'
 
 const quickReactionImportMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
@@ -23,19 +28,11 @@ export const quickReactionImportSubmit = submit(
   },
 )
 
-const queueActionInput = input({
-  action: 'acao',
-  file: 'arquivo',
-  film: 'filme',
-  id: 'id',
-  reason: 'motivo',
-  from: 'de',
-})
 const queueActionMutation = createServerFn({ method: 'POST' })
-  .validator(queueActionInput.validate)
+  .validator(queueActionInput.decode)
   .handler(async ({ data }) => {
     const { serveQueueAction } = await import('#/platform/imports')
-    return serveQueueAction(context(data))
+    return serveQueueAction({ ...requestContext(), data })
   })
 export const queueActionSubmit = submit(
   queueActionMutation,

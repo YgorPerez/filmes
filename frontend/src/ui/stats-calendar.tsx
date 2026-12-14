@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { StatsCalendar, StatsFilm } from '@filmes/engine'
 import { CalendarHeat } from './ds/calendar-heat'
 import { Columns, type ColumnItem } from './ds/columns'

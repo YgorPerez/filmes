@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { reactionsInput } from '#/content/social-inputs'
+import { command } from '../../test/domain-command'
 import {
   block,
   diaryAdd,
@@ -48,7 +49,7 @@ const withEngine = async <A>(
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new URLSearchParams(fields)
-  return mutation({
+  return command(reactionsInput, {
     headers: { origin },
     fields: body,
   })

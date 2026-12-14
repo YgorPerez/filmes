@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { householdShowsSubmit } from '#/content/household-mutations'
 import { showActionSubmit } from '#/content/catalog-mutations'
-import { AppLink } from '#/ui/app-link'
 import type { ShowDone, ShowFormWhere } from '#/content/show-progress'
 import { titlePath } from '#/content/paths'
 import type {

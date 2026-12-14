@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 import {
   makeEngine,
   recommendSession,
@@ -43,7 +44,7 @@ const open = async (fixture: Fixture, attendees: string[]) =>
 const post = (fields: [string, string][], origin = ORIGIN) => {
   const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation({
+  return command(requestInput, {
     fields: body,
     headers: { origin },
   })

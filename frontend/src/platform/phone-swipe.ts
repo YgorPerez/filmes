@@ -1,11 +1,5 @@
-import type { MutationFields } from '#/content/form-fields'
-import {
-  type Mutation,
-  type Result,
-  authorize,
-  identity,
-  isResult,
-} from './form-post'
+import type { PhoneVotesCommand } from '#/content/billboard-input'
+import { type Result, authorize, identity, isResult } from './form-post'
 // The same-phone swipe (#1482, #1530): the Session's Votar opens it over
 // the Cartaz, and the Dono's phone goes around the sofa, one Presente at a
 // time (`ui/phone-turns.ts` keeps the turns). The voting loops until a
@@ -193,9 +187,6 @@ export async function phoneDeal(
   return { ...base, tonight: null, most: most ? asFilm(most) : null }
 }
 
-const filmsOf = (form: MutationFields, name: string) =>
-  form.getAll(name).filter((v): v is string => typeof v === 'string')
-
 /** `POST /sessoes/<id>/escolher`: one Presente's turn on the Dono's
  * phone. The form names her (`presente`) and carries her answers as the
  * link's deck does (`sim`, `nao`, `gostei`, `naogostei`, `nuncamais`,
@@ -206,7 +197,7 @@ const filmsOf = (form: MutationFields, name: string) =>
  * does not reach. Only a Dono among the Presentes, and only a form of
  * this site. */
 export async function phoneVoteAction(
-  request: Mutation,
+  request: PhoneVotesCommand,
   owner: { readonly person: string } | null,
   session: string,
   engine: Engine,
@@ -215,8 +206,8 @@ export async function phoneVoteAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
-  const person = form.get('presente')
+  const form = request.data
+  const person = form.person
   return oneAtATime(session, async () => {
     const link = await ownerLink(session, poster.person, engine, database)
     if (
@@ -225,7 +216,7 @@ export async function phoneVoteAction(
     )
       return answer(404)
     // Desfazer on a não saved at once (#1586).
-    const undone = form.get('desfazer')
+    const undone = form.undo
     if (typeof undone === 'string') {
       const out = await engine.run(undoNo({ session, person, film: undone }))
       if (out.exitCode !== 0) {
@@ -245,28 +236,28 @@ export async function phoneVoteAction(
         person,
         version: link.version,
         votes: [
-          ...filmsOf(form, 'sim').map((film) => ({
+          ...form.yes.map((film) => ({
             film,
             vote: 'yes' as const,
           })),
-          ...filmsOf(form, 'nao').map((film) => ({
+          ...form.no.map((film) => ({
             film,
             vote: 'no' as const,
           })),
         ],
         seen: [
-          ...filmsOf(form, 'gostei').map((film) => ({
+          ...form.like.map((film) => ({
             film,
             reaction: 'like' as const,
           })),
-          ...filmsOf(form, 'naogostei').map((film) => ({
+          ...form.dislike.map((film) => ({
             film,
             reaction: 'dislike' as const,
           })),
         ],
-        never: filmsOf(form, 'nuncamais'),
-        rewatch: filmsOf(form, 'reveria'),
-        deck: filmsOf(form, 'deck'),
+        never: form.never,
+        rewatch: form.rewatch,
+        deck: form.deck,
       }),
     )
     if (cast.exitCode !== 0) {
@@ -291,7 +282,7 @@ export const appPhoneDeal = (session: string, owner: string, ask: DealAsk) =>
   phoneDeal(session, owner, ask, appEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of a turn's Votos, for the app. */
-export const servePhoneVotes = (request: Mutation, id: string) =>
+export const servePhoneVotes = (request: PhoneVotesCommand, id: string) =>
   // Held from the moment it arrives: the hand-off does not wait for it,
   // and a Cartaz read meanwhile waits instead (#1584).
   holding(id, async () => {

@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 // Nova Sessão from a Casa (#489): the Casa's chip fills the form with its
 // members and Padrões, "Ler" reads "lá em casa", and the Session opened
 // from the form records the Casa; the Sessions list names it.
@@ -69,7 +70,7 @@ async function postForm(sessions: Sessions, fields: [string, string][]) {
   const notes = new Notes()
   const open = vi.fn<Sessions['open']>()
   const response = await sessionRequestAction(
-    mutation({
+    command(requestInput, {
       fields: body,
       headers: { origin: ORIGIN },
     }),

@@ -1,5 +1,4 @@
 import { controlValues } from './control-values'
-import { AppLink } from '#/ui/app-link'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   GALLERY_AGE_RATINGS,
@@ -22,7 +21,7 @@ import {
   type ListState,
 } from '#/content/list-filter-params'
 import type { GalleryView } from '#/platform/gallery'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { cx } from './ds/cx'
 import { buttonClass } from './ds/button-class'
 import { Select } from './ds/field'

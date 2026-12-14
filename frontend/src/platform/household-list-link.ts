@@ -1,10 +1,5 @@
-import {
-  type Mutation,
-  type Result,
-  identity,
-  isResult,
-  destination,
-} from './form-post'
+import type { LinkListCommand } from '#/content/household-inputs'
+import { type Result, identity, rejected, destination } from './form-post'
 // "Queremos ver" on the Link da Sessão (#502): a Presente of the Session's
 // Casa puts a film on the Lista da Casa, or takes it off, from the film
 // sheet. The post revalidates the link (`resolveSessionLink`) and takes the
@@ -13,26 +8,34 @@ import {
 
 import type { Engine } from '@filmes/engine'
 import { parseHouseholdListForm } from '#/content/household-list-form'
-import { sessionLinkPath } from '#/content/session-link-address'
+import { fromThisSite } from './same-site'
+import {
+  sessionLinkSearch,
+  sessionLinkPath,
+} from '#/content/session-link-address'
 import { appEngine, logEngineError } from './engine'
 import { changeList } from './household-list'
 import { serverEnv } from './server-env'
-import { linkPost, resolveSessionLink } from './session-link'
+import { resolveSessionLink } from './session-link'
 
 /** `POST /participar/lista`: changes the list as the link's Presente and
  * goes back to `volta`, else the link's film list; `lista=falha` after it
  * when the engine refused. A link that no longer opens, or a Presente not
  * in the Session's Casa, goes to `/participar`. */
 export async function linkListAction(
-  request: Mutation,
+  request: LinkListCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
   viewer: string | null,
 ): Promise<Result> {
-  const posted = await linkPost(request, origin)
-  if (isResult(posted)) return posted
-  const { form, search } = posted
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const form = request.data
+  const search = sessionLinkSearch({
+    sessao: form.session?.trim() || undefined,
+    chave: form.token?.trim() || undefined,
+    presente: form.person?.trim() || undefined,
+  })
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected || !link.wanted || !search.chave)
     return destination('/participar')
@@ -53,7 +56,7 @@ export async function linkListAction(
 }
 
 /** The route's, for the app. */
-export const serveLinkList = async (request: Mutation) => {
+export const serveLinkList = async (request: LinkListCommand) => {
   const { owner, origin } = await identity(request.http)
   return linkListAction(
     request,

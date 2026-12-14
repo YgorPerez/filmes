@@ -1,4 +1,4 @@
-import type { MutationFields } from '#/content/form-fields'
+import type { HouseholdCollectionInput } from '#/content/household-inputs'
 // A Casa's Coleção (#656): the films it has on disc or as a file, which Só o
 // que temos lets through. The Casa page's Coleção forms post to
 // `POST /casas/<slug>/colecao` with `acao` (`por`: `filme`, a tconst the
@@ -7,7 +7,7 @@ import type { MutationFields } from '#/content/form-fields'
 // `?colecao-erro=` with why not, at `#colecao`. Shared by the page and the
 // server, so nothing here imports the engine.
 
-import { field, oneOf, within } from './form-fields'
+import { oneOf, within } from './form-fields'
 import { householdPath } from './household-form'
 
 /** Where the Coleção forms post. */
@@ -45,14 +45,14 @@ export type CollectionRefusal = (typeof REFUSALS)[number]
 
 /** The action of a Coleção form, or why not. */
 export function parseCollectionAction(
-  form: MutationFields,
+  form: HouseholdCollectionInput,
 ): CollectionAction | CollectionRefusal {
-  const film = field(form, 'filme')
+  const film = form.film?.trim() || undefined
   if (film === undefined || !/^tt\d+$/.test(film)) return 'filme'
-  if (field(form, 'acao') === 'tirar') return { kind: 'remove', film }
+  if (form.action?.trim() === 'tirar') return { kind: 'remove', film }
   const format = oneOf(
     Object.keys(COLLECTION_FORMATS) as CollectionFormField[],
-    field(form, 'formato'),
+    form.format?.trim() || undefined,
   )
   if (format === undefined) return 'formato'
   return { kind: 'add', film, format: COLLECTION_FORMATS[format] }

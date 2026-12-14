@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { linkListInput, householdListInput } from '#/content/household-inputs'
+import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import {
   addToHouseholdList,
@@ -41,7 +42,7 @@ const engineFor = (fixture: Fixture) => {
 }
 
 const post = (path: string, fields: Record<string, string>, origin = ORIGIN) =>
-  mutation({
+  command(path === '/participar/lista' ? linkListInput : householdListInput, {
     search: new URL(path, ORIGIN).searchParams,
     headers: { origin },
     fields: new URLSearchParams(fields),

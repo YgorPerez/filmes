@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { JOIN_PATH } from '#/content/join-code'
 import { buttonClass } from './ds/button-class'

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 // @vitest-environment happy-dom
 import { RouterContextProvider } from '@tanstack/react-router'
 import {
@@ -9,7 +10,6 @@ import {
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { getRouter } from '#/router'
-import { AppLink } from './app-link'
 
 afterEach(cleanup)
 

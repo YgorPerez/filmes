@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { StaleSession } from '@filmes/engine'
 import { PENDING_FEEDBACK_PATH, feedbackPath } from '#/content/session-paths'
 import { STALE_SESSIONS } from './stale-sessions.copy'

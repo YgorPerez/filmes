@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { importActionSubmit } from '#/content/imports-mutations'
-import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { FIELD } from './ds/field-class'

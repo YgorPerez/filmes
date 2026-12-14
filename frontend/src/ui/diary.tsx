@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { CurrentRating, FilmCard } from '@filmes/engine'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
 import { DIARY_PATH, MY_TASTE } from '#/content/paths'

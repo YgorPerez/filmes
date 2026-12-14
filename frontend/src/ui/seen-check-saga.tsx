@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 // Quem já viu? by saga (#1491): 2 or more of a Presente's films of one Saga
 // are one cover in her grid, "Saga Trilogia do Cais: 4 filmes"; marked, the
 // whole saga opens under the grid as a checked list, to uncheck what she

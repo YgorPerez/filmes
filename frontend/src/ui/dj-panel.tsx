@@ -1,4 +1,3 @@
-import { AppLink } from '#/ui/app-link'
 import type { PanelSlider, PopularTag } from '@filmes/engine'
 import {
   useCallback,
@@ -10,7 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import { DJ_PANEL } from './dj-panel.copy'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { formButtonClass } from './ds/button-class'
 import { InlineIcon as Icon } from './ds/icons'
 import type { TagAnswer } from '#/platform/catalog-search'

@@ -1,3 +1,4 @@
+import type { GuestJoinCommand } from '#/content/link-input'
 import type { MutationFields } from '#/content/form-fields'
 import {
   type Mutation,
@@ -35,7 +36,6 @@ import {
   type ErrorOutput,
 } from '@filmes/engine'
 import type { CsvPreviewAnswer, CsvPreviewRequest } from '#/content/csv-map'
-import { field } from '#/content/form-fields'
 import {
   guestImportPath,
   type GuestImportForm,
@@ -91,22 +91,22 @@ function presentNamed(attendees: ReadonlyArray<LinkPerson>, name: string) {
  * name was refused. A link that no longer opens goes to its page, which
  * says so. */
 export async function guestJoinAction(
-  request: Mutation,
+  request: GuestJoinCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
 ): Promise<Result> {
   if (!fromThisSite(request, origin)) return refused()
-  const form = request.fields
+  const form = request.data
   const search = sessionLinkSearch({
-    sessao: field(form, 'sessao'),
-    chave: field(form, 'chave'),
+    sessao: form.session?.trim() || undefined,
+    chave: form.token?.trim() || undefined,
   })
   const link = await resolveSessionLink(search, engine, database, null)
   if (!link || !search.chave)
     return destination(sessionLinkHome(search) ?? '/participar')
   const names = sessionLinkPath(link.session, search.chave)
-  const name = field(form, 'nome') ?? ''
+  const name = form.name?.trim() ?? ''
   // A Presente's name (#1099): she is on the list already, by the button
   // above, so the engine is not asked. A guest of this Session goes on:
   // the engine puts her back.
@@ -305,7 +305,7 @@ async function guestCsvPreview(
 // --- the app's -----------------------------------------------------------------
 
 /** "Não estou na lista"'s route, for the app. */
-export const serveGuestJoin = (request: Mutation) => {
+export const serveGuestJoin = (request: GuestJoinCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return guestJoinAction(
     request,

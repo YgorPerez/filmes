@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { votesSubmit } from '#/content/link-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
   useEffectEvent,

@@ -1,3 +1,5 @@
+import type { RateCommand } from '#/content/taste-inputs'
+import type { QueueActionCommand } from '#/content/imports-input'
 import {
   type Mutation,
   type Result,
@@ -640,16 +642,16 @@ export async function importAction(
 /** `POST /fila/acao`: confirm or discard a queued film, or ask TMDB again;
  * as the logged-in Dono. */
 export async function queueAction(
-  request: Mutation,
+  request: QueueActionCommand,
   owner: LoggedIn,
   imports: Imports,
   origin: string | undefined,
 ): Promise<Result> {
   const signer = authorize(request, owner, origin)
   if (isResult(signer)) return signer
-  const form = request.fields
+  const form = request.data
   // Whose import sent her to the queue: it stays across her decisions.
-  const de = queueFrom(form.get('de'))
+  const de = queueFrom(form.from)
   const action = parseQueue(form)
   if (!action)
     return destination(`${QUEUE_PATH}${query({ erro: 'pedido', de })}`)
@@ -713,7 +715,7 @@ export const serveImportAction = async (request: Mutation, person: string) => {
   return importAction(request, person, owner, appImports(), origin)
 }
 
-export const serveQueueAction = async (request: Mutation) => {
+export const serveQueueAction = async (request: QueueActionCommand) => {
   const { owner, origin } = await identity(request.http)
   return queueAction(request, owner, appImports(), origin)
 }
@@ -746,7 +748,7 @@ export const appTasteSummary = (owner: { person: string }) =>
   tasteSummaryOf(owner, appRatings())
 
 /** Pronto's route for the app: the logged-in Dono, the process's engine. */
-export const serveRate = async (request: Mutation) => {
+export const serveRate = async (request: RateCommand) => {
   const { owner, origin } = await identity(request.http)
   return rateAction(request, owner, appRatings(), origin)
 }

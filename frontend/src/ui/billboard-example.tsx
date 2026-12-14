@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { EvidenceKey, EvidenceLine, EvidenceText } from './ds/evidence-line'
 import { Poster } from './ds/poster'

@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { filmPath } from '#/content/releases-address'
 import type { StatsShows } from '@filmes/engine'
 import { BarList } from './ds/bar-list'

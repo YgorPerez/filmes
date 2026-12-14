@@ -1,5 +1,5 @@
+import type { StremioFormCommand } from '#/content/people-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -205,7 +205,7 @@ export async function stremioPanel(
  * question, in a commit the logged-in Dono signs, for herself or for a
  * Pessoa who is no Dono. A new link comes back in the fragment only. */
 export async function stremioFormAction(
-  request: Mutation,
+  request: StremioFormCommand,
   slug: string,
   owner: Owner | null,
   engine: Engine,
@@ -213,7 +213,7 @@ export async function stremioFormAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const action = parseStremioAction(request.fields)
+  const action = parseStremioAction(request.data)
   if (action === null) return rejected('Pedido inválido', 400)
   const back = action.kind === 'answer' ? action.back : 'pagina'
   const answer = (said: Parameters<typeof stremioBack>[2]) =>
@@ -263,7 +263,10 @@ export const appStremioPanel = (slug: string, viewer: string) =>
 export const appStremioQuestions = (person: string) =>
   stremioQuestionsOf(appEngine(), person)
 
-export const serveStremioForm = async (request: Mutation, slug: string) => {
+export const serveStremioForm = async (
+  request: StremioFormCommand,
+  slug: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return stremioFormAction(request, slug, owner, appEngine(), origin)
 }

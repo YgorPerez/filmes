@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { lazy, Suspense } from 'react'
 import { useHydrated } from './mutation-submit'
 import { InlineIcon as Icon } from './ds/icons'

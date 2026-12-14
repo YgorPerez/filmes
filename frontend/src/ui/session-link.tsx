@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useId, type ReactNode } from 'react'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { hasVoted } from './link-votes'

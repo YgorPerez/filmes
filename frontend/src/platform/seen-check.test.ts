@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { linkSeenCheckInput } from '#/content/taste-inputs'
+import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import {
   castVotes,
@@ -24,7 +25,7 @@ const post = (
   fields: ReadonlyArray<[string, string]>,
   headers: Record<string, string> = { origin: ORIGIN },
 ) =>
-  mutation({
+  command(linkSeenCheckInput, {
     search: new URL(path, ORIGIN).searchParams,
     headers,
     fields: new URLSearchParams([...fields]),

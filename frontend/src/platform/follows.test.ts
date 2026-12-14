@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { followInput } from '#/content/social-inputs'
+import { command } from '../../test/domain-command'
 import {
   makeEngine,
   setProfilePublic,
@@ -46,7 +47,7 @@ const withEngine = async <A>(
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new URLSearchParams(fields)
-  return mutation({
+  return command(followInput, {
     headers: { origin },
     fields: body,
   })

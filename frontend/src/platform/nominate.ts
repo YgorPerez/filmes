@@ -1,4 +1,5 @@
-import { type Mutation, identity, isResult } from './form-post'
+import type { NominateCommand } from '#/content/link-input'
+import { identity, rejected } from './form-post'
 // The Indicação on the Link da Sessão (#506): any Presente, the Dono too
 // (by her login, from her Cartaz), searches the Catálogo and nominates a
 // film. The engine redoes the Session with it after the films of the
@@ -13,7 +14,7 @@ import { type Mutation, identity, isResult } from './form-post'
 // form of this site. Server only.
 
 import { nominateFilm, nominationCheck, type Engine } from '@filmes/engine'
-import { field } from '#/content/form-fields'
+import { fromThisSite } from './same-site'
 import {
   YOUR_NOMINATION,
   type LinkNominateReply,
@@ -25,7 +26,7 @@ import {
 import { catalogSearch, type SearchAnswer } from './catalog-search'
 import { appEngine, logEngineError } from './engine'
 import { serverEnv } from './server-env'
-import { linkPost, resolveSessionLink } from './session-link'
+import { resolveSessionLink } from './session-link'
 import { oneAtATime } from './session-votes'
 
 /** The film search of the page, for a link that still opens with a
@@ -106,16 +107,20 @@ export async function nominateCheckAnswer(
  * `erro=1` when it failed. A link that no longer opens goes to
  * `/participar`. */
 export async function nominateAction(
-  request: Mutation,
+  request: NominateCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
   viewer: string | null,
 ) {
-  const posted = await linkPost(request, origin)
-  if (isResult(posted)) return posted
-  const { form, search } = posted
-  const film = field(form, 'filme')
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const { session, token, person, film: chosen } = request.data
+  const search = sessionLinkSearch({
+    sessao: session?.trim() || undefined,
+    chave: token?.trim() || undefined,
+    presente: person?.trim() || undefined,
+  })
+  const film = chosen?.trim()
   const answer = (value: LinkNominateReply) => ({ value })
   return oneAtATime(search.sessao ?? '', async () => {
     const link = await resolveSessionLink(search, engine, database, viewer)
@@ -158,7 +163,7 @@ export const appNominateCheck = (
   )
 
 /** The Indicação's route, for the app. */
-export const serveNominate = async (request: Mutation) => {
+export const serveNominate = async (request: NominateCommand) => {
   const { owner, origin } = await identity(request.http)
   return nominateAction(
     request,

@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './button'
 import type { MouseEvent } from 'react'
 import { cx } from './cx'
 import { fadeOf, useHiddenEdges } from './hidden-edges'

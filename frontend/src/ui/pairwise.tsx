@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { pairwiseAnswerSubmit } from '#/content/link-mutations'
-import { AppLink } from '#/ui/app-link'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { OPENING } from './page-skeleton'

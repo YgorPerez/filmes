@@ -1,3 +1,5 @@
+import { queueActionInput } from '#/content/imports-input'
+import { command } from '../../test/domain-command'
 import { mutation } from '../../test/mutation'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
@@ -293,6 +295,11 @@ const post = (
     fields: form(fields),
   })
 
+const queuePost = (
+  fields: Record<string, string>,
+  headers: HeadersInit = { origin: ORIGIN },
+) => command(queueActionInput, { fields: form(fields), headers })
+
 const RSS = { acao: 'rss', usuario: 'olga_farol', consentimento: 'sim' }
 
 describe('importAction', () => {
@@ -587,7 +594,7 @@ describe('queueAction', () => {
   it('records the decision as the logged-in Dono', async () => {
     const { imports, calls } = fakeImports()
     const response = await queueAction(
-      post('/fila/acao', { acao: 'confirmar', id: 'x-1', filme: 'tt1' }),
+      queuePost({ acao: 'confirmar', id: 'x-1', filme: 'tt1' }),
       BRUNO,
       imports,
       ORIGIN,
@@ -604,7 +611,7 @@ describe('queueAction', () => {
   it('keeps whose import sent her there, and drops what is no slug (#274)', async () => {
     const { imports } = fakeImports()
     const from = await queueAction(
-      post('/fila/acao', {
+      queuePost({
         acao: 'confirmar',
         id: 'x-1',
         filme: 'tt1',
@@ -616,7 +623,7 @@ describe('queueAction', () => {
     )
     expect(from.to).toBe('/meu-gosto/fila?feito=confirmado&de=olga')
     const refused = await queueAction(
-      post('/fila/acao', { acao: 'confirmar', de: '../x' }),
+      queuePost({ acao: 'confirmar', de: '../x' }),
       BRUNO,
       imports,
       ORIGIN,
@@ -630,7 +637,7 @@ describe('queueAction', () => {
       output: { notice: 'reprocessado', resolved: 2, left: 1 },
     })
     const response = await queueAction(
-      post('/fila/acao', { acao: 'reprocessar' }),
+      queuePost({ acao: 'reprocessar' }),
       BRUNO,
       imports,
       ORIGIN,
@@ -645,21 +652,21 @@ describe('queueAction', () => {
   it('refuses an incomplete form, no Dono, another site', async () => {
     const { imports, calls } = fakeImports()
     const incomplete = await queueAction(
-      post('/fila/acao', { acao: 'confirmar', id: 'x-1' }),
+      queuePost({ acao: 'confirmar', id: 'x-1' }),
       BRUNO,
       imports,
       ORIGIN,
     )
     expect(incomplete.to).toBe('/meu-gosto/fila?erro=pedido')
     const anonymous = await queueAction(
-      post('/fila/acao', { acao: 'reprocessar' }),
+      queuePost({ acao: 'reprocessar' }),
       null,
       imports,
       ORIGIN,
     )
     expect(anonymous.to).toBe('/entrar')
     const elsewhere = await queueAction(
-      post('/fila/acao', { acao: 'reprocessar' }, {}),
+      queuePost({ acao: 'reprocessar' }, {}),
       BRUNO,
       imports,
       ORIGIN,
@@ -677,7 +684,7 @@ describe('queueAction', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { imports } = fakeImports(undefined, failure(code))
     const response = await queueAction(
-      post('/fila/acao', { acao: 'descartar', id: 'x-1' }),
+      queuePost({ acao: 'descartar', id: 'x-1' }),
       BRUNO,
       imports,
       ORIGIN,

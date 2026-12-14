@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { command } from '../../test/domain-command'
+import { reactionsInput } from '#/content/social-inputs'
 // `/u/<handle>/viu/<film>` (#1682, map #1676): a film of her "Já viu" opens
 // for whoever sees it on her Perfil, with its Curtidas and comments, and
 // is the 404 everywhere else.
@@ -126,7 +127,7 @@ describe('the page of a film she watched', () => {
       for (const [name, value] of Object.entries(fields)) body.set(name, value)
       const response = await withEngine(fixture, (engine) =>
         reactionAction(
-          mutation({
+          command(reactionsInput, {
             headers: { origin: ORIGIN },
             fields: body,
           }),

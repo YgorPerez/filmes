@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useEffect, useState } from 'react'
 import type { SessionsReplay } from '@filmes/engine'
 import type { ReplayAnswer, ReplayJob } from '#/platform/operations'

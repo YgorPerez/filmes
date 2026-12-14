@@ -1,12 +1,6 @@
-import {
-  type Mutation,
-  authorize,
-  identity,
-  isResult,
-  destination,
-} from './form-post'
+import type { AttendeeEditCommand } from '#/content/session-input'
+import { authorize, identity, isResult, destination } from './form-post'
 import { editSessionAttendees } from '@filmes/engine'
-import { all, field } from '#/content/form-fields'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { appEngine, logEngineError } from './engine'
 import { appNotes } from './notes'
@@ -15,18 +9,23 @@ import { inviteAttendees } from './notifications'
 /** The Session left the open list (unknown, counted or deleted): back to it. */
 const GONE = new Set(['unknown_session', 'closed_session', 'deleted_session'])
 
-export async function serveAttendeeEdit(request: Mutation, session: string) {
+export async function serveAttendeeEdit(
+  request: AttendeeEditCommand,
+  session: string,
+) {
   const { owner, origin } = await identity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
-  const attendees = all(form, 'presentes')
+  const form = request.data
+  const attendees = [
+    ...new Set(form.attendees.map((person) => person.trim()).filter(Boolean)),
+  ]
   const path = sessionPath(session)
   const editor = `${path}?editar=presentes`
   if (attendees.length === 0)
     return destination(`${editor}&erroPresentes=vazio`)
 
-  if (field(form, 'contada') === 'sim') {
+  if (form.told?.trim() === 'sim') {
     const params = new URLSearchParams({ corrigir: 'sim' })
     for (const person of attendees) params.append('presentes', person)
     return destination(`${feedbackPath(session)}?${params}`)

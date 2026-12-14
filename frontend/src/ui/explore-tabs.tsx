@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { ARRIVALS_PATH } from '#/content/arrivals'
 import { GALLERY_PATH } from '#/content/gallery-search'
 import { RELEASES_PATH } from '#/content/releases-address'

@@ -1,10 +1,5 @@
-import {
-  type Mutation,
-  authorize,
-  identity,
-  isResult,
-  failureOf,
-} from './form-post'
+import type { ToggleWatchlistCommand } from '#/content/catalog-inputs'
+import { authorize, identity, isResult, failureOf } from './form-post'
 // The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu
 // puts the film on the logged-in Dono's Lista do filmes (`watchlistAdd`) or
 // takes it off (`watchlistRemove`), and answers the list the film is on
@@ -64,7 +59,7 @@ async function toggle(
 /** `POST /galeria/quero-ver`: writes the toggle to the logged-in Dono, who
  * signs the commit, and answers the page's script in JSON. */
 export async function toggleWatchlistAction(
-  request: Mutation,
+  request: ToggleWatchlistCommand,
   owner: Viewer | null,
   engine: Engine,
   origin: string | undefined,
@@ -72,7 +67,7 @@ export async function toggleWatchlistAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const answer = (body: WatchlistAnswer) => ({ value: body })
-  const asked = parseWatchlist(request.fields)
+  const asked = parseWatchlist(request.data)
   if (asked === null) return answer({ error: 'pedido' })
   const outcome = await toggle(
     engine,
@@ -88,7 +83,7 @@ export async function toggleWatchlistAction(
 }
 
 /** The "Quero ver" for the app, as the logged-in Dono. */
-export const serveToggleWatchlist = async (request: Mutation) => {
+export const serveToggleWatchlist = async (request: ToggleWatchlistCommand) => {
   const { owner, origin } = await identity(request.http)
   return toggleWatchlistAction(request, owner, appEngine(), origin)
 }

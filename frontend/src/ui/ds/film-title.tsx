@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './button'
 // A film's name, the same on every screen (#471): the title the engine chose
 // (the Brazilian one first, #470) and, under it in smaller type, the
 // original when the engine gives one. The original stays out of the

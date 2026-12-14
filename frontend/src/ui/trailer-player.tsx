@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useState } from 'react'
 import { formButtonClass } from './ds/button-class'
 import { InlineIcon as Icon } from './ds/icons'

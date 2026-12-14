@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { linkSeenCheckSubmit } from '#/content/taste-mutations'
-import { AppLink } from '#/ui/app-link'
 import { useState } from 'react'
 import type { SeenCheckFilm, SeenCheckPerson } from '@filmes/engine'
 import { buttonVariants } from './session-actions'

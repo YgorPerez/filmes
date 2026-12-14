@@ -1,5 +1,5 @@
+import type { FollowCommand } from '#/content/social-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -58,7 +58,7 @@ const back = (handle: string, notice: FollowNotice) =>
 /** The button's POST: `acao=seguir` follows the Perfil at `handle`,
  * `acao=deixar` stops. */
 export async function followAction(
-  request: Mutation,
+  request: FollowCommand,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
@@ -66,7 +66,7 @@ export async function followAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const action = request.fields.get('acao')
+  const action = request.data.action
   if (action !== 'seguir' && action !== 'deixar') return back(handle, 'falha')
   const input = {
     handle,
@@ -84,7 +84,7 @@ export async function followAction(
 }
 
 /** The button's route for the app. */
-export const serveFollow = async (request: Mutation, handle: string) => {
+export const serveFollow = async (request: FollowCommand, handle: string) => {
   const { owner, origin } = await identity(request.http)
   return followAction(request, owner, appEngine(), origin, handle)
 }

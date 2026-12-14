@@ -1,5 +1,5 @@
+import type { ReactionsCommand } from '#/content/social-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -140,14 +140,14 @@ const anchorOf = (post: ReactionPost) =>
  * did or why not (`?reacao=`). A refused edit keeps its form open. Only a
  * form of this site, and nobody logged in goes to the login. */
 export async function reactionAction(
-  request: Mutation,
+  request: ReactionsCommand,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const post = parseReactionForm(request.fields)
+  const post = parseReactionForm(request.data)
   if (post === null) return destination('/')
   const outcome = await run(engine, post, poster)
   const at = anchorOf(post)
@@ -165,7 +165,7 @@ export const appReactions = (target: string, viewer: string | null) =>
   reactionsOf(appEngine(), target, viewer)
 
 /** The form route for the app: the logged-in Pessoa, the process's engine. */
-export const serveReactions = async (request: Mutation) => {
+export const serveReactions = async (request: ReactionsCommand) => {
   const { owner, origin } = await identity(request.http)
   return reactionAction(request, owner, appEngine(), origin)
 }

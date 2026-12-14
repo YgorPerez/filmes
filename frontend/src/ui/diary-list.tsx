@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { MouseEvent } from 'react'
 import { diaryHref } from '#/content/diary-form'
 import { diaryEntryPath } from '#/content/reaction-form'

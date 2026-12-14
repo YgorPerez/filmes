@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useHydrated } from '@tanstack/react-router'
 import {
   createContext,

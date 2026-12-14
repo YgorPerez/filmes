@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { statsPath, yearInReviewPath, type StatsKind } from '#/content/paths'
 import { CHOSEN_CURRENT } from './ds/chosen'
 import { formButtonClass } from './ds/button-class'

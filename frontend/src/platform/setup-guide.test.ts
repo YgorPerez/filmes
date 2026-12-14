@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { setupSkipInput } from '#/content/people-inputs'
+import { command } from '../../test/domain-command'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -258,7 +259,7 @@ const post = (
   origin: string | null = ORIGIN,
 ) => {
   const body = new URLSearchParams(fields)
-  return mutation({
+  return command(setupSkipInput, {
     fields: body,
     headers: origin === null ? {} : { origin },
   })

@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useState, type ReactNode } from 'react'
 import { hasMore, shelfOf } from '#/content/name-shelves'
 import type {

@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { SeenSaid } from '#/content/gallery-seen'
 import type { GalleryFilm } from '#/platform/gallery'
 import { GALLERY } from './gallery.copy'

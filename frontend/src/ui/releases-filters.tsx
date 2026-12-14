@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import {
   listOf,
   RELEASE_MINIMUMS,

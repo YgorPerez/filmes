@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
 import { SHELL } from './shell.copy'

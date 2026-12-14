@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ProfileFavorite } from '#/platform/profile'
 import { titlePath } from '#/content/paths'
 import { Poster } from './ds/poster'

@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { personCreateSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import { useEffect, useRef, useState } from 'react'
 import {
   isPersonCreateRefusal,

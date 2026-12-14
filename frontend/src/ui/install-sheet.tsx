@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useState, type ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
 import { Icon, type IconName } from './ds/icons'

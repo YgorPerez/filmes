@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { stremioFormInput } from '#/content/people-inputs'
+import { command } from '../../test/domain-command'
 // The Stremio add-on on the server (#698): the manifest, the catalogs and
 // the `subtitles` request that marks a film as opened, by the token in the
 // path; and the Pessoa's ficha that connects, disconnects and answers the
@@ -30,7 +31,7 @@ const TOMORROW = { FILMES_HOJE: '2026-11-21' }
 const post = (path: string, fields: [string, string][], origin = ORIGIN) => {
   const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation({
+  return command(stremioFormInput, {
     search: new URL(path, ORIGIN).searchParams,
     fields: body,
     headers: { origin },

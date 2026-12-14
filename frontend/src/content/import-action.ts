@@ -1,3 +1,4 @@
+import { queueActionInput, type QueueActionCommand } from './imports-input'
 import type { MutationFields } from '#/content/form-fields'
 // What the Imports pages can ask and what they hear back in their query.
 // A Pessoa's imports page posts to `/importar/<slug>/acao` (an upload, the
@@ -180,20 +181,23 @@ const IMPORT_PARSERS: ReadonlyMap<string, ImportParser> = new Map([
   ['csv', parseCsv],
 ])
 
-export function parseQueue(form: MutationFields): QueueAction | null {
-  const action = field(form, 'acao')
+export function parseQueue(
+  input: FormData | QueueActionCommand['data'],
+): QueueAction | null {
+  const form = input instanceof FormData ? queueActionInput.read(input) : input
+  const action = form.action?.trim() || undefined
   if (action === 'reprocessar') return { kind: 'reprocess' }
-  const id = field(form, 'id')
+  const id = form.id?.trim() || undefined
   if (!id) return null
   if (action === 'confirmar') {
-    const film = field(form, 'filme')
+    const film = form.film?.trim() || undefined
     return film ? { kind: 'confirm', id, film } : null
   }
   if (action === 'descartar')
     return {
       kind: 'discard',
       id,
-      reason: field(form, 'motivo') ?? DEFAULT_DISCARD_REASON,
+      reason: form.reason?.trim() || DEFAULT_DISCARD_REASON,
     }
   if (action === 'reabrir') return { kind: 'reopen', id }
   return null

@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 // `POST /sessoes/<id>/pedido/contar` (#1640): Editar o pedido's form
 // counted as its save reads it, with the Session's kind, as the Dono;
 // nothing written; another site's form or no Dono is refused.
@@ -20,7 +21,7 @@ const BRUNO = {
 const post = (fields: [string, string][], origin = ORIGIN) => {
   const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation({
+  return command(requestInput, {
     fields: body,
     headers: { origin },
   })

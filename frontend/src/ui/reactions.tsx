@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import type { PublicCommentJson } from '@filmes/engine'
 import type { ReactionAnswer } from '#/content/reaction-form'

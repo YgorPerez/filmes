@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { claimKeeperActionInput } from '#/content/people-inputs'
+import { command } from '../../test/domain-command'
 // The Link de reivindicação through the app (#521): the keeper's form makes
 // the signed link, the public page reads it, and the Google login that
 // starts from it gives the Pessoa to the account that signs in.
@@ -76,7 +77,7 @@ async function claimSetup(fixture: Fixture) {
     const form = new URLSearchParams()
     form.set('acao', acao)
     const response = await claimKeeperAction(
-      mutation({
+      command(claimKeeperActionInput, {
         headers: { origin: ORIGIN },
         fields: form,
       }),
@@ -172,7 +173,7 @@ test('a Dono gets no link: she enters with her own account', async () => {
   form.set('acao', 'criar')
 
   const response = await claimKeeperAction(
-    mutation({
+    command(claimKeeperActionInput, {
       headers: { origin: ORIGIN },
       fields: form,
     }),

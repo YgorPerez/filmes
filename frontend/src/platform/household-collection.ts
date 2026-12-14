@@ -1,5 +1,5 @@
+import type { HouseholdCollectionCommand } from '#/content/household-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -82,7 +82,7 @@ export async function collectionOf(
 
 /** `POST /casas/<slug>/colecao`. */
 export async function householdCollectionAction(
-  request: Mutation,
+  request: HouseholdCollectionCommand,
   household: string,
   owner: Owner | null,
   port: HouseholdCollectionPort,
@@ -93,7 +93,7 @@ export async function householdCollectionAction(
   const back = (query: string) =>
     destination(`${householdPath(household)}?${query}#colecao`)
   const refused = (why: CollectionRefusal) => back(`colecao-erro=${why}`)
-  const action = parseCollectionAction(request.fields)
+  const action = parseCollectionAction(request.data)
   if (typeof action === 'string') return refused(action)
   const done = await port.act(household, action, poster)
   if (done.exitCode === 0)
@@ -114,7 +114,7 @@ export const appHouseholdCollection = (household: string, owner: Owner) =>
   collectionOf(appPort(), household, owner)
 
 export const serveHouseholdCollection = async (
-  request: Mutation,
+  request: HouseholdCollectionCommand,
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)

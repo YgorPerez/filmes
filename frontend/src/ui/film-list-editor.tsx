@@ -1,6 +1,5 @@
 import { removeList, saveList, editOf } from '#/content/list-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import type { FilmListJson } from '@filmes/engine'
 import {
   useEffect,
@@ -29,7 +28,7 @@ import { InlineIcon as Icon, Icon as DsIcon } from './ds/icons'
 import { useBeforeUnload } from './leave-guard'
 import { Option, OptionHint } from './ds/option'
 import { Screen } from './ds/screen'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import { FILM_LIST, LIST_EDITOR, MY_LISTS_COPY } from './film-list.copy'

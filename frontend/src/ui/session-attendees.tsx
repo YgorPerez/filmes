@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { attendeeEditSubmit } from '#/content/session-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
   useRef,

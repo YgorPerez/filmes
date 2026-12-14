@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import type { Credit } from '@filmes/engine'
 import { CREDIT_USES, CREDITS_PAGE } from './credits.copy'

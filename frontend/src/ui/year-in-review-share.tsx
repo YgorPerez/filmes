@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useState, useSyncExternalStore } from 'react'
 import { buttonClass } from './ds/button-class'
 import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'

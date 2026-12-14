@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 // @vitest-environment happy-dom
 import {
   createMemoryHistory,
@@ -8,7 +9,6 @@ import {
 } from '@tanstack/react-router'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { AppLink } from './app-link'
 
 afterEach(cleanup)
 

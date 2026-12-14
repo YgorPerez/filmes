@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 // Recomendar reads the sentence of Nova Sessão (#1071): a sentence "Ler"
 // did not read goes into the request, under what the Dono set, and the
 // Cartaz's note says what it read.
@@ -38,7 +39,7 @@ async function recommend(fixture: Fixture, fields: [string, string][]) {
   for (const [name, value] of fields) body.append(name, value)
   const notes = new Notes()
   const response = await sessionRequestAction(
-    mutation({
+    command(requestInput, {
       fields: body,
       headers: { origin: ORIGIN },
     }),

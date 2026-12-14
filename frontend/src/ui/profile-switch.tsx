@@ -1,7 +1,7 @@
+import { AppLink } from './ds/button'
 import { profileSwitchSubmit } from '#/content/social-mutations'
 import { showWatchedSubmit } from '#/content/social-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import { MY_LISTS } from '#/content/list-form'
 import type { ProfileNotice } from '#/content/profile'
 import { buttonClass } from './ds/button-class'

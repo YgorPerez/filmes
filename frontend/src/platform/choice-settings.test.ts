@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { choiceSettingsInput } from '#/content/taste-inputs'
+import { command } from '../../test/domain-command'
 // Como o app escolhe on the web (#1000): the screen reads her settings, the
 // form saves what she picked (only what is off the default stays), "Voltar
 // ao padrão" takes them all back, and a value the engine refuses or a post
@@ -27,7 +28,7 @@ const BRUNO = {
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new URLSearchParams(fields)
-  return mutation({
+  return command(choiceSettingsInput, {
     headers: { origin },
     fields: body,
   })

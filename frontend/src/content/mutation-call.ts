@@ -19,3 +19,14 @@ export function upload(form: FormData, url: URL) {
   form.set('_search', url.search)
   return form
 }
+
+/** Keep the route parameter separate from the submitted controls. */
+export function routeInput<K extends string, T>(
+  key: K,
+  controls: { decode: (input: T) => T },
+) {
+  return (data: Record<K, string> & { input: T }) => ({
+    id: data[key],
+    input: controls.decode(data.input),
+  })
+}

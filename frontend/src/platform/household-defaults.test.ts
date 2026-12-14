@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { householdDefaultsInput } from '#/content/household-inputs'
+import { command, submitted } from '../../test/domain-command'
 // A Casa's Padrões (#489): the form's post sets the defaults as the Dono,
 // over the engine on the fixture.
 import { makeEngine, readHousehold, type Outcome } from '@filmes/engine'
@@ -29,13 +30,13 @@ const ORIGIN = 'http://localhost'
 const form = (fields: [string, string][]) => {
   const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return body
+  return submitted(householdDefaultsInput, body)
 }
 
 const post = (fields: [string, string][], origin = ORIGIN) =>
-  mutation({
+  command(householdDefaultsInput, {
     headers: { origin },
-    fields: form(fields),
+    fields: new URLSearchParams(fields),
   })
 
 const useEngine = () => {

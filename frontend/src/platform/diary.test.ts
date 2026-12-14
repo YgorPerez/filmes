@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { diaryInput } from '#/content/social-inputs'
+import { command, submitted } from '../../test/domain-command'
 // The Diário page (#593) on the real engine fixture: her entries, newest
 // first, and the one form route that registers, edits and removes an entry.
 import { makeEngine } from '@filmes/engine'
@@ -19,12 +20,12 @@ const ORIGIN = 'http://localhost'
 
 const form = (fields: Record<string, string>) => {
   const body = new URLSearchParams(fields)
-  return body
+  return submitted(diaryInput, body)
 }
 
 const post = (fields: Record<string, string>, origin = ORIGIN) =>
-  mutation({
-    fields: form(fields),
+  command(diaryInput, {
+    fields: new URLSearchParams(fields),
     headers: { origin },
   })
 

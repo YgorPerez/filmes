@@ -1,3 +1,4 @@
+import type { QuickReactionCommand } from '#/content/billboard-input'
 import { type Mutation, type Result, destination, rejected } from './form-post'
 // The Como foi page [quickReaction] (#581, map #457): one Presente, with or
 // without an account, gives her Nota for the Session's film in one tap,
@@ -188,7 +189,7 @@ const RATING = /^(?:[1-9]|10)$/u
  * `erro=1` when it was not kept. A refused key goes back to the page,
  * which says the link expired. Only a form of this site. */
 export async function quickReactionAction(
-  request: Mutation,
+  request: QuickReactionCommand,
   session: string,
   person: string,
   engine: Engine,
@@ -196,13 +197,7 @@ export async function quickReactionAction(
   origin: string | undefined,
 ): Promise<Result> {
   if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
-  const form = request.fields
-  const field = (name: string) => {
-    const value = form.get(name)
-    return typeof value === 'string' ? value : ''
-  }
-  const chave = field('chave')
-  const nota = field('nota')
+  const { token: chave = '', rating: nota = '' } = request.data
   const back = quickReactionHome(session, person, chave)
   const link = await resolve({ session, person, chave }, engine, database)
   if (link === null) return destination(back)
@@ -303,7 +298,7 @@ export const serveQuickReactionImport = (
 
 /** The tap's route, for the app. */
 export const serveQuickReaction = (
-  request: Mutation,
+  request: QuickReactionCommand,
   session: string,
   person: string,
 ) => {

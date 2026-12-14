@@ -1,4 +1,6 @@
-import { mutation } from '../../test/mutation'
+import { votesInput } from '#/content/link-input'
+import { tonightInput } from '#/content/billboard-input'
+import { command } from '../../test/domain-command'
 // Hoje é este (#398): the link suggests tonight's film once everyone voted,
 // the Cartaz's Confirmar records it as the logged-in Dono, and then the
 // link's Votos are closed.
@@ -62,7 +64,7 @@ const confirmAs = (
   origin = ORIGIN,
 ) =>
   tonightAction(
-    mutation({
+    command(tonightInput, {
       headers: { origin },
       fields: body,
     }),
@@ -80,14 +82,16 @@ const lateNo = (
   film: string,
 ) =>
   voteAction(
-    mutation({
-      search: new URLSearchParams(iara),
-      headers: {
-        origin: 'null',
-        'sec-fetch-site': 'same-origin',
-      },
-      fields: `versao=1&nao=${film}`,
-    }),
+    {
+      ...command(votesInput, {
+        headers: {
+          origin: 'null',
+          'sec-fetch-site': 'same-origin',
+        },
+        fields: `versao=1&nao=${film}`,
+      }),
+      search: sessionLinkSearch(iara),
+    },
     engine,
     database,
     ORIGIN,

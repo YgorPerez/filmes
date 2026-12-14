@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ListsWithFilm } from '@filmes/engine'
 import { titleListsPath, titlePath } from '#/content/paths'
 import { useBack } from './came-from'

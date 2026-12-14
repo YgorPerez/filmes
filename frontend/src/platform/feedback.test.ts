@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { feedbackActionInput } from '#/content/billboard-input'
+import { command } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import {
   makeEngine,
@@ -111,7 +112,7 @@ const post = (
   origin: string | null = ORIGIN,
 ) => {
   const body = new URLSearchParams(fields)
-  return mutation({
+  return command(feedbackActionInput, {
     fields: body,
     headers: origin === null ? {} : { origin },
   })
@@ -121,7 +122,7 @@ const FORM = { filme: 'tt9000101', 'reacao.bruno': 'nota:8' }
 
 /** `feedbackAction` on the Session, as `owner` (Bruno by default). */
 const act = (
-  request: import('./form-post').Mutation,
+  request: ReturnType<typeof post>,
   feedback: Feedback,
   owner: Owner | null = BRUNO,
 ) => feedbackAction(request, SESSION.id, owner, feedback, new Notes(), ORIGIN)

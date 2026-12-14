@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { moderationActionSubmit } from '#/content/social-mutations'
-import { AppLink } from '#/ui/app-link'
 import type { FlagView } from '@filmes/engine'
 import {
   FLAG_REASON_LABELS,

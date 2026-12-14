@@ -1,4 +1,4 @@
-import type { MutationFields } from '#/content/form-fields'
+import { rateModeInput, type RateModeInput } from './taste-inputs'
 // The Galeria's rating mode (#569, map #452): the Galeria of the films a
 // Pessoa has not seen, most voted first, where the logged-in Dono rates
 // for herself or for a Pessoa with no account (a guest, a kid). Its query
@@ -122,17 +122,25 @@ const RATING = /^(?:[1-9]|10)$/
 /** What Pronto posts: the Notas and the films seen without one, or null
  * when there is nothing or a field holds what the page never sends. */
 export function parseRatingMode(
-  form: MutationFields,
+  source: FormData | RateModeInput,
 ): { ratings: GivenRating[]; seen: string[] } | null {
+  if (
+    source instanceof FormData &&
+    [...source.values()].some((value) => typeof value !== 'string')
+  )
+    return null
+  const form = source instanceof FormData ? rateModeInput.read(source) : source
   const ratings: GivenRating[] = []
   const seen: string[] = []
-  for (const [name, value] of form) {
-    const [, kind, film] = FIELD.exec(name) ?? []
-    const text = typeof value === 'string' ? value.trim() : ''
-    if (kind === 'visto' && film !== undefined) seen.push(film)
-    else if (kind === 'nota' && film !== undefined && RATING.test(text))
-      ratings.push({ film, rating: Number(text) })
-    else return null
+  for (const [name, values] of Object.entries(form.marks)) {
+    for (const value of values) {
+      const [, kind, film] = FIELD.exec(name) ?? []
+      const text = value.trim()
+      if (kind === 'visto' && film !== undefined) seen.push(film)
+      else if (kind === 'nota' && film !== undefined && RATING.test(text))
+        ratings.push({ film, rating: Number(text) })
+      else return null
+    }
   }
   return ratings.length + seen.length === 0 ? null : { ratings, seen }
 }

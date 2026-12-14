@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { replyInput } from '#/content/billboard-input'
+import { command } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import {
   makeEngine,
@@ -73,7 +74,7 @@ function fake(answer?: Awaited<ReturnType<Billboards['answer']>>) {
 const post = (text: string | null, origin = ORIGIN) => {
   const body = new URLSearchParams()
   if (text !== null) body.append('texto', text)
-  return mutation({
+  return command(replyInput, {
     fields: body,
     headers: { origin },
   })
@@ -83,7 +84,7 @@ const MARKED = `#cartaz ${ID} v2\n1 tt9000104 · trocar\n`
 
 /** `replyAction` on the Session `ID`, as `owner` (Bruno by default). */
 const act = (
-  request: import('./form-post').Mutation,
+  request: ReturnType<typeof post>,
   billboards: Billboards,
   notes = new Notes(),
   owner: typeof BRUNO | null = BRUNO,
@@ -163,7 +164,7 @@ describe('replyAction with an acrescentar it does not apply', () => {
     const body = new URLSearchParams()
     body.append('texto', MARKED)
     body.append('acrescentar', addition)
-    return mutation({
+    return command(replyInput, {
       fields: body,
       headers: { origin: ORIGIN },
     })
@@ -192,7 +193,7 @@ describe('replyAction with an acrescentar it does not apply', () => {
     const unread = vi.fn<NonNullable<Billboards['unread']>>()
     billboards.unread = unread
     const request = withAddition('nada de animação')
-    request.fields.append('confirmar', 'filtros')
+    request.data.confirmed = 'filtros'
     const response = await act(request, billboards)
     expect(response.to).toBe(`/sessoes/${ID}?feito=regerada&desde=2`)
     expect(unread).not.toHaveBeenCalled()

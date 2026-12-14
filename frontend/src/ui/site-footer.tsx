@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { SITE_FOOTER } from './site-footer.copy'
 
 // The footer with the link to the sources' credits (#292), only where

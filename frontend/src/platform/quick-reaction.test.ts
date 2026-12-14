@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { quickReactionInput } from '#/content/billboard-input'
+import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import {
   confirmTonight,
@@ -26,7 +27,7 @@ const post = (
   fields: Record<string, string>,
   headers: Record<string, string> = { origin: ORIGIN },
 ) =>
-  mutation({
+  command(quickReactionInput, {
     search: new URL(`${ORIGIN}${quickReactionPath(session, person)}/enviar`)
       .searchParams,
     headers,

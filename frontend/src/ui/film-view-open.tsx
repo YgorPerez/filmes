@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { signInPath } from '#/content/login-back'
 import { buttonClass } from './ds/button-class'
 import { FILM_PAGE } from './film-page.copy'

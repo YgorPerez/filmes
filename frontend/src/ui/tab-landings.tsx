@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
 import { followerViewPath } from '#/content/paths'

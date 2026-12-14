@@ -1,4 +1,5 @@
-import { type Mutation, type Result, destination, rejected } from './form-post'
+import type { LinkSagaCommand } from '#/content/taste-inputs'
+import { type Result, destination, rejected } from './form-post'
 // The Sagas on the Link da Sessão (#1490): the guest says on "Traga o seu
 // gosto" which film series she saw whole. The covers and the films are
 // read for the guest the link chose; "Pronto" posts to
@@ -105,7 +106,7 @@ async function recordSaga(
  * `erro=indisponivel` when it was not kept. Only a guest of the open Session,
  * only a form of this site. */
 export async function linkSagaAction(
-  request: Mutation,
+  request: LinkSagaCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
@@ -116,8 +117,8 @@ export async function linkSagaAction(
   const link = await linkGuest(search, engine, database)
   if (!link || !search.chave)
     return destination(sessionLinkHome(search) ?? '/participar')
-  const form = request.fields
-  const saga = form.get('saga')
+  const form = request.data
+  const saga = form.saga
   const films = checkedSagaFilms(form)
   const home = sessionLinkPath(link.session, search.chave, link.guest)
   if (typeof saga !== 'string' || films.length === 0) return destination(home)
@@ -148,5 +149,5 @@ export const appLinkSagaFilms = (search: SessionLinkSearch, saga: string) =>
   linkSagaFilms(search, saga, appLinkEngine(), database())
 
 /** The saga's "Pronto" route, for the app. */
-export const serveLinkSaga = (request: Mutation) =>
+export const serveLinkSaga = (request: LinkSagaCommand) =>
   linkSagaAction(request, appLinkEngine(), database(), serverEnv().APP_ORIGIN)

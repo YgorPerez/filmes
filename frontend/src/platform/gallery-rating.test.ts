@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { rateModeInput } from '#/content/taste-inputs'
+import { command } from '../../test/domain-command'
 // The Galeria's rating mode (#569) on the real engine fixture: whose taste
 // the logged-in Dono rates, the films that Pessoa has not seen, and Pronto,
 // which writes her Notas and her "Vi, sem nota" in one commit.
@@ -26,7 +27,7 @@ const post = (
   origin = ORIGIN,
 ) => {
   const body = new URLSearchParams(fields)
-  return mutation({
+  return command(rateModeInput, {
     search: new URL(`${ORIGIN}/galeria/avaliar/enviar?${query}`).searchParams,
     fields: body,
     headers: { origin },

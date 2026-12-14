@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { householdShowsInput } from '#/content/household-inputs'
+import { command } from '../../test/domain-command'
 // The Progresso da Casa in the app (#526): what a Casa's page reads of its
 // shows, and its marking forms, over a stand-in engine.
 import { makeEngine, type ErrorCode, type Outcome } from '@filmes/engine'
@@ -89,7 +90,7 @@ const post = (fields: Record<string, string | string[]>) => {
   const body = new URLSearchParams()
   for (const [name, value] of Object.entries(fields))
     for (const one of [value].flat()) body.append(name, one)
-  return mutation({
+  return command(householdShowsInput, {
     fields: body,
     headers: { origin: ORIGIN },
   })

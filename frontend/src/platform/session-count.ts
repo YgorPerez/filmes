@@ -1,4 +1,5 @@
-import { type Mutation, authorize, identity, isResult } from './form-post'
+import type { RequestCommand } from '#/content/session-input'
+import { authorize, identity, isResult } from './form-post'
 // `POST /sessoes/nova/contar` (#1634): Pedir filme's form, as it is now,
 // counted. The form is read as Recomendar reads it (`parseSessionRequest`,
 // or what of it holds while a field is refused) and the count is the
@@ -28,14 +29,14 @@ export const countResult = (value: RequestCount) => ({ value })
  * Dono; `total` is null when the engine refuses or fails (a Clima it does
  * not know), and the line then says it could not count. */
 export async function sessionCountAction(
-  request: Mutation,
+  request: RequestCommand,
   owner: Owner | null,
   count: CountRun,
   origin: string | undefined,
 ) {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
+  const form = request.data
   const parsed = parseSessionRequest(form)
   const asked = countRequestOf('ok' in parsed ? parsed.ok : draftOf(form))
   const counted = await count(asked.request, poster.person)
@@ -47,7 +48,7 @@ export async function sessionCountAction(
 }
 
 /** The count for the app: the logged-in Dono, the process's engine. */
-export const serveSessionCount = async (request: Mutation) => {
+export const serveSessionCount = async (request: RequestCommand) => {
   const { owner, origin } = await identity(request.http)
   return sessionCountAction(
     request,

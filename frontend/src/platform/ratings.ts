@@ -1,5 +1,5 @@
+import type { RateCommand } from '#/content/taste-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   isResult,
@@ -177,14 +177,14 @@ function refusalOf(outcome: { output: ErrorOutput }): RatingRefusal {
  * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
  * site: the page gate does not cover this route. */
 export async function rateAction(
-  request: Mutation,
+  request: RateCommand,
   owner: Rater | null,
   ratings: Ratings,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const given = parseRatings(request.fields)
+  const given = parseRatings(request.data)
   if (given === null) return destination(`${RATINGS_PATH}?erro=pedido`)
   const outcome = await ratings.rate(given, poster)
   if (outcome.exitCode !== 0)

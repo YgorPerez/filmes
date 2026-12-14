@@ -1,11 +1,5 @@
-import type { MutationFields } from '#/content/form-fields'
-import {
-  type Mutation,
-  type Result,
-  destination,
-  rejected,
-  failureOf,
-} from './form-post'
+import type { VotesCommand } from '#/content/link-input'
+import { type Result, destination, rejected, failureOf } from './form-post'
 // The group swipe on the Link da Sessão (#182). A Presente votes yes or no
 // on each film of the screen, or says she saw it and liked it or not (Vi e
 // gostei / Vi e não gostei, #378), or, from a film's sheet, Nunca mais
@@ -54,7 +48,7 @@ import {
 } from '@filmes/engine'
 import {
   sessionLinkPath,
-  sessionLinkSearch,
+  type SessionLinkSearch,
 } from '#/content/session-link-address'
 import {
   votePath,
@@ -181,7 +175,7 @@ export type VoteDeck = Pick<SessionLinkView, 'version' | 'left'> & {
 }
 
 export async function voteDeck(
-  search: ReturnType<typeof sessionLinkSearch> & { fora?: string | undefined },
+  search: SessionLinkSearch & { fora?: string | undefined },
   engine: Engine,
   database: string,
   viewer: string | null,
@@ -262,7 +256,7 @@ async function tutorialDue(engine: Engine, person: string) {
  * by the Session's Dono (ADR 0005). False when the link does not open or
  * the write failed. */
 export async function swipeTutorialDoneByLink(
-  search: ReturnType<typeof sessionLinkSearch>,
+  search: SessionLinkSearch,
   engine: Engine,
   database: string,
   viewer: string | null,
@@ -340,9 +334,6 @@ export const settledWrites = async (session: string) => {
   if (set) await Promise.all(set)
 }
 
-const filmsOf = (form: MutationFields, name: string) =>
-  form.getAll(name).filter((v): v is string => typeof v === 'string')
-
 /** What a redo after the votes carries besides `keep` (#1586): the film
  * whose saved não she took back, and her Nada agradou? (the Climas and the
  * words of her request, read by the Leitura do pedido). */
@@ -402,9 +393,11 @@ async function withRequest<R extends Parameters<typeof withAddition>[0]>(
 
 /** Her Nada agradou? in a deck's form (#1586): the Climas and the words
  * she asked for, or null when she asked nothing. */
-export function requestOf(form: MutationFields): RedoExtras | null {
-  const moods = filmsOf(form, 'pedir-clima')
-  const words = form.get('pedido')
+export function requestOf(
+  form: Pick<VotesCommand['data'], 'moods' | 'request'>,
+): RedoExtras | null {
+  const moods = form.moods
+  const words = form.request
   const request = typeof words === 'string' ? words.trim() : ''
   if (moods.length === 0 && request === '') return null
   return {
@@ -421,7 +414,7 @@ export type NoAnswer =
 /** Her não on `film`, saved the moment she taps it (#1586): her Trocado
  * at once, and the Session redone in the background with what stays. */
 export async function saveNoByLink(
-  search: ReturnType<typeof sessionLinkSearch>,
+  search: SessionLinkSearch,
   film: string,
   engine: Engine,
   database: string,
@@ -449,7 +442,7 @@ export async function saveNoByLink(
 /** Desfazer on a não she saved (#1586): it is no longer her Trocado, and a
  * film a redo already took out comes back in the background. */
 export async function undoNoByLink(
-  search: ReturnType<typeof sessionLinkSearch>,
+  search: SessionLinkSearch,
   film: string,
   engine: Engine,
   database: string,
@@ -495,7 +488,7 @@ function queueRedo(
 /** Her next batch (#1586): her deck once every redo queued before it
  * ran, so it reads the list her nãos rebuilt. */
 export function voteBatch(
-  search: ReturnType<typeof sessionLinkSearch>,
+  search: SessionLinkSearch,
   engine: Engine,
   database: string,
   viewer: string | null,
@@ -510,28 +503,28 @@ export function voteBatch(
  * changed, and returns to the deck with what happened. `viewer` is the
  * logged-in Dono's Pessoa, or null: only she votes as the opener (#376). */
 export async function voteAction(
-  request: Mutation,
+  request: VotesCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
   viewer: string | null,
 ): Promise<Result> {
   if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
-  const search = sessionLinkSearch(Object.fromEntries(request.search))
+  const { search } = request
   const back = () =>
     destination(
       search.sessao && search.chave
         ? sessionLinkPath(search.sessao, search.chave, search.presente)
         : '/participar',
     )
-  const form = request.fields
+  const form = request.data
   return oneAtATime(search.sessao ?? '', async () => {
     const link = await resolveSessionLink(search, engine, database, viewer)
     if (!link?.selected) return back()
     const onScreen = new Set(link.films.map((f) => f.id))
     // A sim on a film that already left: the engine skips it, and the
     // deck says so.
-    const stale = filmsOf(form, 'sim').filter((film) => !onScreen.has(film))
+    const stale = form.yes.filter((film) => !onScreen.has(film))
     const deck = (outcome: { feito?: VoteNotice; erro?: VoteRefusal }) =>
       destination(
         votePath(
@@ -543,15 +536,15 @@ export async function voteAction(
         ),
       )
     const votes = [
-      ...filmsOf(form, 'sim').map((film) => ({ film, vote: 'yes' as const })),
-      ...filmsOf(form, 'nao').map((film) => ({ film, vote: 'no' as const })),
+      ...form.yes.map((film) => ({ film, vote: 'yes' as const })),
+      ...form.no.map((film) => ({ film, vote: 'no' as const })),
     ]
     const seen = [
-      ...filmsOf(form, 'gostei').map((film) => ({
+      ...form.liked.map((film) => ({
         film,
         reaction: 'like' as const,
       })),
-      ...filmsOf(form, 'naogostei').map((film) => ({
+      ...form.disliked.map((film) => ({
         film,
         reaction: 'dislike' as const,
       })),
@@ -560,12 +553,12 @@ export async function voteAction(
       castVotes({
         session: link.session,
         person: link.selected.person,
-        version: Number(form.get('versao')) || link.version,
+        version: Number(form.version) || link.version,
         votes,
         seen,
-        never: filmsOf(form, 'nuncamais'),
-        rewatch: filmsOf(form, 'reveria'),
-        deck: filmsOf(form, 'deck'),
+        never: form.never,
+        rewatch: form.rewatch,
+        deck: form.deck,
       }),
     )
     // Hoje é este closed the Votos (#398): the link's film list says so.
@@ -584,7 +577,7 @@ export async function voteAction(
     }
     // Her round had no sim (#1529): more films, in the same turn. Only a
     // deck that says its round asks.
-    const more = filmsOf(form, 'deck').length > 0 && !cast.output.turnDone
+    const more = form.deck.length > 0 && !cast.output.turnDone
     const done = (feito: VoteNotice) => deck({ feito: more ? 'mais' : feito })
     // Her Nada agradou? (#1586): the list redone with what she asked for.
     const asked = requestOf(form)

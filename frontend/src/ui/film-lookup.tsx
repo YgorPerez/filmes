@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { controlValues } from './control-values'
-import { AppLink } from '#/ui/app-link'
 import type { EntityMatch, FilmMatch, FilmRef, ShowMatch } from '@filmes/engine'
 import { titlePath } from '#/content/paths'
 import { useEffect, useRef, useState, type ReactNode } from 'react'

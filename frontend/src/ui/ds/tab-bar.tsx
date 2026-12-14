@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './button'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
 

@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { rateInput } from '#/content/taste-inputs'
+import { command, submitted } from '../../test/domain-command'
 // The rating screen (#144) on the real engine fixture: the Fila de Notas the
 // page shows, and "Pronto", which writes the draft's Notas in one go.
 import { makeEngine } from '@filmes/engine'
@@ -24,7 +25,7 @@ const ORIGIN = 'http://localhost'
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new URLSearchParams(fields)
-  return mutation({
+  return command(rateInput, {
     fields: body,
     headers: { origin },
   })
@@ -207,7 +208,7 @@ describe('the form of Pronto', () => {
     const form = new URLSearchParams()
     form.set('nota.tt9000601', '8')
     form.set('nota.tt9000701', ' 10 ')
-    expect(parseRatings(form)).toEqual([
+    expect(parseRatings(submitted(rateInput, form))).toEqual([
       { film: 'tt9000601', rating: 8 },
       { film: 'tt9000701', rating: 10 },
     ])
@@ -216,7 +217,7 @@ describe('the form of Pronto', () => {
   it('refuses none, a Nota off the scale, and a field that is not a film', () => {
     const of = (fields: Record<string, string>) => {
       const form = new URLSearchParams(fields)
-      return parseRatings(form)
+      return parseRatings(submitted(rateInput, form))
     }
     expect(of({})).toBeNull()
     expect(of({ 'nota.tt9000601': '11' })).toBeNull()

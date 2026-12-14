@@ -1,6 +1,5 @@
 import { stremioFormSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import {
   stremioAction,
@@ -11,7 +10,7 @@ import {
 } from '#/content/stremio'
 import type { StremioPanel, StremioQuestions } from '#/platform/stremio'
 import { shortDate } from './dates'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'

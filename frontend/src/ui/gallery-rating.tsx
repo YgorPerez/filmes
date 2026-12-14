@@ -1,6 +1,5 @@
 import { rateModeSubmit } from '#/content/taste-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
   useRef,
@@ -32,7 +31,7 @@ import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { Select } from './ds/field'
 import { EmptyState } from './ds/empty-state'
 import { Notice } from './ds/notice'

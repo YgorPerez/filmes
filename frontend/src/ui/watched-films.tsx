@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { watchedPath } from '#/content/reaction-form'
 import type { WatchedCard, WatchedRow } from '#/platform/feed'

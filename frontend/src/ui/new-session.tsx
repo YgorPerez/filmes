@@ -1,7 +1,7 @@
+import { AppLink } from './ds/button'
 import { sessionRequestSubmit } from '#/content/session-mutations'
 import { controlValues } from './control-values'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import {
   useCallback,
   useEffect,

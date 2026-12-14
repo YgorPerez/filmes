@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from '#/ui/ds/button'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { followNotice, readFollowState } from '#/content/follows'
 import { asFollowerSearch, PROFILE_HEADERS } from '#/content/profile'

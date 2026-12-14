@@ -1,100 +1,81 @@
+import {
+  sessionLinkSearch,
+  type SessionLinkSearch,
+} from './session-link-address'
 import { createServerFn } from '@tanstack/react-start'
-import { input } from './mutation-input'
+import {
+  joinCodeInput,
+  guestJoinInput,
+  nominateInput,
+  pairwiseAnswerInput,
+  groupPickInput,
+  votesInput,
+} from './link-input'
 import { submit } from './mutation-call'
-import { context } from './mutation-context'
+import { requestContext } from './mutation-context'
 
-const joinCodeInput = input({ code: 'codigo' })
 const joinCodeMutation = createServerFn({ method: 'POST' })
-  .validator(joinCodeInput.validate)
+  .validator(joinCodeInput.decode)
   .handler(async ({ data }) => {
     const { serveJoinCode } = await import('#/platform/join-code')
-    return serveJoinCode(context(data))
+    return serveJoinCode({ ...requestContext(), data })
   })
 export const joinCodeSubmit = submit(joinCodeMutation, joinCodeInput.read)
 
-const guestJoinInput = input({
-  session: 'sessao',
-  token: 'chave',
-  name: 'nome',
-})
 const guestJoinMutation = createServerFn({ method: 'POST' })
-  .validator(guestJoinInput.validate)
+  .validator(guestJoinInput.decode)
   .handler(async ({ data }) => {
     const { serveGuestJoin } = await import('#/platform/guest-link')
-    return serveGuestJoin(context(data))
+    return serveGuestJoin({ ...requestContext(), data })
   })
 export const guestJoinSubmit = submit(guestJoinMutation, guestJoinInput.read)
 
-const nominateInput = input({
-  session: 'sessao',
-  token: 'chave',
-  person: 'presente',
-  film: 'filme',
-})
 const nominateMutation = createServerFn({ method: 'POST' })
-  .validator(nominateInput.validate)
+  .validator(nominateInput.decode)
   .handler(async ({ data }) => {
     const { serveNominate } = await import('#/platform/nominate')
-    return serveNominate(context(data))
+    return serveNominate({ ...requestContext(), data })
   })
 export const nominateSubmit = submit(nominateMutation, nominateInput.read)
 
-const pairwiseAnswerInput = input({
-  session: 'sessao',
-  token: 'chave',
-  person: 'presente',
-  first: 'a',
-  second: 'b',
-  choice: 'escolha',
-})
 const pairwiseAnswerMutation = createServerFn({ method: 'POST' })
-  .validator(pairwiseAnswerInput.validate)
+  .validator(pairwiseAnswerInput.decode)
   .handler(async ({ data }) => {
     const { servePairwiseAnswer } = await import('#/platform/billboard')
-    return servePairwiseAnswer(context(data))
+    return servePairwiseAnswer({ ...requestContext(), data })
   })
 export const pairwiseAnswerSubmit = submit(
   pairwiseAnswerMutation,
   pairwiseAnswerInput.read,
 )
 
-const groupPickInput = input(
-  { session: 'sessao', token: 'chave', person: 'presente', action: 'acao' },
-  { groups: 'grupo' },
-)
 const groupPickMutation = createServerFn({ method: 'POST' })
-  .validator(groupPickInput.validate)
+  .validator(groupPickInput.decode)
   .handler(async ({ data }) => {
     const { serveGroupPick } = await import('#/platform/pairwise')
-    return serveGroupPick(context(data))
+    return serveGroupPick({ ...requestContext(), data })
   })
 export const groupPickSubmit = submit(groupPickMutation, groupPickInput.read)
 
-const votesInput = input(
-  { version: 'versao', request: 'pedido' },
-  {
-    moods: 'pedir-clima',
-    yes: 'sim',
-    no: 'nao',
-    liked: 'gostei',
-    disliked: 'naogostei',
-    never: 'nuncamais',
-    rewatch: 'reveria',
-    deck: 'deck',
-  },
-)
 const votesMutation = createServerFn({ method: 'POST' })
   .validator(
-    (data: { search: string; input: ReturnType<typeof votesInput.read> }) => ({
-      search: data.search,
-      fields: votesInput.validate(data.input),
+    (data: {
+      search: SessionLinkSearch
+      input: ReturnType<typeof votesInput.read>
+    }) => ({
+      search: sessionLinkSearch(data.search),
+      input: votesInput.decode(data.input),
     }),
   )
   .handler(async ({ data }) => {
     const { serveVotes } = await import('#/platform/billboard')
-    return serveVotes(context(data.fields, data.search))
+    return serveVotes({
+      ...requestContext(),
+      data: data.input,
+      search: data.search,
+    })
   })
 export const votesSubmit = submit(votesMutation, (form, url) => ({
-  search: url.search,
+  search: sessionLinkSearch(Object.fromEntries(url.searchParams)),
   input: votesInput.read(form),
 }))

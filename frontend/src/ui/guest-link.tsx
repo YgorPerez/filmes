@@ -1,7 +1,7 @@
+import { AppLink } from './ds/button'
 import { guestImportSubmit } from '#/content/imports-mutations'
 import { guestJoinSubmit } from '#/content/link-mutations'
 import { quickReactionImportSubmit } from '#/content/imports-mutations'
-import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ReactNode } from 'react'
 import {
   GUEST_JOIN_ACTION,

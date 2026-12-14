@@ -1,5 +1,5 @@
+import type { HouseholdShowsCommand } from '#/content/household-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -153,7 +153,7 @@ async function act(
  * what happened. A Casa she cannot see goes to the list of Casas, as the
  * Casa's other forms. Only a Dono, and only a form of this site. */
 export async function householdShowAction(
-  request: Mutation,
+  request: HouseholdShowsCommand,
   household: string,
   owner: Owner | null,
   shelf: HouseholdShelf,
@@ -162,7 +162,7 @@ export async function householdShowAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const page = householdPath(household)
-  const marking = parseShowMarking(request.fields)
+  const marking = parseShowMarking(request.data)
   if (marking === null) return destination(page)
   const done = await act(household, marking, shelf)
   if (done === null) return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
@@ -203,7 +203,7 @@ export const appHouseholdShows = (household: string, owner: Owner) =>
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */
 export const serveHouseholdShows = async (
-  request: Mutation,
+  request: HouseholdShowsCommand,
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)

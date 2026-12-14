@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { claimKeeperActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import type { ClaimLinkRead, ClaimLinkState } from '@filmes/engine'
 import {
   claimKeeperActionPath,

@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { FOLLOWER_VIEW } from './follower-view-bar.copy'

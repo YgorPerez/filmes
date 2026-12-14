@@ -1,5 +1,5 @@
+import type { FilmActionCommand } from '#/content/catalog-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -133,7 +133,7 @@ function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
  * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
  * site: the page gate does not cover this route. */
 export async function filmAction(
-  request: Mutation,
+  request: FilmActionCommand,
   film: string,
   owner: Owner | null,
   people: People,
@@ -143,7 +143,7 @@ export async function filmAction(
   if (isResult(poster)) return poster
   const back = (query: string) =>
     destination(`/filme/${encodeURIComponent(film)}?${query}`)
-  const action = parseFilmAction(request.fields)
+  const action = parseFilmAction(request.data)
   if (action === null) return back('erro=pedido')
   const outcome = await run(people, poster, action, film)
   if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
@@ -153,7 +153,10 @@ export async function filmAction(
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveFilmAction = async (request: Mutation, film: string) => {
+export const serveFilmAction = async (
+  request: FilmActionCommand,
+  film: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return filmAction(request, film, owner, appPeople(), origin)
 }

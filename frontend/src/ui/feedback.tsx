@@ -1,6 +1,6 @@
+import { AppLink } from './ds/button'
 import { feedbackActionSubmit } from '#/content/billboard-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ComponentProps } from 'react'
 import {
   REPORT_CHOICES,
@@ -277,10 +277,11 @@ function useChoice({
 // A rating already given in Como foi is shown as text. Keep it with
 // the form's state while the reactions fieldset is enabled.
 function ownRatings(page: FeedbackPage, draft: FeedbackDraft | null) {
+  const theirOwn = new Set(page.theirOwn ?? [])
   const values: Record<string, string> = {}
   for (const { person } of page.attendees) {
     const value = draft?.[person]?.reaction ?? ''
-    if (page.theirOwn?.includes(person) && keptRating(value) !== null)
+    if (theirOwn.has(person) && keptRating(value) !== null)
       values[`reacao.${person}`] = value
   }
   return values

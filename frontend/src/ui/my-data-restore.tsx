@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { restoreSubmit } from '#/content/imports-mutations'
-import { AppLink } from '#/ui/app-link'
 import type { RestoreReport } from '@filmes/engine'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { RESTORE_PATH, type RestoreRefusal } from '#/content/my-data-restore'

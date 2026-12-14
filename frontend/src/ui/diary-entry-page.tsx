@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import type { DiaryEntryJson, PublicCommentJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { diaryEntryPath, type ReactionAnswer } from '#/content/reaction-form'

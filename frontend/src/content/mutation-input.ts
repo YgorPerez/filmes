@@ -24,17 +24,6 @@ function object(value: unknown) {
   return value
 }
 
-function appendDynamic(
-  fields: URLSearchParams,
-  data: unknown,
-  known: Set<string>,
-) {
-  for (const [name, values] of Object.entries(object(data))) {
-    if (known.has(name)) throw new Error('Duplicate input')
-    for (const value of strings(values)) fields.append(name, value)
-  }
-}
-
 export function input<
   const S extends Mapping,
   const M extends Mapping = {},
@@ -65,15 +54,21 @@ export function input<
     return result as Input<S, M, D>
   }
 
-  function validate(data: Input<S, M, D>) {
+  function decode(data: Input<S, M, D>): Input<S, M, D> {
     object(data)
-    const fields = new URLSearchParams()
-    for (const [key, name] of Object.entries(single))
-      if (Object.hasOwn(data, key)) fields.set(name, text(data[key]))
-    for (const [key, name] of Object.entries(many ?? {}))
-      for (const value of strings(data[key])) fields.append(name, value)
-    if (dynamic) appendDynamic(fields, data[dynamic], known)
-    return fields
+    const result: Record<string, unknown> = {}
+    for (const key of Object.keys(single))
+      if (Object.hasOwn(data, key)) result[key] = text(data[key])
+    for (const key of Object.keys(many ?? {})) result[key] = strings(data[key])
+    if (dynamic) {
+      result[dynamic] = Object.fromEntries(
+        Object.entries(object(data[dynamic])).map(([name, values]) => {
+          if (known.has(name)) throw new Error('Duplicate input')
+          return [name, strings(values)]
+        }),
+      )
+    }
+    return result as Input<S, M, D>
   }
-  return { read, validate }
+  return { read, decode }
 }

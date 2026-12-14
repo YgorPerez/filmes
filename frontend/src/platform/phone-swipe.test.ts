@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { phoneVotesInput } from '#/content/billboard-input'
+import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import { makeEngine, recommendSession } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
@@ -30,7 +31,7 @@ test('the Dono’s phone deals turns from her, the others’ sins first; a não 
     if (!a || !b) throw new Error('Expected two films')
     const post = (body: string[][], origin = ORIGIN) =>
       phoneVoteAction(
-        mutation({
+        command(phoneVotesInput, {
           headers: {
             origin,
           },

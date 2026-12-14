@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useId } from 'react'
 import { householdYearInReviewPath } from '#/content/paths'
 import { buttonClass } from './ds/button-class'

@@ -1,5 +1,5 @@
+import type { ShowActionCommand } from '#/content/catalog-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -37,7 +37,6 @@ import {
   type ShowFormWhere,
   type ShowDone,
 } from '#/content/show-progress'
-import { field } from '#/content/form-fields'
 import { appEngine, logEngineError } from './engine'
 import { ownerAuthor, type Owner } from './people'
 
@@ -160,17 +159,17 @@ const anchorOf = (where: ShowFormWhere) =>
  * logged-in Dono and goes back to the page the form names, saying what
  * happened. Only a Dono, and only a form of this site. */
 export async function showAction(
-  request: Mutation,
+  request: ShowActionCommand,
   owner: Owner | null,
   shelf: ShowShelf,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
-  const person = field(form, 'pessoa')
+  const form = request.data
+  const person = form.person?.trim() || undefined
   const where = whereOf(form)
-  const show = field(form, 'serie') ?? ''
+  const show = form.show?.trim() || ''
   const path = (who: string) =>
     showPagePath(where, who, who === poster.person, show)
   const action = parseShowAction(form)
@@ -208,7 +207,7 @@ export const appShows = (person: string) => showsOf(person, appShelf())
 
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveShowAction = async (request: Mutation) => {
+export const serveShowAction = async (request: ShowActionCommand) => {
   const { owner, origin } = await identity(request.http)
   return showAction(request, owner, appShelf(), origin)
 }

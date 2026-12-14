@@ -1,5 +1,5 @@
+import type { RateModeCommand } from '#/content/taste-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -133,7 +133,7 @@ const writtenAnswer = (draft: {
  * the Pessoa of `pessoa`, signed by the logged-in Dono, and goes back to
  * the page saying how many (`feito`, `vistos`) or why not (`erro`). */
 export async function rateModeAction(
-  request: Mutation,
+  request: RateModeCommand,
   owner: Viewer | null,
   engine: Engine,
   origin: string | undefined,
@@ -143,7 +143,7 @@ export async function rateModeAction(
   const search = ratingModeSearch(Object.fromEntries(request.search))
   const back = (answer: Pick<RatingModeSearch, 'feito' | 'vistos' | 'erro'>) =>
     destination(ratingModeHref({ ...search, ...answer }, RATING_MODE_PATH))
-  const draft = parseRatingMode(request.fields)
+  const draft = parseRatingMode(request.data)
   if (draft === null) return back({ erro: 'pedido' })
   const found = await whoseRating(engine, poster, search.pessoa)
   if (found.kind === 'refused') return back({ erro: found.reason })
@@ -170,7 +170,7 @@ export const appRatingMode = (
 ) => ratingModePage(appEngine(), viewer, search, cursor)
 
 /** Pronto for the app, as the logged-in Dono. */
-export const serveRateMode = async (request: Mutation) => {
+export const serveRateMode = async (request: RateModeCommand) => {
   const { owner, origin } = await identity(request.http)
   return rateModeAction(request, owner, appEngine(), origin)
 }

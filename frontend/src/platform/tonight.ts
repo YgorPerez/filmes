@@ -1,5 +1,6 @@
+import type { ReopenCommand } from '#/content/session-input'
+import type { TonightCommand } from '#/content/billboard-input'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -24,7 +25,7 @@ import { sessionPath } from '#/content/session-paths'
 import { appEngine, logEngineError } from './engine'
 
 export async function tonightAction(
-  request: Mutation,
+  request: TonightCommand,
   owner: { readonly person: string } | null,
   id: string,
   engine: Engine,
@@ -33,7 +34,7 @@ export async function tonightAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const page = sessionPath(id)
-  const film = request.fields.get('filme')
+  const film = request.data.film
   if (typeof film !== 'string' || !/^tt\d+$/u.test(film))
     return destination(`${page}?erro=hoje`)
   const done = await engine.run(confirmTonight({ session: id, film }), {
@@ -47,7 +48,7 @@ export async function tonightAction(
  * tonight's film from the Cartaz's ⋯ (#1511), which opens the Votos again.
  * Back to the Session's page. */
 async function reopenAction(
-  request: Mutation,
+  request: ReopenCommand,
   owner: { readonly person: string } | null,
   id: string,
   engine: Engine,
@@ -74,13 +75,13 @@ function refusalOf(outcome: { output: ErrorOutput }): ReplyRefusal {
 }
 
 /** The Confirmar's route for the app. */
-export const serveTonight = async (request: Mutation, id: string) => {
+export const serveTonight = async (request: TonightCommand, id: string) => {
   const { owner, origin } = await identity(request.http)
   return tonightAction(request, owner, id, appEngine(), origin)
 }
 
 /** The undo's route for the app. */
-export const serveReopen = async (request: Mutation, id: string) => {
+export const serveReopen = async (request: ReopenCommand, id: string) => {
   const { owner, origin } = await identity(request.http)
   return reopenAction(request, owner, id, appEngine(), origin)
 }

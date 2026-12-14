@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { moderationActionInput } from '#/content/social-inputs'
+import { command } from '../../test/domain-command'
 // Moderação on the app (#604, map #459), on the real engine fixture: the
 // forms of `/moderacao/acao` (Denunciar, Bloquear, Desbloquear and the
 // admins' Ocultar, Manter and Ocultar perfil), the admins' queue, her
@@ -29,7 +30,7 @@ const ORIGIN = 'http://localhost'
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new URLSearchParams(fields)
-  return mutation({
+  return command(moderationActionInput, {
     fields: body,
     headers: { origin },
   })

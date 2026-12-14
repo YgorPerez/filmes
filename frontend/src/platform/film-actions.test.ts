@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { filmActionInput } from '#/content/catalog-inputs'
+import { command } from '../../test/domain-command'
 // The film page's actions (#473) on the real engine fixture: each form
 // posts as the logged-in Dono, and the page reads the change back.
 import { makeEngine, type Engine } from '@filmes/engine'
@@ -24,7 +25,7 @@ const FILM = 'tt9001801'
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
   const body = new URLSearchParams(fields)
-  return mutation({
+  return command(filmActionInput, {
     headers: { Origin: origin },
     fields: body,
   })

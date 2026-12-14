@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RATING_MODE_PATH, ratingModeHref } from '#/content/gallery-rating'
 import {

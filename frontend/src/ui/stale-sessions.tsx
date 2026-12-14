@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { sessionDeletionSubmit } from '#/content/session-mutations'
-import { AppLink } from '#/ui/app-link'
 import type { StaleSession } from '@filmes/engine'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { buttonVariants } from './session-actions'

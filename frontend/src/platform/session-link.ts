@@ -1,6 +1,3 @@
-import type { MutationFields } from '#/content/form-fields'
-import type { Mutation } from './form-post'
-import { type Result, rejected } from './mutation-result'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
   billboardModel,
@@ -33,15 +30,12 @@ import {
   type WatchProviders,
   type YamlMapping,
 } from '@filmes/engine'
-import { field } from '#/content/form-fields'
 import {
   sessionLinkPath,
-  sessionLinkSearch,
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { openAuthDatabase } from './auth-database'
 import { linkWanted, type WantedList } from './household-list-wanted'
-import { fromThisSite } from './same-site'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
@@ -628,21 +622,4 @@ export async function resolveSessionLink(
         }
       : { films: [], left: { no: [], seen: [] }, questions: 0 }),
   }
-}
-
-/** A form posted from the link with its Presente: 403 from another site,
- * else the form and the link's address it names (still unchecked; the
- * caller revalidates it with `resolveSessionLink`). */
-export async function linkPost(
-  request: Mutation,
-  origin: string | undefined,
-): Promise<Result | { form: MutationFields; search: SessionLinkSearch }> {
-  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
-  const form = request.fields
-  const search = sessionLinkSearch({
-    sessao: field(form, 'sessao'),
-    chave: field(form, 'chave'),
-    presente: field(form, 'presente'),
-  })
-  return { form, search }
 }

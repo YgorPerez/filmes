@@ -1,6 +1,5 @@
-import type { MutationFields } from '#/content/form-fields'
+import type { FeedbackActionCommand } from '#/content/billboard-input'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -34,12 +33,12 @@ import {
   feedbackDraftOf,
   feedbackSearch,
   parseFeedback,
+  feedbackAttendees,
   type FeedbackDraft,
   type FeedbackForm,
   type FeedbackRefusal,
 } from '#/content/feedback-form'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
-import { all } from '#/content/form-fields'
 import { appEngine, logEngineError } from './engine'
 import { appNotes, type Notes } from './notes'
 import { appQuickReactionLink } from './quick-reaction'
@@ -385,7 +384,7 @@ function refusalOf(outcome: { output: ErrorOutput }): FeedbackRefusal {
  * typed, saying so) and, in a note (`?nota=`), the reactions and comments
  * as the Dono left them, which the URL does not carry. */
 function searchCatalog(
-  form: MutationFields,
+  form: FeedbackActionCommand['data'],
   query: string,
   session: string,
   notes: Notes,
@@ -413,7 +412,7 @@ function searchCatalog(
  * (the `Origin`, as the logout checks): the page gate does not cover this
  * route. */
 export async function feedbackAction(
-  request: Mutation,
+  request: FeedbackActionCommand,
   session: string,
   owner: Owner | null,
   feedback: Feedback,
@@ -422,12 +421,12 @@ export async function feedbackAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
+  const form = request.data
   // A correction goes back to the correction's form (#344).
   const correction = new URLSearchParams()
-  if (form.get('corrigir') === 'sim') {
+  if (form.correct === 'sim') {
     correction.set('corrigir', 'sim')
-    for (const person of all(form, 'presentes'))
+    for (const person of feedbackAttendees(form))
       correction.append('presentes', person)
   }
   const again = correction.size > 0 ? `&${correction}` : ''
@@ -506,7 +505,7 @@ export async function quickLinks(
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
 export const serveFeedbackAction = async (
-  request: Mutation,
+  request: FeedbackActionCommand,
   session: string,
 ) => {
   const { owner, origin } = await identity(request.http)

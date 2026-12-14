@@ -1,10 +1,5 @@
-import {
-  type Mutation,
-  authorize,
-  identity,
-  isResult,
-  failureOf,
-} from './form-post'
+import type { NominateFromGalleryCommand } from '#/content/catalog-inputs'
+import { authorize, identity, isResult, failureOf } from './form-post'
 // The Galeria's Indicação (#567, map #452): a poster's menu lists the open
 // Sessions where the logged-in Dono is a Presente, and nominating the film
 // for one is #506's `nominateFilm`, as her. The answer says whether the
@@ -110,14 +105,14 @@ export async function nominationCheckAsOwner(
  * Session as the logged-in Dono, who signs the commit, and answers the
  * page's script in JSON. */
 export async function nominateFromGalleryAction(
-  request: Mutation,
+  request: NominateFromGalleryCommand,
   owner: Viewer | null,
   engine: Engine,
   origin: string | undefined,
 ) {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const asked = parseNominate(request.fields)
+  const asked = parseNominate(request.data)
   const answer =
     asked === null
       ? ({ error: 'pedido' } as const)
@@ -128,7 +123,9 @@ export async function nominateFromGalleryAction(
 }
 
 /** The Indicação for the app, as the logged-in Dono. */
-export const serveNominateFromGallery = async (request: Mutation) => {
+export const serveNominateFromGallery = async (
+  request: NominateFromGalleryCommand,
+) => {
   const { owner, origin } = await identity(request.http)
   return nominateFromGalleryAction(request, owner, appEngine(), origin)
 }

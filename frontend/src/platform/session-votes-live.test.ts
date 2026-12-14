@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { votesInput } from '#/content/link-input'
+import { command } from '../../test/domain-command'
 // Each não saved the moment she taps it on the Link, its Desfazer, her
 // batch from the list they rebuilt, and her Nada agradou? (#1586).
 import { join } from 'node:path'
@@ -86,13 +87,15 @@ test('her Nada agradou? redoes the list with what she asked for', async () => {
       ['pedir-clima', 'leve'],
     ])
     const answer = await voteAction(
-      mutation({
-        search: new URLSearchParams({ ...link, presente: 'iara' }),
-        headers: {
-          origin: ORIGIN,
-        },
-        fields: body,
-      }),
+      {
+        ...command(votesInput, {
+          headers: {
+            origin: ORIGIN,
+          },
+          fields: body,
+        }),
+        search: sessionLinkSearch({ ...link, presente: 'iara' }),
+      },
       engine,
       database,
       ORIGIN,

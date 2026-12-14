@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 import { useCallback, useEffect, useState } from 'react'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { SHELVES_NOW_PATH } from '#/content/paths'

@@ -171,7 +171,7 @@ async function refusedPostKeepsReply(
   const refusal = Promise.withResolvers<void>()
   let refused = false
   await page.route('**/_serverFn/**', async (route) => {
-    if (refused || !route.request().postData()?.includes('texto'))
+    if (refused || !route.request().postData()?.includes('lindo'))
       return route.continue()
     refused = true
     await refusal.promise

@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './ds/button'
 // The Compatibilidade on the Pessoa page (#403, map #395): each other
 // Pessoa that shares enough rated films with her, most agreement first,
 // with the films where the two agree and diverge most, folded (#1364).

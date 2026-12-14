@@ -1,4 +1,4 @@
-import { AppLink } from '#/ui/app-link'
+import { AppLink } from './button'
 import type { ReactNode } from 'react'
 import { FoldRow } from './fold-row'
 import { formatNumber } from './format-number'

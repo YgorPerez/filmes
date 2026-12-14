@@ -1,5 +1,8 @@
+import type {
+  ProfileSwitchCommand,
+  ShowWatchedCommand,
+} from '#/content/social-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -326,14 +329,14 @@ const back = (notice: ProfileNotice) =>
 /** The switch's POST: `publico=sim` opens her Perfil, `publico=nao` closes
  * it. Only her own: the engine refuses anyone else's. */
 export async function profileAction(
-  request: Mutation,
+  request: ProfileSwitchCommand,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const value = request.fields.get('publico')
+  const value = request.data.publicProfile
   if (value !== 'sim' && value !== 'nao') return back('falha')
   const outcome = await engine.run(
     setProfilePublic({
@@ -354,14 +357,14 @@ export async function profileAction(
  * everything she watched, `mostrar=nao` keeps it to the Diário and the
  * Listas. Only her own: the engine refuses anyone else's. */
 export async function showWatchedAction(
-  request: Mutation,
+  request: ShowWatchedCommand,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const value = request.fields.get('mostrar')
+  const value = request.data.show
   if (value !== 'sim' && value !== 'nao') return back('falha')
   const outcome = await engine.run(
     setShowWatched({
@@ -379,7 +382,7 @@ export async function showWatchedAction(
 }
 
 /** The watched switch's route for the app. */
-export const serveShowWatched = async (request: Mutation) => {
+export const serveShowWatched = async (request: ShowWatchedCommand) => {
   const { owner, origin } = await identity(request.http)
   return showWatchedAction(request, owner, appEngine(), origin)
 }
@@ -392,7 +395,7 @@ export const appProfileWatchedPage = (
 ) => profileWatchedPage(appEngine(), handle, viewer, after)
 
 /** The switch's route for the app. */
-export const serveProfileSwitch = async (request: Mutation) => {
+export const serveProfileSwitch = async (request: ProfileSwitchCommand) => {
   const { owner, origin } = await identity(request.http)
   return profileAction(request, owner, appEngine(), origin)
 }

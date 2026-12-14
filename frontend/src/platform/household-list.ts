@@ -1,5 +1,5 @@
+import type { HouseholdListCommand } from '#/content/household-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -146,7 +146,7 @@ export const changeList = (
  * which says so (`?lista=falha`, or `filme` with no film picked). A Casa she cannot
  * see goes to the list of Casas, as its other forms. */
 export async function householdListAction(
-  request: Mutation,
+  request: HouseholdListCommand,
   household: string,
   owner: Owner | null,
   engine: Engine,
@@ -155,7 +155,7 @@ export async function householdListAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const page = householdPath(household)
-  const posted = request.fields
+  const posted = request.data
   const form = parseHouseholdListForm(posted)
   if (form === null)
     return destination(
@@ -188,7 +188,7 @@ export const appCartazWanted = (owner: Owner, household: string | null) =>
   cartazWanted(appEngine(), owner, household)
 
 export const serveHouseholdList = async (
-  request: Mutation,
+  request: HouseholdListCommand,
   household: string,
 ) => {
   const { owner, origin } = await identity(request.http)

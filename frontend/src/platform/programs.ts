@@ -1,6 +1,5 @@
-import type { MutationFields } from '#/content/form-fields'
+import type { ProgramsInput, ProgramsCommand } from '#/content/taste-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -29,7 +28,6 @@ import {
   type Outcome,
   type PresetFields,
 } from '@filmes/engine'
-import { field } from '#/content/form-fields'
 import { parseHouseholdDefaults } from '#/content/household-defaults'
 import {
   parseProgramAction,
@@ -143,14 +141,14 @@ function programRefusalOf(outcome: { output: ErrorOutput }): ProgramAnswer {
  * the name in `programa-nome`: what the engine answered, as the form's
  * refusal, or null once saved. */
 export async function saveProgramFrom(
-  form: MutationFields,
+  name: string,
   fields: SessionRequestEditForm,
   owner: Owner,
   programs: Programs,
 ): Promise<ProgramAnswer | null> {
   const saved = await programs.save(
     {
-      name: field(form, 'programa-nome') ?? '',
+      name,
       fields: presetFieldsOf(fields),
     },
     owner,
@@ -164,7 +162,7 @@ export async function saveProgramFrom(
  * false`, which only a session form saves). */
 async function edit(
   action: Extract<ProgramAction, { kind: 'edit' }>,
-  form: MutationFields,
+  form: ProgramsInput,
   owner: Owner,
   programs: Programs,
 ): Promise<ProgramAnswer> {
@@ -189,7 +187,7 @@ async function edit(
 
 async function answerOf(
   action: ProgramAction,
-  form: MutationFields,
+  form: ProgramsInput,
   owner: Owner,
   programs: Programs,
 ): Promise<ProgramAnswer> {
@@ -206,14 +204,14 @@ async function answerOf(
  * goes back to Meu gosto saying how it went (`?programa=`). Only a Dono,
  * and only a form of this site. */
 export async function programsAction(
-  request: Mutation,
+  request: ProgramsCommand,
   owner: Owner | null,
   programs: Programs,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
+  const form = request.data
   const action = parseProgramAction(form)
   if (action === null) return rejected('Pedido inválido', 400)
   return destination(
@@ -266,7 +264,7 @@ export const appMyPrograms = (viewer: string) => {
 }
 
 /** Meu gosto's Programas route for the app. */
-export const servePrograms = async (request: Mutation) => {
+export const servePrograms = async (request: ProgramsCommand) => {
   const { owner, origin } = await identity(request.http)
   return programsAction(request, owner, appPrograms(), origin)
 }

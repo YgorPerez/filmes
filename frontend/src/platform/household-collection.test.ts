@@ -1,4 +1,5 @@
-import { mutation } from '../../test/mutation'
+import { householdCollectionInput } from '#/content/household-inputs'
+import { command } from '../../test/domain-command'
 // A Casa's Coleção (#656): the page reads it as the Dono, and the forms'
 // posts put a film in and take it out, over the engine on the fixture.
 import { makeEngine } from '@filmes/engine'
@@ -27,7 +28,7 @@ const SAL = 'tt9000105'
 const post = (fields: [string, string][], origin = ORIGIN) => {
   const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation({
+  return command(householdCollectionInput, {
     headers: { origin },
     fields: body,
   })

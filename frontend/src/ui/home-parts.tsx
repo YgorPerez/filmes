@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { setupSkipSubmit } from '#/content/people-mutations'
-import { AppLink } from '#/ui/app-link'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
 import { importsPath } from '#/content/paths'

@@ -1,5 +1,5 @@
+import { AppLink } from './ds/button'
 import { householdActionSubmit } from '#/content/household-mutations'
-import { AppLink } from '#/ui/app-link'
 import type { StreamingService } from '@filmes/engine'
 import { useRef, useState, type RefObject } from 'react'
 import { ARRIVALS_PATH } from '#/content/arrivals'

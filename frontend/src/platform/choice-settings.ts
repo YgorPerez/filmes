@@ -1,5 +1,5 @@
+import type { ChoiceSettingsCommand } from '#/content/taste-inputs'
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -51,14 +51,14 @@ export async function choiceSettingsPage(
  * the screen saying how it went. Only a Dono, and only a form of this
  * site. */
 export async function choiceSettingsAction(
-  request: Mutation,
+  request: ChoiceSettingsCommand,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
+  const form = request.data
   const reset = isReset(form)
   const other = choicePersonOf(form)
   const back = (answer: Parameters<typeof choiceBack>[0]) =>
@@ -106,7 +106,7 @@ export const appLinkWeightPreview = (
   ask: Parameters<typeof linkWeightPreview>[2],
 ) => linkWeightPreview(appEngine(), owner, ask)
 
-export const serveChoiceSettings = async (request: Mutation) => {
+export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
   const { owner, origin } = await identity(request.http)
   return choiceSettingsAction(request, owner, appEngine(), origin)
 }
