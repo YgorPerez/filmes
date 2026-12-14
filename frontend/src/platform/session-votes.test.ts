@@ -51,7 +51,7 @@ async function linkedSession(fixture: ReturnType<typeof useFixture>) {
       ORIGIN,
       presente === 'bruno' ? 'bruno' : null,
     )
-  const done = (r: import('./mutation').Result) =>
+  const done = (r: import('./form-post').Result) =>
     new URL(r.to ?? '', ORIGIN).searchParams.get('feito')
   const ids = first.films.map((f) => f.id)
   return { engine, database, session, link, ids, post, done }
@@ -317,7 +317,7 @@ test('a sim from an older deck on a film that already left is named on the deck'
         ORIGIN,
         presente === 'bruno' ? 'bruno' : null,
       )
-    const where = (r: import('./mutation').Result) =>
+    const where = (r: import('./form-post').Result) =>
       new URL(r.to ?? '', ORIGIN).searchParams
 
     await post('iara', `versao=1&nao=${b}`)

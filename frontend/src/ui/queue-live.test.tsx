@@ -3,7 +3,6 @@
 // `fetch`, the page goes where the route answers through the router, and
 // what it says scrolls into view. The server's side is faked at its edge,
 // `fetch`, answering `{ to }` as `answerFetch` does.
-import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,

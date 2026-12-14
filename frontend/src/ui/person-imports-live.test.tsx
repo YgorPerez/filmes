@@ -4,7 +4,6 @@
 // the route answers through the router, and a form that went through is
 // emptied, as the reload emptied it. The server's side is faked at its
 // edge, `fetch`, answering `{ to }` as `answerFetch` does.
-import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,

@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // Curtidas and Comentários públicos (#602, map #459): what a page shows of
 // an item (`socialCounts`, `publicComments`, whose the item is) and the one
 // form route that hearts, comments, edits and removes, as the logged-in

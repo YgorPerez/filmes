@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 // The group swipe's deck (#182): one film at a time, Não or Sim, and the
 // form that posts every Voto at once.
-import '#/ui/mutation.fixture'
 import {
   act,
   cleanup,

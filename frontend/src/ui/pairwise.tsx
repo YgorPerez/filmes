@@ -1,3 +1,4 @@
+import { pairwiseAnswerSubmit } from '#/content/link-mutations'
 import { AppLink } from '#/ui/app-link'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Skeleton, SkeletonText } from './ds/skeleton'
@@ -5,7 +6,7 @@ import { OPENING } from './page-skeleton'
 import type { PairFilm, PairwisePage } from '#/platform/pairwise'
 import { GroupPickQuestion } from './group-pick'
 import { buttonVariants } from './session-actions'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
 import { Notice } from './ds/notice'
 import { GROUP_PICK } from './group-pick.copy'
@@ -251,6 +252,7 @@ function PairQuestion({
           {/* One form per pair (#1037): the next pair never inherits the
               last one's post. */}
           <ValidatedForm
+            submit={pairwiseAnswerSubmit}
             values={{
               sessao: link.session,
               chave: link.token,

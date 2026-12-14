@@ -1,4 +1,4 @@
-import { type Mutation, type Result, destination, rejected } from './mutation'
+import { type Mutation, type Result, destination, rejected } from './form-post'
 // The Como foi page [quickReaction] (#581, map #457): one Presente, with or
 // without an account, gives her Nota for the Session's film in one tap,
 // from a link signed for her (`/como-foi/<sessao>/<pessoa>?chave=…`, the

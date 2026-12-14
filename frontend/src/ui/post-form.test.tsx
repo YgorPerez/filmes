@@ -3,7 +3,7 @@
 // has its data again, runs what the screen asked for only then, and never
 // sends a post twice: an answer it cannot go by is said in place. The
 // server's side is faked at `fetch`, the page's data at the route's loader.
-import '#/ui/mutation.fixture'
+import { queueActionSubmit } from '#/content/imports-mutations'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -14,7 +14,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { PostAnswers, ValidatedForm } from './mutation-form'
+import { PostAnswers, ValidatedForm } from './post-form'
 import { POST_FAILED } from './ds/status'
 
 afterEach(() => {
@@ -44,7 +44,11 @@ function showForm(
       loader: loads,
       component: () => (
         <PostAnswers onAnswer={onAnswer}>
-          <ValidatedForm action="/fila/acao" label="Descartar">
+          <ValidatedForm
+            submit={queueActionSubmit}
+            action="/fila/acao"
+            label="Descartar"
+          >
             {(busy) => (
               <button type="submit" disabled={busy}>
                 {busy ? 'Descartando…' : 'Descartar'}
@@ -156,7 +160,12 @@ it('takes no browser bubble with a check, and posts nothing it refuses', async (
   )
   const check = vi.fn<(form: HTMLFormElement) => boolean>(() => false)
   render(
-    <ValidatedForm action="/fila/acao" label="Descartar" check={check}>
+    <ValidatedForm
+      submit={queueActionSubmit}
+      action="/fila/acao"
+      label="Descartar"
+      check={check}
+    >
       {() => <button type="submit">Descartar</button>}
     </ValidatedForm>,
   )
@@ -175,7 +184,11 @@ it('says a field the browser would stop on in Portuguese, without the post', asy
     Promise.resolve(Response.json({ to: '/fila?feito=1' })),
   )
   render(
-    <ValidatedForm action="/fila/acao" label="Descartar">
+    <ValidatedForm
+      submit={queueActionSubmit}
+      action="/fila/acao"
+      label="Descartar"
+    >
       {() => (
         <>
           <label>
@@ -206,7 +219,12 @@ it('says a field the browser would stop on in Portuguese, without the post', asy
 it('lets the field say it under itself, with fieldMessages', async () => {
   answering(() => Promise.resolve(Response.json({ to: '/fila?feito=1' })))
   render(
-    <ValidatedForm action="/fila/acao" label="Descartar" fieldMessages>
+    <ValidatedForm
+      submit={queueActionSubmit}
+      action="/fila/acao"
+      label="Descartar"
+      fieldMessages
+    >
       {(_, said) => (
         <>
           <input name="nome" aria-label="Nome" required />

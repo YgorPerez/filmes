@@ -1,5 +1,6 @@
-import { controlValues } from './control-values'
-import { MutationForm } from '#/ui/mutation-form'
+import { sessionRequestSubmit } from '#/content/session-mutations'
+import { controlValues } from './post-form'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import {
   useCallback,
@@ -959,6 +960,7 @@ function NewSessionForm(props: NewSessionFormProps) {
     })
   return (
     <MutationForm
+      submit={sessionRequestSubmit}
       values={{ passo: flow.screen, nota: note }}
       ref={start}
 

@@ -5,7 +5,7 @@ import {
   identity,
   isResult,
   destination,
-} from './mutation'
+} from './form-post'
 // The Lista da Casa (#502) in the app: its section on the Casa's page; the "Queremos ver" of each Cartaz
 // card; and the posts that put a film on it or take it off. A Dono posts
 // as herself; a Presente posts from the Link da Sessão

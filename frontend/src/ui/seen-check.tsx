@@ -1,9 +1,10 @@
+import { linkSeenCheckSubmit } from '#/content/taste-mutations'
 import { AppLink } from '#/ui/app-link'
 import { useState } from 'react'
 import type { SeenCheckFilm, SeenCheckPerson } from '@filmes/engine'
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
 import { InlineIcon as Icon } from './ds/icons'
 import type { TitleKind } from './billboard.copy'
@@ -316,6 +317,7 @@ function PersonForm({
 }: PersonFormProps) {
   return (
     <ValidatedForm
+      submit={linkSeenCheckSubmit}
       values={{ ...fields, presente: person.person }}
       action={action}
       label={SEEN_CHECK.legend(person.name, kind)}

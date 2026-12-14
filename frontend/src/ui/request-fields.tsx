@@ -1,4 +1,4 @@
-import { controlValues } from './control-values'
+import { controlValues } from './post-form'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import type { PanelSlider } from '@filmes/engine'

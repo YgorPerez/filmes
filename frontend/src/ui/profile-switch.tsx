@@ -1,4 +1,6 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { profileSwitchSubmit } from '#/content/social-mutations'
+import { showWatchedSubmit } from '#/content/social-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import { MY_LISTS } from '#/content/list-form'
 import type { ProfileNotice } from '#/content/profile'
@@ -100,6 +102,7 @@ function SwitchForm({
   const shown = form.busy === null ? on : !on
   return (
     <MutationForm
+      submit={name === 'publico' ? profileSwitchSubmit : showWatchedSubmit}
       values={{ [name]: on ? 'nao' : 'sim' }}
       action={action}
       onSubmit={form.onSubmit}

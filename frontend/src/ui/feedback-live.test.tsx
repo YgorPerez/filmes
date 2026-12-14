@@ -4,7 +4,6 @@
 // without leaving the page. The server's side is faked at its edges: the
 // Catálogo search (a server function) and `fetch`, answering `{ to }` as
 // `answerFetch` does.
-import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,

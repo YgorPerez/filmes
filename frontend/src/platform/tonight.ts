@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // Hoje é este (#398): the Cartaz's Confirmar posts tonight's film (`filme`)
 // to `/sessoes/<id>/hoje`, which records it as the logged-in Dono
 // (`confirmTonight`): the Votos close and "Contar como foi" starts with

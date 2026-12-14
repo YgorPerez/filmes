@@ -1,3 +1,4 @@
+import { importActionSubmit } from '#/content/imports-mutations'
 import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import type { ImportRefusal } from '#/content/import-action'
@@ -16,7 +17,7 @@ import { PERSON_IMPORTS } from './imports.copy'
 import type { ImportDoneView, PersonImportsView } from './person-imports'
 import { IMPORT_EXPORT as COPY } from './import-export.copy'
 import { BusyLabel } from './ds/busy-label'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { RowArrow } from './ds/row-arrow'
 import { Alert, Submit } from './person-parts'
 
@@ -167,6 +168,7 @@ function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
     <ExportPart id="exportar-trakt" app="Trakt" lead={trakt.lead}>
       {connected ? (
         <ValidatedForm
+          submit={importActionSubmit}
           values={{ acao: 'trakt-enviar' }}
           action={`/importar/${encodeURIComponent(slug)}/acao?de=trakt`}
           label={trakt.submit}

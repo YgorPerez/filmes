@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { replySubmit } from '#/content/billboard-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type {
   Billboard as BillboardModel,
   BillboardLine,
@@ -320,6 +321,7 @@ function ReplyForm({
 }) {
   return (
     <MutationForm
+      submit={replySubmit}
       values={{ texto: text, acrescentar: addition }}
 
       action={action}

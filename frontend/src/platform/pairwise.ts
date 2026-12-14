@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   rejected,
-} from './mutation'
+} from './form-post'
 // The Perguntas par a par [pairwise questions] on the web (#181). A
 // Presente, through the Link da Sessão, answers "qual dos dois você gostou
 // mais?" one pair at a time (`/participar/perguntas`, posting to

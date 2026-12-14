@@ -355,7 +355,7 @@ describe('parseSessionRequest, on what is missing or wrong', () => {
 
 /** `sessionRequestAction` as `owner` (Bruno by default). */
 const act = (
-  request: import('./mutation').Mutation,
+  request: import('./form-post').Mutation,
   sessions: Sessions,
   owner: typeof BRUNO | null = BRUNO,
   notes = new Notes(),
@@ -393,7 +393,7 @@ describe('sessionRequestAction', () => {
 
 describe('sessionPrepareAction (#1583)', () => {
   const prepareAs = (
-    request: import('./mutation').Mutation,
+    request: import('./form-post').Mutation,
     sessions: Sessions,
     owner = BRUNO,
   ) => sessionPrepareAction(request, owner, sessions, ORIGIN)
@@ -711,7 +711,7 @@ describe('“Ler” in sessionRequestAction failing', () => {
 
   it('sends who is not logged in to the login, and refuses another site', async () => {
     const act = (
-      request: import('./mutation').Mutation,
+      request: import('./form-post').Mutation,
       owner: typeof BRUNO | null = BRUNO,
     ) =>
       sessionRequestAction(request, owner, fake().sessions, new Notes(), ORIGIN)

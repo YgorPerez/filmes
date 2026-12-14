@@ -1,3 +1,4 @@
+import { moderationActionSubmit } from '#/content/social-mutations'
 import { AppLink } from '#/ui/app-link'
 import type { FlagView } from '@filmes/engine'
 import {
@@ -7,7 +8,7 @@ import {
 } from '#/content/moderation-form'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert, Section } from './person-parts'
 import { MODERATION, targetLabel } from './moderation.copy'
 import { BusyLabel } from './ds/busy-label'
@@ -33,6 +34,7 @@ const isProfile = (flag: FlagView) => flag.target.startsWith('profile:')
 function AnswerPost({ flag, answer }: { flag: FlagView; answer: Answer }) {
   return (
     <ValidatedForm
+      submit={moderationActionSubmit}
       values={{ acao: answer, denuncia: flag.id, voltar: '/operacoes' }}
       action={MODERATION_ACTION}
     >

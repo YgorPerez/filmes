@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { sessionEditSubmit } from '#/content/session-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   sessionEditBack,
   sessionEditPath,
@@ -194,6 +195,7 @@ function SessionEditForm({
   const { data, start, listen, read } = useFormData()
   return (
     <MutationForm
+      submit={sessionEditSubmit}
       values={{ passo: flow.screen, 'presentes-campo': 'sim' }}
       ref={start}
 

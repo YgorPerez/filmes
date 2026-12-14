@@ -1,4 +1,5 @@
-import { mutate } from '#/content/mutations'
+import { nominateSubmit } from '#/content/link-mutations'
+
 import { AppLink } from '#/ui/app-link'
 import type { FilmMatch } from '@filmes/engine'
 import { useState } from 'react'
@@ -77,7 +78,7 @@ type SendLinkNominate = (form: FormData) => Promise<LinkNominateReply>
 
 /** The app's: the form to `NOMINATE_POST`, asking for JSON back. */
 const postLinkNominate: SendLinkNominate = (form) =>
-  mutate(NOMINATE_POST, form)
+  nominateSubmit(NOMINATE_POST, form)
     .then((result) => ('value' in result ? result.value : null))
     .catch(() => null)
     .then((reply) => reply ?? { error: true })

@@ -1,3 +1,4 @@
+import { filmActionSubmit } from '#/content/catalog-mutations'
 import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ReactNode } from 'react'
 import { declaredOf } from './film-declared'
@@ -19,7 +20,7 @@ import { Icon, type IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
 import { CHOSEN_CHECKED } from './ds/chosen'
 import { useHydrated } from './mutation-submit'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { RatingScale } from './rating-scale'
 import { FILM_ACTIONS } from './film-actions.copy'
 import { FILM_PAGE } from './film-page.copy'
@@ -158,6 +159,7 @@ function TapAction({ tap, action }: { tap: Tap; action: string }) {
     )
   return (
     <ValidatedForm
+      submit={filmActionSubmit}
       values={{ ...tap.fields, acao: tap.kind }}
       action={action}
       className="flex"
@@ -189,6 +191,7 @@ function LeadAction({
   if (lead === 'want')
     return (
       <ValidatedForm
+        submit={filmActionSubmit}
         values={{ acao: 'quero-ver' }}
         action={action}
         className="flex"
@@ -291,6 +294,7 @@ function RatingForm({
 }) {
   return (
     <ValidatedForm
+      submit={filmActionSubmit}
       values={{ acao: 'nota', substitui: rating ? rating.id : undefined }}
       action={action}
     >
@@ -568,6 +572,7 @@ function VetoOffer({
 }) {
   return (
     <ValidatedForm
+      submit={filmActionSubmit}
       values={{ acao: 'vetar' }}
       action={action}
       className={`flex flex-col gap-3${onSkip ? '' : ' border-t border-line pt-4'}`}
@@ -628,6 +633,7 @@ function StatementForm({
   const sideId = useId()
   return (
     <ValidatedForm
+      submit={filmActionSubmit}
       values={{ acao: 'declarar', substitui: replaces ? replaces : undefined }}
       action={action}
       className="flex flex-col gap-3"

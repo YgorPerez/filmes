@@ -1,3 +1,4 @@
+import { householdActionSubmit } from '#/content/household-mutations'
 import { AppLink } from '#/ui/app-link'
 import type { StreamingService } from '@filmes/engine'
 import { useRef, useState, type RefObject } from 'react'
@@ -11,7 +12,7 @@ import { FieldLabel } from './ds/field-label'
 import { FoldSection } from './ds/fold-section'
 import { useHydrated } from './mutation-submit'
 import { useMarkedAtHydration } from './marked-at-hydration'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { asHeld } from './service-ids'
 import { ServiceLogo } from './service-logo'
 import { BusyLabel } from './ds/busy-label'
@@ -213,6 +214,7 @@ export function HouseholdServicesSection({
         {SERVICES.lead}
       </p>
       <ValidatedForm
+        submit={householdActionSubmit}
         values={{ acao: 'servicos' }}
         action={householdActionPath(household)}
         label={SERVICES.title}

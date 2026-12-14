@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { rateSubmit } from '#/content/taste-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import type { FilmCard, RatingQueue } from '@filmes/engine'
 import { MY_TASTE } from '#/content/paths'
@@ -680,6 +681,7 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
       className="sticky bottom-0 z-10 flex flex-col gap-2xs rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
     >
       <MutationForm
+        submit={rateSubmit}
         values={Object.fromEntries(
           rated.map(([id, entry]) => [ratingField(id), entry.rating]),
         )}

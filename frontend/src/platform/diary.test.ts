@@ -40,7 +40,7 @@ const withDiaries = async <A>(
   }
 }
 
-const location = (response: import('./mutation').Result) => response.to
+const location = (response: import('./form-post').Result) => response.to
 
 // reading the Diário form:
 it('reads a new entry with every field', () => {

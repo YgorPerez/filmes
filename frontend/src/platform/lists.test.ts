@@ -68,7 +68,7 @@ const post = (
   })
 }
 
-const location = (response: import('./mutation').Result) => response.to
+const location = (response: import('./form-post').Result) => response.to
 
 /** The editor's whole form for `list`, with `extra` fields. */
 const editorForm = (

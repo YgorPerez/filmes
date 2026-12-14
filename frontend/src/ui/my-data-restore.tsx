@@ -1,10 +1,11 @@
+import { restoreSubmit } from '#/content/imports-mutations'
 import { AppLink } from '#/ui/app-link'
 import type { RestoreReport } from '@filmes/engine'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { RESTORE_PATH, type RestoreRefusal } from '#/content/my-data-restore'
 import { buttonClass } from './ds/button-class'
 import { FilePicker } from './ds/file-picker'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/status'
 import { MY_DATA_RESTORE } from './my-data-restore.copy'
 import { BusyLabel } from './ds/busy-label'
@@ -60,6 +61,7 @@ function Preview({ token, report }: PreviewProps) {
   const ignored = ignoredLines(report.ignored)
   return (
     <ValidatedForm
+      submit={restoreSubmit}
       values={{ acao: 'confirmar', restaurar: token }}
       action={RESTORE_PATH}
       label={copy.previewTitle}
@@ -131,6 +133,7 @@ function Upload({ refusal }: { refusal?: RestoreRefusal }) {
   const copy = MY_DATA_RESTORE
   return (
     <ValidatedForm
+      submit={restoreSubmit}
       values={{ acao: 'previa' }}
       action={RESTORE_PATH}
       label={copy.title}

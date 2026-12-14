@@ -1,0 +1,41 @@
+import { expect, it } from 'vite-plus/test'
+import { input } from './mutation-input'
+
+it('keeps repeated list items aligned with their notes, including blank notes', () => {
+  const list = input({ title: 'titulo' }, { films: 'filme', notes: 'nota' })
+  const form = new FormData()
+  form.set('titulo', 'Sábado')
+  form.append('filme', 'tt1')
+  form.append('nota', '')
+  form.append('filme', 'tt2')
+  form.append('nota', 'Rever')
+  const data = list.read(form)
+  expect(data).toEqual({
+    title: 'Sábado',
+    films: ['tt1', 'tt2'],
+    notes: ['', 'Rever'],
+  })
+  expect(list.validate(data).getAll('nota')).toEqual(['', 'Rever'])
+})
+
+it('preserves per-film and repeated controls without letting them replace named values', () => {
+  const ballot = input({ person: 'presente' }, { yes: 'sim' }, 'ratings')
+  const form = new FormData()
+  form.set('presente', 'ana')
+  form.append('nota-tt1', '8')
+  form.append('nota-tt1', '9')
+  const data = ballot.read(form)
+  expect(data).toEqual({
+    person: 'ana',
+    yes: [],
+    ratings: { 'nota-tt1': ['8', '9'] },
+  })
+  expect(ballot.validate(data).getAll('nota-tt1')).toEqual(['8', '9'])
+  expect(() =>
+    ballot.validate({ ...data, ratings: { presente: ['bruno'] } }),
+  ).toThrow()
+  expect(() => ballot.validate(Object.assign({}, data, { yes: [4] }))).toThrow()
+  expect(() =>
+    ballot.validate(Object.assign({}, data, { person: false })),
+  ).toThrow()
+})

@@ -1,4 +1,5 @@
-import { mutate } from '#/content/mutations'
+import { sessionPrepareSubmit } from '#/content/session-mutations'
+
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
@@ -101,7 +102,7 @@ export function usePrepareOnSummary(screen: StepScreenId) {
     const form = document.getElementById('passo-resumo')?.closest('form')
     if (!form) return
     const controller = new AbortController()
-    mutate(PREPARE_PATH, new FormData(form), {
+    sessionPrepareSubmit(PREPARE_PATH, new FormData(form), {
       signal: controller.signal,
     }).catch(() => undefined)
     return () => controller.abort()

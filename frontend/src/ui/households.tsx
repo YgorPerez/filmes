@@ -1,3 +1,4 @@
+import { householdCreateSubmit } from '#/content/household-mutations'
 import { AppLink } from '#/ui/app-link'
 import { useId } from 'react'
 import {
@@ -13,7 +14,7 @@ import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { RowArrow } from './ds/row-arrow'
 import { Alert, PlainNotice } from './ds/status'
 import { BusyLabel } from './ds/busy-label'
@@ -183,6 +184,7 @@ export function NewHousehold({
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
         <ValidatedForm
+          submit={householdCreateSubmit}
           action={NEW_HOUSEHOLD_POST}
           label={copy.title}
           className="flex flex-col gap-xl"

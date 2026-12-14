@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The film page's actions (#473): a Nota, a Veto on the film or one taken
 // out, a Declarado about it (or a change to one, #1542), the film on her
 // Lista do filmes or off it (#970).

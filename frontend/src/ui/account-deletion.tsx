@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { accountDeletionSubmit } from '#/content/people-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import { useId } from 'react'
 import type { AccountDeletion } from '@filmes/engine'
@@ -72,7 +73,11 @@ export function AccountDeletionScreen({
             </ul>
             <p>{COPY.again}</p>
           </section>
-          <MutationForm action={action} className="flex flex-col gap-lg">
+          <MutationForm
+            submit={accountDeletionSubmit}
+            action={action}
+            className="flex flex-col gap-lg"
+          >
             <FieldLabel
               label={COPY.confirm(deletion.handle)}
               error={

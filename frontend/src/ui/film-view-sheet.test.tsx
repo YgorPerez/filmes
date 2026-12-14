@@ -3,7 +3,6 @@
 // film's page in a sheet over the screen, a click for a new tab stays the
 // link's; the sheet reads the film (here, from the query's cache) and an
 // action's answer that comes back to the film stays in it.
-import '#/ui/mutation.fixture'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   cleanup,

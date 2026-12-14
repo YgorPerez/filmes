@@ -26,6 +26,7 @@ test('the age of a child turns the child Restrição on', async ({
   await page.goto(`/pessoas/${slug}`)
   const ficha = page.getByRole('region', { name: 'Idade', exact: true })
   await snap(page, info, 'pessoa-idade-antes')
+  await reactHydrated(ficha.getByLabel(/Ano em que nasceu/))
   await ficha.getByLabel(/Ano em que nasceu/).fill('2016')
   await ficha.getByRole('button', { name: 'Salvar' }).click()
   await expect(notice(page)).toBeVisible()

@@ -1,7 +1,8 @@
+import { followSubmit } from '#/content/social-mutations'
 import type { FollowNotice } from '#/content/follows'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { FOLLOW } from './follow.copy'
 
 // The follow button of `/u/<handle>` (#599, map #459; on the design system
@@ -35,6 +36,7 @@ export function FollowButton({
         )
       )}
       <ValidatedForm
+        submit={followSubmit}
         values={{ acao: following ? 'deixar' : 'seguir' }}
         action={`/u/${encodeURIComponent(handle)}/seguir`}
         label={FOLLOW.label(name)}

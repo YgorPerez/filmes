@@ -1,4 +1,4 @@
-import { type Mutation, authorize, identity, isResult } from './mutation'
+import { type Mutation, authorize, identity, isResult } from './form-post'
 // `POST /sessoes/nova/contar` (#1634): Pedir filme's form, as it is now,
 // counted. The form is read as Recomendar reads it (`parseSessionRequest`,
 // or what of it holds while a field is refused) and the count is the

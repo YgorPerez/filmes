@@ -4,7 +4,6 @@
 // A refusal shows in the form that got it, with what was typed; what went
 // through reloads the page's data through the router, and the fold it was
 // in closes, empty. The server's side is faked at `fetch`.
-import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,

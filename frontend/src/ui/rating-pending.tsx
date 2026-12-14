@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { rateModeSubmit } from '#/content/taste-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { ratingField } from '#/content/rating-form'
 import { seenField } from '#/content/gallery-rating'
 import { GALLERY_RATING } from './gallery-rating.copy'
@@ -36,6 +37,7 @@ export function RatingPending({
   const seen = entries.filter(([, value]) => value === 'seen').length
   return (
     <MutationForm
+      submit={rateModeSubmit}
       values={Object.fromEntries(
         entries.map(([film, value]) =>
           value === 'seen'

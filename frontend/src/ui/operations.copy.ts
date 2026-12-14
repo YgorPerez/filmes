@@ -1,4 +1,4 @@
-import type { OperationsRefusal } from '#/content/operations-form'
+import type { OperationsRefusal } from '#/content/operations-search'
 import { shortDate } from './dates'
 
 const commits = (n: number) => (n === 1 ? '1 commit' : `${n} commits`)

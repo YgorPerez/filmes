@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { pairwiseDecisionSubmit } from '#/content/billboard-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { WaitingAnswers } from '@filmes/engine'
 import { buttonVariants } from './session-actions'
 import type { FormEventHandler } from 'react'
@@ -67,6 +68,7 @@ export function PairwiseAnswers({
       <p className="text-fg-2">{owner.lead}</p>
       {waiting.map((hers) => (
         <MutationForm
+          submit={pairwiseDecisionSubmit}
           values={{ presente: hers.person }}
           key={hers.person}
 

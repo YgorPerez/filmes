@@ -97,7 +97,7 @@ const upload = () =>
     pacote: new File([PACKAGE], 'filmes-meus-dados.zip'),
   })
 
-const locationOf = (response: import('./mutation').Result) =>
+const locationOf = (response: import('./form-post').Result) =>
   new URL(response.to ?? '', ORIGIN)
 
 // restoreAction:

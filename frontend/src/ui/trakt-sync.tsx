@@ -1,3 +1,4 @@
+import { importActionSubmit } from '#/content/imports-mutations'
 import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { TRAKT_PATH } from '#/content/trakt-form'
@@ -5,7 +6,7 @@ import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
 import { FoldRow } from './ds/fold-row'
 import { buttonClass } from './ds/button-class'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { RowArrow } from './ds/row-arrow'
 import { Alert, Section, Submit } from './person-parts'
 import { TRAKT_SYNC as COPY } from './trakt-sync.copy'
@@ -178,7 +179,12 @@ function SyncForm({
   name?: string
 }) {
   return (
-    <ValidatedForm values={{ acao: 'trakt' }} action={action} label={name}>
+    <ValidatedForm
+      submit={importActionSubmit}
+      values={{ acao: 'trakt' }}
+      action={action}
+      label={name}
+    >
       {(busy) => (
         <>
           <Submit disabled={busy}>
@@ -202,6 +208,7 @@ function UserForm({
 }) {
   return (
     <ValidatedForm
+      submit={importActionSubmit}
       values={{ acao: 'trakt' }}
       action={action}
       label={COPY.readLabel}

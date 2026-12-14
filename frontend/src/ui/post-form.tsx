@@ -1,4 +1,4 @@
-import { controlValues, type Values } from './control-values'
+import type { Submit } from '#/content/mutation-call'
 import {
   useLayoutEffect,
   useImperativeHandle,
@@ -11,11 +11,38 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  submissions,
   useHydrated,
   useMutationSubmit,
   type Answered,
 } from './mutation-submit'
 import { Alert, PostFailed } from './ds/status'
+
+type Values =
+  | [string, string][]
+  | Record<string, string | number | undefined | null | readonly string[]>
+
+/** Collect a custom control's current value with the native controls, including
+ * when a preview reads the form. React removes the listener on unmount. */
+export const controlValues =
+  (values: Values | (() => Values)) => (element: HTMLElement | null) => {
+    const form = element?.closest('form')
+    if (!element || !form) return
+    const add = ({ formData }: FormDataEvent) => {
+      if (element.closest('fieldset[disabled]')) return
+      const data = typeof values === 'function' ? values() : values
+      for (const [name, value] of Array.isArray(data)
+        ? data
+        : Object.entries(data)) {
+        if (value == null) continue
+        if (typeof value === 'object')
+          for (const entry of value) formData.append(name, entry)
+        else formData.append(name, String(value))
+      }
+    }
+    form.addEventListener('formdata', add)
+    return () => form.removeEventListener('formdata', add)
+  }
 
 type OnAnswer = (to: string, form: HTMLFormElement) => Answered
 
@@ -45,24 +72,29 @@ const checkable = (el: Element): el is Checked =>
   el instanceof HTMLSelectElement ||
   el instanceof HTMLTextAreaElement
 
+function missingText(type?: string) {
+  if (type === 'file') return 'Escolha um arquivo.'
+  if (type === 'checkbox' || type === 'radio') return 'Escolha uma das opções.'
+  return 'Falta preencher este campo.'
+}
+
+const outsideRange = (validity: ValidityState) =>
+  validity.rangeUnderflow || validity.rangeOverflow || validity.badInput
+const rangeText = (input: HTMLInputElement | null) =>
+  input?.min && input.max
+    ? `Use um número de ${input.min} a ${input.max}.`
+    : 'Use um número.'
+
 /** What a field's `validity` says, in Portuguese and how to fix it. */
 function invalidText(el: Checked): string {
   const { validity } = el
   const input = el instanceof HTMLInputElement ? el : null
   // The page's own message, already in Portuguese (`setCustomValidity`).
   if (validity.customError) return el.validationMessage
-  if (validity.valueMissing) {
-    if (input?.type === 'file') return 'Escolha um arquivo.'
-    if (input?.type === 'checkbox' || input?.type === 'radio')
-      return 'Escolha uma das opções.'
-    return 'Falta preencher este campo.'
-  }
+  if (validity.valueMissing) return missingText(input?.type)
   if (validity.typeMismatch && input?.type === 'email')
     return 'Confira o e-mail: ele tem a forma nome@exemplo.com.'
-  if (validity.rangeUnderflow || validity.rangeOverflow || validity.badInput)
-    return input?.min && input.max
-      ? `Use um número de ${input.min} a ${input.max}.`
-      : 'Use um número.'
+  if (outsideRange(validity)) return rangeText(input)
   if (validity.tooLong) return 'O texto passou do tamanho.'
   return 'Confira o que foi escrito neste campo.'
 }
@@ -89,6 +121,7 @@ function firstInvalid(form: HTMLFormElement): Checked | null {
  * problems first, without the post, when it returns false. */
 export function ValidatedForm({
   action,
+  submit,
   values,
   label,
   className,
@@ -98,6 +131,7 @@ export function ValidatedForm({
   children,
 }: {
   action: string
+  submit: Submit
   values?: Values
   label?: string
   className?: string
@@ -116,7 +150,7 @@ export function ValidatedForm({
     invalid?.name === name ? invalid.text : undefined
   return (
     <form
-      ref={useFormValues(values)}
+      ref={useFormValues(submit, values)}
       inert={!useHydrated()}
       method="post"
       action={action}
@@ -164,15 +198,16 @@ export function ValidatedForm({
 export function MutationForm({
   children,
   onSubmit,
+  submit,
   values,
   ref,
   ...props
-}: ComponentProps<'form'> & { values?: Values }) {
+}: ComponentProps<'form'> & { submit: Submit; values?: Values }) {
   const mutation = useMutationSubmit(useContext(PostAnswer))
   return (
     <form
       {...props}
-      ref={useFormValues(values, ref)}
+      ref={useFormValues(submit, values, ref)}
       inert={!useHydrated()}
       method="post"
       onSubmit={(event) => {
@@ -188,13 +223,19 @@ export function MutationForm({
 
 /** Append state at collection time, including when a live preview reads the
  * controls before submission. React cleans up the previous render's listener. */
-function useFormValues(values?: Values, ref?: Ref<HTMLFormElement>) {
+function useFormValues(
+  submit: Submit,
+  values?: Values,
+  ref?: Ref<HTMLFormElement>,
+) {
   const element = useRef<HTMLFormElement>(null)
   useLayoutEffect(() => {
     const form = element.current
-    if (!form || !values) return
+    if (!form) return
+    submissions.set(form, submit)
+    if (!values) return
     return controlValues(values)(form)
-  }, [values])
+  }, [submit, values])
   // The parent reads the initial values here. A change to the values must
   // not reattach its ref and restart that read.
   useImperativeHandle(ref, () => element.current!, [])

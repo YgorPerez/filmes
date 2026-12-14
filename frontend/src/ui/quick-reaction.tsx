@@ -1,3 +1,4 @@
+import { quickReactionSubmit } from '#/content/billboard-mutations'
 import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import { NOT_SEEN } from '#/content/quick-reaction-address'
@@ -6,7 +7,7 @@ import { buttonVariants } from './session-actions'
 import { Poster } from './ds/poster'
 import { GuestTasteInvite } from './guest-link'
 import { GUEST_IMPORT } from './guest-link.copy'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
 import { QUICK_REACTION } from './quick-reaction.copy'
 import { RatingScale } from './rating-scale'
@@ -163,6 +164,7 @@ function Buttons({
 }) {
   return (
     <ValidatedForm
+      submit={quickReactionSubmit}
       values={{ chave: chave }}
       action={action}
       className="flex flex-col items-center gap-4"

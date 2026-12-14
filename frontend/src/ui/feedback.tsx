@@ -1,5 +1,6 @@
-import { controlValues } from './control-values'
-import { MutationForm } from '#/ui/mutation-form'
+import { feedbackActionSubmit } from '#/content/billboard-mutations'
+import { controlValues } from './post-form'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ComponentProps } from 'react'
 import {
@@ -285,6 +286,7 @@ function FeedbackForm(props: FeedbackFormProps) {
   const { onSubmit, busy, failed } = useMutationSubmit(onAnswer)
   return (
     <MutationForm
+      submit={feedbackActionSubmit}
       values={{
         corrigir: correcting ? 'sim' : undefined,
         presentes: props.editAttendees

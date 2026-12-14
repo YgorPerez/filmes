@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // Como o app escolhe on the web (#1000, map #985): the logged-in Pessoa's
 // settings for the screen (`choiceSettingsPage`) and the form's post
 // (`choiceSettingsAction`), written by the engine through its DataStore,

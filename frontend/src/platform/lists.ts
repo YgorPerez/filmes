@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The Listas of the app (#596, map #459): hers at `/listas`, her editor,
 // the page anyone opens under her Perfil, and the four posts (create, save,
 // delete, copy), over the engine's Listas (#595) and its Visibilidade. A

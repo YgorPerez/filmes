@@ -1,3 +1,4 @@
+import { importActionSubmit } from '#/content/imports-mutations'
 import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ReactNode, type Ref } from 'react'
 import type { FilmSource, PersonImports, SourceFilms } from '@filmes/engine'
@@ -17,7 +18,7 @@ import { FieldLabel } from './ds/field-label'
 import { FilePicker } from './ds/file-picker'
 import { InlineIcon as Icon } from './ds/icons'
 import { FoldRow } from './ds/fold-row'
-import { PostAnswers, ValidatedForm } from './mutation-form'
+import { PostAnswers, ValidatedForm } from './post-form'
 import { usePostedFeedback } from './posted-feedback'
 import { useBack } from './came-from'
 import { CsvMapper } from './csv-mapper'
@@ -386,6 +387,7 @@ function ImportForm({
 }) {
   return (
     <ValidatedForm
+      submit={importActionSubmit}
       values={{ ...values, acao: action }}
       action={actionOf(slug, form)}
       upload={upload}

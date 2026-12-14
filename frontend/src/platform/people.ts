@@ -8,7 +8,7 @@ import {
   destination,
   rejected,
   failureOf,
-} from './mutation'
+} from './form-post'
 // Pessoas (map #72, W4): the list, a Pessoa's page with her taste, and every
 // `pessoa` action the engine has (#87, #88). The pages read through
 // `People`; a form posts to `/pessoas/<slug>/acao`, which runs the action as

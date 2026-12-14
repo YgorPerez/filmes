@@ -1,5 +1,6 @@
+import { operationsActionSubmit } from '#/content/operations-mutations'
 import type { ReactNode } from 'react'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { OPERATIONS } from './operations.copy'
 import { Alert, Disclosure, Section, Submit } from './person-parts'
 
@@ -36,6 +37,7 @@ export function ActionPost({
   }[action]
   return (
     <ValidatedForm
+      submit={operationsActionSubmit}
       values={{ acao: action }}
       action="/operacoes/acao"
       className={className}

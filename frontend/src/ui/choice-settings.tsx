@@ -1,3 +1,4 @@
+import { choiceSettingsSubmit } from '#/content/taste-mutations'
 import type { Bonus, ChoiceSettingsJson, ChoiceValues } from '@filmes/engine'
 import {
   bonusField,
@@ -18,7 +19,7 @@ import { formatNumber } from './ds/format-number'
 import { Screen } from './ds/screen'
 import { LinkList } from './ds/link-list'
 import { YOU_BACK } from './tab-landings.copy'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/status'
 import { Section, SelectField, Submit } from './person-parts'
 import { usePreviewedWeight } from './link-weight-preview'
@@ -213,6 +214,7 @@ const bonusEntries = ({ values, defaults }: ChoiceSettingsJson) =>
 function ResetForm({ person }: { person?: string }) {
   return (
     <ValidatedForm
+      submit={choiceSettingsSubmit}
       values={{ acao: 'padrao', pessoa: person }}
       action={CHOICE_ACTION}
       label={CHOICE.reset}
@@ -267,6 +269,7 @@ export function ChoiceSettingsScreen({
       {refusal && <Alert>{CHOICE_REFUSALS[refusal]}</Alert>}
       <p className="text-meta text-ink-2">{CHOICE.changed(changed)}</p>
       <ValidatedForm
+        submit={choiceSettingsSubmit}
         values={{ pessoa: person }}
         // The lists start from her values: a post that changes them
         // (Salvar, Voltar ao padrão) builds them anew.

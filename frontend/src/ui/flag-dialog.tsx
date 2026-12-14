@@ -1,3 +1,4 @@
+import { moderationActionSubmit } from '#/content/social-mutations'
 import { useState, type ReactNode } from 'react'
 import { MODERATION_ACTION } from '#/content/moderation-form'
 import { Button } from './ds/button'
@@ -5,7 +6,7 @@ import { Choices, TextArea } from './ds/field'
 import type { IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
 import { useHydrated } from './mutation-submit'
-import { PostAnswers, ValidatedForm } from './mutation-form'
+import { PostAnswers, ValidatedForm } from './post-form'
 import { REASON_OPTIONS } from './flag-reasons'
 import { MODERATION } from './moderation.copy'
 import { BusyLabel } from './ds/busy-label'
@@ -70,6 +71,7 @@ export function ModerationDialog({
             the sheet closes over it. */}
         <PostAnswers onAnswer={() => close}>
           <ValidatedForm
+            submit={moderationActionSubmit}
             values={{ ...values, voltar: back }}
             action={MODERATION_ACTION}
             className="flex flex-col gap-5"

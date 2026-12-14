@@ -4,7 +4,7 @@ import {
   identity,
   isResult,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu
 // puts the film on the logged-in Dono's Lista do filmes (`watchlistAdd`) or
 // takes it off (`watchlistRemove`), and answers the list the film is on

@@ -5,7 +5,7 @@ import {
   identity,
   isResult,
   destination,
-} from './mutation'
+} from './form-post'
 // The Progresso da Casa in the app (#526): the "Continuar assistindo" of a
 // Casa's page, each show with the Casa's next episode, the episodes its
 // marking sheet offers and the cover; and `POST /casas/<slug>/series`,

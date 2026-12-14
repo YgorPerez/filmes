@@ -1,4 +1,6 @@
-import { mutate } from '#/content/mutations'
+import { sessionCountSubmit } from '#/content/session-mutations'
+import { sessionEditCountSubmit } from '#/content/session-mutations'
+
 import { useEffect, useState } from 'react'
 import type { RequestCount } from '#/content/request-count'
 
@@ -35,7 +37,7 @@ const FAILED: RequestCount = { total: null, uncounted: [], narrowing: [] }
 export function useLiveCount(
   data: FormData | null,
   on: boolean,
-  path = COUNT_PATH,
+  path?: string,
 ) {
   const [answer, setAnswer] = useState<{
     key: string
@@ -49,7 +51,8 @@ export function useLiveCount(
       const fields = new FormData()
       for (const [name, value] of new URLSearchParams(key))
         fields.append(name, value)
-      mutate(path, fields, { signal: stale.signal })
+      const count = path ? sessionEditCountSubmit : sessionCountSubmit
+      count(path ?? COUNT_PATH, fields, { signal: stale.signal })
         .then((result) =>
           'value' in result && result.value && 'total' in result.value
             ? result.value

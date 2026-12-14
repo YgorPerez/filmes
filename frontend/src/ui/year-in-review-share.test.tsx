@@ -3,7 +3,6 @@
 // to the share sheet where the browser shares files, saves it elsewhere,
 // says nothing when she dismisses the sheet, and says the image did not
 // come when the server or the network failed.
-import '#/ui/mutation.fixture'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'

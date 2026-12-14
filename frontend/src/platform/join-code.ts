@@ -1,4 +1,4 @@
-import { type Mutation, type Result, destination, rejected } from './mutation'
+import { type Mutation, type Result, destination, rejected } from './form-post'
 // "Tenho um código" (#646): `POST /participar/codigo` with the Session's
 // six characters. An open Session's code goes to its Link da Sessão,
 // signed as the Dono's QR is; a told one, or none, back to the field,

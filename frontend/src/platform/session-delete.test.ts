@@ -23,7 +23,7 @@ const app = vi.hoisted(() => ({
   owner: { person: 'bruno' } as { person: string } | null,
 }))
 
-vi.mock('./mutation', async (original) => ({
+vi.mock('./form-post', async (original) => ({
   ...(await original<object>()),
   identity: () => Promise.resolve({ owner: app.owner, origin: ORIGIN }),
 }))

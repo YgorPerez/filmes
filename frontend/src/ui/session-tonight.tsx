@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { tonightSubmit } from '#/content/billboard-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler, ReactNode } from 'react'
@@ -269,6 +270,7 @@ export function ConfirmForm({
 }) {
   return (
     <MutationForm
+      submit={tonightSubmit}
       values={{ filme: film }}
 
       action={confirm.action}

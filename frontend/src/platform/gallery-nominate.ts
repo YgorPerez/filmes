@@ -4,7 +4,7 @@ import {
   identity,
   isResult,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The Galeria's Indicação (#567, map #452): a poster's menu lists the open
 // Sessions where the logged-in Dono is a Presente, and nominating the film
 // for one is #506's `nominateFilm`, as her. The answer says whether the

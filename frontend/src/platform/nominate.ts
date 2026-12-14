@@ -1,4 +1,4 @@
-import { type Mutation, identity, isResult } from './mutation'
+import { type Mutation, identity, isResult } from './form-post'
 // The Indicação on the Link da Sessão (#506): any Presente, the Dono too
 // (by her login, from her Cartaz), searches the Catálogo and nominates a
 // film. The engine redoes the Session with it after the films of the

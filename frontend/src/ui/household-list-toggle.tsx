@@ -1,4 +1,6 @@
-import { controlValues } from './control-values'
+import { householdListSubmit } from '#/content/household-mutations'
+import { linkListSubmit } from '#/content/household-mutations'
+import { controlValues } from './post-form'
 import { useContext, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   householdListPath,
@@ -16,7 +18,7 @@ import { formButtonClass } from './ds/button-class'
 import { InlineIcon as Icon } from './ds/icons'
 import { MarkText, PRESSED_PILL } from './ds/option'
 import { useMutationSubmit } from './mutation-submit'
-import { PostAnswers, ValidatedForm } from './mutation-form'
+import { PostAnswers, ValidatedForm } from './post-form'
 import { PostFailed } from './ds/status'
 
 // "Queremos ver" (#502): a pill per Casa that puts the film on its Lista da
@@ -112,6 +114,7 @@ function Pill(props: PillProps) {
   return (
     <PostAnswers onAnswer={flipOn(on, setOn)}>
       <ValidatedForm
+        submit={link ? linkListSubmit : householdListSubmit}
         values={pillValues(props, on)}
         action={link ? LINK_LIST_PATH : householdListPath(list.household)}
         label={WANTED_COPY.toggleLabel(list.name, on)}
@@ -140,7 +143,7 @@ function ReplyPill(props: PillProps) {
           const form = event.currentTarget.form
           if (!form) return
           event.preventDefault()
-          send(form, event.currentTarget)
+          send(form, event.currentTarget, householdListSubmit)
         }}
       />
     </span>

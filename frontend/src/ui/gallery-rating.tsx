@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { rateModeSubmit } from '#/content/taste-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
@@ -204,7 +205,11 @@ function PlainRate({
       >
         <PosterFace film={film} open={false} />
       </summary>
-      <MutationForm action={action} className="mt-2 flex flex-col gap-2">
+      <MutationForm
+        submit={rateModeSubmit}
+        action={action}
+        className="mt-2 flex flex-col gap-2"
+      >
         <Select
           name={ratingField(film.id)}
           label={GALLERY_RATING.strip(film.title)}

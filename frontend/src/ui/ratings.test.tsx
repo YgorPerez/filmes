@@ -4,7 +4,6 @@
 // Pronto posts it. The Fila de Notas is the Galeria's rating mode now
 // (#571): the screen links to it where the Fila's card was. The search
 // rates in place, with no reload (#923).
-import '#/ui/mutation.fixture'
 import type { FilmCard, RatingQueue } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'

@@ -1,4 +1,6 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { removeSubmit } from '#/content/list-mutations'
+import { saveSubmit } from '#/content/list-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import type { FilmListJson } from '@filmes/engine'
 import {
@@ -298,6 +300,7 @@ function Editor({
         done && <Notice tone="ok">{MY_LISTS_COPY.done[done]}</Notice>
       )}
       <MutationForm
+        submit={saveSubmit}
         values={{
           id: list.id,
           filme: items.map((item) => item.film),
@@ -407,6 +410,7 @@ function Editor({
           {text.remove.summary}
         </summary>
         <MutationForm
+          submit={removeSubmit}
           values={{ id: list.id }}
 
           action={LIST_ACTIONS.remove}

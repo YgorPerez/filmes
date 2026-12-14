@@ -1,4 +1,4 @@
-import { type Mutation, type Result, destination, rejected } from './mutation'
+import { type Mutation, type Result, destination, rejected } from './form-post'
 // The Sagas on the Link da Sessão (#1490): the guest says on "Traga o seu
 // gosto" which film series she saw whole. The covers and the films are
 // read for the guest the link chose; "Pronto" posts to

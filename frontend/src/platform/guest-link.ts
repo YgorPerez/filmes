@@ -5,7 +5,7 @@ import {
   destination,
   rejected,
   failureOf,
-} from './mutation'
+} from './form-post'
 // A guest on the Link da Sessão becomes a Pessoa (#399). Two posts, both
 // from the link's pages, with no login:
 //

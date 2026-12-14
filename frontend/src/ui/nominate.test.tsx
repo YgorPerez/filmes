@@ -2,7 +2,6 @@
 // The Indicação page (#506): each film posts itself with the link, the
 // engine's refusal shows on the page, the films the check refused say why
 // before anyone taps (#1077), and a search that found nothing says so.
-import '#/ui/mutation.fixture'
 import {
   cleanup,
   fireEvent,

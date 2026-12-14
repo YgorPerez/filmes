@@ -1,4 +1,5 @@
-import { controlValues } from './control-values'
+import type { Submit } from '#/content/mutation-call'
+import { controlValues } from './post-form'
 import { useState, type ReactNode } from 'react'
 import type { HouseholdDefaults } from '#/content/household-defaults'
 import { MAX_CHILD_AGE, MOOD_SEAT } from '#/content/session-request'
@@ -13,7 +14,7 @@ import { cycle, type FilterState } from './ds/filter-state'
 import { TriChip } from './ds/tri-chip'
 import { useHydrated } from './mutation-submit'
 import { Option } from './ds/option'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { SelectField, ActionTextField } from './person-parts'
 import { ONLY_OURS } from './only-ours.copy'
 import { movedSteps } from './preset-summary'
@@ -265,6 +266,7 @@ function PanelGroup({
 export function PresetFieldsForm({
   values,
   id,
+  mutation,
   action,
   label,
   defaults,
@@ -275,6 +277,7 @@ export function PresetFieldsForm({
 }: {
   id: string
   values?: Record<string, string>
+  mutation: Submit
   action: string
   label: string
   defaults: HouseholdDefaults
@@ -286,6 +289,7 @@ export function PresetFieldsForm({
 }) {
   return (
     <ValidatedForm
+      submit={mutation}
       values={values}
       action={action}
       label={label}

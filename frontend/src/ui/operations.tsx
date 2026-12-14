@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type {
   OperationsNotice,
   OperationsRefusal,
-} from '#/content/operations-form'
+} from '#/content/operations-search'
 import type {
   EvaluationPanel,
   OperationsPage,

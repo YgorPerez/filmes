@@ -121,7 +121,7 @@ const FORM = { filme: 'tt9000101', 'reacao.bruno': 'nota:8' }
 
 /** `feedbackAction` on the Session, as `owner` (Bruno by default). */
 const act = (
-  request: import('./mutation').Mutation,
+  request: import('./form-post').Mutation,
   feedback: Feedback,
   owner: Owner | null = BRUNO,
 ) => feedbackAction(request, SESSION.id, owner, feedback, new Notes(), ORIGIN)

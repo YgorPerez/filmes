@@ -5,7 +5,7 @@ import {
   isResult,
   destination,
   rejected,
-} from './mutation'
+} from './form-post'
 import { deleteSession } from '@filmes/engine'
 import { SESSION_DELETED, SESSIONS_PATH } from '#/content/session-paths'
 import { appEngine } from './engine'

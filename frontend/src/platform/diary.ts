@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The Diário page (#593): the logged-in Dono's entries, newest first, and
 // the one form route (`DIARY_SEND_PATH`) that registers a film, edits an
 // entry or removes one, as her own Pessoa (`diaryAdd`, `diaryEdit`,

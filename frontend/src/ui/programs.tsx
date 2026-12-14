@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { programsSubmit } from '#/content/taste-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { ReactNode } from 'react'
 import {
   PROGRAM_SAVE_REFUSALS,
@@ -104,6 +105,7 @@ function ProgramForm({
   const { onSubmit, busy } = useMutationSubmit()
   return (
     <MutationForm
+      submit={programsSubmit}
       values={values}
 
       action={PROGRAMS_ACTION}
@@ -142,6 +144,7 @@ function Edit({
       </summary>
       <div className="mt-sm rounded-field border border-rule p-xl">
         <PresetFieldsForm
+          mutation={programsSubmit}
           values={{ acao: 'editar', anterior: program.name }}
           id={id}
           action={PROGRAMS_ACTION}

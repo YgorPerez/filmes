@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { personActionSubmit } from '#/content/people-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   createContext,
   useContext,
@@ -275,6 +276,7 @@ export function ActionForm({
   const { form, problem, setProblem } = useProblemFocus(initialProblem)
   return (
     <MutationForm
+      submit={personActionSubmit}
       values={{ ...values, acao: action }}
       ref={form}
 

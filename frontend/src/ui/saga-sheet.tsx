@@ -1,3 +1,5 @@
+import { linkSagaSubmit } from '#/content/taste-mutations'
+import { ownerSagaSubmit } from '#/content/taste-mutations'
 import { useState } from 'react'
 import type { SagaChoice, SagaFilmRow } from '#/content/sagas'
 import { Button } from './ds/button'
@@ -5,7 +7,7 @@ import { CHOSEN_PRESSED } from './ds/chosen'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Sheet } from './ds/sheet'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
 import { BusyLabel } from './ds/busy-label'
 import { RatingScale } from './rating-scale'
@@ -305,6 +307,7 @@ type SagaSheetProps = {
   saga: SagaChoice
   onClose: () => void
   /** Where Gravar posts. */
+  guest?: boolean
   action: string
   /** Whose taste, when it is not hers. */
   name?: string
@@ -316,6 +319,7 @@ type SagaSheetProps = {
 export function SagaSheet({
   saga,
   onClose,
+  guest,
   action,
   name,
   saveFailed,
@@ -326,6 +330,7 @@ export function SagaSheet({
   const ended = step === 2 && at >= marks.marked.length
   return (
     <ValidatedForm
+      submit={guest ? linkSagaSubmit : ownerSagaSubmit}
       values={{
         saga: saga.id,
         filme: marks.marked.map((f) => f.id),

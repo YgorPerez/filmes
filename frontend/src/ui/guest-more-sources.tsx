@@ -1,9 +1,10 @@
+import { guestImportSubmit } from '#/content/imports-mutations'
 import type { CsvPreviewer } from '#/content/csv-map'
 import type { GuestImportForm, GuestImportRefusal } from '#/content/guest-link'
 import { buttonVariants } from './session-actions'
 import { CsvMapper } from './csv-mapper'
 import { FilePicker } from './ds/file-picker'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { BusyLabel } from './ds/busy-label'
 import { GUEST_IMPORT } from './guest-link.copy'
 import { MORE_REFUSALS } from './guest-import-refusals'
@@ -41,6 +42,7 @@ function OtherFileForm({
   const copy = GUEST_IMPORT.more.file
   return (
     <ValidatedForm
+      submit={guestImportSubmit}
       values={{ acao: 'arquivo' }}
       action={action}
       label={copy.title}

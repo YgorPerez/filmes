@@ -7,7 +7,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // Sessions (map #72, W1): every Session, the form that opens a new one
 // (`recommendSession`, #94) with its Presentes, Regra, Climas and
 // Restrições, and the page of one Session. The form posts to

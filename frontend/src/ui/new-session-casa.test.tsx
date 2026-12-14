@@ -2,7 +2,6 @@
 // The "Nova Sessão" form's bar by Recomendar, a Casa, "Mais alguém?" and
 // today's open Session, apart from `new-session.test.tsx` to keep each file under its
 // time.
-import '#/ui/mutation.fixture'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'

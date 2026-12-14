@@ -5,7 +5,7 @@ import {
   identity,
   isResult,
   destination,
-} from './mutation'
+} from './form-post'
 // The Perfil (#594, map #459): what `/u/<handle>` shows anyone, through
 // the Visibilidade of the engine (`publicProfile`, `diaryList`), and the
 // switch on Meu gosto that opens or closes hers (`setProfilePublic`). A

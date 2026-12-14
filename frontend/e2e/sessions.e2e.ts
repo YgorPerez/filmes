@@ -1338,7 +1338,7 @@ test(
  * hydrates is sent with no recap nor Ordem (#1054): the next tap waits
  * for the script's buttons. */
 async function firstYes(page: Page, total: number) {
-  const first = page.getByText(`Filme 1 de ${total}`)
+  const first = page.getByText(`Filme 1 de ${total}`, { exact: true })
   const yes = page.getByRole('button', { name: 'Sim', exact: true })
   await pastTutorial(page)
   await expect(first).toBeVisible()
@@ -1485,7 +1485,9 @@ async function sendVotesSwapping(
   const newcomer = participant.getByRole('article')
   await expect(newcomer).toHaveCount(1)
   await expect(newcomer).not.toContainText(deckTitle(second) ?? '')
-  await expect(participant.getByText('Filme 1 de 1')).toBeVisible()
+  await expect(
+    participant.getByText('Filme 1 de 1', { exact: true }),
+  ).toBeVisible()
   await snap(participant, info, 'sessao-votos-enviados')
 }
 
@@ -1587,17 +1589,23 @@ test('a Presente votes card by card and her no swaps the film', async ({
       await expect(
         participant.getByRole('heading', { name: deckTitle(first) }),
       ).toBeVisible()
-      await expect(participant.getByText('Filme 1 de 3')).toBeVisible()
+      await expect(
+        participant.getByText('Filme 1 de 3', { exact: true }),
+      ).toBeVisible()
       await snap(participant, info, 'sessao-votar-por-carta')
       await yes.click()
-      await expect(participant.getByText('Filme 2 de 3')).toBeVisible()
+      await expect(
+        participant.getByText('Filme 2 de 3', { exact: true }),
+      ).toBeVisible()
       await expect(
         participant.getByRole('heading', { name: deckTitle(second) }),
       ).toBeVisible()
       await participant
         .getByRole('button', { name: 'Não', exact: true })
         .click()
-      await expect(participant.getByText('Filme 3 de 3')).toBeVisible()
+      await expect(
+        participant.getByText('Filme 3 de 3', { exact: true }),
+      ).toBeVisible()
       await yes.click()
       await participant.getByRole('button', { name: 'Enviar votos' }).click()
       await expect(notice(participant)).toHaveText(

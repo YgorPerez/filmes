@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The keeper's side of the Link de reivindicação (#521): her page under
 // the Pessoa's (`/pessoas/<slug>/entregar`) and its form, which makes a new
 // link or revokes the live one. As the request's Conta: only a keeper of

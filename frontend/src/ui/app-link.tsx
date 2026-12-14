@@ -1,5 +1,5 @@
 import { Link, useRouter } from '@tanstack/react-router'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, MouseEvent } from 'react'
 import { goesBack } from './came-from'
 
 type Props = ComponentProps<'a'> & {
@@ -7,6 +7,11 @@ type Props = ComponentProps<'a'> & {
   'data-back'?: boolean | string
   'data-reload'?: boolean | string
 }
+
+const plainClick = (event: MouseEvent<HTMLAnchorElement>) =>
+  !event.defaultPrevented &&
+  event.button === 0 &&
+  ![event.metaKey, event.ctrlKey, event.altKey, event.shiftKey].some(Boolean)
 
 /** Use the browser for downloads, external links, and pages that reset their
  * local state on a new query. Standalone pieces also render outside a router. */
@@ -43,12 +48,7 @@ export function AppLink(props: Props) {
         onClick?.(event)
         if (
           props['data-back'] !== undefined &&
-          !event.defaultPrevented &&
-          event.button === 0 &&
-          !event.metaKey &&
-          !event.ctrlKey &&
-          !event.altKey &&
-          !event.shiftKey &&
+          plainClick(event) &&
           goesBack(href)
         ) {
           event.preventDefault()

@@ -5,7 +5,7 @@ import {
   identity,
   isResult,
   destination,
-} from './mutation'
+} from './form-post'
 // Seguir on the Perfil (#599, map #459): whether the logged-in Pessoa
 // follows the one at `/u/<handle>`, the button's POST (`follow`,
 // `unfollow`, #597) and the pages of who follows a Perfil and whom it

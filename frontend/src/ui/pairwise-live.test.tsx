@@ -3,7 +3,6 @@
 // `fetch` and the next pair comes through the router, without a reload.
 // The server's side is faked at its edge, `fetch`, answering `{ to }` as
 // `answerFetch` does.
-import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,

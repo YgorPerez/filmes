@@ -1,3 +1,4 @@
+import { moderationActionSubmit } from '#/content/social-mutations'
 import type { BlockedPerson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH, MODERATION_ACTION } from '#/content/moderation-form'
@@ -6,7 +7,7 @@ import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Notice } from './ds/notice'
 import { SkeletonText } from './ds/skeleton'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { MODERATION } from './moderation.copy'
 import { SocialPage } from './social-page'
 import { BusyLabel } from './ds/busy-label'
@@ -63,6 +64,7 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
         </span>
       </span>
       <ValidatedForm
+        submit={moderationActionSubmit}
         values={{
           acao: 'desbloquear',
           perfil: person.handle,

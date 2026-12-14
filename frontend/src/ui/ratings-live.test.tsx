@@ -3,7 +3,6 @@
 // the page goes where the route answers through the router, and the
 // draft hears the answer without a reload. The server's side is faked at
 // its edge, `fetch`, answering `{ to }` as `answerFetch` does.
-import '#/ui/mutation.fixture'
 import type { FilmCard, RatingQueue } from '@filmes/engine'
 import {
   createMemoryHistory,

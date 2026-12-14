@@ -4,7 +4,7 @@ import {
   identity,
   isResult,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The Galeria's one-tap Já vi (#562, map #452): what the strip on a poster
 // says, written to the logged-in Dono's own file through the `pessoa`
 // actions that exist (a Já visto with or without a Nota, `personSeen`; the

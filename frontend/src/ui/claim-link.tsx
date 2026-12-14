@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { claimKeeperActionSubmit } from '#/content/people-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import type { ClaimLinkRead, ClaimLinkState } from '@filmes/engine'
 import {
@@ -86,13 +87,21 @@ function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
         {live ? CLAIM_KEEPER.live(live.expiresOn) : CLAIM_KEEPER.none}
       </p>
       <div className="flex flex-wrap gap-md">
-        <MutationForm values={{ acao: 'criar' }} action={action}>
+        <MutationForm
+          submit={claimKeeperActionSubmit}
+          values={{ acao: 'criar' }}
+          action={action}
+        >
           <Button type="submit">
             {live ? CLAIM_KEEPER.createAgain : CLAIM_KEEPER.create}
           </Button>
         </MutationForm>
         {live && (
-          <MutationForm values={{ acao: 'revogar' }} action={action}>
+          <MutationForm
+            submit={claimKeeperActionSubmit}
+            values={{ acao: 'revogar' }}
+            action={action}
+          >
             <Button type="submit" variant="option">
               {CLAIM_KEEPER.revoke}
             </Button>

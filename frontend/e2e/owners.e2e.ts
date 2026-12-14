@@ -326,6 +326,7 @@ test('the admin gives a Pessoa access and takes it away', async ({
   const access = section(page, 'Acesso')
   await expect(access).toContainText('Sem acesso.')
   await snap(page, info, 'access-none')
+  await reactHydrated(access.getByLabel('E-mail do Google'))
   await access.getByLabel('E-mail do Google').fill('odete@example.org')
   await access.getByRole('button', { name: 'Dar acesso' }).click()
   await expect(notice(page)).toContainText('Acesso dado')

@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 // The Sessions list and a Session's page: what each shows, and where its
 // links go.
-import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,

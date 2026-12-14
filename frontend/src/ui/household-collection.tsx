@@ -1,3 +1,4 @@
+import { householdCollectionSubmit } from '#/content/household-mutations'
 import {
   householdCollectionPath,
   type CollectionNotice,
@@ -9,7 +10,7 @@ import { buttonClass } from './ds/button-class'
 import { RemoveFold } from './remove-fold'
 import { FoldSection } from './ds/fold-section'
 import { Option } from './ds/option'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/status'
 import { TargetField } from './film-lookup'
 import { BusyLabel } from './ds/busy-label'
@@ -42,6 +43,7 @@ function FilmRow({
       </span>
       <RemoveFold label={COLLECTION.remove} what={title}>
         <ValidatedForm
+          submit={householdCollectionSubmit}
           values={{ acao: 'tirar', filme: film.film }}
           action={householdCollectionPath(household)}
           label={COLLECTION.removeLabel(film.title)}
@@ -72,6 +74,7 @@ function FilmRow({
 function AddForm({ household }: { household: string }) {
   return (
     <ValidatedForm
+      submit={householdCollectionSubmit}
       values={{ acao: 'por' }}
       action={householdCollectionPath(household)}
       label={COLLECTION.addLabel}

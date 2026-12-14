@@ -5,7 +5,7 @@ import {
   destination,
   rejected,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The group swipe on the Link da Sessão (#182). A Presente votes yes or no
 // on each film of the screen, or says she saw it and liked it or not (Vi e
 // gostei / Vi e não gostei, #378), or, from a film's sheet, Nunca mais

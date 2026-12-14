@@ -3,7 +3,6 @@
 // `fetch`, a refusal shows in place over what was typed, and the new
 // Pessoa's page opens through the router. The server's side is faked at
 // `fetch`, answering `{ to }` as `answerFetch` does.
-import '#/ui/mutation.fixture'
 import {
   createMemoryHistory,
   createRootRoute,

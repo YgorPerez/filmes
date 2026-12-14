@@ -1,3 +1,4 @@
+import { householdListSubmit } from '#/content/household-mutations'
 import { useId, useState } from 'react'
 import {
   householdListPath,
@@ -9,7 +10,7 @@ import { TargetField, type Describe } from './film-lookup'
 import { WANTED_COPY } from './household-list.copy'
 import { buttonClass } from './ds/button-class'
 import { RemoveFold } from './remove-fold'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/status'
 import { BusyLabel } from './ds/busy-label'
 
@@ -33,6 +34,7 @@ function RemoveForm({
   return (
     <RemoveFold label={t.remove} what={title}>
       <ValidatedForm
+        submit={householdListSubmit}
         values={{ acao: 'tirar', filme: film }}
         action={householdListPath(household)}
         label={t.removeLabel(title)}
@@ -107,6 +109,7 @@ function AddForm({
   const [picked, setPicked] = useState(false)
   return (
     <ValidatedForm
+      submit={householdListSubmit}
       values={{ acao: 'por' }}
       action={householdListPath(household)}
       label={t.addForm}

@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { reopenSubmit } from '#/content/session-mutations'
+import { MutationForm, PostAnswers } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import {
   Fragment,
@@ -739,7 +740,7 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
           </AppLink>
         </li>
       )}
-      <EditRows page={page} />
+      <EditRows page={page} onClose={onClose} />
       <NightRows page={page} onClose={onClose} onNominate={onNominate} />
       <li>
         <AppLink
@@ -756,7 +757,7 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
 
 /** The ⋯'s rows for a Dono who was there: Editar Presentes, Editar o
  * pedido with the Painel's line, and Desfazer o filme de hoje. */
-function EditRows({ page }: { page: CartazPage }) {
+function EditRows({ page, onClose }: Pick<MenuProps, 'page' | 'onClose'>) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
   const edit = canEditAttendees && s.open ? sessionEditPath(s.id) : null
@@ -788,12 +789,22 @@ function EditRows({ page }: { page: CartazPage }) {
         <li>
           {/* Undoes tonight's film, the match too (#1511): the Votos
               open again. */}
-          <MutationForm action={`${sessionPath(s.id)}/reabrir`}>
-            <button type="submit" className={MENU_ROW}>
-              <Icon name="undo" />
-              {SESSIONS.session.reopen}
-            </button>
-          </MutationForm>
+          <PostAnswers
+            onAnswer={() => {
+              onClose()
+              return false
+            }}
+          >
+            <MutationForm
+              submit={reopenSubmit}
+              action={`${sessionPath(s.id)}/reabrir`}
+            >
+              <button type="submit" className={MENU_ROW}>
+                <Icon name="undo" />
+                {SESSIONS.session.reopen}
+              </button>
+            </MutationForm>
+          </PostAnswers>
         </li>
       )}
     </>

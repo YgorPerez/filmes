@@ -1,8 +1,9 @@
+import { groupPickSubmit } from '#/content/link-mutations'
 import { AppLink } from '#/ui/app-link'
 import { useRef, type RefObject } from 'react'
 import type { PairwisePage, PickGroup } from '#/platform/pairwise'
 import { buttonVariants } from './session-actions'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
 import { GROUP_PICK } from './group-pick.copy'
 import type { PairwiseLink } from './pairwise'
@@ -185,6 +186,7 @@ export function GroupPickQuestion({
       </p>
       {failed && <Alert>{GROUP_PICK.failed(max)}</Alert>}
       <ValidatedForm
+        submit={groupPickSubmit}
         values={{
           sessao: link.session,
           chave: link.token,

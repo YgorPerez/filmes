@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { consultSql } from './operations-form'
+import { consultSql } from './operations-search'
 import { ownerMiddleware, requireAdmin, requireOwner } from './owner'
 
 /** What `/operacoes` shows (`operationsPage`), with the console's answer

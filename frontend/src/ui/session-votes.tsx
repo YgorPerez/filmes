@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { votesSubmit } from '#/content/link-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
@@ -1145,6 +1146,7 @@ export function VoteCards({
     <>
       {header?.(step)}
       <MutationForm
+        submit={votesSubmit}
         values={deckValues({
           version: deck.version,
           films,

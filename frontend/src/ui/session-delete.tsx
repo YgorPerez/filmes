@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { sessionDeletionSubmit } from '#/content/session-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { useId, useRef } from 'react'
 import { buttonVariants } from './session-actions'
 import { useMutationSubmit, useHydrated } from './mutation-submit'
@@ -44,6 +45,7 @@ export function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
         className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
       >
         <MutationForm
+          submit={sessionDeletionSubmit}
           action={action}
           onSubmit={onSubmit}
           className="flex flex-col gap-lg"

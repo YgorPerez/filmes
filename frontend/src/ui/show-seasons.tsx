@@ -1,9 +1,10 @@
+import { showActionSubmit } from '#/content/catalog-mutations'
 import type { FilmPage, PageEpisode, ShowPageProgress } from '@filmes/engine'
 import type { ShowDone } from '#/content/show-progress'
 import { SEASONS_ANCHOR, SHOW_MARK_PATH } from '#/content/show-progress'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { ShowDoneStatus } from './show-progress'
 import { personTarget } from './show-form-target'
 import { SHOW_SEASONS } from './show-seasons.copy'
@@ -59,6 +60,7 @@ function MarkUpTo({
 }) {
   return (
     <ValidatedForm
+      submit={showActionSubmit}
       values={{
         ...personTarget(person, 'titulo').fields,
         serie: page.id,

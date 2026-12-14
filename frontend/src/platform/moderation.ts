@@ -7,7 +7,7 @@ import {
   destination,
   rejected,
   failureOf,
-} from './mutation'
+} from './form-post'
 // Moderação on the app (#604, map #459, the engine's #603): the forms of
 // `/moderacao/acao` (a Denúncia and a Bloqueio from a Perfil, Desbloquear
 // in Meu gosto, and the admins' Ocultar, Manter and Ocultar perfil in
@@ -109,7 +109,7 @@ export const blockedPage = async (moderation: Moderation) =>
 
 /** The Perfil at `handle` as `viewer` sees it; null when she does not see
  * it (closed, hidden, blocked, unknown) or the engine cannot answer. */
-export async function profilePage(
+export async function moderatedProfilePage(
   moderation: Moderation,
   handle: string,
   viewer: string | null,
@@ -236,4 +236,4 @@ export const appBlocked = () => blockedPage(appModeration())
 
 /** A Perfil for the app, as `viewer` sees it. */
 export const appProfile = (handle: string, viewer: string | null) =>
-  profilePage(appModeration(), handle, viewer)
+  moderatedProfilePage(appModeration(), handle, viewer)

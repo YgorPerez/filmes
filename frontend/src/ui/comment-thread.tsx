@@ -1,3 +1,4 @@
+import { reactionsSubmit } from '#/content/social-mutations'
 import { AppLink } from '#/ui/app-link'
 import type { ReactNode } from 'react'
 import type { PublicCommentJson } from '@filmes/engine'
@@ -7,7 +8,7 @@ import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextArea } from './ds/field'
 import { Notice } from './ds/notice'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { REACTIONS } from './reactions.copy'
 import { BusyLabel } from './ds/busy-label'
 
@@ -149,6 +150,7 @@ function ThreadTitle({ total }: { total: number }) {
 function NewComment({ target, back }: { target: string; back: string }) {
   return (
     <ValidatedForm
+      submit={reactionsSubmit}
       values={{ acao: 'comentar', alvo: target, voltar: back }}
       action={REACTIONS_SEND_PATH}
       label={COPY.send}
@@ -246,6 +248,7 @@ function EditComment({
 }) {
   return (
     <ValidatedForm
+      submit={reactionsSubmit}
       values={{ acao: 'editar-comentario', id: said.id, voltar: back }}
       action={REACTIONS_SEND_PATH}
       label={COPY.editTitle}
@@ -288,6 +291,7 @@ function RemoveComment({
         {COPY.remove}
       </summary>
       <ValidatedForm
+        submit={reactionsSubmit}
         values={{ acao: 'apagar-comentario', id: said.id, voltar: back }}
         action={REACTIONS_SEND_PATH}
         label={COPY.removeSure}

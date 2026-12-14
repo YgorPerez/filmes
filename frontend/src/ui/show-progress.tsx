@@ -1,3 +1,5 @@
+import { householdShowsSubmit } from '#/content/household-mutations'
+import { showActionSubmit } from '#/content/catalog-mutations'
 import { AppLink } from '#/ui/app-link'
 import type { ShowDone, ShowFormWhere } from '#/content/show-progress'
 import { titlePath } from '#/content/paths'
@@ -9,7 +11,7 @@ import type {
 import { buttonVariants } from './session-actions'
 import { FilmCover } from './session-marks'
 import { InlineIcon as Icon } from './ds/icons'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Slip } from './ds/slip'
 import { Alert } from './ds/status'
 import { Notice } from './ds/notice'
@@ -82,6 +84,7 @@ function MarkSheet({
         />
       </summary>
       <ValidatedForm
+        submit={target.household ? householdShowsSubmit : showActionSubmit}
         values={{ ...target.fields, serie: entry.show }}
         action={target.action}
         label={SHOW_PROGRESS.sheetLabel(entry.title)}
@@ -148,6 +151,7 @@ function WatchingRow({
           <p className="truncate text-caption text-fg-2">{entry.next.title}</p>
         </div>
         <ValidatedForm
+          submit={target.household ? householdShowsSubmit : showActionSubmit}
           values={{
             ...target.fields,
             serie: entry.show,
@@ -229,6 +233,7 @@ export function ShowDoneStatus({
         </span>
         {done.kind === 'marked' && done.episodes.length > 0 && (
           <ValidatedForm
+            submit={target.household ? householdShowsSubmit : showActionSubmit}
             values={{
               ...target.fields,
               serie: done.show,

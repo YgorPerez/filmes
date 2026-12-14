@@ -1,5 +1,6 @@
 import type { MutationFields } from '#/content/form-fields'
-import { type Mutation, type Result, rejected } from './mutation'
+import type { Mutation } from './form-post'
+import { type Result, rejected } from './mutation-result'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
   billboardModel,

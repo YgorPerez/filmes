@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The Galeria's rating mode (#569, map #452): whose taste the logged-in
 // Dono rates (herself, or a Pessoa who is no Dono: a guest, a kid; another
 // Dono rates for herself), the films that Pessoa has not seen, and Pronto,

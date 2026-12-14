@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { createSubmit } from '#/content/list-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { FilmListJson } from '@filmes/engine'
 import {
   LIST_ACTIONS,
@@ -39,6 +40,7 @@ export function MyListsScreen({
       )}
       <Panel id="nova-lista" title={text.create.title} lead={text.create.lead}>
         <MutationForm
+          submit={createSubmit}
           action={LIST_ACTIONS.create}
           className="flex flex-wrap items-end gap-2"
         >

@@ -1,10 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useHydrated, useRouter } from '@tanstack/react-router'
 import { useRef, useState, type FormEvent } from 'react'
-import { mutate } from '#/content/mutations'
+import type { Submit } from '#/content/mutation-call'
 import { ownerQuery } from '#/content/owner'
 
 export { useHydrated }
+
+// A screen can own its busy state and answer handler, while the form
+// supplies the operation. External submit buttons pass it directly.
+export const submissions = new WeakMap<HTMLFormElement, Submit>()
 
 /** What `onAnswer` says of an answer: true when it took care of it (a
  * refusal shown in place), false to let the page go there, or what to do
@@ -29,6 +33,38 @@ function sameMatches(
   }
 }
 
+async function navigateAfterMutation(
+  router: ReturnType<typeof useRouter>,
+  to: string,
+) {
+  const stays =
+    new URL(to, window.location.origin).pathname ===
+    router.state.location.pathname
+  // The post may have changed any page the router or the Query client
+  // keeps from before (#995): they are read again as they open, and the
+  // Dono too (a new name).
+  router.clearCache()
+  // A router without the app's context (a piece's test) has no client.
+  const context: { queryClient?: QueryClient } | undefined =
+    router.options.context
+  context?.queryClient?.removeQueries({ queryKey: ownerQuery.queryKey })
+  void context?.queryClient?.invalidateQueries({ refetchType: 'none' })
+  if (stays && sameMatches(router, to)) {
+    // The page keeps its data's matches (only a notice changes in the
+    // address): read them again first, the post still running, then go
+    // to `to`, so the notice comes with what the post changed and never
+    // sits beside the page from before (#1041).
+    await router.invalidate({ sync: true })
+    await router.navigate({ href: to, resetScroll: false })
+  } else {
+    await router.navigate({ href: to, resetScroll: false })
+    // The post changed what the page shows, and a route that stays (only
+    // its query changes) keeps its loader's data: load it again, the post
+    // still running until it is in.
+    if (stays) await router.invalidate({ sync: true })
+  }
+}
+
 /** `onSubmit` for a `<form method="post">`; `busy`, the `name` of the
  * button whose post is running (`''` for one without a name), null when
  * none is; and `failed`, true when the last post got no answer to go by:
@@ -46,33 +82,11 @@ export function useMutationSubmit(
   const go = async (to: string, form: HTMLFormElement) => {
     const answered = onAnswer?.(to, form) ?? false
     if (answered === true) return
-    if (!router) return window.location.assign(to)
-    const stays =
-      new URL(to, window.location.origin).pathname ===
-      router.state.location.pathname
-    // The post may have changed any page the router or the Query client
-    // keeps from before (#995): they are read again as they open, and the
-    // Dono too (a new name).
-    router.clearCache()
-    // A router without the app's context (a piece's test) has no client.
-    const context: { queryClient?: QueryClient } | undefined =
-      router.options.context
-    context?.queryClient?.removeQueries({ queryKey: ownerQuery.queryKey })
-    void context?.queryClient?.invalidateQueries({ refetchType: 'none' })
-    if (stays && sameMatches(router, to)) {
-      // The page keeps its data's matches (only a notice changes in the
-      // address): read them again first, the post still running, then go
-      // to `to`, so the notice comes with what the post changed and never
-      // sits beside the page from before (#1041).
-      await router.invalidate({ sync: true })
-      await router.navigate({ href: to, resetScroll: false })
-    } else {
-      await router.navigate({ href: to, resetScroll: false })
-      // The post changed what the page shows, and a route that stays (only
-      // its query changes) keeps its loader's data: load it again, the post
-      // still running until it is in.
-      if (stays) await router.invalidate({ sync: true })
-    }
+    // The one-time Stremio link must reach the browser fragment before
+    // the new page reads and clears it.
+    if (!router || to.includes('#stremio-link='))
+      return window.location.assign(to)
+    await navigateAfterMutation(router, to)
     const loaded = router.state.matches.every(
       (match) => match.status !== 'error',
     )
@@ -82,14 +96,20 @@ export function useMutationSubmit(
   /** Posts `form` by `fetch`, as if `submitter` pressed: for a button
    * outside its form (the `form` attribute), which has no submit event of
    * its own to take. */
-  const send = (form: HTMLFormElement, submitter: HTMLElement | null) => {
+  const send = (
+    form: HTMLFormElement,
+    submitter: HTMLElement | null,
+    submit = submissions.get(form),
+  ) => {
+    if (!submit) throw new Error('Missing submission')
     if (running.current) return
     running.current = true
     setBusy(submitter?.getAttribute('name') ?? '')
     setFailed(false)
-    void mutate(form.action, new FormData(form, submitter))
+    void submit(form.action, new FormData(form, submitter))
       .then((result) => {
-        if ('to' in result && result.to) return go(result.to, form)
+        if ('to' in result && typeof result.to === 'string' && result.to)
+          return go(result.to, form)
         setFailed(true)
       })
       .catch(() => setFailed(true))

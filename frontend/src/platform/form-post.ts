@@ -1,3 +1,5 @@
+import { type Result, destination, rejected } from './mutation-result'
+export { type Result, destination, rejected, isResult } from './mutation-result'
 import type { MutationFields } from '#/content/form-fields'
 import type { ErrorOutput } from '@filmes/engine'
 import { currentOwner } from './auth'
@@ -9,20 +11,9 @@ export type Mutation = {
   fields: MutationFields
   search: URLSearchParams
 }
-export type Result =
-  | { to: string; status?: never; message?: never; value?: never }
-  | { status: number; message?: string; to?: never; value?: never }
-export const destination = (to: string): Result => ({ to })
-export const rejected = (message: string, status: number): Result => ({
-  message,
-  status,
-})
-export const isResult = (value: object | null): value is Result =>
-  value !== null && ('to' in value || 'status' in value)
-
 /** The page gate does not cover mutations. Never take identity or origin from the payload. */
 export function authorize<Owner extends object>(
-  request: Mutation,
+  request: Pick<Mutation, 'headers'>,
   owner: Owner | null,
   origin: string | undefined,
 ): Owner | Result {

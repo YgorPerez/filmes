@@ -1,4 +1,5 @@
-import { mutate } from '#/content/mutations'
+import { markSeenSubmit } from '#/content/catalog-mutations'
+
 import { useState } from 'react'
 import {
   GALLERY_SEEN,
@@ -20,7 +21,7 @@ export type SendSeen = (form: FormData) => Promise<SeenAnswer>
 
 /** The app's: the form to `GALLERY_SEEN`, JSON back. */
 export const postSeen: SendSeen = (form) =>
-  mutate(GALLERY_SEEN, form)
+  markSeenSubmit(GALLERY_SEEN, form)
     .then((result) => ('value' in result ? result.value : null))
     .catch(() => null)
     .then((answer) => answer ?? { error: 'indisponivel' })

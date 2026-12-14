@@ -1,9 +1,10 @@
+import { joinCodeSubmit } from '#/content/link-mutations'
 import { useEffect, useId, useState } from 'react'
 import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/join-code'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { JOIN_CODE } from './join-code.copy'
 import { BusyLabel } from './ds/busy-label'
 import { useHydrated } from './mutation-submit'
@@ -63,6 +64,7 @@ export function JoinCodeForm({
       </Title>
       <p className="max-w-[60ch] text-pretty text-fg-2">{JOIN_CODE.lead}</p>
       <ValidatedForm
+        submit={joinCodeSubmit}
         action={JOIN_CODE_ACTION}
         label={JOIN_CODE.title}
         className="flex flex-col gap-md"

@@ -5,8 +5,9 @@ import {
   identity,
   isResult,
   destination,
+  rejected,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The Stremio add-on (#698) on the server: the add-on's own HTTP answers at
 // `/stremio/<token>/...`, and the forms of a Pessoa's Stremio ficha.
 //
@@ -213,13 +214,12 @@ export async function stremioFormAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const action = parseStremioAction(request.fields)
-  if (action === null) return new Response('Pedido inválido', { status: 400 })
+  if (action === null) return rejected('Pedido inválido', 400)
   const back = action.kind === 'answer' ? action.back : 'pagina'
   const answer = (said: Parameters<typeof stremioBack>[2]) =>
     destination(stremioBack(slug, poster.person, said, back))
   const other = await isOtherOwner(engine, slug, poster.person)
-  if (other === null)
-    return new Response('Pessoa desconhecida', { status: 404 })
+  if (other === null) return rejected('Pessoa desconhecida', 404)
   if (other) return answer('outra-dona')
   const author = ownerAuthor(poster)
   const options = { owner: poster.person }

@@ -6,7 +6,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The Cartaz [billboard] on the web (#114): a Session's page shows the
 // engine's `billboardModel`, and the Cartaz's Enviar posts its text to
 // `/sessoes/<id>/responder`. There the reply is recorded as the logged-in

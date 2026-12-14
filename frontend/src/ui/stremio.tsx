@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { stremioFormSubmit } from '#/content/people-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import {
@@ -67,6 +68,7 @@ function Question({
         {question.rate}
       </p>
       <MutationForm
+        submit={stremioFormSubmit}
         values={{ acao: 'responder', filme: film, voltar: back }}
 
         action={stremioAction(slug)}
@@ -237,7 +239,11 @@ function PlainForm({
   children: ReactNode
 }) {
   return (
-    <MutationForm values={{ acao: action }} action={stremioAction(slug)}>
+    <MutationForm
+      submit={stremioFormSubmit}
+      values={{ acao: action }}
+      action={stremioAction(slug)}
+    >
       {children}
     </MutationForm>
   )

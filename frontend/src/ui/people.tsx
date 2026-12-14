@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { personCreateSubmit } from '#/content/people-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -221,6 +222,7 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
   return (
     <Disclosure summary={create.title} open={state?.refusal !== undefined}>
       <MutationForm
+        submit={personCreateSubmit}
         action="/pessoas/nova/enviar"
         aria-label={create.title}
         onSubmit={onSubmit}

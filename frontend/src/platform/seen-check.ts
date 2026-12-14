@@ -1,5 +1,5 @@
 import type { MutationFields } from '#/content/form-fields'
-import { type Mutation, type Result, destination, rejected } from './mutation'
+import { type Mutation, type Result, destination, rejected } from './form-post'
 // Quem já viu? on the web (#543). For a Presente with fewer Notas than the
 // minimum, the Link da Sessão shows the films most likely to reach its
 // list (`seenCheck`), and she marks her own with a Nota each (#1542),

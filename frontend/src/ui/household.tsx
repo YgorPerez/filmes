@@ -1,3 +1,4 @@
+import { householdActionSubmit } from '#/content/household-mutations'
 import { useId, type ComponentProps, type ReactNode } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
 import {
@@ -26,7 +27,7 @@ import { FieldLabel } from './ds/field-label'
 import { FoldRow } from './ds/fold-row'
 import { OwnerTag } from './owner-tag'
 import { Avatar } from './ds/avatar'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/status'
 import { BusyLabel } from './ds/busy-label'
 
@@ -62,6 +63,7 @@ function ActionForm({
 }) {
   return (
     <ValidatedForm
+      submit={householdActionSubmit}
       values={{ ...values, acao: action }}
       action={householdActionPath(slug)}
       label={label}

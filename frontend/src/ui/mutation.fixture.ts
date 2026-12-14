@@ -4,23 +4,26 @@ import { vi } from 'vite-plus/test'
 
 const network = globalThis.fetch
 
-vi.mock('#/content/mutations', () => ({
-  mutate: async (
-    action: string,
-    fields: FormData,
-    options?: { signal?: AbortSignal },
-  ) => {
-    if (globalThis.fetch === network) throw new Error('Missing mutation stub')
-    const response = await fetch(action, {
-      method: 'POST',
-      body: fields,
-      ...options,
-    })
-    if (!response.ok || response.status === 204)
-      return { status: response.status }
-    const value: unknown = await response.json()
-    return value && typeof value === 'object' && 'to' in value
-      ? value
-      : { value }
-  },
+vi.mock('#/content/mutation-call', async (original) => ({
+  ...(await original<typeof import('#/content/mutation-call')>()),
+  submit:
+    () =>
+    async (
+      action: string,
+      fields: FormData,
+      options?: { signal?: AbortSignal },
+    ) => {
+      if (globalThis.fetch === network) throw new Error('Missing mutation stub')
+      const response = await fetch(action, {
+        method: 'POST',
+        body: fields,
+        ...options,
+      })
+      if (!response.ok || response.status === 204)
+        return { status: response.status }
+      const value: unknown = await response.json()
+      return value && typeof value === 'object' && 'to' in value
+        ? value
+        : { value }
+    },
 }))

@@ -1,3 +1,4 @@
+import { setupSkipSubmit } from '#/content/people-mutations'
 import { AppLink } from '#/ui/app-link'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
@@ -10,7 +11,7 @@ import { HOME } from './home.copy'
 import { BringTasteSources } from './bring-taste'
 import { BRING_TASTE } from './bring-taste.copy'
 import { CHOSEN } from './billboard-chosen.copy'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { useHydrated } from './mutation-submit'
 import {
   guideSteps,
@@ -468,7 +469,11 @@ function Mark({ state, n }: { state: StepState; n: number }) {
 function Skip({ step, name }: { step: GuideStep['step']; name: string }) {
   const { guide } = HOME
   return (
-    <ValidatedForm values={{ passo: step }} action="/inicio/pular">
+    <ValidatedForm
+      submit={setupSkipSubmit}
+      values={{ passo: step }}
+      action="/inicio/pular"
+    >
       {(skipping) => (
         <>
           <button

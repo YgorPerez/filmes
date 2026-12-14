@@ -83,7 +83,7 @@ const MARKED = `#cartaz ${ID} v2\n1 tt9000104 · trocar\n`
 
 /** `replyAction` on the Session `ID`, as `owner` (Bruno by default). */
 const act = (
-  request: import('./mutation').Mutation,
+  request: import('./form-post').Mutation,
   billboards: Billboards,
   notes = new Notes(),
   owner: typeof BRUNO | null = BRUNO,

@@ -8,7 +8,7 @@ import {
   consultSql,
   isOperationsNotice,
   isOperationsRefusal,
-} from '#/content/operations-form'
+} from '#/content/operations-search'
 import { readFlagsQueue } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
 import { FlagsQueue } from '#/ui/flags-queue'

@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { attendeeEditSubmit } from '#/content/session-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import {
   useEffect,
@@ -362,6 +363,7 @@ export function SessionAttendees({
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
         <MutationForm
+          submit={attendeeEditSubmit}
           values={{ contada: !session.open ? 'sim' : undefined }}
 
           action={`${path}/editar-presentes`}

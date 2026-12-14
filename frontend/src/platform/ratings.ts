@@ -5,7 +5,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // The rating screen (#144): the Fila de Notas of the logged-in Dono, and
 // "Pronto", which posts the browser's draft to `/notas/enviar` and writes
 // its Notas to her file in one commit (`personRate`). Server only.

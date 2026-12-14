@@ -1,3 +1,5 @@
+import { guestImportSubmit } from '#/content/imports-mutations'
+import { importActionSubmit } from '#/content/imports-mutations'
 import { useId, useState } from 'react'
 import type { PreviewRow } from '@filmes/engine'
 import {
@@ -17,7 +19,7 @@ import { FieldLabel } from './ds/field-label'
 import { FilePicker } from './ds/file-picker'
 import { FilmTitle } from './ds/film-title'
 import { Option } from './ds/option'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { StatTile } from './ds/stat-tile'
 import { Alert, Section, Submit } from './person-parts'
 import { Button } from './ds/button'
@@ -143,6 +145,7 @@ export function CsvMapper({
   return (
     <Section id="outro-csv" title={COPY.title} lead={COPY.lead} plain={plain}>
       <ValidatedForm
+        submit={action ? guestImportSubmit : importActionSubmit}
         values={{ acao: 'csv' }}
         action={target}
         upload

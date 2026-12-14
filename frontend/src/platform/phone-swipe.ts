@@ -5,7 +5,7 @@ import {
   authorize,
   identity,
   isResult,
-} from './mutation'
+} from './form-post'
 // The same-phone swipe (#1482, #1530): the Session's Votar opens it over
 // the Cartaz, and the Dono's phone goes around the sofa, one Presente at a
 // time (`ui/phone-turns.ts` keeps the turns). The voting loops until a

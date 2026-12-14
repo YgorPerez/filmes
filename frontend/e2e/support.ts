@@ -453,6 +453,7 @@ export async function newCasa(
 ) {
   await loginAsBruno(page)
   await page.goto('/casas/nova')
+  await reactHydrated(page.getByRole('textbox', { name: /Nome da Casa/ }))
   await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
   for (const member of members)
     await page.getByRole('checkbox', { name: member }).check()

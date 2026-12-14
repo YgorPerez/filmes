@@ -51,7 +51,7 @@ const post = (
   })
 }
 
-const locationOf = (response: import('./mutation').Result) => response.to
+const locationOf = (response: import('./form-post').Result) => response.to
 
 /** The Casas over a fresh engine on a copy of the fixture, disposed of
  * when the test ends. */

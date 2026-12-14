@@ -1,10 +1,11 @@
+import { sessionDeletionSubmit } from '#/content/session-mutations'
 import { AppLink } from '#/ui/app-link'
 import type { StaleSession } from '@filmes/engine'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { buttonVariants } from './session-actions'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { STALE_SESSIONS } from './stale-sessions.copy'
 import { BusyLabel } from './ds/busy-label'
 
@@ -39,6 +40,7 @@ function StaleCard({
           {copy.feedback}
         </AppLink>
         <ValidatedForm
+          submit={sessionDeletionSubmit}
           values={{ modo: 'keep_taste', voltar: back }}
           action={`${sessionPath(s.id)}/excluir`}
         >

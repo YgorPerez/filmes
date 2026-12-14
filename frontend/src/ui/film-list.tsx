@@ -1,4 +1,5 @@
-import { MutationForm } from '#/ui/mutation-form'
+import { cloneSubmit } from '#/content/list-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import type { FilmListJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
@@ -174,6 +175,7 @@ function ListActions({
   if (viewer === 'visitor') return null
   return (
     <MutationForm
+      submit={cloneSubmit}
       values={{ id: id }}
 
       action={LIST_ACTIONS.clone}

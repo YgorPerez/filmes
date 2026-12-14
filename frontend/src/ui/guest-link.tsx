@@ -1,3 +1,6 @@
+import { guestImportSubmit } from '#/content/imports-mutations'
+import { guestJoinSubmit } from '#/content/link-mutations'
+import { quickReactionImportSubmit } from '#/content/imports-mutations'
 import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ReactNode } from 'react'
 import {
@@ -11,7 +14,7 @@ import { FIELD } from './ds/field-class'
 import { InlineIcon as Icon } from './ds/icons'
 import { FieldLabel } from './ds/field-label'
 import { FilePicker } from './ds/file-picker'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
 import { Notice } from './ds/notice'
 import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
@@ -103,6 +106,7 @@ export function GuestJoin({
         />
       </summary>
       <ValidatedForm
+        submit={guestJoinSubmit}
         values={{ sessao: session, chave: token }}
         action={GUEST_JOIN_ACTION}
         label={GUEST_JOIN.open}
@@ -160,6 +164,7 @@ export function GuestTasteInvite({
 
 /** A profile name and its button, as one form. */
 function ProfileForm({
+  afterNight,
   action,
   kind,
   copy,
@@ -167,6 +172,7 @@ function ProfileForm({
   recommended = false,
 }: {
   action: string
+  afterNight: boolean
   kind: 'rss' | 'trakt'
   copy: { title: string; user: string; hint: string; send: string }
   refused?: string
@@ -176,6 +182,7 @@ function ProfileForm({
   const problem = useId()
   return (
     <ValidatedForm
+      submit={afterNight ? quickReactionImportSubmit : guestImportSubmit}
       values={{ acao: kind }}
       action={action}
       label={copy.title}
@@ -227,10 +234,19 @@ function ProfileForm({
 }
 
 /** Either service's exported ZIP. */
-function FileForm({ action, refused }: { action: string; refused?: string }) {
+function FileForm({
+  action,
+  refused,
+  afterNight,
+}: {
+  afterNight: boolean
+  action: string
+  refused?: string
+}) {
   const { file } = GUEST_IMPORT
   return (
     <ValidatedForm
+      submit={afterNight ? quickReactionImportSubmit : guestImportSubmit}
       values={{ acao: 'arquivo' }}
       action={action}
       label={file.title}
@@ -365,6 +381,7 @@ function ImportForms({
       {done && <ImportDone done={done} afterNight={afterNight} />}
       {place === 'page' && <Alert>{said}</Alert>}
       <ProfileForm
+        afterNight={afterNight}
         action={action}
         kind="rss"
         copy={GUEST_IMPORT.letterboxd}
@@ -373,12 +390,14 @@ function ImportForms({
       />
       <OtherWays open={place === 'trakt' || place === 'file'}>
         <ProfileForm
+          afterNight={afterNight}
           action={action}
           kind="trakt"
           copy={GUEST_IMPORT.trakt}
           refused={place === 'trakt' ? said : undefined}
         />
         <FileForm
+          afterNight={afterNight}
           action={action}
           refused={place === 'file' ? said : undefined}
         />

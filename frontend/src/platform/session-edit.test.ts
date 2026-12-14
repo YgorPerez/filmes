@@ -211,7 +211,7 @@ describe('sessionEditAction', () => {
       await sendEdit(edits, id, fields),
       await sessionEditPage(id, 'bruno', edits),
     ])
-    expect((response as import('./mutation').Result).to).toMatch(
+    expect((response as import('./form-post').Result).to).toMatch(
       new RegExp(`^/sessoes/${id}\\?feito=regerada`),
     )
     expect(page).toMatchObject({
@@ -238,7 +238,7 @@ describe('sessionEditAction', () => {
       await sendEdit(edits, id, fields),
       await sessionEditPage(id, 'bruno', edits),
     ])
-    expect((response as import('./mutation').Result).to).toMatch(
+    expect((response as import('./form-post').Result).to).toMatch(
       new RegExp(`^/sessoes/${id}\\?feito=regerada`),
     )
     expect(page).toMatchObject({ attendees: ['bruno', 'iara', 'teo'] })
@@ -247,7 +247,7 @@ describe('sessionEditAction', () => {
   it('goes back to the form saying why not', async () => {
     const fixture = useFixture()
     const { id, told } = await openAndTold(fixture)
-    const where = (response: import('./mutation').Result) => response.to
+    const where = (response: import('./form-post').Result) => response.to
     const locations = await withEdits(fixture, async (edits) => [
       where(await sendEdit(edits, id, [['duracao', 'muito']])),
       where(await sendEdit(edits, id, [['parecido', 'tt0000001']])),

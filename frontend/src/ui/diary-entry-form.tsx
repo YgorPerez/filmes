@@ -1,3 +1,4 @@
+import { diarySubmit } from '#/content/social-mutations'
 import { AppLink } from '#/ui/app-link'
 import { useId } from 'react'
 import type { CurrentRating } from '@filmes/engine'
@@ -7,7 +8,7 @@ import { DIARY } from './diary.copy'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
 import { Option } from './ds/option'
-import { ValidatedForm } from './mutation-form'
+import { ValidatedForm } from './post-form'
 import { RatingScale } from './rating-scale'
 import { Button } from './ds/button'
 import { BusyLabel } from './ds/busy-label'
@@ -62,6 +63,7 @@ export function DiaryEntryForm({
   return (
     <div className="flex flex-col gap-xl">
       <ValidatedForm
+        submit={diarySubmit}
         values={{
           ...(editing
             ? { acao: 'editar', id: entry.id }
@@ -198,6 +200,7 @@ function RemoveEntry({ id, page }: { id: string; page: number }) {
         {DIARY.remove}
       </summary>
       <ValidatedForm
+        submit={diarySubmit}
         values={{ acao: 'apagar', id: id, pagina: page > 1 ? page : undefined }}
         action={DIARY_SEND_PATH}
         label={DIARY.remove}

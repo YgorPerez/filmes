@@ -1,4 +1,5 @@
-import { controlValues } from './control-values'
+import { queueActionSubmit } from '#/content/imports-mutations'
+import { controlValues } from './post-form'
 import { FIELD } from './ds/field-class'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { QueueNotice, QueueRefusal } from '#/content/import-action'
@@ -6,7 +7,7 @@ import { importsPath, MY_TASTE, QUEUE_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { QueueEntry, QueuePage, QueueSuggestion } from '#/platform/imports'
 import { QUEUE } from './queue.copy'
-import { PostAnswers, ValidatedForm } from './mutation-form'
+import { PostAnswers, ValidatedForm } from './post-form'
 import { usePostedFeedback } from './posted-feedback'
 import { Screen } from './ds/screen'
 import { InlineIcon as Icon } from './ds/icons'
@@ -62,6 +63,7 @@ function QueueForm({
 }) {
   return (
     <ValidatedForm
+      submit={queueActionSubmit}
       values={{ ...values, acao: action, id, de: useContext(FromContext) }}
       action="/fila/acao"
       label={label}

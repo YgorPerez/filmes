@@ -7,7 +7,7 @@ import {
   isResult,
   destination,
   failureOf,
-} from './mutation'
+} from './form-post'
 // Feedback (map #72, W3): the open Sessions, the form that records what the
 // Presentes saw and thought (`recordFeedback`, #96), and the satisfaction
 // it changes (#176). The form posts to `/feedback/<sessao>/enviar`, which records it

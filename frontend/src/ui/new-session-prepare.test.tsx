@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 // Pedir filme's Resumo prepares the Recomendação as it opens (#1583): the
 // form goes to the server each time the Resumo opens, and on no other step.
-import '#/ui/mutation.fixture'
 import { cleanup, render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createElement } from 'react'

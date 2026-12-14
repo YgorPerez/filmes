@@ -1,4 +1,5 @@
-import { mutate } from '#/content/mutations'
+import { toggleWatchlistSubmit } from '#/content/catalog-mutations'
+
 import { useState } from 'react'
 import {
   GALLERY_WATCHLIST,
@@ -18,7 +19,7 @@ export type SendWatchlist = (form: FormData) => Promise<WatchlistAnswer>
 
 /** The app's: the form to `GALLERY_WATCHLIST`, JSON back. */
 export const postWatchlist: SendWatchlist = (form) =>
-  mutate(GALLERY_WATCHLIST, form)
+  toggleWatchlistSubmit(GALLERY_WATCHLIST, form)
     .then((result) => ('value' in result ? result.value : null))
     .catch(() => null)
     .then((answer) => answer ?? { error: 'indisponivel' })
