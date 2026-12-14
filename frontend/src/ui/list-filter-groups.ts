@@ -1,13 +1,12 @@
 import type { BrowseOption, FilterItemField } from '@filmes/engine'
-import { readFilterItems } from '#/content/gallery'
+import { readFilterItems, searchTagsFor } from '#/content/gallery'
 import {
   LIST_GROUPS,
   NOMINATED,
   type ListOptions,
   type ListState,
 } from '#/content/list-filter-params'
-import { searchTagsFor } from '#/content/tag-search'
-import type { FilterGroup, FilterOption } from './ds/filter-sheet'
+import { type FilterGroup, type FilterOption } from './ds/filter-sheet'
 import { searchCatalog } from './film-search'
 
 export const LIST_FILTERS = {
@@ -79,7 +78,7 @@ const findTags = async (text: string): Promise<FilterOption[]> => {
     : []
 }
 
-export const findPeople = async (text: string): Promise<FilterOption[]> => {
+const findPeople = async (text: string): Promise<FilterOption[]> => {
   const answer = await searchCatalog(text, 'people')
   return answer && 'found' in answer
     ? answer.found.people.map((p) => ({ value: p.id, label: p.label }))

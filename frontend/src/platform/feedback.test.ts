@@ -1,46 +1,253 @@
-import { feedbackActionInput } from '#/content/billboard-input'
-import { command } from '../../test/domain-command'
-import { execFileSync } from 'node:child_process'
 import {
+  replyInput,
+  feedbackActionInput,
+  quickReactionInput,
+} from '#/content/billboard-mutations'
+import { command } from '../../test/domain-command'
+import {
+  type ErrorCode,
+  type Outcome,
+  type SatisfactionNow,
+  type FeedbackResult,
+  type ToldFeedback,
+  confirmTonight,
   makeEngine,
   recommendSession,
-  type SatisfactionNow,
-  type ErrorCode,
-  type FeedbackResult,
-  type Outcome,
-  type ToldFeedback,
+  recordedFeedback,
+  sessionTonight,
 } from '@filmes/engine'
-import { describe, expect, it, vi } from 'vite-plus/test'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { describe, expect, it, vi, test } from 'vite-plus/test'
+import { MODEL } from '#/ui/billboard.fixture'
+import { cartazPage, replyAction, type Billboards } from './billboard'
+import { Notes } from './notes'
 import {
+  type SessionItem,
+  type Sessions,
   feedbackAction,
-  feedbackDraft,
-  feedbackFromEngine,
   feedbackCorrection,
-  feedbackPage,
-  openSessionList,
-  quickLinks,
   type Feedback,
   type FeedbackSession,
-} from './feedback'
-import { Notes } from './notes'
+} from './sessions'
 import type { Owner } from './owners'
+import { join } from 'node:path'
+import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
+import { quickReactionPath, feedbackPath, sessionPath } from '#/content/paths'
+import {
+  quickReactionAction,
+  quickReactionLink,
+  quickReactionPage,
+} from './quick-reaction'
 
-const BRUNO: Owner = {
+const BRUNO = { person: 'bruno' }
+const ORIGIN = 'http://localhost'
+const ID = '2026-11-20-iara'
+
+const failure = (code: ErrorCode, message = `mensagem de ${code}`) =>
+  ({ exitCode: 1, output: { error: { code, message } } }) as Outcome<never>
+
+const SESSION: SessionItem = {
+  id: ID,
+  date: '2026-11-20',
+  request: null,
+  attendees: [],
+  recommendation: [],
+  open: true,
+  chosen: null,
+  moods: [],
+  constraints: [],
+  version: 1,
+  toTell: true,
+  additions: [],
+}
+
+const sessions = (list: Outcome<SessionItem[]>): Sessions => ({
+  list: async () => list,
+  options: async () => failure('missing_database'),
+  presets: async () => failure('missing_database'),
+  open: async () => failure('missing_database'),
+  read: async () => failure('missing_database'),
+})
+
+function fake(answer?: Awaited<ReturnType<Billboards['answer']>>) {
+  const answered = vi.fn<Billboards['answer']>(
+    async () =>
+      answer ?? {
+        exitCode: 0,
+        output: { regenerated: true, note: { warnings: [], addition: null } },
+      },
+  )
+  const billboards: Billboards = {
+    model: async () => ({
+      exitCode: 0,
+      output: { model: MODEL, warnings: ['sem chave do TMDB'] },
+    }),
+    answer: answered,
+  }
+  return { billboards, answered }
+}
+
+const post = (text: string | null, origin = ORIGIN) => {
+  const body = new URLSearchParams()
+  if (text !== null) body.append('texto', text)
+  return command(replyInput, {
+    fields: body,
+    headers: { origin },
+  })
+}
+
+const MARKED = `#cartaz ${ID} v2\n1 tt9000104 · trocar\n`
+
+/** `replyAction` on the Session `ID`, as `owner` (Bruno by default). */
+const act = (
+  request: ReturnType<typeof post>,
+  billboards: Billboards,
+  notes = new Notes(),
+  owner: typeof BRUNO | null = BRUNO,
+) => replyAction(request, owner, ID, billboards, notes, ORIGIN)
+
+describe('replyAction refusing', () => {
+  it('sends nothing with no mark, and only for a Dono of this site', async () => {
+    const { billboards, answered } = fake()
+    for (const text of [null, `#cartaz ${ID} v2\n`])
+      expect((await act(post(text), billboards)).to).toBe(
+        `/sessoes/${ID}?erro=nada`,
+      )
+    expect((await act(post(MARKED), billboards, new Notes(), null)).to).toBe(
+      '/entrar',
+    )
+    expect(
+      (await act(post(MARKED, 'https://evil.example'), billboards)).status,
+    ).toBe(403)
+    expect(answered).not.toHaveBeenCalled()
+  })
+
+  it.each<[ErrorCode, 'answer' | 'redo', string, boolean]>([
+    ['invalid_usage', 'answer', 'texto', false],
+    ['closed_session', 'answer', 'fechada', false],
+    ['unknown_session', 'answer', 'indisponivel', true],
+    ['invalid_usage', 'redo', 'regerar', true],
+    ['closed_session', 'redo', 'fechada', false],
+  ])('says why: %s at %s', async (code, stage, refusal, logged) => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { billboards } = fake({ ...failure(code), stage })
+    expect((await act(post(MARKED), billboards)).to).toBe(
+      `/sessoes/${ID}?erro=${refusal}`,
+    )
+    expect(log.mock.calls.length > 0).toBe(logged)
+    log.mockRestore()
+  })
+})
+
+describe('cartazPage', () => {
+  it('has the Session, its Cartaz, the note’s reading, and the note’s and the sources’ warnings once', async () => {
+    const notes = new Notes()
+    const reading = { understood: [], notUnderstood: ['Ana'], ambiguities: [] }
+    const token = notes.remember({
+      warnings: ['só 1 passou', 'sem chave do TMDB'],
+      addition: 'chegou a Ana',
+      reading,
+    })
+    expect(
+      await cartazPage(
+        ID,
+        token,
+        sessions({ exitCode: 0, output: [SESSION] }),
+        fake().billboards,
+        notes,
+      ),
+    ).toEqual({
+      session: SESSION,
+      billboard: MODEL,
+      warnings: ['só 1 passou', 'sem chave do TMDB'],
+      addition: 'chegou a Ana',
+      reading,
+    })
+  })
+})
+
+describe('cartazPage when the engine says no', () => {
+  it('is unknown, null, or without a Cartaz (logged) when the engine says so', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { billboards } = fake()
+    const notes = new Notes()
+    expect(
+      await cartazPage(
+        'x',
+        undefined,
+        sessions({ exitCode: 0, output: [SESSION] }),
+        billboards,
+        notes,
+      ),
+    ).toBe('unknown')
+    expect(
+      await cartazPage(
+        ID,
+        undefined,
+        sessions(failure('missing_database')),
+        billboards,
+        notes,
+      ),
+    ).toBeNull()
+    const broken: Billboards = {
+      ...billboards,
+      model: async () => failure('invalid_data'),
+    }
+    expect(
+      await cartazPage(
+        ID,
+        'gone',
+        sessions({ exitCode: 0, output: [SESSION] }),
+        broken,
+        notes,
+      ),
+    ).toEqual({
+      session: SESSION,
+      billboard: null,
+      warnings: [],
+      addition: null,
+    })
+    expect(log).toHaveBeenCalledWith(
+      'engine: invalid_data: mensagem de invalid_data',
+    )
+    log.mockRestore()
+  })
+})
+
+describe('Notes', () => {
+  it('keep nothing to say, and forget after half an hour', () => {
+    let now = 0
+    const notes = new Notes(() => now)
+    expect(notes.remember({ warnings: [], addition: null })).toBeUndefined()
+    const token = notes.remember({ warnings: ['a'], addition: null })
+    now = 29 * 60 * 1000
+    expect(notes.recall(token)).toEqual({ warnings: ['a'], addition: null })
+    now = 31 * 60 * 1000
+    expect(notes.recall(token)).toBeNull()
+    expect(notes.recall(undefined)).toBeNull()
+  })
+
+  it('keep at most 200, forgetting the oldest', () => {
+    const notes = new Notes(() => 0)
+    const first = notes.remember({ warnings: ['0'], addition: null })
+    for (let i = 1; i <= 201; i++)
+      notes.remember({ warnings: [String(i)], addition: null })
+    expect(notes.recall(first)).toBeNull()
+  })
+})
+
+const FEEDBACK_OWNER: Owner = {
   person: 'bruno',
   name: 'Bruno',
   email: 'bruno@example.org',
   admin: false,
 }
 
-const ORIGIN = 'http://localhost'
-
-const failure = (code: ErrorCode): Outcome<never> => ({
+const feedbackFailure = (code: ErrorCode): Outcome<never> => ({
   exitCode: 1,
   output: { error: { code, message: `mensagem de ${code}` } },
 })
 
-const SESSION: FeedbackSession = {
+const FEEDBACK_SESSION: FeedbackSession = {
   id: '2026-11-20-quim',
   date: '2026-11-20',
   request: null,
@@ -57,7 +264,7 @@ const SESSION: FeedbackSession = {
 }
 
 const TOLD: ToldFeedback = {
-  session: SESSION.id,
+  session: FEEDBACK_SESSION.id,
   chosen: 'tt9000101',
   reactions: [
     { person: 'bruno', rating: 9, report: null, comment: 'lindo' },
@@ -66,7 +273,10 @@ const TOLD: ToldFeedback = {
 }
 
 const RECORDED: FeedbackResult = {
-  session: { id: SESSION.id, file: `sessions/${SESSION.id}.md` },
+  session: {
+    id: FEEDBACK_SESSION.id,
+    file: `sessions/${FEEDBACK_SESSION.id}.md`,
+  },
   chosen: null,
   facts: [],
   withoutReaction: [],
@@ -74,7 +284,7 @@ const RECORDED: FeedbackResult = {
 
 /** A Feedback that answers from fixed outcomes, and remembers what it was
  * asked to record. */
-function fake(
+function feedbackFake(
   outcomes: {
     sessions?: Outcome<FeedbackSession[]>
     satisfaction?: Outcome<SatisfactionNow>
@@ -87,7 +297,7 @@ function fake(
   )
   const feedback: Feedback = {
     sessions: async () =>
-      outcomes.sessions ?? { exitCode: 0, output: [SESSION] },
+      outcomes.sessions ?? { exitCode: 0, output: [FEEDBACK_SESSION] },
     told: async () => outcomes.told ?? { exitCode: 0, output: TOLD },
     satisfaction: async (attendees) =>
       outcomes.satisfaction ?? {
@@ -107,7 +317,7 @@ function fake(
   return { feedback, record }
 }
 
-const post = (
+const feedbackPost = (
   fields: Record<string, string>,
   origin: string | null = ORIGIN,
 ) => {
@@ -121,23 +331,31 @@ const post = (
 const FORM = { filme: 'tt9000101', 'reacao.bruno': 'nota:8' }
 
 /** `feedbackAction` on the Session, as `owner` (Bruno by default). */
-const act = (
-  request: ReturnType<typeof post>,
+const feedbackAct = (
+  request: ReturnType<typeof feedbackPost>,
   feedback: Feedback,
-  owner: Owner | null = BRUNO,
-) => feedbackAction(request, SESSION.id, owner, feedback, new Notes(), ORIGIN)
+  owner: Owner | null = FEEDBACK_OWNER,
+) =>
+  feedbackAction(
+    request,
+    FEEDBACK_SESSION.id,
+    owner,
+    feedback,
+    new Notes(),
+    ORIGIN,
+  )
 
 describe('feedbackAction', () => {
   it('carries a Trakt warning to the closed Session', async () => {
     const warnings = ['Não foi possível concluir o envio ao Trakt.']
     const notes = new Notes()
-    const { feedback } = fake({
+    const { feedback } = feedbackFake({
       record: { exitCode: 0, output: { ...RECORDED, warnings } },
     })
     const response = await feedbackAction(
-      post(FORM),
-      SESSION.id,
-      BRUNO,
+      feedbackPost(FORM),
+      FEEDBACK_SESSION.id,
+      FEEDBACK_OWNER,
       feedback,
       notes,
       ORIGIN,
@@ -150,68 +368,21 @@ describe('feedbackAction', () => {
   })
 })
 
-describe('feedbackAction recording', () => {
-  it('records the form as the logged-in Dono and goes back to the Session', async () => {
-    const { feedback, record } = fake()
-    const response = await act(
-      post({
-        filme: 'outro',
-        busca: 'Casa Cheia',
-        'reacao.bruno': 'nota:9',
-        'reacao.quim': 'relato:nao-gostou',
-        'comentario.quim': 'dormiu',
-      }),
-      feedback,
-    )
-    expect(response.to).toBeDefined()
-    expect(response.to).toBe('/sessoes/2026-11-20-quim?feito=contada')
-    expect(record).toHaveBeenCalledWith(
-      SESSION.id,
-      {
-        film: 'Casa Cheia',
-        reactions: [
-          {
-            person: 'bruno',
-            kind: 'rating',
-            rating: '4,5',
-            comment: undefined,
-          },
-          {
-            person: 'quim',
-            kind: 'report',
-            level: 'não gostou',
-            comment: 'dormiu',
-          },
-        ],
-      },
-      'bruno',
-    )
-  })
-
-  it('sends who is not logged in to the login, and refuses another site', async () => {
-    const { feedback, record } = fake()
-    const login = await act(post(FORM), feedback, null)
-    expect(login.to).toBe('/entrar')
-    expect(
-      (await act(post(FORM, 'https://evil.example'), feedback)).status,
-    ).toBe(403)
-    expect((await act(post(FORM, null), feedback)).status).toBe(403)
-    expect(record).not.toHaveBeenCalled()
-  })
-})
-
 describe('feedbackAction refusing', () => {
   it('goes back to the form with what the page refused', async () => {
-    const { feedback, record } = fake()
-    const response = await act(post({ 'comentario.quim': 'x' }), feedback)
+    const { feedback, record } = feedbackFake()
+    const response = await feedbackAct(
+      feedbackPost({ 'comentario.quim': 'x' }),
+      feedback,
+    )
     expect(response.to).toBe('/sessoes/2026-11-20-quim/contar?erro=comentario')
     expect(record).not.toHaveBeenCalled()
   })
 
   it('refuses an episode that is not an IMDb id (#523)', async () => {
-    const { feedback, record } = fake()
-    const response = await act(
-      post({ filme: 'tt9050701', 'episodio.tt9050701': 'T1E2' }),
+    const { feedback, record } = feedbackFake()
+    const response = await feedbackAct(
+      feedbackPost({ filme: 'tt9050701', 'episodio.tt9050701': 'T1E2' }),
       feedback,
     )
     expect(response.to).toBe('/sessoes/2026-11-20-quim/contar?erro=pedido')
@@ -228,8 +399,8 @@ describe('feedbackAction refusing', () => {
     ['missing_database', '/sessoes/2026-11-20-quim/contar?erro=falha'],
   ])('says why the engine refused %s', async (code, location) => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { feedback } = fake({ record: failure(code) })
-    const response = await act(post(FORM), feedback)
+    const { feedback } = feedbackFake({ record: feedbackFailure(code) })
+    const response = await feedbackAct(feedbackPost(FORM), feedback)
     expect(response.to).toBe(location)
     expect(log.mock.calls.length > 0).toBe(code === 'missing_database')
     log.mockRestore()
@@ -238,11 +409,11 @@ describe('feedbackAction refusing', () => {
 
 /** The feedback form posted with `fields`, as Bruno, on a fake. */
 const search = (fields: Record<string, string>, notes = new Notes()) => {
-  const { feedback, record } = fake()
+  const { feedback, record } = feedbackFake()
   const response = feedbackAction(
-    post(fields),
-    SESSION.id,
-    BRUNO,
+    feedbackPost(fields),
+    FEEDBACK_SESSION.id,
+    FEEDBACK_OWNER,
     feedback,
     notes,
     ORIGIN,
@@ -251,47 +422,6 @@ const search = (fields: Record<string, string>, notes = new Notes()) => {
 }
 const searched = (location: string | undefined) =>
   new URL(location ?? '', ORIGIN)
-
-describe('the Catálogo search in feedbackAction', () => {
-  it('comes back to the form with the search, recording nothing', async () => {
-    const asked = (busca: string) =>
-      search({ filme: 'outro', busca, 'buscar-catalogo': 'sim' })
-    const found = asked(' Fronteira (2012) ')
-    expect((await found.response).to).toBe(
-      '/sessoes/2026-11-20-quim/contar?buscar=Fronteira+%282012%29',
-    )
-    const empty = asked('  ')
-    expect((await empty.response).to).toBe(
-      '/sessoes/2026-11-20-quim/contar?erro=filme',
-    )
-    expect(found.record).not.toHaveBeenCalled()
-  })
-
-  it('keeps the reactions and comments the Dono had filled', async () => {
-    const notes = new Notes()
-    const { response, record } = search(
-      {
-        filme: 'outro',
-        busca: 'fronteira',
-        'reacao.bruno': 'nota:9',
-        'reacao.quim': 'relato:gostou',
-        'comentario.quim': 'quero ver de novo',
-        'buscar-catalogo': 'sim',
-      },
-      notes,
-    )
-    const location = searched((await response).to)
-    expect(location.pathname).toBe('/sessoes/2026-11-20-quim/contar')
-    expect(location.searchParams.get('buscar')).toBe('fronteira')
-    expect(
-      feedbackDraft(location.searchParams.get('nota') ?? undefined, notes),
-    ).toEqual({
-      bruno: { reaction: 'nota:9' },
-      quim: { reaction: 'relato:gostou', comment: 'quero ver de novo' },
-    })
-    expect(record).not.toHaveBeenCalled()
-  })
-})
 
 describe('the Catálogo search in feedbackAction, with Enter', () => {
   it('Enter with a title not searched yet searches instead of recording', async () => {
@@ -330,187 +460,12 @@ describe('the Catálogo search in feedbackAction, with Enter', () => {
   })
 })
 
-describe('feedbackDraft', () => {
-  it('is null with no note, a forgotten one, or one of another form', () => {
-    const notes = new Notes()
-    const other = notes.remember({ warnings: ['aviso'], addition: null })
-    expect(feedbackDraft(undefined, notes)).toBeNull()
-    expect(feedbackDraft('nenhuma', notes)).toBeNull()
-    expect(feedbackDraft(other, notes)).toBeNull()
-  })
-})
-
-describe('the pages', () => {
-  it('shows the open Session with its Presentes’ satisfaction', async () => {
-    const line =
-      'Nas últimas noites, Quim gostou menos (deu 1 de 10 a Casa Cheia). A escolha puxa para o lado de Quim.'
-    const { feedback } = fake({
-      satisfaction: {
-        exitCode: 0,
-        output: {
-          people: [
-            { person: 'bruno', satisfaction: 1, line: null },
-            { person: 'quim', satisfaction: 0, line },
-          ],
-          disagreement: 1,
-        },
-      },
-    })
-    expect(await feedbackPage(SESSION.id, feedback)).toEqual({
-      ...SESSION,
-      satisfaction: [
-        { person: 'bruno', name: 'Bruno', satisfaction: 1, line: null },
-        { person: 'quim', name: 'Quim', satisfaction: 0, line },
-      ],
-    })
-    expect(await feedbackPage('2026-11-19', feedback)).toBe('unknown')
-  })
-
-  it('asks the satisfaction as the Session weighs it, by its id (#492)', async () => {
-    const { feedback } = fake()
-    const asked = vi.spyOn(feedback, 'satisfaction')
-    await feedbackPage(SESSION.id, feedback)
-    expect(asked).toHaveBeenCalledWith(['bruno', 'quim'], SESSION.id)
-  })
-
-  it('is unavailable when the engine cannot run, and logs why', async () => {
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const broken = fake({ sessions: failure('missing_database') }).feedback
-    expect(await openSessionList(broken)).toBe(null)
-    expect(await feedbackPage(SESSION.id, broken)).toBe(null)
-    const noSatisfaction = fake({ satisfaction: failure('internal') }).feedback
-    expect(await feedbackPage(SESSION.id, noSatisfaction)).toBe(null)
-    const show = { ...SESSION, kind: 'show' as const }
-    const noEpisodes = fake({
-      sessions: { exitCode: 0, output: [show] },
-    }).feedback
-    noEpisodes.episodes = async () => failure('internal')
-    expect(await feedbackPage(SESSION.id, noEpisodes)).toBe(null)
-    expect(log).toHaveBeenCalledWith(
-      'engine: missing_database: mensagem de missing_database',
-    )
-    log.mockRestore()
-  })
-})
-
-// --- the real engine -----------------------------------------------------------
-
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', args, { cwd, encoding: 'utf8' })
-
-/** Puts the fixture's filmes-dados under git, in one commit. */
-const commitAll = (cwd: string) => {
-  git(cwd, 'init', '--quiet', '-b', 'master')
-  git(cwd, 'add', '--all')
-  git(
-    cwd,
-    '-c',
-    'user.name=fixture',
-    '-c',
-    'user.email=fixture@example.org',
-    'commit',
-    '--quiet',
-    '-m',
-    'initial',
-  )
-}
-
-/** Opens a Session for the Dono and Quim, as Bruno. */
-const openWithQuim = async (engine: ReturnType<typeof makeEngine>) => {
-  const outcome = await engine.run(
-    recommendSession({ attendees: ['dono', 'quim'], count: 3 }),
-    { owner: 'bruno' },
-  )
-  if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
-  return outcome.output
-}
-
-/** The open Sessions are only `first`, with its films in order. */
-const expectOnlyOpen = async (
-  feedback: Feedback,
-  first: Awaited<ReturnType<typeof openWithQuim>>,
-) => {
-  const list = await openSessionList(feedback)
-  expect(list).toEqual([
-    {
-      id: first.session.id,
-      date: '2026-11-20',
-      request: null,
-      moods: [],
-      constraints: [],
-      additions: [],
-      stars: {},
-      earlier: [],
-      attendees: [
-        { person: 'bruno', name: 'Bruno', owner: true },
-        { person: 'quim', name: 'Quim', owner: false },
-      ],
-      recommendation: first.films.map((f) => ({
-        position: f.position,
-        id: f.id,
-        title: f.title,
-      })),
-    },
-  ])
-}
-
-describe('feedbackFromEngine', () => {
-  it('closes a Session with one commit signed by the Dono, and the next one sees the satisfaction', async () => {
-    const fixture = useFixture()
-    commitAll(fixture.data)
-    const engine = makeEngine(fixture.vars)
-    const open = () => openWithQuim(engine)
-    try {
-      const feedback = feedbackFromEngine(engine)
-      const first = await open()
-      await expectOnlyOpen(feedback, first)
-
-      // Bruno hated Pequenos Milagres; Quim loved it and said why.
-      const response = await feedbackAction(
-        post({
-          filme: 'outro',
-          busca: 'Pequenos Milagres',
-          'reacao.bruno': 'nota:2',
-          'reacao.quim': 'nota:10',
-          'comentario.quim': 'chorei',
-        }),
-        first.session.id,
-        BRUNO,
-        feedback,
-        new Notes(),
-        ORIGIN,
-      )
-      expect(response.to).toBe(`/sessoes/${first.session.id}?feito=contada`)
-      expect(await openSessionList(feedback)).toEqual([])
-      const log = git(fixture.data, 'log', '-1', '--format=%an <%ae>|%s')
-      expect(log.trim()).toBe(
-        `Bruno <bruno@example.org>|feedback ${first.session.id}`,
-      )
-
-      const next = await open()
-      const page = await feedbackPage(next.session.id, feedback)
-      if (page === null || page === 'unknown') throw new Error(String(page))
-      expect(page.satisfaction).toEqual([
-        {
-          person: 'bruno',
-          name: 'Bruno',
-          satisfaction: 0.1111,
-          line: 'Nas últimas noites, você gostou menos (deu 2 de 10 a Pequenos Milagres). A escolha puxa para o seu lado.',
-        },
-        { person: 'quim', name: 'Quim', satisfaction: 1, line: null },
-      ])
-    } finally {
-      await engine.dispose()
-    }
-  }, 60_000) // real git commits: slow on a loaded machine
-})
-
 describe('correcting a told Session (#344)', () => {
   it('fills the form with what was told, for a Dono who was there', async () => {
-    const { feedback } = fake()
-    const correction = await feedbackCorrection(SESSION.id, feedback)
+    const { feedback } = feedbackFake()
+    const correction = await feedbackCorrection(FEEDBACK_SESSION.id, feedback)
     expect(correction).toMatchObject({
-      page: { id: SESSION.id },
+      page: { id: FEEDBACK_SESSION.id },
       film: 'tt9000101',
       draft: {
         bruno: { reaction: 'nota:9', comment: 'lindo' },
@@ -520,114 +475,280 @@ describe('correcting a told Session (#344)', () => {
   })
 
   it('a Feedback only Como foi wrote is partial, each reaction her own (#1074)', async () => {
-    const { feedback } = fake()
-    const told = await feedback.told(SESSION.id)
+    const { feedback } = feedbackFake()
+    const told = await feedback.told(FEEDBACK_SESSION.id)
     if (told.exitCode !== 0 || told.output === null) throw new Error('told')
-    const { feedback: partial } = fake({
+    const { feedback: partial } = feedbackFake({
       told: { exitCode: 0, output: { ...told.output, partial: true } },
     })
-    const correction = await feedbackCorrection(SESSION.id, partial)
+    const correction = await feedbackCorrection(FEEDBACK_SESSION.id, partial)
     expect(correction).toMatchObject({
       partial: true,
       page: { theirOwn: ['bruno', 'quim'], partialFilm: told.output.chosen },
     })
-    expect(await feedbackCorrection(SESSION.id, feedback)).not.toHaveProperty(
-      'partial',
-    )
+    expect(
+      await feedbackCorrection(FEEDBACK_SESSION.id, feedback),
+    ).not.toHaveProperty('partial')
   })
 
   it('is unknown to a Dono who was not there, or while the Session is open', async () => {
     const away = {
-      ...SESSION,
-      attendees: SESSION.attendees.map((a) => ({ ...a, owner: false })),
+      ...FEEDBACK_SESSION,
+      attendees: FEEDBACK_SESSION.attendees.map((a) => ({
+        ...a,
+        owner: false,
+      })),
     }
-    const { feedback: other } = fake({
+    const { feedback: other } = feedbackFake({
       sessions: { exitCode: 0, output: [away] },
     })
-    expect(await feedbackCorrection(SESSION.id, other)).toBe('unknown')
-    const { feedback: open } = fake({ told: { exitCode: 0, output: null } })
-    expect(await feedbackCorrection(SESSION.id, open)).toBe('unknown')
+    expect(await feedbackCorrection(FEEDBACK_SESSION.id, other)).toBe('unknown')
+    const { feedback: open } = feedbackFake({
+      told: { exitCode: 0, output: null },
+    })
+    expect(await feedbackCorrection(FEEDBACK_SESSION.id, open)).toBe('unknown')
   })
 
   it('records it as a correction and says so on the Session', async () => {
-    const { feedback, record } = fake()
-    const response = await act(post({ ...FORM, corrigir: 'sim' }), feedback)
+    const { feedback, record } = feedbackFake()
+    const response = await feedbackAct(
+      feedbackPost({ ...FORM, corrigir: 'sim' }),
+      feedback,
+    )
     expect(record.mock.calls[0]?.[1]).toMatchObject({ correct: true })
-    expect(response.to).toBe(`/sessoes/${SESSION.id}?feito=corrigida`)
+    expect(response.to).toBe(`/sessoes/${FEEDBACK_SESSION.id}?feito=corrigida`)
   })
 
   it('a refused correction goes back to the correction’s form', async () => {
-    const { feedback } = fake({ record: failure('invalid_usage') })
-    const response = await act(post({ ...FORM, corrigir: 'sim' }), feedback)
+    const { feedback } = feedbackFake({
+      record: feedbackFailure('invalid_usage'),
+    })
+    const response = await feedbackAct(
+      feedbackPost({ ...FORM, corrigir: 'sim' }),
+      feedback,
+    )
     expect(response.to).toBe(
-      `/sessoes/${SESSION.id}/contar?erro=pedido&corrigir=sim`,
+      `/sessoes/${FEEDBACK_SESSION.id}/contar?erro=pedido&corrigir=sim`,
     )
   })
 })
 
-describe('a Sessão of séries', () => {
-  it('the Contar carries the episodes, and the form posts the one they stopped at', async () => {
-    const fixture = useFixture()
-    commitAll(fixture.data)
-    const engine = makeEngine(fixture.vars)
-    try {
-      const opened = await engine.run(
-        recommendSession({ attendees: ['dono'], count: 2, kind: 'show' }),
-        { owner: 'bruno' },
-      )
-      if (opened.exitCode !== 0) throw new Error(JSON.stringify(opened))
-      const id = opened.output.session.id
-      const feedback = feedbackFromEngine(engine, 'bruno')
-      const page = await feedbackPage(id, feedback)
-      if (page === null || page === 'unknown') throw new Error(String(page))
-      const first = page.recommendation[0]?.id ?? ''
-      expect(page.kind).toBe('show')
-      expect(page.shows?.[first]?.start).toEqual(expect.any(String))
+const QUICK_REACTION_ORIGIN = 'https://cinema.example'
+const AS = { owner: 'bruno' }
 
-      const response = await feedbackAction(
-        post({ filme: 'tt9050701', 'episodio.tt9050701': 'tt9050712' }),
-        id,
-        BRUNO,
-        feedback,
-        new Notes(),
-        ORIGIN,
-      )
-      expect(response.to).toBe(`/sessoes/${id}?feito=contada`)
-      const told = await feedbackCorrection(id, feedback)
-      if (told === null || told === 'unknown') throw new Error(String(told))
-      expect(told.upTo).toBe('tt9050712')
-    } finally {
-      await engine.dispose()
-    }
+const quickReactionPost = (
+  session: string,
+  person: string,
+  fields: Record<string, string>,
+  headers: Record<string, string> = { origin: QUICK_REACTION_ORIGIN },
+) =>
+  command(quickReactionInput, {
+    search: new URL(
+      `${QUICK_REACTION_ORIGIN}${quickReactionPath(session, person)}/enviar`,
+    ).searchParams,
+    headers,
+    fields: new URLSearchParams(fields),
   })
+
+/** Bruno's open Session with Teo, and the Como foi link of each. */
+async function opened(fixture: Fixture) {
+  const engine = makeEngine(fixture.vars)
+  const database = join(fixture.root, 'auth.sqlite')
+  const { session } = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'teo'], count: 2 }),
+    {},
+    AS,
+  )
+  const keyOf = async (person: string) => {
+    const url = await quickReactionLink(
+      session.id,
+      person,
+      engine,
+      database,
+      QUICK_REACTION_ORIGIN,
+    )
+    if (url === null) throw new Error('Expected a Como foi link')
+    const parsed = new URL(url)
+    expect(parsed.pathname).toBe(quickReactionPath(session.id, person))
+    return parsed.searchParams.get('chave')!
+  }
+  /** Bruno confirms the suggested film for tonight. */
+  const confirm = async () => {
+    const suggested = await fixture.ok(sessionTonight(session.id))
+    return fixture.ok(
+      confirmTonight({ session: session.id, film: suggested!.film }),
+      {},
+      AS,
+    )
+  }
+  return { engine, database, id: session.id, keyOf, confirm }
+}
+
+test('the Como foi link gives one Presente her Nota in one tap', async () => {
+  const fixture = useFixture()
+  const { engine, database, id, keyOf, confirm } = await opened(fixture)
+  try {
+    const teo = await keyOf('teo')
+    const page = (person: string, chave: string, on = engine) =>
+      quickReactionPage({ session: id, person, chave }, on, database)
+
+    // No film yet: the Dono goes to Contar como foi, Teo waits, with
+    // the way back to the Link da Sessão as her (#939).
+    const waiting = await page('teo', teo)
+    expect(waiting).toMatchObject({ state: 'noFilm', tell: null })
+    expect(waiting.state === 'noFilm' && waiting.link).toMatch(
+      new RegExp(`^/participar\\?sessao=${id}&chave=.+&presente=teo$`, 'u'),
+    )
+    expect(await page('bruno', await keyOf('bruno'))).toEqual({
+      state: 'noFilm',
+      tell: feedbackPath(id),
+      link: null,
+    })
+
+    const { film, title } = await confirm()
+    expect(await page('teo', teo)).toMatchObject({
+      state: 'film',
+      name: 'Teo',
+      film: { id: film, title },
+      rating: null,
+      session: null,
+      // Teo was on the list from the start: no guest's Trazer gosto.
+      taste: null,
+    })
+
+    const sent = await quickReactionAction(
+      quickReactionPost(id, 'teo', { chave: teo, nota: '8' }),
+      id,
+      'teo',
+      engine,
+      database,
+      QUICK_REACTION_ORIGIN,
+    )
+    expect(sent.to).toBeDefined()
+    expect(sent.to).toBe(`${quickReactionPath(id, 'teo')}?chave=${teo}`)
+    expect(await page('teo', teo)).toMatchObject({ state: 'film', rating: 8 })
+    expect(await fixture.ok(recordedFeedback(id))).toMatchObject({
+      chosen: film,
+      reactions: [{ person: 'teo', rating: 8 }],
+    })
+    // A Dono sees the way to the Session.
+    expect(await page('bruno', await keyOf('bruno'))).toMatchObject({
+      state: 'film',
+      rating: null,
+      session: sessionPath(id),
+    })
+
+    // Mudar: another Nota replaces hers.
+    await quickReactionAction(
+      quickReactionPost(id, 'teo', { chave: teo, nota: '6' }),
+      id,
+      'teo',
+      engine,
+      database,
+      QUICK_REACTION_ORIGIN,
+    )
+    expect(await page('teo', teo)).toMatchObject({ rating: 6 })
+  } finally {
+    await engine.dispose()
+  }
 })
 
-describe('quickLinks', () => {
-  const link = async (session: string, person: string) =>
-    `https://x/como-foi/${session}/${person}`
-
-  it('gives each other Presente her Como foi link, never the Dono who looks', async () => {
-    expect(await quickLinks(SESSION.id, SESSION, link)).toEqual([
-      {
-        person: 'quim',
-        name: 'Quim',
-        url: `https://x/como-foi/${SESSION.id}/quim`,
-      },
-    ])
-  })
-
-  it('in a correction, only to whoever has no reaction yet (#936)', async () => {
-    const rosa = { person: 'rosa', name: 'Rosa', owner: false }
-    const page = { ...SESSION, attendees: [...SESSION.attendees, rosa] }
-    const reacted = new Set(['quim'])
+test('a tampered, borrowed or old key is refused', async () => {
+  const fixture = useFixture()
+  const { engine, database, id, keyOf } = await opened(fixture)
+  try {
+    const teo = await keyOf('teo')
+    const page = (person: string, chave: string, on = engine) =>
+      quickReactionPage({ session: id, person, chave }, on, database)
+    const expired = { state: 'expired' }
+    expect(await page('teo', `${teo.slice(0, -1)}x`)).toEqual(expired)
+    expect(await page('bruno', teo)).toEqual(expired)
+    expect(await page('teo', 'x')).toEqual(expired)
     expect(
-      await quickLinks(SESSION.id, page, link, (p) => !reacted.has(p)),
-    ).toEqual([
-      {
-        person: 'rosa',
-        name: 'Rosa',
-        url: `https://x/como-foi/${SESSION.id}/rosa`,
-      },
-    ])
-  })
+      await quickReactionPage(
+        { session: 'nada', person: 'teo', chave: teo },
+        engine,
+        database,
+      ),
+    ).toEqual(expired)
+
+    // Valid 14 days from the day it was issued (the fixture's 2026-11-20).
+    const on = (day: string) =>
+      makeEngine({ ...fixture.vars, FILMES_HOJE: day })
+    const later = on('2026-12-04')
+    const tooLate = on('2026-12-05')
+    try {
+      expect(await page('teo', teo, later)).toMatchObject({
+        state: 'noFilm',
+        tell: null,
+      })
+      expect(await page('teo', teo, tooLate)).toEqual(expired)
+    } finally {
+      await later.dispose()
+      await tooLate.dispose()
+    }
+
+    // A refused key, or another site's form, records nothing.
+    const refused = await quickReactionAction(
+      quickReactionPost(id, 'teo', {
+        chave: `${teo.slice(0, -1)}x`,
+        nota: '8',
+      }),
+      id,
+      'teo',
+      engine,
+      database,
+      QUICK_REACTION_ORIGIN,
+    )
+    expect(refused.to).toBeDefined()
+    expect(refused.to).toBe(
+      `${quickReactionPath(id, 'teo')}?chave=${teo.slice(0, -1)}x`,
+    )
+    const elsewhere = await quickReactionAction(
+      quickReactionPost(
+        id,
+        'teo',
+        { chave: teo, nota: '8' },
+        {
+          origin: 'https://elsewhere.example',
+        },
+      ),
+      id,
+      'teo',
+      engine,
+      database,
+      QUICK_REACTION_ORIGIN,
+    )
+    expect(elsewhere.status).toBe(403)
+    expect(await fixture.ok(recordedFeedback(id))).toBeNull()
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('Não vi records nothing, and a Nota without a film is refused', async () => {
+  const fixture = useFixture()
+  const { engine, database, id, keyOf, confirm } = await opened(fixture)
+  try {
+    const teo = await keyOf('teo')
+    const send = (nota: string) =>
+      quickReactionAction(
+        quickReactionPost(id, 'teo', { chave: teo, nota }),
+        id,
+        'teo',
+        engine,
+        database,
+        QUICK_REACTION_ORIGIN,
+      )
+    const back = `${quickReactionPath(id, 'teo')}?chave=${teo}`
+    // No film yet: nothing to rate.
+    expect((await send('8')).to).toBe(`${back}&erro=1`)
+    expect((await send('nao-vi')).to).toBe(`${back}&erro=1`)
+    await confirm()
+    expect((await send('nao-vi')).to).toBe(`${back}&nao-vi=1`)
+    expect((await send('11')).to).toBe(`${back}&erro=1`)
+    expect(await fixture.ok(recordedFeedback(id))).toBeNull()
+  } finally {
+    await engine.dispose()
+  }
 })

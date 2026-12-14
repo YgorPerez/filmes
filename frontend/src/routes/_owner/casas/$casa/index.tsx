@@ -17,7 +17,7 @@ import {
 import { householdSearch } from '#/content/household-form'
 import { readShowDone, showSearch } from '#/content/show-progress'
 import { HouseholdScreen } from '#/ui/household'
-import { NotFound } from '#/ui/lost'
+import { NotFound } from '#/ui/outside-shell'
 import { pendingShape } from '#/ui/page-pending'
 
 // A Casa's page (#487). One the Dono is not in is the 404, the same as one

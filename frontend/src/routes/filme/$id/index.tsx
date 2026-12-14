@@ -5,8 +5,7 @@ import {
   readTitleFrame,
   TITLE_HEADERS,
 } from '#/content/film-page'
-import { signInPath } from '#/content/login-back'
-import { titlePath } from '#/content/paths'
+import { signInPath, titlePath } from '#/content/paths'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-page'
 import { OpenShell } from '#/ui/shell'
 

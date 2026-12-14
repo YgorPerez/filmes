@@ -6,11 +6,7 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useState } from 'react'
-import {
-  isNoteToken,
-  isReplyRefusal,
-  isSessionNotice,
-} from '#/content/billboard-reply'
+import { isNoteToken, isReplyRefusal, isSessionNotice } from '#/content/owner'
 import { within } from '#/content/form-fields'
 import {
   readRequestOptions,
@@ -18,7 +14,7 @@ import {
   surpriseParam,
 } from '#/content/sessions'
 import { CardWanted } from '#/ui/household-list-wanted'
-import { NotFound } from '#/ui/lost'
+import { NotFound } from '#/ui/outside-shell'
 import { SessionAttendees } from '#/ui/session-link'
 import { SessionScreen, type Surprise } from '#/ui/sessions'
 import { sessionNoteQuery, surpriseQuery } from '#/ui/session-queries'

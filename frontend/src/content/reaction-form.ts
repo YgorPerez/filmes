@@ -1,12 +1,12 @@
-import type { ReactionsInput } from '#/content/social-inputs'
+import type { ReactionsInput } from '#/content/social-mutations'
 import { within } from './form-fields'
 
 // Curtidas and Comentários públicos on a page (#602, map #459): what their
 // forms post (`REACTIONS_SEND_PATH`) and what the page hears back in
-// `?reacao=`. The read a page's loader makes is in `reactions.ts`. An entry
+// `?reacao=`. The read a page's loader makes is in `households.ts`. An entry
 // of the Diário has them on `/u/<handle>/diario/<id>`; a Lista (#596) takes
 // them with `readReactions` in its loader and `<Reactions>` on its page.
-// Shared by the pages and the server (`platform/reactions.ts`), so nothing
+// Shared by the pages and the server (`platform/feed.ts`), so nothing
 // here imports the engine outside a handler.
 
 /** Where the forms of Curtidas and comments post. */

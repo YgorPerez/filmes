@@ -1,4 +1,4 @@
-import { PARTICIPATION } from './session-names'
+import { PARTICIPATION } from './billboard-request'
 import type { Vote } from './vote-swipe'
 
 // The group swipe's words on the Link da Sessão (#182, #275). The guest

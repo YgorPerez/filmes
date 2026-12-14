@@ -1,4 +1,4 @@
-import type { ClaimKeeperActionCommand } from '#/content/people-inputs'
+import type { ClaimKeeperActionCommand } from '#/content/people-mutations'
 import {
   type Result,
   authorize,
@@ -20,13 +20,9 @@ import {
   type ClaimLinkState,
   type Engine,
 } from '@filmes/engine'
-import {
-  claimKeeperPath,
-  type ClaimKeeperNotice,
-} from '#/content/claim-link-address'
-import { claimAddress, signed } from './claim-link'
+import { claimKeeperPath, type ClaimKeeperNotice } from '#/content/paths'
+import { claimAddress, signed, type Owner } from './owners'
 import { appEngine, logEngineError } from './engine'
-import type { Owner } from './owners'
 import { serverEnv } from './server-env'
 
 /** What the keeper's page shows: the Pessoa's name and her link's state;

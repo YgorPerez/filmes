@@ -8,9 +8,9 @@ import {
   type ImportNotice,
   type ImportRefusal,
   TRAKT_PATH,
+  type CsvPreviewer,
 } from '#/content/import-action'
-import type { CsvPreviewer } from '#/content/csv-map'
-import type { ImportSource } from '#/content/imports-search'
+import type { ImportSource } from '#/content/gallery-search'
 import { exportPath, personPath, QUEUE_PATH } from '#/content/paths'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
@@ -150,6 +150,18 @@ export function PersonImportsScreen({
   )
 }
 
+type ImportsPageProps = {
+  slug: string
+  page: PersonImportsView
+  done?: ImportDoneView
+  refusal?: ImportRefusal
+  refusedIn?: FormName
+  opened?: ImportSource
+  feedback: Ref<HTMLDivElement>
+  previewCsv?: CsvPreviewer
+  sagas?: ReactNode
+}
+
 /** The page of a Pessoa there is: the head, the feedback of the last post
  * and, once something came in, the results before the forms. */
 function ImportsPage({
@@ -162,17 +174,7 @@ function ImportsPage({
   feedback,
   previewCsv,
   sagas,
-}: {
-  slug: string
-  page: PersonImportsView
-  done?: ImportDoneView
-  refusal?: ImportRefusal
-  refusedIn?: FormName
-  opened?: ImportSource
-  feedback: Ref<HTMLDivElement>
-  previewCsv?: CsvPreviewer
-  sagas?: ReactNode
-}) {
+}: ImportsPageProps) {
   const inForm = refusal ? refusedForm(refusal, refusedIn) : undefined
   /** The refusal of `form`, when it is the one refused. */
   const refusedOf = (form: FormName) => (inForm === form ? refusal : undefined)

@@ -1,63 +1,114 @@
-import { buttonVariants, REWATCH } from './session-actions'
-import { FIELD } from './ds/field-class'
-import { Option } from './ds/option'
-import { VOTE_ASK, VOTES, SIDE } from './vote-sides'
-import { AppLink } from './ds/button'
-import { votesSubmit } from '#/content/link-mutations'
-import { MutationForm } from '#/ui/post-form'
+import { REWATCH, buttonVariants } from './session-actions'
+import { ActionHint, PressedPill } from './ds/pressed-pill'
+import { formButtonClass } from './ds/button-class'
+import { NEVER_AGAIN } from './taste-labels'
+import type { VoteDeck } from '#/platform/session-votes'
 import {
   useEffect,
+  useState,
   useEffectEvent,
   useRef,
-  useState,
   type FormEventHandler,
   type MouseEvent,
   type ReactNode,
   type RefObject,
 } from 'react'
 import {
-  votePath,
-  type VoteNotice,
-  type VoteRefusal,
-} from '#/content/session-votes-address'
-import type { VoteDeck } from '#/platform/session-votes'
-import { useMutationSubmit, useHydrated } from './mutation-submit'
-import { InlineIcon } from './ds/icons'
-import { Avatar } from './ds/avatar'
-import { Alert, PostFailed } from './ds/status'
-import { CHOSEN_PRESSED } from './ds/chosen'
-import { linkContentNotes, linkPredictionBreakdown } from '#/content/film-page'
-import { ContentNotesLoader } from './content-notes-loader'
-import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
-import { SessionFilmSheet } from './session-film-sheet'
-import { takeSheet } from './film-sheet-back'
-import { SheetWantedToggle } from './household-list-toggle'
-import { RewatchToggle } from './film-sheet-rewatch'
-import { LinkFilmList, VotedOptions } from './session-link'
-import { NeverAgainButton } from './never-again'
-import { NEVER_AGAIN } from './taste-labels'
-import { VoteCard } from './vote-card'
-import { draftKey, useDraft, writeDraft, refillDeck } from './vote-refill'
-import {
+  type Vote,
   cueOf,
   placed,
   resting,
   useSwipe,
   useThrow,
   type Cue,
-  type Vote,
 } from './vote-swipe'
-import { SwipeTint } from './vote-cue'
-import { SwipeTutorial } from './vote-tutorial'
-import { useTutorial } from './vote-tutorial-pose'
+import { SwipeTint, SwipeTutorial, useTutorial } from './vote-cue'
+import {
+  votePath,
+  type VoteNotice,
+  type VoteRefusal,
+} from '#/content/session-link-address'
+import { FIELD } from './ds/field-class'
+import { Option } from './ds/option'
+import { VOTE_ASK, VOTES, SIDE } from './vote-sides'
+import { AppLink } from './ds/button'
+import { votesSubmit } from '#/content/link-mutations'
+import { MutationForm, useHydrated } from './post-form'
+import { useMutationSubmit } from './mutation-submit'
+import { InlineIcon } from './ds/icons'
+import { Avatar } from './ds/avatar'
+import { Alert, PostFailed } from './ds/status'
+import { CHOSEN_PRESSED } from './ds/chosen'
+import { linkContentNotes, linkPredictionBreakdown } from '#/content/film-page'
+import { ContentNotesLoader } from './content-notes-loader'
+import { SessionFilmSheet } from './session-film-sheet'
+import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
+import { takeSheet } from './film-sheet-back'
+import { SheetWantedToggle } from './household-list-toggle'
+import { LinkFilmList, VotedOptions } from './session-link'
+import { VoteCard } from './vote-card'
 import {
   markSwipeTutorial,
   readVoteBatch,
   readVoteDeck,
   saveVoteNo,
 } from '#/content/session-link'
-import { useLiveVotes, type LiveVotes } from './vote-live'
 import { BusyLabel } from './ds/busy-label'
+import {
+  refillDeck,
+  draftKey,
+  writeDraft,
+  useDraft,
+  type LiveVotes,
+  useLiveVotes,
+} from './vote-live'
+
+// Já vi, mas reveria in the swipe's film sheet (#401): a pill that stays
+// pressed. It is no answer of the deck: it goes with her Voto on the film,
+// the film stays on the list, and her Já visto of it weighs nothing
+// against it. A Vi e gostei / Vi e não gostei on the film wins over it.
+
+function RewatchToggle({
+  on,
+  onChange,
+}: {
+  on: boolean
+  onChange: (on: boolean) => void
+}) {
+  return (
+    <ActionHint hint={on ? REWATCH.sheetOn : null}>
+      <PressedPill pressed={on} onChange={onChange}>
+        {REWATCH.sheet}
+      </PressedPill>
+    </ActionHint>
+  )
+}
+
+// Nunca mais (#400): a film Veto in one tap, each person for herself. The
+// film leaves the list as a Trocado of hers, and the Veto is recorded on
+// her at once. Buttons, never a swipe gesture.
+//
+// - On the Cartaz, the first item of a card's ⋯ (#1409,
+//   `billboard-card-marks.tsx`): pressed, it turns the Trocar on
+//   (`withSwap`), and the text says `nunca mais`.
+// - In a film's sheet on the Link da Sessão (#377), a Presente's answer
+//   for that film, sent with her Votos.
+
+/** The film sheet's button, with what it does under it, on the sheet's
+ * dark foot. */
+function NeverAgainButton({ onPress }: { onPress: () => void }) {
+  return (
+    <ActionHint hint={NEVER_AGAIN.hint}>
+      <button
+        type="button"
+        onClick={onPress}
+        className={formButtonClass({ variant: 'option' })}
+      >
+        {NEVER_AGAIN.label}
+      </button>
+    </ActionHint>
+  )
+}
 
 // Nada agradou? on the swipe (#1586): her deck and then her batch of 5
 // ended with no sim, so the vote asks what she wants tonight instead of a
@@ -1169,7 +1220,7 @@ function useDeck(
 
 const NONE_ANSWERED: ReadonlyMap<string, Vote> = new Map()
 
-export function VoteCards({
+function VoteCards({
   deck,
   revote = false,
   action,

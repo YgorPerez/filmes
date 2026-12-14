@@ -1,12 +1,12 @@
-import { AppLink } from './ds/button'
-import { householdShowsSubmit } from '#/content/household-mutations'
-import { showActionSubmit } from '#/content/catalog-mutations'
 import {
-  type ShowDone,
-  type ShowFormWhere,
-  SEASONS_ANCHOR,
   SHOW_MARK_PATH,
+  type ShowFormWhere,
+  type ShowDone,
+  SEASONS_ANCHOR,
 } from '#/content/show-progress'
+import { AppLink } from './ds/button'
+import { householdShowsSubmit } from '#/content/list-mutations'
+import { showActionSubmit } from '#/content/catalog-mutations'
 import { titlePath } from '#/content/paths'
 import type {
   ShowEntry,
@@ -20,17 +20,64 @@ import { ValidatedForm } from './post-form'
 import { Slip } from './ds/slip'
 import { Alert } from './ds/status'
 import { Notice } from './ds/notice'
-import {
-  SHOW_PROGRESS,
-  personTarget,
-  type ShowFormTarget,
-  SHOW_SEASONS,
-} from './show-form-target'
 import { BusyLabel } from './ds/busy-label'
 import type { FilmPage, PageEpisode, ShowPageProgress } from '@filmes/engine'
 import { buttonClass } from './ds/button-class'
 import { MENU_ROW } from './ds/menu-row'
 import { RowMenu } from './ds/row-menu'
+import { SHOW_PROGRESS } from './show-form-target'
+
+const SHOW_SEASONS = {
+  title: 'Temporadas',
+  /** "Temporada 2". */
+  season: (n: number) => `Temporada ${n}`,
+  /** "2015 · 29min": what the IMDb gives of an episode. */
+  meta: (year: number | null, runtime: string | null) =>
+    [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
+  /** Where she is: the next episode, or the first before she starts. */
+  next: (code: string | null, title: string) =>
+    `A seguir: ${code ?? 'próximo episódio'} · ${title}`,
+  stopped: (code: string) => `Você parou em ${code}.`,
+  notStarted: 'Você ainda não começou esta série.',
+  /** A show whose episodes the Catálogo lacks (#1042): no place to say. */
+  noEpisodes:
+    'Ainda não temos os episódios desta série, então não dá para marcar o que você viu.',
+  finished: (code: string | null) =>
+    code ? `Você terminou a série em ${code}.` : 'Você terminou a série.',
+  watched: 'visto',
+  mark: 'Marcar até aqui',
+  marking: 'Salvando…',
+  /** The button's name for a screen reader: up to which episode of which
+   * show. */
+  markLabel: (code: string | null, show: string) =>
+    `Marcar até ${code ?? 'este episódio'} de ${show}`,
+  /** The ⋯ of an episode after the next (#1368). */
+  menuLabel: (code: string | null, show: string) =>
+    `Mais sobre ${code ?? 'este episódio'} de ${show}`,
+} as const
+
+// Where the forms of a Continuar assistindo post: a Pessoa's list goes to
+// `/series/marcar` (#520), a Casa's to its own address (#526).
+
+/** Where a list's forms post, and the hidden fields that say whose list
+ * it is: hers (`personTarget`) or a Casa's. */
+export type ShowFormTarget = {
+  household?: string
+  action: string
+  fields: Readonly<Record<string, string>>
+  /** The button that marks the next episode: "Vi", or "Vimos". */
+  seen: string
+}
+
+/** Her list's forms: `/series/marcar`, back to the page `where` names. */
+const personTarget = (
+  person: string,
+  where: ShowFormWhere,
+): ShowFormTarget => ({
+  action: SHOW_MARK_PATH,
+  fields: { pessoa: person, voltar: where },
+  seen: SHOW_PROGRESS.seen,
+})
 
 // Continuar assistindo (#520): a Pessoa's shows in progress, each with its
 // cover, the next episode ("T2E5 a seguir") and its title, a "Vi" that marks

@@ -14,7 +14,7 @@ export const readOwnerSagaCards = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const [{ appEngine }, { sagaCards }] = await Promise.all([
       import('#/platform/engine'),
-      import('#/platform/sagas'),
+      import('#/platform/people'),
     ])
     return sagaCards(appEngine(), data.query)
   })
@@ -33,7 +33,7 @@ export const readOwnerSagaFilms = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const [{ appEngine }, { ownerSagaChoice }] = await Promise.all([
       import('#/platform/engine'),
-      import('#/platform/owner-sagas'),
+      import('#/platform/people'),
     ])
     return ownerSagaChoice(appEngine(), context.owner, data.saga, data.person)
   })

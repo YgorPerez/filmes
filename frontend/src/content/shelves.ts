@@ -14,7 +14,7 @@ export const readHomeShelves = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
-    const { appHomeShelves } = await import('#/platform/shelves')
+    const { appHomeShelves } = await import('#/platform/setup-guide')
     return appHomeShelves(context.owner.person)
   })
 
@@ -41,6 +41,6 @@ export const readShelfPage = createServerFn({ method: 'GET' })
   .validator(shelfRequest)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appShelfPage } = await import('#/platform/shelves')
+    const { appShelfPage } = await import('#/platform/setup-guide')
     return appShelfPage(context.owner.person, data)
   })

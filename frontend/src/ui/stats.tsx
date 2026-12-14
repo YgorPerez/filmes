@@ -1,12 +1,17 @@
+import type {
+  StatsShows,
+  StatsRanking,
+  StatsFilm,
+  StatsItem,
+  StatsCalendar,
+  CompareSide,
+  CompareStats,
+  CompatibilityFilm,
+  CrowdFilm,
+  StatsCrowd,
+  PersonStats,
+} from '@filmes/engine'
 import { capitalized, YOU } from './group-members'
-import {
-  oneDecimal,
-  STATS,
-  monthName,
-  telling,
-  hasShows,
-  languageName,
-} from './stats-kinds'
 import { AppLink } from './ds/button'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import {
@@ -24,19 +29,6 @@ import {
   type ReactNode,
   type ComponentProps,
 } from 'react'
-import type {
-  StatsFilm,
-  StatsItem,
-  StatsRanking,
-  StatsCalendar,
-  CompareSide,
-  CompareStats,
-  CompatibilityFilm,
-  CrowdFilm,
-  StatsCrowd,
-  PersonStats,
-  StatsShows,
-} from '@filmes/engine'
 import { BarList, Bar } from './ds/bar-list'
 import { ties } from './ds/bar-ties'
 import { Icon } from './ds/icons'
@@ -54,13 +46,37 @@ import { filmPath } from '#/content/releases-address'
 import { FoldRow } from './ds/fold-row'
 import { CHOSEN_CURRENT } from './ds/chosen'
 import { formButtonClass, buttonClass } from './ds/button-class'
-import { YEAR_IN_REVIEW } from './year-in-review-card-films'
 import type { StatsPage } from '#/platform/stats'
 import { Histogram } from './ds/histogram'
 import { useBack } from './came-from'
 import { YOU_BACK } from './navigation'
+import {
+  oneDecimal,
+  monthName,
+  STATS,
+  hasShows,
+  YEAR_IN_REVIEW,
+} from './stats-kinds'
 
-const count = (n: number) => n.toLocaleString('pt-BR')
+/** A language as the Wikidata labels it ("língua hindi", "língua
+ * inglesa"), as one says it (#1044): "hindi", "inglês". */
+const languageName = (label: string) => {
+  const match = /^língua (.+)$/i.exec(label)
+  if (!match?.[1]) return label
+  return match[1]
+    .replace(/esa$/, 'ês')
+    .replace(/ã$/, 'ão')
+    .replace(/ola$/, 'ol')
+    .replace(/(n|c|g|ss|r|i)a$/, '$1o')
+}
+
+/** A ranking worth a list: one where some item has more than one film.
+ * Every count at 1 says nothing about her (#1289). */
+const telling = (ranking: StatsRanking) =>
+  ranking.mostWatched.some((item) => item.films > 1)
+
+const statsCount = (n: number) => n.toLocaleString('pt-BR')
+
 const decimal = (value: number) => oneDecimal(value).toLocaleString('pt-BR')
 
 const COMPARE = {
@@ -111,7 +127,7 @@ const COMPARE = {
     title: 'Onde mais discordam',
     lead: 'Cada nota lida na escala de quem a deu.',
     none: (minShared: number) =>
-      `Aparece a partir de ${count(minShared)} filmes com nota em comum.`,
+      `Aparece a partir de ${statsCount(minShared)} filmes com nota em comum.`,
   },
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
@@ -342,7 +358,7 @@ function RankingBars({
   )
 }
 
-export function RankingSlip({
+function RankingSlip({
   id,
   title,
   ranking,
@@ -506,7 +522,7 @@ function BarFilms({ bars }: { bars: readonly StatsCalendarBar[] }) {
   )
 }
 
-export function CalendarSlip({
+function CalendarSlip({
   calendar,
   year,
 }: {
@@ -1336,14 +1352,9 @@ type ProgressSlipProps = {
   own: boolean
 }
 
-export function ProgressSlip({
-  progress,
-  person,
-  year,
-  own,
-}: ProgressSlipProps) {
+function progressRows(progress: Progress, person: string) {
   const copy = STATS.progress
-  const { topRated, watchlist } = progress
+  const { topRated } = progress
   const lists: ReadonlyArray<Row> = [
     ...progress.lists.map((list) => ({
       ...list,
@@ -1377,6 +1388,13 @@ export function ProgressSlip({
       ...(list.owner === person ? {} : { note: copy.by(list.ownerName) }),
     }),
   )
+  return { lists, awards, series, filmLists }
+}
+
+function ProgressSlip({ progress, person, year, own }: ProgressSlipProps) {
+  const copy = STATS.progress
+  const { watchlist } = progress
+  const { lists, awards, series, filmLists } = progressRows(progress, person)
   if (
     ![filmLists, lists, awards, series].some(anySeen) &&
     (watchlist?.listed ?? 0) === 0

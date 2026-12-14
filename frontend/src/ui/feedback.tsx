@@ -7,14 +7,14 @@ import {
   isFeedbackRefusal,
   type FeedbackDraft,
   type FeedbackRefusal,
-} from '#/content/feedback-form'
-import { feedbackPath, sessionPath } from '#/content/session-paths'
+} from '#/content/session-request'
+import { feedbackPath, sessionPath } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type {
   FeedbackAttendee,
   FeedbackPage,
   QuickLink,
-} from '#/platform/feedback'
+} from '#/platform/sessions'
 import { FEEDBACK } from './session-feedback'
 import { CopyAddress } from './home'
 import {
@@ -26,10 +26,10 @@ import {
 } from './session-frame'
 import {
   useMutationSubmit,
-  useHydrated,
   refusalOn,
   useRefusalInPlace,
 } from './mutation-submit'
+import { useHydrated } from './post-form'
 import { buttonVariants } from './session-actions'
 import { Option } from './ds/option'
 import { PriceSticker } from './session-marks'
@@ -46,8 +46,7 @@ import {
 import { SessionFilmLookup } from './film-lookup'
 import { QUICK_REACTION } from './diary-text'
 import { RatingScale } from './rating-scale'
-import { names } from './session-names'
-import { sessionLabel } from './billboard-request'
+import { names, sessionLabel } from './billboard-request'
 import { FilmTitle } from './ds/film-title'
 import { InlineIcon as Icon } from './ds/icons'
 import { BusyLabel } from './ds/busy-label'

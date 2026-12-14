@@ -5,7 +5,8 @@ import {
   claimKeeperActionPath,
   claimKeeperPath,
   claimLoginPath,
-} from '#/content/claim-link-address'
+  personPath,
+} from '#/content/paths'
 import type {
   ClaimLinkClosed,
   ClaimLinkRead,
@@ -15,7 +16,6 @@ import { shortDate } from './dates'
 import { AppLink } from './ds/button'
 import { claimKeeperActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { personPath } from '#/content/paths'
 import { ImportsFrame } from './imports'
 import { formButtonClass } from './ds/button-class'
 import { PageHead } from './ds/page-head'

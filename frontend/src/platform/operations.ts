@@ -1,26 +1,22 @@
 import {
-  type Mutation,
-  type Result,
-  authorize,
-  identity,
-  isResult,
-  destination,
-  rejected,
-  failureOf,
-} from './form-post'
-// Operações (map #72, W7), only for a Pessoa with `admin: true`: the push
-// of filmes-dados (#121's status, and a push now), the last run of the
-// daily Avisos (#584), `evaluate` with its live
-// progress and its report (#103), the replay of the Sessions (#553) and the
-// read-only SQL console (`consult`, #102). The forms post to
-// `/operacoes/acao`; the console is a GET of the page, and the report
-// downloads from `/operacoes/relatorio.md`. `evaluate` and the replay run in
-// the admin worker (#1032): the post starts the run and the page shows it
-// running, then its result. Server only.
-
-import { readdirSync, readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+  createCipheriv,
+  createECDH,
+  createPrivateKey,
+  createPublicKey,
+  hkdfSync,
+  randomBytes,
+  sign,
+  type ECDH,
+  type KeyObject,
+} from 'node:crypto'
+import { serverEnv } from './server-env'
 import {
+  notificationSchedule,
+  sendSessionInvites,
+  type Engine,
+  type Notification,
+  type NotificationRun,
+  type NotificationSend,
   checkDatabase,
   consult,
   consultSchema,
@@ -36,12 +32,10 @@ import {
   storeAnswers,
   type ConsultResult,
   type ConsultValue,
-  type Engine,
   type ErrorCode,
   type Evaluation,
   type EvaluationProgress,
   type Measures,
-  type NotificationRun,
   type OnlineMeasures,
   type AdminJobs,
   type Outcome,
@@ -49,8 +43,378 @@ import {
   type SchemaTable,
   type SessionsReplay,
 } from '@filmes/engine'
-import { type OperationsRefusal } from '#/content/operations'
-import { appAdminJobs, appEngine, logEngineError } from './engine'
+import { filmPath } from '#/content/releases-address'
+import { feedbackPath } from '#/content/paths'
+import { appEngine, logEngineError, appAdminJobs } from './engine'
+import { quickReactionLink } from './quick-reaction'
+import { signedSessionLink } from './session-link'
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+} from './form-post'
+import { readdirSync, readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import type { OperationsRefusal } from '#/content/operations'
+
+// Web push by our own code (ADR 0011, #577): each message is encrypted for
+// the browser's keys with aes128gcm (RFC 8291) and signed with a VAPID JWT
+// (RFC 8292), with `node:crypto` only. The VAPID private key is
+// `FILMES_VAPID_CHAVE`, a base64 PKCS#8 P-256 key that `prepare-vps.sh`
+// generates once into the VPS app environment; the contact (`sub`) is the
+// site's own address.
+
+/** One browser's Inscrição de aviso, as `PushSubscription.toJSON()` gives it. */
+interface WebPushSubscription {
+  readonly endpoint: string
+  readonly keys: { readonly p256dh: string; readonly auth: string }
+}
+
+interface PushOptions {
+  /** Seconds the push service keeps the message while the browser is away. */
+  readonly ttl: number
+  readonly urgency?: 'very-low' | 'low' | 'normal' | 'high'
+  /** A newer message with the same topic replaces one still waiting. */
+  readonly topic?: string
+}
+
+interface PushSender {
+  readonly fetch: typeof fetch
+  readonly env?: NodeJS.ProcessEnv
+  readonly now?: () => Date
+  /** The salt and the sender's private key; random unless a test fixes them. */
+  readonly ephemeral?: { readonly salt: Buffer; readonly privateKey: Buffer }
+}
+
+/** `gone`: the browser dropped the Inscrição de aviso (404 or 410), and the
+ * caller deletes it. */
+type PushResult =
+  | { readonly result: 'sent' }
+  | { readonly result: 'gone' }
+  | { readonly result: 'failed'; readonly status: number | null }
+
+/** RFC 8188's record size; one record holds the whole message. */
+const RECORD_SIZE = 4096
+
+/** The JWT lives 12 hours, under RFC 8292's 24. */
+const JWT_SECONDS = 12 * 60 * 60
+
+interface Vapid {
+  readonly privateKey: KeyObject
+  /** The uncompressed P-256 point, base64url. */
+  readonly publicKey: string
+  readonly subject: string | undefined
+}
+
+const fromB64 = (text: string) => Buffer.from(text, 'base64url')
+
+function vapidKeys(env: NodeJS.ProcessEnv): Vapid | null {
+  const { FILMES_VAPID_CHAVE, APP_ORIGIN } = serverEnv(env)
+  if (!FILMES_VAPID_CHAVE) return null
+  const privateKey = createPrivateKey({
+    key: Buffer.from(FILMES_VAPID_CHAVE, 'base64'),
+    format: 'der',
+    type: 'pkcs8',
+  })
+  const { x, y } = createPublicKey(privateKey).export({ format: 'jwk' })
+  const point = Buffer.concat([Buffer.from([4]), fromB64(x!), fromB64(y!)])
+  return {
+    privateKey,
+    publicKey: point.toString('base64url'),
+    subject: APP_ORIGIN,
+  }
+}
+
+const jsonPart = (value: object) =>
+  Buffer.from(JSON.stringify(value)).toString('base64url')
+
+/** The `Authorization` header: a JWT for the endpoint's origin. */
+function vapidAuthorization(vapid: Vapid, endpoint: string, now: Date) {
+  const claims = {
+    aud: new URL(endpoint).origin,
+    exp: Math.floor(now.getTime() / 1000) + JWT_SECONDS,
+    ...(vapid.subject ? { sub: vapid.subject } : {}),
+  }
+  const unsigned = `${jsonPart({ typ: 'JWT', alg: 'ES256' })}.${jsonPart(claims)}`
+  const signature = sign('sha256', Buffer.from(unsigned), {
+    key: vapid.privateKey,
+    dsaEncoding: 'ieee-p1363',
+  })
+  return `vapid t=${unsigned}.${signature.toString('base64url')}, k=${vapid.publicKey}`
+}
+
+const hkdf = (salt: Buffer, ikm: Buffer, info: Buffer, length: number) =>
+  Buffer.from(hkdfSync('sha256', ikm, salt, info, length))
+
+/** The content key and nonce for one message (RFC 8291 §3.4). */
+function contentKeys(
+  subscription: WebPushSubscription,
+  ecdh: ECDH,
+  salt: Buffer,
+) {
+  const browserKey = fromB64(subscription.keys.p256dh)
+  const keyInfo = Buffer.concat([
+    Buffer.from('WebPush: info\0'),
+    browserKey,
+    ecdh.getPublicKey(),
+  ])
+  const auth = fromB64(subscription.keys.auth)
+  const ikm = hkdf(auth, ecdh.computeSecret(browserKey), keyInfo, 32)
+  return {
+    cek: hkdf(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16),
+    nonce: hkdf(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12),
+  }
+}
+
+/** The aes128gcm body (RFC 8291 §3, RFC 8188 §2): the header with the salt,
+ * the record size and the sender's public key, then the one record, closed
+ * by the 0x02 delimiter. */
+function encrypt(
+  subscription: WebPushSubscription,
+  plaintext: Buffer,
+  { salt, privateKey }: NonNullable<PushSender['ephemeral']>,
+) {
+  const ecdh = createECDH('prime256v1')
+  ecdh.setPrivateKey(privateKey)
+  const { cek, nonce } = contentKeys(subscription, ecdh, salt)
+  const cipher = createCipheriv('aes-128-gcm', cek, nonce)
+  const record = Buffer.concat([
+    cipher.update(Buffer.concat([plaintext, Buffer.from([2])])),
+    cipher.final(),
+    cipher.getAuthTag(),
+  ])
+  const senderKey = ecdh.getPublicKey()
+  const header = Buffer.alloc(21)
+  salt.copy(header)
+  header.writeUInt32BE(RECORD_SIZE, 16)
+  header.writeUInt8(senderKey.length, 20)
+  return Buffer.concat([header, senderKey, record])
+}
+
+function randomEphemeral() {
+  const ecdh = createECDH('prime256v1')
+  ecdh.generateKeys()
+  return { salt: randomBytes(16), privateKey: ecdh.getPrivateKey() }
+}
+
+function resultOf(status: number): PushResult {
+  if (status >= 200 && status < 300) return { result: 'sent' }
+  if (status === 404 || status === 410) return { result: 'gone' }
+  return { result: 'failed', status }
+}
+
+function pushHeaders(authorization: string, options: PushOptions) {
+  return {
+    authorization,
+    'content-encoding': 'aes128gcm',
+    'content-type': 'application/octet-stream',
+    ttl: String(options.ttl),
+    ...(options.urgency ? { urgency: options.urgency } : {}),
+    ...(options.topic ? { topic: options.topic } : {}),
+  }
+}
+
+/** Posts the body; a network error is a failure with no status. */
+async function post(
+  fetcher: typeof fetch,
+  endpoint: string,
+  init: RequestInit,
+): Promise<PushResult> {
+  try {
+    return resultOf((await fetcher(endpoint, init)).status)
+  } catch {
+    return { result: 'failed', status: null }
+  }
+}
+
+/** Encrypts `payload` for one Inscrição de aviso and posts it to its push
+ * service. Throws only when the VPS has no VAPID key. */
+function sendPush(
+  subscription: WebPushSubscription,
+  payload: string,
+  options: PushOptions,
+  sender: PushSender,
+): Promise<PushResult> {
+  const vapid = vapidKeys(sender.env ?? process.env)
+  if (!vapid) return Promise.reject(new Error('FILMES_VAPID_CHAVE is not set.'))
+  const { endpoint } = subscription
+  const now = sender.now?.() ?? new Date()
+  const ephemeral = sender.ephemeral ?? randomEphemeral()
+  return post(sender.fetch, endpoint, {
+    method: 'POST',
+    headers: pushHeaders(vapidAuthorization(vapid, endpoint, now), options),
+    body: new Uint8Array(
+      encrypt(subscription, Buffer.from(payload), ephemeral),
+    ),
+  })
+}
+
+/** The public key the browser passes to `pushManager.subscribe`, or 404
+ * while the VPS has no VAPID key. */
+export function serveVapidPublicKey(
+  env: NodeJS.ProcessEnv = process.env,
+): Response {
+  const vapid = vapidKeys(env)
+  if (!vapid)
+    return new Response('Os avisos ainda não estão ligados.', { status: 404 })
+  return Response.json(
+    { publicKey: vapid.publicKey },
+    { headers: { 'cache-control': 'no-cache' } },
+  )
+}
+
+// The daily sender of the app (#584, map #457): the engine's schedule
+// (`notificationSchedule`, every day at 12:00 in São Paulo, and at start-up
+// when today's run is missing) with the push of this server: each Aviso as
+// a web push (`operations.ts`) whose message the service worker shows
+// (`service-worker-push.js`): the title, the body, the address it opens
+// and the tag that makes a newer Aviso of the Session replace the older.
+// The address is the Como foi page of the Pessoa, signed today, Contar
+// como foi of the Session, the Session link with her chosen (the Convite,
+// #585), or the film's page (the Chegou, #657). Without the VAPID key or the site's origin the sender
+// does not start, and no Convite goes. The Convites of a Session go right
+// after the commit that opened it or changed its Presentes, in the
+// background (`inviteAttendees`). Server only.
+
+/** What the service worker gets in each push. */
+type AvisoMessage = {
+  title: string
+  body: string
+  url: string
+  tag: string
+}
+
+/** A day: the push service keeps the Aviso while the phone is away. */
+const TTL_SECONDS = 24 * 60 * 60
+
+interface SenderOptions {
+  readonly engine: Engine
+  /** The login's database, whose key signs the Como foi link. */
+  readonly database: string
+  readonly env: NodeJS.ProcessEnv
+  readonly fetch: typeof fetch
+}
+
+/** The address the Aviso opens; null when it cannot be made. */
+async function addressOf(
+  notification: Notification,
+  { engine, database, env }: SenderOptions,
+): Promise<string | null> {
+  const origin = serverEnv(env).APP_ORIGIN
+  if (!origin) return null
+  if (notification.target === 'film')
+    return new URL(filmPath(notification.film), origin).href
+  if (notification.target === 'sessionLink')
+    return signedSessionLink(
+      notification.session,
+      database,
+      origin,
+      notification.person,
+    )
+  return notification.target === 'tell'
+    ? new URL(feedbackPath(notification.session), origin).href
+    : quickReactionLink(
+        notification.session,
+        notification.person,
+        engine,
+        database,
+        origin,
+      )
+}
+
+/** The engine's `send`: one Aviso to one browser, as a web push. */
+function notificationSender(options: SenderOptions): NotificationSend {
+  return async (notification, subscription) => {
+    const url = await addressOf(notification, options)
+    if (url === null) return 'failed'
+    const message: AvisoMessage = {
+      title: notification.title,
+      body: notification.body,
+      url,
+      tag: notification.tag,
+    }
+    const { result } = await sendPush(
+      subscription,
+      JSON.stringify(message),
+      { ttl: TTL_SECONDS },
+      { fetch: options.fetch, env: options.env },
+    )
+    return result
+  }
+}
+
+const logRun = (run: NotificationRun | null) => {
+  if (run !== null)
+    console.log(
+      `notifications ${run.date}: ${run.sent} sent, ${run.dropped} dropped, ${run.failed} failed`,
+    )
+}
+
+let started = false
+
+/** Starts the process's daily sender, once; nothing without the VAPID key
+ * or the site's origin. */
+export function startNotificationSender(
+  engine: Engine = appEngine(),
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  if (started) return
+  const { FILMES_VAPID_CHAVE, APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv(env)
+  if (!FILMES_VAPID_CHAVE || !APP_ORIGIN) {
+    console.log('notifications: no VAPID key or APP_ORIGIN, sender off')
+    return
+  }
+  started = true
+  const send = notificationSender({
+    engine,
+    database: AUTH_DATABASE_PATH,
+    env,
+    fetch: globalThis.fetch,
+  })
+  void engine.run(notificationSchedule(send, logRun)).then((outcome) => {
+    if (outcome.exitCode !== 0) logEngineError(outcome)
+  })
+}
+
+/** The Convites Session `session` owes (#585), sent as `owner` acts, off
+ * the request: the Session's page never waits for them and never fails by
+ * them. Nothing without the VAPID key or the site's origin. */
+export function inviteAttendees(
+  session: string,
+  owner: string,
+  engine: Engine = appEngine(),
+  env: NodeJS.ProcessEnv = process.env,
+  pushFetch: typeof fetch = globalThis.fetch,
+): Promise<void> {
+  const { FILMES_VAPID_CHAVE, APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv(env)
+  if (!FILMES_VAPID_CHAVE || !APP_ORIGIN) return Promise.resolve()
+  const send = notificationSender({
+    engine,
+    database: AUTH_DATABASE_PATH,
+    env,
+    fetch: pushFetch,
+  })
+  return engine
+    .run(sendSessionInvites(session, send), { owner })
+    .then((outcome) => {
+      if (outcome.exitCode !== 0) logEngineError(outcome)
+    })
+}
+
+// Operações (map #72, W7), only for a Pessoa with `admin: true`: the push
+// of filmes-dados (#121's status, and a push now), the last run of the
+// daily Avisos (#584), `evaluate` with its live
+// progress and its report (#103), the replay of the Sessions (#553) and the
+// read-only SQL console (`consult`, #102). The forms post to
+// `/operacoes/acao`; the console is a GET of the page, and the report
+// downloads from `/operacoes/relatorio.md`. `evaluate` and the replay run in
+// the admin worker (#1032): the post starts the run and the page shows it
+// running, then its result. Server only.
 
 /** What Operações needs of the logged-in Dono (`platform/owners.ts`'s
  * Owner): who she is, and whether admin. */
@@ -58,7 +422,7 @@ export type Operator = { name: string; admin: boolean }
 
 /** The console shows this many rows at most; the count says how many the
  * query gave. */
-export const CONSULT_ROWS = 200
+const CONSULT_ROWS = 200
 
 /** A column or a cell of the console's table, with a key for the page
  * (two columns may share a name). */
@@ -184,7 +548,7 @@ export type OperationsPage = {
 }
 
 /** What the screen needs from the engine. */
-export interface Operations {
+interface Operations {
   consult(sql: string): Promise<Outcome<ConsultResult>>
   schema(): Promise<Outcome<readonly SchemaTable[]>>
   pushStatus(): Promise<Outcome<PushStatus>>
@@ -220,7 +584,7 @@ const onEngine = (
 /** The screen's operations on `engine`, with `evaluate` and the replay in
  * `jobs` (the app's admin worker, #1032). `evaluate` reads the live
  * database: it is in WAL mode (#125), so writes go on while it measures. */
-export function operationsFromEngine(
+function operationsFromEngine(
   engine: Engine,
   jobs: Pick<AdminJobs, 'evaluate' | 'replaySessions'> = onEngine(engine),
 ): Operations {
@@ -339,7 +703,7 @@ const reportOf = (folder: string, name: string): ReportFile => ({
 })
 
 /** The newest dated report in `folder`, or null (no folder, no report). */
-export function latestReport(folder: string): ReportFile | null {
+function latestReport(folder: string): ReportFile | null {
   const name = reportNames(folder).at(-1)
   return name === undefined ? null : reportOf(folder, name)
 }
@@ -349,7 +713,7 @@ const PEOPLE_RECALL = /^\| Pessoas \| \d+ \| (\d+(?:\.\d+)?)%/m
 
 /** The report before the newest, with the Pessoas' Recall@50 it gave; null
  * without one, or when it has no such measure. */
-export function previousMeasure(folder: string): PreviousMeasure | null {
+function previousMeasure(folder: string): PreviousMeasure | null {
   const name = reportNames(folder).at(-2)
   if (name === undefined) return null
   const { date, text } = reportOf(folder, name)
@@ -359,7 +723,7 @@ export function previousMeasure(folder: string): PreviousMeasure | null {
 
 /** One `evaluate` at a time per process, with its progress kept for the
  * page to read while it runs. */
-export class EvaluationRuns {
+class EvaluationRuns {
   #job: EvaluationJob = { state: 'idle' }
   readonly #operations: Operations
   readonly #now: () => Date
@@ -432,7 +796,7 @@ async function replayAnswer(operations: Operations): Promise<ReplayAnswer> {
 
 /** The replay of the Sessions, one at a time per process, with its last
  * result kept for the page to show until the next one. */
-export class ReplayRuns {
+class ReplayRuns {
   #job: ReplayJob = { state: 'idle' }
   #running: Promise<void> = Promise.resolve()
   readonly #operations: Operations
@@ -466,7 +830,7 @@ export class ReplayRuns {
 }
 
 /** The page's runs: `evaluate` and the replay of the Sessions. */
-export type Runs = { evaluation: EvaluationRuns; replay: ReplayRuns }
+type Runs = { evaluation: EvaluationRuns; replay: ReplayRuns }
 
 /** Each Pessoa's name by her slug; none when the engine cannot say (the
  * report then keeps the slugs). */
@@ -482,7 +846,7 @@ async function peopleNames(
 }
 
 /** The evaluation's part of the page, read again while a run goes on. */
-export async function evaluationPanel(
+async function evaluationPanel(
   operations: Operations,
   runs: EvaluationRuns,
 ): Promise<EvaluationPanel> {
@@ -505,7 +869,7 @@ export async function evaluationPanel(
 
 /** The console's answer to `sql`: the first `CONSULT_ROWS` rows, or the
  * engine's refusal. */
-export async function consultAnswer(
+async function consultAnswer(
   operations: Operations,
   sql: string,
 ): Promise<ConsultAnswer> {
@@ -529,7 +893,7 @@ export async function consultAnswer(
 }
 
 /** What `/operacoes` shows, with the console's answer when `sql` came. */
-export async function operationsPage(
+async function operationsPage(
   operations: Operations,
   runs: Runs,
   sql: string | undefined,
@@ -552,7 +916,7 @@ export async function operationsPage(
 
 /** The banner every Dono page shows an admin while pushes keep failing;
  * null for anyone else, or while they work. */
-export async function pushAlert(
+async function pushAlert(
   owner: Pick<Operator, 'admin'>,
   operations: Operations,
 ): Promise<PushStatus | null> {
@@ -594,11 +958,11 @@ async function evaluateAction(
 const refused = (refusal: OperationsRefusal) => back(`erro=${refusal}`)
 
 type OperationRequest = Pick<Mutation, 'http' | 'headers'> & {
-  action: ReturnType<typeof import('#/content/operations-mutations').operation>
+  action: ReturnType<typeof import('#/content/session-mutations').operation>
 }
 
 /** Start a job or push now, only for an admin on this site. */
-export async function operationsAction(
+async function operationsAction(
   request: OperationRequest,
   owner: Operator | null,
   operations: Operations,
@@ -627,7 +991,7 @@ export async function operationsAction(
 
 /** `GET /operacoes/relatorio.md?data=<day>`: a report as the engine wrote
  * it, to keep. Only an admin Dono; a day with no report is a 404. */
-export async function reportDownload(
+async function reportDownload(
   request: Request,
   owner: Operator | null,
   operations: Operations,
@@ -711,7 +1075,7 @@ const WORDS: Readonly<Record<string, string>> = {
   missing_database: 'sem-banco',
 }
 
-export async function health(engine: Engine): Promise<Response> {
+async function health(engine: Engine): Promise<Response> {
   const outcome = await engine.run(checkDatabase)
   const store = outcome.exitCode === 0 ? await engine.run(storeAnswers) : null
   const word =

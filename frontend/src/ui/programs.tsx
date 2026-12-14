@@ -6,8 +6,8 @@ import {
   PROGRAMS_ACTION,
   type ProgramAnswer,
   type ProgramSaveRefusal,
-} from '#/content/programs'
-import type { MyPrograms } from '#/platform/programs'
+} from '#/content/list-filter-params'
+import type { MyPrograms } from '#/platform/notes'
 import type { SessionPreset } from '#/platform/sessions'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './preset-summary'

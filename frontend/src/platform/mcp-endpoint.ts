@@ -2,7 +2,7 @@
 // the URL of claude.ai's custom connector (#120). The SDK does the resource
 // server's half: the protected resource metadata (RFC 9728), the bearer
 // check and the `401` whose `WWW-Authenticate` points Claude to the
-// metadata. The tokens come from `oauth-server.ts`.
+// metadata. The tokens come from `auth.ts`.
 //
 // Each request builds its own server for the account the token belongs to
 // (`createMcpHandler`'s factory), and each tool call runs on the process's
@@ -17,15 +17,16 @@ import {
   requireBearerAuth,
   type McpHttpHandler,
 } from '@modelcontextprotocol/server'
-import { authFromEnvironment, type Auth } from './auth'
-import { appAdminJobs, appEngine } from './engine'
 import {
+  authFromEnvironment,
+  type Auth,
   accountOf,
   adminOf,
   MCP_SCOPE,
   ownerOf,
   type OAuthServer,
-} from './oauth-server'
+} from './auth'
+import { appAdminJobs, appEngine } from './engine'
 import { serverEnv } from './server-env'
 import { signedSessionLink } from './session-link'
 

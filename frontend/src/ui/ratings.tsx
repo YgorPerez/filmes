@@ -2,7 +2,7 @@ import { rateModeSubmit, rateSubmit } from '#/content/taste-mutations'
 import { MutationForm } from '#/ui/post-form'
 import { ratingField, type RatingRefusal } from '#/content/rating-form'
 import { seenField, RATING_MODE_PATH } from '#/content/gallery-search'
-import { GALLERY_RATING } from './gallery-marks'
+import { GALLERY_RATING } from './gallery-query'
 import { Button, AppLink } from './ds/button'
 import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
 import {
@@ -24,8 +24,8 @@ import {
 } from './search-items'
 import { CatalogSearch } from './film-lookup'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
+import { useHydrated } from './post-form'
 import {
-  useHydrated,
   useMutationSubmit,
   type Answered,
   usePostedFeedback,
@@ -126,7 +126,7 @@ export function RatingPending({
 // (`?filme=`).
 
 /** A film of the results, as the draft keeps it. */
-export type SearchedFilm = {
+type SearchedFilm = {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -168,7 +168,7 @@ function useRated(
   return { ...given, ...rated }
 }
 
-export function RatingSearch({
+function RatingSearch({
   initial,
   rated: given,
   pending,

@@ -1,9 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
 import { setResponseHeaders } from '@tanstack/react-start/server'
 import { ownerMiddleware } from './owner'
-import { sessionLinkHeaders, sessionLinkSearch } from './session-link-address'
-import { nominateSearch } from './nominate-address'
-import { voteSearch } from './session-votes-address'
+import {
+  sessionLinkHeaders,
+  sessionLinkSearch,
+  voteSearch,
+} from './session-link-address'
+import { nominateSearch } from './catalog-search'
 
 // The server functions of the Link da Sessão's public pages: the link
 // itself (#180), the Perguntas par a par (#181), the group swipe's deck
@@ -40,7 +43,7 @@ export const readLinkSeenCheck = createServerFn({ method: 'GET' })
     const { appSessionLink } = await import('#/platform/billboard')
     const link = await appSessionLink(data, context.owner?.person ?? null)
     if (!link) return null
-    const { appSeenCheckOfLink } = await import('#/platform/seen-check')
+    const { appSeenCheckOfLink } = await import('#/platform/nominate')
     return appSeenCheckOfLink(link)
   })
 

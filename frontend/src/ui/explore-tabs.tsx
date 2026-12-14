@@ -1,5 +1,5 @@
 import { AppLink } from './ds/button'
-import { ARRIVALS_PATH } from '#/content/arrivals'
+import { ARRIVALS_PATH } from '#/content/feed'
 import { GALLERY_PATH } from '#/content/gallery-search'
 import { RELEASES_PATH } from '#/content/releases-address'
 import { cx } from './ds/cx'

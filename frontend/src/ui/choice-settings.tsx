@@ -12,7 +12,7 @@ import {
   WEIGHT_STEPS,
   type ChoiceDone,
   type ChoiceRefusal,
-} from '#/content/choice-settings'
+} from '#/content/person-action'
 import { personPath } from '#/content/paths'
 import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './taste-labels'
 import { formatNumber } from './ds/format-number'

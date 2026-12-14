@@ -1,23 +1,22 @@
-import { type Submit as SubmitAction, useHydrated } from './mutation-submit'
-import { controlValues } from './control-values'
+import { type FilterState, FILTER_SHEET, cycle } from './ds/filter-state'
+import { type Submit as SubmitAction } from './mutation-submit'
+import { useHydrated, ValidatedForm } from './post-form'
+import { controlValues, SESSIONS } from './session-actions'
 import { useState, type ReactNode } from 'react'
 import type { HouseholdDefaults } from '#/content/household-collection'
 import { MAX_CHILD_AGE, MOOD_SEAT } from '#/content/session-request'
-import type { DefaultsChoices } from '#/platform/household-defaults'
+import type { DefaultsChoices } from '#/platform/households'
 import { DjPanel, PanelButton, usePanel } from './dj-panel'
 import { chipMoods } from './dj-panel-moods'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { buttonClass } from './ds/button-class'
 import { FilterFields } from './ds/filter-fields'
-import { FILTER_SHEET, cycle, type FilterState } from './ds/filter-state'
 import { TriChip } from './ds/tri-chip'
 import { Option } from './ds/option'
-import { ValidatedForm } from './post-form'
 import { SelectField, ActionTextField } from './person-parts'
-import { ONLY_OURS } from './only-ours-open'
 import { movedSteps } from './preset-summary'
-import { SESSIONS } from './session-actions'
 import { BusyLabel } from './ds/busy-label'
+import { ONLY_OURS } from './only-ours-open'
 
 // The form of what a Programa marks: a Casa's Padrões (#489) and a
 // Programa on Meu gosto (#1154) are the same fields.
@@ -32,8 +31,11 @@ import { BusyLabel } from './ds/busy-label'
 // may hold several.
 
 const copy = HOUSEHOLD_DEFAULTS
+
 const form = SESSIONS.form
+
 const pills = 'flex flex-wrap gap-sm'
+
 const grid = 'grid grid-cols-1 gap-lg sm:grid-cols-2'
 
 const CHILD_OPTIONS = [

@@ -9,8 +9,10 @@ import {
   galleryQuery,
   galleryViewOf,
   nominationSessionsQuery,
+  postNominate,
+  postSeen,
+  postWatchlist,
 } from '#/ui/gallery-query'
-import { postNominate, postSeen, postWatchlist } from '#/ui/gallery-marks'
 import { useKeptListPages } from '#/ui/infinite-list'
 import { PageSkeleton } from '#/ui/page-skeleton'
 import { pendingShape } from '#/ui/page-pending'

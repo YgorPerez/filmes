@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readImportsPage } from '#/content/imports'
-import { doneOf, importsSearch } from '#/content/imports-search'
+import { readImportsPage } from '#/content/people'
+import { doneOf, importsSearch } from '#/content/gallery-search'
 import { PersonExportScreen } from '#/ui/imports'
 
 // The Dono's own Levar daqui (#1421), under Meu gosto.

@@ -1,6 +1,6 @@
 import type { HouseholdListNotice } from '#/content/household-form'
 import { createContext } from 'react'
-import type { WantedList } from '#/platform/household-list-wanted'
+import type { WantedList } from '#/platform/session-link'
 
 /** "A", "A e B", "A, B e C". */
 const joined = (items: readonly string[]) =>

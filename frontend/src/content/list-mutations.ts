@@ -1,6 +1,170 @@
+import {
+  input,
+  type Command,
+  routeInput,
+  submit,
+  segment,
+} from './mutation-call'
 import { createServerFn } from '@tanstack/react-start'
-import { requestContext } from './mutation-context'
+import { requestContext, parameter } from './mutation-context'
 import { field, searchAsked } from './form-fields'
+
+const householdActionInput = input(
+  { action: 'acao', name: 'nome', person: 'pessoa' },
+  { services: 'servico' },
+)
+export type HouseholdActionInput = ReturnType<typeof householdActionInput.read>
+export type HouseholdActionCommand = Command<HouseholdActionInput>
+
+const householdCollectionInput = input({
+  action: 'acao',
+  film: 'filme',
+  format: 'formato',
+})
+export type HouseholdCollectionInput = ReturnType<
+  typeof householdCollectionInput.read
+>
+export type HouseholdCollectionCommand = Command<HouseholdCollectionInput>
+
+export const householdListInput = input({
+  action: 'acao',
+  film: 'filme',
+  back: 'volta',
+})
+export type HouseholdListInput = ReturnType<typeof householdListInput.read>
+export type HouseholdListCommand = Command<HouseholdListInput>
+
+const householdDefaultsInput = input({}, {}, 'filters')
+export type HouseholdDefaultsInput = ReturnType<
+  typeof householdDefaultsInput.read
+>
+export type HouseholdDefaultsCommand = Command<HouseholdDefaultsInput>
+
+const householdShowsInput = input(
+  { action: 'acao', show: 'serie', upTo: 'ate', now: 'agora' },
+  { episodes: 'episodio' },
+)
+type HouseholdShowsInput = ReturnType<typeof householdShowsInput.read>
+export type HouseholdShowsCommand = Command<HouseholdShowsInput>
+
+const householdCreateInput = input({ name: 'nome' }, { members: 'pessoas' })
+export type HouseholdCreateInput = ReturnType<typeof householdCreateInput.read>
+export type HouseholdCreateCommand = Command<HouseholdCreateInput>
+
+export const linkListInput = input({
+  session: 'sessao',
+  token: 'chave',
+  person: 'presente',
+  action: 'acao',
+  film: 'filme',
+  back: 'volta',
+})
+type LinkListInput = ReturnType<typeof linkListInput.read>
+export type LinkListCommand = Command<LinkListInput>
+
+const householdActionMutation = createServerFn({ method: 'POST' })
+  .validator(routeInput('household', householdActionInput))
+  .handler(async ({ data }) => {
+    const { serveHouseholdAction } = await import('#/platform/households')
+    return serveHouseholdAction(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
+  })
+export const householdActionSubmit = submit(
+  householdActionMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdActionInput.read(form),
+  }),
+)
+
+const householdCollectionMutation = createServerFn({ method: 'POST' })
+  .validator(routeInput('household', householdCollectionInput))
+  .handler(async ({ data }) => {
+    const { serveHouseholdCollection } = await import('#/platform/households')
+    return serveHouseholdCollection(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
+  })
+export const householdCollectionSubmit = submit(
+  householdCollectionMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdCollectionInput.read(form),
+  }),
+)
+
+const householdListMutation = createServerFn({ method: 'POST' })
+  .validator(routeInput('household', householdListInput))
+  .handler(async ({ data }) => {
+    const { serveHouseholdList } = await import('#/platform/household-list')
+    return serveHouseholdList(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
+  })
+export const householdListSubmit = submit(
+  householdListMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdListInput.read(form),
+  }),
+)
+
+const householdDefaultsMutation = createServerFn({ method: 'POST' })
+  .validator(routeInput('household', householdDefaultsInput))
+  .handler(async ({ data }) => {
+    const { serveHouseholdDefaults } = await import('#/platform/households')
+    return serveHouseholdDefaults(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
+  })
+export const householdDefaultsSubmit = submit(
+  householdDefaultsMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdDefaultsInput.read(form),
+  }),
+)
+
+const householdShowsMutation = createServerFn({ method: 'POST' })
+  .validator(routeInput('household', householdShowsInput))
+  .handler(async ({ data }) => {
+    const { serveHouseholdShows } = await import('#/platform/household-list')
+    return serveHouseholdShows(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
+  })
+export const householdShowsSubmit = submit(
+  householdShowsMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdShowsInput.read(form),
+  }),
+)
+
+const householdCreateMutation = createServerFn({ method: 'POST' })
+  .validator(householdCreateInput.decode)
+  .handler(async ({ data }) => {
+    const { serveHouseholdCreate } = await import('#/platform/households')
+    return serveHouseholdCreate({ ...requestContext(), data })
+  })
+export const householdCreateSubmit = submit(
+  householdCreateMutation,
+  householdCreateInput.read,
+)
+
+const linkListMutation = createServerFn({ method: 'POST' })
+  .validator(linkListInput.decode)
+  .handler(async ({ data }) => {
+    const { serveLinkList } = await import('#/platform/household-list')
+    return serveLinkList({ ...requestContext(), data })
+  })
+export const linkListSubmit = submit(linkListMutation, linkListInput.read)
 
 export type ListEdit = {
   id: string

@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { claimKeeperSearch } from '#/content/claim-link-address'
-import { readClaimKeeperPage } from '#/content/claim-link'
+import { claimKeeperSearch } from '#/content/paths'
+import { readClaimKeeperPage } from '#/content/households'
 import { ClaimKeeper } from '#/ui/claim-link'
 import { UnknownPerson } from '#/ui/person'
 

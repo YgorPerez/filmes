@@ -1,49 +1,613 @@
-import { joinCodeSubmit } from '#/content/link-mutations'
 import {
-  useEffect,
   useId,
   useState,
+  type KeyboardEvent,
+  type FormEventHandler,
+  type ReactNode,
+  useEffect,
   useRef,
   type FormEvent,
-  type ReactNode,
   Fragment,
 } from 'react'
-import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/join-code'
-import { buttonVariants, SESSIONS, TONIGHT } from './session-actions'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
-import { ValidatedForm, MutationForm } from './post-form'
-import { JOIN_CODE, GUEST_IMPORT } from './guest-import-refusals'
-import { BusyLabel } from './ds/busy-label'
-import { useHydrated } from './mutation-submit'
+import { InlineIcon as Icon, InlineIcon, Icon as DsIcon } from './ds/icons'
+import {
+  SESSIONS,
+  buttonVariants,
+  TONIGHT,
+  type Missing,
+} from './session-actions'
+import type { SessionLinkView, LinkPerson } from '#/platform/session-link'
 import { AppLink } from './ds/button'
+import { tonightSubmit } from '#/content/billboard-mutations'
+import { MutationForm, ValidatedForm, useHydrated } from './post-form'
+import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
+import { AgeRating, FilmDetails, ChipAgeRating } from './film-details'
+import { WatchProvidersBlock } from './watch-providers'
+import { FilmTitle } from './ds/film-title'
+import { joinCodeSubmit } from '#/content/link-mutations'
+import {
+  JOIN_CODE_ACTION,
+  type JoinCodeRefusal,
+} from '#/content/session-link-address'
+import { JOIN_CODE, GUEST_IMPORT } from './guest-import-refusals'
+import { GuestTasteInvite } from './guest-link'
+import { BusyLabel } from './ds/busy-label'
 import { attendeeEditSubmit } from '#/content/session-mutations'
 import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-search'
 import type { PersonCreateRefusal } from '#/content/person-action'
-import { sessionPath } from '#/content/session-paths'
+import { sessionPath, personPath } from '#/content/paths'
 import type { SessionItem, SessionPerson } from '#/platform/sessions'
-import { AttendeeCombobox, AttendeeSelect } from './attendee-combobox'
 import { SessionFrame, SessionDate, Avatars } from './session-frame'
 import { Option } from './ds/option'
 import { Alert } from './ds/status'
 import { PEOPLE } from './people-labels'
 import { Section, ActionTextField } from './person-parts'
-import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
-import { hasVoted } from './link-votes'
 import { weekdayDate } from './dates'
-import { ChipAgeRating } from './age-rating'
 import { Chip } from './ds/chip'
-import { Icon as DsIcon } from './ds/icons'
-import { GuestTasteInvite } from './guest-link'
 import { Avatar } from './ds/avatar'
 import { ShelfLabel, FilmCover } from './session-marks'
-import { joinDurations } from './billboard-request'
+import { joinDurations, PARTICIPATION } from './billboard-request'
 import { NOMINATE } from './seen-check-tiles'
-import { PARTICIPATION } from './session-names'
-import { SessionAllYes } from './session-all-yes'
-import { SessionTonight } from './session-tonight'
 import { VOTES } from './vote-sides'
-import { personPath } from '#/content/paths'
+import { hasVoted } from './link-votes'
+
+// Whoever is not a chip of "Quem vai assistir?" (#1156): the Pessoas the
+// Dono follows and the ones without a Conta she keeps, in a combobox (ARIA
+// 1.2, list autocomplete) searched by name, with "Criar pessoa nova" as its
+// last option. The arrows walk the list, Enter takes the option walked to
+// (the first, with none walked to) and never sends the form around the
+// field, Esc closes it. Before the JavaScript, `AttendeeSelect` is the same
+// list in a select the form posts as one more Presente.
+
+const copy = SESSIONS.form.others
+
+/** A Pessoa the list offers. */
+type AttendeeChoice = { readonly person: string; readonly name: string }
+
+/** `text` as the search compares it: no case, no accents. */
+const plain = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .toLowerCase()
+    .trim()
+
+/** Whether the name has the text wanted, both as `plain` leaves them. */
+const named = (name: string, wanted: string) => plain(name).includes(wanted)
+
+/** The options whose name has what was typed, in the list's order. */
+const matching = (options: readonly AttendeeChoice[], typed: string) => {
+  const wanted = plain(typed)
+  return wanted === ''
+    ? options
+    : options.filter((option) => named(option.name, wanted))
+}
+
+/** Where the arrows move `active` among `count` options; -1 is none. */
+const step = (active: number, count: number, key: string) =>
+  key === 'ArrowDown'
+    ? (active + 1) % count
+    : active <= 0
+      ? count - 1
+      : active - 1
+
+const OPTION =
+  'flex min-h-touch cursor-pointer items-center border-rule px-lg py-xs not-first:border-t hover:bg-surface-2 aria-selected:bg-surface-2'
+
+type ComboboxProps = {
+  options: readonly AttendeeChoice[]
+  onPick: (person: string) => void
+  /** "Criar pessoa nova", with the name typed so far. Absent, the list
+   * has no such option (Editar o pedido). */
+  onCreate?: (typed: string) => void
+}
+
+/** The combobox's state: what was typed, the options it finds, the one
+ * the arrows walked to and what the keys do. */
+function useAttendeeList({ options, onPick, onCreate }: ComboboxProps) {
+  const [typed, setTyped] = useState('')
+  const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(-1)
+  const found = matching(options, typed)
+  const count = found.length + (onCreate ? 1 : 0)
+
+  const close = () => {
+    setOpen(false)
+    setActive(-1)
+  }
+  const type = (text: string) => {
+    setTyped(text)
+    setOpen(true)
+    setActive(-1)
+  }
+  const take = (index: number) => {
+    const option = found[index]
+    if (option) onPick(option.person)
+    else if (onCreate && index === found.length) onCreate(typed.trim())
+    else return
+    setTyped('')
+    close()
+  }
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') return close()
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      setOpen(true)
+      if (count > 0) setActive((now) => step(now, count, event.key))
+      return
+    }
+    if (event.key !== 'Enter') return
+    // Enter is the list's, never the form's.
+    event.preventDefault()
+    if (open) take(active === -1 ? 0 : active)
+    else setOpen(true)
+  }
+  const show = () => setOpen(true)
+  return { typed, open, active, found, close, type, take, onKeyDown, show }
+}
+
+type AttendeeList = ReturnType<typeof useAttendeeList>
+
+const optionId = (id: string, index: number) => `${id}-option-${index}`
+
+/** An option of the list: a tap, or Enter on it, takes it. */
+function ListOption({
+  id,
+  selected,
+  onTake,
+  className = OPTION,
+  children,
+}: {
+  id: string
+  selected: boolean
+  onTake: () => void
+  className?: string
+  children: string
+}) {
+  return (
+    <li
+      id={id}
+      role="option"
+      tabIndex={-1}
+      aria-selected={selected}
+      onClick={onTake}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') onTake()
+      }}
+      className={className}
+    >
+      {children}
+    </li>
+  )
+}
+
+/** The list under the field: the Pessoas found, then "Criar pessoa nova". */
+function Options({
+  id,
+  list,
+  create,
+}: {
+  id: string
+  list: AttendeeList
+  create: boolean
+}) {
+  const { typed, open, active, found, take } = list
+  return (
+    <ul
+      id={`${id}-list`}
+      role="listbox"
+      aria-label={copy.list}
+      hidden={!open}
+      // The mouse down keeps the focus in the field, so the tap lands
+      // before the list closes.
+      onMouseDown={(event) => event.preventDefault()}
+      className="absolute inset-x-0 top-[calc(100%+6px)] z-20 max-h-[min(50vh,320px)] overflow-y-auto rounded-card border border-rule bg-surface text-ink"
+    >
+      {found.length === 0 && (
+        <li role="presentation" className="px-lg py-sm text-meta text-ink-2">
+          {copy.none}
+        </li>
+      )}
+      {found.map((option, index) => (
+        <ListOption
+          key={option.person}
+          id={optionId(id, index)}
+          selected={index === active}
+          onTake={() => take(index)}
+        >
+          {option.name}
+        </ListOption>
+      ))}
+      {create && (
+        <ListOption
+          id={optionId(id, found.length)}
+          selected={active === found.length}
+          onTake={() => take(found.length)}
+          className={`${OPTION} font-display font-bold`}
+        >
+          {typed.trim() === '' ? copy.create : copy.createNamed(typed.trim())}
+        </ListOption>
+      )}
+    </ul>
+  )
+}
+
+function AttendeeCombobox(props: ComboboxProps) {
+  const id = useId()
+  const list = useAttendeeList(props)
+  const { open, active } = list
+  return (
+    <div className="relative">
+      <FieldLabel label={copy.label} hint={copy.hint}>
+        {/* The search mark says the field looks people up (#1166). */}
+        <span className="relative flex">
+          <Icon
+            name="search"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-2"
+          />
+          <input
+            type="text"
+            role="combobox"
+            aria-expanded={open}
+            aria-controls={`${id}-list`}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              open && active !== -1 ? optionId(id, active) : undefined
+            }
+            autoComplete="off"
+            placeholder={copy.placeholder}
+            value={list.typed}
+            onChange={(event) => list.type(event.target.value)}
+            onFocus={list.show}
+            onClick={list.show}
+            onBlur={list.close}
+            onKeyDown={list.onKeyDown}
+            className={`${FIELD} w-full pl-10`}
+          />
+        </span>
+      </FieldLabel>
+      <Options id={id} list={list} create={Boolean(props.onCreate)} />
+    </div>
+  )
+}
+
+/** The same list before the JavaScript: a select the form posts as one
+ * more of `presentes`; "Escolha" posts nobody. */
+function AttendeeSelect({ options }: { options: readonly AttendeeChoice[] }) {
+  if (options.length === 0) return null
+  return (
+    <FieldLabel label={copy.label} hint={copy.hint}>
+      <select name="presentes" defaultValue="" className={FIELD}>
+        <option value="">{copy.choose}</option>
+        {options.map((option) => (
+          <option key={option.person} value={option.person}>
+            {option.name}
+          </option>
+        ))}
+      </select>
+    </FieldLabel>
+  )
+}
+
+/** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
+ * without who is still voting. */
+type TonightFilm = {
+  film: string
+  title: string
+  /** Its Motivo; null with none. */
+  reason: string | null
+  confirmed: boolean
+  /** The Votos' match confirmed it (#1511): "Deu match". */
+  match?: true
+  /** Where to watch it in Brazil (#482); absent when TMDB did not answer
+   * or does not know the film. */
+  watchProviders?: WatchProviders
+}
+
+type Ask = string | (() => void)
+
+const NOBODY: Missing = { you: false, others: [] }
+
+/** Where Confirmar posts tonight's film (`filme`), and how in the app. */
+export type Confirm = {
+  action: string
+  post?: { onSubmit: FormEventHandler<HTMLFormElement>; busy: string | null }
+}
+
+type SessionTonightProps = {
+  tonight: TonightFilm
+  /** Who has not voted yet: the Dono who looks, and the others by name;
+   * nobody by default. */
+  waiting?: Missing
+  /** The suggestion shows: everyone voted, or the Dono asked. */
+  shown: boolean
+  /** Where Confirmar posts; null for whoever cannot confirm. */
+  confirm?: Confirm | null
+  /** "Sugerir com os Votos de agora": its address, or what it does where
+   * there is none (MCP Apps); null for whoever cannot ask. */
+  ask?: Ask | null
+  /** "Contar como foi"; null where there is none. */
+  feedback?: string | null
+  /** The film's Ficha técnica, as its card on the Cartaz has it (#572);
+   * null where there is none (the Link da Sessão). */
+  details?: Details | null
+  /** Every Presente said yes to this very film (#647): the card says so,
+   * and Todos toparam has no card of its own (#1036). */
+  allYes?: boolean
+  /** The film is the first of the list: the card says "O que teve mais
+   * sins" (the Ordem is gone, #1529, #1530). A film nobody voted on may
+   * sit above it (#1075). */
+  first?: boolean
+  /** What whoever cannot confirm reads in Confirmar's place; "Quem abriu
+   * a Sessão confirma." by default. */
+  instead?: ReactNode
+  /** Someone sent her Votos: "Sugerir" waits for the first, with nothing
+   * to suggest from before it (#1359). */
+  voted?: boolean
+}
+
+/** Hoje é este (#398), on the Session's page and on the Link da Sessão:
+ * tonight's film, the first of the group order, with its Motivo and,
+ * where the Cartaz has them, its ClassInd and compact Ficha técnica
+ * (#572). Once
+ * everyone voted (or the Dono asked: `shown`), the suggestion, with
+ * Confirmar for a Dono among the Presentes (`confirm`, posted with
+ * `filme`); before, who is still voting and, for the Dono, the way to ask
+ * (`ask`). Confirmed, the film, that the Votos closed and "conte como
+ * foi" (`feedback`). Both say where to watch it (#482). */
+export function SessionTonight({
+  tonight,
+  waiting = NOBODY,
+  shown,
+  confirm = null,
+  ask = null,
+  feedback = null,
+  details = null,
+  allYes = false,
+  first = true,
+  instead = null,
+  voted = true,
+}: SessionTonightProps) {
+  if (!tonight.confirmed && !shown)
+    return <Waiting waiting={waiting} ask={voted ? ask : null} />
+  const heading = headingOf(tonight, allYes)
+  // Todos toparam is the title, the reason and Confirmar: the Ficha is
+  // on the film's card, below (#1359).
+  const ficha = allYes && !tonight.confirmed ? null : details
+  return (
+    <section
+      aria-labelledby="hoje-e-este"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-sm">
+        <h2 id="hoje-e-este" className="text-caption text-fg-2">
+          {heading}
+        </h2>
+        {tonight.confirmed && <ConfirmedMark />}
+      </div>
+      <TonightTitle
+        tonight={tonight}
+        ageRating={ficha?.ageRating}
+        first={first}
+      />
+      <WatchProvidersBlock providers={tonight.watchProviders} />
+      {ficha && <FilmDetails details={ficha} density="compact" />}
+      {tonight.confirmed ? (
+        <Closed feedback={feedback} />
+      ) : (
+        <Suggestion
+          film={tonight.film}
+          waiting={waiting}
+          confirm={confirm}
+          label={heading}
+          instead={instead}
+        />
+      )}
+    </section>
+  )
+}
+
+/** Confirmed: more than the suggestion without its "?" (#1359), a ✓ and
+ * the word as plain text, never framed like a button (#1649). */
+function ConfirmedMark() {
+  return (
+    <span className="inline-flex items-center gap-2xs text-caption font-semibold text-fg">
+      <InlineIcon name="check" className="size-[14px] text-ok" />
+      {TONIGHT.confirmedMark}
+    </span>
+  )
+}
+
+/** Confirmed, suggested, or the one everyone said yes to. */
+function headingOf(tonight: TonightFilm, allYes: boolean) {
+  if (tonight.match) return TONIGHT.match
+  if (tonight.confirmed) return TONIGHT.confirmed
+  return allYes ? TONIGHT.allYesTonight : TONIGHT.suggested
+}
+
+/** The film's title with its ClassInd seal, and why it comes first. */
+function TonightTitle({
+  tonight,
+  ageRating,
+  first,
+}: {
+  tonight: TonightFilm
+  ageRating: Details['ageRating'] | undefined
+  first: boolean
+}) {
+  const why = [
+    first ? TONIGHT.first : null,
+    tonight.reason ? TONIGHT.reason(tonight.reason) : null,
+  ].filter((part) => part !== null)
+  return (
+    <>
+      <div className="flex items-center gap-sm">
+        <FilmTitle
+          as="p"
+          title={tonight.title}
+          titleClassName="text-title-m text-balance"
+        />
+        {ageRating && <AgeRating rating={ageRating} />}
+      </div>
+      {why.length > 0 && <p className="text-fg-2">{TONIGHT.why(why)}</p>}
+    </>
+  )
+}
+
+/** Still to confirm: who is missing, and Confirmar for a Dono. */
+function Suggestion({
+  film,
+  waiting,
+  confirm,
+  label,
+  instead,
+}: {
+  film: string
+  waiting: Missing
+  confirm: Confirm | null
+  label: string
+  instead: ReactNode
+}) {
+  return (
+    <>
+      {(waiting.you || waiting.others.length > 0) && (
+        <p className="text-fg-2">{TONIGHT.sofar(waiting)}</p>
+      )}
+      {confirm ? (
+        <ConfirmForm confirm={confirm} film={film} label={label} />
+      ) : (
+        (instead ?? <p className="text-fg-2">{TONIGHT.ownerConfirms()}</p>)
+      )}
+    </>
+  )
+}
+
+/** Before everyone voted: who is missing, and the Dono's ask. */
+function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
+  return (
+    <section
+      aria-label={TONIGHT.suggested}
+      className="flex flex-wrap items-center gap-sm text-fg-2"
+    >
+      <p>{TONIGHT.waiting(waiting)}</p>
+      {typeof ask === 'string' && (
+        <AppLink href={ask} className={buttonVariants({ variant: 'option' })}>
+          {TONIGHT.ask}
+        </AppLink>
+      )}
+      {typeof ask === 'function' && (
+        <button
+          type="button"
+          onClick={ask}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {TONIGHT.ask}
+        </button>
+      )}
+    </section>
+  )
+}
+
+/** Confirmed: the Votos closed, and "Contar como foi" as a button: the
+ * next step, not a link in a sentence (#1036). */
+function Closed({ feedback }: { feedback: string | null }) {
+  return (
+    <div className="flex flex-col items-start gap-sm">
+      <p>
+        {TONIGHT.closed}
+        {feedback && ` ${TONIGHT.after}`}
+      </p>
+      {feedback && (
+        <AppLink
+          href={feedback}
+          className={buttonVariants({ variant: 'option' })}
+        >
+          {TONIGHT.tell}
+        </AppLink>
+      )}
+    </div>
+  )
+}
+
+/** Confirmar: posts `film` as tonight's film, under `label`. */
+export function ConfirmForm({
+  confirm,
+  film,
+  label,
+  button = TONIGHT.confirm,
+  beside = null,
+}: {
+  confirm: Confirm
+  film: string
+  label: string
+  /** The button's words: "Confirmar", or Surpreenda-me's "Hoje é este"
+   * (#935). */
+  button?: string
+  /** On the button's row, after it: Surpreenda-me's "Outro" (#1457). */
+  beside?: ReactNode
+}) {
+  return (
+    <MutationForm
+      submit={tonightSubmit}
+      values={{ filme: film }}
+
+      action={confirm.action}
+      onSubmit={confirm.post?.onSubmit}
+      aria-label={label}
+      className="flex flex-wrap items-center gap-sm"
+    >
+      <button
+        type="submit"
+        name="hoje"
+        value="sim"
+        disabled={confirm.post != null && confirm.post.busy !== null}
+        className={buttonVariants()}
+      >
+        {button}
+      </button>
+      {beside}
+      {confirm.post?.busy === 'hoje' && (
+        <p role="status">{TONIGHT.confirming}</p>
+      )}
+    </MutationForm>
+  )
+}
+
+/** Todos toparam (#647), on the Cartaz and on the Link da Sessão: the
+ * first film, in the group order, every Presente sent a yes to, as soon as
+ * she did. A Dono among the Presentes confirms it as Hoje é este right
+ * there (`confirm`); whoever else looks reads who confirms. */
+export function SessionAllYes({
+  film,
+  title,
+  confirm = null,
+  instead = null,
+}: {
+  film: string
+  title: string
+  /** Where Confirmar posts; null for whoever cannot confirm. */
+  confirm?: Confirm | null
+  /** What whoever cannot confirm reads instead; "Quem abriu a Sessão
+   * confirma." by default. */
+  instead?: ReactNode
+}) {
+  const label = TONIGHT.allYes(title)
+  return (
+    <section
+      aria-label={label}
+      className="flex flex-wrap items-center gap-sm rounded-md border border-line bg-raised p-lg"
+    >
+      <p className="text-title-m text-balance">{label}</p>
+      {confirm ? (
+        <ConfirmForm confirm={confirm} film={film} label={label} />
+      ) : (
+        (instead ?? <p className="text-fg-2">{TONIGHT.ownerConfirms()}</p>)
+      )}
+    </section>
+  )
+}
 
 // "Tenho um código" (#646): on a TV browser or a borrowed phone, the
 // Session's six characters from under the Cartaz's QR instead of the long
@@ -520,10 +1084,10 @@ export function SessionAttendees({
 // label, each Presente in her colour with her initial. No Evidence, Fato or
 // Nota prevista reaches it.
 
-type Film = SessionLinkView['films'][number]
+type SessionLinkFilm = SessionLinkView['films'][number]
 
 /** "2021 · 1h44 · Drama": the chips of a film's card. */
-function FilmFacts({ film }: { film: Film }) {
+function FilmFacts({ film }: { film: SessionLinkFilm }) {
   const { card } = film
   if (!card) return null
   const chips = [
@@ -724,7 +1288,7 @@ function LinkFilmRow({
   first,
   arrived = false,
 }: {
-  film: Film
+  film: SessionLinkFilm
   first: boolean
   arrived?: boolean
 }) {
@@ -999,8 +1563,9 @@ function SentHeading() {
 
 /** How many films still wait for her Voto: her own Indicação does not,
  * it counts as her sim (#967). */
-const awaitingVote = (films: readonly Pick<Film, 'mine' | 'nomination'>[]) =>
-  films.filter((f) => f.mine === null && !f.nomination?.yours).length
+const awaitingVote = (
+  films: readonly Pick<SessionLinkFilm, 'mine' | 'nomination'>[],
+) => films.filter((f) => f.mine === null && !f.nomination?.yours).length
 
 /** The call to vote before her first Votos. */
 function VoteInvite({ deck }: { deck: string }) {

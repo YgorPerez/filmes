@@ -1,5 +1,3 @@
-import { SHOW_MARK_PATH, type ShowFormWhere } from '#/content/show-progress'
-
 /** "1 episódio", "3 episódios". */
 const episodes = (n: number) => (n === 1 ? '1 episódio' : `${n} episódios`)
 
@@ -46,55 +44,3 @@ export const SHOW_PROGRESS = {
   /** A show the notice names that left the list. */
   someShow: 'A série',
 } as const
-
-export const SHOW_SEASONS = {
-  title: 'Temporadas',
-  /** "Temporada 2". */
-  season: (n: number) => `Temporada ${n}`,
-  /** "2015 · 29min": what the IMDb gives of an episode. */
-  meta: (year: number | null, runtime: string | null) =>
-    [year === null ? null : String(year), runtime].filter(Boolean).join(' · '),
-  /** Where she is: the next episode, or the first before she starts. */
-  next: (code: string | null, title: string) =>
-    `A seguir: ${code ?? 'próximo episódio'} · ${title}`,
-  stopped: (code: string) => `Você parou em ${code}.`,
-  notStarted: 'Você ainda não começou esta série.',
-  /** A show whose episodes the Catálogo lacks (#1042): no place to say. */
-  noEpisodes:
-    'Ainda não temos os episódios desta série, então não dá para marcar o que você viu.',
-  finished: (code: string | null) =>
-    code ? `Você terminou a série em ${code}.` : 'Você terminou a série.',
-  watched: 'visto',
-  mark: 'Marcar até aqui',
-  marking: 'Salvando…',
-  /** The button's name for a screen reader: up to which episode of which
-   * show. */
-  markLabel: (code: string | null, show: string) =>
-    `Marcar até ${code ?? 'este episódio'} de ${show}`,
-  /** The ⋯ of an episode after the next (#1368). */
-  menuLabel: (code: string | null, show: string) =>
-    `Mais sobre ${code ?? 'este episódio'} de ${show}`,
-} as const
-
-// Where the forms of a Continuar assistindo post: a Pessoa's list goes to
-// `/series/marcar` (#520), a Casa's to its own address (#526).
-
-/** Where a list's forms post, and the hidden fields that say whose list
- * it is: hers (`personTarget`) or a Casa's. */
-export type ShowFormTarget = {
-  household?: string
-  action: string
-  fields: Readonly<Record<string, string>>
-  /** The button that marks the next episode: "Vi", or "Vimos". */
-  seen: string
-}
-
-/** Her list's forms: `/series/marcar`, back to the page `where` names. */
-export const personTarget = (
-  person: string,
-  where: ShowFormWhere,
-): ShowFormTarget => ({
-  action: SHOW_MARK_PATH,
-  fields: { pessoa: person, voltar: where },
-  seen: SHOW_PROGRESS.seen,
-})

@@ -48,6 +48,6 @@ export const readOwnerNominateCheck = createServerFn({ method: 'GET' })
   })
   .handler(async ({ data, context }) => {
     requireOwner(context.owner)
-    const { appNominationCheck } = await import('#/platform/gallery-nominate')
+    const { appNominationCheck } = await import('#/platform/nominate')
     return appNominationCheck(context.owner.person, data.sessao, data.filmes)
   })

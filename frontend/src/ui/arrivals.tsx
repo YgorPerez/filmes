@@ -1,16 +1,19 @@
 import { WATCH } from './service-ids'
+import { ServiceLogo } from './watch-providers'
 import { AppLink } from './ds/button'
 import { filmPath } from '#/content/releases-address'
-import type { ArrivalCard, ArrivalsScreenPage } from '#/platform/arrivals'
+import type { ArrivalCard, ArrivalsScreenPage } from '#/platform/catalog-search'
 import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import type { MorePages } from './more-button'
-import { LoadMoreFoot, PagedList } from './paged-list'
-import { ServiceLogo } from './watch-providers'
-import { SocialPage } from './social-page'
+import {
+  type MorePages,
+  LoadMoreFoot,
+  PagedList,
+  SocialPage,
+} from './social-page'
 import { ExploreTabs } from './explore-tabs'
 
 const ARRIVALS = {

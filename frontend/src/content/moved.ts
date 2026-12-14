@@ -3,12 +3,15 @@
 // is Meu gosto. Client-safe.
 
 import { redirect } from '@tanstack/react-router'
-import { importsPath, MY_TASTE, QUEUE_PATH, RATINGS_PATH } from './paths'
 import {
+  importsPath,
+  MY_TASTE,
+  QUEUE_PATH,
+  RATINGS_PATH,
   feedbackPath,
   PENDING_FEEDBACK_FILTER,
   SESSIONS_PATH,
-} from './session-paths'
+} from './paths'
 
 /** Where each old page went. */
 export const MOVED_TO = {

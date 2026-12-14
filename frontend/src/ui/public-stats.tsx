@@ -10,13 +10,9 @@ import { PageHead } from './ds/page-head'
 import { Alert } from './person-parts'
 import { PUBLIC_STATS } from './group-members'
 import { PeriodTabs, StatsBody, StatsYearTabs, type StatsLinks } from './stats'
-import { STATS } from './stats-kinds'
-import type { PublicYearInReviewPage } from '#/platform/public-stats'
+import { STATS, YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './stats-kinds'
+import type { PublicYearInReviewPage } from '#/platform/stats'
 import { ReviewBody, YearInReviewShare } from './year-in-review'
-import {
-  YEAR_IN_REVIEW,
-  YEAR_IN_REVIEW_CARD,
-} from './year-in-review-card-films'
 
 // Her Estatísticas on her Perfil (#627, map #586), at
 // `/u/<handle>/estatisticas`, open to anyone who may see the Perfil: the

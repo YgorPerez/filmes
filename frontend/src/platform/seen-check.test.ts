@@ -9,13 +9,15 @@ import {
 } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
-import { sessionLinkPath } from '#/content/session-link-address'
-import { sessionLinkSearch } from '#/content/session-link-address'
+import {
+  sessionLinkPath,
+  sessionLinkSearch,
+} from '#/content/session-link-address'
 import {
   linkSeenCheck,
   linkSeenCheckAction,
   sessionSeenCheck,
-} from './seen-check'
+} from './nominate'
 import { issueSessionLink } from './session-link'
 
 const ORIGIN = 'https://cinema.example'

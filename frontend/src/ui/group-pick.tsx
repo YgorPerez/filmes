@@ -1,15 +1,14 @@
 import { AppLink } from './ds/button'
 import { groupPickSubmit } from '#/content/link-mutations'
 import { useRef, type RefObject } from 'react'
-import type { PairwisePage, PickGroup } from '#/platform/pairwise'
+import type { PairwisePage, PickGroup } from '#/platform/session-votes'
 import { buttonVariants } from './session-actions'
-import { ValidatedForm } from './post-form'
+import { ValidatedForm, useHydrated } from './post-form'
 import { Alert } from './ds/status'
 import { GROUP_PICK } from './session-feedback'
 import type { PairwiseLink } from './pairwise'
 import { FilmCover } from './session-marks'
 import { useMarkedAtHydration } from './marked-at-hydration'
-import { useHydrated } from './mutation-submit'
 
 /** One group, as a compact row (#1099): a checkbox with the group's name,
  * its labels and its three tapes side by side; the titles are for the
@@ -146,6 +145,16 @@ function GroupCards({
   )
 }
 
+type GroupPickQuestionProps = {
+  groups: NonNullable<PairwisePage['groups']>
+  link: PairwiseLink
+  failed?: boolean
+  back: string
+  owner?: string | null
+  /** She is a Dona: no one else decides on her answer (#1214). */
+  dona?: boolean
+}
+
 /** `/participar/perguntas` before the pairs (#415): "Qual destes grupos tem
  * mais a sua cara?", the groups as cards to mark, 1 to `max` of them, as a
  * plain form to `/participar/perguntas/grupos` (with the JavaScript, by
@@ -159,15 +168,7 @@ export function GroupPickQuestion({
   back,
   owner = null,
   dona = false,
-}: {
-  groups: NonNullable<PairwisePage['groups']>
-  link: PairwiseLink
-  failed?: boolean
-  back: string
-  owner?: string | null
-  /** She is a Dona: no one else decides on her answer (#1214). */
-  dona?: boolean
-}) {
+}: GroupPickQuestionProps) {
   // A group marked before the page hydrates counts too (#984).
   const boxes = useRef<HTMLFieldSetElement>(null)
   const { marked: picked, mark } = useMarkedAtHydration(boxes, () => [])

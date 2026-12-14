@@ -2,16 +2,6 @@ import type { RatingRefusal } from '#/content/rating-form'
 import { ratingText } from './ds/nota'
 import { openStorage } from './billboard-marks'
 
-export const RATING_SCALE = {
-  /** The group's name, unless the screen gives its own. */
-  label: 'Nota de 1 a 10',
-  /** Each option's name. */
-  option: (n: number) => `Nota ${n}`,
-  low: '1 · não gostei',
-  high: 'adorei · 10',
-  none: 'sem Nota',
-} as const
-
 const notas = (n: number) => (n === 1 ? '1 Nota' : `${n} Notas`)
 
 /** A no-break space: a runtime never wraps inside its value (#923). */

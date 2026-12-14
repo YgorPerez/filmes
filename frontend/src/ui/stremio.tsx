@@ -100,22 +100,17 @@ function Answer({ answer }: { answer?: StremioAnswer }) {
 const yesterdayOf = (today: string) =>
   new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10)
 
-/** One question: a Nota from 1 to 10, or "Não vi". */
-function Question({
-  slug,
-  name,
-  film,
-  title,
-  when,
-  back,
-}: {
+type QuestionProps = {
   slug: string
   name?: string
   film: string
   title: string
   when: string
   back: 'inicio' | 'pagina'
-}) {
+}
+
+/** One question: a Nota from 1 to 10, or "Não vi". */
+function Question({ slug, name, film, title, when, back }: QuestionProps) {
   const { question } = STREMIO
   const { onSubmit, busy } = useMutationSubmit()
   return (

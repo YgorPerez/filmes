@@ -1,8 +1,21 @@
 import type { LinkWeightPreview } from '@filmes/engine'
-import { useContext, useRef, useState } from 'react'
-import { LinkWeightPreviewer } from './link-weight-previewer'
+import { createContext, useContext, useRef, useState } from 'react'
 import { buttonClass } from './ds/button-class'
 import { SkeletonText } from './ds/skeleton'
+
+/** Asks the engine for the preview of one elo at one weight; null when it
+ * cannot answer. */
+export type PreviewLinkWeight = (
+  link: string,
+  weight: number,
+) => Promise<LinkWeightPreview | null>
+
+/** The page's way to ask for a preview of an elo weight (#544, #1300);
+ * without one (before the JavaScript, a story), a changed step waits for
+ * Salvar like any other. */
+export const LinkWeightPreviewer = createContext<PreviewLinkWeight | undefined>(
+  undefined,
+)
 
 // The preview of an elo weight on Como o app escolhe (#544, #1300).
 const LINK_WEIGHT_PREVIEW = {

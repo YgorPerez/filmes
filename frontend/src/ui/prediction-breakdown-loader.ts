@@ -1,5 +1,5 @@
 import type { PredictionBreakdown } from '@filmes/engine'
-import { createContext, useContext } from 'react'
+import { createContext } from 'react'
 
 // How a page hands the loader of a Nota prevista's breakdown (#651) to the
 // "previsto" line deep in it (the Cartaz's card, the film sheet). No
@@ -14,7 +14,3 @@ export type LoadPredictionBreakdown = (
 /** The page's loader; none, no panel. */
 export const PredictionBreakdownLoader =
   createContext<LoadPredictionBreakdown | null>(null)
-
-/** The loader the page gave, or null. */
-export const usePredictionBreakdownLoader = () =>
-  useContext(PredictionBreakdownLoader)

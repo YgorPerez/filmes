@@ -1,12 +1,16 @@
-import type { FilmPage, FriendsWatched, WatchProviders } from '@filmes/engine'
-import { queryOptions } from '@tanstack/react-query'
+import type {
+  FilmPage,
+  WatchProviders,
+  FriendsWatched as FriendsWatchedData,
+} from '@filmes/engine'
 import {
-  filmSearch,
   type FilmNotice,
   type FilmRefusal,
+  filmSearch,
 } from '#/content/film-action'
+import { queryOptions } from '@tanstack/react-query'
 import { readTitleBundle } from '#/content/film-page'
-import type { FilmSocial } from '#/platform/film-page'
+import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
 import {
   readShowDone,
   showSearch,
@@ -20,10 +24,10 @@ import {
 export type FilmViewData = {
   /** `unknown`: the Catálogo has no such film; null: the engine failed. */
   page: FilmPage | 'unknown' | null
-  friends: FriendsWatched | null
+  friends: FriendsWatchedData | null
   providers: WatchProviders | null
   /** The Listas it is in and whose Favoritos (#1174). */
-  social?: FilmSocial | null
+  social?: FilmSocialData | null
 }
 
 export const filmViewQuery = (id: string) =>

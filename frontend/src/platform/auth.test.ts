@@ -16,8 +16,7 @@ import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import { Auth, authFromEnvironment } from './auth'
 import { openAuthDatabase, tokenHash } from './auth-database'
 import { accountsFromEngine } from './owners'
-import { requestAccount, withRequestScope } from './request-scope'
-import { serverEnv } from './server-env'
+import { requestAccount, withRequestScope, serverEnv } from './server-env'
 
 const ORIGIN = 'http://localhost:3000'
 const CLAUDE = 'https://claude.ai/api/mcp/auth_callback'
@@ -123,7 +122,7 @@ function setup(
       },
     })
   }
-  /** The MCP connector's login (`oauth-server.ts`): a Claude client
+  /** The MCP connector's login (`auth.ts`): a Claude client
    * registers, the Dono logs in with Google, and the code buys a token. */
   async function connector(ip?: string) {
     const code = await connectorCode(ip)

@@ -1,6 +1,6 @@
 import type { Bonus } from '@filmes/engine'
-import type { ChoiceDone, ChoiceRefusal } from '#/content/choice-settings'
-import { HOME } from './setup-steps'
+import type { ChoiceDone, ChoiceRefusal } from '#/content/person-action'
+import { HOME } from './session-actions'
 
 /** Como o app escolhe (#1000): the screen's words. Each control has its
  * label and one short line that says what it does. */

@@ -6,9 +6,9 @@ import {
   isReactionAnswer,
   watchedPath,
 } from '#/content/reaction-form'
-import { readReactions } from '#/content/reactions'
-import { readWatchedPage } from '#/content/watched-page'
-import { CommentModeration } from '#/ui/comment-thread'
+import { readReactions } from '#/content/households'
+import { readWatchedPage } from '#/content/film-page'
+import { CommentModeration } from '#/ui/reactions'
 import { ModerationNotice } from '#/ui/moderation-notice'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { WatchedScreen, WatchedSkeleton } from '#/ui/watched-page'

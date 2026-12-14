@@ -1,8 +1,28 @@
-import { controlValues } from './control-values'
 import {
-  type RefObject,
+  SESSION_PARAMS,
+  fieldsOf,
+  listStateOf,
+} from '#/content/list-filter-params'
+import {
+  type SessionRequestForm,
+  draftOf,
+  PRESENT_CHILD,
+  PRESENT_CHILD_SHOWN,
+  DEFAULT_SERIES_ORDER_CHOICE,
+  RULE_CHOICES,
+  SERIES_ORDER_CHOICES,
+  READ_SENTENCE,
+  readSessionContext,
+  UNSEEN_SHOWN,
+  isSessionRequestRefusal,
+  type SessionRequestRefusal,
+} from '#/content/session-request'
+import {
   useEffect,
+  useMemo,
   useRef,
+  useSyncExternalStore,
+  type RefObject,
   useState,
   useCallback,
   useEffectEvent,
@@ -10,18 +30,46 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react'
+import { useHydrated, MutationForm } from './post-form'
 import {
-  PRESENT_CHILD,
-  PRESENT_CHILD_SHOWN,
-  DEFAULT_SERIES_ORDER_CHOICE,
-  RULE_CHOICES,
-  SERIES_ORDER_CHOICES,
-  READ_SENTENCE,
-  draftOf,
-  readSessionContext,
-  UNSEEN_SHOWN,
-  type SessionRequestForm,
-} from '#/content/session-request'
+  useMutationSubmit,
+  refusalOn,
+  useRefusalInPlace,
+} from './mutation-submit'
+import {
+  type StepScreenId,
+  ADJUST_IDS,
+  presentOf,
+  requestOf,
+  type NightExtras,
+  ORIGIN_GROUPS,
+  STEPS,
+  refusalStep,
+  stepLines,
+  isStepScreen,
+  REQUEST_STEPS,
+  stepEnter,
+} from './request-summary'
+import {
+  clearRequestDraft,
+  controlsOf,
+  mergeRequestDraft,
+  parseRequestDraft,
+  requestDraftAt,
+  requestDraftRevision,
+  restoreControls,
+  saveRequestDraft,
+  subscribeRequestDraft,
+  requestDraftClears,
+  storedRequestDraft,
+} from './request-draft'
+import {
+  controlValues,
+  PROGRAMS,
+  buttonVariants,
+  SESSIONS,
+  spoken,
+} from './session-actions'
 import { Option, MarkText, OptionHint } from './ds/option'
 import {
   SelectField,
@@ -31,34 +79,22 @@ import {
   Submit,
   ActionTextField,
 } from './person-parts'
-import {
-  type ChildPerson,
-  youngestPresent,
-  type YoungestChild,
-  useRequestDraftRestore,
-  useSavedRequestDraft,
-} from './new-session-draft'
-import {
-  isSessionRequestRefusal,
-  type SessionRequestRefusal,
-} from '#/content/session-edit'
 import { AppLink } from './ds/button'
 import { sessionRequestSubmit } from '#/content/session-mutations'
-import { MutationForm } from '#/ui/post-form'
 import type { StaleSession } from '@filmes/engine'
 import { similarParam } from '#/content/catalog-search'
 import { fillFromHousehold } from '#/content/household-form'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import type { OnlyOursChoice } from '#/platform/only-ours'
+import type { OnlyOursChoice } from '#/platform/people'
 import type { FormFilled } from '#/platform/notes'
-import type { PageReading } from '#/platform/reading'
 import type {
+  PageReading,
   NewSessionDraft,
   RequestOptions,
   TodaySession,
   SessionPreset,
 } from '#/platform/sessions'
-import { searchTagsFor } from '#/content/tag-search'
+import { searchTagsFor } from '#/content/gallery'
 import { seedLoaders } from '#/content/seed-grid'
 import { clockTime } from './dates'
 import { usePanel } from './dj-panel'
@@ -71,23 +107,6 @@ import {
 import { type Learned, knownLabelIn, listGroups } from './list-filter-groups'
 import { useLearned } from './list-filters'
 import {
-  SESSION_PARAMS,
-  fieldsOf,
-  listStateOf,
-} from '#/content/list-filter-params'
-import {
-  ADJUST_IDS,
-  presentOf,
-  requestOf,
-  type NightExtras,
-  ORIGIN_GROUPS,
-  STEPS,
-  refusalStep,
-  stepLines,
-  isStepScreen,
-  type StepScreenId,
-} from './request-summary'
-import {
   MoodStep,
   CHOICE_TITLE,
   Kind,
@@ -98,10 +117,6 @@ import {
   usePrepareOnSummary,
   useStepFlow,
   type StepFlow,
-} from './request-steps'
-import { chipMoods } from './dj-panel-moods'
-import { REQUEST_STEPS, stepEnter } from './request-step-events'
-import {
   ExactYears,
   Duration,
   ListCount,
@@ -113,21 +128,14 @@ import {
   Popularity,
   Triggers,
 } from './request-fields'
+import { chipMoods } from './dj-panel-moods'
 import { SeedGrid, useSeedGrid } from './seed-grid'
 import { startingTags, tagsSummary, TAG_PICKER } from './tag-chips'
 import { TagPicker } from './tag-picker'
-import { HouseholdChips } from './household-chips'
+import { HouseholdChips, OnlyOurs } from './only-ours'
 import { SessionFrame } from './session-frame'
-import { OnlyOurs } from './only-ours'
 import { oursOpen } from './only-ours-open'
 import { SaveProgram } from './programs'
-import { PROGRAMS, buttonVariants, SESSIONS, spoken } from './session-actions'
-import {
-  useMutationSubmit,
-  useHydrated,
-  refusalOn,
-  useRefusalInPlace,
-} from './mutation-submit'
 import { askPhoneSwipe } from './phone-turns'
 import { CHOICE_PILL } from './ds/choice-pill'
 import { InlineIcon } from './ds/icons'
@@ -139,19 +147,141 @@ import {
   type ChosenFilm,
 } from './film-lookup'
 import { listSizeOf, withListSize } from './discovery-steps'
-import { StepCount } from './live-count'
+import { StepCount, StaleLine } from './live-count'
 import { movedSteps, presetSummary, presetHolds } from './preset-summary'
-import { sessionListState } from './session-list-state'
-import { StaleLine } from './stale-line'
 import { BusyLabel } from './ds/busy-label'
 import {
-  clearRequestDraft,
-  controlsOf,
-  parseRequestDraft,
-  requestDraftClears,
-  saveRequestDraft,
-  storedRequestDraft,
-} from './request-draft'
+  sessionListState,
+  type ChildPerson,
+  type YoungestChild,
+  youngestPresent,
+} from './session-list-state'
+
+const FORM = 'form[action="/sessoes/nova/enviar"]'
+
+const formInPage = () => document.querySelector<HTMLFormElement>(FORM)
+
+/** What the page opened with, that decides what the saved draft does. */
+type Opened = {
+  owner: string | undefined
+  /** Clear the saved draft (`?limpar=sim`). */
+  clearDraft: boolean
+  /** A Casa or Repetir shortcut replaces the saved draft. */
+  replaceDraft: boolean
+  /** The form the page came filled with (a note, a shortcut). */
+  filled: boolean
+  similar?: string
+  withPeople?: string
+}
+
+/** The Pedir filme draft saved in this browser (#1690): the one the page
+ * restores, with the films and people a shortcut added. A draft that does
+ * not parse is no draft. */
+function useSavedRequestDraft(opened: Opened) {
+  const { owner, clearDraft, replaceDraft, filled, similar, withPeople } =
+    opened
+  const revision = useSyncExternalStore(
+    subscribeRequestDraft,
+    requestDraftRevision,
+    () => -1,
+  )
+  const text = useMemo(() => requestDraftAt(owner, revision), [owner, revision])
+  const saved = useMemo(
+    () =>
+      clearDraft || replaceDraft || filled ? null : parseRequestDraft(text),
+    [clearDraft, filled, replaceDraft, text],
+  )
+  const merged = useMemo(
+    () =>
+      saved ? mergeRequestDraft(saved, { similar, people: withPeople }) : null,
+    [saved, similar, withPeople],
+  )
+  const restored = useMemo(() => {
+    if (!merged) return null
+    const data = new FormData()
+    for (const control of merged.controls)
+      if (control.checked !== false) data.append(control.name, control.value)
+    return { fields: draftOf(data), reading: null }
+  }, [merged])
+  return { saved, merged, restored }
+}
+
+/** Puts the saved draft into the form once it is in the page, or clears,
+ * replaces or starts it as the page opened; `restoring` is up while the
+ * fields are set back, and `initialized` once the form may save. */
+function useRequestDraftRestore(
+  opened: Opened & {
+    ready: boolean
+    saved: ReturnType<typeof useSavedRequestDraft>['saved']
+    merged: ReturnType<typeof useSavedRequestDraft>['merged']
+    step: StepScreenId | undefined
+    screen: StepScreenId
+  },
+) {
+  const {
+    owner,
+    clearDraft,
+    replaceDraft,
+    filled,
+    similar,
+    withPeople,
+    ready,
+    saved,
+    merged,
+    step,
+    screen,
+  } = opened
+  const hydrated = useHydrated()
+  const restoring = useRef(false)
+  const initialized = useRef(false)
+  const started = useRef(false)
+  const applied = useRef(false)
+  useEffect(() => {
+    if (started.current || !hydrated || !owner || !ready) return
+    started.current = true
+    const form = formInPage()
+    if (!form) return
+    if (clearDraft) {
+      clearRequestDraft(owner)
+      window.history.replaceState(null, '', '/sessoes/nova')
+    } else if (replaceDraft) {
+      clearRequestDraft(owner)
+      saveRequestDraft(owner, { controls: controlsOf(form), step: screen })
+    } else if (filled) {
+      // A note (`?nota=`) is the form she just posted, shown as it came
+      // back; the saved draft changes only when she edits it (#1690), so
+      // an old note in the history does not wipe a newer one.
+    } else if (saved) {
+      return
+    } else if (similar || withPeople) {
+      saveRequestDraft(owner, { controls: controlsOf(form), step: screen })
+    }
+    initialized.current = true
+  }, [
+    clearDraft,
+    filled,
+    hydrated,
+    owner,
+    ready,
+    replaceDraft,
+    saved,
+    screen,
+    similar,
+    withPeople,
+  ])
+  useEffect(() => {
+    if (!merged || !owner || applied.current) return
+    const form = formInPage()
+    if (!form) return
+    applied.current = true
+    restoring.current = true
+    restoreControls(form, merged.controls)
+    restoring.current = false
+    saveRequestDraft(owner, { ...merged, step: step ?? merged.step })
+    initialized.current = true
+  }, [merged, owner, step])
+  return { restoring, initialized }
+}
 
 // "Por causa de" (#1116): the child Restrição a child among the Presentes
 // turns on, which the Dono may turn off for the night.
@@ -479,10 +609,10 @@ function Sentence({
 const pills = 'flex flex-wrap gap-sm'
 
 /** The form's fields as "Ler" left them; none before a reading. */
-type Asked = Partial<SessionRequestForm>
+type NewSessionAsked = Partial<SessionRequestForm>
 
 /** The form's value of the Regra asked for. */
-const ruleChoice = (rule: Asked['rule']) =>
+const ruleChoice = (rule: NewSessionAsked['rule']) =>
   (Object.keys(RULE_CHOICES) as (keyof typeof RULE_CHOICES)[]).find(
     (choice) => RULE_CHOICES[choice] === (rule ?? 'default'),
   )
@@ -708,7 +838,7 @@ const startingFields = (
   draft: NewSessionDraft | null,
   attendees: readonly string[] | undefined,
   kind: 'show' | undefined,
-): Asked =>
+): NewSessionAsked =>
   draft?.fields ?? {
     ...(attendees && { attendees: [...attendees] }),
     ...(kind && { kind }),
@@ -716,7 +846,7 @@ const startingFields = (
 
 /** The night the form asks for so far, kept as the Dono changes it: on
  * the bar by Recomendar (#272). */
-function useNight(asked: Asked) {
+function useNight(asked: NewSessionAsked) {
   const [data, setData] = useState<FormData | null>(null)
   const [attendees, setAttendees] = useState<readonly string[]>([])
   const [kind, setKind] = useState<'film' | 'show'>(
@@ -724,7 +854,7 @@ function useNight(asked: Asked) {
   )
   // The fields as the form holds them, for the Programa that still holds
   // (#1103); a field refused mid-typing keeps the last ones.
-  const [fields, setFields] = useState<Asked>(asked)
+  const [fields, setFields] = useState<NewSessionAsked>(asked)
   const read = useCallback((data: FormData) => {
     setData(data)
     const now = readSessionContext(data)
@@ -1355,7 +1485,7 @@ export function GenreAndEra({
   asked,
   filters,
 }: {
-  asked: Asked
+  asked: NewSessionAsked
   filters: RequestFilters
 }) {
   return (
@@ -1406,7 +1536,7 @@ function LastSteps({ form, state }: StepsProps) {
 /** The Limites step's first row: "Só filmes que ninguém viu" (on by
  * default; unchecked, the request carries `unseen: false`, #996, #1505), then nada triste, lento
  * or violento; Editar o pedido's too (#1481). */
-export function NightNo({ asked }: { asked: Asked }) {
+export function NightNo({ asked }: { asked: NewSessionAsked }) {
   return (
     <div className={pills} ref={controlValues({ [UNSEEN_SHOWN]: 'sim' })}>
       <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
@@ -1547,7 +1677,10 @@ function EnterSends() {
 
 /** What Só o que temos offers (#500): the services of the Casa the form
  * was filled from, when it has some, or the picker. */
-const oursOf = (options: RequestOptions, asked: Asked): OnlyOursChoice => {
+const oursOf = (
+  options: RequestOptions,
+  asked: NewSessionAsked,
+): OnlyOursChoice => {
   const household = options.households?.find(
     (h) => h.household === asked.household && h.services.length > 0,
   )
@@ -1837,10 +1970,16 @@ function Similar({
 }
 
 /** The people "Com" starts with: the draft's, or the page's `?com=`. */
-const peopleOf = (asked: Asked, withPeople: string | undefined) =>
+const peopleOf = (asked: NewSessionAsked, withPeople: string | undefined) =>
   asked.withPeople ?? withPeople?.split(',') ?? []
 
-function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
+function Rule({
+  options,
+  asked,
+}: {
+  options: RequestOptions
+  asked: NewSessionAsked
+}) {
   const { form } = SESSIONS
   const chosen = ruleChoice(asked.rule)
   return (
@@ -1875,7 +2014,7 @@ function Rule({ options, asked }: { options: RequestOptions; asked: Asked }) {
 
 /** The Série na ordem (#165): three modes, the default checked and
  * marked. */
-export function SeriesOrder({ asked }: { asked: Asked }) {
+export function SeriesOrder({ asked }: { asked: NewSessionAsked }) {
   const { form } = SESSIONS
   return (
     <AdjustSection title={form.seriesOrder} lead={form.seriesOrderLead}>
@@ -1915,7 +2054,7 @@ export function SeriesOrder({ asked }: { asked: Asked }) {
 
 type PresetChipsProps = {
   presets: readonly SessionPreset[]
-  fields: Asked
+  fields: NewSessionAsked
   busy: string | null
 }
 
@@ -1964,7 +2103,10 @@ function PresetChips({ presets, fields, busy }: PresetChipsProps) {
 
 /** The child Programa the form starts with, its fields as it set them;
  * null with none (#1103). */
-const childAsked = (presets: readonly SessionPreset[], asked: Asked) =>
+const childAsked = (
+  presets: readonly SessionPreset[],
+  asked: NewSessionAsked,
+) =>
   presets.find(
     (preset) =>
       preset.fields.child !== undefined && presetHolds(preset.fields, asked),
@@ -2040,7 +2182,7 @@ export function TimeAndServices({
   sendHousehold,
 }: {
   flow: StepFlow
-  asked: Asked
+  asked: NewSessionAsked
   filters: RequestFilters
   choice: OnlyOursChoice
   sendHousehold?: boolean

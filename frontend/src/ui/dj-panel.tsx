@@ -1,4 +1,4 @@
-import { controlValues } from './control-values'
+import { controlValues } from './session-actions'
 import type { PanelSlider, PopularTag } from '@filmes/engine'
 import {
   useId,
@@ -17,8 +17,8 @@ import { AppLink, Button } from './ds/button'
 import { formButtonClass } from './ds/button-class'
 import { InlineIcon } from './ds/icons'
 import type { TagAnswer } from '#/platform/catalog-search'
-import { useTagChips, type TagChip } from './tag-chips'
-import { TagPicker } from './tag-picker'
+import { useTagChips, TagPicker } from './tag-picker'
+import { type TagChip } from './tag-chips'
 
 /** The step of each slider, by its name in code. */
 type PanelSteps = Readonly<Record<string, number>>

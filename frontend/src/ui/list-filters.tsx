@@ -1,20 +1,20 @@
+import { type ListState } from '#/content/list-filter-params'
+import {
+  type FilterGroup,
+  type FilterOption,
+  FilterSheet,
+} from './ds/filter-sheet'
 import { Segmented } from './ds/segmented'
 import { SEEN_AND_RATING } from './session-actions'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import type { ListState } from '#/content/list-filter-params'
 import { FilterBand, type OtherChip } from './ds/filter-band'
-import {
-  FilterSheet,
-  type FilterGroup,
-  type FilterOption,
-} from './ds/filter-sheet'
 import { activeCount, type FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
 import {
+  LIST_FILTERS,
+  type Learned,
   ITEM_SEARCHES,
   labelIn,
-  type Learned,
-  LIST_FILTERS,
 } from './list-filter-groups'
 
 // The list filters of the Galeria and of Nova Sessão on the design

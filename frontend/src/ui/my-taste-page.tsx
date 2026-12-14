@@ -22,17 +22,14 @@ import { StremioSection } from './stremio'
 // she blocks, #604, and Excluir minha conta). Each loads only what it
 // shows; the notice of her hidden Perfil is on every one.
 
-export function MyTastePage({
-  person,
-  part,
-  search,
-  data,
-}: {
+type MyTastePageProps = {
   person: string
   part: MyTastePart
   search: MyTasteSearch
   data: MyTasteData
-}) {
+}
+
+export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
   const { feito, erro, em, campo, editar, item, perfil, programa } = search
   const { page, moderation, profile, programs, stremio, restore } = data
   return (

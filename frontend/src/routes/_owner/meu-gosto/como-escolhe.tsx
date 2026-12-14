@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { isChoiceDone, isChoiceRefusal } from '#/content/choice-settings'
+import { isChoiceDone, isChoiceRefusal } from '#/content/person-action'
 import {
   readChoiceSettings,
   readLinkWeightPreview,
@@ -8,7 +8,7 @@ import { ChoiceSettingsScreen } from '#/ui/choice-settings'
 import {
   LinkWeightPreviewer,
   type PreviewLinkWeight,
-} from '#/ui/link-weight-previewer'
+} from '#/ui/link-weight-preview'
 
 // Como o app escolhe (#1000, map #985): her minimums, elos and bonuses, or
 // those of a Pessoa she keeps (`?pessoa=`, #1300). Changing an elo's step

@@ -7,12 +7,12 @@ import {
   guestImportPath,
   guestJoinSearch,
   type GuestBrought,
-} from '#/content/guest-link'
+  type SessionLinkSearch,
+  votePath,
+} from '#/content/session-link-address'
 import { readLinkSeenCheck } from '#/content/session-link'
-import type { SessionLinkSearch } from '#/content/session-link-address'
-import { nominatePath } from '#/content/nominate-address'
-import { pairwisePath } from '#/content/pairwise-address'
-import { votePath } from '#/content/session-votes-address'
+import { nominatePath } from '#/content/catalog-search'
+import { pairwisePath } from '#/content/paths'
 import { GUEST_IMPORT } from '#/ui/guest-import-refusals'
 import { Notice } from '#/ui/ds/notice'
 import { NominateInvite } from '#/ui/nominate'

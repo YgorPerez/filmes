@@ -1,19 +1,18 @@
+import { AppLink } from './ds/button'
 import {
-  sessionDeletionSubmit,
-  reopenSubmit,
-} from '#/content/session-mutations'
-import { MutationForm, PostAnswers } from '#/ui/post-form'
-import {
+  lazy,
+  Suspense,
   useId,
   useRef,
   type MouseEvent,
   type ReactNode,
   Fragment,
-  lazy,
-  Suspense,
   useEffect,
   useState,
 } from 'react'
+import { useHydrated, MutationForm, PostAnswers } from './post-form'
+import { useMutationSubmit } from './mutation-submit'
+import { Icon, InlineIcon } from './ds/icons'
 import {
   buttonVariants,
   SURPRISE,
@@ -21,37 +20,47 @@ import {
   SESSIONS,
   spoken,
 } from './session-actions'
-import { useMutationSubmit, useHydrated } from './mutation-submit'
-import { Icon, InlineIcon } from './ds/icons'
+import { SESSION_QR } from './billboard-request'
+import { type QueryClient } from '@tanstack/react-query'
+import {
+  sessionDeletionSubmit,
+  reopenSubmit,
+} from '#/content/session-mutations'
 import { cx } from './ds/cx'
 import { COMPACT_MENU_ROW as MENU_ROW } from './ds/menu-row'
 import { PostFailed, Alert } from './ds/status'
-import { AppLink } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
 import { Sheet } from './ds/sheet'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { FilmCover, AddedNotes } from './session-marks'
-import { ConfirmForm, type Confirm, SessionTonight } from './session-tonight'
+import {
+  ConfirmForm,
+  type Confirm,
+  SessionTonight,
+  type HeadPerson,
+  SessionPeople,
+  SessionAllYes,
+} from './session-link'
 import { createPortal } from 'react-dom'
-import type { QueryClient } from '@tanstack/react-query'
 import {
   isReplyRefusal,
   type ReplyRefusal,
   type SessionNotice,
-} from '#/content/billboard-reply'
+} from '#/content/owner'
 import {
   feedbackPath,
   sessionPath,
   SESSIONS_PATH,
   PENDING_FEEDBACK_PATH,
   sessionDeletePath,
-} from '#/content/session-paths'
-import { DIARY_PATH, groupStatsPath, titlePath } from '#/content/paths'
-import { sessionEditPath } from '#/content/session-edit'
+  DIARY_PATH,
+  groupStatsPath,
+  titlePath,
+} from '#/content/paths'
+import { sessionEditPath } from '#/content/session-request'
 import { ownerPredictionBreakdown } from '#/content/film-page'
 import type { CartazPage } from '#/platform/billboard'
-import type { PageReading } from '#/platform/reading'
-import type { SessionItem } from '#/platform/sessions'
+import type { PageReading, SessionItem } from '#/platform/sessions'
 import {
   Billboard,
   BillboardRequest,
@@ -72,8 +81,6 @@ import {
   NewSessionLink,
   SessionFrame,
 } from './session-frame'
-import { type HeadPerson, SessionPeople } from './session-link'
-import { CallTrigger, QrLayer } from './session-qr'
 import { DJ_PANEL } from './dj-panel-moods'
 import { CHOSEN_CURRENT } from './ds/chosen'
 import {
@@ -86,10 +93,80 @@ import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { NOMINATE } from './seen-check-tiles'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
-import { SessionAllYes } from './session-all-yes'
-import { sessionNoteQuery } from './session-queries'
 import { openVoting, useVotingKept } from './phone-turns'
 import { FilmTitle } from './ds/film-title'
+import { sessionNoteQuery } from './session-queries'
+
+// The way in to an open Session from the Cartaz's head (#396, #1037): one
+// "Chamar" (#1509), in the Session's ⋯ since #1533, that opens the Link da Sessão as a QR code, full
+// screen, so the Presentes in the TV room join from their phones, with the
+// six-character code (#646) and Compartilhar for whoever is not in the
+// room. The code is drawn in the page (`session-qr-dialog.tsx`), from the
+// link alone, so nothing leaves it.
+//
+// Before the JavaScript (#1090), the dialog cannot open: "Chamar" is a
+// link to the Link da Sessão itself, to open or long-press and copy.
+
+/** The dialog and its QR encoder, loaded on the first "Chamar". */
+const QrDialog = lazy(async () => ({
+  default: (await import('./session-qr-dialog')).QrDialog,
+}))
+
+/** "Chamar" (#1509), a quiet link or, in the Session's ⋯, a row
+ * (`className`, #1533). With the JavaScript it opens the dialog through
+ * `onOpen`; before it, it is the Link da Sessão itself. */
+function CallTrigger({
+  url,
+  onOpen,
+  className = buttonVariants({ variant: 'link', className: 'px-xs' }),
+}: {
+  url: string
+  onOpen: () => void
+  className?: string
+}) {
+  const hydrated = useHydrated()
+  const label = (
+    <>
+      <InlineIcon name="invite" />
+      {SESSION_QR.call}
+    </>
+  )
+  if (!hydrated)
+    return (
+      <AppLink href={url} className={className}>
+        {label}
+      </AppLink>
+    )
+  return (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      className={className}
+      onClick={onOpen}
+    >
+      {label}
+    </button>
+  )
+}
+
+/** The full-screen dialog, loaded on the first "Chamar". Its owner keeps
+ * whether it is open, so it outlives the menu that opened it (#1533). */
+function QrLayer({
+  url,
+  code = null,
+  onClose,
+}: {
+  url: string
+  /** The join code (#646), typed on `/participar` instead of the link. */
+  code?: string | null
+  onClose: () => void
+}) {
+  return (
+    <Suspense fallback={null}>
+      <QrDialog url={url} code={code} onClose={onClose} />
+    </Suspense>
+  )
+}
 
 type SessionDeleteProps = {
   action: string
@@ -419,7 +496,7 @@ function SurpriseSheet({
  * repeats) and "Deixa pra lá", which records nothing. With the JavaScript
  * the draw opens in a sheet without reloading the page (#935); before
  * it, in place on the page. `page` is the Session's page. */
-export function SessionSurprise({
+function SessionSurprise({
   page,
   surprise,
   look = null,

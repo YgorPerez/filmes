@@ -1,21 +1,24 @@
-import { readArrivalsPage } from '#/content/arrivals'
-import { DIARY_PAGE_SIZE } from '#/content/diary-form'
-import { readMyDiary } from '#/content/diary'
-import { readFeedPage, readFeedWatched } from '#/content/feed'
-import { readWriteupsPage } from '#/content/public-writeups'
-import { readFriendsLanding } from '#/content/profile-search'
-import { readFollowList } from '#/content/follows'
 import {
+  readArrivalsPage,
+  readMyDiary,
+  readFeedPage,
+  readFeedWatched,
+  readWriteupsPage,
+} from '#/content/feed'
+import { DIARY_PAGE_SIZE } from '#/content/diary-form'
+import {
+  readFriendsLanding,
+  readFollowList,
   readProfileDiary,
   readProfilePage,
   readProfileWatched,
 } from '#/content/profile'
 import type { DiaryList } from '@filmes/engine'
-import type { ArrivalsScreenPage } from '#/platform/arrivals'
-import type { FeedScreenPage } from '#/platform/feed'
-import type { WriteupsScreenPage } from '#/platform/public-writeups'
-import type { FollowListPage, FollowSide } from '#/platform/follows'
+import type { ArrivalsScreenPage } from '#/platform/catalog-search'
+import type { FeedScreenPage, WriteupsScreenPage } from '#/platform/feed'
 import type {
+  FollowListPage,
+  FollowSide,
   ProfileDiaryPage,
   ProfilePage,
   ProfileWatchedScreenPage,
@@ -37,7 +40,7 @@ const pageOf = (cursor: string | undefined) =>
 const after = (page: number, more: boolean) => (more ? String(page + 1) : null)
 
 /** The logged-in Pessoa's Feed. */
-export const feedQuery = () =>
+const feedQuery = () =>
   cursorListQuery(
     ['feed'],
     (before) => readFeedPage({ data: { before } }),

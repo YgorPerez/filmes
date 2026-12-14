@@ -38,7 +38,7 @@ export const readPhoneDeal = createServerFn({ method: 'GET' })
   .validator(dealInput)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appPhoneDeal } = await import('#/platform/phone-swipe')
+    const { appPhoneDeal } = await import('#/platform/session-votes')
     const { session, ...ask } = data
     return appPhoneDeal(session, context.owner.person, ask)
   })

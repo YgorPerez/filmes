@@ -10,7 +10,7 @@ import {
   PendingRestores,
   restoreAction,
   type RestoreSource,
-} from './my-data-restore'
+} from './account-delete'
 import type { Owner } from './owners'
 
 const ORIGIN = 'http://localhost:3000'

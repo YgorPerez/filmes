@@ -1,9 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { useHydrated, useRouter } from '@tanstack/react-router'
+import { useRouter } from '@tanstack/react-router'
 import { useRef, useState, type FormEvent, useEffect } from 'react'
 import { ownerQuery } from '#/content/owner'
-
-export { useHydrated }
 
 export type Submit = (address: string, form: FormData) => Promise<object>
 

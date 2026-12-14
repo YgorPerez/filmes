@@ -1,10 +1,10 @@
+import type { WatchProvider, WatchProviders } from '@filmes/engine'
 import { AppLink } from './ds/button'
 import { useState, useId } from 'react'
 import { cx } from './ds/cx'
-import { initialsOf } from './initials'
-import type { WatchProvider, WatchProviders } from '@filmes/engine'
+import { initialsOf } from './explore-tabs-query'
 import { dayAndMonth } from './dates'
-import { WATCH, providerGroups, type ProviderGroup } from './service-ids'
+import { WATCH, type ProviderGroup, providerGroups } from './service-ids'
 
 // A streaming service's logo (#938), wherever a service shows: the Casa's
 // Serviços, Só o que temos and Onde assistir. The logo is TMDB's image;

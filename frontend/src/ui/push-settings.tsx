@@ -45,7 +45,7 @@ type PanelProps = Change & {
 }
 
 /** The section as it shows a state; `PushSettings` runs it. */
-export function PushSettingsPanel(props: PanelProps) {
+function PushSettingsPanel(props: PanelProps) {
   const { view, endpoint, busy, failure, onRemove, onKinds } = props
   return (
     <Panel id="avisos" title={COPY.title} lead={COPY.lead}>

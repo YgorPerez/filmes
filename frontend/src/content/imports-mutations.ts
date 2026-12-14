@@ -1,12 +1,23 @@
+import { input, type Command, submit, segment, upload } from './mutation-call'
 import { createServerFn } from '@tanstack/react-start'
-import { queueActionInput } from './imports-input'
-import { submit, segment, upload } from './mutation-call'
 import {
   requestContext,
   context,
   parameter,
   multipart,
 } from './mutation-context'
+
+export const queueActionInput = input({
+  action: 'acao',
+  file: 'arquivo',
+  film: 'filme',
+  id: 'id',
+  reason: 'motivo',
+  from: 'de',
+})
+export type QueueActionCommand = Command<
+  ReturnType<typeof queueActionInput.read>
+>
 
 const quickReactionImportMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
@@ -56,7 +67,7 @@ export const importActionSubmit = submit(importActionMutation, (form, url) => {
 const restoreMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
   .handler(async ({ data }) => {
-    const { serveRestore } = await import('#/platform/my-data-restore')
+    const { serveRestore } = await import('#/platform/account-delete')
     return serveRestore(context(data.fields, data.search))
   })
 export const restoreSubmit = submit(restoreMutation, upload)
@@ -64,7 +75,7 @@ export const restoreSubmit = submit(restoreMutation, upload)
 const guestImportMutation = createServerFn({ method: 'POST' })
   .validator(multipart)
   .handler(async ({ data }) => {
-    const { serveGuestImport } = await import('#/platform/guest-link')
+    const { serveGuestImport } = await import('#/platform/imports')
     return serveGuestImport(context(data.fields, data.search))
   })
 export const guestImportSubmit = submit(guestImportMutation, upload)

@@ -1,4 +1,4 @@
-import type { SetupSkipCommand } from '#/content/people-inputs'
+import type { SetupSkipCommand } from '#/content/people-mutations'
 import {
   type Result,
   authorize,
@@ -6,14 +6,6 @@ import {
   isResult,
   destination,
 } from './form-post'
-// The home (#143, map #140): the Guia de início while a step is pending and
-// not skipped, the latest Sessão the Dono was in, and the MCP connector's
-// address. The engine says which steps are done and keeps the skipped ones
-// in her Pessoa file (`setupGuideFromEngine`, `people.ts`); the connector
-// step is done when `auth.sqlite` holds an OAuth grant for her email (the
-// Claude app connected as her). A skip posts to `/inicio/pular`, signed by
-// her, and goes back home. Server only.
-
 import type { DatabaseSync } from 'node:sqlite'
 import {
   chosenReactions,
@@ -25,12 +17,26 @@ import {
   type StaleSession,
   type SetupStep,
   type SetupStepState,
+  fewRatings,
+  shelfPage,
+  shelves,
+  type Engine,
+  type RecommendedFilm,
+  type ShelfKey,
 } from '@filmes/engine'
 import { openAuthDatabase } from './auth-database'
 import { appSetupGuide, type Owner, type SetupGuideSource } from './people'
 import { serverEnv } from './server-env'
-import { appEngine } from './engine'
+import { appEngine, logEngineError } from './engine'
 import { appSessionList, valueOf, type SessionItem } from './sessions'
+
+// The home (#143, map #140): the Guia de início while a step is pending and
+// not skipped, the latest Sessão the Dono was in, and the MCP connector's
+// address. The engine says which steps are done and keeps the skipped ones
+// in her Pessoa file (`setupGuideFromEngine`, `people.ts`); the connector
+// step is done when `auth.sqlite` holds an OAuth grant for her email (the
+// Claude app connected as her). A skip posts to `/inicio/pular`, signed by
+// her, and goes back home. Server only.
 
 /** A step as the home shows it. */
 export type SetupStepView = SetupStepState
@@ -95,7 +101,7 @@ const NO_SHELF: HomeShelf = {
 }
 
 /** The Claude app holds a connection (an OAuth grant) for the email. */
-export function hasConnector(
+function hasConnector(
   db: Pick<DatabaseSync, 'prepare'>,
   email: string,
 ): boolean {
@@ -187,7 +193,7 @@ const isSetupStep = (value: unknown): value is SetupStep =>
 /** `POST /inicio/pular`: keeps the form's step (`passo`) skipped, as the
  * logged-in Dono, and goes back home. Only a Dono, and only a form of this
  * site. A step it does not know writes nothing. */
-export async function setupSkipAction(
+async function setupSkipAction(
   request: SetupSkipCommand,
   owner: Owner | null,
   source: SetupGuideSource,
@@ -258,3 +264,142 @@ export const serveSetupSkip = async (request: SetupSkipCommand) => {
   const { owner, origin } = await identity(request.http)
   return setupSkipAction(request, owner, appSetupGuide(appConnected), origin)
 }
+
+// The home's Prateleiras (#654): the engine's `shelves` (#653) for the
+// logged-in Dono, each film with its cover (`filmCovers`). A Dono with
+// fewer Notas than `[rating_percentile] min_ratings` gets none: her
+// Recomendação still reads her on the population's scale, and the home
+// leaves the rows out. Each film carries her Nota prevista, when the
+// taste neighbours give one (#1228). Each shelf keeps up to 100 films, and
+// `shelfPageView` reads them a page at a time, for the row that loads more
+// and the shelf's own page (#1479). Server only.
+
+/** A film on a shelf, as the home draws it. */
+export type ShelfFilm = {
+  readonly id: string
+  readonly title: string
+  readonly year: number | null
+  /** The TMDB poster, or null: the tape shows the title instead. */
+  readonly poster: string | null
+  /** Her Nota prevista, 1 to 10, or null when none. */
+  readonly predicted: number | null
+  /** How sure it is, 0 to 1 (#1702), or null with no Nota prevista. */
+  readonly confidence: number | null
+}
+
+/** One row of the home. */
+export type ShelfView = {
+  readonly key: ShelfKey
+  readonly title: string
+  /** Its name in the address: `/prateleiras/<slug>`. */
+  readonly slug: string
+  /** How many films it keeps, past the ones the row shows. */
+  readonly total: number
+  readonly films: ReadonlyArray<ShelfFilm>
+}
+
+/** A page of one shelf, and the cursor of the next (null on the last). */
+export type ShelfPageView = {
+  readonly key: ShelfKey
+  readonly title: string
+  readonly slug: string
+  readonly total: number
+  readonly films: ReadonlyArray<ShelfFilm>
+  readonly next: number | null
+}
+
+export type HomeShelves = {
+  /** She has fewer Notas than the minimum: the home shows no row. */
+  readonly hidden: boolean
+  readonly shelves: ReadonlyArray<ShelfView>
+}
+
+const NONE: HomeShelves = { hidden: false, shelves: [] }
+
+/** Her shelves; none when the engine refused them (the log says why). */
+async function homeShelves(
+  engine: Engine,
+  person: string,
+): Promise<HomeShelves> {
+  const options = { owner: person }
+  const few = valueOf(await engine.run(fewRatings({ person }), options))
+  if (few === null) return NONE
+  if (few) return { hidden: true, shelves: [] }
+  const out = valueOf(await engine.run(shelves({ person }), options))
+  if (out === null) return NONE
+  const draw = await drawing(
+    engine,
+    out.person,
+    out.shelves.flatMap((s) => s.films),
+  )
+  return {
+    hidden: false,
+    shelves: out.shelves.map((s) => ({
+      key: s.key,
+      title: s.title,
+      slug: s.slug,
+      total: s.total,
+      films: s.films.map(draw),
+    })),
+  }
+}
+
+/** How each film of `films` is drawn for `person`: covers never fail, a
+ * film with none shows its title on the tape. */
+async function drawing(
+  engine: Engine,
+  person: string,
+  films: ReadonlyArray<RecommendedFilm>,
+) {
+  const ids = [...new Set(films.map((f) => f.id))]
+  const covers = valueOf(await engine.run(filmCovers({ films: ids }))) ?? {}
+  return (f: RecommendedFilm): ShelfFilm => ({
+    id: f.id,
+    title: f.title,
+    year: f.year,
+    poster: covers[f.id] ?? null,
+    predicted: f.predictedRating?.[person]?.value ?? null,
+    confidence: f.predictedRating?.[person]?.confidence ?? null,
+  })
+}
+
+/** A page of her shelf `slug` from `cursor`; 'unknown' for a shelf she
+ * has none of today, null when the engine refused (the log says why). */
+async function shelfPageView(
+  engine: Engine,
+  person: string,
+  request: { slug: string; cursor: number; size: number },
+): Promise<ShelfPageView | 'unknown' | null> {
+  const outcome = await engine.run(
+    shelfPage({
+      person,
+      shelf: request.slug,
+      cursor: request.cursor,
+      size: request.size,
+    }),
+    { owner: person },
+  )
+  if (outcome.exitCode !== 0) {
+    if (outcome.output.error.code === 'not_found') return 'unknown'
+    logEngineError(outcome)
+    return null
+  }
+  const page = outcome.output
+  const draw = await drawing(engine, page.person, page.films)
+  return {
+    key: page.shelf.key,
+    title: page.shelf.title,
+    slug: page.shelf.slug,
+    total: page.shelf.total,
+    films: page.films.map(draw),
+    next: page.next,
+  }
+}
+
+export const appHomeShelves = (person: string) =>
+  homeShelves(appEngine(), person)
+
+export const appShelfPage = (
+  person: string,
+  request: { slug: string; cursor: number; size: number },
+) => shelfPageView(appEngine(), person, request)

@@ -34,7 +34,9 @@ const TAP = 8
  * measured over the last `FLICK_WINDOW` milliseconds, and at least
  * `FLICK_MIN` pixels long, so a twitch is not a Voto. */
 const FLICK_SPEED = 0.5
+
 const FLICK_WINDOW = 100
+
 const FLICK_MIN = 30
 
 /** The share of the line where the answer shows: the card's stamp and
@@ -50,6 +52,7 @@ const TURN = 0.06
 
 /** The fly-off: how long, and how far it turns. */
 const EXIT_MS = 280
+
 const EXIT_TURN = {
   yes: 24,
   no: -24,
@@ -60,8 +63,10 @@ const EXIT_TURN = {
 
 /** The way back of a short drag: a spring that overshoots a little. */
 const SPRING = 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)'
+
 /** The fly-off accelerates out, like a card thrown. */
 const THROW = `transform ${EXIT_MS}ms cubic-bezier(0.5, 0, 0.75, 0)`
+
 /** The next card growing to its place. */
 export const GROW = `transform ${EXIT_MS}ms cubic-bezier(0.16, 1, 0.3, 1)`
 
@@ -197,22 +202,19 @@ type Gesture = {
   over?: boolean
 }
 
-/** The card dragged: it follows the finger along its axis, gets the
- * sticker of the answer near the line, and answers past it or with a
- * flick (`answer`, with where the card is). A tap opens the sheet. */
-export function useSwipe({
-  card,
-  answer,
-  tap,
-  enabled,
-}: {
+type SwipeOptions = {
   /** The card's film: a new card starts at rest. */
   card: string
   answer: (vote: Vote, from: Point) => void
   tap: () => void
   /** Off while the card flies. */
   enabled: boolean
-}) {
+}
+
+/** The card dragged: it follows the finger along its axis, gets the
+ * sticker of the answer near the line, and answers past it or with a
+ * flick (`answer`, with where the card is). A tap opens the sheet. */
+export function useSwipe({ card, answer, tap, enabled }: SwipeOptions) {
   const [dragged, setDragged] = useState({ card, at: STILL })
   const drag = dragged.card === card ? dragged.at : STILL
   const setDrag = (at: Point) => setDragged({ card, at })

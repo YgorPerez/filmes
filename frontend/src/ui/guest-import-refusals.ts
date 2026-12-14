@@ -1,34 +1,7 @@
-import type { GuestImportRefusal, JoinRefusal } from '#/content/guest-link'
-import type { JoinCodeRefusal } from '#/content/join-code'
-
-// A guest on the Link da Sessão (#399): "Não estou na lista" and her own
-// Letterboxd or Trakt. She may not know the app: no jargon.
-
-const who = (owner: string | null) => owner ?? 'quem abriu a Sessão'
-
-export const GUEST_JOIN = {
-  open: 'Não estou na lista',
-  name: 'Seu nome',
-  nameHint: 'como o grupo te chama',
-  join: 'Entrar na noite',
-  joining: 'Entrando…',
-  lead: (owner: string | null) =>
-    `Você entra na lista desta noite e o filmes começa a guardar o seu gosto. ${capitalized(who(owner))} pode tirar você da lista depois.`,
-  refusals: {
-    nome: 'Escreva o seu nome.',
-    longo: 'Esse nome é comprido demais: use até 40 letras.',
-    existe:
-      'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
-    // Without the name (an old link's `quem`): the line says it plainly.
-    presente: 'Esse nome já está na lista: toque no nome acima.',
-    limite:
-      'A conta de quem te mandou o link já cuida do máximo de Pessoas. Peça pra essa pessoa tirar alguém ou pôr você na lista.',
-    falha: 'Não deu para entrar agora. Tente de novo daqui a pouco.',
-  } satisfies Record<JoinRefusal, string>,
-  /** The name is a Presente's of this Session (#1099). */
-  present: (name: string) =>
-    `${capitalized(name)} já está na lista: toque no nome acima.`,
-} as const
+import {
+  type GuestImportRefusal,
+  type JoinCodeRefusal,
+} from '#/content/session-link-address'
 
 /** "3 notas e 2 filmes vistos", or null when nothing came in. */
 function broughtParts(ratings: number, seen: number): string | null {
@@ -139,10 +112,6 @@ export const GUEST_IMPORT = {
     indisponivel: 'Não deu para trazer agora. Tente de novo daqui a pouco.',
   } satisfies Record<GuestImportRefusal, string>,
 } as const
-
-function capitalized(text: string): string {
-  return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
-}
 
 /** "Tenho um código" on `/participar` (#646). */
 export const JOIN_CODE = {

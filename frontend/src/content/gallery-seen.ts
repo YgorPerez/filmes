@@ -2,7 +2,7 @@ import type {
   NominateFromGalleryInput,
   MarkSeenInput,
   ToggleWatchlistInput,
-} from '#/content/catalog-inputs'
+} from '#/content/catalog-mutations'
 
 // The Galeria's Indicação (#567, map #452): a poster's menu posts to
 // `GALLERY_NOMINATE` the open Session (`sessao`) and the film (`filme`),

@@ -1,8 +1,11 @@
-import type { PairwiseAnswerCommand, VotesCommand } from '#/content/link-input'
+import type {
+  PairwiseAnswerCommand,
+  VotesCommand,
+} from '#/content/link-mutations'
 import type {
   PairwiseDecisionCommand,
   ReplyCommand,
-} from '#/content/billboard-input'
+} from '#/content/billboard-mutations'
 import {
   type Result,
   authorize,
@@ -54,10 +57,12 @@ import {
   type Outcome,
   readVisiblePeople,
 } from '@filmes/engine'
-import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
-import type { SessionLinkSearch } from '#/content/session-link-address'
-import { ownNominatePath } from '#/content/nominate-address'
-import { ownVotePath } from '#/content/session-votes-address'
+import type { ReplyRefusal, SessionNotice } from '#/content/owner'
+import {
+  type SessionLinkSearch,
+  ownVotePath,
+} from '#/content/session-link-address'
+import { ownNominatePath } from '#/content/catalog-search'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { appNotes, type Note, type Notes } from './notes'
 import { isSetupWarning } from '#/content/plain-warning'
@@ -66,16 +71,6 @@ import {
   pairwiseDecisionAction,
   pairwisePage,
   pairwiseWaiting,
-} from './pairwise'
-import { pageReading, type PageReading } from './reading'
-import { serverEnv } from './server-env'
-import {
-  closedSessionLink,
-  issueSessionLink,
-  joinCodeFor,
-  resolveSessionLink,
-} from './session-link'
-import {
   saveNoByLink,
   settledWrites,
   swipeTutorialDoneByLink,
@@ -84,10 +79,23 @@ import {
   voteBatch,
   voteDeck,
 } from './session-votes'
-import { sessionPage, sessionsFromEngine, type Sessions } from './sessions'
-import type { SessionItem } from './sessions'
+import {
+  pageReading,
+  type PageReading,
+  sessionPage,
+  sessionsFromEngine,
+  type Sessions,
+  type SessionItem,
+} from './sessions'
+import { serverEnv } from './server-env'
+import {
+  closedSessionLink,
+  issueSessionLink,
+  joinCodeFor,
+  resolveSessionLink,
+  type WantedList,
+} from './session-link'
 import { cartazWanted } from './household-list'
-import type { WantedList } from './household-list-wanted'
 
 /** What a reply did: redone or only noted, and what to tell the Dono. */
 export type ReplyDone = { regenerated: boolean; note: Note }
@@ -142,7 +150,7 @@ const UNREAD_FIELDS = [...ADDITION_FIELDS, 'filters'] as const
 
 /** The Cartaz as `viewer` (the logged-in Dono's slug) sees it: she is
  * "Você". */
-export function billboardsFromEngine(
+function billboardsFromEngine(
   engine: Engine,
   viewer: string | null = null,
 ): Billboards {

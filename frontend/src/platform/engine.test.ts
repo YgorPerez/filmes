@@ -13,7 +13,7 @@ import {
   reloadOnStart,
   warmOnStart,
 } from './engine'
-import { setRequestAccount, withRequestScope } from './request-scope'
+import { setRequestAccount, withRequestScope } from './server-env'
 
 describe('engineVars', () => {
   it('points the engine at the login folder and the live database', () => {

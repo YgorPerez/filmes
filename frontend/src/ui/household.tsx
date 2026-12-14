@@ -1,4 +1,13 @@
 import {
+  type ReactNode,
+  useId,
+  useState,
+  useRef,
+  type RefObject,
+  type ComponentProps,
+} from 'react'
+import { buttonClass } from './ds/button-class'
+import {
   type CollectionNotice,
   type CollectionRefusal,
   householdCollectionPath,
@@ -7,44 +16,34 @@ import {
   householdDefaultsPath,
 } from '#/content/household-collection'
 import { WATCH, asHeld } from './service-ids'
+import { ServiceLogo } from './watch-providers'
 import {
   householdCollectionSubmit,
   householdDefaultsSubmit,
   householdListSubmit,
   householdActionSubmit,
-} from '#/content/household-mutations'
-import type { CollectionFilm } from '#/platform/household-collection'
-import { buttonClass } from './ds/button-class'
-import { RemoveFold } from './remove-fold'
-import { FoldSection } from './ds/fold-section'
-import { Option } from './ds/option'
-import { ValidatedForm } from './post-form'
-import { Alert, PlainNotice } from './ds/status'
-import { TargetField, type Describe } from './film-lookup'
-import { BusyLabel } from './ds/busy-label'
-import type { DefaultsChoices } from '#/platform/household-defaults'
-import { HOUSEHOLD_DEFAULTS, HISTORY, HOUSEHOLDS } from './household-settings'
-import { FoldRow } from './ds/fold-row'
-import { PresetFieldsForm } from './preset-fields-form'
-import { presetSummary } from './preset-summary'
-import { AppLink } from './ds/button'
-import {
-  useId,
-  useState,
-  useRef,
-  type RefObject,
-  type ComponentProps,
-  type ReactNode,
-} from 'react'
-import { householdYearInReviewPath } from '#/content/paths'
-import { sessionPath } from '#/content/session-paths'
+} from '#/content/list-mutations'
 import type {
+  CollectionFilm,
+  DefaultsChoices,
   HouseholdHistoryView,
   HouseholdReaction,
   HouseholdServices,
   HouseholdPage,
   HouseholdPerson,
 } from '#/platform/households'
+import { FoldSection } from './ds/fold-section'
+import { Option } from './ds/option'
+import { ValidatedForm, useHydrated } from './post-form'
+import { Alert, PlainNotice } from './ds/status'
+import { TargetField, type Describe } from './film-lookup'
+import { BusyLabel } from './ds/busy-label'
+import { HOUSEHOLD_DEFAULTS, HISTORY, HOUSEHOLDS } from './household-settings'
+import { FoldRow } from './ds/fold-row'
+import { PresetFieldsForm } from './preset-fields-form'
+import { presetSummary } from './preset-summary'
+import { AppLink } from './ds/button'
+import { householdYearInReviewPath, sessionPath } from '#/content/paths'
 import { weekdayDate, shortDate } from './dates'
 import { ReviewYears, GroupStatsSections } from './group-stats'
 import { Meta } from './person-parts'
@@ -56,20 +55,20 @@ import {
   type HouseholdNotice,
   type HouseholdRefusal,
 } from '#/content/household-form'
-import type { HouseholdListSection } from '#/platform/household-list'
+import type {
+  HouseholdListSection,
+  HouseholdShowsView,
+} from '#/platform/household-list'
 import { WANTED_COPY } from './household-list-wanted'
 import type { StreamingService } from '@filmes/engine'
-import { ARRIVALS_PATH } from '#/content/arrivals'
+import { ARRIVALS_PATH } from '#/content/feed'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
-import { useHydrated } from './mutation-submit'
 import { useMarkedAtHydration } from './marked-at-hydration'
-import { ServiceLogo } from './watch-providers'
 import type { ShowDone } from '#/content/show-progress'
-import type { HouseholdShowsView } from '#/platform/household-shows'
-import { ShowListSection } from './show-progress'
-import { type ShowFormTarget, SHOW_PROGRESS } from './show-form-target'
-import type { GroupStatsPage } from '#/platform/group-stats'
+import { ShowListSection, type ShowFormTarget } from './show-progress'
+import { SHOW_PROGRESS } from './show-form-target'
+import type { GroupStatsPage } from '#/platform/stats'
 import { membersOf } from './group-members'
 import { personColors } from '@filmes/engine/person-colors'
 import { RowMenu } from './ds/row-menu'
@@ -77,6 +76,41 @@ import { Icon } from './ds/icons'
 import { Screen } from './ds/screen'
 import { OwnerTag } from './owner-tag'
 import { Avatar } from './ds/avatar'
+
+// A list row's "Tirar" (#1428): a quiet "Tirar" that opens the confirmation
+// under it, whose button is the danger one. A danger outline on every row
+// of Quem está, the Coleção and Queremos ver read as alarm; the colour
+// waits for the step that removes. Without the JavaScript, the fold is a
+// plain <details> and the form inside it a plain post.
+
+function RemoveFold({
+  label,
+  what,
+  children,
+}: {
+  /** The quiet button: "Tirar". */
+  label: string
+  /** What it takes off, for a screen reader: each row's "Tirar" says
+   * which. */
+  what: string
+  /** The form with the danger button that removes. */
+  children: ReactNode
+}) {
+  return (
+    <details className="flex flex-col items-end">
+      <summary
+        className={buttonClass({
+          variant: 'quiet',
+          className: 'w-fit cursor-pointer list-none',
+        })}
+      >
+        {label}
+        <span className="sr-only"> {what}</span>
+      </summary>
+      <div className="pt-xs">{children}</div>
+    </details>
+  )
+}
 
 const COLLECTION = {
   title: 'Coleção',
@@ -262,7 +296,7 @@ function AddForm({ household }: { household: string }) {
 
 /** The Coleção of the Casa `household`. `films` is null when it could not
  * be read: the page says so, without the forms. */
-export function HouseholdCollectionSection({
+function HouseholdCollectionSection({
   household,
   films,
   notice,
@@ -318,7 +352,7 @@ const copy = HOUSEHOLD_DEFAULTS
 
 /** The Padrões of the Casa `slug`. `choices` is null when the engine
  * cannot give the Climas: the line stays, the form does not. */
-export function HouseholdDefaultsSection({
+function HouseholdDefaultsSection({
   slug,
   defaults,
   choices,
@@ -604,7 +638,7 @@ function HouseholdListAddForm({
 
 /** The section. `section` is null when the engine could not read the
  * list. */
-export function HouseholdListPanel({
+function HouseholdListPanel({
   household,
   section,
   notice,
@@ -815,7 +849,7 @@ type HouseholdServicesSectionProps = {
   open?: boolean
 }
 
-export function HouseholdServicesSection({
+function HouseholdServicesSection({
   household,
   services,
   open = true,
@@ -1038,22 +1072,18 @@ function Section({
 /** The initial her avatar shows. */
 const initialOf = (name: string) => name.trim().charAt(0).toUpperCase()
 
-/** A member: her avatar and name, DONO when she is one, and "Tirar", but
- * for the last Dono, who stays (the engine refuses it too). Herself:
- * "Sair da Casa", which says what it does and asks first (#1044). */
-function MemberRow({
-  slug,
-  member,
-  color,
-  self,
-  last,
-}: {
+type MemberRowProps = {
   slug: string
   member: HouseholdPerson
   color: number
   self: boolean
   last: boolean
-}) {
+}
+
+/** A member: her avatar and name, DONO when she is one, and "Tirar", but
+ * for the last Dono, who stays (the engine refuses it too). Herself:
+ * "Sair da Casa", which says what it does and asks first (#1044). */
+function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
   return (
     <li className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t">
       <span className="flex min-w-0 flex-wrap items-center gap-sm">

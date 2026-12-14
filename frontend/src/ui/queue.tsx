@@ -6,8 +6,8 @@ import { importsPath, MY_TASTE, QUEUE_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { QueueEntry, QueuePage, QueueSuggestion } from '#/platform/imports'
 import { QUEUE } from './import-status'
-import { PostAnswers, ValidatedForm } from './post-form'
-import { usePostedFeedback, useHydrated } from './mutation-submit'
+import { PostAnswers, ValidatedForm, useHydrated } from './post-form'
+import { usePostedFeedback } from './mutation-submit'
 import { Screen } from './ds/screen'
 import { InlineIcon as Icon } from './ds/icons'
 import { PosterCover, TapeCase } from './ds/tape-case'
@@ -282,13 +282,7 @@ function Ratings({
   )
 }
 
-function Card({
-  item,
-  names,
-  viewer,
-  search,
-  first,
-}: {
+type CardProps = {
   item: QueueEntry
   names: Record<string, string>
   viewer?: string
@@ -296,7 +290,9 @@ function Card({
   /** The first card with suggestions: its first one is the one orange
    * button (#274). */
   first: boolean
-}) {
+}
+
+function Card({ item, names, viewer, search, first }: CardProps) {
   const title = QUEUE.item(item.name, item.year)
   const headingId = `fila-${item.id}`
   const lost = item.candidates.length === 0

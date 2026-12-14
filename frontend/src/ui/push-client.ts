@@ -3,7 +3,7 @@
 // `/avisos/inscricao`, which answer with her browsers as they are now.
 // The service worker is the app's (`/sw.js`, #576). Browser only.
 
-import { LINK_PUSH_PATH, PUSH_KEY_PATH, PUSH_PATH } from '#/content/push'
+import { LINK_PUSH_PATH, PUSH_KEY_PATH, PUSH_PATH } from '#/content/operations'
 import type { PushSettingsView } from '#/platform/push'
 import type { SessionLinkView } from '#/platform/session-link'
 

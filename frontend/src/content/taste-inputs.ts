@@ -1,4 +1,4 @@
-import { input, type Command } from './mutation-input'
+import { input, type Command } from './mutation-call'
 
 export const rateModeInput = input({}, {}, 'marks')
 export type RateModeInput = ReturnType<typeof rateModeInput.read>

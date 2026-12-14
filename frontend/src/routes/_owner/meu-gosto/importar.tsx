@@ -1,8 +1,8 @@
 import { SagaPicker } from '#/ui/saga-picker'
 import { useOwnerSagas } from '#/ui/owner-sagas-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { previewCsv, readImportsPage } from '#/content/imports'
-import { doneOf, importsSearch } from '#/content/imports-search'
+import { previewCsv, readImportsPage } from '#/content/people'
+import { doneOf, importsSearch } from '#/content/gallery-search'
 import { PersonImportsScreen } from '#/ui/person-imports'
 
 // The Dono's own imports, under Meu gosto.

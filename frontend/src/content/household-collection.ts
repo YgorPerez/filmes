@@ -1,8 +1,10 @@
-import type { HouseholdCollectionInput } from '#/content/household-inputs'
+import type { HouseholdCollectionInput } from '#/content/list-mutations'
 import { oneOf, within } from './form-fields'
 import { householdPath, LIST_NOTICES } from './household-form'
-import type { SessionRequestEditForm } from './session-request'
-import type { SessionRequestRefusal } from './session-edit'
+import type {
+  SessionRequestEditForm,
+  SessionRequestRefusal,
+} from './session-request'
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 
@@ -194,7 +196,7 @@ export const readHouseholdShows = createServerFn({ method: 'GET' })
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appHouseholdShows } = await import('#/platform/household-shows')
+    const { appHouseholdShows } = await import('#/platform/household-list')
     return appHouseholdShows(data, context.owner)
   })
 
@@ -208,6 +210,6 @@ export const readHouseholdStats = createServerFn({ method: 'GET' })
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appHouseholdStats } = await import('#/platform/household-stats')
+    const { appHouseholdStats } = await import('#/platform/stats')
     return appHouseholdStats(data, context.owner.person)
   })

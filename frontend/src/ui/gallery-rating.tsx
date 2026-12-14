@@ -1,5 +1,6 @@
+import { BACK_TO_EXPLORE } from './navigation'
 import { rateModeSubmit } from '#/content/taste-mutations'
-import { MutationForm } from '#/ui/post-form'
+import { MutationForm } from './post-form'
 import {
   useEffect,
   useRef,
@@ -18,10 +19,9 @@ import {
   type GallerySearch,
 } from '#/content/gallery-search'
 import { filmRatingPath } from '#/content/releases-address'
-import type { GalleryView } from '#/platform/gallery'
-import type { RatingModeView } from '#/platform/gallery-rating'
+import type { GalleryView, RatingModeView } from '#/platform/catalog-search'
 import { BringTaste } from './bring-taste'
-import { BRING_TASTE } from './setup-steps'
+import { BRING_TASTE } from './session-actions'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
 import {
@@ -32,7 +32,7 @@ import {
   GALLERY_SIZES,
   SeenSeal,
 } from './gallery'
-import { GALLERY, GALLERY_RATING } from './gallery-marks'
+import { GALLERY, GALLERY_RATING } from './gallery-query'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { AppLink, Button } from './ds/button'
@@ -43,10 +43,8 @@ import { LoadMore } from './ds/load-more'
 import { PageHeader } from './ds/page-header'
 import { Poster as PosterImage } from './ds/poster'
 import { useBeforeUnload } from './leave'
-import type { MorePages } from './more-button'
+import type { MorePages } from './social-page'
 import { useBack } from './came-from'
-import { BACK_TO_EXPLORE } from './navigation'
-import { ratingBack } from './gallery-rating-back'
 import { ActionForm, Submit, ActionTextField } from './person-parts'
 import { PERSON_CHILD_AGE } from './taste-labels'
 import { VirtualGrid } from './ds/virtual-grid'
@@ -63,6 +61,15 @@ import {
 } from './rating-draft'
 import { RatingPending, type PendingDraft } from './ratings'
 import { RatingStrip } from './rating-strip'
+
+/** Where the way back goes when the app does not know the way in: the
+ * page of the Pessoa she rates for (#1102), else Explorar. A filter
+ * reloads the page with the same `pessoa=`, so the way back never falls
+ * to Explorar under her. */
+const ratingBack = (view: { person: string; name: string; self: boolean }) =>
+  view.self
+    ? BACK_TO_EXPLORE
+    : { href: `/pessoas/${view.person}`, label: view.name }
 
 // The Galeria's rating mode (#569, map #452): the films a Pessoa has not
 // seen, most voted first, with the Galeria's filters. A tap on a poster

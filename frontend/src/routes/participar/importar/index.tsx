@@ -4,13 +4,13 @@ import {
   guestImportPostPath,
   guestImportSearch,
   guestSagaPostPath,
-} from '#/content/guest-link'
+} from '#/content/session-link-address'
 import {
   previewGuestCsv,
   readGuestSagaFilms,
   readGuestSagas,
-} from '#/content/guest-taste'
-import { pairwisePath } from '#/content/pairwise-address'
+} from '#/content/link-mutations'
+import { pairwisePath } from '#/content/paths'
 import type { SagaReaders } from '#/content/sagas'
 import { GuestImport, GuestMoreSources } from '#/ui/guest-link'
 import { moreRefusal } from '#/ui/guest-import-refusals'

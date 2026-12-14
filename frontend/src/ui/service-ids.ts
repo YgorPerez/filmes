@@ -1,4 +1,5 @@
 import type { WatchProvider, WatchProviders } from '@filmes/engine'
+
 export const WATCH = {
   title: 'Onde assistir',
   /** Each group of offers, as the engine's kinds go: `free` and `ads`

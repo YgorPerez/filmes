@@ -7,7 +7,7 @@ export const Route = createFileRoute('/exportar/letterboxd-lista.csv')({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { serveListCsvDownload } = await import('#/platform/export')
+        const { serveListCsvDownload } = await import('#/platform/imports')
         return serveListCsvDownload(request)
       },
     },

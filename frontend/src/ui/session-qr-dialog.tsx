@@ -2,8 +2,8 @@ import { AppLink } from './ds/button'
 import { useId, useRef } from 'react'
 import { encode } from 'uqr'
 import { buttonVariants } from './session-actions'
-import { ShareButton } from './share-button'
-import { PARTICIPATION, SESSION_QR } from './session-names'
+import { ShareButton } from './film-view'
+import { PARTICIPATION, SESSION_QR } from './billboard-request'
 
 // The "Chamar" dialog (#396, #1509), with the QR encoder: `session-qr` loads
 // it only when the Dono opens it, so the Cartaz does not carry the encoder

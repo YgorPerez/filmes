@@ -1,12 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import {
-  NOT_SEEN,
-  quickReactionHome,
-  quickReactionPath,
-} from '#/content/quick-reaction-address'
+import { NOT_SEEN, quickReactionHome, quickReactionPath } from '#/content/paths'
 import { readQuickReaction } from '#/content/quick-reaction'
 import { sessionLinkHeaders } from '#/content/session-link-address'
-import { SiteFooter } from '#/ui/site-footer'
+import { SiteFooter } from '#/ui/feed'
 import { QuickReaction } from '#/ui/quick-reaction'
 import { QUICK_REACTION } from '#/ui/diary-text'
 

@@ -1,8 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { readGroupYearInReviewPage } from '#/content/group-stats'
-import { pathYear } from '#/content/stats'
+import { readGroupYearInReviewPage, pathYear } from '#/content/stats'
 import { GroupYearInReviewScreen } from '#/ui/group-stats'
-import { NotFound } from '#/ui/lost'
+import { NotFound } from '#/ui/outside-shell'
 import { pendingShape } from '#/ui/page-pending'
 
 // A Casa's Retrospectiva of a year (#625), from the Casa's page. A Casa

@@ -1,5 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
-import { correctionAttendees } from './feedback-form'
+import { correctionAttendees } from './session-request'
 import { noteToken, ownerMiddleware, pathSlug, requireOwner } from './owner'
 
 /** What a Sessão's Feedback form shows (`feedbackPage`). A request with
@@ -9,7 +9,7 @@ export const readFeedbackPage = createServerFn({ method: 'GET' })
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appFeedbackPage } = await import('#/platform/feedback')
+    const { appFeedbackPage } = await import('#/platform/sessions')
     return appFeedbackPage(data, context.owner.person)
   })
 
@@ -23,7 +23,7 @@ export const readFeedbackCorrection = createServerFn({ method: 'GET' })
   }))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appFeedbackCorrection } = await import('#/platform/feedback')
+    const { appFeedbackCorrection } = await import('#/platform/sessions')
     return appFeedbackCorrection(
       data.session,
       context.owner.person,
@@ -38,7 +38,7 @@ const readFeedbackDraft = createServerFn({ method: 'GET' })
   .validator(noteToken)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appFeedbackDraft } = await import('#/platform/feedback')
+    const { appFeedbackDraft } = await import('#/platform/sessions')
     return appFeedbackDraft(data)
   })
 

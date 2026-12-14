@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readImportsPage } from '#/content/imports'
+import { readImportsPage } from '#/content/people'
 import { moved } from '#/content/moved'
 import { exportPath } from '#/content/paths'
-import { doneOf, importsSearch } from '#/content/imports-search'
+import { doneOf, importsSearch } from '#/content/gallery-search'
 import { PersonExportScreen } from '#/ui/imports'
 
 // A Pessoa's Levar daqui (#1421), under her page. The Dono's own is under

@@ -1,5 +1,3 @@
-// Dar notas's draft in the browser (#923): only what a draft holds is read
-// back, and "Voltar ao anterior" brings the last film back to the card.
 import { describe, expect, it } from 'vite-plus/test'
 import {
   parseDraft,
@@ -8,6 +6,14 @@ import {
   withSkipped,
   withoutRating,
 } from './rating-draft'
+import {
+  mergeRequestDraft,
+  parseRequestDraft,
+  type RequestDraft,
+} from './request-draft'
+
+// Dar notas's draft in the browser (#923): only what a draft holds is read
+// back, and "Voltar ao anterior" brings the last film back to the card.
 
 const EMPTY = { ratings: {}, skipped: [], sent: [], history: [] }
 const CAIS = { id: 'tt9000301', title: 'Cais 3', year: 2019 }
@@ -62,5 +68,37 @@ describe('the draft’s steps', () => {
   it('takes one film’s Nota out', () => {
     const rated = withRating(EMPTY, CAIS, 9)
     expect(withoutRating(rated, CAIS.id)).toEqual(EMPTY)
+  })
+})
+
+const draft: RequestDraft = {
+  controls: [
+    { name: 'pedido', value: 'uma comédia' },
+    { name: 'parecido', value: 'tt1' },
+  ],
+  step: 'parecido',
+}
+
+describe('Pedir filme draft', () => {
+  it('keeps valid controls and the step, ignoring a broken saved value', () => {
+    expect(parseRequestDraft(JSON.stringify(draft))).toEqual(draft)
+    expect(parseRequestDraft('{')).toBeNull()
+    expect(parseRequestDraft('{"controls":[]}')).toEqual({
+      controls: [],
+      step: 'quem',
+    })
+  })
+
+  it('adds shortcut seeds to the saved values without removing existing ones', () => {
+    expect(
+      mergeRequestDraft(draft, { similar: 'tt1,tt2', people: 'iara' }),
+    ).toEqual({
+      controls: [
+        { name: 'pedido', value: 'uma comédia' },
+        { name: 'parecido', value: 'tt1,tt2' },
+        { name: 'com~iara', value: 'so', checked: true },
+      ],
+      step: draft.step,
+    })
   })
 })

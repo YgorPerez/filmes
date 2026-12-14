@@ -1,4 +1,4 @@
-import type { StremioFormInput } from '#/content/people-inputs'
+import type { StremioFormInput } from '#/content/people-mutations'
 // The Stremio add-on (#698), as the pages and the server share it: the
 // add-on's address from a token, the form that connects, disconnects and
 // answers a Pergunta do Stremio, and where each answer goes back. Nothing

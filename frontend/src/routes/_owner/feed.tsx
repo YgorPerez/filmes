@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { profileQueryText } from '#/content/profile-search'
+import { profileQueryText } from '#/content/profile'
 import { FeedScreen, FeedSkeleton } from '#/ui/feed'
 import { ProfileSearch } from '#/ui/social-page'
 import { loadFeed, useFeedPages, useFeedWatched } from '#/ui/social-queries'

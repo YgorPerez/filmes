@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { openStorage } from './billboard-marks'
 import type { Vote } from './vote-swipe'
 import type { BillboardPerson } from '@filmes/engine'
-import type { PhoneFilm } from '#/platform/phone-swipe'
+import type { PhoneFilm } from '#/platform/session-votes'
 import type { LinkPerson } from '#/platform/session-link'
 import { peekSheet } from './film-sheet-back'
 

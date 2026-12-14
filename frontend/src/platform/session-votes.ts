@@ -1,5 +1,305 @@
-import type { VotesCommand } from '#/content/link-input'
-import { type Result, destination, rejected, failureOf } from './form-post'
+import type {
+  PairwiseDecisionCommand,
+  PhoneVotesCommand,
+} from '#/content/billboard-mutations'
+import type {
+  GroupPickCommand,
+  PairwiseAnswerCommand,
+  VotesCommand,
+} from '#/content/link-mutations'
+import {
+  type Result,
+  authorize,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+  identity,
+} from './form-post'
+import {
+  answerGroupPick,
+  answerPairwise,
+  decidePairwise,
+  groupPickQuestion,
+  MAX_GROUP_PICKS,
+  pairwiseAnswers,
+  pairwiseQuestions,
+  type Engine,
+  type FilmRef,
+  type GroupChoice,
+  type Outcome,
+  type WaitingAnswers,
+  ADDITION_FIELDS,
+  billboardModel,
+  castVotes,
+  matchWaitsOn,
+  nextDeck,
+  readRequest,
+  readSession,
+  recommendSession,
+  sessionRedoRequest,
+  sessionVersions,
+  shownFilms,
+  swipeTutorialDone,
+  swipeTutorialSeen,
+  undoNo,
+  withAddition,
+  type BillboardFilm,
+  type BillboardPerson,
+  type ErrorOutput,
+  matchAmong,
+  mostYes,
+} from '@filmes/engine'
+import { pairwisePath } from '#/content/paths'
+import {
+  sessionLinkSearch,
+  type SessionLinkSearch,
+  sessionLinkPath,
+  votePath,
+  type VoteNotice,
+  type VoteRefusal,
+  VOTE_BATCH_SIZE,
+} from '#/content/session-link-address'
+import { appLinkEngine, logEngineError, appEngine } from './engine'
+import {
+  cardsById,
+  resolveSessionLink,
+  type SessionLinkView,
+  signedSessionLinkPath,
+  type LinkPerson,
+} from './session-link'
+import { fromThisSite, serverEnv } from './server-env'
+import { sessionOwner } from './join-code'
+import { chipMoods } from '#/ui/dj-panel-moods'
+
+// The Perguntas par a par [pairwise questions] on the web (#181). A
+// Presente, through the Link da Sessão, answers "qual dos dois você gostou
+// mais?" one pair at a time (`/participar/perguntas`, posting to
+// `/participar/perguntas/enviar`); the answers wait in the Session. On the
+// Session's page, the Dono records them as taste or discards them (posting
+// to `/sessoes/<id>/perguntas`): gosto permanente only after her yes.
+//
+// Before the pairs, a Presente with few Notas picks the groups of films
+// most like her (#415), posting to `/participar/perguntas/grupos`; the pick
+// waits with her answers and the Dono decides on both at once.
+//
+// Every answer revalidates the link (`resolveSessionLink`) with what the
+// request carries, and takes the Session and the Presente from it, never
+// from the form, and never as the opener (no viewer: her Perguntas are not
+// the link's). The engine checks the pair is one it asks next. The app's
+// engine is wired in `billboard.ts`, and here for the group pick. Server
+// only.
+
+/** A film of a pair, with its cover (#275), or null without one. The
+ * title stays the Catálogo's, the one the Dono reads the answers by. */
+export type PairFilm = FilmRef & { poster: string | null }
+
+/** A group of films to pick (#415), each film with its cover. */
+export type PickGroup = Omit<GroupChoice, 'films'> & {
+  films: ReadonlyArray<PairFilm>
+}
+
+/** What `/participar/perguntas` shows: how many she answered, of how many,
+ * and the next pair (null once all are answered). `groups`, when she has
+ * groups to pick first, with how many she may pick. */
+export type PairwisePage = {
+  answered: number
+  total: number
+  pair: readonly [PairFilm, PairFilm] | null
+  groups?: { max: number; choices: ReadonlyArray<PickGroup> }
+}
+
+/** The page for the Presente the link chose, or null without one. */
+export async function pairwisePage(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+): Promise<PairwisePage | null> {
+  const link = await resolveSessionLink(search, engine, database, null)
+  if (!link?.selected) return null
+  const request = { session: link.session, person: link.selected.person }
+  const [asked, picks] = await Promise.all([
+    engine.run(pairwiseQuestions(request)),
+    engine.run(groupPickQuestion(request)),
+  ])
+  if (asked.exitCode !== 0 || picks.exitCode !== 0) {
+    for (const failed of [asked, picks])
+      if (failed.exitCode !== 0) logEngineError(failed)
+    return null
+  }
+  const { answered, pairs } = asked.output
+  const total = answered + pairs.length
+  const next = pairs[0]
+  const groups = picks.output ?? []
+  const byId = await cardsById(engine, [
+    ...(next ?? []).map((film) => film.id),
+    ...groups.flatMap((group) => group.films.map((film) => film.id)),
+  ])
+  const withCover = (film: FilmRef): PairFilm => {
+    const card = byId.get(film.id)
+    return { ...film, poster: card?.poster ?? null }
+  }
+  return {
+    answered,
+    total,
+    pair: next ? [withCover(next[0]), withCover(next[1])] : null,
+    ...(groups.length > 0 && { groups: pickGroups(groups, withCover) }),
+  }
+}
+
+/** The groups to pick, each film with its cover (#415). */
+const pickGroups = (
+  groups: ReadonlyArray<GroupChoice>,
+  withCover: (film: FilmRef) => PairFilm,
+): NonNullable<PairwisePage['groups']> => ({
+  max: MAX_GROUP_PICKS,
+  choices: groups.map((group) => ({
+    ...group,
+    films: group.films.map(withCover),
+  })),
+})
+
+/** A Presente's answer posted through the link: the form, the Session,
+ * the Presente and the page to go back to; or the Result when it cannot
+ * be taken (403 from elsewhere, `/participar` when the link no longer
+ * opens). The Session and the Presente come from the link, never from the
+ * form. */
+async function linkAnswer(
+  request: PairwiseAnswerCommand | GroupPickCommand,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Result | { session: string; person: string; back: string }> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const form = request.data
+  const search = sessionLinkSearch({
+    sessao: form.session,
+    chave: form.token,
+    presente: form.person,
+  })
+  const link = await resolveSessionLink(search, engine, database, null)
+  if (!link?.selected || !search.chave) return destination('/participar')
+  const person = link.selected.person
+  const back = pairwisePath(link.session, search.chave, person)
+  return { session: link.session, person, back }
+}
+
+/** Back to the page once the engine kept the answer; with `erro=1` when
+ * it did not (logged unless the answer was refused). */
+function answered(done: Outcome<unknown>, back: string, kept = ''): Result {
+  if (done.exitCode === 0) return destination(`${back}${kept}`)
+  if (done.output.error.code !== 'invalid_usage') logEngineError(done)
+  return destination(`${back}&erro=1`)
+}
+
+/** `POST /participar/perguntas/enviar`: keeps one answer and goes back to
+ * the page, which shows the next pair; `erro=1` when it was not kept. A
+ * link that no longer opens goes to `/participar`, which says so. Only a
+ * form of this site. */
+export async function pairwiseAnswerAction(
+  request: PairwiseAnswerCommand,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Result> {
+  const post = await linkAnswer(request, engine, database, origin)
+  if (isResult(post)) return post
+  const { session, person, back } = post
+  const form = request.data
+  const [a, b] = [form.first, form.second]
+  const choice = form.choice || null
+  if (!a || !b) return destination(`${back}&erro=1`)
+  return answered(
+    await engine.run(
+      answerPairwise({ session, person, films: [a, b], choice }),
+    ),
+    back,
+  )
+}
+
+/** `POST /participar/perguntas/grupos`: keeps the groups she picked
+ * (`grupo`, 1 to `MAX_GROUP_PICKS`), or none with `acao=nenhum`, and goes
+ * back to the page, which shows the pairs, with `grupos=1` once groups
+ * were kept; `erro=1` when it was not kept.
+ * A link that no longer opens goes to `/participar`. Only a form of this
+ * site. */
+async function groupPickAction(
+  request: GroupPickCommand,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Result> {
+  const post = await linkAnswer(request, engine, database, origin)
+  if (isResult(post)) return post
+  const { session, person, back } = post
+  const form = request.data
+  const none = form.action === 'nenhum'
+  const groups = none ? [] : form.groups
+  if (!none && groups.length === 0) return destination(`${back}&erro=1`)
+  // Kept groups say so on the pairs (#1099); "Nenhum" kept nothing.
+  return answered(
+    await engine.run(answerGroupPick({ session, person, groups })),
+    back,
+    none ? '' : '&grupos=1',
+  )
+}
+
+/** The answers that wait for the Dono, by Presente; none when the engine
+ * could not read them (the reason is in the log). */
+export async function pairwiseWaiting(
+  session: string,
+  engine: Engine,
+): Promise<ReadonlyArray<WaitingAnswers>> {
+  const read = await engine.run(pairwiseAnswers(session))
+  if (read.exitCode === 0) return read.output
+  logEngineError(read)
+  return []
+}
+
+const DECISIONS = { gravar: true, descartar: false } as const
+
+/** `POST /sessoes/<id>/perguntas`: the Dono records (`decisao=gravar`) or
+ * discards a Presente's waiting answers; back to the Session's page with
+ * what happened. Only a Dono, and only a form of this site. */
+export async function pairwiseDecisionAction(
+  request: PairwiseDecisionCommand,
+  owner: { readonly person: string } | null,
+  session: string,
+  engine: Engine,
+  origin: string | undefined,
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const page = `/sessoes/${encodeURIComponent(session)}`
+  const form = request.data
+  const person = form.person
+  const decision = form.decision
+  if (!person || (decision !== 'gravar' && decision !== 'descartar'))
+    return destination(`${page}?erro=indisponivel`)
+  const record = DECISIONS[decision]
+  const done = await engine.run(decidePairwise({ session, person, record }), {
+    owner: poster.person,
+  })
+  if (done.exitCode !== 0) {
+    logEngineError(done)
+    return destination(`${page}?erro=indisponivel`)
+  }
+  return destination(
+    `${page}?feito=${record ? 'perguntas-gravadas' : 'perguntas-descartadas'}`,
+  )
+}
+
+/** The route of a Presente's group pick (#415), for the app. */
+export const serveGroupPick = (request: GroupPickCommand) => {
+  const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
+  return groupPickAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
+}
+
 // The group swipe on the Link da Sessão (#182). A Presente votes yes or no
 // on each film of the screen, or says she saw it and liked it or not (Vi e
 // gostei / Vi e não gostei, #378), or, from a film's sheet, Nunca mais
@@ -20,46 +320,10 @@ import { type Result, destination, rejected, failureOf } from './form-post'
 //
 // Every post revalidates the link first (`resolveSessionLink`, with a
 // Presente chosen; the opener only by her login, #376) and takes only a
-// form of this site (`same-site.ts`). The Session is
+// form of this site (`server-env.ts`). The Session is
 // derived from the link, never from the form. Votos and the redo of one
 // Session run one after another, so a redo always keeps the films of the
 // screen that is current when it starts.
-
-import {
-  ADDITION_FIELDS,
-  billboardModel,
-  castVotes,
-  matchWaitsOn,
-  nextDeck,
-  readRequest,
-  readSession,
-  recommendSession,
-  sessionRedoRequest,
-  sessionVersions,
-  shownFilms,
-  swipeTutorialDone,
-  swipeTutorialSeen,
-  undoNo,
-  withAddition,
-  type BillboardFilm,
-  type BillboardPerson,
-  type Engine,
-  type ErrorOutput,
-} from '@filmes/engine'
-import {
-  sessionLinkPath,
-  type SessionLinkSearch,
-} from '#/content/session-link-address'
-import {
-  votePath,
-  type VoteNotice,
-  type VoteRefusal,
-} from '#/content/session-votes-address'
-import { resolveSessionLink, type SessionLinkView } from './session-link'
-import { fromThisSite } from './same-site'
-import { logEngineError } from './engine'
-import { sessionOwner } from './link-push'
-import { chipMoods } from '#/ui/dj-panel-moods'
 
 /** The full sheet of a film (#377), as the Cartaz's card has it: the
  * public facts, and the Evidence and Nota prevista of whoever looks only
@@ -337,7 +601,7 @@ export const settledWrites = async (session: string) => {
 /** What a redo after the votes carries besides `keep` (#1586): the film
  * whose saved não she took back, and her Nada agradou? (the Climas and the
  * words of her request, read by the Leitura do pedido). */
-export type RedoExtras = {
+type RedoExtras = {
   bringBack?: readonly string[]
   moods?: readonly string[]
   request?: string
@@ -345,7 +609,7 @@ export type RedoExtras = {
 
 /** The Sessão redone after the votes, with `keep` kept; false when the
  * engine could not redo it. */
-export async function redoKeeping(
+async function redoKeeping(
   engine: Engine,
   session: string,
   keep: readonly string[],
@@ -393,7 +657,7 @@ async function withRequest<R extends Parameters<typeof withAddition>[0]>(
 
 /** Her Nada agradou? in a deck's form (#1586): the Climas and the words
  * she asked for, or null when she asked nothing. */
-export function requestOf(
+function requestOf(
   form: Pick<VotesCommand['data'], 'moods' | 'request'>,
 ): RedoExtras | null {
   const moods = form.moods
@@ -591,3 +855,276 @@ export async function voteAction(
     return done(cast.output.dropped.length > 0 ? 'regerada' : 'atualizada')
   })
 }
+
+// The same-phone swipe (#1482, #1530): the Session's Votar opens it over
+// the Cartaz, and the Dono's phone goes around the sofa, one Presente at a
+// time (`ui/phone-turns.ts` keeps the turns). The voting loops until a
+// match (#1529): each turn is the engine's deck for that Presente
+// (`nextDeck`: the others' sins first, then the films nobody voted on, the
+// list's size), and the phone asks for the next one after each turn's post
+// (`phoneDeal`). Each turn posts that Presente's Votos to
+// `/sessoes/<id>/escolher`, as the Link da Sessão's swipe does
+// (`castVotes`, signed by the Session's Dono, ADR 0005): a não is her
+// Trocado and the Session is redone with the films that stay. Server only.
+//
+// The cards and sheets are the Dono's on the link (`resolveSessionLink`,
+// her own address, signed here), and the Presentes take turns in order,
+// the logged-in Dono first.
+
+/** A film of a turn: the link's, its sheet, and who said yes to it. */
+export type PhoneFilm = DeckFilm & { yes: readonly string[] }
+
+/** What the phone asks for after a turn: whose turn came before
+ * (`after`, null at the start), whether she goes again (her turn had no
+ * sim, #1529), who is away tonight (she votes by the Link), and whether
+ * her deck is a batch of 5 (#1586). */
+export type DealAsk = {
+  after: string | null
+  again: boolean
+  away: readonly string[]
+  batch?: boolean
+}
+
+/** The next turn of the phone. `person` and `films`: whose turn and her
+ * deck. Without a deck for anyone here, `match` is a film everyone here
+ * said yes to (once someone is away), else `most`, the film with the most
+ * sins here, once the films ran out (null with no sim). `tonight`: the
+ * film is already confirmed (a match on the Link, a Dono). */
+export type PhoneDeal = {
+  people: BillboardPerson[]
+  /** The Climas her Nada agradou? offers (#1586). */
+  moods?: readonly string[]
+  turns: LinkPerson[]
+  person: string | null
+  films: PhoneFilm[]
+  match: PhoneFilm | null
+  most: PhoneFilm | null
+  tonight: PhoneFilm | null
+}
+
+/** The Dono's link of `session`, revalidated; null when she is not among
+ * its Presentes, the Session is closed or the key is missing. */
+async function ownerLink(
+  session: string,
+  owner: string,
+  engine: Engine,
+  database: string,
+): Promise<SessionLinkView | null> {
+  const path = signedSessionLinkPath(session, owner, database)
+  if (path === null) return null
+  const search = sessionLinkSearch(
+    Object.fromEntries(new URL(path, 'http://link').searchParams),
+  )
+  const link = await resolveSessionLink(search, engine, database, owner)
+  return link?.selected?.person === owner ? link : null
+}
+
+/** Who may take the next turn, in turn order from `ask`: after `after`
+ * (from her on with `again`), around the sofa, skipping who is away. */
+function turnOrder(turns: readonly string[], ask: DealAsk): string[] {
+  const away = new Set(ask.away)
+  const at = ask.after === null ? -1 : turns.indexOf(ask.after)
+  const from = ask.again && at !== -1 ? at : at + 1
+  return [...turns.slice(from), ...turns.slice(0, from)].filter(
+    (p) => !away.has(p),
+  )
+}
+
+/** A film of the phone's decks: its card on the Link da Sessão (a bare
+ * one for a film the Link has no card for), its sheet and who said sim. */
+const phoneFilmOf =
+  (
+    cards: ReadonlyMap<string, SessionLinkView['films'][number]>,
+    sheets: ReadonlyMap<string, FilmSheet>,
+  ) =>
+  (
+    film: { id: string; title?: string | null },
+    yes: readonly string[] = [],
+  ): PhoneFilm => ({
+    ...(cards.get(film.id) ?? {
+      position: 0,
+      id: film.id,
+      title: film.title ?? film.id,
+      new: false,
+      card: null,
+      mine: null,
+    }),
+    sheet: sheets.get(film.id) ?? null,
+    yes,
+  })
+
+/** The next turn of the open `session` on the phone of `owner`, a Dono
+ * among its Presentes; null when the Session does not open for her. */
+export async function phoneDeal(
+  session: string,
+  owner: string,
+  ask: DealAsk,
+  engine: Engine,
+  database: string,
+): Promise<PhoneDeal | null> {
+  const [link, read] = await Promise.all([
+    ownerLink(session, owner, engine, database),
+    engine.run(readSession(session)),
+  ])
+  if (!link || read.exitCode !== 0) return null
+  const front = read.output.frontmatter
+  const { people, sheets, moods } = await filmSheets(engine, session, 'all')
+  const cards = new Map(link.films.map((film) => [film.id, film]))
+  const asFilm = phoneFilmOf(cards, sheets)
+  const turns = [
+    ...link.attendees.filter((p) => p.person === owner),
+    ...link.attendees.filter((p) => p.person !== owner),
+  ]
+  const base = {
+    people,
+    moods,
+    turns,
+    person: null,
+    films: [],
+    match: null,
+    most: null,
+  }
+  if (link.tonight?.confirmed)
+    return {
+      ...base,
+      tonight: asFilm({ id: link.tonight.film, title: link.tonight.title }),
+    }
+  const order = turnOrder(
+    turns.map((p) => p.person),
+    ask,
+  )
+  for (const person of order) {
+    const size = ask.batch ? VOTE_BATCH_SIZE : undefined
+    const deck = nextDeck(front, person, size).filter((f) => cards.has(f.id))
+    if (deck.length > 0)
+      return {
+        ...base,
+        tonight: null,
+        person,
+        films: deck.map((f) => asFilm(f, f.yes)),
+      }
+  }
+  const away = new Set(ask.away)
+  const here = turns.map((p) => p.person).filter((p) => !away.has(p))
+  const match = matchAmong(front, here)
+  if (match !== undefined)
+    return { ...base, tonight: null, match: asFilm({ id: match }) }
+  const most = mostYes(front, here)
+  return { ...base, tonight: null, most: most ? asFilm(most) : null }
+}
+
+function ballotOf(form: PhoneVotesCommand['data']) {
+  return {
+    votes: [
+      ...form.yes.map((film) => ({
+        film,
+        vote: 'yes' as const,
+      })),
+      ...form.no.map((film) => ({
+        film,
+        vote: 'no' as const,
+      })),
+    ],
+    seen: [
+      ...form.like.map((film) => ({
+        film,
+        reaction: 'like' as const,
+      })),
+      ...form.dislike.map((film) => ({
+        film,
+        reaction: 'dislike' as const,
+      })),
+    ],
+    never: form.never,
+    rewatch: form.rewatch,
+    deck: form.deck,
+  }
+}
+
+/** `POST /sessoes/<id>/escolher`: one Presente's turn on the Dono's
+ * phone. The form names her (`presente`) and carries her answers as the
+ * link's deck does (`sim`, `nao`, `gostei`, `naogostei`, `nuncamais`,
+ * `reveria`), and the films she was dealt (`deck`); the Session is redone when a film left.
+ * A não comes alone the moment she taps it (#1586), its Desfazer as
+ * `desfazer`, and her Nada agradou? as `pedir-clima` and `pedido`. 204 when kept, 409
+ * once the Votos closed, 404 for a Presente or a Session the Dono's phone
+ * does not reach. Only a Dono among the Presentes, and only a form of
+ * this site. */
+export async function phoneVoteAction(
+  request: PhoneVotesCommand,
+  owner: { readonly person: string } | null,
+  session: string,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.data
+  const person = form.person
+  return oneAtATime(session, async () => {
+    const link = await ownerLink(session, poster.person, engine, database)
+    if (
+      typeof person !== 'string' ||
+      !link?.attendees.some((p) => p.person === person)
+    )
+      return answer(404)
+    // Desfazer on a não saved at once (#1586).
+    const undone = form.undo
+    if (typeof undone === 'string') {
+      const out = await engine.run(undoNo({ session, person, film: undone }))
+      if (out.exitCode !== 0) {
+        if (out.output.error.reason === 'votes_closed') return answer(409)
+        logEngineError(out)
+        return answer(500)
+      }
+      if (out.output.regenerate)
+        await redoKeeping(engine, session, out.output.keep, {
+          bringBack: out.output.bringBack,
+        })
+      return answer(204)
+    }
+    const cast = await engine.run(
+      castVotes({
+        session,
+        person,
+        version: link.version,
+        ...ballotOf(form),
+      }),
+    )
+    if (cast.exitCode !== 0) {
+      if (cast.output.error.reason === 'votes_closed') return answer(409)
+      logEngineError(cast)
+      return answer(500)
+    }
+    // Her Nada agradou? (#1586): the list redone with what she asked for.
+    const asked = requestOf(form)
+    if (asked !== null || cast.output.regenerate)
+      await redoKeeping(engine, session, cast.output.keep, asked ?? {})
+    return answer(204)
+  })
+}
+
+const answer = (status: number) => ({ status })
+
+// --- the app's -----------------------------------------------------------------
+
+/** `phoneDeal` for the app. */
+export const appPhoneDeal = (session: string, owner: string, ask: DealAsk) =>
+  phoneDeal(session, owner, ask, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+
+/** The route of a turn's Votos, for the app. */
+export const servePhoneVotes = (request: PhoneVotesCommand, id: string) =>
+  // Held from the moment it arrives: the hand-off does not wait for it,
+  // and a Cartaz read meanwhile waits instead (#1584).
+  holding(id, async () => {
+    const { owner, origin } = await identity(request.http)
+    return phoneVoteAction(
+      request,
+      owner,
+      id,
+      appEngine(),
+      serverEnv().AUTH_DATABASE_PATH,
+      origin,
+    )
+  })

@@ -7,7 +7,7 @@ import {
   NOMINATE_POST,
   YOUR_NOMINATION,
   type LinkNominateReply,
-} from '#/content/nominate-address'
+} from '#/content/catalog-search'
 import { readNominateCheck } from '#/content/nominate-check'
 import { readNominateSearch } from '#/content/session-link'
 import type { SearchAnswer } from '#/platform/catalog-search'

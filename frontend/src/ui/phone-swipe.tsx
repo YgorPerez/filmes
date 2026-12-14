@@ -6,9 +6,9 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import type { DealAsk, PhoneDeal, PhoneFilm } from '#/platform/phone-swipe'
+import type { DealAsk, PhoneDeal, PhoneFilm } from '#/platform/session-votes'
 import type { LinkPerson } from '#/platform/session-link'
-import { sessionPath } from '#/content/session-paths'
+import { sessionPath } from '#/content/paths'
 import { buttonVariants } from './session-actions'
 import { Avatar } from './ds/avatar'
 import { PosterCover, TapeCase } from './ds/tape-case'

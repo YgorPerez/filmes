@@ -73,7 +73,7 @@ export function Sticker({
 }
 
 /** The word on the novo seal. */
-export const NEW_STICKER = 'novo'
+const NEW_STICKER = 'novo'
 
 /** Novo, on any film that came in (#380). */
 export function NewSticker({ className = '' }: { className?: string }) {

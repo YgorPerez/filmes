@@ -1,21 +1,25 @@
 import { AppLink } from '#/ui/ds/button'
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { followNotice, readFollowState } from '#/content/follows'
-import { asFollowerSearch, PROFILE_HEADERS } from '#/content/profile'
-import { MY_LISTS, publicListPath } from '#/content/list-form'
-import { moderationSearch } from '#/content/moderation-form'
-import { FollowButton } from '#/ui/follow-button'
-import { FollowerViewBar } from '#/ui/follower-view-bar'
-import { useListPages } from '#/ui/infinite-list'
-import { PostAnswers } from '#/ui/post-form'
-import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
 import {
+  followNotice,
+  readFollowState,
+  asFollowerSearch,
+  PROFILE_HEADERS,
+} from '#/content/profile'
+import { MY_LISTS, publicListPath } from '#/content/household-form'
+import { moderationSearch } from '#/content/moderation-form'
+import {
+  FollowButton,
+  FollowerViewBar,
   ProfileLists,
   ProfileScreen,
   ProfileSkeleton,
   ProfileModeration,
+  ProfileFavorites,
 } from '#/ui/profile'
-import { ProfileFavorites } from '#/ui/profile-favorites'
+import { useListPages } from '#/ui/infinite-list'
+import { PostAnswers } from '#/ui/post-form'
+import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { SocialPage } from '#/ui/social-page'
 import { shortDate } from '#/ui/dates'

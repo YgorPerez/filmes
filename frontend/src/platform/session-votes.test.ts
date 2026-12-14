@@ -1,4 +1,4 @@
-import { votesInput } from '#/content/link-input'
+import { votesInput } from '#/content/link-mutations'
 import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import {
@@ -12,8 +12,8 @@ import { useFixture } from '../../../packages/engine/test/fixture'
 import { tasteWeights } from '../../../packages/engine/test/recommendation/support'
 import { sessionLinkSearch } from '#/content/session-link-address'
 import { issueSessionLink, resolveSessionLink } from './session-link'
-import { pairwiseWaiting } from './pairwise'
 import {
+  pairwiseWaiting,
   filmSheets,
   holding,
   settledWrites,

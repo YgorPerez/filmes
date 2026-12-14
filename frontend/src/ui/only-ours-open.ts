@@ -1,5 +1,5 @@
 import { WATCH } from './service-ids'
-import type { FilterState } from './ds/filter-state'
+import { type FilterState } from './ds/filter-state'
 
 /** Só o que temos on the forms (#500). */
 export const ONLY_OURS = {

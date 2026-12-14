@@ -6,7 +6,8 @@ import type { AccountDeletion, RestoreReport } from '@filmes/engine'
 import {
   ACCOUNT_DELETION_PAGE,
   type AccountDeletionError,
-} from '#/content/account-deletion-address'
+  MY_DATA_ZIP,
+} from '#/content/paths'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
@@ -18,11 +19,10 @@ import { YOU_BACK } from './navigation'
 import { Panel } from './ds/panel'
 import { Alert, PlainNotice } from './ds/status'
 import { restoreSubmit } from '#/content/imports-mutations'
-import { RESTORE_PATH, type RestoreRefusal } from '#/content/my-data-restore'
+import { RESTORE_PATH, type RestoreRefusal } from '#/content/operations'
 import { FilePicker } from './ds/file-picker'
 import { MY_DATA_RESTORE } from './account-labels'
 import { BusyLabel } from './ds/busy-label'
-import { MY_DATA_ZIP } from '#/content/paths'
 
 // "Excluir minha conta" (#606), in the words of research #590.
 

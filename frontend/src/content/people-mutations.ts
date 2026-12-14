@@ -1,13 +1,68 @@
-import { createServerFn } from '@tanstack/react-start'
 import {
-  setupSkipInput,
-  personActionInput,
-  claimKeeperActionInput,
-  stremioFormInput,
-  personCreateInput,
-} from './people-inputs'
-import { routeInput, submit, segment } from './mutation-call'
+  input,
+  type Command,
+  routeInput,
+  submit,
+  segment,
+} from './mutation-call'
+import { createServerFn } from '@tanstack/react-start'
 import { requestContext, parameter } from './mutation-context'
+
+const setupSkipInput = input({ step: 'passo' })
+type SetupSkipInput = ReturnType<typeof setupSkipInput.read>
+export type SetupSkipCommand = Command<SetupSkipInput>
+
+export const personActionInput = input({
+  action: 'acao',
+  target: 'alvo',
+  year: 'ano',
+  film: 'filme',
+  name: 'nome',
+  rating: 'nota',
+  text: 'texto',
+  reaction: 'reacao',
+  source: 'fonte',
+  group: 'grupo',
+  subject: 'assunto',
+  question: 'pergunta',
+  what: 'tipo',
+  id: 'id',
+  email: 'email',
+  keeper: 'cuidador',
+  films: 'filmes',
+  add: 'adicionar',
+  remove: 'tirar',
+  back: 'voltar',
+  filmSearch: 'filme_busca',
+  targetSearch: 'alvo_busca',
+})
+export type PersonActionInput = ReturnType<typeof personActionInput.read>
+export type PersonActionCommand = Command<PersonActionInput>
+
+export const claimKeeperActionInput = input({ action: 'acao' })
+type ClaimKeeperActionInput = ReturnType<typeof claimKeeperActionInput.read>
+export type ClaimKeeperActionCommand = Command<ClaimKeeperActionInput>
+
+export const stremioFormInput = input({
+  action: 'acao',
+  film: 'filme',
+  unseen: 'nao-vi',
+  rating: 'nota',
+  back: 'voltar',
+})
+export type StremioFormInput = ReturnType<typeof stremioFormInput.read>
+export type StremioFormCommand = Command<StremioFormInput>
+
+const personCreateInput = input({
+  aliases: 'apelidos',
+  owner: 'dono',
+  email: 'email',
+  birthYear: 'nascimento',
+  name: 'nome',
+  back: 'voltar',
+})
+export type PersonCreateInput = ReturnType<typeof personCreateInput.read>
+export type PersonCreateCommand = Command<PersonCreateInput>
 
 const setupSkipMutation = createServerFn({ method: 'POST' })
   .validator(setupSkipInput.decode)

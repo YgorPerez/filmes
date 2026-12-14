@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readPairwise } from '#/content/session-link'
-import { pairwiseSearch } from '#/content/pairwise-address'
+import { pairwiseSearch } from '#/content/paths'
 import { PairwiseQuestion, PairwiseSkeleton } from '#/ui/pairwise'
 
 // The Perguntas par a par of the Link da Sessão (#181). The parent
