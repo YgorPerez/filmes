@@ -1,6 +1,6 @@
-// Everything watched on the public side (#1677, map #1676): the Sessão picks
-// on the Feed's timeline, the undated marks in "Também viram" and the
-// Perfil's "Já viu", each through the visibility rule and her switch.
+// Everything watched on the public side (#1677, map #1676): the Perfil's
+// "Já viu", with the Sessão picks, through the visibility rule and her
+// switch. The Feed reads the Histórico since #1746 (feed.test.ts).
 
 import { expect, test } from 'vite-plus/test'
 import {
@@ -8,7 +8,6 @@ import {
   confirmTonight,
   diaryAdd,
   feed,
-  feedWatched,
   follow,
   personCreate,
   personRate,
@@ -78,25 +77,6 @@ const setUp = async (fixture: Fixture) => {
 
 const films = (marks: readonly { film: string }[]) => marks.map((m) => m.film)
 
-test('Também viram has her undated marks, newest first, with her Nota, and not her Diário', async () => {
-  const fixture = useFixture()
-  await setUp(fixture)
-
-  const page = await fixture.ok(feedWatched({ viewer: 'ana' }))
-
-  expect(page.next).toBeNull()
-  expect(page.rows).toHaveLength(1)
-  const row = page.rows[0]!
-  expect(row.person).toEqual({ handle: 'beto', name: 'Beto' })
-  expect(row.total).toBe(3)
-  expect(row.films.map((f) => [f.film, f.rating, f.recorded])).toEqual([
-    ['tt9000201', 6, '2026-11-12'],
-    ['tt9000301', null, '2026-11-12'],
-    ['tt9000101', 9, '2026-11-10'],
-  ])
-  expect(row.films[0]).toMatchObject({ kind: 'film', nights: [] })
-})
-
 test('the Perfil shows the same Já viu, counts it, and one film of it opens', async () => {
   const fixture = useFixture()
   await setUp(fixture)
@@ -151,7 +131,7 @@ test('the Perfil pages by the next key without repeating a film', async () => {
   ).toBe('invalid_usage')
 })
 
-test('a told Sessão is a pick on its day, with her Nota that night, naming no other Presente', async () => {
+test("a told Sessão's film is in her Já viu with the night", async () => {
   const fixture = useFixture()
   await setUp(fixture)
   await signUp(fixture, 'caio', 'Caio')
@@ -167,38 +147,17 @@ test('a told Sessão is a pick on its day, with her Nota that night, naming no o
     { owner: 'beto', account: null },
   )
 
-  const page = await fixture.ok(feed({ viewer: 'ana' }))
-  const watched = await fixture.ok(feedWatched({ viewer: 'ana' }))
   const perfil = await fixture.ok(
     profileWatched({ handle: 'beto', viewer: 'ana' }),
   )
 
-  const picks = page.items.filter((item) => item.kind === 'session')
-  expect(picks).toEqual([
-    {
-      kind: 'session',
-      at: '2026-11-15',
-      person: { handle: 'beto', name: 'Beto' },
-      pick: {
-        id: expect.stringMatching(/^[0-9a-f]{16}$/),
-        film,
-        title: expect.any(String),
-        year: expect.any(Number),
-        kind: 'film',
-        day: '2026-11-15',
-        rating: 8,
-      },
-    },
-  ])
-  expect(JSON.stringify(picks)).not.toContain('caio')
-  expect(films(watched.rows[0]!.films)).not.toContain(film)
   expect(perfil.films.find((f) => f.film === film)).toMatchObject({
     nights: ['2026-11-15'],
     recorded: null,
   })
 })
 
-test('the confirmed Hoje é este of an open Sessão is a pick too', async () => {
+test('the confirmed Hoje é este of an open Sessão is in her Já viu too', async () => {
   const fixture = useFixture()
   await setUp(fixture)
   const opened = await fixture.ok(
@@ -213,15 +172,14 @@ test('the confirmed Hoje é este of an open Sessão is a pick too', async () => 
     { owner: 'beto', account: null },
   )
 
-  const page = await fixture.ok(feed({ viewer: 'ana' }))
+  const perfil = await fixture.ok(
+    profileWatched({ handle: 'beto', viewer: 'ana' }),
+  )
 
-  expect(
-    page.items.flatMap((item) =>
-      item.kind === 'session'
-        ? [[item.pick.film, item.at, item.pick.rating]]
-        : [],
-    ),
-  ).toEqual([[film, '2026-11-18', null]])
+  expect(perfil.films.find((f) => f.film === film)).toMatchObject({
+    nights: ['2026-11-18'],
+    rating: null,
+  })
 })
 
 test('her switch off leaves only the Diário and Listas; only her Conta turns it', async () => {
@@ -256,7 +214,6 @@ test('her switch off leaves only the Diário and Listas; only her Conta turns it
   )
 
   expect(off).toEqual({ person: 'beto', show: false, new: true })
-  expect((await fixture.ok(feedWatched({ viewer: 'ana' }))).rows).toEqual([])
   expect(
     (await fixture.ok(feed({ viewer: 'ana' }))).items.map((item) => item.kind),
   ).toEqual(['diary'])
@@ -271,9 +228,9 @@ test('her switch off leaves only the Diário and Listas; only her Conta turns it
   expect(own.counts.watched).toBe(0)
 
   await fixture.ok(setShowWatched({ person: 'beto', show: true }), {}, beto.as)
-  expect((await fixture.ok(feedWatched({ viewer: 'ana' }))).rows).toHaveLength(
-    1,
-  )
+  expect(
+    (await fixture.ok(feed({ viewer: 'ana' }))).items.length,
+  ).toBeGreaterThan(1)
 })
 
 test('a closed Perfil and a Bloqueio keep her marks out', async () => {
@@ -285,7 +242,7 @@ test('a closed Perfil and a Bloqueio keep her marks out', async () => {
     beto.as,
   )
 
-  expect((await fixture.ok(feedWatched({ viewer: 'ana' }))).rows).toEqual([])
+  expect((await fixture.ok(feed({ viewer: 'ana' }))).items).toEqual([])
   expect(
     await codeOf(
       fixture.run(profileWatched({ handle: 'beto', viewer: 'ana' })),
@@ -298,23 +255,10 @@ test('a closed Perfil and a Bloqueio keep her marks out', async () => {
     beto.as,
   )
   await fixture.ok(block({ handle: 'beto' }), {}, ana.as)
-  expect((await fixture.ok(feedWatched({ viewer: 'ana' }))).rows).toEqual([])
+  expect((await fixture.ok(feed({ viewer: 'ana' }))).items).toEqual([])
   expect(
     await codeOf(
       fixture.run(profileWatched({ handle: 'beto', viewer: 'ana' })),
     ),
   ).toBe('not_found')
-})
-
-test('nobody logged in has no Também viram, and a bad page size is invalid usage', async () => {
-  const fixture = useFixture()
-  await setUp(fixture)
-
-  expect(await fixture.ok(feedWatched({ viewer: null }))).toEqual({
-    rows: [],
-    next: null,
-  })
-  expect(
-    await codeOf(fixture.run(feedWatched({ viewer: 'ana', limit: 0 }))),
-  ).toBe('invalid_usage')
 })

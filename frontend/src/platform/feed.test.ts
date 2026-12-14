@@ -17,7 +17,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { feedPage, watchedRows } from './feed'
+import { feedPage } from './feed'
 
 /** A new Conta and her own Pessoa. */
 const signUp = async (fixture: Fixture, sub: string, name: string) => {
@@ -90,7 +90,7 @@ describe('the Feed page', () => {
     expect(page?.items[0]?.counts).toEqual({ hearts: 1, comments: 1 })
   })
 
-  it('has a Sessão pick on its night, with the counts of her mark of the film (#1681)', async () => {
+  it('has a Sessão pick on its night, with the counts of her mark of the film (#1681, #1746)', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'ana', 'Ana')
     await signUp(fixture, 'beto', 'Beto')
@@ -117,13 +117,14 @@ describe('the Feed page', () => {
     expect(pick).toMatchObject({
       kind: 'session',
       person: { handle: 'beto' },
-      pick: { film, day: '2026-11-15', rating: 8 },
+      watch: { film, day: '2026-11-15', rating: 8 },
+      with: { named: [], you: false, others: 0 },
       poster: null,
       counts: { hearts: 0, comments: 1 },
     })
   })
 
-  it('has Também viram: a row per Pessoa she follows, with the films the timeline has no day for', async () => {
+  it('has her app watches, each with the counts of her mark of the film (#1746)', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'ana', 'Ana')
     const beto = await signUp(fixture, 'beto', 'Beto')
@@ -137,25 +138,25 @@ describe('the Feed page', () => {
       {},
       beto,
     )
-    await fixture.ok(diaryAdd({ film: 'tt9000103', rating: 7 }), {}, beto)
-
-    const rows = await withEngine(fixture, (engine) =>
-      watchedRows(engine, 'ana'),
+    await fixture.ok(
+      heart({ target: watchedTarget('beto', 'tt9000101') }),
+      {},
+      ana,
     )
-    expect(rows).toHaveLength(1)
-    expect(rows[0]?.person).toEqual({ handle: 'beto', name: 'Beto' })
-    expect(rows[0]?.total).toBe(2)
+
+    const page = await withEngine(fixture, (engine) => feedPage(engine, 'ana'))
     expect(
-      rows[0]?.films
-        .map((f) => [f.film, f.rating, f.poster])
+      page?.items
+        .flatMap((item) =>
+          item.kind === 'watch'
+            ? [[item.watch.film, item.watch.rating, item.counts?.hearts]]
+            : [],
+        )
         .toSorted((a, b) => String(a[0]).localeCompare(String(b[0]))),
     ).toEqual([
-      ['tt9000101', 9, null],
-      ['tt9000102', null, null],
+      ['tt9000101', 9, 1],
+      ['tt9000102', null, 0],
     ])
-    expect(
-      await withEngine(fixture, (engine) => watchedRows(engine, 'beto')),
-    ).toEqual([])
   })
 
   it('is empty for whom follows no one', async () => {

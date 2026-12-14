@@ -1,11 +1,16 @@
-// The Feed (#598, map #459): what the Pessoas she follows wrote in the
-// Diário and the Listas they made or changed, newest first, a page at a
-// time, each item through the visibility rule. The Sessão picks and the
-// undated watched marks (#1677) are in feed-watched.test.ts.
+// The Feed (#598, map #459; from the Histórico since #1746, map #1740):
+// what the Pessoas she follows watched, from every source, on the day
+// watched, and the Listas they made or changed, newest first, a page at a
+// time, each item through the visibility rule.
 
 import { expect, test } from 'vite-plus/test'
 import {
   block,
+  importLetterboxd,
+  personCreate,
+  personRate,
+  recommendSession,
+  recordFeedback,
   diaryAdd,
   diaryEdit,
   feed,
@@ -17,8 +22,17 @@ import {
   unfollow,
   type FeedItem,
   type RunOptions,
+  type Vars,
 } from '../../src/index.ts'
-import { FIXTURE_TODAY, useFixture, type Fixture } from '../fixture.ts'
+import { useFixture, type Fixture } from '../fixture.ts'
+import { zipOf } from '../imports/zip.ts'
+import { RECORDINGS } from '../sources/support.ts'
+
+const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
+const TMDB_ON: Vars = {
+  FILMES_TMDB_CHAVE: 'chave-de-teste',
+  FILMES_GRAVACOES: RECORDINGS,
+}
 
 /** A new Conta and her own Pessoa. */
 const signUp = async (fixture: Fixture, sub: string, name: string) => {
@@ -43,7 +57,9 @@ const what = (items: readonly FeedItem[]) =>
       ? `${item.person.handle}:${item.entry.film}`
       : item.kind === 'list'
         ? `${item.person.handle}:${item.list.title}`
-        : `${item.person.handle}:${item.pick.film}`,
+        : item.kind === 'imports'
+          ? `${item.person.handle}:${item.watches.map((w) => w.film).join('+')}`
+          : `${item.person.handle}:${item.watch.film}`,
   )
 
 const on = (day: string) => ({ FILMES_HOJE: day })
@@ -81,7 +97,7 @@ test('has the public entries of whom she follows, not the private ones nor those
     items: [
       {
         kind: 'diary',
-        at: FIXTURE_TODAY,
+        at: '2026-11-18',
         person: { handle: 'beto', name: 'Beto' },
         entry: {
           id: shown.id,
@@ -281,4 +297,162 @@ test('nobody logged in has an empty Feed, and a bad page size is invalid usage',
   expect(await codeOf(fixture.run(feed({ viewer: 'ana', limit: 1.5 })))).toBe(
     'invalid_usage',
   )
+})
+
+const DIARY_HEADER =
+  'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n'
+
+/** Olga's Letterboxd: three films on 12 mar 2023, one on the 10th, one in
+ * watched.csv without a day. */
+const olgaExport = () =>
+  zipOf([
+    [
+      'watched.csv',
+      'Date,Name,Year,Letterboxd URI\n' +
+        '2024-03-12,Cidade de Vidro,2019,https://boxd.it/w2\n',
+    ],
+    [
+      'diary.csv',
+      DIARY_HEADER +
+        '2023-03-12,O Farol de Areia,2012,https://boxd.it/d1,4.5,,,2023-03-12\n' +
+        '2023-03-12,Maré Baixa,2015,https://boxd.it/d2,,,,2023-03-12\n' +
+        '2023-03-13,Rio Abaixo,2014,https://boxd.it/d3,3,,,2023-03-12\n' +
+        '2023-03-10,Cidade de Vidro,2019,https://boxd.it/d4,,,,2023-03-10\n',
+    ],
+  ])
+
+test('an import is one item per day watched, a lone film of a day its own watch; an app Já vi is its own item', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const olga = await signUp(fixture, 'olga', 'Olga')
+  await fixture.ok(follow({ handle: 'olga' }), {}, ana.as)
+  await fixture.ok(
+    importLetterboxd({
+      person: 'olga',
+      original: 'letterboxd-olga.zip',
+      content: olgaExport(),
+      author: AUTHOR,
+    }),
+    TMDB_ON,
+  )
+  await fixture.ok(
+    personRate({ person: 'olga', ratings: [{ film: 'tt9000201', rating: 8 }] }),
+    on('2026-11-10'),
+    olga.as,
+  )
+
+  const { items } = await fixture.ok(feed({ viewer: 'ana' }))
+
+  expect(items.map((item) => [item.kind, item.at])).toEqual([
+    ['watch', '2026-11-10'],
+    ['imports', '2023-03-12'],
+    ['watch', '2023-03-10'],
+  ])
+  const day = items[1]!
+  if (day.kind !== 'imports') throw new Error('not an import day')
+  expect(day).toMatchObject({
+    person: { handle: 'olga', name: 'Olga' },
+    day: '2023-03-12',
+    source: { kind: 'letterboxd' },
+  })
+  expect(day.watches).toHaveLength(3)
+  expect(day.watches.map((w) => [w.day, w.rating])).toEqual(
+    expect.arrayContaining([
+      ['2023-03-12', 6],
+      ['2023-03-12', 9],
+      ['2023-03-12', null],
+    ]),
+  )
+  expect(items[0]).toMatchObject({
+    kind: 'watch',
+    watch: {
+      film: 'tt9000201',
+      rating: 8,
+      source: { kind: 'app', session: null },
+      target: 'seen:olga.tt9000201',
+    },
+  })
+})
+
+test('the Feed goes by the day watched, not the day it was written', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const beto = await signUp(fixture, 'beto', 'Beto')
+  await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
+  await fixture.ok(listCreate({ title: 'Lista' }), on('2026-11-10'), beto.as)
+  await fixture.ok(
+    diaryAdd({ film: 'tt9000101', watched: '2026-11-01' }),
+    on('2026-11-18'),
+    beto.as,
+  )
+  await fixture.ok(diaryAdd({ film: 'tt9000102' }), on('2026-11-05'), beto.as)
+
+  const { items } = await fixture.ok(feed({ viewer: 'ana' }))
+
+  expect(what(items)).toEqual([
+    'beto:Lista',
+    'beto:tt9000102',
+    'beto:tt9000101',
+  ])
+  expect(items.map((item) => item.at)).toEqual([
+    '2026-11-10',
+    '2026-11-05',
+    '2026-11-01',
+  ])
+})
+
+test("a Sessão's film enters for each Presente she follows, naming the Presentes she sees and counting the others", async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await signUp(fixture, 'beto', 'Beto')
+  await signUp(fixture, 'caio', 'Caio')
+  await signUp(fixture, 'duda', 'Duda')
+  await fixture.ok(personCreate({ name: 'Lia', author: AUTHOR }))
+  await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
+  await fixture.ok(follow({ handle: 'caio' }), {}, ana.as)
+  await fixture.ok(block({ handle: 'duda' }), {}, ana.as)
+  const opened = await fixture.ok(
+    recommendSession({
+      attendees: ['beto', 'caio', 'ana', 'lia', 'duda'],
+      count: 3,
+    }),
+    on('2026-11-15'),
+    { owner: 'beto', account: null },
+  )
+  const film = opened.films[0]!.id
+  await fixture.ok(
+    recordFeedback({ session: opened.session.id, film, ratings: ['beto=4'] }),
+    on('2026-11-16'),
+    { owner: 'beto', account: null },
+  )
+
+  const { items } = await fixture.ok(feed({ viewer: 'ana' }))
+  const sessions = items.filter((item) => item.kind === 'session')
+
+  expect(
+    sessions.map((item) => [item.person.handle, item.at, item.with]),
+  ).toEqual(
+    expect.arrayContaining([
+      [
+        'beto',
+        '2026-11-15',
+        { named: [{ handle: 'caio', name: 'Caio' }], you: true, others: 2 },
+      ],
+      [
+        'caio',
+        '2026-11-15',
+        { named: [{ handle: 'beto', name: 'Beto' }], you: true, others: 2 },
+      ],
+    ]),
+  )
+  expect(sessions).toHaveLength(2)
+  expect(sessions.find((item) => item.person.handle === 'beto')).toMatchObject({
+    watch: {
+      film,
+      rating: 8,
+      day: '2026-11-15',
+      source: { kind: 'session', session: null },
+    },
+  })
+  expect(JSON.stringify(sessions)).not.toMatch(/lia|duda/i)
 })

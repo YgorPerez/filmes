@@ -1,7 +1,7 @@
 import { readArrivalsPage } from '#/content/arrivals'
 import { DIARY_PAGE_SIZE } from '#/content/diary-form'
 import { readMyDiary } from '#/content/diary'
-import { readFeedPage, readFeedWatched } from '#/content/feed'
+import { readFeedPage } from '#/content/feed'
 import { readWriteupsPage } from '#/content/public-writeups'
 import { readProfileSearch } from '#/content/profile-search'
 import { readFollowList } from '#/content/follows'
@@ -20,7 +20,7 @@ import type {
   ProfilePage,
   ProfileWatchedScreenPage,
 } from '#/platform/profile'
-import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
+import type { QueryClient } from '@tanstack/react-query'
 import { cursorListQuery, useListPages } from './kit/infinite-list'
 
 // The lists of the Diário, the Feed, the Perfil and Seguir as TanStack
@@ -44,18 +44,8 @@ export const feedQuery = () =>
     (page: FeedScreenPage) => page.next,
   )
 
-/** "Também viram" under the Feed (#1681): the first rows. */
-const feedWatchedQuery = () =>
-  queryOptions({
-    queryKey: ['feed', 'viram'],
-    queryFn: () => readFeedWatched(),
-  })
-
-/** The rows of "Também viram" the loader read; none while they come. */
-export const useFeedWatched = () => useQuery(feedWatchedQuery()).data ?? []
-
 /** A Feed route's loader (`/feed`, Amigos, #1456): the Feed's first page
- * and "Também viram" into their queries and the people search for
+ * into its query and the people search for
  * `pessoa`. The engine that cannot run is the page that failed to open,
  * with nothing kept. */
 export async function loadFeed(queryClient: QueryClient, pessoa: string) {
@@ -63,7 +53,6 @@ export async function loadFeed(queryClient: QueryClient, pessoa: string) {
   const [feed, people] = await Promise.all([
     queryClient.ensureInfiniteQueryData(query),
     readProfileSearch({ data: { query: pessoa } }),
-    queryClient.ensureQueryData(feedWatchedQuery()),
   ])
   if (feed.pages[0] === null) {
     queryClient.removeQueries({ queryKey: query.queryKey })

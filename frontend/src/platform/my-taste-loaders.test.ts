@@ -86,7 +86,6 @@ vi.mock('#/content/profile-search', async (original) => ({
 }))
 vi.mock('#/content/feed', () => ({
   readFeedPage: fake('feed', () => answers.feed),
-  readFeedWatched: fake('watched', () => []),
 }))
 
 type Loader = (context: object) => Promise<Record<string, unknown>>
