@@ -47,6 +47,10 @@ _Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
 A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma entrada do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
 _Evitar_: permissão, privacidade
 
+**Histórico** [history; uma vez no Histórico [history item, `HistoryItem`]]:
+Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do Letterboxd, o histórico do Trakt, o TV Time, o Simkl, um CSV, a Netflix, uma Sessão, o Já vi ou a Nota dados no app e o Diário (que ele substitui, mapa #1740). Os Fatos de um filme no mesmo dia são uma vez só; o Fato que não diz o dia em que ela viu entra na vez daquele filme de antes dele, e o filme sem nenhum dia é uma vez "não lembro". A vez que tem outra antes do mesmo filme é uma Reprise. Ela vê todo o dela; os outros, o que o Perfil e o "só eu" deixam (#1741).
+_Evitar_: diário (o que ele substitui), log, timeline
+
 **Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
 O registro, que a própria Pessoa faz, de cada vez que viu um filme: o filme, a data (ou "não lembro"), uma Nota se quiser, se foi uma revisão, a Resenha se quiser, o Spoiler e se a entrada é pública ou só dela. Cada entrada é também um Já visto com o Diário como Fonte, e a Nota dela é uma Nota como as outras; mudar ou apagar a entrada muda ou apaga esse Fato.
 _Evitar_: histórico, log

@@ -1,0 +1,429 @@
+// The Histórico (#1741, map #1740): every time a Pessoa watched a film, with
+// the day, from every source, in one read. A watch is built from her Fatos
+// of the film (`ja_visto`, the Notas she gave, her Diário entries):
+//
+// - the day comes from the Fato that says when she watched it: an
+//   Assistida (the Letterboxd diary, Trakt's history, a Sessão's night...),
+//   a Diário entry's day, a Netflix or CSV line, a Stremio opening;
+// - the Fatos of one film and day are one watch, as in `assistidas`;
+// - a Fato with no watch day (watched.csv, a rating file, a Já vi or a Nota
+//   given in the app before it asked the day) joins the latest watch of the
+//   film on or before the day it entered, else the earliest; a film with no
+//   dated Fato at all is one watch without a day ("não lembro").
+//
+// Each watch says its source (the Fato that gave the day, a Diário entry or
+// an app Fato first), the Nota (the latest one in it, 1 to 10), the Diário
+// text and spoiler, whether it is a Reprise (a rewatch mark, or an earlier
+// dated watch of the film), whether she may edit it (an app Fato; Trakt
+// while connected, #1740) and whether it is "só eu". Newest first by the
+// day, "não lembro" last; the cursor is a total order.
+//
+// Who sees what goes through `visibilityFor`: she sees everything; anyone
+// else sees nothing of a Perfil they do not see, never a private Fato, and,
+// with her "Já viu" switch off (#1677), only her Diário. The Nota of a
+// Pergunta par a par, a Declarado, a Relato and a series Nota derived from
+// episodes are no watch.
+
+import { Effect } from 'effect'
+import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
+import type { DataStore } from '../data/DataStore.ts'
+import { readPersonBySlug } from '../people/people.ts'
+import type { Environment } from '../runtime/Environment.ts'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { TraktAccess } from '../sources/Trakt.ts'
+import { Sqlite, type Row, type SqliteError } from '../sqlite/Sqlite.ts'
+import { watchedTarget } from './targets.ts'
+import {
+  hiddenNotice,
+  visibilityFor,
+  type HiddenNotice,
+  type ViewAs,
+  type Viewer,
+  type Visibility,
+} from './visibility.ts'
+
+/** Where a watch came from. `app`: a Já vi or a Nota given in the app
+ * (Cartaz, film page, Dar notas, Stremio...); `diary`: a Diário entry, until
+ * #1744 moves them into the app's watches. */
+export type HistorySourceKind =
+  | 'app'
+  | 'diary'
+  | 'session'
+  | 'letterboxd'
+  | 'trakt'
+  | 'imdb'
+  | 'simkl'
+  | 'tvtime'
+  | 'csv'
+  | 'netflix'
+  | 'other'
+
+export interface HistorySource {
+  readonly kind: HistorySourceKind
+  /** The Fonte as the Fato has it ("Letterboxd de Olga", "página do
+   * filme", "diário"). */
+  readonly name: string
+  /** The Sessão, for a `session` watch. */
+  readonly session: string | null
+}
+
+/** Uma vez no Histórico [history item]. */
+export interface HistoryItem {
+  /** The `fato_id` of the Fato that leads it: stable across rebuilds, and
+   * what an edit of an app watch names. */
+  readonly id: string
+  readonly film: string
+  readonly title: string
+  readonly originalTitle: string | null
+  readonly year: number | null
+  readonly kind: 'film' | 'show'
+  /** The day she watched it; `null` when nothing says ("não lembro"). */
+  readonly day: string | null
+  /** The day it entered the filmes (the leading Fato's date). */
+  readonly recorded: string
+  readonly source: HistorySource
+  /** From 1 to 10; `null` without one. */
+  readonly rating: number | null
+  /** What she wrote about it (the Diário's Resenha), `null` without. */
+  readonly text: string | null
+  readonly spoiler: boolean
+  /** Reprise: an earlier watch of the film, or her rewatch mark. */
+  readonly rewatch: boolean
+  /** Whether the viewer may edit or delete it: hers, and from the app, or
+   * from her connected Trakt. */
+  readonly editable: boolean
+  /** `private` only when every Fato of it is "só eu". */
+  readonly visibility: 'public' | 'private'
+  /** What a Curtida, a comment or a Denúncia names: the Diário entry's, or
+   * her film in "Já viu" (`seen:<slug>.<tconst>`). */
+  readonly target: string
+  /** Every Fato folded into it, the leading one first. */
+  readonly facts: readonly string[]
+  /** Only when an admin hid it (#603). */
+  readonly hidden?: HiddenNotice
+}
+
+export interface HistoryInput {
+  /** Her slug. */
+  readonly person: string
+  readonly viewer: Viewer
+  /** As one of her followers (#1683); herself when absent. */
+  readonly as?: ViewAs
+  /** The `next` of the page before; the first page without it. */
+  readonly before?: string
+  /** From 1 to 100; 20 when absent. */
+  readonly limit?: number
+}
+
+export interface HistoryPage {
+  readonly items: readonly HistoryItem[]
+  /** How many watches the viewer sees in all. */
+  readonly total: number
+  /** The `before` of the next page; `null` on the last. */
+  readonly next: string | null
+}
+
+/** Watches in a page when the request names no size. */
+export const HISTORY_PAGE_SIZE = 20
+
+const HISTORY_PAGE_MAX = 100
+
+/** One Fato of a watch, as the read gives it. */
+interface Fact {
+  readonly id: string
+  readonly film: string
+  readonly row: Row
+  readonly day: string | null
+  readonly recorded: string
+  readonly source: HistorySource
+  /** 0,5 to 5. */
+  readonly rating: number | null
+  readonly rewatch: boolean
+  readonly private: boolean
+  readonly diaryId: string | null
+  readonly text: string | null
+  readonly spoiler: boolean
+}
+
+/** The fato_id's prefix that names each import. */
+const IMPORTS: Readonly<Record<string, HistorySourceKind>> = {
+  letterboxd: 'letterboxd',
+  'letterboxd-rss': 'letterboxd',
+  trakt: 'trakt',
+  imdb: 'imdb',
+  simkl: 'simkl',
+  tvtime: 'tvtime',
+  csv: 'csv',
+  netflix: 'netflix',
+}
+
+const kindOf = (id: string, session: string | null): HistorySourceKind => {
+  const prefix = id.slice(0, id.indexOf(':'))
+  if (prefix === 'diario') return 'diary'
+  if (session !== null) return 'session'
+  if (prefix === 'vistos') return 'app'
+  return IMPORTS[prefix] ?? 'other'
+}
+
+/** Which Fato leads a watch: the Diário and the app first, then the
+ * Sessão, then an import. */
+const RANK: Readonly<Record<HistorySourceKind, number>> = {
+  diary: 0,
+  app: 1,
+  session: 2,
+  letterboxd: 3,
+  trakt: 3,
+  imdb: 3,
+  simkl: 3,
+  tvtime: 3,
+  csv: 3,
+  netflix: 3,
+  other: 4,
+}
+
+/** Her Fatos that are watches, with the film and the Diário entry. */
+const FACTS_SQL = `
+  WITH fatos AS (
+    SELECT fato_id, filme_id, data, assistida, fonte, sessao, reprise,
+           NULL AS nota, 'ja_visto' AS tabela
+      FROM ja_visto WHERE pessoa = ?
+    UNION ALL
+    SELECT fato_id, filme_id, data, assistida, fonte, sessao, 0, nota, 'notas'
+      FROM notas
+     WHERE pessoa = ? AND tipo = 'nota' AND par_a_par = 0
+       AND fato_id NOT LIKE 'notas_de_episodios:%'
+  )
+  SELECT x.*, d.id AS diary_id, d.watched AS diary_day, d.created AS diary_created,
+         d.rating AS diary_rating, d.rewatched, d.writeup, d.spoiler,
+         d.visibility AS diary_visibility,
+         ${titleColumnsSql('f')}, f.ano AS year, f.kind AS kind
+    FROM fatos x
+    LEFT JOIN diary_entries d ON d.fato_id = x.fato_id
+    LEFT JOIN filmes f ON f.id = x.filme_id`
+
+const str = (value: unknown): string | null =>
+  typeof value === 'string' && value !== '' ? value : null
+
+/** The watch day a Fato gives, or `null`. */
+const dayOf = (row: Row, kind: HistorySourceKind): string | null => {
+  if (kind === 'diary') return str(row['diary_day'])
+  const watched = str(row['assistida'])
+  if (watched !== null) return watched
+  const dated =
+    ((kind === 'netflix' || kind === 'csv') && row['tabela'] === 'ja_visto') ||
+    (kind === 'app' && row['fonte'] === 'Stremio')
+  return dated ? str(row['data']) : null
+}
+
+const factOf = (row: Row): Fact => {
+  const id = String(row['fato_id'])
+  const session = str(row['sessao'])
+  const kind = kindOf(id, session)
+  const diary = kind === 'diary'
+  return {
+    id,
+    film: String(row['filme_id']),
+    row,
+    day: dayOf(row, kind),
+    recorded: String((diary ? row['diary_created'] : null) ?? row['data']),
+    source: {
+      kind,
+      name: diary ? 'diário' : String(row['fonte']),
+      session: kind === 'session' ? session : null,
+    },
+    rating: typeof row['nota'] === 'number' ? row['nota'] : null,
+    rewatch: row['reprise'] === 1 || (diary && row['rewatched'] === 1),
+    private: diary && row['diary_visibility'] === 'private',
+    diaryId: diary ? String(row['diary_id']) : null,
+    text: diary ? str(row['writeup']) : null,
+    spoiler: diary && row['spoiler'] === 1,
+  }
+}
+
+/** Leading first: the Fato that gave the day, by source, then the
+ * earliest entered. */
+const leading = (a: Fact, b: Fact) =>
+  Number(a.day === null) - Number(b.day === null) ||
+  RANK[a.source.kind] - RANK[b.source.kind] ||
+  a.recorded.localeCompare(b.recorded) ||
+  a.id.localeCompare(b.id)
+
+/** The Fatos of one film as its watches: one per day, the undated ones
+ * folded in. */
+const watchesOfFilm = (
+  facts: readonly Fact[],
+): readonly (readonly Fact[])[] => {
+  const dated = Map.groupBy(
+    facts.filter((fact) => fact.day !== null),
+    (fact) => fact.day!,
+  )
+  const undated = facts.filter((fact) => fact.day === null)
+  if (dated.size === 0) return [undated]
+  const days = [...dated.keys()].toSorted()
+  for (const fact of undated) {
+    const day = days.findLast((d) => d <= fact.recorded) ?? days[0]!
+    dated.get(day)!.push(fact)
+  }
+  return days.map((day) => dated.get(day)!)
+}
+
+/** Her Nota in the watch on the scale of 1 to 10: the latest entered. */
+const ratingOf = (facts: readonly Fact[]) => {
+  const rated = facts
+    .filter((fact) => fact.rating !== null)
+    .toSorted((a, b) => b.recorded.localeCompare(a.recorded))
+  const value = rated[0]?.rating
+  return value === undefined || value === null
+    ? null
+    : Math.round(value * 20) / 10
+}
+
+interface Built {
+  readonly item: Omit<HistoryItem, 'editable' | 'hidden'>
+  readonly key: string
+}
+
+const build = (
+  person: string,
+  facts: readonly Fact[],
+  rewatched: boolean,
+): Built => {
+  const sorted = facts.toSorted(leading)
+  const lead = sorted[0]!
+  const diary = sorted.find((fact) => fact.diaryId !== null)
+  const year = lead.row['year']
+  const item = {
+    id: lead.id,
+    film: lead.film,
+    ...(lead.row['titulo_original'] === null ||
+    lead.row['titulo_original'] === undefined
+      ? { title: lead.film, originalTitle: null }
+      : titlesOfRow(lead.row)),
+    year: typeof year === 'number' ? year : null,
+    kind: lead.row['kind'] === 'show' ? ('show' as const) : ('film' as const),
+    day: lead.day,
+    recorded: lead.recorded,
+    source: lead.source,
+    rating: ratingOf(sorted),
+    text: diary?.text ?? null,
+    spoiler: diary?.spoiler ?? false,
+    rewatch: rewatched || sorted.some((fact) => fact.rewatch),
+    visibility: sorted.every((fact) => fact.private)
+      ? ('private' as const)
+      : ('public' as const),
+    target:
+      lead.diaryId === null
+        ? watchedTarget(person, lead.film)
+        : `diary:${lead.diaryId}`,
+    facts: sorted.map((fact) => fact.id),
+  }
+  return {
+    item,
+    key: `${item.day ?? '0000-00-00'} ${item.recorded} ${item.id}`,
+  }
+}
+
+/** Every watch of her Fatos, newest first. */
+const watchesOf = (person: string, facts: readonly Fact[]) =>
+  [...Map.groupBy(facts, (fact) => fact.film).values()]
+    .flatMap((film) =>
+      watchesOfFilm(film).map((watch, i) => build(person, watch, i > 0)),
+    )
+    .toSorted((a, b) => (a.key < b.key ? 1 : -1))
+
+/** Whether her Trakt is connected now, when she has a Trakt watch. */
+const traktConnected = (person: string) =>
+  Effect.gen(function* () {
+    const connection = yield* TraktAccess
+    if (connection?.connected === undefined) return false
+    const ask = connection.connected
+    return yield* Effect.tryPromise(() => ask(person)).pipe(
+      Effect.orElseSucceed(() => false),
+    )
+  })
+
+/** Whether the viewer may see her Fato. */
+const shownFact =
+  (rule: Visibility, person: string, showWatched: boolean, self: boolean) =>
+  (fact: Fact) =>
+    self ||
+    ((showWatched || fact.source.kind === 'diary') &&
+      rule.canSee({
+        owner: person,
+        visibility: fact.private ? 'private' : 'public',
+        hidden: false,
+      }))
+
+/** A page of her Histórico that `viewer` may see. A Perfil the viewer does
+ * not see is `not_found`, as on the Perfil; she sees hers always. */
+export const history = (
+  input: HistoryInput,
+): Effect.Effect<
+  HistoryPage,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
+  Effect.gen(function* () {
+    const limit = input.limit ?? HISTORY_PAGE_SIZE
+    if (!Number.isInteger(limit) || limit < 1 || limit > HISTORY_PAGE_MAX)
+      return yield* engineError(
+        'invalid_usage',
+        `o tamanho da página vai de 1 a ${HISTORY_PAGE_MAX}: ${limit}`,
+      )
+    const rule = yield* visibilityFor(input.viewer, input.as)
+    const person = input.person
+    const self = !rule.asFollower && rule.viewer === person
+    if (!self && !rule.canSeeProfile(person))
+      return yield* engineError(
+        'not_found',
+        `nenhum Perfil se chama '${person}'`,
+      )
+    const showWatched = self
+      ? true
+      : yield* readPersonBySlug(person).pipe(
+          Effect.map((p) => p.profile.showWatched),
+          Effect.orElseSucceed(() => false),
+        )
+    const rows = yield* (yield* Sqlite).read((db) =>
+      db.all(FACTS_SQL, person, person),
+    )
+    const facts = rows
+      .map(factOf)
+      .filter(shownFact(rule, person, showWatched, self))
+    const watches = watchesOf(person, facts).filter(
+      ({ item }) =>
+        self ||
+        rule.canSee({
+          owner: person,
+          visibility: item.visibility,
+          hidden: false,
+          target: item.target,
+        }),
+    )
+    const trakt =
+      self && watches.some(({ item }) => item.source.kind === 'trakt')
+        ? yield* traktConnected(person)
+        : false
+    const start =
+      input.before === undefined
+        ? 0
+        : watches.findIndex(({ key }) => key < input.before!)
+    const from = start < 0 ? watches.length : start
+    const page = watches.slice(from, from + limit)
+    return {
+      items: page.map(({ item }) => ({
+        ...item,
+        editable:
+          self &&
+          (item.source.kind === 'app' ||
+            item.source.kind === 'diary' ||
+            (item.source.kind === 'trakt' && trakt)),
+        ...hiddenNotice(rule, item.target),
+      })),
+      total: watches.length,
+      next:
+        from + limit < watches.length && page.length > 0
+          ? page.at(-1)!.key
+          : null,
+    }
+  })
