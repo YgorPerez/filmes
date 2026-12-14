@@ -73,6 +73,16 @@ const rebuild = (fixture: Fixture) =>
     FILMES_TMDB_CHAVE: undefined,
   })
 
+const overlappingLetterboxdRatings = () =>
+  zipOf([
+    [
+      'ratings.csv',
+      'Date,Name,Year,Letterboxd URI,Rating\n' +
+        '2025-02-04,O Farol de Areia,2012,https://boxd.it/9a1,2\n' +
+        '2025-04-02,Maré Baixa,2015,https://boxd.it/9a2,5\n',
+    ],
+  ])
+
 describe('importTrakt', () => {
   test('the UTC day and the full precision of a Trakt rating survive reload', async () => {
     const fixture = useFixture()
@@ -101,7 +111,9 @@ describe('importTrakt', () => {
     await rebuild(fixture)
     expect(await rating()).toEqual(expected)
   })
+})
 
+describe('importTrakt', () => {
   test('imports the Notas and the history of Trakt', async () => {
     const fixture = useFixture()
     const zip = traktZip()
@@ -142,20 +154,12 @@ describe('importTrakt', () => {
   test('the latest Nota counts, and the database can be rebuilt', async () => {
     const fixture = useFixture()
     const trakt = traktZip()
-    const letterboxd = zipOf([
-      [
-        'ratings.csv',
-        'Date,Name,Year,Letterboxd URI,Rating\n' +
-          '2025-02-04,O Farol de Areia,2012,https://boxd.it/9a1,2\n' +
-          '2025-04-02,Maré Baixa,2015,https://boxd.it/9a2,5\n',
-      ],
-    ])
     await fixture.ok(importZip(trakt))
     const second = await fixture.ok(
       importLetterboxd({
         person: 'teo',
         original: 'letterboxd.zip',
-        content: letterboxd,
+        content: overlappingLetterboxdRatings(),
         author: AUTHOR,
       }),
     )

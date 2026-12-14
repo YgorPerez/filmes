@@ -389,7 +389,9 @@ describe('answer verification', () => {
       error: { code: 'unknown_session' },
     })
   })
+})
 
+describe('answer verification', () => {
   test('a trigger guess with a source marker in the topic stays literal', async () => {
     const fixture = useFixture()
     const topic = 'a dog dies · Fonte: inventada'

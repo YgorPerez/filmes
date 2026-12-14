@@ -456,7 +456,9 @@ describe('every Session', () => {
       /^\d{4}-\d{2}-\d{2}T/u,
     )
   })
+})
 
+describe('every Session', () => {
   test('lists the open and the closed ones, with their Restrições', async () => {
     const fixture = useFixture()
     expect(await fixture.ok(listSessions)).toEqual({ sessions: [] })

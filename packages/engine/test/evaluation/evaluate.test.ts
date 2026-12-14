@@ -165,51 +165,56 @@ describe('avaliar', () => {
   )
 })
 
+const neighbourhoodCatalog = (fixture: Fixture) => {
+  const catalog = join(fixture.root, 'catalogo')
+  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  rmSync(join(catalog, 'genoma.csv'))
+  for (let i = 0; i < 55; i++)
+    // Rating 9: the IMDb rating bonus (#56) keeps them ahead of As Horas
+    // Lentas (7.4).
+    appendFileSync(
+      join(catalog, 'filmes.csv'),
+      `tt927${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0,film,\n`,
+    )
+  const ml = join(catalog, 'ml-32m')
+  mkdirSync(ml)
+  writeFileSync(
+    join(ml, 'links.csv'),
+    'movieId,imdbId,tmdbId\n' +
+      [1, 2, 3, 4, 5, 6]
+        .map((i) => `${i},90010${String(i).padStart(2, '0')},${i}\n`)
+        .join(''),
+  )
+  // Of the 60 users outside the sample, 30 gave 4+ to films 1 and 3, and
+  // 30 gave both a 2: film 3's base rate is half, so its lift from film 1
+  // is 2 (#519). Film 2 enters the top 50 if the held-out ratings leak
+  // into the neighbours.
+  const users = Array.from({ length: 1060 }, (_, i) => i + 1)
+  const training = new Set([
+    1, 9, 19, 30, 37, 40, 47, 73, 84, 89, 137, 141, 175, 196, 197, 201, 206,
+    222, 243, 251, 273, 279, 305, 321, 323, 342, 382, 383, 416, 423, 431, 460,
+    468, 512, 513, 519, 545, 565, 570, 585, 590, 632, 665, 690, 720, 734, 750,
+    756, 770, 789, 814, 870, 929, 939, 946, 955, 975, 1011, 1038, 1041,
+  ])
+  const lines = ['userId,movieId,rating,timestamp']
+  let outside = 0
+  for (const user of users) {
+    const low = training.has(user) && outside++ % 2 === 1
+    lines.push(`${user},1,${low ? 2 : 5},1700000000`)
+    if (!training.has(user)) {
+      for (const film of [4, 5, 6]) lines.push(`${user},${film},2,1700000000`)
+      lines.push(`${user},2,5,1700000001`)
+    }
+    lines.push(`${user},3,${low ? 2 : 5},1700000002`)
+  }
+  writeFileSync(join(ml, 'ratings.csv'), lines.join('\n') + '\n')
+  return catalog
+}
+
 describe('avaliar', () => {
   test('leaves the sampled users out of the neighbourhood', async () => {
     const fixture = useFixture()
-    const catalog = join(fixture.root, 'catalogo')
-    cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
-    rmSync(join(catalog, 'genoma.csv'))
-    for (let i = 0; i < 55; i++)
-      // Rating 9: the IMDb rating bonus (#56) keeps them ahead of As Horas
-      // Lentas (7.4).
-      appendFileSync(
-        join(catalog, 'filmes.csv'),
-        `tt927${String(i).padStart(4, '0')},Filme popular ${i},2020,90,999999,9.0,film,\n`,
-      )
-    const ml = join(catalog, 'ml-32m')
-    mkdirSync(ml)
-    writeFileSync(
-      join(ml, 'links.csv'),
-      'movieId,imdbId,tmdbId\n' +
-        [1, 2, 3, 4, 5, 6]
-          .map((i) => `${i},90010${String(i).padStart(2, '0')},${i}\n`)
-          .join(''),
-    )
-    // Of the 60 users outside the sample, 30 gave 4+ to films 1 and 3, and
-    // 30 gave both a 2: film 3's base rate is half, so its lift from film 1
-    // is 2 (#519). Film 2 enters the top 50 if the held-out ratings leak
-    // into the neighbours.
-    const users = Array.from({ length: 1060 }, (_, i) => i + 1)
-    const training = new Set([
-      1, 9, 19, 30, 37, 40, 47, 73, 84, 89, 137, 141, 175, 196, 197, 201, 206,
-      222, 243, 251, 273, 279, 305, 321, 323, 342, 382, 383, 416, 423, 431, 460,
-      468, 512, 513, 519, 545, 565, 570, 585, 590, 632, 665, 690, 720, 734, 750,
-      756, 770, 789, 814, 870, 929, 939, 946, 955, 975, 1011, 1038, 1041,
-    ])
-    const lines = ['userId,movieId,rating,timestamp']
-    let outside = 0
-    for (const user of users) {
-      const low = training.has(user) && outside++ % 2 === 1
-      lines.push(`${user},1,${low ? 2 : 5},1700000000`)
-      if (!training.has(user)) {
-        for (const film of [4, 5, 6]) lines.push(`${user},${film},2,1700000000`)
-        lines.push(`${user},2,5,1700000001`)
-      }
-      lines.push(`${user},3,${low ? 2 : 5},1700000002`)
-    }
-    writeFileSync(join(ml, 'ratings.csv'), lines.join('\n') + '\n')
+    const catalog = neighbourhoodCatalog(fixture)
     await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
 
     const result = await evaluated(fixture, { FILMES_CATALOGO: catalog })
