@@ -155,7 +155,7 @@ const refused = (outcome: { output: ErrorOutput }) => {
 /** A change of hers, answered with her browsers as they are now: 401
  * without a Dono, 403 from another site, 400 for a body it cannot read or
  * an unknown kind, 404 for an endpoint not hers. */
-export async function pushAction(
+async function pushAction(
   request: Request,
   engine: Engine,
   owner: { person: string } | null,

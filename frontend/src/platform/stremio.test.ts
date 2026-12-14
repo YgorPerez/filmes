@@ -1,4 +1,4 @@
-import { stremioFormInput } from '#/content/people-inputs'
+import { stremioFormInput } from '#/content/people-mutations'
 import { command } from '../../test/domain-command'
 // The Stremio add-on on the server (#698): the manifest, the catalogs and
 // the `subtitles` request that marks a film as opened, by the token in the

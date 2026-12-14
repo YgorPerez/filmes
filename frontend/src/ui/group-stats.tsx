@@ -15,9 +15,16 @@ import type {
   GroupReviewChoice,
   GroupYearInReview,
 } from '@filmes/engine'
-import { groupYearInReviewPath, groupStatsPath } from '#/content/paths'
-import { sessionPath } from '#/content/session-paths'
-import type { GroupStatsPage } from '#/platform/group-stats'
+import {
+  groupYearInReviewPath,
+  groupStatsPath,
+  sessionPath,
+} from '#/content/paths'
+import type {
+  GroupStatsPage,
+  GroupYearInReviewPage,
+  GroupYearInReviewSoon,
+} from '#/platform/stats'
 import { shortDate } from './dates'
 import { BarList } from './ds/bar-list'
 import { ChartTable } from './ds/chart-table'
@@ -33,10 +40,6 @@ import { NewSessionLink } from './session-frame'
 import { useBack } from './came-from'
 import { YOU_BACK } from './navigation'
 import { householdPath } from '#/content/household-form'
-import type {
-  GroupYearInReviewPage,
-  GroupYearInReviewSoon,
-} from '#/platform/group-year-in-review'
 import { ReviewSoon } from './year-in-review'
 
 /** "Bruno", "Bruno e Iara", "Bruno, Iara e Teo". */

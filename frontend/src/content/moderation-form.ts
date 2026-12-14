@@ -1,4 +1,4 @@
-import type { ModerationActionInput } from '#/content/social-inputs'
+import type { ModerationActionInput } from '#/content/social-mutations'
 // The Moderação forms (#604, map #459) and what a page says after one:
 // `?moderacao=<notice>` or `?moderacao-erro=<refusal>`. The Denunciar and
 // Bloquear of a Perfil, the Denunciar of a Comentário público and an

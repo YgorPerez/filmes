@@ -1,7 +1,7 @@
 import { AppLink } from './ds/button'
 import { quickReactionSubmit } from '#/content/billboard-mutations'
 import type { ReactNode } from 'react'
-import { NOT_SEEN } from '#/content/quick-reaction-address'
+import { NOT_SEEN } from '#/content/paths'
 import type { QuickReactionView } from '#/platform/quick-reaction'
 import { buttonVariants } from './session-actions'
 import { Poster } from './ds/poster'
@@ -149,7 +149,7 @@ export function QuickReaction({
   )
 }
 
-/** The one Nota scale (`rating-scale.tsx`, #1215), each cell posting its
+/** The one Nota scale (`rating-draft.ts`, #1215), each cell posting its
  * Nota, then "Não vi"; on Mudar, her saved Nota is marked (#1074). */
 function Buttons({
   action,

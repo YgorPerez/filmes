@@ -22,24 +22,24 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import tokens from '#/ui/ds/tokens.css?raw'
 import { YearInReviewCard } from '#/ui/year-in-review-card'
-import { cardFilms, type CardFormat } from '#/ui/year-in-review-card-films'
+import { cardFilms, type CardFormat } from '#/ui/stats-kinds'
 import archivoCondensed800 from '../fonts/archivo-condensed-latin-800.ttf?inline'
 import archivo500 from '../fonts/archivo-latin-500.ttf?inline'
 import archivo650 from '../fonts/archivo-latin-650.ttf?inline'
 import { currentOwner } from './auth'
 import { appEngine } from './engine'
-import { publicYearInReviewPage } from './public-stats'
+import { publicYearInReviewPage } from './stats'
 import { serverEnv } from './server-env'
 
 /** A poster's bytes, or null when it did not come. */
-export type FetchImage = (url: string) => Promise<Uint8Array | null>
+type FetchImage = (url: string) => Promise<Uint8Array | null>
 
 /** Only TMDB's images, and nothing bigger than a poster. */
 const TMDB_IMAGES = 'https://image.tmdb.org/t/p/'
 const MAX_POSTER_BYTES = 2_000_000
 
 /** TMDB's poster at `url`, within 5 s, or null. */
-export const fetchTmdbImage: FetchImage = async (url) => {
+const fetchTmdbImage: FetchImage = async (url) => {
   if (!url.startsWith(TMDB_IMAGES)) return null
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(5000) })
@@ -140,7 +140,7 @@ async function draw(svg: string, fetchImage: FetchImage): Promise<Drawing> {
   }
 }
 
-export interface ImageRequest {
+interface ImageRequest {
   readonly handle: string
   /** Quem olha: the logged-in Pessoa, null for nobody. */
   readonly viewer: string | null
@@ -187,7 +187,7 @@ async function yearInReviewImage(
 }
 
 /** The response of `GET .../imagem.png`. */
-export async function yearInReviewImageResponse(
+async function yearInReviewImageResponse(
   engine: Engine,
   request: ImageRequest,
   fetchImage: FetchImage,

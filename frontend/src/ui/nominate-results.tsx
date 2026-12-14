@@ -1,5 +1,5 @@
 import type { FilmMatch } from '@filmes/engine'
-import { YOUR_NOMINATION } from '#/content/nominate-address'
+import { YOUR_NOMINATION } from '#/content/catalog-search'
 import {
   useRef,
   useState,

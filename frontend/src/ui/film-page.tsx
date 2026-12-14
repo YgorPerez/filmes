@@ -11,7 +11,7 @@ import type { ShowDone } from '#/content/show-progress'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import type { FilmSocial } from '#/platform/film-page'
-import { FILM_PAGE } from './film-sections'
+import { FILM_PAGE } from './film-declared'
 import { FilmView, FilmViewSkeleton } from './film-view'
 import { answerOf } from './film-view-query'
 import { stampPoster } from './gallery-query'
@@ -37,6 +37,22 @@ import { BACK_TO_EXPLORE } from './navigation'
 const MAIN =
   'mx-auto flex w-full max-w-page flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
 
+type FilmScreenProps = {
+  page: FilmPage | null
+  notice?: FilmNotice
+  refusal?: FilmRefusal
+  friends?: FriendsWatchedData | null
+  providers?: WatchProviders | null
+  /** The Listas it is in and whose Favoritos (#1174). */
+  social?: FilmSocial | null
+  done?: ShowDone
+  /** The page's whole address, for its share button (#1175). */
+  address?: string
+  /** Nobody is logged in (#1175): the Catálogo's part, with the way in,
+   * and no way back into the app. */
+  visitor?: boolean
+}
+
 /** The page, or the block that says the engine failed (`null`), with what
  * the last action did (`notice`) or why not (`refusal`); without `friends`
  * (not read, or the read failed), no "Amigos que viram"; without
@@ -52,21 +68,7 @@ export function FilmScreen({
   done,
   address,
   visitor = false,
-}: {
-  page: FilmPage | null
-  notice?: FilmNotice
-  refusal?: FilmRefusal
-  friends?: FriendsWatchedData | null
-  providers?: WatchProviders | null
-  /** The Listas it is in and whose Favoritos (#1174). */
-  social?: FilmSocial | null
-  done?: ShowDone
-  /** The page's whole address, for its share button (#1175). */
-  address?: string
-  /** Nobody is logged in (#1175): the Catálogo's part, with the way in,
-   * and no way back into the app. */
-  visitor?: boolean
-}) {
+}: FilmScreenProps) {
   const back = useBack(BACK_TO_EXPLORE)
   // Opened from a vote's card (#1585), the guest's too: back to that card.
   const vote = useVoteBack()

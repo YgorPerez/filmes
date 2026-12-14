@@ -1,4 +1,4 @@
-import type { QuickReactionCommand } from '#/content/billboard-input'
+import type { QuickReactionCommand } from '#/content/billboard-mutations'
 import { type Mutation, type Result, destination, rejected } from './form-post'
 // The Como foi page [quickReaction] (#581, map #457): one Presente, with or
 // without an account, gives her Nota for the Session's film in one tap,
@@ -32,14 +32,14 @@ import {
   NOT_SEEN,
   quickReactionHome,
   quickReactionTastePath,
-} from '#/content/quick-reaction-address'
-import { feedbackPath, sessionPath } from '#/content/session-paths'
+  feedbackPath,
+  sessionPath,
+} from '#/content/paths'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
-import { importForGuest } from './guest-link'
-import { fromThisSite } from './same-site'
-import { serverEnv } from './server-env'
-import { attendeeSlugs } from './session-fields'
+import { importForGuest } from './imports'
+import { fromThisSite, serverEnv } from './server-env'
 import {
+  attendeeSlugs,
   cardsById,
   quickReactionKey,
   quickReactionSigned,
@@ -234,7 +234,7 @@ async function quickReactionTaste(
  * Letterboxd or Trakt after the night (#1356), as the link's import
  * (`importForGuest`), back to the Trazer gosto page; to Como foi when the
  * key or she no longer serves. Only a form of this site. */
-export async function quickReactionImportAction(
+async function quickReactionImportAction(
   request: Mutation,
   session: string,
   person: string,

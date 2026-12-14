@@ -1,26 +1,26 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router'
-import { guestJoinSearch } from '#/content/guest-link'
-import { joinCodeSearch } from '#/content/join-code'
-import { readSessionLink } from '#/content/session-link'
 import {
+  guestJoinSearch,
+  joinCodeSearch,
   askedLinkPage,
   pickedLinkPath,
   sessionLinkHeaders,
   sessionLinkHome,
   sessionLinkPath,
 } from '#/content/session-link-address'
-import { sessionPath } from '#/content/session-paths'
+import { readSessionLink } from '#/content/session-link'
+import { sessionPath } from '#/content/paths'
 import { GuestJoin } from '#/ui/guest-link'
+import { JOIN_CODE } from '#/ui/guest-import-refusals'
 import {
   JoinCodeForm,
   LinkHeader,
   LinkPicker,
   LinkUnavailable,
 } from '#/ui/session-link'
-import { JOIN_CODE } from '#/ui/guest-import-refusals'
-import { SiteFooter } from '#/ui/site-footer'
+import { SiteFooter } from '#/ui/feed'
 import { BrandBar } from '#/ui/outside-shell'
-import { PARTICIPATION } from '#/ui/session-names'
+import { PARTICIPATION } from '#/ui/billboard-request'
 
 /** How long a read of the link serves the next preload or tap. */
 const SHARED_MS = 5_000

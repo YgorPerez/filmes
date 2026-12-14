@@ -1,40 +1,327 @@
-import { BLOCKED_PATH, profilePath } from '#/content/moderation-form'
-import { LinkList } from './ds/link-list'
-import { MODERATION, targetSubject } from './flag-reasons'
-import { FlagDialog, ModerationDialog } from './comment-thread'
-import { AppLink } from './ds/button'
 import {
+  followSubmit,
   profileSwitchSubmit,
   showWatchedSubmit,
 } from '#/content/social-mutations'
-import { MutationForm } from '#/ui/post-form'
-import { MY_LISTS } from '#/content/list-form'
-import type { ProfileNotice } from '#/content/profile'
+import type { FollowNotice, ProfileNotice } from '#/content/profile'
 import { buttonClass } from './ds/button-class'
+import { Notice } from './ds/notice'
+import { ValidatedForm, MutationForm } from './post-form'
 import { useMutationSubmit } from './mutation-submit'
-import { Alert, PlainNotice, PostFailed } from './ds/status'
-import { Panel } from './ds/panel'
-import { PROFILE_SWITCH, SHOW_WATCHED, PROFILE } from './social-labels'
+import {
+  FOLLOW,
+  FOLLOW_LIST,
+  PROFILE,
+  PROFILE_SWITCH,
+  SHOW_WATCHED,
+} from './social-labels'
 import type { ReactNode } from 'react'
 import type {
+  FollowPerson,
   DiaryEntryJson,
   FilmListJson,
   PublicProfile,
 } from '@filmes/engine'
-import { DIARY_PATH, followerViewPath, publicStatsPath } from '#/content/paths'
-import { diaryEntryPath } from '#/content/reaction-form'
-import type { EntryCounts } from '#/platform/profile'
 import { shortDate } from './dates'
-import { DiaryEntryMeta, DiaryEntryWriteup } from './diary'
+import { EmptyState } from './ds/empty-state'
+import { LinkRow, LinkList } from './ds/link-list'
+import {
+  type MorePages,
+  LoadMoreFoot,
+  PagedList,
+  SocialPage,
+  ProfileSearch,
+} from './social-page'
+import { SkeletonText, Skeleton } from './ds/skeleton'
+import { useBack } from './came-from'
+import { AppLink } from './ds/button'
 import { Icon } from './ds/icons'
-import type { MorePages } from './more-button'
-import { Notice } from './ds/notice'
-import { Skeleton, SkeletonText } from './ds/skeleton'
+import { FOLLOWER_VIEW } from './tab-of'
+import type { ProfileFavorite, EntryCounts } from '#/platform/profile'
+import {
+  titlePath,
+  DIARY_PATH,
+  followerViewPath,
+  publicStatsPath,
+} from '#/content/paths'
+import { Poster } from './ds/poster'
+import { BLOCKED_PATH, profilePath } from '#/content/moderation-form'
+import { MODERATION, targetSubject } from './flag-reasons'
+import { FlagDialog, ModerationDialog } from './reactions'
+import { MY_LISTS } from '#/content/household-form'
+import { Alert, PlainNotice, PostFailed } from './ds/status'
+import { Panel } from './ds/panel'
+import { diaryEntryPath } from '#/content/reaction-form'
+import { DiaryEntryMeta, DiaryEntryWriteup } from './diary'
 import { FILM_LIST } from './film-declared'
-import { LoadMoreFoot, PagedList } from './paged-list'
 import { PUBLIC_STATS } from './group-members'
-import { SocialPage } from './social-page'
 import { myTastePath } from '#/content/my-taste-tabs'
+
+// The follow button of `/u/<handle>` (#599, map #459; on the design system
+// in #993), for a logged-in Pessoa on someone else's Perfil: "Seguir", the
+// Perfil's one red button, the whole width under the thumb, while she does
+// not follow it; "Você segue Ana." and a secondary "Deixar de seguir" once
+// she does. A plain form (`POST /u/<handle>/seguir`), so it works before
+// the JavaScript; the answer comes back with `?seguir=` and says what
+// happened. Right after Seguir, that answer takes the place of "Você segue
+// Ana.": one line, not two (#929).
+
+export function FollowButton({
+  handle,
+  name,
+  following,
+  notice,
+}: {
+  handle: string
+  name: string
+  following: boolean
+  notice?: FollowNotice
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      {notice === 'falha' ? (
+        <Notice tone="alert">{FOLLOW.notices.falha}</Notice>
+      ) : (
+        notice &&
+        (notice !== 'seguindo' || following) && (
+          <Notice tone="ok">{FOLLOW.notices[notice](name)}</Notice>
+        )
+      )}
+      <ValidatedForm
+        submit={followSubmit}
+        values={{ acao: following ? 'deixar' : 'seguir' }}
+        action={`/u/${encodeURIComponent(handle)}/seguir`}
+        label={FOLLOW.label(name)}
+        className="flex flex-wrap items-center gap-x-3 gap-y-2"
+      >
+        {(busy) => (
+          <>
+            {following && notice !== 'seguindo' && (
+              <p className="flex-1 text-body-m text-fg">
+                {FOLLOW.youFollow(name)}
+              </p>
+            )}
+            <button
+              type="submit"
+              disabled={busy}
+              className={
+                following
+                  ? buttonClass({ variant: 'secondary' })
+                  : buttonClass({ variant: 'primary', className: 'w-full' })
+              }
+            >
+              {following ? FOLLOW.unfollow : FOLLOW.follow}
+            </button>
+          </>
+        )}
+      </ValidatedForm>
+    </div>
+  )
+}
+
+// `/u/<handle>/seguidores` and `/u/<handle>/seguindo` (#599, map #459; on
+// the design system in #993): who follows a Perfil, or whom it follows,
+// newest first, growing as it scrolls (#895), each a row to her Perfil
+// with the day the follow began. The way back to the Perfil sits over the
+// title. The engine already left out every Perfil the visitor may not see.
+
+type FollowListSide = 'followers' | 'following'
+
+/** The people on the pages read so far (#895). */
+type FollowListView = {
+  /** How many the visitor may see, over every page. */
+  readonly total: number
+  readonly people: readonly FollowPerson[]
+  /** Whether a page comes after the last one read. */
+  readonly more: boolean
+}
+
+/** A row before it is measured: one line, its hint and its margins. */
+const PERSON_ROW = 62
+
+type FollowListScreenProps = {
+  side: FollowListSide
+  /** Her own lists (#1039): said to her, and, empty, the people search. */
+  own?: boolean
+  handle: string
+  name: string
+  list: FollowListView
+  /** The next page; none, the list holds what it has. */
+  more?: MorePages
+}
+
+export function FollowListScreen({
+  side,
+  handle,
+  name,
+  list,
+  more,
+  own = false,
+}: FollowListScreenProps) {
+  const theirs = FOLLOW_LIST[side]
+  const mine = FOLLOW_LIST.own[side]
+  const copy = {
+    title: (who: string) => (own ? mine.title : theirs.title(who)),
+    empty: (who: string) => (own ? mine.empty : theirs.empty(who)),
+    emptyHint: own ? mine.emptyHint : theirs.emptyHint,
+  }
+  const back = useBack({ href: `/u/${handle}`, label: FOLLOW_LIST.back(name) })
+  return (
+    <SocialPage
+      title={copy.title(name)}
+      lead={FOLLOW_LIST.total(list.total)}
+      back={back}
+    >
+      {list.people.length === 0 ? (
+        <NobodyYet
+          title={copy.empty(name)}
+          hint={copy.emptyHint}
+          search={own && side === 'following'}
+        />
+      ) : (
+        <PagedList
+          items={list.people}
+          keyOf={(person) => person.handle}
+          itemId={(person) => `pessoa-${person.handle}`}
+          label={copy.title(name)}
+          className="flex flex-col overflow-hidden rounded-md border border-line bg-raised"
+          itemClassName="not-first:border-t not-first:border-line"
+          estimateRow={PERSON_ROW}
+          more={more}
+          hasMore={list.more}
+          words={FOLLOW_LIST.pages}
+          Foot={LoadMoreFoot}
+          renderItem={(person) => (
+            <LinkRow
+              item={{
+                href: `/u/${person.handle}`,
+                label: person.name,
+                hint: FOLLOW_LIST.since(shortDate(person.since)),
+              }}
+            />
+          )}
+        />
+      )}
+    </SocialPage>
+  )
+}
+
+/** The empty list: why, and, on her own "Seguindo", the people search. */
+function NobodyYet({
+  title,
+  hint,
+  search,
+}: {
+  title: string
+  hint: ReactNode
+  search: boolean
+}) {
+  return (
+    <>
+      <EmptyState icon="friends" title={title}>
+        {hint}
+      </EmptyState>
+      {search && (
+        <ProfileSearch query="" results={[]} suggestions={[]} suggest={false} />
+      )}
+    </>
+  )
+}
+
+/** A follow list while it loads: the title and five rows. */
+export function FollowListSkeleton() {
+  return (
+    <SocialPage title={<SkeletonText width="70%" />} busy>
+      <div className="overflow-hidden rounded-md border border-line bg-raised">
+        {[0, 1, 2, 3, 4].map((row) => (
+          <div
+            key={row}
+            className="flex min-h-14 flex-col justify-center px-4 py-2.5 not-first:border-t not-first:border-line"
+          >
+            <SkeletonText width="40%" className="text-title-s" />
+            <SkeletonText width="25%" className="text-caption" />
+          </div>
+        ))}
+      </div>
+    </SocialPage>
+  )
+}
+
+// "Como os outros me veem" (#1683, map #1676): the thin bar over her own
+// Perfil read as one of her followers reads it, saying so, with the way
+// back to her own view. On a Perfil no one else sees (closed, or Oculto),
+// it says that instead, and the page under it holds nothing of hers.
+
+export type FollowerViewState = 'open' | 'closed' | 'hidden'
+
+export function FollowerViewBar({
+  state,
+  back,
+}: {
+  state: FollowerViewState
+  /** Her Perfil as she sees it. */
+  back: string
+}) {
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md border border-line bg-raised py-1 pr-1 pl-3.5 font-ui text-body-m text-fg"
+    >
+      <span className="flex min-w-0 items-center gap-2 text-pretty">
+        <Icon name="eye" size={20} className="shrink-0 text-fg-2" />
+        {FOLLOWER_VIEW[state]}
+      </span>
+      <AppLink href={back} className={buttonClass({ variant: 'quiet' })}>
+        {FOLLOWER_VIEW.back}
+      </AppLink>
+    </div>
+  )
+}
+
+// Her Favoritos on the Perfil (#1174, map #1173): up to 4 posters in her
+// order, each a link to the film's page, the title under it. Public with
+// the Perfil, as the engine decides; none, the section does not show.
+
+export function ProfileFavorites({
+  favorites,
+}: {
+  favorites: readonly ProfileFavorite[]
+}) {
+  if (favorites.length === 0) return null
+  return (
+    <section
+      id="favoritos"
+      aria-labelledby="favoritos-titulo"
+      className="scroll-mt-4 font-ui text-fg"
+    >
+      <h2
+        id="favoritos-titulo"
+        className="mb-2 px-1 text-overline text-fg-2 uppercase"
+      >
+        {PROFILE.favorites.title}
+      </h2>
+      <ul className="grid grid-cols-4 gap-2 min-[560px]:gap-3">
+        {favorites.map((favorite) => (
+          <li key={favorite.film}>
+            <AppLink
+              href={titlePath(favorite.film, 'film')}
+              className="flex flex-col gap-1.5 rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+            >
+              <Poster
+                src={favorite.poster}
+                title={favorite.title}
+                sizes="(min-width: 720px) 166px, 25vw"
+              />
+              <span className="line-clamp-2 text-caption text-pretty">
+                {PROFILE.favorites.titled(favorite.title, favorite.year)}
+              </span>
+            </AppLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
 
 /** Bloqueados, in Meu gosto's Conta tab: a link to the screen under Amigos
  * (#604, #993), with how many she blocks; null `count` when the engine
@@ -107,18 +394,20 @@ export function ProfileModeration({
 // kind of form to `/perfil/viu`: on, her Perfil and her followers' Feed
 // show every film she watched; off, only the Diário and the Listas.
 
-export function ProfileSwitch({
-  handle,
-  open,
-  showWatched = true,
-  notice,
-}: {
+type ProfileSwitchProps = {
   handle: string
   open: boolean
   /** Whether her followers see everything she watched (#1681). */
   showWatched?: boolean
   notice?: ProfileNotice
-}) {
+}
+
+export function ProfileSwitch({
+  handle,
+  open,
+  showWatched = true,
+  notice,
+}: ProfileSwitchProps) {
   const text = PROFILE_SWITCH
   const publicForm = useMutationSubmit()
   const watchedForm = useMutationSubmit()

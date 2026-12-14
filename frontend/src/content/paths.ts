@@ -1,8 +1,25 @@
+import { sessionLinkSearch } from './session-link-address'
+
+/** "Excluir minha conta" (#606): the confirmation page. */
+export const ACCOUNT_DELETION_PAGE = '/meu-gosto/excluir-conta'
+
+/** The login page's query after a deletion: it says the Conta is gone. */
+export const ACCOUNT_DELETED = 'conta=excluida'
+
+/** Why the page came back: the handle typed was not hers, or the server
+ * cannot delete now. */
+const ERRORS = ['handle', 'indisponivel', 'falha'] as const
+export type AccountDeletionError = (typeof ERRORS)[number]
+export const isAccountDeletionError = (
+  value: unknown,
+): value is AccountDeletionError =>
+  (ERRORS as readonly unknown[]).includes(value)
+
 // Where Meu gosto and the Pessoas' screens live since the layout pass (#219,
 // map #218): Meu gosto is the logged-in Dono's own Pessoa page, with her
 // Notas, import and queue under it; the export is a download from the
 // Notas section of any Pessoa's page (#222). The Sessões' are in
-// `session-paths.ts`.
+// `paths.ts`.
 // The old paths (`/notas`, `/fila`, `/exportar`, `/importar`, `/feedback`)
 // redirect here (`moved.ts`). Shared by the pages and the server routes that answer a
 // form. Client-safe.
@@ -173,3 +190,214 @@ export const DIARY_PATH = '/diario'
 
 /** Where the Diário's forms post. */
 export const DIARY_SEND_PATH = `${DIARY_PATH}/enviar`
+
+// The Link de reivindicação's addresses and queries (#521): the keeper's
+// page under the Pessoa's, the public page the link opens, and the Google
+// login that claims. Client-safe.
+
+export const CLAIM_PATH = '/reivindicar'
+
+/** Where a claim lands: Meu gosto, with `reivindicada=1`, which invites
+ * her to bring her Letterboxd or Trakt (#1295). */
+export const CLAIMED_HOME = `${MY_TASTE}?reivindicada=1`
+
+/** Meu gosto's search: whether she just claimed her Pessoa. */
+export const claimedSearch = (search: Record<string, unknown>) => ({
+  reivindicada:
+    search.reivindicada === 1 || search.reivindicada === '1'
+      ? (1 as const)
+      : undefined,
+})
+
+/** A key as the app issues it: the engine's token, a dot, the HMAC. */
+const KEY = /^[\w-]{43}\.[\w-]{43}$/u
+
+const key = (value: unknown) =>
+  typeof value === 'string' && KEY.test(value) ? value : undefined
+
+/** The keeper's page of a Pessoa, with what the last form did. */
+export const claimKeeperPath = (
+  person: string,
+  query: Record<string, string> = {},
+) => {
+  const search = new URLSearchParams(query).toString()
+  return `/pessoas/${encodeURIComponent(person)}/entregar${search ? `?${search}` : ''}`
+}
+
+/** Where the keeper's form posts. */
+export const claimKeeperActionPath = (person: string) =>
+  `/pessoas/${encodeURIComponent(person)}/reivindicacao`
+
+/** The Google login that claims with the key. */
+export const claimLoginPath = (chave: string) =>
+  `/auth/google?reivindicar=${chave}`
+
+/** The public page's address, for a refusal after the login. */
+export const claimPagePath = (chave: string, refusal?: ClaimRefusal) =>
+  `${CLAIM_PATH}?chave=${chave}${refusal ? `&recusa=${refusal}` : ''}`
+
+const CLAIM_KEEPER_NOTICES = ['criado', 'revogado'] as const
+export type ClaimKeeperNotice = (typeof CLAIM_KEEPER_NOTICES)[number]
+
+/** `dono`: she already enters with her own account. */
+const CLAIM_KEEPER_REFUSALS = [
+  'pedido',
+  'dono',
+  'falha',
+  'indisponivel',
+] as const
+export type ClaimKeeperRefusal = (typeof CLAIM_KEEPER_REFUSALS)[number]
+
+const oneOf =
+  <T extends string>(list: readonly T[]) =>
+  (value: unknown): T | undefined =>
+    (list as readonly unknown[]).includes(value) ? (value as T) : undefined
+
+export const claimKeeperSearch = (search: Record<string, unknown>) => ({
+  feito: oneOf(CLAIM_KEEPER_NOTICES)(search.feito),
+  erro: oneOf(CLAIM_KEEPER_REFUSALS)(search.erro),
+  // The new link's key, shown once.
+  chave: key(search.chave),
+})
+
+/** Why the login did not claim: the engine's reasons, in the page's
+ * words. `notas`: her own Pessoa has Notas; `email`: another Pessoa has
+ * the Google e-mail. */
+const CLAIM_REFUSALS = ['notas', 'email'] as const
+export type ClaimRefusal = (typeof CLAIM_REFUSALS)[number]
+
+export const claimSearch = (search: Record<string, unknown>) => ({
+  chave: key(search.chave),
+  recusa: oneOf(CLAIM_REFUSALS)(search.recusa),
+})
+
+/** Whether a value is a key the app could have issued. */
+export const isClaimKey = (value: unknown): value is string =>
+  key(value) !== undefined
+
+// Where a login goes back to (#1175): a title's page, which anyone opens,
+// sends a visitor to `/entrar?voltar=<its path>`, and the login lands her
+// there again. Only a film's or a series' own page, or a name's (#1633), is
+// a way back: the value travels in a link anyone can write, so it is never
+// an address.
+// Client-safe and tiny: `/entrar` reads it in the entry chunk.
+
+const TITLE_PAGE = /^\/(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}$/
+
+/** `voltar` when it is a title's page; anything else is no way back. */
+export const loginBack = (value: unknown): string | undefined =>
+  typeof value === 'string' && TITLE_PAGE.test(value) ? value : undefined
+
+/** `/entrar`, coming back to `back` after the login. */
+export const signInPath = (back: string) =>
+  `/entrar?voltar=${encodeURIComponent(back)}`
+
+/** Where "Entrar com Google" starts the login, with the way back. */
+export const googleLoginPath = (back?: string) =>
+  back ? `/auth/google?voltar=${encodeURIComponent(back)}` : '/auth/google'
+
+/** Why `/entrar` shows a refusal: the `recusa` of its query, which the
+ * server's `/auth/*` redirects write (`platform/auth.ts`). */
+const LOGIN_REFUSALS = [
+  // A Pessoa already has the Google e-mail and is not this account's: only
+  // a claim gives it to her (#497, #518).
+  'reivindicar',
+  // The attempt expired or was already used (old tab, another browser).
+  'expirou',
+  // Google refused, did not answer, or the email is not verified.
+  'google',
+  // Login is not configured on this server.
+  'indisponivel',
+  // Too many new accounts from her network this hour (#527).
+  'muitas-contas',
+] as const
+
+export type LoginRefusal = (typeof LOGIN_REFUSALS)[number]
+
+export const isLoginRefusal = (value: unknown): value is LoginRefusal =>
+  (LOGIN_REFUSALS as readonly unknown[]).includes(value)
+
+// The Perguntas par a par's address (#181), `/participar/perguntas`, shared
+// by the pages and the server, so nothing here imports the engine.
+
+/** `/participar/perguntas`, with the link's key and the chosen Presente. */
+export function pairwisePath(
+  session: string,
+  token: string,
+  person: string,
+): string {
+  const query = new URLSearchParams({
+    sessao: session,
+    chave: token,
+    presente: person,
+  })
+  return `/participar/perguntas?${query}`
+}
+
+const one = (value: unknown) =>
+  value === 1 || value === '1' ? (1 as const) : undefined
+
+/** The page's search: the link's, `erro` when an answer was not kept and
+ * `grupos` right after her Escolha de grupo was kept (#1099). */
+export const pairwiseSearch = (search: Record<string, unknown>) => ({
+  ...sessionLinkSearch(search),
+  erro: one(search.erro),
+  grupos: one(search.grupos),
+})
+
+// The Como foi [quickReaction] page's address (#581, map #457):
+// `/como-foi/<sessao>/<pessoa>?chave=…`, where one Presente gives her Nota
+// in one tap. Shared by the page and the server, so nothing here imports
+// the engine.
+
+export const quickReactionPath = (session: string, person: string) =>
+  `/como-foi/${encodeURIComponent(session)}/${encodeURIComponent(person)}`
+
+/** The page with its key, where the answer goes back to. */
+export const quickReactionHome = (
+  session: string,
+  person: string,
+  chave: string,
+) => `${quickReactionPath(session, person)}?${new URLSearchParams({ chave })}`
+
+/** The answer "Não vi": she watched nothing, and nothing is written. */
+export const NOT_SEEN = 'nao-vi'
+
+/** Como foi's page to bring her Letterboxd or Trakt (#1356): a guest's,
+ * after the night too, on the same key. */
+export const quickReactionTastePath = (
+  session: string,
+  person: string,
+  chave: string,
+) =>
+  `${quickReactionPath(session, person)}/gosto?${new URLSearchParams({ chave })}`
+
+/** Where that page's forms post: the key rides in the address, so the
+ * server knows whose page to go back to before it reads the upload. */
+export const quickReactionTastePostPath = (
+  session: string,
+  person: string,
+  chave: string,
+) =>
+  `${quickReactionPath(session, person)}/gosto/enviar?${new URLSearchParams({ chave })}`
+
+// Where a Sessão's screens live since the layout pass (#219, map #218): its
+// Feedback is under the Sessão, at `contar`. `/feedback` redirects here
+// (`moved.ts`). Client-safe.
+
+export const SESSIONS_PATH = '/sessoes'
+export const PENDING_FEEDBACK_FILTER = 'para-contar'
+export const PENDING_FEEDBACK_PATH = `${SESSIONS_PATH}?filtro=${PENDING_FEEDBACK_FILTER}`
+/** The list after Excluir (#936): it says "Sessão excluída.". */
+export const SESSION_DELETED_NOTICE = 'excluida'
+export const SESSION_DELETED = `feito=${SESSION_DELETED_NOTICE}`
+
+export const sessionPath = (session: string) =>
+  `${SESSIONS_PATH}/${encodeURIComponent(session)}`
+
+/** Where the Dono tells how the Sessão went. */
+export const feedbackPath = (session: string) =>
+  `${sessionPath(session)}/contar`
+
+export const sessionDeletePath = (session: string) =>
+  `${sessionPath(session)}/excluir`

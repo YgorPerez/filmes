@@ -1,11 +1,11 @@
 import type { ChoiceSettingsJson, LinkWeightPreview } from '@filmes/engine'
 import { createServerFn } from '@tanstack/react-start'
-import { CHOICE_LINKS, type ChoiceLink } from './choice-settings'
+import { CHOICE_LINKS, type ChoiceLink } from './person-action'
 import { oneOf } from './form-fields'
 import { ownerMiddleware, requireOwner } from './owner'
 
 /** Como o app escolhe (#1000): her settings, or those of a Pessoa she
- * sees (#1300), for the screen. Apart from `choice-settings.ts`, which the
+ * sees (#1300), for the screen. Apart from `person-action.ts`, which the
  * server's action reads. */
 export const readChoiceSettings = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
@@ -14,7 +14,7 @@ export const readChoiceSettings = createServerFn({ method: 'GET' })
   )
   .handler(async ({ context, data }): Promise<ChoiceSettingsJson | null> => {
     requireOwner(context.owner)
-    const { appChoiceSettings } = await import('#/platform/choice-settings')
+    const { appChoiceSettings } = await import('#/platform/people')
     return appChoiceSettings(context.owner, data)
   })
 
@@ -44,6 +44,6 @@ export const readLinkWeightPreview = createServerFn({ method: 'GET' })
   .validator(ask)
   .handler(async ({ context, data }): Promise<LinkWeightPreview | null> => {
     requireOwner(context.owner)
-    const { appLinkWeightPreview } = await import('#/platform/choice-settings')
+    const { appLinkWeightPreview } = await import('#/platform/people')
     return appLinkWeightPreview(context.owner, data)
   })

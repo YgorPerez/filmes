@@ -1,7 +1,16 @@
 import { useId, type ReactNode } from 'react'
 import { CHOSEN_CHECKED, CHOSEN_PRESSED } from './ds/chosen'
 import { Option } from './ds/option'
-import { RATING_SCALE } from './rating-draft'
+
+const RATING_SCALE = {
+  /** The group's name, unless the screen gives its own. */
+  label: 'Nota de 1 a 10',
+  /** Each option's name. */
+  option: (n: number) => `Nota ${n}`,
+  low: '1 · não gostei',
+  high: 'adorei · 10',
+  none: 'sem Nota',
+} as const
 
 // The one 1–10 scale of a Nota (#923; DESIGN.md, Escala de nota): Dar
 // notas, the Diário, the film's page and Contar como foi give the same Nota

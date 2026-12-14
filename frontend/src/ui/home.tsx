@@ -10,10 +10,22 @@ import {
   use,
 } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
-import { importsPath, SHELVES_NOW_PATH } from '#/content/paths'
+import {
+  importsPath,
+  SHELVES_NOW_PATH,
+  feedbackPath,
+  sessionPath,
+} from '#/content/paths'
 import { RATING_MODE_PATH } from '#/content/gallery-search'
-import { feedbackPath, sessionPath } from '#/content/session-paths'
-import type { LatestSession, SetupView, HomeData } from '#/platform/setup-guide'
+import type {
+  LatestSession,
+  SetupView,
+  HomeData,
+  HomeShelves,
+  ShelfFilm,
+  ShelfPageView,
+  ShelfView,
+} from '#/platform/setup-guide'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import {
   HOME,
@@ -21,27 +33,20 @@ import {
   guideSteps,
   homeSteps,
   isSkipped,
-  stateOf,
+  setupState,
   type GuideStep,
   SHELVES,
   hasNotas,
   isFirstVisit,
-} from './setup-steps'
+  buttonVariants,
+} from './session-actions'
 import { CHOSEN } from './billboard-lines'
-import { ValidatedForm } from './post-form'
-import { useHydrated } from './mutation-submit'
+import { ValidatedForm, useHydrated } from './post-form'
 import { InlineIcon, Icon as DsIcon } from './ds/icons'
-import { buttonVariants } from './session-actions'
 import { TmdbImage } from './ds/tmdb-image'
 import { BusyLabel } from './ds/busy-label'
 import { filmPath } from '#/content/releases-address'
 import { ROW_MAX, shelfPath } from '#/content/shelf-address'
-import type {
-  HomeShelves,
-  ShelfFilm,
-  ShelfPageView,
-  ShelfView,
-} from '#/platform/shelves'
 import {
   PosterCard,
   PosterCardSkeleton,
@@ -978,7 +983,7 @@ export function StepList({
 }) {
   const steps = skippedOnly
     ? guideSteps(setup).filter(isSkipped)
-    : homeSteps(setup).filter((s) => stateOf(s) === 'pending')
+    : homeSteps(setup).filter((s) => setupState(s) === 'pending')
   return (
     <ol className="flex flex-col">
       {steps.map((step, i) => (

@@ -1,27 +1,34 @@
 import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
-import { publicListPath } from '#/content/list-form'
+import { publicListPath } from '#/content/household-form'
 import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
 import type {
   FeedCard,
   FeedScreenPage,
   WatchedCard,
   WatchedRow,
+  WriteupCard,
+  WriteupsScreenPage,
 } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
-import { MoreButton, type MorePages } from './more-button'
+import {
+  MoreButton,
+  type MorePages,
+  LoadMoreFoot,
+  PagedList,
+  SocialPage,
+} from './social-page'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import { LoadMoreFoot, PagedList } from './paged-list'
 import { excerpt } from './excerpt'
-import { Icon } from './ds/icons'
-import { PROFILE, FEED, FEED_WORDS, WATCHED } from './social-labels'
-import { SocialPage } from './social-page'
 import { SpoilerFold } from './spoiler-fold'
+import { Icon } from './ds/icons'
+import { PROFILE, FEED, FEED_WORDS, WATCHED, WRITEUPS } from './social-labels'
 import { PosterCard } from './ds/poster-card'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
+import { SegmentedLinks } from './ds/segmented-links'
 
 // `/feed` (#599, map #459; redesigned for the phone in #993, map #985):
 // what the Pessoas she follows left public in the Diário and the Listas
@@ -39,7 +46,7 @@ import { ShelfItem, ShelfRow } from './ds/shelf-row'
 // "Também viram" has what they watched without a day.
 
 /** A row before it is measured: the poster's height and its margins. */
-export const CARD_ROW = 132
+const CARD_ROW = 132
 
 const keyOf = (item: FeedCard) =>
   item.kind === 'diary'
@@ -119,7 +126,7 @@ export function FeedList({
 /** One card of the Feed: the poster, who and what, the title, the Nota,
  * the Resenha, its reactions and the way to it. Resenhas uses it too
  * (#1680). */
-export function FeedRow({ item }: { item: FeedCard }) {
+function FeedRow({ item }: { item: FeedCard }) {
   const { person, counts } = item
   const title = titleOf(item)
   const href = hrefOf(item)
@@ -452,5 +459,143 @@ export function ProfileWatched({
         />
       )}
     </section>
+  )
+}
+
+// Amigos' two tabs and its Resenhas (#1680, map #1676). Seguindo is the
+// Feed; Resenhas the public entries of the Diário with a Resenha, from
+// anyone whose Perfil she sees (`publicWriteups`, #1679), as the Feed's
+// cards: who, the film, the Nota, the Resenha (folded behind its Spoiler),
+// the Curtidas and comments, and the way to the entry's page. "Populares
+// da semana" heads the popular part and "Recentes" the rest. The list
+// grows as it scrolls, like the Feed. The tabs are links (`?aba=resenhas`),
+// working without the JavaScript.
+
+export type FriendsTab = 'feed' | 'resenhas'
+
+/** The address of each tab of Amigos. */
+const friendsTabPath = (tab: FriendsTab) =>
+  tab === 'resenhas' ? '/amigos?aba=resenhas' : '/amigos'
+
+export function FriendsTabs({ current }: { current: FriendsTab }) {
+  return (
+    <SegmentedLinks
+      label={WRITEUPS.tabs.label}
+      route
+      options={[
+        {
+          href: friendsTabPath('feed'),
+          label: WRITEUPS.tabs.following,
+          current: current === 'feed',
+        },
+        {
+          href: friendsTabPath('resenhas'),
+          label: WRITEUPS.tabs.writeups,
+          current: current === 'resenhas',
+        },
+      ]}
+    />
+  )
+}
+
+const writeupsKeyOf = (item: WriteupCard) => item.entry.id
+
+/** The heading a row opens with: the first popular one's and the first
+ * recent one's. */
+const headingAt = (items: readonly WriteupCard[], index: number) => {
+  const item = items[index]
+  if (item === undefined) return null
+  const before = items[index - 1]
+  if (item.popular) return index === 0 ? WRITEUPS.popular : null
+  return before === undefined || before.popular ? WRITEUPS.recent : null
+}
+
+export function WriteupsList({
+  page,
+  more,
+}: {
+  /** The pages read so far, as one. */
+  page: WriteupsScreenPage
+  /** The next page; none, the list holds what it has. */
+  more?: MorePages
+}) {
+  const { items, next } = page
+  if (items.length === 0)
+    return (
+      <EmptyState icon="comment" title={WRITEUPS.empty.title}>
+        {WRITEUPS.empty.body}
+      </EmptyState>
+    )
+  return (
+    <div>
+      <PagedList
+        items={items}
+        keyOf={writeupsKeyOf}
+        itemId={(item) => `resenha-${writeupsKeyOf(item)}`}
+        renderItem={(item, index) => {
+          const heading = headingAt(items, index)
+          return (
+            <>
+              {heading !== null && (
+                <h3 className="pt-4 pb-1 text-title-s">{heading}</h3>
+              )}
+              <div className="flex gap-3 border-t border-line py-3.5">
+                <FeedRow item={item} />
+              </div>
+            </>
+          )
+        }}
+        label={WRITEUPS.title}
+        className="flex flex-col border-b border-line"
+        estimateRow={CARD_ROW}
+        more={more}
+        hasMore={next !== null}
+        words={FEED_WORDS}
+        Foot={LoadMoreFoot}
+      />
+      {next === null && (
+        <p className="pt-4 text-center text-caption text-fg-2">
+          {WRITEUPS.end}
+        </p>
+      )}
+    </div>
+  )
+}
+
+const SITE_FOOTER = { credits: 'Créditos das fontes' } as const
+
+// The footer with the link to the sources' credits (#292), only where
+// someone without the app's tabs lands: `/entrar` and the Session link's
+// pages (`/participar`, Como foi). In the app the link is a row of Você
+// (#1537); the attributions the sources ask for next to the data
+// ("dados: JustWatch", "Fonte: Wikidata") stay where they are.
+
+/** The credits page's route (`routes/creditos.tsx`). */
+export const CREDITS_PATH = '/creditos'
+
+/** The page's column, so the footer shares its left edge: `page` the
+ * 720px of the Session link's pages (#1037), `card` the 464px of
+ * `/entrar`'s card. */
+const WIDTHS = {
+  page: 'max-w-page',
+  card: 'max-w-[464px]',
+} as const
+
+export function SiteFooter({
+  width = 'page',
+}: {
+  width?: keyof typeof WIDTHS
+}) {
+  return (
+    <footer className="mt-auto border-t border-rule">
+      <div className={`mx-auto px-2xl py-md text-meta ${WIDTHS[width]}`}>
+        <AppLink
+          href={CREDITS_PATH}
+          className="inline-flex min-h-touch items-center text-ink-2 underline underline-offset-3 hover:text-ink"
+        >
+          {SITE_FOOTER.credits}
+        </AppLink>
+      </div>
+    </footer>
   )
 }

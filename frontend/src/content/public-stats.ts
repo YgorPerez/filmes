@@ -19,7 +19,7 @@ export const readPublicStatsPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(publicStatsAddress)
   .handler(async ({ context, data }) => {
-    const { appPublicStatsPage } = await import('#/platform/public-stats')
+    const { appPublicStatsPage } = await import('#/platform/stats')
     return appPublicStatsPage(
       data.handle,
       context.owner?.person ?? null,
@@ -44,8 +44,7 @@ export const readPublicYearInReviewPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(publicReviewAddress)
   .handler(async ({ context, data }) => {
-    const { appPublicYearInReviewPage } =
-      await import('#/platform/public-stats')
+    const { appPublicYearInReviewPage } = await import('#/platform/stats')
     return appPublicYearInReviewPage(
       data.handle,
       context.owner?.person ?? null,

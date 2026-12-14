@@ -25,16 +25,14 @@ import { shortDate } from './dates'
 import { PROFILE } from './social-labels'
 import { SpoilerFold } from './spoiler-fold'
 import { diaryEntryPath, type ReactionAnswer } from '#/content/reaction-form'
-import type { ReactionsData } from '#/platform/reactions'
+import type { ReactionsData } from '#/platform/feed'
 import { Notice } from './ds/notice'
 import { SkeletonText } from './ds/skeleton'
 import { Reactions } from './reactions'
-import { SocialPage } from './social-page'
+import { SocialPage, type MorePages, PagedList } from './social-page'
 import { filmPath } from '#/content/releases-address'
 import { Poster } from './ds/poster'
 import { MENU_ROW } from './ds/menu-row'
-import type { MorePages } from './more-button'
-import { PagedList } from './paged-list'
 import { ITEM_ROW, ItemBody, Meta, Alert, Section } from './person-parts'
 import { RowMenu } from './ds/row-menu'
 import type { SearchAnswer } from '#/platform/catalog-search'
@@ -461,7 +459,7 @@ export function DiaryEntrySkeleton() {
 // next page comes as its end nears the screen, "Mais entradas" asks for it
 // by hand, and Editar keeps the pages read (`onEdit`).
 
-export type DiaryListEntry = DiaryEntryValues & { readonly film: string }
+type DiaryListEntry = DiaryEntryValues & { readonly film: string }
 
 /** An entry before it is measured: its lines and the buttons. */
 const ENTRY_ROW = 96
@@ -611,7 +609,7 @@ function DiaryListWriteup({
 }
 
 /** What the page lists: her entries on the pages read so far (#895). */
-export type DiaryPage = {
+type DiaryPage = {
   /** Her slug, for the public page of each entry (#602). */
   readonly handle?: string
   /** Her entries on every page. */

@@ -66,18 +66,21 @@ export default defineConfig({
                 // the client entry. Avoid a separate request for each one.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:shelf-address|shelves|gallery|film-page|reactions|households|claim-link)\.ts$/,
+                  test: /\/content\/(?:shelf-address|shelves|gallery|film-page|households)\.ts$/,
                   minSize: 0,
                 },
                 // Widely used by editors and detail screens, but not by Home.
                 {
                   name: 'film-labels',
-                  test: /\/ui\/(?:film-declared|film-sections)\.ts$/,
+                  test: /\/ui\/film-declared\.ts$/,
                   priority: 7,
                 },
+                // Explore needs the scale. Only the rating screens need
+                // drafts and their browser storage.
                 {
                   name: 'rating',
-                  test: /\/ui\/rating-(?:scale|draft)\.tsx?$/,
+                  test: /\/ui\/rating-scale\.tsx$/,
+                  minSize: 0,
                   priority: 7,
                 },
                 {

@@ -25,6 +25,7 @@ import {
   redoneSince,
   askedParts,
   repeatsLabel,
+  SESSION_SHEET,
 } from './billboard-request'
 import {
   chosenMoods,
@@ -51,28 +52,24 @@ import { Option, MarkText, PRESSED_PILL } from './ds/option'
 import { type TitleKind, BILLBOARD, CHOSEN, titleKind } from './billboard-lines'
 import { AppLink } from './ds/button'
 import { buttonVariants } from './session-actions'
-import { CartazIcon } from './billboard-icons'
 import { Avatar } from './ds/avatar'
 import { InlineIcon, Icon } from './ds/icons'
 import { Sheet } from './ds/sheet'
 import { RatingScale } from './rating-scale'
 import { NEVER_AGAIN } from './taste-labels'
-import { SESSION_SHEET } from './session-names'
 import { titlePath } from '#/content/paths'
-import { AgeRating } from './age-rating'
-import { FilmDetails } from './film-details'
+import { AgeRating, FilmDetails } from './film-details'
+import { ratingOrigin } from './ficha-rating'
 import { FilmTitle } from './ds/film-title'
 import { createPortal } from 'react-dom'
-import { ratingOrigin } from './ficha-rating'
 import { Chip } from './ds/chip'
 import { NewSticker, PriceSticker, Sticker, ShelfLabel } from './session-marks'
 import { TapeCase } from './ds/tape-case'
 import { TmdbImage } from './ds/tmdb-image'
-import { TrailerPlayer } from './trailer-player'
-import { useHydrated } from './mutation-submit'
+import { TrailerPlayer, SessionFilmSheet } from './session-film-sheet'
+import { useHydrated, MutationForm } from './post-form'
 import { usePageBody } from './page-body'
-import { SessionFilmSheet } from './session-film-sheet'
-import { BillboardEvidence, Predicted } from './billboard-evidence'
+import { BillboardEvidence, Predicted } from './film-view'
 import { CardWantedToggle, CardWantedForms } from './household-list-toggle'
 import { WatchProvidersBlock } from './watch-providers'
 import {
@@ -86,9 +83,42 @@ import { closeOnOutside, HEAD_POPOVERS } from './ds/dismiss'
 import { Toast, ToastRegion } from './ds/toast'
 import { AgainstMark, StrengthMark } from './ds/evidence-line'
 import { replySubmit } from '#/content/billboard-mutations'
-import { MutationForm } from '#/ui/post-form'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
 import { InReplyForm } from './household-list-wanted'
+
+// The Cartaz's few icons, drawn inline so the MCP Apps view needs nothing
+// from outside: the ✓ of a marked option, the star, the expand of
+// "Marcar", and the chevron of a fold. Always beside a word, so they are hidden from screen readers.
+
+const PATHS = {
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  star: 'M12 3.6l2.6 5.4 5.9.7-4.4 4 1.2 5.9L12 16.7l-5.3 2.9 1.2-5.9-4.4-4 5.9-.7z',
+  expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  chevron: 'M6 9l6 6 6-6',
+} as const
+
+function CartazIcon({
+  name,
+  className = 'size-4',
+}: {
+  name: keyof typeof PATHS
+  className?: string
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`shrink-0 ${className}`}
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}
 
 const withTag = (title: string, tag: string | null) =>
   tag === null ? title : `${title} (${tag})`
@@ -1682,10 +1712,16 @@ function stampOf(
   return { seen, stamp }
 }
 
+function openSheet(event: MouseEvent<HTMLAnchorElement>, open: () => void) {
+  if (event.metaKey || event.ctrlKey || event.shiftKey) return
+  event.preventDefault()
+  open()
+}
+
 /** A film of the Cartaz. `marks` and `onChange` are absent when the
  * Session takes no reply (it has its Feedback). `level` 3 under a
  * section's title. */
-export function BillboardCard({
+function BillboardCard({
   film,
   whole = film,
   people,
@@ -1713,11 +1749,8 @@ export function BillboardCard({
   const body = usePageBody()
   const open =
     marking && hydrated
-      ? (event: MouseEvent<HTMLAnchorElement>) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey) return
-          event.preventDefault()
-          setSheet('top')
-        }
+      ? (event: MouseEvent<HTMLAnchorElement>) =>
+          openSheet(event, () => setSheet('top'))
       : undefined
   return (
     <article

@@ -7,15 +7,15 @@ import type {
   FriendWatched,
 } from '@filmes/engine'
 import { useId } from 'react'
-import { publicListPath } from '#/content/list-form'
+import { publicListPath } from '#/content/household-form'
 import { titleListsPath } from '#/content/paths'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
 import { LinkList } from './ds/link-list'
 import { FILM_LIST, FILM_SOCIAL } from './film-declared'
 import { shortDate } from './dates'
 import { excerpt } from './excerpt'
-import { FEED } from './social-labels'
 import { SpoilerFold } from './spoiler-fold'
+import { FEED } from './social-labels'
 
 const FRIENDS_WATCHED = {
   title: 'Amigos que viram',

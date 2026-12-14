@@ -1,11 +1,29 @@
-import { controlValues } from './control-values'
 import type { PopularTag, TagMatch } from '@filmes/engine'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useState, useEffect, useId, useRef } from 'react'
+import { controlValues } from './session-actions'
 import type { TagAnswer } from '#/platform/catalog-search'
 import { FIELD } from './ds/field-class'
 import { InlineIcon as Icon } from './ds/icons'
 import { Option } from './ds/option'
-import { labelOf, type TagChip, type TagChips, TAG_PICKER } from './tag-chips'
+import { TAG_PICKER, type TagChip, labelOf } from './tag-chips'
+
+/** The chips' state, as the Painel keeps it. */
+export function useTagChips(initial: () => TagChip[]) {
+  const [chips, setChips] = useState(initial)
+  return {
+    chips,
+    add: (tag: Pick<TagMatch, 'name' | 'label'>) =>
+      setChips((now) =>
+        now.some((chip) => chip.name === tag.name)
+          ? now
+          : [...now, { name: tag.name, label: labelOf(tag) }],
+      ),
+    remove: (name: string) =>
+      setChips((now) => now.filter((chip) => chip.name !== name)),
+  }
+}
+
+type TagChips = ReturnType<typeof useTagChips>
 
 // The tag picker (#588, map #455): "Subgênero ou tag" in the Painel. The
 // field autocompletes from the engine's `searchTags` as the Dono types,
@@ -17,6 +35,7 @@ import { labelOf, type TagChip, type TagChips, TAG_PICKER } from './tag-chips'
 // sentence reads any other.
 
 const DEBOUNCE_MS = 300
+
 const MIN_LENGTH = 2
 
 /** The answer to what the field holds, searched once the Dono stops

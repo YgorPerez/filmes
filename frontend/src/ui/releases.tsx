@@ -8,7 +8,7 @@ import {
   RELEASES_PATH,
   tmdbFilmUrl,
 } from '#/content/releases-address'
-import type { ReleasesPage } from '#/platform/releases'
+import type { ReleasesPage } from '#/platform/notes'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { QuickMenu, type Choice } from './gallery'

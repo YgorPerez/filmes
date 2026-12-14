@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import {
   PENDING_FEEDBACK_FILTER,
   SESSION_DELETED_NOTICE,
-} from '#/content/session-paths'
+} from '#/content/paths'
 import { readSessions } from '#/content/sessions'
 import { SessionList } from '#/ui/sessions'
 import { pendingShape } from '#/ui/page-pending'

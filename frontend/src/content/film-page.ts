@@ -1,11 +1,20 @@
-import type { QueryClient } from '@tanstack/react-query'
 import { createServerFn } from '@tanstack/react-start'
+import type { QueryClient } from '@tanstack/react-query'
 import { filmParam } from './catalog-search'
 import { ownerMiddleware, requireOwner, pathSlug } from './owner'
 import { sessionLinkSearch } from './session-link-address'
 import { getRequest } from '@tanstack/react-start/server'
 import { pushAlertQuery, readPushAlert } from './operations'
 import { listsPage } from './paths'
+
+/** The credits page's sources (`CREDITS`, #292), read on the server so the
+ * engine stays out of the browser's bundle. Public: no Dono needed. */
+export const readCredits = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const { CREDITS } = await import('@filmes/engine')
+    return CREDITS.map(({ source, url, notice }) => ({ source, url, notice }))
+  },
+)
 
 // A film's Notas de conteúdo (#639), loaded when its section opens: for a
 // logged-in Dono, or with the Link da Sessão the page was opened by.
@@ -20,7 +29,7 @@ const readContentNotes = createServerFn({ method: 'GET' })
     return { film, link: sessionLinkSearch(search) }
   })
   .handler(async ({ context, data }) => {
-    const { appContentNotes } = await import('#/platform/content-notes')
+    const { appContentNotes } = await import('#/platform/film-page')
     return appContentNotes(data.film, {
       owner: context.owner !== null,
       link: data.link.sessao ? data.link : null,
@@ -60,7 +69,7 @@ export const readSearchCovers = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     if (data.length === 0) return {}
-    const { appSearchCovers } = await import('#/platform/film-covers')
+    const { appSearchCovers } = await import('#/platform/film-page')
     return appSearchCovers(data)
   })
 
@@ -152,8 +161,7 @@ const readPredictionBreakdown = createServerFn({ method: 'GET' })
     return { film, person, link: sessionLinkSearch(search) }
   })
   .handler(async ({ context, data }) => {
-    const { appPredictionBreakdown } =
-      await import('#/platform/prediction-breakdown')
+    const { appPredictionBreakdown } = await import('#/platform/film-page')
     return appPredictionBreakdown(data.person, data.film, {
       owner: context.owner !== null,
       link: data.link.sessao ? data.link : null,
@@ -169,3 +177,40 @@ export const linkPredictionBreakdown =
   (link: { sessao?: string; chave?: string; presente?: string }) =>
   (person: string, film: string) =>
     readPredictionBreakdown({ data: { ...link, pessoa: person, filme: film } })
+
+/** What `/nome/<id>` shows (`namePage`), with the logged-in Dono's marks;
+ * with no Dono, the Catálogo's part alone (#1633): the engine reads
+ * nothing of any Pessoa without a viewer. */
+export const readNamePage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    const { appNamePage } = await import('#/platform/film-page')
+    return appNamePage(data, context.owner)
+  })
+
+// The read of `/u/<handle>/viu/<film>` (#1682, map #1676). Shared by the page
+// and the server, so nothing here imports the engine outside a handler.
+
+const FILM = /^tt\d+$/
+
+/** Her mark of the film as the logged-in Pessoa (or nobody) sees it;
+ * `'unknown'` for the 404, null when the engine cannot run. */
+export const readWatchedPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => {
+    const { handle, film } = (data ?? {}) as {
+      handle?: unknown
+      film?: unknown
+    }
+    return {
+      handle: pathSlug(handle),
+      film: typeof film === 'string' && FILM.test(film) ? film : null,
+    }
+  })
+  .handler(async ({ context, data }) => {
+    // No film has an id like that.
+    if (data.film === null) return 'unknown' as const
+    const { appWatchedPage } = await import('#/platform/notes')
+    return appWatchedPage(data.handle, data.film, context.owner?.person ?? null)
+  })

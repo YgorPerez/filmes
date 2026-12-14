@@ -1,6 +1,6 @@
+import type { ShelfPageView } from '#/platform/setup-guide'
 import { GRID_PAGE } from '#/content/shelf-address'
 import { readShelfPage } from '#/content/shelves'
-import type { ShelfPageView } from '#/platform/shelves'
 import { cursorListQuery } from './infinite-list'
 
 // A shelf's own page (#1479) as TanStack Query holds it: one infinite

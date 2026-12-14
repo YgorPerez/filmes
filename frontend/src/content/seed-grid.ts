@@ -5,7 +5,7 @@
 
 import { createServerFn } from '@tanstack/react-start'
 import type { SeedGridFilters } from '@filmes/engine'
-import type { SeedAnswer, SeedExpansionAnswer } from '#/platform/seed-grid'
+import type { SeedAnswer, SeedExpansionAnswer } from '#/platform/people'
 import { ownerMiddleware, requireOwner } from './owner'
 
 const IMDB_ID = /^tt\d+$/
@@ -69,7 +69,7 @@ function filtersOf(value: unknown): { filters?: SeedGridFilters } {
 
 /** `seedGrid`'s input: the Presentes' slugs, the picked tiles, the kind
  * and the filters. */
-export function seedGridParams(value: unknown) {
+function seedGridParams(value: unknown) {
   const data = record(value)
   return {
     attendees: listOf(data.attendees, SLUG, 20),
@@ -81,7 +81,7 @@ export function seedGridParams(value: unknown) {
 
 /** `expandSeed`'s input: the Presentes, the picked tile, the grid and its
  * kind. */
-export function seedExpansionParams(value: unknown) {
+function seedExpansionParams(value: unknown) {
   const data = record(value)
   const [filmId] = listOf([data.filmId], IMDB_ID, 1)
   return {
@@ -93,7 +93,7 @@ export function seedExpansionParams(value: unknown) {
 }
 
 /** The covers' input: the films' IMDb ids, at most a grid's 24. */
-export function seedCoversParams(value: unknown) {
+function seedCoversParams(value: unknown) {
   return { films: listOf(record(value).films, IMDB_ID, 24) }
 }
 

@@ -1,14 +1,18 @@
-import { EXAMPLE_PATH, MY_TASTE } from '#/content/paths'
-import { type LoginRefusal, googleLoginPath } from '#/content/login-back'
+import {
+  EXAMPLE_PATH,
+  MY_TASTE,
+  type LoginRefusal,
+  googleLoginPath,
+} from '#/content/paths'
 import {
   TRAKT_CONNECT,
   TRAKT_DISCONNECT,
   type TraktError,
 } from '#/content/import-action'
-import { JOIN_PATH } from '#/content/join-code'
+import { JOIN_PATH } from '#/content/session-link-address'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './account-labels'
 import { Alert } from './ds/status'
-import { SiteFooter } from './site-footer'
+import { SiteFooter } from './feed'
 import { Slip } from './ds/slip'
 import { BrandBar } from './outside-shell'
 import { ShadcnButton as Button } from './shadcn/button'
@@ -99,17 +103,15 @@ function LoginIntro() {
   )
 }
 
-/** `deleted`: she just deleted her Conta (#606), and the page says so.
- * `back`: the title's page the login comes back to (#1175). */
-export function Login({
-  refusal,
-  deleted = false,
-  back,
-}: {
+type LoginProps = {
   refusal?: LoginRefusal
   deleted?: boolean
   back?: string
-}) {
+}
+
+/** `deleted`: she just deleted her Conta (#606), and the page says so.
+ * `back`: the title's page the login comes back to (#1175). */
+export function Login({ refusal, deleted = false, back }: LoginProps) {
   const buttonLabel =
     refusal === 'reivindicar'
       ? LOGIN.otherAccount

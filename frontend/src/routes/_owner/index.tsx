@@ -10,14 +10,14 @@ import { ROW_PAGE } from '#/content/shelf-address'
 import { readHomeShelves, readShelfPage } from '#/content/shelves'
 import { isStremioAnswer, type StremioAnswer } from '#/content/stremio'
 import { nameSearch, readProblemParam } from '#/content/person-action'
-import { PENDING_FEEDBACK_PATH } from '#/content/session-paths'
+import { PENDING_FEEDBACK_PATH } from '#/content/paths'
 import { Home } from '#/ui/home'
 import { pendingShape } from '#/ui/page-pending'
 
 const GuideName = import.meta.env.SSR
-  ? (await import('#/ui/person-name')).GuideName
+  ? (await import('#/ui/people')).GuideName
   : lazy(async () => ({
-      default: (await import('#/ui/person-name')).GuideName,
+      default: (await import('#/ui/people')).GuideName,
     }))
 
 const StremioReminder = import.meta.env.SSR

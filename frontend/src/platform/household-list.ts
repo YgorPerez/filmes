@@ -1,16 +1,16 @@
-import type { HouseholdListCommand } from '#/content/household-inputs'
+import type {
+  HouseholdListCommand,
+  LinkListCommand,
+  HouseholdShowsCommand,
+} from '#/content/list-mutations'
 import {
   type Result,
   authorize,
   identity,
   isResult,
   destination,
+  rejected,
 } from './form-post'
-// The Lista da Casa (#502) in the app: its section on the Casa's page; the "Queremos ver" of each Cartaz
-// card; and the posts that put a film on it or take it off. A Dono posts
-// as herself; a Presente posts from the Link da Sessão
-// (`household-list-link.ts`). Server only.
-
 import {
   addToHouseholdList,
   householdSeen,
@@ -20,6 +20,16 @@ import {
   type Engine,
   type HouseholdListFilm,
   type Outcome,
+  filmCovers,
+  householdProgress,
+  markHouseholdEpisodes,
+  requestToday,
+  showEpisodes,
+  unmarkHouseholdEpisodes,
+  type EpisodeJson,
+  type HouseholdProgressResult,
+  type MarkHouseholdEpisodesResult,
+  type ShowEpisodesResult,
 } from '@filmes/engine'
 import {
   householdPath,
@@ -27,12 +37,30 @@ import {
   noFilmPicked,
   parseHouseholdListForm,
   type HouseholdListForm,
+  HOUSEHOLD_SHOWS_ANCHOR,
 } from '#/content/household-form'
 import { appEngine, logEngineError } from './engine'
-import type { WantedList } from './household-list-wanted'
+import { type WantedList, resolveSessionLink } from './session-link'
 import { WANTED_COPY } from '#/ui/household-list-wanted'
 import { shortDate } from '#/ui/dates'
 import type { Owner } from './owners'
+import { fromThisSite, serverEnv } from './server-env'
+import {
+  sessionLinkSearch,
+  sessionLinkPath,
+} from '#/content/session-link-address'
+import {
+  parseShowMarking,
+  showDoneQuery,
+  type ShowDone,
+  type ShowMarking,
+} from '#/content/show-progress'
+import type { ShowEntry, WatchingShow } from './show-progress'
+
+// The Lista da Casa (#502) in the app: its section on the Casa's page; the "Queremos ver" of each Cartaz
+// card; and the posts that put a film on it or take it off. A Dono posts
+// as herself; a Presente posts from the Link da Sessão
+// (`household-list.ts`). Server only.
 
 /** The list's section of a Casa's page: its films, the latest first. */
 export type HouseholdListSection = {
@@ -46,7 +74,7 @@ const failed = (outcome: Outcome<unknown>): null => {
 
 /** The section of `/casas/<slug>`; null when the engine cannot run (the
  * Casa itself the page already read). */
-export async function householdListSection(
+async function householdListSection(
   engine: Engine,
   household: string,
   owner: Owner,
@@ -63,7 +91,7 @@ export async function householdListSection(
 /** What the Queremos ver search says beside each film members saw
  * (#1104): "vocês viram em 8 dez 2026", "Iara viu em ...". Empty when
  * nobody saw them or the engine cannot say. */
-export async function householdSeenLines(
+async function householdSeenLines(
   engine: Engine,
   household: string,
   films: readonly string[],
@@ -125,7 +153,7 @@ export async function cartazWanted(
 }
 
 /** Puts the film on the list or takes it off, by `person` or the Dono. */
-export const changeList = (
+const changeList = (
   engine: Engine,
   household: string,
   form: HouseholdListForm,
@@ -193,4 +221,240 @@ export const serveHouseholdList = async (
 ) => {
   const { owner, origin } = await identity(request.http)
   return householdListAction(request, household, owner, appEngine(), origin)
+}
+
+// "Queremos ver" on the Link da Sessão (#502): a Presente of the Session's
+// Casa puts a film on the Lista da Casa, or takes it off, from the film
+// sheet. The post revalidates the link (`resolveSessionLink`) and takes the
+// Session, the Presente and the Casa from it, never from the form; the
+// Session's Dono signs the change (ADR 0005). Server only.
+
+/** `POST /participar/lista`: changes the list as the link's Presente and
+ * goes back to `volta`, else the link's film list; `lista=falha` after it
+ * when the engine refused. A link that no longer opens, or a Presente not
+ * in the Session's Casa, goes to `/participar`. */
+export async function linkListAction(
+  request: LinkListCommand,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+  viewer: string | null,
+): Promise<Result> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const form = request.data
+  const search = sessionLinkSearch({
+    sessao: form.session?.trim() || undefined,
+    chave: form.token?.trim() || undefined,
+    presente: form.person?.trim() || undefined,
+  })
+  const link = await resolveSessionLink(search, engine, database, viewer)
+  if (!link?.selected || !link.wanted || !search.chave)
+    return destination('/participar')
+  const home = sessionLinkPath(link.session, search.chave, link.selected.person)
+  const asked = parseHouseholdListForm(form)
+  const back = asked?.back ?? home
+  if (asked === null) return destination(`${home}&lista=falha`)
+  const done = await changeList(
+    engine,
+    link.wanted.list.household,
+    asked,
+    link.wanted.signer,
+    link.selected.person,
+  )
+  if (done.exitCode === 0) return destination(back)
+  logEngineError(done)
+  return destination(`${home}&lista=falha`)
+}
+
+/** The route's, for the app. */
+export const serveLinkList = async (request: LinkListCommand) => {
+  const { owner, origin } = await identity(request.http)
+  return linkListAction(
+    request,
+    appEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    origin,
+    owner?.person ?? null,
+  )
+}
+
+// The Progresso da Casa in the app (#526): the "Continuar assistindo" of a
+// Casa's page, each show with the Casa's next episode, the episodes its
+// marking sheet offers and the cover; and `POST /casas/<slug>/series`,
+// where "Vimos", the sheet and the undo post. A marking there is "pela
+// Casa": the engine marks each member too. Each write is signed by the
+// Dono who posted. Server only.
+
+/** The Casa's shows: in progress (the latest first) and finished. */
+export type HouseholdShowsView = {
+  household: string
+  watching: WatchingShow[]
+  finished: ShowEntry[]
+}
+
+/** What the section and the forms need from the engine, as the Dono. */
+interface HouseholdShelf {
+  progress(household: string): Promise<Outcome<HouseholdProgressResult>>
+  episodes(show: string): Promise<Outcome<ShowEpisodesResult>>
+  covers(ids: readonly string[]): Promise<Record<string, string | null>>
+  mark(input: {
+    household: string
+    show: string
+    upTo: string
+    date?: string
+  }): Promise<Outcome<Pick<MarkHouseholdEpisodesResult, 'marked'>>>
+  unmark(input: {
+    household: string
+    show: string
+    episodes: string[]
+  }): Promise<Outcome<unknown>>
+  /** Today, for "Vimos"; null when the engine cannot say ("sem data"). */
+  today(): Promise<string | null>
+}
+
+/** The Casa's shows, or null when the engine cannot say (the page does
+ * without the section). */
+async function householdShowsOf(
+  household: string,
+  shelf: HouseholdShelf,
+): Promise<HouseholdShowsView | null> {
+  const read = await shelf.progress(household)
+  if (read.exitCode !== 0) {
+    // A Casa she is not in is the page's 404: nothing to log.
+    if (read.output.error.code !== 'unknown_household') logEngineError(read)
+    return null
+  }
+  const { shows, finished } = read.output
+  const [covers, episodes] = await Promise.all([
+    shelf.covers([...shows, ...finished].map((s) => s.show)),
+    Promise.all(shows.map((s) => shelf.episodes(s.show))),
+  ])
+  const entry = (s: { show: string; title: string; last: EpisodeJson }) => ({
+    show: s.show,
+    title: s.title,
+    cover: covers[s.show] ?? null,
+    last: s.last,
+  })
+  return {
+    household: read.output.household,
+    watching: shows.flatMap((s, i) => {
+      if (s.next === null) return []
+      const list = episodes[i]
+      return [
+        {
+          ...entry(s),
+          next: s.next,
+          // Without the list, the sheet offers the next episode alone.
+          episodes: list?.exitCode === 0 ? [...list.output.episodes] : [s.next],
+        },
+      ]
+    }),
+    finished: finished.map(entry),
+  }
+}
+
+/** Runs the form's marking "pela Casa" and says what happened; null when
+ * the Casa is not hers. */
+async function act(
+  household: string,
+  marking: ShowMarking,
+  shelf: HouseholdShelf,
+): Promise<ShowDone | null> {
+  const refused = (done: Outcome<unknown>): ShowDone | null => {
+    if (done.exitCode === 0) return null
+    if (done.output.error.code === 'unknown_household') return null
+    logEngineError(done)
+    return { kind: 'refused', show: marking.show }
+  }
+  if (marking.kind === 'mark') {
+    const date = marking.now ? await shelf.today() : null
+    const done = await shelf.mark({
+      household,
+      show: marking.show,
+      upTo: marking.upTo,
+      ...(date !== null && { date }),
+    })
+    if (done.exitCode !== 0) return refused(done)
+    return {
+      kind: 'marked',
+      show: marking.show,
+      episodes: done.output.marked.map((e) => e.episode),
+    }
+  }
+  const done = await shelf.unmark({
+    household,
+    show: marking.show,
+    episodes: marking.episodes,
+  })
+  return done.exitCode !== 0
+    ? refused(done)
+    : { kind: 'undone', show: marking.show }
+}
+
+/** `POST /casas/<slug>/series`: marks the Casa's episodes (or undoes a
+ * marking) as the logged-in Dono and goes back to the Casa's page, saying
+ * what happened. A Casa she cannot see goes to the list of Casas, as the
+ * Casa's other forms. Only a Dono, and only a form of this site. */
+async function householdShowAction(
+  request: HouseholdShowsCommand,
+  household: string,
+  owner: Owner | null,
+  shelf: HouseholdShelf,
+  origin: string | undefined,
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const page = householdPath(household)
+  const marking = parseShowMarking(request.data)
+  if (marking === null) return destination(page)
+  const done = await act(household, marking, shelf)
+  if (done === null) return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
+  const query = new URLSearchParams(showDoneQuery(done))
+  return destination(`${page}?${query.toString()}#${HOUSEHOLD_SHOWS_ANCHOR}`)
+}
+
+// --- the app's ---------------------------------------------------------------
+
+function householdShelfFromEngine(
+  engine: Engine,
+  owner: string,
+): HouseholdShelf {
+  const as = { owner }
+  return {
+    progress: (household) => engine.run(householdProgress({ household }), as),
+    episodes: (show) => engine.run(showEpisodes({ show })),
+    covers: async (ids) => {
+      const read = await engine.run(filmCovers({ films: ids }))
+      return read.exitCode === 0 ? read.output : {}
+    },
+    mark: (input) => engine.run(markHouseholdEpisodes(input), as),
+    unmark: (input) => engine.run(unmarkHouseholdEpisodes(input), as),
+    today: async () => {
+      const read = await engine.run(requestToday)
+      return read.exitCode === 0 ? read.output : null
+    },
+  }
+}
+
+/** The Casa's shows for the app, as the Dono sees them. */
+export const appHouseholdShows = (household: string, owner: Owner) =>
+  householdShowsOf(
+    household,
+    householdShelfFromEngine(appEngine(), owner.person),
+  )
+
+/** The marking route for the app: the logged-in Dono, the process's
+ * engine. */
+export const serveHouseholdShows = async (
+  request: HouseholdShowsCommand,
+  household: string,
+) => {
+  const { owner, origin } = await identity(request.http)
+  return householdShowAction(
+    request,
+    household,
+    owner,
+    householdShelfFromEngine(appEngine(), owner?.person ?? ''),
+    origin,
+  )
 }

@@ -1,5 +1,7 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
+  readHousehold,
+  readHouseholdList,
+  type Engine,
   billboardModel,
   billboardPeople,
   currentVersion,
@@ -24,19 +26,95 @@ import {
   shownFilms,
   tonightOf,
   yamlToJson,
-  type Engine,
   type PublicFilmCard,
   type VoteValue,
   type WatchProviders,
   type YamlMapping,
 } from '@filmes/engine'
+import { logEngineError } from './engine'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
   sessionLinkPath,
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { openAuthDatabase } from './auth-database'
-import { linkWanted, type WantedList } from './household-list-wanted'
-import { attendeeSlugs } from './session-fields'
+
+// What the Link da Sessão's film sheet toggles of the Lista da Casa
+// (#502): the Session's Casa and its films, when the Presente is in it.
+// Apart from `household-list.ts`, whose posts reach the login, so the
+// Session link reads it without importing them. Server only.
+
+/** A Casa's list as a Cartaz card or the film sheet toggles it: the Casa
+ * and the films on it. */
+export type WantedList = {
+  household: string
+  name: string
+  films: readonly string[]
+}
+
+/** The list a Presente toggles on the Link da Sessão: the Session's Casa's
+ * (`household`), when she is in it, read as the Session's Dono (`owner`),
+ * who signs her posts. Absent otherwise, or when the engine cannot run. */
+async function linkWanted(
+  engine: Engine,
+  household: string | null,
+  owner: string | null,
+  person: string,
+): Promise<{ wanted?: { list: WantedList; signer: string } }> {
+  if (household === null || owner === null) return {}
+  const casa = await engine.run(readHousehold({ household }), { owner })
+  if (casa.exitCode !== 0 || !casa.output.members.includes(person)) return {}
+  const list = await engine.run(readHouseholdList({ household }), { owner })
+  if (list.exitCode !== 0) {
+    logEngineError(list)
+    return {}
+  }
+  return {
+    wanted: {
+      list: {
+        household,
+        name: casa.output.name,
+        films: list.output.films.map((f) => f.film),
+      },
+      signer: owner,
+    },
+  }
+}
+
+// A Session's fields as the engine gives them (`openSessions`,
+// `listSessions`, `readSession`: YAML read back as `unknown`), typed for the
+// screens that show a Session (Sessões, Feedback, the Link da Sessão).
+
+/** A film of a Session's current Recomendação. */
+export type SessionFilm = { position: number; id: string; title: string }
+
+type Item = {
+  position?: unknown
+  id?: unknown
+  title?: unknown
+  title_pt?: unknown
+}
+
+/** The Recomendação's films, by the title the Cartaz shows: `title`,
+ * Brazilian first since #470; a Session from before it kept the
+ * Portuguese one in `title_pt` (#272). A film with no title shows its id. */
+export const sessionFilms = (recommendation: unknown): SessionFilm[] =>
+  (Array.isArray(recommendation) ? (recommendation as Item[]) : []).map(
+    (item) => ({
+      position: Number(item.position),
+      id: String(item.id),
+      title:
+        typeof item.title_pt === 'string'
+          ? item.title_pt
+          : typeof item.title === 'string'
+            ? item.title
+            : String(item.id),
+    }),
+  )
+
+/** The Presentes' slugs. */
+export const attendeeSlugs = (attendees: unknown): string[] =>
+  Array.isArray(attendees) ? attendees.map(String) : []
 
 /** A Presente as the link shows her: her colour and initial are the
  * Cartaz's; `owner` marks who opened the Session, `dono` any Dono among

@@ -81,7 +81,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
 }
 
 /** "Sessões · filmes"; "filmes" with no name. */
-export const pageTitle = (name?: string | null) =>
+const pageTitle = (name?: string | null) =>
   name ? `${name} · filmes` : 'filmes'
 
 /** The title of the page the router matched: "Página não encontrada" when

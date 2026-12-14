@@ -5,7 +5,7 @@ import {
   nominationReply,
   postNominate,
   type SendNominate,
-} from './gallery-marks'
+} from './gallery-query'
 import { readOwnerNominateCheck } from '#/content/nominate-check'
 import { Sheet } from './ds/sheet'
 import { searchFilms, type SearchAnswer } from './film-search'

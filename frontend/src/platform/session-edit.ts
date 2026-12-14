@@ -37,7 +37,7 @@ import type {
 } from '#/content/session-request'
 import type { ListOptions } from '#/content/list-filter-params'
 import { appEngine, logEngineError } from './engine'
-import { serviceChoices, type OnlyOursChoice } from './only-ours'
+import { serviceChoices, type OnlyOursChoice } from './people'
 
 /** A Pessoa as the Sessions screens name her. `owner`: she is the Dono
  * looking (the logged-in Pessoa), or, with no one logged in, any Dono. */

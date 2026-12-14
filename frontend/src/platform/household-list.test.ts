@@ -1,26 +1,29 @@
-import { linkListInput, householdListInput } from '#/content/household-inputs'
+import { linkListInput, householdListInput } from '#/content/list-mutations'
 import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import {
-  addToHouseholdList,
   makeEngine,
   readHouseholdList,
   recommendSession,
-  recordSeenBatch,
+  comment,
+  diaryAdd,
+  publicComments,
+  signIn,
+  type Engine,
 } from '@filmes/engine'
-import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
+import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../../packages/engine/test/fixture'
 import { sessionLinkPath } from '#/content/session-link-address'
-import {
-  cartazWanted,
-  householdListAction,
-  householdListSection,
-  householdSeenLines,
-} from './household-list'
-import { linkWanted } from './household-list-wanted'
-import { linkListAction } from './household-list-link'
+import { householdListAction, linkListAction } from './household-list'
 import type { Owner } from './owners'
 import { issueSessionLink, resolveSessionLink } from './session-link'
+import { moderationActionInput } from '#/content/social-mutations'
+import {
+  flagsQueuePage,
+  moderationAction,
+  moderationFromEngine,
+  type Moderator,
+} from './profile'
 
 const ORIGIN = 'https://cinema.example'
 const CASA = 'casa-do-bruno'
@@ -48,39 +51,6 @@ const post = (path: string, fields: Record<string, string>, origin = ORIGIN) =>
     fields: new URLSearchParams(fields),
   })
 
-const listed = (fixture: Fixture) =>
-  fixture
-    .ok(readHouseholdList({ household: CASA }), undefined, { owner: 'bruno' })
-    .then((list) => list.films.map((f) => f.film))
-
-describe('the Lista da Casa section of the Casa page', () => {
-  it('reads the list', async () => {
-    const fixture = useFixture()
-    await fixture.ok(
-      addToHouseholdList({ household: CASA, film: JARDIM }),
-      undefined,
-      { owner: 'bruno' },
-    )
-    const engine = engineFor(fixture)
-    const plain = await householdListSection(engine, CASA, BRUNO)
-    expect(plain?.films.map((f) => f.film)).toEqual([JARDIM])
-    expect(await householdListSection(engine, CASA, VERA)).toBeNull()
-  })
-})
-
-describe('the lists a Cartaz card toggles', () => {
-  it('are each of her Casas, or only the Session’s', async () => {
-    const fixture = useFixture()
-    const engine = engineFor(fixture)
-    const all = await cartazWanted(engine, BRUNO, null)
-    expect(all).toEqual([{ household: CASA, name: 'Casa do Bruno', films: [] }])
-    expect(await cartazWanted(engine, BRUNO, CASA)).toEqual(all)
-    expect(await cartazWanted(engine, BRUNO, 'outra')).toEqual([])
-    expect(await cartazWanted(engine, VERA, null)).toEqual([])
-    expect(await cartazWanted(engine, owner('teo'), null)).toEqual([])
-  })
-})
-
 const act = (
   fixture: Fixture,
   fields: Record<string, string>,
@@ -94,34 +64,6 @@ const act = (
     engineFor(fixture),
     ORIGIN,
   )
-
-describe('POST /casas/<slug>/lista', () => {
-  it('puts a film on the list and takes it off, back to the page', async () => {
-    const fixture = useFixture()
-    const put = await act(fixture, { acao: 'por', filme: JARDIM })
-    expect(put.to).toBe(`/casas/${CASA}?lista=posto`)
-    expect(await listed(fixture)).toEqual([JARDIM])
-    const took = await act(fixture, { acao: 'tirar', filme: JARDIM })
-    expect(took.to).toBe(`/casas/${CASA}?lista=tirado`)
-    expect(await listed(fixture)).toEqual([])
-  })
-
-  it('goes back to the Cartaz it came from, never to another site', async () => {
-    const fixture = useFixture()
-    const back = await act(fixture, {
-      acao: 'por',
-      filme: JARDIM,
-      volta: '/sessoes/x',
-    })
-    expect(back.to).toBe('/sessoes/x')
-    const elsewhere = await act(fixture, {
-      acao: 'tirar',
-      filme: JARDIM,
-      volta: '//mal.example',
-    })
-    expect(elsewhere.to).toBe(`/casas/${CASA}?lista=tirado`)
-  })
-})
 
 describe('POST /casas/<slug>/lista, refused', () => {
   it('refuses a form that is not one, a film not in the Catálogo and a stranger', async () => {
@@ -171,23 +113,6 @@ async function casaSession(fixture: Fixture, household?: string) {
   }
   return { engine, database, session, link: { sessao, chave } }
 }
-
-describe('the Lista da Casa on the Link da Sessão', () => {
-  it('reaches only a Presente of the Session’s Casa', async () => {
-    const fixture = useFixture()
-    const engine = engineFor(fixture)
-    expect(await linkWanted(engine, null, 'bruno', 'teo')).toEqual({})
-    expect(await linkWanted(engine, CASA, null, 'teo')).toEqual({})
-    expect(await linkWanted(engine, CASA, 'bruno', 'rosa')).toEqual({})
-    expect(await linkWanted(engine, CASA, 'vera', 'teo')).toEqual({})
-    expect(await linkWanted(engine, CASA, 'bruno', 'teo')).toEqual({
-      wanted: {
-        list: { household: CASA, name: 'Casa do Bruno', films: [] },
-        signer: 'bruno',
-      },
-    })
-  })
-})
 
 describe('the Lista da Casa on the Link da Sessão (2)', () => {
   it('lets her put a film on the list from the link, signed by the Dono', async () => {
@@ -259,50 +184,190 @@ describe('the Lista da Casa on the Link da Sessão, more', () => {
   })
 })
 
-describe('what the Queremos ver search says of a film seen (#1104)', () => {
-  it('names who of the Casa saw it, everyone as vocês', async () => {
+const MODERATION_ORIGIN = 'http://localhost'
+
+const moderationPost = (
+  fields: Record<string, string>,
+  origin = MODERATION_ORIGIN,
+) => {
+  const body = new URLSearchParams(fields)
+  return command(moderationActionInput, {
+    fields: body,
+    headers: { origin },
+  })
+}
+
+type User = { owner: Moderator; account: string }
+
+const signUp = async (fixture: Fixture, sub: string, name: string) => {
+  const result = await fixture.ok(
+    signIn({ sub, email: `${sub}@example.org`, name }),
+  )
+  if (result.kind !== 'account') throw new Error('no account')
+  return {
+    owner: { person: result.login.person, admin: false },
+    account: result.account,
+  }
+}
+
+const makeAdmin = (fixture: Fixture, user: User): User => {
+  const path = `people/${user.owner.person}.md`
+  fixture.docs.write(
+    path,
+    fixture.docs.read(path).replace(/^---\n/, '---\nadmin: true\n'),
+  )
+  return { ...user, owner: { ...user.owner, admin: true } }
+}
+
+/** The engine as `user`'s Conta, as the app runs each request. */
+const as = async <A>(
+  fixture: Fixture,
+  user: User | null,
+  task: (moderation: ReturnType<typeof moderationFromEngine>) => Promise<A>,
+) => {
+  const base = makeEngine(fixture.vars)
+  const engine: Engine = {
+    run: (effect, options) =>
+      base.run(effect, { account: user?.account ?? null, ...options }),
+    dispose: base.dispose,
+  }
+  try {
+    return await task(moderationFromEngine(engine))
+  } finally {
+    await base.dispose()
+  }
+}
+
+const moderationAct = (
+  fixture: Fixture,
+  user: User,
+  fields: Record<string, string>,
+  origin = MODERATION_ORIGIN,
+) =>
+  as(fixture, user, (m) =>
+    moderationAction(
+      moderationPost(fields, origin),
+      user.owner,
+      m,
+      MODERATION_ORIGIN,
+    ),
+  )
+
+const location = (response: import('./form-post').Result) => response.to
+
+it('refuse a reason "outro" without a text, a gone Perfil, and the admins’ forms to anyone else', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await signUp(fixture, 'beto', 'Beto')
+
+  const noText = await moderationAct(fixture, ana, {
+    acao: 'denunciar',
+    alvo: 'profile:beto',
+    motivo: 'other',
+    voltar: '/u/beto',
+  })
+  const nobody = await moderationAct(fixture, ana, {
+    acao: 'denunciar',
+    alvo: 'profile:ninguem',
+    motivo: 'spam',
+    voltar: '/u/ninguem',
+  })
+  const own = await moderationAct(fixture, ana, {
+    acao: 'denunciar',
+    alvo: 'profile:ana',
+    motivo: 'spam',
+  })
+  const notAdmin = await moderationAct(fixture, ana, {
+    acao: 'manter',
+    denuncia: '000001',
+  })
+  const unknown = await moderationAct(fixture, ana, { acao: 'apagar' })
+
+  expect(location(noText)).toBe('/u/beto?moderacao-erro=texto')
+  expect(location(nobody)).toBe('/u/ninguem?moderacao-erro=sumiu')
+  expect(location(own)).toBe('/meu-gosto?moderacao-erro=pedido')
+  expect(notAdmin.status).toBe(403)
+  expect(location(unknown)).toBe('/meu-gosto?moderacao-erro=pedido')
+  expect(await as(fixture, ana, (m) => flagsQueuePage(m))).toBeNull()
+})
+
+/** Ana's public entry, with Beto's comment on it. */
+const commented = async (fixture: Fixture) => {
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const beto = await signUp(fixture, 'beto', 'Beto')
+  const carla = await signUp(fixture, 'carla', 'Carla')
+  const byAna = { account: ana.account, owner: 'ana' }
+  const entry = await fixture.ok(
+    diaryAdd({ film: 'tt9000101', writeup: 'O farol.' }),
+    {},
+    byAna,
+  )
+  const said = await fixture.ok(
+    comment({ target: `diary:${entry.id}`, text: 'Chato demais.' }),
+    {},
+    { account: beto.account, owner: 'beto' },
+  )
+  return { ana, beto, carla, back: `/u/ana/diario/${entry.id}`, said }
+}
+
+describe('an admin’s Ocultar of a Comentário público', () => {
+  it('an admin hides it at once, resolving its Denúncia; no one else may', async () => {
     const fixture = useFixture()
-    const engine = engineFor(fixture)
-    const PIADA = 'tt9005602'
-    for (const person of ['iara', 'teo'])
-      await fixture.ok(
-        recordSeenBatch({ person, films: [{ film: PIADA }] }),
-        undefined,
-        { owner: 'bruno' },
+    const { carla, back, said } = await commented(fixture)
+    const dora = makeAdmin(fixture, await signUp(fixture, 'dora', 'Dora'))
+    await moderationAct(fixture, carla, {
+      acao: 'denunciar',
+      alvo: `comment:${said.id}`,
+      motivo: 'spam',
+    })
+    const hide = {
+      acao: 'ocultar-item',
+      alvo: `comment:${said.id}`,
+      motivo: 'harassment',
+      voltar: back,
+    }
+
+    const refused = await moderationAct(fixture, carla, hide)
+    const hidden = await moderationAct(fixture, dora, hide)
+
+    expect(refused.status).toBe(403)
+    expect(location(hidden)).toBe(`${back}?moderacao=item-ocultado#comentarios`)
+    expect(await as(fixture, dora, (m) => flagsQueuePage(m))).toEqual([])
+    const thread = (user: User) =>
+      fixture.ok(
+        publicComments({ target: said.target, viewer: user.owner.person }),
+        {},
+        { account: user.account, owner: user.owner.person },
       )
-
-    expect(
-      await householdSeenLines(engine, CASA, [JARDIM, PIADA], BRUNO),
-    ).toEqual({
-      [JARDIM]: 'você viu em 5 mai 2024',
-      [PIADA]: 'Iara e Teo viram em 20 nov 2026',
-    })
-    await fixture.ok(
-      recordSeenBatch({ person: 'bruno', films: [{ film: PIADA }] }),
-      undefined,
-      { owner: 'bruno' },
-    )
-    expect(await householdSeenLines(engine, CASA, [PIADA], BRUNO)).toEqual({
-      [PIADA]: 'vocês viram em 20 nov 2026',
-    })
+    expect((await thread(carla)).comments).toEqual([])
+    expect((await thread(dora)).comments).toEqual([
+      expect.objectContaining({
+        id: said.id,
+        hidden: { on: '2026-11-20', reason: 'Assédio' },
+      }),
+    ])
   })
+})
 
-  it('says nothing, and logs, when the engine cannot run', async () => {
-    const fixture = useFixture()
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    onTestFinished(() => log.mockRestore())
-    const engine = engineFor({
-      ...fixture,
-      vars: { ...fixture.vars, FILMES_BANCO: `${fixture.root}/none.sqlite` },
-    })
-    expect(await householdSeenLines(engine, CASA, [JARDIM], BRUNO)).toEqual({})
-    expect(log).toHaveBeenCalledWith(
-      expect.stringMatching(/^engine: missing_database: /),
-    )
-  })
+it('takes only a form of this site, and sends no login to /entrar', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
 
-  it('says nothing to a Dono outside the Casa', async () => {
-    const engine = engineFor(useFixture())
-    expect(await householdSeenLines(engine, CASA, [JARDIM], VERA)).toEqual({})
-  })
+  const foreign = await moderationAct(
+    fixture,
+    ana,
+    { acao: 'bloquear', perfil: 'beto' },
+    'https://evil.example',
+  )
+  const anonymous = await as(fixture, null, (m) =>
+    moderationAction(
+      moderationPost({ acao: 'bloquear' }),
+      null,
+      m,
+      MODERATION_ORIGIN,
+    ),
+  )
+
+  expect(foreign.status).toBe(403)
+  expect(location(anonymous)).toBe('/entrar')
 })

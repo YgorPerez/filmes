@@ -1,6 +1,8 @@
-import { type ReactNode, useContext, useEffect, useId, useState } from 'react'
-import { AppLink } from './ds/button'
 import type { BillboardPerson } from '@filmes/engine'
+import { useContext, useState, type ReactNode, useEffect, useId } from 'react'
+import { AppLink } from './ds/button'
+import { formButtonClass, buttonClass } from './ds/button-class'
+import { InlineIcon } from './ds/icons'
 import {
   QueryClient,
   QueryClientContext,
@@ -8,17 +10,10 @@ import {
 } from '@tanstack/react-query'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
 import { titlePath } from '#/content/paths'
-import { BillboardEvidence, EloGroups, Predicted } from './billboard-evidence'
-import { ContentNotesSection } from './film-details'
-import { useContentNotesLoader } from './content-notes-loader'
-import { buttonClass } from './ds/button-class'
-import { cx } from './ds/cx'
-import { EvidenceKey } from './ds/evidence-line'
-import { Sheet } from './ds/sheet'
-import { scrollSheetTo } from './ds/sheet-scroll'
-import { keepOnOpen, nameClicks, type KeptSheet } from './film-sheet-back'
-import { FILM_PAGE, PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
 import {
+  BillboardEvidence,
+  EloGroups,
+  Predicted,
   FilmView,
   FilmViewSkeleton,
   type FilmViewProps,
@@ -26,9 +21,146 @@ import {
   NoFilm,
 } from './film-view'
 import { filmViewQuery, type FilmViewData } from './film-view-query'
+import { ContentNotesSection } from './film-details'
+import { cx } from './ds/cx'
+import { EvidenceKey } from './ds/evidence-line'
+import { Sheet } from './ds/sheet'
+import { scrollSheetTo } from './ds/sheet-scroll'
+import { keepOnOpen, nameClicks, type KeptSheet } from './film-sheet-back'
+import { FILM_PAGE, PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-declared'
 import { PostAnswers } from './post-form'
-import { SESSION_SHEET } from './session-names'
-import { TrailerPlayer } from './trailer-player'
+import { SESSION_SHEET } from './billboard-request'
+import { useContentNotesLoader } from './content-notes-loader'
+
+const TRAILER = {
+  /** The button that loads the player. */
+  play: 'Ver o trailer',
+  /** Its name, for a screen reader: the film's. */
+  playLabel: (title: string) => `Ver o trailer de ${title}`,
+  /** The player's frame, for a screen reader. */
+  frame: (title: string) => `Trailer de ${title}`,
+  close: 'Fechar o trailer',
+  closeLabel: (title: string) => `Fechar o trailer de ${title}`,
+  /** The small link out, beside the button and the player. */
+  youtube: 'Abrir no YouTube',
+} as const
+
+// The film's trailer played in place (#636): a button, "Ver o trailer",
+// that only when tapped swaps in YouTube's player from the nocookie host,
+// playing at once (the tap is the gesture). Nothing of YouTube loads
+// before it: no thumbnail, no script. Fechar or Esc takes the player out
+// and gives the focus back to the button; Esc there never closes the sheet
+// around it. "Abrir no YouTube" stays as a small link. Where no frame may
+// load (`inPlace` false: the MCP Apps view) or the address is not a
+// YouTube video, it is that link only.
+
+const EMBED = 'https://www.youtube-nocookie.com/embed/'
+
+const ID = /^[\w-]+$/u
+
+/** The video of a YouTube watch link (the engine's, #289); `null` for any
+ * other address. */
+function youtubeId(trailer: string): string | null {
+  let url: URL
+  try {
+    url = new URL(trailer)
+  } catch {
+    return null
+  }
+  const id = url.searchParams.get('v')
+  return /(^|\.)youtube\.com$/u.test(url.hostname) && id && ID.test(id)
+    ? id
+    : null
+}
+
+function YoutubeLink({ trailer }: { trailer: string }) {
+  return (
+    <AppLink
+      href={trailer}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={formButtonClass({ variant: 'link' })}
+    >
+      {TRAILER.youtube}
+    </AppLink>
+  )
+}
+
+type TrailerPlayerProps = {
+  /** The YouTube watch link. */
+  trailer: string
+  /** The film's title, which the button and the player name. */
+  title: string
+  inPlace?: boolean
+}
+
+export function TrailerPlayer({
+  trailer,
+  title,
+  inPlace = true,
+}: TrailerPlayerProps) {
+  const [playing, setPlaying] = useState(false)
+  // Closing gives the focus back to the button, never on the first render.
+  const [closed, setClosed] = useState(false)
+  const id = inPlace ? youtubeId(trailer) : null
+  if (id === null) return <YoutubeLink trailer={trailer} />
+  const close = () => {
+    setPlaying(false)
+    setClosed(true)
+  }
+  if (!playing)
+    return (
+      <div className="flex flex-wrap items-center gap-x-lg">
+        <button
+          type="button"
+          aria-label={TRAILER.playLabel(title)}
+          ref={(button) => {
+            if (closed) button?.focus()
+          }}
+          onClick={() => setPlaying(true)}
+          className={formButtonClass({ variant: 'option' })}
+        >
+          <InlineIcon name="play" className="size-[18px]" />
+          {TRAILER.play}
+        </button>
+        <YoutubeLink trailer={trailer} />
+      </div>
+    )
+  return (
+    <div
+      className="flex flex-col gap-xs"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.preventDefault()
+        event.stopPropagation()
+        close()
+      }}
+    >
+      <iframe
+        src={`${EMBED}${id}?autoplay=1`}
+        title={TRAILER.frame(title)}
+        allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+        allowFullScreen
+        // YouTube refuses to play an embed that sends no referrer.
+        referrerPolicy="strict-origin-when-cross-origin"
+        className="aspect-video w-full rounded-panel border-0 bg-case"
+      />
+      <div className="flex flex-wrap items-center gap-x-lg">
+        <button
+          type="button"
+          aria-label={TRAILER.closeLabel(title)}
+          ref={(button) => button?.focus()}
+          onClick={close}
+          className={formButtonClass({ variant: 'option' })}
+        >
+          <InlineIcon name="close" className="size-[18px]" />
+          {TRAILER.close}
+        </button>
+        <YoutubeLink trailer={trailer} />
+      </div>
+    </div>
+  )
+}
 
 // The film's sheet opened from a Session (#1534): the whole film page, the
 // same `FilmView` as `/filme/<id>` and the Galeria's sheet, never weaker
@@ -85,6 +217,7 @@ type SessionSheetState =
 
 /** Where nothing provides a client (a story, a test), the sheet's own. */
 let fallback: QueryClient | null = null
+
 const fallbackClient = () =>
   (fallback ??= new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -116,7 +249,7 @@ function OwnSheet(props: SessionFilmSheetProps & { state: SessionSheetState }) {
 }
 
 /** The sheet as `state` has the film. */
-export function SessionFilmSheetView({
+function SessionFilmSheetView({
   id,
   kind = 'film',
   onClose,

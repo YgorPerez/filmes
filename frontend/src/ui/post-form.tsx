@@ -1,23 +1,25 @@
-import { controlValues, type ControlValues as Values } from './control-values'
-import type { Submit } from './mutation-submit'
+import { useHydrated } from '@tanstack/react-router'
 import {
+  useRef,
+  useState,
   useLayoutEffect,
   useImperativeHandle,
-  useRef,
   type Ref,
   type ComponentProps,
   createContext,
   useContext,
-  useState,
   type ReactNode,
 } from 'react'
-import {
-  submissions,
-  useHydrated,
-  useMutationSubmit,
-  type Answered,
-} from './mutation-submit'
+import { controlValues, type ControlValues as Values } from './session-actions'
 import { Alert, PostFailed } from './ds/status'
+import {
+  type Submit,
+  submissions,
+  type Answered,
+  useMutationSubmit,
+} from './mutation-submit'
+
+export { useHydrated }
 
 type OnAnswer = (to: string, form: HTMLFormElement) => Answered
 
@@ -55,6 +57,7 @@ function missingText(type?: string) {
 
 const outsideRange = (validity: ValidityState) =>
   validity.rangeUnderflow || validity.rangeOverflow || validity.badInput
+
 const rangeText = (input: HTMLInputElement | null) =>
   input?.min && input.max
     ? `Use um número de ${input.min} a ${input.max}.`
@@ -85,6 +88,22 @@ function firstInvalid(form: HTMLFormElement): Checked | null {
   return null
 }
 
+type ValidatedFormProps = {
+  action: string
+  submit: Submit
+  values?: Values
+  label?: string
+  className?: string
+  upload?: boolean
+  check?: (form: HTMLFormElement) => boolean
+  /** `children` say the stopped field's text under it, by `said`. */
+  fieldMessages?: boolean
+  children: (
+    busy: boolean,
+    said: (name: string) => string | undefined,
+  ) => ReactNode
+}
+
 /** A mutation has no browser POST endpoint. Keep the controls inert until
  * React can intercept their submission. `children` see whether
  * its post is running, to disable its buttons and say what it does; a
@@ -104,21 +123,7 @@ export function ValidatedForm({
   check,
   fieldMessages = false,
   children,
-}: {
-  action: string
-  submit: Submit
-  values?: Values
-  label?: string
-  className?: string
-  upload?: boolean
-  check?: (form: HTMLFormElement) => boolean
-  /** `children` say the stopped field's text under it, by `said`. */
-  fieldMessages?: boolean
-  children: (
-    busy: boolean,
-    said: (name: string) => string | undefined,
-  ) => ReactNode
-}) {
+}: ValidatedFormProps) {
   const { onSubmit, busy, failed } = useMutationSubmit(useContext(PostAnswer))
   const [invalid, setInvalid] = useState<InvalidField | null>(null)
   const said = (name: string) =>

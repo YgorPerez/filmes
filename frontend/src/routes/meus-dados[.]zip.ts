@@ -8,7 +8,7 @@ export const Route = createFileRoute('/meus-dados.zip')({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const { serveMyData } = await import('#/platform/my-data')
+        const { serveMyData } = await import('#/platform/imports')
         return serveMyData(request)
       },
     },

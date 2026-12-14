@@ -16,6 +16,6 @@ export const readReleases = createServerFn({ method: 'GET' })
   )
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appReleases } = await import('#/platform/releases')
+    const { appReleases } = await import('#/platform/notes')
     return appReleases(context.owner.person, data)
   })

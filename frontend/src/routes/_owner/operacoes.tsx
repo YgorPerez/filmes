@@ -7,11 +7,10 @@ import {
   isOperationsNotice,
   isOperationsRefusal,
 } from '#/content/operations'
-import { readFlagsQueue } from '#/content/moderation'
+import { readFlagsQueue } from '#/content/profile'
 import { moderationSearch } from '#/content/moderation-form'
-import { FlagsQueue } from '#/ui/flags-queue'
+import { FlagsQueue, Operations } from '#/ui/operations'
 import { ModerationStatus } from '#/ui/moderation-notice'
-import { Operations } from '#/ui/operations'
 
 // Only an admin Dono: for anyone else the page does not exist. The server
 // functions refuse a non-admin on their own.

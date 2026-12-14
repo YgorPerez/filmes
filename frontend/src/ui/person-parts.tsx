@@ -1,5 +1,7 @@
-import { personActionInput } from '#/content/people-inputs'
-import { personActionSubmit } from '#/content/people-mutations'
+import {
+  personActionInput,
+  personActionSubmit,
+} from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
 import {
   createContext,
@@ -18,15 +20,14 @@ import {
   isPersonRefusal,
   type FieldProblem,
 } from '#/content/person-action'
-import { ROW_ACTION } from './person-action-style'
-import { PERSON } from './people-labels'
+import { ROW_ACTION, PERSON } from './people-labels'
 import { FIELD } from './ds/field-class'
 import {
   useMutationSubmit,
-  useHydrated,
   refusalOn,
   useRefusalInPlace,
 } from './mutation-submit'
+import { useHydrated } from './post-form'
 import { FieldLabel } from './ds/field-label'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/status'
@@ -542,22 +543,7 @@ export function Disclosure({
 
 const control = `${FIELD} w-full`
 
-export function ActionTextField({
-  name,
-  label,
-  hint,
-  required = false,
-  placeholder,
-  pattern,
-  type = 'text',
-  min,
-  max,
-  defaultValue,
-  refusal,
-  inputRef,
-  onInput,
-  posted = true,
-}: {
+type ActionTextFieldProps = {
   name: string
   label: string
   hint?: string
@@ -577,7 +563,24 @@ export function ActionTextField({
    * it (the duration said as "1h40", #1424); a refusal of `name` is still
    * said under it. */
   posted?: boolean
-}) {
+}
+
+export function ActionTextField({
+  name,
+  label,
+  hint,
+  required = false,
+  placeholder,
+  pattern,
+  type = 'text',
+  min,
+  max,
+  defaultValue,
+  refusal,
+  inputRef,
+  onInput,
+  posted = true,
+}: ActionTextFieldProps) {
   const fromForm = useFieldProblem(name)
   const id = useId()
   const { error, aria } =

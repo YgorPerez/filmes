@@ -7,7 +7,7 @@ export const Route = createFileRoute('/participar/avisos')({
   server: {
     handlers: {
       POST: async ({ request }) => {
-        const { serveLinkPush } = await import('#/platform/link-push')
+        const { serveLinkPush } = await import('#/platform/join-code')
         return serveLinkPush(request)
       },
     },

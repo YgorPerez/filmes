@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { searchFor } from '#/content/catalog-search'
-import { readQueue } from '#/content/imports'
+import { readQueue } from '#/content/people'
 import { queueSearch } from '#/content/queue-search'
 import { QueueScreen } from '#/ui/queue'
 import { pendingShape } from '#/ui/page-pending'

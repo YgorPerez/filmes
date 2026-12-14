@@ -1,7 +1,9 @@
 import type {
+  HouseholdCollectionCommand,
+  HouseholdDefaultsCommand,
   HouseholdCreateCommand,
   HouseholdActionCommand,
-} from '#/content/household-inputs'
+} from '#/content/list-mutations'
 import {
   type Result,
   authorize,
@@ -10,14 +12,17 @@ import {
   destination,
   failureOf,
 } from './form-post'
-// The Casa pages (#487): the Dono's Casas, a new one, and a Casa's page with
-// its members. Every read and write runs as the logged-in Dono, and the
-// engine shows her only the Casas she is in (#485): to anyone else a Casa
-// does not exist, and its page is the 404. A form posts to
-// `/casas/nova/enviar` or `/casas/<slug>/acao`, which goes back to a page
-// with what happened. Server only.
-
 import {
+  addToCollection,
+  householdCollection,
+  removeFromCollection,
+  type CollectionFilmJson,
+  type Engine,
+  type Outcome,
+  panelSliders,
+  readMoods,
+  type PanelSlider,
+  setHouseholdDefaults,
   addHouseholdMember,
   createHousehold,
   deleteHousehold,
@@ -30,20 +35,26 @@ import {
   renameHousehold,
   setHouseholdServices,
   streamingServices,
-  type Engine,
   type ErrorOutput,
   type ErrorReason,
   type HouseholdHistory,
   type HouseholdJson,
-  type Outcome,
   type Person,
   type StreamingService,
   type StreamingServicesJson,
 } from '@filmes/engine'
 import {
+  parseCollectionAction,
+  type CollectionAction,
+  type CollectionRefusal,
+  isHouseholdDefaultsRefusal,
+  type HouseholdDefaults,
+  type HouseholdDefaultsRefusal,
+} from '#/content/household-collection'
+import {
   HOUSEHOLDS_PATH,
-  NEW_HOUSEHOLD_PATH,
   householdPath,
+  NEW_HOUSEHOLD_PATH,
   parseHouseholdAction,
   parseNewHousehold,
   type HouseholdAction,
@@ -51,11 +62,252 @@ import {
   type HouseholdRefusal,
   type NewHouseholdForm,
 } from '#/content/household-form'
-import type { HouseholdDefaults } from '#/content/household-collection'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
-import { serviceChoices } from './only-ours'
+import { parseRestrictions } from '#/content/session-request'
+import { moodChoices } from './session-edit'
+import { serviceChoices } from './people'
 import { HISTORY } from '#/ui/household-settings'
+
+// A Casa's Coleção (#656): the Casa page reads it as the logged-in Dono
+// (`householdCollection`), and its forms post to `/casas/<slug>/colecao`,
+// which puts a film in or takes it out and goes back to the Casa page with
+// what happened (`content/household-collection.ts`). A Casa she can no
+// longer see goes to the list (`?erro=casa`), as the other Casa forms.
+// Server only.
+
+/** A film of the Coleção as the page shows it. */
+export type CollectionFilm = CollectionFilmJson
+
+/** What the Coleção needs from the engine, as the Dono. */
+interface HouseholdCollectionPort {
+  read(household: string, owner: Owner): Promise<Outcome<CollectionFilm[]>>
+  act(
+    household: string,
+    action: CollectionAction,
+    owner: Owner,
+  ): Promise<Outcome<unknown>>
+}
+
+const householdCollectionFromEngine = (
+  engine: Engine,
+): HouseholdCollectionPort => ({
+  read: async (household, owner) => {
+    const read = await engine.run(householdCollection({ household }), {
+      owner: owner.person,
+    })
+    return read.exitCode === 0
+      ? { exitCode: 0, output: [...read.output.films] }
+      : read
+  },
+  act: (household, action, owner) =>
+    engine.run(
+      action.kind === 'add'
+        ? addToCollection({
+            household,
+            film: action.film,
+            format: action.format,
+          })
+        : removeFromCollection({ household, film: action.film }),
+      { owner: owner.person },
+    ),
+})
+
+/** The Coleção for the page; null when it cannot be read (logged). */
+async function collectionOf(
+  port: HouseholdCollectionPort,
+  household: string,
+  owner: Owner,
+): Promise<CollectionFilm[] | null> {
+  const read = await port.read(household, owner)
+  if (read.exitCode === 0) return read.output
+  logEngineError(read)
+  return null
+}
+
+/** `POST /casas/<slug>/colecao`. */
+async function householdCollectionAction(
+  request: HouseholdCollectionCommand,
+  household: string,
+  owner: Owner | null,
+  port: HouseholdCollectionPort,
+  origin: string | undefined,
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const back = (query: string) =>
+    destination(`${householdPath(household)}?${query}#colecao`)
+  const refused = (why: CollectionRefusal) => back(`colecao-erro=${why}`)
+  const action = parseCollectionAction(request.data)
+  if (typeof action === 'string') return refused(action)
+  const done = await port.act(household, action, poster)
+  if (done.exitCode === 0)
+    return back(`colecao=${action.kind === 'add' ? 'posto' : 'tirado'}`)
+  const { code } = done.output.error
+  if (code === 'unknown_household')
+    return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
+  if (code === 'unknown_target') return refused('catalogo')
+  logEngineError(done)
+  return refused(failureOf(done))
+}
+
+// --- the app's ---------------------------------------------------------------
+
+const appPort = () => householdCollectionFromEngine(appEngine())
+
+export const appHouseholdCollection = (household: string, owner: Owner) =>
+  collectionOf(appPort(), household, owner)
+
+export const serveHouseholdCollection = async (
+  request: HouseholdCollectionCommand,
+  household: string,
+) => {
+  const { owner, origin } = await identity(request.http)
+  return householdCollectionAction(request, household, owner, appPort(), origin)
+}
+
+// A Casa's Padrões (#489): the form on the Casa page posts to
+// `/casas/<slug>/padroes`, which sets the Casa's defaults as the logged-in
+// Dono (`setHouseholdDefaults`) and goes back to the Casa page with
+// `?padroes=salvos`, or `?padroes-erro=` with why not. A Casa she can no
+// longer see goes to the list (`?erro=casa`), as the other Casa forms.
+// Server only.
+
+const DEFAULT_FIELDS = [
+  'moods',
+  'noMoods',
+  'child',
+  'maxDuration',
+  'since',
+  'until',
+  'language',
+  'unseen',
+  'noSlow',
+  'noSad',
+  'panel',
+] as const satisfies ReadonlyArray<keyof HouseholdDefaults>
+
+/** The defaults the form asks for, or why not. An empty list is no
+ * default: `moods: []` is left out. */
+export function parseHouseholdDefaults(
+  form: HouseholdDefaultsCommand['data'],
+): { ok: HouseholdDefaults } | { refused: HouseholdDefaultsRefusal } {
+  const parsed = parseRestrictions(form.filters)
+  if ('refused' in parsed)
+    return {
+      refused: isHouseholdDefaultsRefusal(parsed.refused)
+        ? parsed.refused
+        : 'pedido',
+    }
+  const defaults: HouseholdDefaults = {}
+  for (const field of DEFAULT_FIELDS) {
+    const value = parsed.ok[field]
+    if (value === undefined || (Array.isArray(value) && value.length === 0))
+      continue
+    Object.assign(defaults, { [field]: value })
+  }
+  if (parsed.ok.onlyOurs) Object.assign(defaults, { onlyOurs: {} })
+  return { ok: defaults }
+}
+
+/** The Climas the form offers: all of them for the Climas, and the ones
+ * "Nada de" can turn away (#387); and the Painel's sliders (#505). */
+export type DefaultsChoices = {
+  moods: string[]
+  noMoods: string[]
+  sliders: readonly PanelSlider[]
+}
+
+/** What the Padrões need from the engine, as the Dono. */
+export interface HouseholdDefaultsPort {
+  choices(): Promise<Outcome<DefaultsChoices>>
+  set(
+    household: string,
+    defaults: HouseholdDefaults,
+    owner: Owner,
+  ): Promise<Outcome<unknown>>
+}
+
+export const householdDefaultsFromEngine = (
+  engine: Engine,
+): HouseholdDefaultsPort => ({
+  choices: async () => {
+    const moods = await engine.run(readMoods)
+    if (moods.exitCode !== 0) return moods
+    const sliders = await engine.run(panelSliders)
+    if (sliders.exitCode !== 0) return sliders
+    return {
+      exitCode: 0,
+      output: { ...moodChoices(moods.output), sliders: sliders.output },
+    }
+  },
+  set: (household, defaults, owner) =>
+    engine.run(setHouseholdDefaults({ household, defaults }), {
+      owner: owner.person,
+    }),
+})
+
+/** The Climas for the form; null when the engine cannot run (logged). */
+export async function defaultsChoices(
+  port: HouseholdDefaultsPort,
+): Promise<DefaultsChoices | null> {
+  const choices = await port.choices()
+  if (choices.exitCode === 0) return choices.output
+  logEngineError(choices)
+  return null
+}
+
+/** `POST /casas/<slug>/padroes`. */
+async function householdDefaultsAction(
+  request: HouseholdDefaultsCommand,
+  household: string,
+  owner: Owner | null,
+  port: HouseholdDefaultsPort,
+  origin: string | undefined,
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const back = (query: string) =>
+    destination(`${householdPath(household)}?${query}#padroes`)
+  const refused = (why: HouseholdDefaultsRefusal) => back(`padroes-erro=${why}`)
+  const parsed = parseHouseholdDefaults(request.data)
+  if ('refused' in parsed) return refused(parsed.refused)
+  const done = await port.set(household, parsed.ok, poster)
+  if (done.exitCode === 0) return back('padroes=salvos')
+  const { code } = done.output.error
+  if (code === 'unknown_household')
+    return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
+  if (code === 'invalid_usage') return refused('pedido')
+  logEngineError(done)
+  return refused(failureOf(done))
+}
+
+// --- the app's ---------------------------------------------------------------
+
+const householdsAppPort = () => householdDefaultsFromEngine(appEngine())
+
+export const appDefaultsChoices = () => defaultsChoices(householdsAppPort())
+
+export const serveHouseholdDefaults = async (
+  request: HouseholdDefaultsCommand,
+  household: string,
+) => {
+  const { owner, origin } = await identity(request.http)
+  return householdDefaultsAction(
+    request,
+    household,
+    owner,
+    householdsAppPort(),
+    origin,
+  )
+}
+
+// The Casa pages (#487): the Dono's Casas, a new one, and a Casa's page with
+// its members. Every read and write runs as the logged-in Dono, and the
+// engine shows her only the Casas she is in (#485): to anyone else a Casa
+// does not exist, and its page is the 404. A form posts to
+// `/casas/nova/enviar` or `/casas/<slug>/acao`, which goes back to a page
+// with what happened. Server only.
 
 /** A Pessoa as the Casa pages show her: her name, and whether she is a
  * Dono (the tag beside her name). */
@@ -136,7 +388,7 @@ export type HouseholdPage = HouseholdEntry & {
 }
 
 /** What the pages and the forms need from the engine, as the Dono. */
-export interface Households {
+interface Households {
   /** Every Pessoa, to name the members (another Dono's own Pessoa among
    * them too, when she put herself in). */
   people(): Promise<Outcome<HouseholdPerson[]>>
@@ -168,7 +420,7 @@ const shown = mapped((people: readonly Person[]) =>
   people.map(({ slug, name, owner }) => ({ person: slug, name, owner })),
 )
 
-export function householdsFromEngine(engine: Engine): Households {
+function householdsFromEngine(engine: Engine): Households {
   return {
     people: () => engine.run(readPeople).then(shown),
     pickable: (owner) =>
@@ -241,7 +493,7 @@ const entryOf = (
 
 /** `/casas`: the Casas the Dono is in, by name; null when the engine
  * cannot run here (the log says why). */
-export async function householdsList(
+async function householdsList(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdEntry[] | null> {
@@ -256,7 +508,7 @@ export async function householdsList(
 
 /** `/casas/nova`: the Pessoas the Dono can put in a new Casa (everyone
  * but her, who is always in it); null when the engine cannot run. */
-export async function newHouseholdPage(
+async function newHouseholdPage(
   households: Households,
   owner: Owner,
 ): Promise<HouseholdPerson[] | null> {
@@ -267,7 +519,7 @@ export async function newHouseholdPage(
 
 /** `/casas/<slug>`: the Casa, `unknown` when there is none the Dono is in
  * (the 404), null when the engine cannot run. */
-export async function householdPage(
+async function householdPage(
   household: string,
   households: Households,
   owner: Owner,
@@ -382,7 +634,7 @@ const goneTo = () => destination(`${HOUSEHOLDS_PATH}?erro=casa`)
 /** `POST /casas/nova/enviar`: creates the Casa as the logged-in Dono, with
  * her in it, and opens its page (`?feito=criada`); refused, back to the
  * form with why and the name typed. */
-export async function householdCreateAction(
+async function householdCreateAction(
   request: HouseholdCreateCommand,
   owner: Owner | null,
   households: Households,
@@ -418,7 +670,7 @@ const NOTICES: Record<
  * logged-in Dono and goes back to its page with what happened. A deleted
  * Casa goes to the list (`?feito=excluida`), and so does one the Dono can
  * no longer see (`?erro=casa`): she took herself out, or it is gone. */
-export async function householdAction(
+async function householdAction(
   request: HouseholdActionCommand,
   household: string,
   owner: Owner | null,

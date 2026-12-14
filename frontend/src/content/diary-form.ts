@@ -1,7 +1,7 @@
-import type { DiaryInput } from '#/content/social-inputs'
+import type { DiaryInput } from '#/content/social-mutations'
 // What the Diário's forms post (`POST /diario/enviar`, #593) and what the
 // page hears back in its query: `?feito=` what was done, or `?erro=` why
-// not. Shared by the page and the server (`platform/diary.ts`), so nothing
+// not. Shared by the page and the server (`platform/feed.ts`), so nothing
 // here imports the engine.
 
 import { within } from './form-fields'

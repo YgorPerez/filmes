@@ -1,9 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { isNoteToken } from '#/content/billboard-reply'
-import { isSessionEditRefusal } from '#/content/session-edit'
-import { filterWords, readSessionEdit } from '#/content/session-edit-page'
+import { isNoteToken } from '#/content/owner'
+import { isSessionEditRefusal, isStepScreen } from '#/content/session-request'
+import { filterWords, readSessionEdit } from '#/content/sessions'
 import { SessionEditScreen } from '#/ui/session-edit'
-import { isStepScreen } from '#/content/session-request'
 
 export const Route = createFileRoute('/_owner/sessoes/$sessao/pedido')({
   validateSearch: (search) => ({

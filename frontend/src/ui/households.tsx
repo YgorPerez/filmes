@@ -1,5 +1,5 @@
 import { AppLink } from './ds/button'
-import { householdCreateSubmit } from '#/content/household-mutations'
+import { householdCreateSubmit } from '#/content/list-mutations'
 import { useId } from 'react'
 import {
   NEW_HOUSEHOLD_PATH,

@@ -4,7 +4,10 @@ import { buttonClass } from './ds/button-class'
 import {
   YEAR_IN_REVIEW_CARD,
   YEAR_IN_REVIEW,
-} from './year-in-review-card-films'
+  hasShows,
+  STATS,
+} from './stats-kinds'
+import { StatsTitles, StatsKindTabs } from './stats'
 import {
   titlePath,
   publicYearInReviewImagePath,
@@ -13,7 +16,6 @@ import {
   type StatsKind,
 } from '#/content/paths'
 import { FoldRow } from './ds/fold-row'
-import { StatsTitles, StatsKindTabs } from './stats'
 import type {
   ReviewChoice,
   ReviewViewing,
@@ -22,17 +24,13 @@ import type {
   YearInReview,
   YearStory,
 } from '@filmes/engine'
-import type {
-  YearInReviewPage,
-  YearInReviewSoon,
-} from '#/platform/year-in-review'
+import type { YearInReviewPage, YearInReviewSoon } from '#/platform/stats'
 import { shortDate } from './dates'
 import { FilmCover } from './ds/film-cover'
 import { Screen } from './ds/screen'
 import { Panel } from './ds/panel'
 import { StatTile } from './ds/stat-tile'
 import { Alert } from './person-parts'
-import { hasShows, STATS } from './stats-kinds'
 
 // Her Retrospectiva's image to share (#628): "Compartilhar" opens the
 // system share sheet with the PNG itself where the browser shares files (a

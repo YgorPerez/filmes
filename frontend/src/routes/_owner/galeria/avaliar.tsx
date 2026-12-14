@@ -3,9 +3,12 @@ import { useOwnerSagas } from '#/ui/owner-sagas-query'
 import { useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ratingModeSearch } from '#/content/gallery-search'
-import { galleryViewOf, ratingModeQuery } from '#/ui/gallery-query'
+import {
+  galleryViewOf,
+  ratingModeQuery,
+  GALLERY_RATING,
+} from '#/ui/gallery-query'
 import { GalleryRatingScreen } from '#/ui/gallery-rating'
-import { GALLERY_RATING } from '#/ui/gallery-marks'
 import { useListPages } from '#/ui/infinite-list'
 import { useLeaveQuestion } from '#/ui/leave'
 import { pendingShape } from '#/ui/page-pending'

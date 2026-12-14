@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { claimSearch } from '#/content/claim-link-address'
-import { readClaimPage } from '#/content/claim-link'
+import { claimSearch } from '#/content/paths'
+import { readClaimPage } from '#/content/households'
 import { ClaimLanding } from '#/ui/claim-link'
 
 // The page a Link de reivindicação opens (#521): the Pessoa's name and the

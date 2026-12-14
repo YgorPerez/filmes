@@ -1,20 +1,139 @@
-import { setupSkipInput } from '#/content/people-inputs'
-import { command } from '../../test/domain-command'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import type { Outcome, SetupGuide } from '@filmes/engine'
-import { describe, expect, it } from 'vite-plus/test'
-import { openAuthDatabase } from './auth-database'
+import { readFileSync, writeFileSync } from 'node:fs'
 import {
-  hasConnector,
-  homeData,
-  setupSkipAction,
-  type LatestSession,
-} from './setup-guide'
+  makeEngine,
+  type Engine,
+  recommendSession,
+  recordFeedback,
+  type Outcome,
+  type SetupGuide,
+} from '@filmes/engine'
+import { expect, it, vi, describe } from 'vite-plus/test'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import type { GallerySearch } from '#/content/gallery-search'
+import { galleryPage, type GalleryPage } from './catalog-search'
+import { requestInput } from '#/content/session-mutations'
+import { command } from '../../test/domain-command'
+import { Notes } from './notes'
+import {
+  sessionEditPage,
+  sessionEditsFromEngine,
+  type SessionEdits,
+} from './session-edit'
+import { sessionEditAction } from './sessions'
+import { homeData, type LatestSession } from './setup-guide'
 
-type Source = Parameters<typeof homeData>[1]
+const RECORDINGS = new URL('../../../tests/fixture/gravacoes', import.meta.url)
+  .pathname
 
+async function withEngine<A>(
+  vars: Record<string, string | undefined>,
+  task: (engine: Engine) => Promise<A>,
+) {
+  const engine = makeEngine(vars)
+  try {
+    return await task(engine)
+  } finally {
+    await engine.dispose()
+  }
+}
+
+const tmdb = (vars: Record<string, string | undefined>) => ({
+  ...vars,
+  FILMES_GRAVACOES: RECORDINGS,
+  FILMES_TMDB_CHAVE: 'chave-de-teste',
+})
+
+/** The first `count` pages, each from the cursor the one before gave, as
+ * the app's infinite query asks for them. */
+async function pagesOf(
+  engine: Engine,
+  search: GallerySearch,
+  count = Number.POSITIVE_INFINITY,
+): Promise<GalleryPage[]> {
+  const pages: GalleryPage[] = []
+  let cursor: string | undefined
+  while (pages.length < count) {
+    const page = await galleryPage(engine, 'bruno', search, { cursor })
+    if (page === null) throw new Error('no page')
+    pages.push(page)
+    if (page.next === null) break
+    cursor = page.next
+  }
+  return pages
+}
+
+const filmsOf = (pages: ReadonlyArray<GalleryPage>) =>
+  pages.flatMap((page) => page.films)
+
+// galleryPage:
+it('shows the first 24 of the whole Catálogo, and each cursor the next page', async () => {
+  const fixture = useFixture()
+  await withEngine(fixture.vars, async (engine) => {
+    const first = await galleryPage(engine, 'bruno', {})
+    const all = await pagesOf(engine, {})
+
+    expect(first?.total).toBe(120)
+    expect(first?.films).toHaveLength(24)
+    expect(first?.next).not.toBeNull()
+    expect(first?.options).toBeDefined()
+    expect(all[0]?.films).toEqual(first?.films)
+    // The filters' choices come on the first page only.
+    expect(all[1]?.options).toBeUndefined()
+    expect(all[1]?.total).toBe(120)
+    expect(all).toHaveLength(5)
+    expect(filmsOf(all)).toHaveLength(120)
+    expect(new Set(filmsOf(all).map((f) => f.id)).size).toBe(120)
+    expect(all.at(-1)?.next).toBeNull()
+  })
+})
+
+it('under a service, says how far it looked and that it may look further (#559)', async () => {
+  const fixture = useFixture()
+  const reach = fixture.root + '/weights-reach.toml'
+  writeFileSync(
+    reach,
+    readFileSync(
+      new URL('../../../config/weights.toml', import.meta.url),
+      'utf8',
+    ).replace('reach = 200', 'reach = 10'),
+  )
+  await withEngine(
+    tmdb({ ...fixture.vars, FILMES_PESOS: reach }),
+    async (engine) => {
+      const [first, second] = await pagesOf(engine, { servico: '8' }, 2)
+
+      expect(first?.films).toEqual([])
+      expect(first?.streaming).toEqual({ looked: 10, stopped: true })
+      expect(first?.next).not.toBeNull()
+      // The cursor carries how far the pages looked.
+      expect(second?.films.map((f) => f.id)).toEqual(['tt9000104'])
+      expect(second?.streaming).toEqual({ looked: 20, stopped: true })
+    },
+  )
+})
+
+it('is null when the engine cannot run here, and says why in the log', async () => {
+  const fixture = useFixture()
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  try {
+    const page = await withEngine(
+      { ...fixture.vars, FILMES_BANCO: `${fixture.root}/none.sqlite` },
+      (engine) => galleryPage(engine, 'bruno', {}),
+    )
+
+    expect(page).toBeNull()
+    expect(log).toHaveBeenCalledWith(
+      expect.stringMatching(/^engine: missing_database: /),
+    )
+  } finally {
+    log.mockRestore()
+  }
+})
+
+const ORIGIN = 'http://localhost'
 const BRUNO = {
   person: 'bruno',
   name: 'Bruno',
@@ -22,29 +141,164 @@ const BRUNO = {
   admin: false,
 }
 
-const ORIGIN = 'http://localhost'
+const open = async (fixture: Fixture, attendees: string[]) =>
+  (
+    await fixture.ok(
+      recommendSession({
+        attendees,
+        count: 3,
+        request: 'algo bom',
+        maxDuration: 150,
+      }),
+      {},
+      { owner: 'bruno' },
+    )
+  ).session.id
+
+const post = (fields: [string, string][], origin = ORIGIN) => {
+  const body = new URLSearchParams()
+  for (const [name, value] of fields) body.append(name, value)
+  return command(requestInput, {
+    fields: body,
+    headers: { origin },
+  })
+}
+
+/** Runs `task` with the edits over the fixture's engine. */
+async function withEdits<A>(
+  fixture: Fixture,
+  task: (edits: ReturnType<typeof sessionEditsFromEngine>) => Promise<A>,
+) {
+  const engine = makeEngine(fixture.vars)
+  try {
+    return await task(sessionEditsFromEngine(engine))
+  } finally {
+    await engine.dispose()
+  }
+}
+
+/** A Session of Bruno and Iara, open, and one of Bruno and Quim, told. */
+async function openAndTold(fixture: Fixture) {
+  const id = await open(fixture, ['bruno', 'iara'])
+  const told = await open(fixture, ['bruno', 'quim'])
+  await fixture.ok(recordFeedback({ session: told, film: null }))
+  return { id, told }
+}
+
+describe('sessionEditPage when editing is unavailable', () => {
+  it('says why there is no form', async () => {
+    const fixture = useFixture()
+    const { id, told } = await openAndTold(fixture)
+    const pages = await withEdits(fixture, async (edits) => [
+      await sessionEditPage(id, 'vera', edits),
+      await sessionEditPage(told, 'bruno', edits),
+      await sessionEditPage('2026-01-01-ninguem', 'bruno', edits),
+    ])
+    expect(pages).toEqual(['absent', 'closed', 'unknown'])
+  })
+})
+
+/** Posts `fields` to Session `id`'s edit as `person`; gives where it went. */
+const sendEdit = (
+  edits: ReturnType<typeof sessionEditsFromEngine>,
+  id: string,
+  fields: [string, string][],
+  person = 'bruno',
+) =>
+  sessionEditAction(
+    post(fields),
+    id,
+    { person, name: person, email: `${person}@example.org`, admin: false },
+    edits,
+    new Notes(),
+    ORIGIN,
+  )
+
+describe('sessionEditAction refusals', () => {
+  it('goes back to the form saying why not', async () => {
+    const fixture = useFixture()
+    const { id, told } = await openAndTold(fixture)
+    const where = (response: import('./form-post').Result) => response.to
+    const locations = await withEdits(fixture, async (edits) => [
+      where(await sendEdit(edits, id, [['duracao', 'muito']])),
+      where(await sendEdit(edits, id, [['parecido', 'tt0000001']])),
+      where(await sendEdit(edits, id, [['duracao', '90']], 'vera')),
+      where(await sendEdit(edits, told, [['duracao', '90']])),
+      where(await sendEdit(edits, id, [['presentes-campo', 'sim']])),
+    ])
+    expect(locations).toEqual([
+      `/sessoes/${id}/pedido?erro=duracao`,
+      `/sessoes/${id}/pedido?erro=parecido`,
+      `/sessoes/${id}/pedido?erro=ausente`,
+      `/sessoes/${told}/pedido?erro=fechada`,
+      `/sessoes/${id}/pedido?erro=presentes`,
+    ])
+  })
+})
+
+describe('sessionEditPage, when the engine fails', () => {
+  const failed = async (): Promise<Outcome<never>> => ({
+    exitCode: 1,
+    output: { error: { code: 'internal', message: 'falhou' } },
+  })
+  const draft: SessionEdits['draft'] = async () => ({
+    exitCode: 0,
+    output: { moods: [], attendees: ['bruno'] },
+  })
+  const stub = (over: Partial<SessionEdits>): SessionEdits => ({
+    draft,
+    moods: async () => ({
+      exitCode: 0,
+      output: { moods: [], noMoods: [], moodGenres: {} },
+    }),
+    people: async () => ({ exitCode: 0, output: [] }),
+    ours: async () => ({ household: null, offered: null }),
+    panel: async () => ({
+      exitCode: 0,
+      output: { sliders: [], popularTags: [] },
+    }),
+    filters: async () => ({}),
+    edit: failed,
+    ...over,
+  })
+
+  it('gives null when the draft, the Climas, the Pessoas or the Painel fail', async () => {
+    const pages = [
+      await sessionEditPage('s', 'bruno', stub({ draft: failed })),
+      await sessionEditPage('s', 'bruno', stub({ moods: failed })),
+      await sessionEditPage('s', 'bruno', stub({ people: failed })),
+      await sessionEditPage('s', 'bruno', stub({ panel: failed })),
+    ]
+    expect(pages).toEqual([null, null, null, null])
+  })
+})
+
+describe('sessionEditAction, who may post', () => {
+  it('takes a form only from a Dono of this site', async () => {
+    const fixture = useFixture()
+    const id = await open(fixture, ['bruno', 'iara'])
+    const [anyone, elsewhere] = await withEdits(fixture, async (edits) => [
+      await sessionEditAction(post([]), id, null, edits, new Notes(), ORIGIN),
+      await sessionEditAction(
+        post([], 'https://outro.example'),
+        id,
+        BRUNO,
+        edits,
+        new Notes(),
+        ORIGIN,
+      ),
+    ])
+    expect(anyone?.to).toBe('/entrar')
+    expect(elsewhere?.status).toBe(403)
+  })
+})
+
+type Source = Parameters<typeof homeData>[1]
 
 const DOWN: Outcome<never> = {
   exitCode: 1,
   output: { error: { code: 'missing_data', message: 'sem dados' } },
 }
-
-describe('hasConnector', () => {
-  it('is true when the Claude app holds a grant for her email, in any case', () => {
-    const db = openAuthDatabase(
-      join(mkdtempSync(join(tmpdir(), 'auth-')), 'auth.sqlite'),
-    )
-    db.prepare(
-      "INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', 0)",
-    ).run()
-    db.prepare(
-      "INSERT INTO oauth_grants (grant_id, client_id, email, scope, resource, created_at) VALUES ('g', 'c', 'Bruno@Example.org', 'mcp', 'r', 0)",
-    ).run()
-    expect(hasConnector(db, 'bruno@example.org')).toBe(true)
-    expect(hasConnector(db, 'vera@example.org')).toBe(false)
-    db.close()
-  })
-})
 
 const STEPS: SetupGuide['steps'] = [
   { step: 'taste', done: true, skipped: false },
@@ -96,54 +350,6 @@ const session = (id: string, attendees: string[]): LatestSession => ({
   additions: [],
 })
 
-describe('homeData', () => {
-  it('gives the steps, her Notas and the MCP URL', async () => {
-    const home = await homeData(BRUNO, fakeSource().source, [], ORIGIN)
-    expect(home).toEqual({
-      person: 'bruno',
-      setup: { steps: STEPS, ratings: 4, needed: 20, fewRatings: true },
-      latest: null,
-      mcpUrl: 'http://localhost/mcp',
-      today: null,
-      covers: {},
-      stale: [],
-    })
-  })
-
-  it('keeps the steps once every one is done or skipped', async () => {
-    const home = await homeData(BRUNO, fakeSource(true).source, [], ORIGIN)
-    expect(home.setup?.steps).toEqual(STEPS)
-  })
-
-  it('takes the latest Sessão the Dono was in', async () => {
-    const list = [
-      session('2026-11-20-1', ['iara']),
-      session('2026-11-19-1', ['bruno', 'iara']),
-      session('2026-11-18-1', ['bruno']),
-    ]
-    const home = await homeData(BRUNO, fakeSource().source, list, ORIGIN)
-    expect(home.latest?.id).toBe('2026-11-19-1')
-  })
-
-  it('takes the latest she opened when she was in none: the Sessões of a child she cares for (#1223)', async () => {
-    const list = [
-      { ...session('2026-11-21-1', ['iara']), opener: 'vera' },
-      session('2026-11-20-1', ['iara']),
-      { ...session('2026-11-19-1', ['lia', 'teo']), opener: 'bruno' },
-    ]
-    const home = await homeData(BRUNO, fakeSource().source, list, ORIGIN)
-    expect(home.latest?.id).toBe('2026-11-19-1')
-    // The others her Conta sees are not hers: still a new account.
-    const none = await homeData(
-      BRUNO,
-      fakeSource().source,
-      list.slice(0, 2),
-      ORIGIN,
-    )
-    expect(none.latest).toBeNull()
-  })
-})
-
 describe('homeData, on the shelf and a failing engine', () => {
   it('asks the shelf for her stale Sessões (#546)', async () => {
     const stale = [
@@ -189,55 +395,6 @@ describe('homeData, on the shelf and a failing engine', () => {
   })
 })
 
-describe('homeData reactions', () => {
-  it('asks for the reactions and the chosen cover of a counted Sessão only (#1459)', async () => {
-    const line = {
-      person: 'bruno',
-      predicted: '8,3',
-      rating: '6',
-      reaction: null,
-      comment: null,
-    }
-    const shelf = (asked: string[], covers: string[][]) => ({
-      today: async () => '2026-11-20',
-      covers: async (films: readonly string[]) => {
-        covers.push([...films])
-        return {}
-      },
-      stale: async () => [],
-      reactions: async (id: string) => {
-        asked.push(id)
-        return [line]
-      },
-    })
-    const told = {
-      ...session('2026-11-19-1', ['bruno']),
-      open: false,
-      chosen: { id: 'tt9', title: 'Maré Baixa' },
-    }
-    const asked: string[] = []
-    const covers: string[][] = []
-    const home = await homeData(
-      BRUNO,
-      fakeSource().source,
-      [told],
-      ORIGIN,
-      shelf(asked, covers),
-    )
-    expect(home.reactions).toEqual([line])
-    expect(covers).toEqual([['tt9']])
-    const open = await homeData(
-      BRUNO,
-      fakeSource().source,
-      [session('2026-11-19-1', ['bruno'])],
-      ORIGIN,
-      shelf(asked, covers),
-    )
-    expect(open.reactions).toBeUndefined()
-    expect(asked).toEqual(['2026-11-19-1'])
-  })
-})
-
 describe('homeData when the engine fails', () => {
   it('shows no guide and no Sessão when the engine cannot run', async () => {
     const home = await homeData(
@@ -255,74 +412,5 @@ describe('homeData when the engine fails', () => {
       covers: {},
       stale: [],
     })
-  })
-})
-
-const post = (
-  fields: Record<string, string>,
-  origin: string | null = ORIGIN,
-) => {
-  const body = new URLSearchParams(fields)
-  return command(setupSkipInput, {
-    fields: body,
-    headers: origin === null ? {} : { origin },
-  })
-}
-
-describe('setupSkipAction', () => {
-  it('skips the step as the Dono and goes home', async () => {
-    const { source, skipped } = fakeSource()
-    const response = await setupSkipAction(
-      post({ passo: 'connector' }),
-      BRUNO,
-      source,
-      ORIGIN,
-    )
-    expect(response.to).toBeDefined()
-    expect(response.to).toBe('/')
-    expect(skipped).toEqual(['connector'])
-  })
-
-  it('sends whoever is not a Dono to the login, and refuses another site', async () => {
-    const { source, skipped } = fakeSource()
-    const login = await setupSkipAction(
-      post({ passo: 'import' }),
-      null,
-      source,
-      ORIGIN,
-    )
-    expect(login.to).toBe('/entrar')
-    const foreign = await setupSkipAction(
-      post({ passo: 'import' }, 'https://elsewhere.example'),
-      BRUNO,
-      source,
-      ORIGIN,
-    )
-    expect(foreign.status).toBe(403)
-    expect(skipped).toEqual([])
-  })
-
-  it('goes home without writing for a step it does not know', async () => {
-    const { source, skipped } = fakeSource()
-    const response = await setupSkipAction(
-      post({ passo: 'tour' }),
-      BRUNO,
-      source,
-      ORIGIN,
-    )
-    expect(response.to).toBe('/')
-    expect(skipped).toEqual([])
-  })
-
-  it('goes home even when the engine cannot write', async () => {
-    const { source } = fakeSource()
-    const failing: Source = { ...source, skip: async () => DOWN }
-    const response = await setupSkipAction(
-      post({ passo: 'import' }),
-      BRUNO,
-      failing,
-      ORIGIN,
-    )
-    expect(response.to).toBe('/')
   })
 })

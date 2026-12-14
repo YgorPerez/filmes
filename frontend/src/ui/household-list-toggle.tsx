@@ -1,11 +1,8 @@
-import {
-  householdListSubmit,
-  linkListSubmit,
-} from '#/content/household-mutations'
-import { controlValues } from './control-values'
+import { householdListSubmit, linkListSubmit } from '#/content/list-mutations'
+import { controlValues } from './session-actions'
 import { useContext, useState, type MouseEvent, type ReactNode } from 'react'
 import { householdListPath, LINK_LIST_PATH } from '#/content/household-form'
-import type { WantedList } from '#/platform/household-list-wanted'
+import type { WantedList } from '#/platform/session-link'
 import {
   WANTED_COPY,
   CardWanted,
@@ -150,7 +147,7 @@ function ReplyPill(props: PillProps) {
 }
 
 /** The pills of `lists` for `film`; nothing without a list. */
-export function WantedToggle({
+function WantedToggle({
   lists,
   film,
   back,

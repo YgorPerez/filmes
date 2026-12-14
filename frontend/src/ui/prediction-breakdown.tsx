@@ -1,8 +1,15 @@
 import type { PredictionBreakdown } from '@filmes/engine'
-import { useId, useState } from 'react'
-import type { LoadPredictionBreakdown } from './prediction-breakdown-loader'
+import { useContext, useId, useState } from 'react'
 import { PendingLine } from './ds/pending-line'
 import { noteWithConfidence } from './ds/nota'
+import {
+  type LoadPredictionBreakdown,
+  PredictionBreakdownLoader,
+} from './prediction-breakdown-loader'
+
+/** The loader the page gave, or null. */
+export const usePredictionBreakdownLoader = () =>
+  useContext(PredictionBreakdownLoader)
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`

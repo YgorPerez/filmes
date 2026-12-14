@@ -1,19 +1,18 @@
 import { AppLink } from './ds/button'
 import { sessionDeletionSubmit } from '#/content/session-mutations'
 import type { StaleSession } from '@filmes/engine'
-import { feedbackPath, sessionPath } from '#/content/session-paths'
-import { buttonVariants } from './session-actions'
+import { feedbackPath, sessionPath } from '#/content/paths'
+import { buttonVariants, STALE_SESSIONS } from './session-actions'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { ValidatedForm } from './post-form'
-import { STALE_SESSIONS } from './setup-steps'
 import { BusyLabel } from './ds/busy-label'
 
 // Como foi? (#546): the open Sessões of the Dono from before today, each a
 // box asking how it went. "Contar como foi" opens the Feedback;
 // "Não vimos nada" deletes the Sessão keeping taste (#370) and comes back
 // to `back`. The home shows it first; Pedir filme has a thin line of it
-// (`stale-line.tsx`, #1655).
+// (`live-count.tsx`, #1655).
 
 /** One stale Sessão's card. */
 function StaleCard({

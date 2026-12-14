@@ -32,7 +32,7 @@ import {
   useWatchlistMarks,
   type SendWatchlist,
   type WatchlistMarks,
-} from './gallery-marks'
+} from './gallery-query'
 import { AppLink, Button, IconButton } from './ds/button'
 import {
   createContext,
@@ -46,14 +46,20 @@ import {
   useEffect,
   useState,
 } from 'react'
-import type { GalleryView, GalleryFilm } from '#/platform/gallery'
+import type { GalleryView, GalleryFilm } from '#/platform/catalog-search'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { closeOnOutside } from './ds/dismiss'
 import { listGroups, LIST_FILTERS } from './list-filter-groups'
+import {
+  SeenAndRating,
+  ListFilterControls,
+  useLearned,
+  type OtherFilterChip,
+} from './list-filters'
 import { ServiceLogo } from './watch-providers'
 import { TriToggle } from './tri-toggle'
-import { controlValues } from './control-values'
+import { controlValues, shelvesOf } from './session-actions'
 import { readGalleryCount } from '#/content/gallery'
 import {
   GALLERY_PARAMS,
@@ -65,13 +71,7 @@ import { buttonClass } from './ds/button-class'
 import { Select, TextField } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
 import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
-import { useHydrated } from './mutation-submit'
-import {
-  SeenAndRating,
-  ListFilterControls,
-  useLearned,
-  type OtherFilterChip,
-} from './list-filters'
+import { useHydrated } from './post-form'
 import {
   newSessionLike,
   type NominationSession,
@@ -83,7 +83,6 @@ import { Poster } from './ds/poster'
 import { PredictedFact, PosterCardSkeleton } from './ds/poster-card'
 import { RatingStrip } from './rating-strip'
 import { takeSheet } from './film-sheet-back'
-import { shelvesOf } from './setup-steps'
 import { Carousel, CarouselContent, CarouselItem } from './shadcn/carousel'
 import { CATALOG_SEARCH } from './search-items'
 import { ExploreTabs } from './explore-tabs'
@@ -91,7 +90,7 @@ import { EmptyState } from './ds/empty-state'
 import { LoadMore } from './ds/load-more'
 import { SkeletonText } from './ds/skeleton'
 import { SegmentedLinks } from './ds/segmented-links'
-import type { MorePages } from './more-button'
+import type { MorePages } from './social-page'
 import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 
 // The filter sheet's year shortcuts and offer types (#1177, map #1173).
@@ -187,7 +186,7 @@ function Offers({
   )
 }
 
-export function GalleryOfferFilters({
+function GalleryOfferFilters({
   search,
   set,
   services = true,
@@ -831,6 +830,17 @@ function Extras({
   )
 }
 
+type PlainFiltersProps = {
+  groups: ReturnType<typeof listGroups>
+  search: GallerySearch
+  path: string
+  keep: Readonly<Record<string, string>>
+  marks: Marks
+  cleared: string
+  /** The disclosure's words: Explorar's "Mais filtros" (#1478). */
+  summary?: string
+}
+
 /** The filters before the script: a disclosure with the GET form. */
 function PlainFilters({
   groups,
@@ -840,16 +850,7 @@ function PlainFilters({
   marks,
   cleared,
   summary,
-}: {
-  groups: ReturnType<typeof listGroups>
-  search: GallerySearch
-  path: string
-  keep: Readonly<Record<string, string>>
-  marks: Marks
-  cleared: string
-  /** The disclosure's words: Explorar's "Mais filtros" (#1478). */
-  summary?: string
-}) {
+}: PlainFiltersProps) {
   const on = filtersOn(search)
   return (
     <details className="font-ui text-fg">
@@ -1685,20 +1686,22 @@ type LeadShelf = {
   readonly go?: () => void
 }
 
-export function GalleryShelves({
-  search,
-  topRated,
-  go,
-  hrefOf = galleryHref,
-  lead,
-}: {
+type GalleryShelvesProps = {
   search: GallerySearch
   /** How many films "Os 250 de maior nota" holds (`[stats]`). */
   topRated: number
   go?: (next: GallerySearch) => void
   hrefOf?: (next: GallerySearch) => string
   lead?: LeadShelf
-}) {
+}
+
+export function GalleryShelves({
+  search,
+  topRated,
+  go,
+  hrefOf = galleryHref,
+  lead,
+}: GalleryShelvesProps) {
   const here = hrefOf(search)
   const shelves: LeadShelf[] = [
     ...(lead ? [lead] : []),
@@ -2524,7 +2527,7 @@ const OpenFilm = createContext<((id: string) => void) | null>(null)
 /** The `onClick` of a link to a film's page (#990): where a sheet is set
  * up, a plain click opens it in place of the page; a click that asks for
  * a new tab or window (a modifier key, the middle button) is the link's. */
-export function useFilmLinkClick(id: string) {
+function useFilmLinkClick(id: string) {
   const open = useContext(OpenFilm)
   if (open === null) return undefined
   return (event: MouseEvent<HTMLAnchorElement>) => {
@@ -2543,7 +2546,7 @@ export function useFilmLinkClick(id: string) {
 
 /** The film sheet for the links under it (`useFilmLinkClick`), of the
  * `kind` the screen lists. */
-export function FilmSheetHost({
+function FilmSheetHost({
   kind,
   children,
 }: {

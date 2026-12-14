@@ -19,15 +19,15 @@ import {
 import {
   dropped,
   MY_LISTS,
-  moved,
+  reorderFilms,
   publicListPath,
   type EditorItem,
   type ListDone,
   type ListRefusal,
   listEditorPath,
-} from '#/content/list-form'
+} from '#/content/household-form'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { useHydrated } from './mutation-submit'
+import { useHydrated } from './post-form'
 import { TextArea, TextField } from './ds/field'
 import { Notice } from './ds/notice'
 import { Panel } from './ds/panel'
@@ -231,7 +231,7 @@ function Editor({
   const move = (index: number, by: -1 | 1) => {
     const item = items[index]
     if (!item) return
-    const next = moved(items, index, by)
+    const next = reorderFilms(items, index, by)
     const place = next.indexOf(item)
     const atEnd = by === -1 ? place === 0 : place === next.length - 1
     const way = by === -1 ? 'up' : 'down'

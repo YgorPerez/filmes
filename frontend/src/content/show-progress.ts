@@ -1,4 +1,4 @@
-import type { ShowActionInput } from '#/content/catalog-inputs'
+import type { ShowActionInput } from '#/content/catalog-mutations'
 // Continuar assistindo (#520): the forms that mark a Pessoa's episodes
 // (`POST /series/marcar`) and what the page hears back in its query. Shared
 // by the pages and the server (`platform/show-progress.ts`), so nothing here

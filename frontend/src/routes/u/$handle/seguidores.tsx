@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { PROFILE_HEADERS } from '#/content/profile'
-import { FollowListScreen, FollowListSkeleton } from '#/ui/follow-list'
+import { FollowListScreen, FollowListSkeleton } from '#/ui/profile'
 import { useListPages } from '#/ui/infinite-list'
 import { followListQuery, followListView } from '#/ui/social-queries'
 import { PublicNotFound, PublicShell } from '#/ui/shell'

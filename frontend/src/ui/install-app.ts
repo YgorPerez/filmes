@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, useEffect } from 'react'
 
 // "Instalar o app" (#1302, map #1209): which way this browser installs the
 // filmes, decided from what the browser says about itself. The installed
@@ -23,7 +23,7 @@ export type InstallPath =
 export type StepsPath = Exclude<InstallPath, 'none' | 'prompt'>
 
 /** What the browser says about itself. */
-export interface BrowserTraits {
+interface BrowserTraits {
   readonly userAgent: string
   readonly maxTouchPoints: number
   /** Already the installed app (`display-mode: standalone`). */
@@ -49,7 +49,7 @@ const isApple = ({ userAgent, maxTouchPoints }: BrowserTraits) =>
 /** Whether the page is open inside another app's browser. */
 const isInAppBrowser = (userAgent: string) => IN_APP.test(userAgent)
 
-export function installPath(browser: BrowserTraits): InstallPath {
+function installPath(browser: BrowserTraits): InstallPath {
   if (browser.standalone) return 'none'
   const apple = isApple(browser)
   const android = !apple && ANDROID.test(browser.userAgent)
@@ -98,7 +98,7 @@ function set(next: Partial<InstallState>) {
 
 /** Keeps the browser's install prompt for "Instalar o app" (the browser's
  * own mini bar stays away) and hears when the app is installed. */
-export function captureInstallPrompt(): () => void {
+function captureInstallPrompt(): () => void {
   const onPrompt = (event: Event) => {
     event.preventDefault()
     set({ prompt: event as InstallPromptEvent })
@@ -151,4 +151,30 @@ function clientPath(): InstallPath {
 /** How this browser installs the filmes, as it is now. */
 export function useInstallPath(): InstallPath {
   return useSyncExternalStore(subscribe, clientPath, () => 'none')
+}
+
+// The service worker of the installable app (`platform/pwa.ts`, #576),
+// registered once the page has loaded, so it never competes with the
+// page's own requests. A browser without it (or a failed registration)
+// just goes on without the offline page. The install prompt the browser
+// offers once the worker is in is kept from here on, for "Instalar o app"
+// (#1302).
+
+const register = () => {
+  navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
+}
+
+/** Registers `/sw.js` after the page's `load`, and keeps the browser's
+ * install prompt. */
+export function useServiceWorker() {
+  useEffect(captureInstallPrompt, [])
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    if (document.readyState === 'complete') {
+      register()
+      return
+    }
+    window.addEventListener('load', register, { once: true })
+    return () => window.removeEventListener('load', register)
+  }, [])
 }

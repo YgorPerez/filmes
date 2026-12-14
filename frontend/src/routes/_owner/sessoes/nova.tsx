@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { isNoteToken } from '#/content/billboard-reply'
+import { isNoteToken } from '#/content/owner'
 import {
   searchFor,
   searchParam,
@@ -7,14 +7,16 @@ import {
   withPeopleParam,
 } from '#/content/catalog-search'
 import { isPersonCreateRefusal } from '#/content/person-action'
-import { isSessionRequestRefusal } from '#/content/session-edit'
+import {
+  isSessionRequestRefusal,
+  isStepScreen,
+} from '#/content/session-request'
 import {
   draftFor,
   readRequestOptions,
   readStaleSessions,
 } from '#/content/sessions'
 import { NewSession } from '#/ui/new-session'
-import { isStepScreen } from '#/content/session-request'
 
 export const Route = createFileRoute('/_owner/sessoes/nova')({
   validateSearch: (search) => ({

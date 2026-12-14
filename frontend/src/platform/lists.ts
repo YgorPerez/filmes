@@ -25,7 +25,11 @@ import {
   type FilmListJson,
 } from '@filmes/engine'
 import type { ListEdit } from '#/content/list-mutations'
-import { listEditorPath, MY_LISTS, type ListRefusal } from '#/content/list-form'
+import {
+  listEditorPath,
+  MY_LISTS,
+  type ListRefusal,
+} from '#/content/household-form'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 
@@ -172,7 +176,7 @@ export async function saveAction(
 }
 
 /** "Excluir lista": hers, for good. */
-export async function removeAction(
+async function removeAction(
   request: Command<{ id: string }>,
   owner: Owner | null,
   engine: Engine,

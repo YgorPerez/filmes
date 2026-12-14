@@ -60,7 +60,7 @@ const NO_MARKS: FilmMarks = {
 }
 
 /** No mark at all: a Cartaz as it came, or after Limpar. */
-export const emptyMarks = (): Marks => ({
+const emptyMarks = (): Marks => ({
   addition: '',
   moods: null,
   panel: null,

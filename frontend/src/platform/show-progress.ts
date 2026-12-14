@@ -1,4 +1,4 @@
-import type { ShowActionCommand } from '#/content/catalog-inputs'
+import type { ShowActionCommand } from '#/content/catalog-mutations'
 import {
   type Result,
   authorize,
@@ -66,7 +66,7 @@ export type ShowsView = {
 type By = { person: string; author: { name: string; email: string } }
 
 /** What the list and the forms need from the engine. */
-export interface ShowShelf {
+interface ShowShelf {
   progress(person: string): Promise<Outcome<ProgressResult>>
   episodes(show: string): Promise<Outcome<ShowEpisodesResult>>
   covers(ids: readonly string[]): Promise<Record<string, string | null>>
@@ -82,7 +82,7 @@ export interface ShowShelf {
 }
 
 /** Her shows, or null when the engine cannot say (the page does without). */
-export async function showsOf(
+async function showsOf(
   person: string,
   shelf: ShowShelf,
 ): Promise<ShowsView | null> {
@@ -158,7 +158,7 @@ const anchorOf = (where: ShowFormWhere) =>
 /** `POST /series/marcar`: marks her episodes (or undoes a marking) as the
  * logged-in Dono and goes back to the page the form names, saying what
  * happened. Only a Dono, and only a form of this site. */
-export async function showAction(
+async function showAction(
   request: ShowActionCommand,
   owner: Owner | null,
   shelf: ShowShelf,
@@ -183,7 +183,7 @@ export async function showAction(
 
 // --- the app's -----------------------------------------------------------------
 
-export function showShelfFromEngine(engine: Engine): ShowShelf {
+function showShelfFromEngine(engine: Engine): ShowShelf {
   return {
     progress: (person) => engine.run(progress({ person })),
     episodes: (show) => engine.run(showEpisodes({ show })),

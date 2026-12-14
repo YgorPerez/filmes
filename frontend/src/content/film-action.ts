@@ -1,7 +1,7 @@
-import type { FilmActionInput } from '#/content/catalog-inputs'
+import type { FilmActionInput } from '#/content/catalog-mutations'
 // What the film page's forms ask (`POST /filme/<id>/acao`, #473) and what
 // the page hears back in its query: `?feito=<notice>` or `?erro=<refusal>`.
-// Shared by the page and the server (`platform/film-actions.ts`), so nothing
+// Shared by the page and the server (`platform/film-page.ts`), so nothing
 // here imports the engine.
 
 import { oneOf, within } from './form-fields'

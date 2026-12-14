@@ -13,7 +13,7 @@ import { Route as LinkFilms } from '#/routes/participar/index'
 import { Route as Vote } from '#/routes/participar/votar'
 import { JOIN_CODE } from '#/ui/guest-import-refusals'
 import { QUICK_REACTION } from '#/ui/diary-text'
-import { PARTICIPATION } from '#/ui/session-names'
+import { PARTICIPATION } from '#/ui/billboard-request'
 
 const answers = vi.hoisted(() => ({
   link: { link: null, closed: null } as unknown,

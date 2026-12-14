@@ -1,6 +1,9 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { groupSlugs, readGroupYearInReviewPage } from '#/content/group-stats'
-import { pathYear } from '#/content/stats'
+import {
+  groupSlugs,
+  readGroupYearInReviewPage,
+  pathYear,
+} from '#/content/stats'
 import { GroupYearInReviewScreen } from '#/ui/group-stats'
 import { UnknownPerson } from '#/ui/person'
 import { pendingShape } from '#/ui/page-pending'

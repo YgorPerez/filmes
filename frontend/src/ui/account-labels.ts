@@ -1,6 +1,6 @@
-import type { LoginRefusal } from '#/content/login-back'
+import type { LoginRefusal } from '#/content/paths'
 import type { TraktError } from '#/content/import-action'
-import type { RestoreRefusal } from '#/content/my-data-restore'
+import type { RestoreRefusal } from '#/content/operations'
 
 export const LOGIN = {
   title: 'Entrar',

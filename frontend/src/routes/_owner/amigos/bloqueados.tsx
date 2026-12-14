@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readMyModeration } from '#/content/moderation'
+import { readMyModeration } from '#/content/profile'
 import { moderationSearch } from '#/content/moderation-form'
 import {
   BlockedScreen,

@@ -1,8 +1,54 @@
 import { createServerFn } from '@tanstack/react-start'
-import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import { ownerMiddleware, requireOwner, pathSlug, requireAdmin } from './owner'
 import { isDiaryId } from './diary-form'
 import { within } from './form-fields'
 import { AS_FOLLOWER } from './paths'
+
+// Finding Perfis to follow (#929, map #919): the people search of `/feed`
+// (`?pessoa=`, a GET form that works without the JavaScript) and the
+// Perfis of the Pessoas she shared a Sessão or a Casa with. Shared by the
+// page and the server, so nothing here imports the engine outside a
+// handler.
+
+/** The longest search kept. */
+const MAX_QUERY = 60
+
+/** `?pessoa=` of `/feed`: the text, trimmed; '' for none. */
+export const profileQueryText = (value: unknown): string =>
+  typeof value === 'string' ? value.trim().slice(0, MAX_QUERY) : ''
+
+// Only fetch missing first pages. A search must preserve scrolled lists.
+export const readFriendsLanding = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const data = (value ?? {}) as Record<string, unknown>
+    return {
+      query: profileQueryText(data.query),
+      feed: data.feed === true,
+      watched: data.watched === true,
+      writeups: data.writeups === true,
+    }
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const viewer = context.owner.person
+    const [
+      { appProfileSearch },
+      { appFeedPage, appWatchedRows },
+      { appWriteupsPage },
+    ] = await Promise.all([
+      import('#/platform/profile'),
+      import('#/platform/feed'),
+      import('#/platform/feed'),
+    ])
+    const [people, feed, watched, writeups] = await Promise.all([
+      appProfileSearch(viewer, data.query),
+      data.feed ? appFeedPage(viewer) : undefined,
+      data.watched ? appWatchedRows(viewer) : undefined,
+      data.writeups ? appWriteupsPage(viewer) : undefined,
+    ])
+    return { people, feed, watched, writeups }
+  })
 
 // The Perfil (#594): `/u/<handle>`, open to anyone, and Meu gosto's switch.
 // Shared by the pages and the server, so nothing here imports the engine
@@ -141,4 +187,80 @@ export const readProfileSwitch = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appProfileSwitch } = await import('#/platform/profile')
     return appProfileSwitch(context.owner)
+  })
+
+// Seguir (#599): the button on `/u/<handle>` and the lists of who follows
+// a Perfil and whom it follows. Shared by the pages and the server, so
+// nothing here imports the engine outside a handler.
+
+/** What the button's POST says back, in `?seguir=`. */
+const FOLLOW_NOTICES = ['seguindo', 'deixou', 'falha'] as const
+
+export type FollowNotice = (typeof FOLLOW_NOTICES)[number]
+
+/** `?seguir=` when it is one the page knows. */
+export const followNotice = (value: unknown): FollowNotice | undefined =>
+  within(FOLLOW_NOTICES)(value) ? value : undefined
+
+/** Whether the logged-in Pessoa follows the Perfil; null without a button. */
+export const readFollowState = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => ({
+    handle: pathSlug((data as { handle?: unknown } | null)?.handle),
+  }))
+  .handler(async ({ context, data }) => {
+    const { appFollowState } = await import('#/platform/profile')
+    return appFollowState(data.handle, context.owner ?? null)
+  })
+
+/** A page of `/u/<handle>/seguidores` or `/seguindo`. */
+export const readFollowList = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => {
+    const { handle, side, page } = (data ?? {}) as {
+      handle?: unknown
+      side?: unknown
+      page?: unknown
+    }
+    return {
+      handle: pathSlug(handle),
+      side:
+        side === 'following' ? ('following' as const) : ('followers' as const),
+      page: profilePageNumber(page),
+    }
+  })
+  .handler(async ({ context, data }) => {
+    const { appFollowListPage } = await import('#/platform/profile')
+    return appFollowListPage(
+      data.handle,
+      context.owner?.person ?? null,
+      data.side,
+      data.page,
+    )
+  })
+
+// What the Moderação screens read (#604, map #459): the admins' queue in
+// Operações, her Bloqueados and her own Perfil's notice in Meu gosto.
+
+/** The open Denúncias; only an admin. */
+export const readFlagsQueue = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appFlagsQueue } = await import('#/platform/profile')
+    return appFlagsQueue()
+  })
+
+/** Her Bloqueados, and the notice of her own Perfil when an admin hid it. */
+export const readMyModeration = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireOwner(context.owner)
+    const { appBlocked, appProfile } = await import('#/platform/profile')
+    const { person } = context.owner
+    const [blocked, profile] = await Promise.all([
+      appBlocked(),
+      appProfile(person, person),
+    ])
+    return { blocked, hidden: profile?.hidden ?? null }
   })

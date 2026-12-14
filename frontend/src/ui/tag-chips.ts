@@ -1,5 +1,4 @@
 import type { PopularTag, TagMatch } from '@filmes/engine'
-import { useState } from 'react'
 
 // The tag picker's words (#588). The tags' names and pt-BR labels come
 // from the engine (`searchTags`, `popularTags`), never from here.
@@ -55,21 +54,3 @@ export function startingTags(
 /** The summary line's items for the chips: "heist". */
 export const tagsSummary = (chips: readonly TagChip[]) =>
   chips.map((chip) => chip.label)
-
-/** The chips' state, as the Painel keeps it. */
-export function useTagChips(initial: () => TagChip[]) {
-  const [chips, setChips] = useState(initial)
-  return {
-    chips,
-    add: (tag: Pick<TagMatch, 'name' | 'label'>) =>
-      setChips((now) =>
-        now.some((chip) => chip.name === tag.name)
-          ? now
-          : [...now, { name: tag.name, label: labelOf(tag) }],
-      ),
-    remove: (name: string) =>
-      setChips((now) => now.filter((chip) => chip.name !== name)),
-  }
-}
-
-export type TagChips = ReturnType<typeof useTagChips>

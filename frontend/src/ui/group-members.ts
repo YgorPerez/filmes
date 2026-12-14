@@ -1,7 +1,7 @@
 import type { ReportLevel } from '@filmes/engine'
 import { ratingText } from './ds/nota'
 import { personColors } from '@filmes/engine/person-colors'
-import type { GroupStatsPage } from '#/platform/group-stats'
+import type { GroupStatsPage } from '#/platform/stats'
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 

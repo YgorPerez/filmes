@@ -1,4 +1,15 @@
-import { ratingFromFive } from './ds/nota'
+import type { SetupView } from '#/platform/setup-guide'
+import { ConnectorBody, CopyAddress, StepList } from './home'
+import { guideSteps, isSkipped } from './session-actions'
+import { Panel } from './ds/panel'
+import { MY_START, PERSON_CHILD_AGE, COMPATIBILITY } from './taste-labels'
+import {
+  type MyTasteTab,
+  MY_TASTE_TABS,
+  myTastePath,
+  type MyTastePart,
+} from '#/content/my-taste-tabs'
+import { SegmentedLinks } from './ds/segmented-links'
 import {
   type ReactNode,
   createContext,
@@ -9,48 +20,55 @@ import {
   type KeyboardEvent,
 } from 'react'
 import {
-  FAVORITES_MAX,
   type FieldProblem,
+  FAVORITES_MAX,
   type PersonNotice,
   type PersonRefusal,
+  CHOICE_PATH,
+  choicePathOf,
 } from '#/content/person-action'
-import type {
-  FavoriteJson,
-  Keeper,
-  TasteAnalysis,
-  TasteItem,
-  TasteSummary,
-} from '@filmes/engine'
-import { FoldRow } from './ds/fold-row'
-import { Panel } from './ds/panel'
 import {
   ActionForm,
   Submit,
-  Item,
+  ActionTextField,
   Meta,
+  Item,
   ActionForms,
   Alert,
   Items,
   PlainNotice,
   RemoveForm,
   SelectField,
-  ActionTextField,
   useRefusedInPlace,
 } from './person-parts'
-import { TargetField, type Target } from './film-lookup'
-import { buttonClass } from './ds/button-class'
 import { AppLink } from './ds/button'
-import { useHydrated } from '@tanstack/react-router'
+import type {
+  Compatibility,
+  CompatibilityFilm,
+  FavoriteJson,
+  Keeper,
+  TasteAnalysis,
+  TasteItem,
+  TasteSummary,
+} from '@filmes/engine'
 import {
+  comparePath,
+  personPath,
   imdbCsvPath,
   letterboxdCsvPath,
   importsPath,
   QUEUE_PATH,
   RATINGS_PATH,
   statsPath,
+  sessionPath,
+  ACCOUNT_DELETION_PAGE,
 } from '#/content/paths'
+import { FoldRow } from './ds/fold-row'
+import { ratingFromFive } from './ds/nota'
+import { TargetField, type Target } from './film-lookup'
+import { buttonClass } from './ds/button-class'
+import { useHydrated } from '@tanstack/react-router'
 import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-search'
-import { sessionPath } from '#/content/session-paths'
 import { TRAKT_PATH } from '#/content/import-action'
 import type { PushSettingsView } from '#/platform/push'
 import type { PersonPage } from '#/platform/people'
@@ -62,23 +80,334 @@ import { OwnerTag } from './owner-tag'
 import { Notice } from './ds/notice'
 import { ScreenBackLink } from './ds/screen'
 import { YOU_BACK } from './navigation'
-import { ROW_ACTION } from './person-action-style'
+import { ROW_ACTION, PERSON } from './people-labels'
 import { RatingScale } from './rating-scale'
 import { ClaimLinkRow } from './claim-link'
 import { MyDataDownload, DeleteAccountLink } from './my-data'
-import { MyStartSections, type MyStart } from './my-start'
-import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-address'
-import { CHOICE_PATH, choicePathOf } from '#/content/choice-settings'
-import { CompatibilitySection } from './person-compatibility'
 import { StrengthMark } from './ds/evidence-line'
 import { PushSettings } from './push-settings'
-import { NameSlip } from './person-name'
-import { ChildAgeSlip } from './person-child-age'
-import { MyTasteTabs } from './my-taste-tabs'
-import { myTastePath, type MyTastePart } from '#/content/my-taste-tabs'
-import { PERSON } from './people-labels'
+import { NameSlip } from './people'
 import { shortDate, weekdayDate } from './dates'
 import { FilmTitle } from './ds/film-title'
+
+/** What Meu gosto shows of the setup guide: where she stands (null when
+ * the engine cannot say) and the connector's address (null without
+ * `APP_ORIGIN`). */
+type MyStart = { setup: SetupView | null; mcpUrl: string | null }
+
+/** Meu gosto's part of the guide, after her Notas: the steps she skipped,
+ * each with its "Retomar", and the connector's address. A skipped
+ * connector shows its address behind its "Retomar", so the address is on
+ * the page once. */
+function MyStartSections({
+  start: { setup, mcpUrl },
+  person,
+}: {
+  start: MyStart
+  person: string
+}) {
+  const skipped = setup ? guideSteps(setup).filter(isSkipped) : []
+  const connector = setup?.steps.find((s) => s.step === 'connector')
+  return (
+    <>
+      {mcpUrl && !(connector && isSkipped(connector)) && (
+        <Connector url={mcpUrl} done={connector?.done ?? false} />
+      )}
+      {setup && skipped.length > 0 && (
+        <Panel
+          id="pulados"
+          title={MY_START.skipped.title}
+          lead={MY_START.skipped.lead}
+        >
+          <StepList setup={setup} person={person} mcpUrl={mcpUrl} skippedOnly />
+        </Panel>
+      )}
+    </>
+  )
+}
+
+/** The connector's address, always there to copy: for a new phone, or
+ * when the Claude app lost it. */
+function Connector({ url, done }: { url: string; done: boolean }) {
+  const { connector } = MY_START
+  return (
+    <Panel
+      id="conector"
+      title={connector.title}
+      aside={done ? connector.state.done : connector.state.pending}
+      lead={connector.lead}
+    >
+      <ConnectorBody url={url} done={done} />
+      {done && <p className="text-evidence">{connector.done}</p>}
+      <div className="flex flex-wrap items-center gap-xs">
+        <CopyAddress url={url} label={MY_START.copyAddress} />
+      </div>
+    </Panel>
+  )
+}
+
+const MY_TASTE_TABS_COPY = {
+  label: 'Partes de Meu gosto',
+  tabs: {
+    gosto: 'Gosto',
+    // "O que você disse" (#1300), short enough for the tabs to fit a
+    // 390px phone.
+    disse: 'Você disse',
+  } satisfies Record<MyTasteTab, string>,
+} as const
+
+// Meu gosto's tabs (#926, #1419): Gosto and O que você disse (#1300);
+// Dados and Conta are pages of their own, reached from Você.
+// Each tab is a link (`?aba=`), so switching works without the JavaScript, as the
+// Estatísticas' year tabs; with it, the router opens them (`data-route`,
+// #1041). The one open is marked, `aria-current`. A
+// segmented control that scrolls sideways on the phone (#1044): wrapped in
+// two rows, the tabs read as buttons.
+
+function MyTasteTabs({ current }: { current: MyTasteTab }) {
+  return (
+    <SegmentedLinks
+      label={MY_TASTE_TABS_COPY.label}
+      scroll
+      route
+      options={MY_TASTE_TABS.map((tab) => ({
+        href: myTastePath(tab),
+        label: MY_TASTE_TABS_COPY.tabs[tab],
+        current: tab === current,
+      }))}
+    />
+  )
+}
+
+// Idade (#1116): the year a child was born, on her page, for who cares
+// for her (never on a Dono, never on a Perfil). The Sessão with her among
+// the Presentes takes the child Restrição at her age by itself. The forms
+// are the Pessoa page's (`nascimento`), so a refusal shows in place.
+
+type ChildAgeSlipProps = {
+  slug: string
+  name: string
+  /** Her year, when set. */
+  birthYear?: number
+  /** Her age today as the Restrição reads it; null from 18 on. */
+  age?: number | null
+  status?: ReactNode
+  problem?: FieldProblem | null
+}
+
+function ChildAgeSlip({
+  slug,
+  name,
+  birthYear,
+  age,
+  status,
+  problem,
+}: ChildAgeSlipProps) {
+  const copy = PERSON_CHILD_AGE
+  return (
+    <Panel
+      id="idade"
+      title={copy.title}
+      lead={copy.lead(name, birthYear !== undefined && age != null)}
+    >
+      {status}
+      {birthYear !== undefined && (
+        <p>{age == null ? copy.grown(name) : copy.age(name, age)}</p>
+      )}
+      <ActionForm
+        slug={slug}
+        action="nascimento"
+        label={copy.title}
+        busy={copy.saving}
+        problem={problem}
+        className="flex flex-col gap-md"
+      >
+        <ActionTextField
+          name="ano"
+          type="number"
+          min={1900}
+          max={2100}
+          label={copy.label}
+          hint={copy.hint}
+          defaultValue={birthYear === undefined ? undefined : String(birthYear)}
+        />
+        <Submit variant="commit">{copy.save}</Submit>
+      </ActionForm>
+      {birthYear !== undefined && (
+        <ActionForm
+          values={{ tirar: 'sim' }}
+          slug={slug}
+          action="nascimento"
+          label={copy.remove}
+          busy={copy.saving}
+        >
+          <Submit variant="link">{copy.remove}</Submit>
+        </ActionForm>
+      )}
+    </Panel>
+  )
+}
+
+// The Compatibilidade on the Pessoa page (#403, map #395): each other
+// Pessoa that shares enough rated films with her, most agreement first,
+// with the films where the two agree and diverge most, folded (#1364).
+
+type CompatibilitySectionProps = {
+  /** Hers, the Pessoa of the page. */
+  name: string
+  /** The logged-in Dono's slug: her own page is Meu gosto. */
+  viewer: string
+  compatibility: Compatibility
+}
+
+function CompatibilitySection({
+  name,
+  viewer,
+  compatibility,
+}: CompatibilitySectionProps) {
+  const { person, others, minShared } = compatibility
+  // Her own page speaks to her (#972).
+  const own = person === viewer
+  const said = own ? null : name
+  return (
+    <Panel
+      id="compatibilidade"
+      title={COMPATIBILITY.title}
+      aside={others.length > 0 ? String(others.length) : undefined}
+      lead={others.length > 0 ? COMPATIBILITY.lead(said) : undefined}
+    >
+      {others.length === 0 ? (
+        <p className="text-ink-2">{COMPATIBILITY.none(said, minShared)}</p>
+      ) : (
+        <TopOthers
+          others={others}
+          row={(other) => (
+            <OtherRow
+              key={other.person}
+              other={other}
+              person={person}
+              viewer={viewer}
+              said={said}
+            />
+          )}
+        />
+      )}
+    </Panel>
+  )
+}
+
+type Other = Compatibility['others'][number]
+
+/** Up to this many Pessoas show open; the rest fold behind "Ver todos"
+ * (#1364): with their films, each ran hundreds of pixels. */
+const OTHERS_OPEN = 5
+
+function TopOthers({
+  others,
+  row,
+}: {
+  others: readonly Other[]
+  row: (other: Other) => ReactNode
+}) {
+  const first = others.slice(0, OTHERS_OPEN)
+  const rest = others.slice(OTHERS_OPEN)
+  return (
+    <>
+      <ul className="flex flex-col">{first.map(row)}</ul>
+      {rest.length > 0 && (
+        <FoldRow summary={COMPATIBILITY.seeAll(others.length)}>
+          <ul className="flex flex-col">{rest.map(row)}</ul>
+        </FoldRow>
+      )}
+    </>
+  )
+}
+
+/** One Pessoa: her name, the agreement, Comparar, and, folded (#1364), the
+ * films where the two agree and diverge most. */
+function OtherRow({
+  other,
+  person,
+  viewer,
+  said,
+}: {
+  other: Other
+  person: string
+  viewer: string
+  said: string | null
+}) {
+  // The Dono who looks is "Você" on another's page too (#1299).
+  const theirs = other.person === viewer ? COMPATIBILITY.you : other.name
+  const names = [said ?? COMPATIBILITY.you, theirs] as const
+  return (
+    <li className="flex flex-col border-rule py-sm not-first:border-t">
+      <p className="flex flex-wrap items-center gap-x-sm">
+        <AppLink
+          href={personPath(other.person, other.person === viewer)}
+          className="inline-flex min-h-11 items-center font-semibold text-ink"
+        >
+          {theirs}
+        </AppLink>
+        <Meta
+          parts={[
+            COMPATIBILITY.agreement(other.agreement),
+            COMPATIBILITY.shared(other.shared),
+          ]}
+        />
+        <AppLink
+          href={comparePath(person, other.person)}
+          aria-label={COMPATIBILITY.compareLabel(other.name)}
+          className="inline-flex min-h-11 min-w-11 items-center text-meta text-ink underline"
+        >
+          {COMPATIBILITY.compare}
+        </AppLink>
+      </p>
+      {other.agree.length + other.diverge.length > 0 && (
+        <FoldRow summary={COMPATIBILITY.films}>
+          <Films
+            title={COMPATIBILITY.agree}
+            films={other.agree}
+            names={names}
+          />
+          <Films
+            title={COMPATIBILITY.diverge}
+            films={other.diverge}
+            names={names}
+          />
+        </FoldRow>
+      )}
+    </li>
+  )
+}
+
+function Films({
+  title,
+  films,
+  names: [mine, theirs],
+}: {
+  title: string
+  films: readonly CompatibilityFilm[]
+  names: readonly [string, string]
+}) {
+  if (films.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2xs">
+      <h3 className="text-meta-strong text-ink-2">{title}</h3>
+      <ul className="flex flex-col gap-2xs">
+        {films.map((film) => (
+          <li key={film.filmId} className="flex flex-wrap gap-x-sm">
+            <span>{COMPATIBILITY.film(film.title, film.year)}</span>
+            <Meta
+              parts={[
+                COMPATIBILITY.ratings(mine, film.mine, theirs, film.theirs),
+              ]}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 const FAVORITES = {
   title: 'Favoritos',

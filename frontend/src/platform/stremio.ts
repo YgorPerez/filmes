@@ -1,4 +1,4 @@
-import type { StremioFormCommand } from '#/content/people-inputs'
+import type { StremioFormCommand } from '#/content/people-mutations'
 import {
   type Result,
   authorize,
@@ -17,7 +17,7 @@ import {
 // request is Stremio starting a film, which the engine records as an
 // "abriu no Stremio" mark; the answer is always an empty list. The path
 // carries the token, so the request log and Nginx's write `/stremio/-/...`
-// (`request-log.ts`, `nginx/log-without-query.conf`). Server only.
+// (`server-env.ts`, `nginx/log-without-query.conf`). Server only.
 
 import {
   isStremioCatalog,

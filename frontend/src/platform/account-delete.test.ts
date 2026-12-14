@@ -17,17 +17,16 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { serveAccountDeletion } from './account-delete'
+import { serveAccountDeletion, appAccountDeletion } from './account-delete'
 import { setResponseHeader } from '@tanstack/react-start/server'
 vi.mock('@tanstack/react-start/server', async (original) => ({
   ...(await original<object>()),
   setResponseHeader: vi.fn<typeof setResponseHeader>(),
 }))
 import { Route as Page } from '#/routes/_owner/meu-gosto/excluir-conta'
-import { appAccountDeletion } from './account-delete'
 import { Auth } from './auth'
 import { accountsFromEngine } from './owners'
-import { withRequestScope } from './request-scope'
+import { withRequestScope } from './server-env'
 
 const ORIGIN = 'https://cinema.example'
 
@@ -176,7 +175,7 @@ test('on the git store, the page has nothing to show and the form refuses', asyn
   vi.resetModules()
   vi.stubEnv('FILMES_DATA_STORE', 'git')
   const deletion = await import('./account-delete')
-  const scope = await import('./request-scope')
+  const scope = await import('./server-env')
   const owner = await scope.withRequestScope(() =>
     auth.current(new Request(`${ORIGIN}/`, { headers: { Cookie: cookie } })),
   )

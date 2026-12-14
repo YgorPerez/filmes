@@ -27,7 +27,7 @@ const rateModeMutation = createServerFn({ method: 'POST' })
     }),
   )
   .handler(async ({ data }) => {
-    const { serveRateMode } = await import('#/platform/gallery-rating')
+    const { serveRateMode } = await import('#/platform/catalog-search')
     return serveRateMode({
       ...requestContext(),
       data: data.input,
@@ -42,7 +42,7 @@ export const rateModeSubmit = submit(rateModeMutation, (form, url) => ({
 const choiceSettingsMutation = createServerFn({ method: 'POST' })
   .validator(choiceSettingsInput.decode)
   .handler(async ({ data }) => {
-    const { serveChoiceSettings } = await import('#/platform/choice-settings')
+    const { serveChoiceSettings } = await import('#/platform/people')
     return serveChoiceSettings({ ...requestContext(), data })
   })
 export const choiceSettingsSubmit = submit(
@@ -53,7 +53,7 @@ export const choiceSettingsSubmit = submit(
 const programsMutation = createServerFn({ method: 'POST' })
   .validator(programsInput.decode)
   .handler(async ({ data }) => {
-    const { servePrograms } = await import('#/platform/programs')
+    const { servePrograms } = await import('#/platform/notes')
     return servePrograms({ ...requestContext(), data })
   })
 export const programsSubmit = submit(programsMutation, programsInput.read)
@@ -77,7 +77,7 @@ const linkSagaMutation = createServerFn({ method: 'POST' })
     }),
   )
   .handler(async ({ data }) => {
-    const { serveLinkSaga } = await import('#/platform/link-sagas')
+    const { serveLinkSaga } = await import('#/platform/join-code')
     return serveLinkSaga({
       ...requestContext(),
       data: data.input,
@@ -92,7 +92,7 @@ export const linkSagaSubmit = submit(linkSagaMutation, (form, url) => ({
 const linkSeenCheckMutation = createServerFn({ method: 'POST' })
   .validator(linkSeenCheckInput.decode)
   .handler(async ({ data }) => {
-    const { serveLinkSeenCheck } = await import('#/platform/seen-check')
+    const { serveLinkSeenCheck } = await import('#/platform/nominate')
     return serveLinkSeenCheck({ ...requestContext(), data })
   })
 export const linkSeenCheckSubmit = submit(
@@ -111,7 +111,7 @@ const ownerSagaMutation = createServerFn({ method: 'POST' })
     }),
   )
   .handler(async ({ data }) => {
-    const { serveOwnerSaga } = await import('#/platform/owner-sagas')
+    const { serveOwnerSaga } = await import('#/platform/people')
     return serveOwnerSaga({
       ...requestContext(),
       data: data.input,

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { listDone, listRefusal } from '#/content/list-form'
+import { listDone, listRefusal } from '#/content/household-form'
 import { readMyLists } from '#/content/lists'
 import { MyListsScreen } from '#/ui/film-list'
 import { pendingShape } from '#/ui/page-pending'

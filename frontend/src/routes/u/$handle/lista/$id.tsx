@@ -1,14 +1,13 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { publicListPath } from '#/content/list-form'
+import { publicListPath } from '#/content/household-form'
 import { readPublicList } from '#/content/lists'
 import { moderationSearch } from '#/content/moderation-form'
 import { PROFILE_HEADERS } from '#/content/profile'
 import { commentParam, isReactionAnswer } from '#/content/reaction-form'
-import { readReactions } from '#/content/reactions'
-import { CommentModeration } from '#/ui/comment-thread'
+import { readReactions } from '#/content/households'
+import { CommentModeration, Reactions } from '#/ui/reactions'
 import { FilmListScreen, FilmListSkeleton } from '#/ui/film-list'
 import { ModerationNotice } from '#/ui/moderation-notice'
-import { Reactions } from '#/ui/reactions'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 
 // A Lista under her Perfil (#596, map #459), open to anyone, as the Perfil

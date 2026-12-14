@@ -1,4 +1,4 @@
-import type { FeedbackRefusal } from '#/content/feedback-form'
+import type { FeedbackRefusal } from '#/content/session-request'
 import { ratingText } from './ds/nota'
 
 export const FEEDBACK = {

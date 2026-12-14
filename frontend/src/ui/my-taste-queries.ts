@@ -1,20 +1,28 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
-import { claimedSearch } from '#/content/claim-link-address'
+import { claimedSearch } from '#/content/paths'
 import { moderationSearch } from '#/content/moderation-form'
 import { personSearch } from '#/content/person-action'
-import { isProgramAnswer } from '#/content/programs'
-import { restoreSearch } from '#/content/my-data-restore'
-import { readMyModeration } from '#/content/moderation'
-import { readMyStart, readPersonPage } from '#/content/people'
-import { readQueue } from '#/content/imports'
+import { isProgramAnswer } from '#/content/list-filter-params'
+import {
+  restoreSearch,
+  readRestorePreview,
+  readPushSettings,
+  readStremioPanel,
+  readTraktPage,
+} from '#/content/operations'
+import {
+  readMyModeration,
+  profileNotice,
+  readProfileSwitch,
+} from '#/content/profile'
+import {
+  readMyStart,
+  readPersonPage,
+  readQueue,
+  readMyPrograms,
+  readTasteSummary,
+} from '#/content/people'
 import type { MyTastePart } from '#/content/my-taste-tabs'
-import { readRestorePreview } from '#/content/my-data-restore'
-import { readMyPrograms } from '#/content/programs-page'
-import { readPushSettings } from '#/content/push'
-import { readTasteSummary } from '#/content/ratings'
-import { profileNotice, readProfileSwitch } from '#/content/profile'
-import { readStremioPanel } from '#/content/stremio-page'
-import { readTraktPage } from '#/content/trakt'
 
 // What every tab of Meu gosto shows (#1041): her page and her Moderação,
 // as TanStack Query holds them, so switching tabs reads only the tab's

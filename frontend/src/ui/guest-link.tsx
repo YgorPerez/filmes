@@ -1,3 +1,10 @@
+import {
+  type GuestImportRefusal,
+  type JoinRefusal,
+  GUEST_JOIN_ACTION,
+  type GuestImportNotice,
+  type GuestImportForm,
+} from '#/content/session-link-address'
 import { AppLink } from './ds/button'
 import {
   guestImportSubmit,
@@ -5,13 +12,6 @@ import {
 } from '#/content/imports-mutations'
 import { guestJoinSubmit } from '#/content/link-mutations'
 import { useId, useState, type ReactNode } from 'react'
-import {
-  GUEST_JOIN_ACTION,
-  type GuestImportNotice,
-  type GuestImportRefusal,
-  type JoinRefusal,
-  type GuestImportForm,
-} from '#/content/guest-link'
 import { buttonVariants } from './session-actions'
 import { FIELD } from './ds/field-class'
 import { InlineIcon } from './ds/icons'
@@ -20,15 +20,44 @@ import { FilePicker } from './ds/file-picker'
 import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
 import { Notice } from './ds/notice'
-import {
-  GUEST_IMPORT,
-  GUEST_JOIN,
-  MORE_REFUSALS,
-} from './guest-import-refusals'
 import { BusyLabel } from './ds/busy-label'
-import type { CsvPreviewer } from '#/content/csv-map'
+import type { CsvPreviewer } from '#/content/import-action'
 import { CsvMapper, ServiceGuides } from './imports'
 import { PERSON_IMPORTS } from './import-status'
+import { GUEST_IMPORT, MORE_REFUSALS } from './guest-import-refusals'
+
+// A guest on the Link da Sessão (#399): "Não estou na lista" and her own
+// Letterboxd or Trakt. She may not know the app: no jargon.
+
+const who = (owner: string | null) => owner ?? 'quem abriu a Sessão'
+
+const GUEST_JOIN = {
+  open: 'Não estou na lista',
+  name: 'Seu nome',
+  nameHint: 'como o grupo te chama',
+  join: 'Entrar na noite',
+  joining: 'Entrando…',
+  lead: (owner: string | null) =>
+    `Você entra na lista desta noite e o filmes começa a guardar o seu gosto. ${capitalized(who(owner))} pode tirar você da lista depois.`,
+  refusals: {
+    nome: 'Escreva o seu nome.',
+    longo: 'Esse nome é comprido demais: use até 40 letras.',
+    existe:
+      'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
+    // Without the name (an old link's `quem`): the line says it plainly.
+    presente: 'Esse nome já está na lista: toque no nome acima.',
+    limite:
+      'A conta de quem te mandou o link já cuida do máximo de Pessoas. Peça pra essa pessoa tirar alguém ou pôr você na lista.',
+    falha: 'Não deu para entrar agora. Tente de novo daqui a pouco.',
+  } satisfies Record<JoinRefusal, string>,
+  /** The name is a Presente's of this Session (#1099). */
+  present: (name: string) =>
+    `${capitalized(name)} já está na lista: toque no nome acima.`,
+} as const
+
+function capitalized(text: string): string {
+  return text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
+}
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that

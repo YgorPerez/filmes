@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { searchFor, searchParam } from '#/content/catalog-search'
-import { listDone, listRefusal } from '#/content/list-form'
+import { listDone, listRefusal } from '#/content/household-form'
 import { readListEditor } from '#/content/lists'
 import { FilmListEditor } from '#/ui/film-list'
 import { LIST_EDITOR } from '#/ui/film-declared'

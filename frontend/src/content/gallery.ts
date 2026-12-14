@@ -2,6 +2,7 @@ import { createServerFn } from '@tanstack/react-start'
 import { searchParam } from './catalog-search'
 import { ratingModeSearch, gallerySearch } from './gallery-search'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import type { TagAnswer } from '#/platform/catalog-search'
 
 /** What a page of a list asks for: the query and the cursor the last
  * page gave (none for the first, #894). */
@@ -27,7 +28,7 @@ export const readGallery = createServerFn({ method: 'GET' })
   .validator(pageQuery(gallerySearch))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appGallery } = await import('#/platform/gallery')
+    const { appGallery } = await import('#/platform/catalog-search')
     return appGallery(context.owner.person, data.search, data.cursor)
   })
 
@@ -43,9 +44,9 @@ export const readExploreLanding = createServerFn({ method: 'GET' })
     const viewer = context.owner.person
     const [{ appGallery }, { appArrivalsPage }, { appNominationSessions }] =
       await Promise.all([
-        import('#/platform/gallery'),
-        import('#/platform/arrivals'),
-        import('#/platform/gallery-nominate'),
+        import('#/platform/catalog-search'),
+        import('#/platform/catalog-search'),
+        import('#/platform/nominate'),
       ])
     const [gallery, arrivals, sessions] = await Promise.all([
       appGallery(viewer, data),
@@ -62,7 +63,7 @@ export const readPosterMark = createServerFn({ method: 'GET' })
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appPosterMark } = await import('#/platform/gallery')
+    const { appPosterMark } = await import('#/platform/catalog-search')
     return appPosterMark(context.owner.person, data)
   })
 
@@ -84,7 +85,7 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
   })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appGalleryCount } = await import('#/platform/gallery')
+    const { appGalleryCount } = await import('#/platform/catalog-search')
     return appGalleryCount(context.owner.person, data.search, data.pessoa)
   })
 
@@ -94,8 +95,7 @@ export const readNominationSessions = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
-    const { appNominationSessions } =
-      await import('#/platform/gallery-nominate')
+    const { appNominationSessions } = await import('#/platform/nominate')
     return appNominationSessions(context.owner.person)
   })
 
@@ -107,7 +107,7 @@ export const readRatingMode = createServerFn({ method: 'GET' })
   .validator(pageQuery(ratingModeSearch))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appRatingMode } = await import('#/platform/gallery-rating')
+    const { appRatingMode } = await import('#/platform/catalog-search')
     return appRatingMode(context.owner, data.search, data.cursor)
   })
 
@@ -126,6 +126,26 @@ export const readFilterItems = createServerFn({ method: 'GET' })
   })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appFilterItems } = await import('#/platform/gallery')
+    const { appFilterItems } = await import('#/platform/catalog-search')
     return appFilterItems(data.field, data.query)
   })
+
+// The tag picker's search as the Dono types (#588): a server function over
+// the engine's `searchTags`.
+
+const readTagSearch = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const text = searchParam(value)
+    if (text === undefined) throw new Error('query required')
+    return text
+  })
+  .handler(async ({ context, data }): Promise<TagAnswer> => {
+    requireOwner(context.owner)
+    const { appTagSearch } = await import('#/platform/people')
+    return appTagSearch(data)
+  })
+
+/** The tags whose name or pt-BR label has `text`. */
+export const searchTagsFor = (text: string): Promise<TagAnswer> =>
+  readTagSearch({ data: text })

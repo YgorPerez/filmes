@@ -1,10 +1,6 @@
 import type { PublicYearInReview, StatsFilm } from '@filmes/engine'
 import { formatNumber } from './ds/format-number'
-import {
-  YEAR_IN_REVIEW_CARD,
-  cardFilms,
-  type CardFormat,
-} from './year-in-review-card-films'
+import { YEAR_IN_REVIEW_CARD, cardFilms, type CardFormat } from './stats-kinds'
 
 // The Retrospectiva's share image (#628, map #586): her year as one SVG the
 // server turns into a PNG (`platform/year-in-review-image.ts`) and the

@@ -1,4 +1,4 @@
-import { requestInput } from '#/content/session-input'
+import { requestInput } from '#/content/session-mutations'
 import { command } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'

@@ -31,7 +31,7 @@ vi.mock('#/content/catalog-search', async (original) => ({
     return Promise.resolve(query === undefined ? null : { query })
   },
 }))
-vi.mock('#/content/imports', async (original) => ({
+vi.mock('#/content/people', async (original) => ({
   ...(await original<object>()),
   readQueue: () => Promise.resolve({ items: [] }),
 }))

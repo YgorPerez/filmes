@@ -21,9 +21,7 @@ vi.mock('#/content/stats', async (original) => ({
     answers.asked.push(input.data)
     return Promise.resolve(answers.page)
   },
-}))
-vi.mock('#/content/group-stats', async (original) => ({
-  ...(await original<object>()),
+
   readGroupYearInReviewPage: (input: { data: unknown }) => {
     answers.asked.push(input.data)
     return Promise.resolve(answers.page)
