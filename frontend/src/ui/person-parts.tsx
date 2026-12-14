@@ -90,11 +90,11 @@ export function Items({
 }
 
 /** An item's row, for a list that draws its own `<li>` (#895). */
-export const ITEM_ROW =
+const ITEM_ROW =
   'flex scroll-mt-2xl flex-wrap items-start justify-between gap-sm border-rule py-sm not-first:border-t'
 
 /** What goes in an item's row: the lines, then the actions. */
-export function ItemBody({
+function ItemBody({
   children,
   actions,
 }: {

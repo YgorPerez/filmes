@@ -60,7 +60,6 @@ vi.mock('#/content/catalog-search', async (original) => ({
 }))
 vi.mock('#/content/ratings', () => ({
   readFilmCard: fake('card', () => [{ id: 'tt9000101' }]),
-  readMyRating: fake('rating', () => [{ rating: 8 }]),
 }))
 vi.mock('#/content/feed', () => ({
   readFeedPage: fake('feed', () => pages.feed),

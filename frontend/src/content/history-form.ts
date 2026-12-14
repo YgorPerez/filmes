@@ -18,7 +18,7 @@ export const HISTORY_SEND_PATH = `${HISTORY_PATH}/enviar`
 /** Where an editable watch lives: her file's `## Já vistos` (a Diário
  * entry too, #1744), her connected Trakt (#1745), or a Sessão she was in
  * (only its "só eu"). */
-export const HISTORY_ORIGINS = ['app', 'trakt', 'sessao'] as const
+const HISTORY_ORIGINS = ['app', 'trakt', 'sessao'] as const
 export type HistoryOrigin = (typeof HISTORY_ORIGINS)[number]
 
 /** What the edit says of the watch; every field is sent, the form coming

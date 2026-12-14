@@ -43,7 +43,6 @@ vi.mock('#/content/household-shows', async (original) => ({
 }))
 vi.mock('#/content/ratings', () => ({
   readFilmCard: fake('card', () => ({ id: 'tt9000601' })),
-  readMyRating: fake('rating', () => ({ rating: 8 })),
 }))
 vi.mock('#/content/catalog-search', async (original) => ({
   ...(await original<object>()),
