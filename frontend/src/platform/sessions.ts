@@ -58,6 +58,7 @@ import {
   sessionEditBack,
   sessionEditPath,
   type SessionEditRefusal,
+  type SessionRequestRefusal,
 } from '#/content/session-edit'
 import {
   draftOf,
@@ -65,7 +66,6 @@ import {
   parseSessionRequest,
   presetChildAge,
   type SessionRequestForm,
-  type SessionRequestRefusal,
 } from '#/content/session-request'
 import { programSaveAsked } from '#/content/programs'
 import { type ListOptions } from '#/content/list-filter-params'

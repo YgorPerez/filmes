@@ -1,3 +1,7 @@
+import {
+  isSessionRequestRefusal,
+  type SessionRequestRefusal,
+} from '#/content/session-edit'
 import { AppLink } from './ds/button'
 import { sessionRequestSubmit } from '#/content/session-mutations'
 import { controlValues } from './control-values'
@@ -15,7 +19,6 @@ import {
 import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
-  isSessionRequestRefusal,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
@@ -24,7 +27,6 @@ import {
   PRESENT_CHILD_SHOWN,
   UNSEEN_SHOWN,
   type SessionRequestForm,
-  type SessionRequestRefusal,
 } from '#/content/session-request'
 import { similarParam } from '#/content/catalog-search'
 import { fillFromHousehold } from '#/content/household-fill'

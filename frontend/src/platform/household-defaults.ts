@@ -1,3 +1,4 @@
+import { parseRestrictions } from '#/content/session-request'
 import type { HouseholdDefaultsCommand } from '#/content/household-inputs'
 import {
   type Result,
@@ -23,7 +24,7 @@ import {
   type Outcome,
 } from '@filmes/engine'
 import {
-  parseHouseholdDefaults,
+  isHouseholdDefaultsRefusal,
   type HouseholdDefaults,
   type HouseholdDefaultsRefusal,
 } from '#/content/household-defaults'
@@ -31,6 +32,43 @@ import { HOUSEHOLDS_PATH, householdPath } from '#/content/household-form'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 import { moodChoices } from './session-edit'
+
+const DEFAULT_FIELDS = [
+  'moods',
+  'noMoods',
+  'child',
+  'maxDuration',
+  'since',
+  'until',
+  'language',
+  'unseen',
+  'noSlow',
+  'noSad',
+  'panel',
+] as const satisfies ReadonlyArray<keyof HouseholdDefaults>
+
+/** The defaults the form asks for, or why not. An empty list is no
+ * default: `moods: []` is left out. */
+export function parseHouseholdDefaults(
+  form: HouseholdDefaultsCommand['data'],
+): { ok: HouseholdDefaults } | { refused: HouseholdDefaultsRefusal } {
+  const parsed = parseRestrictions(form.filters)
+  if ('refused' in parsed)
+    return {
+      refused: isHouseholdDefaultsRefusal(parsed.refused)
+        ? parsed.refused
+        : 'pedido',
+    }
+  const defaults: HouseholdDefaults = {}
+  for (const field of DEFAULT_FIELDS) {
+    const value = parsed.ok[field]
+    if (value === undefined || (Array.isArray(value) && value.length === 0))
+      continue
+    Object.assign(defaults, { [field]: value })
+  }
+  if (parsed.ok.onlyOurs) Object.assign(defaults, { onlyOurs: {} })
+  return { ok: defaults }
+}
 
 /** The Climas the form offers: all of them for the Climas, and the ones
  * "Nada de" can turn away (#387); and the Painel's sliders (#505). */

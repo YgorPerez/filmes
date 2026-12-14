@@ -28,7 +28,6 @@ import {
   type Outcome,
   type PresetFields,
 } from '@filmes/engine'
-import { parseHouseholdDefaults } from '#/content/household-defaults'
 import {
   parseProgramAction,
   programsBack,
@@ -40,6 +39,7 @@ import type { SessionRequestEditForm } from '#/content/session-request'
 import { appEngine, logEngineError } from './engine'
 import {
   defaultsChoices,
+  parseHouseholdDefaults,
   householdDefaultsFromEngine,
   type DefaultsChoices,
 } from './household-defaults'

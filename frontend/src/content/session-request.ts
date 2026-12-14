@@ -40,7 +40,7 @@ import type { MutationFields } from '#/content/form-fields'
 // `classificacao` (L to 16).
 
 import type { ListFilterField, ListFilters } from '@filmes/engine'
-import { oneOf, within } from './form-fields'
+import { oneOf } from './form-fields'
 import {
   ORIGIN_GROUPS,
   SESSION_PARAMS,
@@ -50,7 +50,7 @@ import {
   listStateOf,
   type ListState,
 } from './list-filter-params'
-import { PROGRAM_SAVE_REFUSALS } from './programs'
+import type { SessionRequestRefusal } from './session-edit'
 
 type Filters = Record<string, string[]>
 
@@ -162,52 +162,6 @@ export type SessionRequestForm = {
    * (#988). */
   filters?: ListFilters
 }
-
-/** Why not, in `?erro=`. */
-export const SESSION_REQUEST_REFUSALS = [
-  // "Ler" with no sentence, or one longer than the engine reads.
-  'frase',
-  'frase-longa',
-  // Nobody checked.
-  'presentes',
-  // "De fulano" with no Pessoa, or one who is not among the Presentes.
-  'de',
-  // A number field holds something else, or out of its range.
-  'quantos',
-  'duracao',
-  'duracao-min',
-  'anos',
-  'crianca',
-  // A Nota mínima off the engine's steps, or votes out of its range (#648).
-  'nota',
-  'votos',
-  // "Parecido com" holds something that is not an IMDb id, or a film the
-  // Catálogo does not have.
-  'parecido',
-  // Só o que temos with no service marked and no Casa to take them from.
-  'servicos',
-  // "Com" holds something that is not a Wikidata id, or a person with no
-  // film in the Catálogo (#650).
-  'com',
-  // A Pessoa the engine does not know (removed since the page loaded).
-  'pessoa',
-  // Another value the engine refused.
-  'pedido',
-  // "Salvar como Programa" (#635): no name, a name taken, nothing marked.
-  ...PROGRAM_SAVE_REFUSALS,
-  // The Conta has as many open Sessions as `[quotas] open_sessions`
-  // allows (#527).
-  'limite-sessoes',
-  // The engine cannot run here, or failed in a way that passes: the reason
-  // is in the log.
-  'indisponivel',
-  // The engine failed in a way waiting does not fix (#258): the reason is
-  // in the log.
-  'falha',
-] as const
-export type SessionRequestRefusal = (typeof SESSION_REQUEST_REFUSALS)[number]
-
-export const isSessionRequestRefusal = within(SESSION_REQUEST_REFUSALS)
 
 class Refused extends Error {
   constructor(readonly refusal: SessionRequestRefusal) {

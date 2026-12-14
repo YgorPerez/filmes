@@ -1,4 +1,3 @@
-import type { HouseholdDefaultsInput } from '#/content/household-inputs'
 // A Casa's Padrões (#489): the Climas and Restrições a Session started from
 // the Casa takes, the same fields as a Programa (`config/presets.toml`). The
 // Casa page's "Padrões" form posts to `POST /casas/<slug>/padroes`, with the
@@ -10,11 +9,8 @@ import type { HouseholdDefaultsInput } from '#/content/household-inputs'
 // Shared by the page and the server, so nothing here imports the engine.
 
 import { householdPath } from './household-form'
-import {
-  parseRestrictions,
-  type SessionRequestEditForm,
-  type SessionRequestRefusal,
-} from './session-request'
+import type { SessionRequestEditForm } from './session-request'
+import type { SessionRequestRefusal } from './session-edit'
 
 /** Where the Padrões form posts. */
 export const householdDefaultsPath = (slug: string) =>
@@ -43,20 +39,6 @@ export type HouseholdDefaults = {
     readonly child?: number
   }
 
-const DEFAULT_FIELDS = [
-  'moods',
-  'noMoods',
-  'child',
-  'maxDuration',
-  'since',
-  'until',
-  'language',
-  'unseen',
-  'noSlow',
-  'noSad',
-  'panel',
-] as const satisfies ReadonlyArray<keyof HouseholdDefaults>
-
 /** Why the form was refused, in `?padroes-erro=`: a field Nova Sessão
  * refuses the same way, the Clima or Restrição the engine refused
  * (`pedido`), or the engine's failure. */
@@ -74,32 +56,15 @@ const REFUSALS: ReadonlyArray<HouseholdDefaultsRefusal> = [
   'falha',
 ]
 
-const isRefusal = (value: unknown): value is HouseholdDefaultsRefusal =>
+export const isHouseholdDefaultsRefusal = (
+  value: unknown,
+): value is HouseholdDefaultsRefusal =>
   REFUSALS.includes(value as HouseholdDefaultsRefusal)
-
-/** The defaults the form asks for, or why not. An empty list is no
- * default: `moods: []` is left out. */
-export function parseHouseholdDefaults(
-  form: HouseholdDefaultsInput,
-): { ok: HouseholdDefaults } | { refused: HouseholdDefaultsRefusal } {
-  const parsed = parseRestrictions(form.filters)
-  if ('refused' in parsed)
-    return { refused: isRefusal(parsed.refused) ? parsed.refused : 'pedido' }
-  const defaults: HouseholdDefaults = {}
-  for (const field of DEFAULT_FIELDS) {
-    const value = parsed.ok[field]
-    if (value === undefined || (Array.isArray(value) && value.length === 0))
-      continue
-    Object.assign(defaults, { [field]: value })
-  }
-  if (parsed.ok.onlyOurs) Object.assign(defaults, { onlyOurs: {} })
-  return { ok: defaults }
-}
 
 /** The query the Casa page keeps for the Padrões. */
 export const householdDefaultsSearch = (search: Record<string, unknown>) => ({
   padroes: search.padroes === 'salvos' ? ('salvos' as const) : undefined,
-  'padroes-erro': isRefusal(search['padroes-erro'])
+  'padroes-erro': isHouseholdDefaultsRefusal(search['padroes-erro'])
     ? search['padroes-erro']
     : undefined,
 })
