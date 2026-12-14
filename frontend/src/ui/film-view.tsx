@@ -1534,7 +1534,6 @@ function StatementForm({
   replaces?: string
   onSkip?: () => void
 }) {
-  const sideId = useId()
   return (
     <ValidatedForm
       submit={filmActionSubmit}
@@ -1552,20 +1551,7 @@ function StatementForm({
             label={FILM_ACTIONS.statement[kind]}
             hint={FILM_ACTIONS.statementHint}
           />
-          <div
-            role="radiogroup"
-            aria-labelledby={sideId}
-            className="flex flex-wrap items-center gap-2"
-          >
-            <span id={sideId} className="text-caption text-fg-2">
-              {FILM_ACTIONS.side}
-            </span>
-            {STATEMENT_SIDES.map((value) => (
-              <Side key={value} value={value} defaultChecked={value === side}>
-                {FILM_ACTIONS.sides[value]}
-              </Side>
-            ))}
-          </div>
+          <StatementSides side={side} />
           <div className="flex flex-wrap gap-2">
             <button
               type="submit"
@@ -1587,6 +1573,26 @@ function StatementForm({
         </>
       )}
     </ValidatedForm>
+  )
+}
+
+function StatementSides({ side }: { side: StatementSide }) {
+  const sideId = useId()
+  return (
+    <div
+      role="radiogroup"
+      aria-labelledby={sideId}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <span id={sideId} className="text-caption text-fg-2">
+        {FILM_ACTIONS.side}
+      </span>
+      {STATEMENT_SIDES.map((value) => (
+        <Side key={value} value={value} defaultChecked={value === side}>
+          {FILM_ACTIONS.sides[value]}
+        </Side>
+      ))}
+    </div>
   )
 }
 
@@ -2008,29 +2014,38 @@ function FilmView({
           {page.kind === 'show' && <ShowSeasons page={page} done={done} />}
           {friends && <FriendsWatched friends={friends} kind={page.kind} />}
           {social && <FilmSocial social={social} kind={page.kind} />}
-          {page.series.map((series) => (
-            <RelatedFilms
-              key={series.id}
-              heading={FILM_PAGE.series(series.name)}
-              films={series.films}
-            />
-          ))}
-          {page.tmdbCollection && (
-            <RelatedFilms
-              heading={FILM_PAGE.tmdbCollection(page.tmdbCollection.name)}
-              films={page.tmdbCollection.films}
-            />
-          )}
-          <Lines
-            heading={FILM_PAGE.distinctions}
-            lines={[...page.awards, ...page.curatedLists]}
-          />
-          <Lines heading={FILM_PAGE.critics} lines={page.critics} />
+          <FilmCollectionsAndReviews page={page} />
           <FilmViewDetails details={fichaOf(page)} />
           <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
         </div>
       </div>
     </article>
+  )
+}
+
+function FilmCollectionsAndReviews({ page }: Pick<FilmViewProps, 'page'>) {
+  return (
+    <>
+      {' '}
+      {page.series.map((series) => (
+        <RelatedFilms
+          key={series.id}
+          heading={FILM_PAGE.series(series.name)}
+          films={series.films}
+        />
+      ))}
+      {page.tmdbCollection && (
+        <RelatedFilms
+          heading={FILM_PAGE.tmdbCollection(page.tmdbCollection.name)}
+          films={page.tmdbCollection.films}
+        />
+      )}
+      <Lines
+        heading={FILM_PAGE.distinctions}
+        lines={[...page.awards, ...page.curatedLists]}
+      />
+      <Lines heading={FILM_PAGE.critics} lines={page.critics} />
+    </>
   )
 }
 
@@ -3144,6 +3159,17 @@ export function TrailerPlayer({
       </div>
     )
   return (
+    <PlayingTrailer id={id} title={title} trailer={trailer} close={close} />
+  )
+}
+
+function PlayingTrailer({
+  id,
+  title,
+  trailer,
+  close,
+}: TrailerPlayerProps & { id: string; close: () => void }) {
+  return (
     <div
       className="flex flex-col gap-xs"
       onKeyDown={(event) => {
@@ -3298,16 +3324,7 @@ function SessionFilmSheetView({
       dark={dark}
       bridge
       title={FILM_PAGE.sheetTitle[shown]}
-      action={
-        <AppLink
-          href={titlePath(id, shown)}
-          // From a vote, the card comes back with Back (#1585).
-          onClick={vote ? keepOnOpen(kept) : undefined}
-          className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
-        >
-          {FILM_PAGE.openPage}
-        </AppLink>
-      }
+      action={<OpenFilmPage id={id} shown={shown} vote={vote} kept={kept} />}
     >
       <div className="flex flex-col gap-8 pb-lg" ref={nameClicks(kept)}>
         <SheetFilm
@@ -3319,6 +3336,29 @@ function SessionFilmSheetView({
         <NotesOf film={id} />
       </div>
     </Sheet>
+  )
+}
+
+function OpenFilmPage({
+  id,
+  shown,
+  vote,
+  kept,
+}: {
+  id: string
+  shown: Kind
+  vote: boolean
+  kept: () => KeptSheet
+}) {
+  return (
+    <AppLink
+      href={titlePath(id, shown)}
+      // From a vote, the card comes back with Back (#1585).
+      onClick={vote ? keepOnOpen(kept) : undefined}
+      className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
+    >
+      {FILM_PAGE.openPage}
+    </AppLink>
   )
 }
 

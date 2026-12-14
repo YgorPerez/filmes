@@ -603,64 +603,27 @@ export function QuickMenu<S = GallerySearch>({
       name={QUICK_MENUS}
       className={cx('group min-[560px]:relative', dense && 'min-w-0')}
     >
-      <summary
-        aria-label={shortWords ? words : undefined}
-        className={cx(
-          'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
-          dense ? 'px-2' : 'px-3',
-          on.length > 0
-            ? 'border-brand-ink bg-brand-tint text-brand-ink'
-            : 'border-line-strong bg-raised text-fg hover:border-fg',
-        )}
-      >
-        <span className="max-w-[24ch] truncate">
-          {shortWords ?? words ?? chipWords(name, on, single)}
-        </span>
-        <Icon
-          name="chevronDown"
-          size={16}
-          className="shrink-0 transition-transform duration-(--duration-state) group-open:rotate-180"
-        />
-      </summary>
+      <QuickSummary
+        dense={dense}
+        active={on.length > 0}
+        label={shortWords ? words : undefined}
+        text={shortWords ?? words ?? chipWords(name, on, single)}
+      />
       <div
         className={cx(
           'absolute inset-x-0 z-20 mt-2 max-h-[min(60dvh,24rem)] overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-1 min-[560px]:inset-x-auto min-[560px]:w-72',
           end ? 'min-[560px]:right-0' : 'min-[560px]:left-0',
         )}
       >
-        <ul aria-label={name} className="flex flex-col">
-          {choices.map((choice) => (
-            <li key={choice.key}>
-              <AppLink
-                href={hrefOf(choice.next)}
-                aria-current={choice.on ? 'true' : undefined}
-                onClick={
-                  go &&
-                  ((event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey) return
-                    event.preventDefault()
-                    if (details.current) details.current.open = false
-                    go(choice.next)
-                  })
-                }
-                className={cx(
-                  'flex min-h-11 items-center gap-2 rounded-sm px-3 text-control-s no-underline hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
-                  choice.on ? 'font-bold text-brand-ink' : 'text-fg',
-                )}
-              >
-                {choice.logo && (
-                  <ServiceLogo
-                    name={choice.logo.name}
-                    logo={choice.logo.logo}
-                    className="size-6"
-                  />
-                )}
-                <span className="flex-1">{choice.label}</span>
-                {choice.on && <Icon name="check" size={16} />}
-              </AppLink>
-            </li>
-          ))}
-        </ul>
+        <QuickChoices
+          name={name}
+          choices={choices}
+          go={go}
+          hrefOf={hrefOf}
+          close={() => {
+            if (details.current) details.current.open = false
+          }}
+        />
         {foot && (
           <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>
         )}
@@ -669,7 +632,87 @@ export function QuickMenu<S = GallerySearch>({
   )
 }
 
+function QuickSummary({
+  dense,
+  active,
+  label,
+  text,
+}: {
+  dense: boolean
+  active: boolean
+  label?: string
+  text: string
+}) {
+  return (
+    <summary
+      aria-label={label}
+      className={cx(
+        'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
+        dense ? 'px-2' : 'px-3',
+        active
+          ? 'border-brand-ink bg-brand-tint text-brand-ink'
+          : 'border-line-strong bg-raised text-fg hover:border-fg',
+      )}
+    >
+      <span className="max-w-[24ch] truncate">{text}</span>
+      <Icon
+        name="chevronDown"
+        size={16}
+        className="shrink-0 transition-transform duration-(--duration-state) group-open:rotate-180"
+      />
+    </summary>
+  )
+}
+
+function QuickChoices<S>({
+  name,
+  choices,
+  go,
+  hrefOf,
+  close,
+}: Pick<QuickMenuProps<S>, 'name' | 'choices' | 'go'> & {
+  hrefOf: (next: S) => string
+  close: () => void
+}) {
+  return (
+    <ul aria-label={name} className="flex flex-col">
+      {choices.map((choice) => (
+        <li key={choice.key}>
+          <AppLink
+            href={hrefOf(choice.next)}
+            aria-current={choice.on ? 'true' : undefined}
+            onClick={
+              go &&
+              ((event) => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey) return
+                event.preventDefault()
+                close()
+                go(choice.next)
+              })
+            }
+            className={cx(
+              'flex min-h-11 items-center gap-2 rounded-sm px-3 text-control-s no-underline hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
+              choice.on ? 'font-bold text-brand-ink' : 'text-fg',
+            )}
+          >
+            {choice.logo && (
+              <ServiceLogo
+                name={choice.logo.name}
+                logo={choice.logo.logo}
+                className="size-6"
+              />
+            )}
+            <span className="flex-1">{choice.label}</span>
+            {choice.on && <Icon name="check" size={16} />}
+          </AppLink>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function GalleryQuickFilters({
+  sort,
   options,
   search,
   go,
@@ -681,6 +724,7 @@ function GalleryQuickFilters({
   /** Goes to the Galeria of `next` without loading the page again. */
   go?: (next: GallerySearch) => void
   hrefOf?: HrefOf
+  sort?: boolean
   /** Onde assistir and Já vi; off in the rating mode. */
   marks?: boolean
 }) {
@@ -726,6 +770,7 @@ function GalleryQuickFilters({
         />
       )}
       {marks && <SeenToggle search={search} go={go} hrefOf={hrefOf} />}
+      {sort && <GallerySortMenu search={search} go={go} hrefOf={hrefOf} />}
     </>
   )
 }
@@ -925,8 +970,7 @@ function Extras({
 }) {
   const change = (patch: Record<string, unknown>) =>
     set?.(gallerySearch({ ...search, ...patch }))
-  const select = (name: 'ordem' | 'nota' | 'votos' | 'classificacao') =>
-    selectProps(search, name, set && change)
+
   const toggle = (name: 'lista' | 'maior_nota', label: string) => (
     <ExtraToggle
       search={search}
@@ -936,34 +980,10 @@ function Extras({
     />
   )
   const quick = marks.quick === true && set !== undefined
-  const votes = (
-    <Select
-      label={GALLERY.votes}
-      options={choices(VOTES, GALLERY.votesOf, search.votos)}
-      {...select('votos')}
-    />
-  )
+
   return (
     <>
-      {!quick && (
-        <Select
-          label={GALLERY.sort}
-          options={SORT_OPTIONS}
-          {...select('ordem')}
-        />
-      )}
-      {quick ? (
-        votes
-      ) : (
-        <div className="grid grid-cols-2 gap-3">
-          <Select
-            label={GALLERY.rating}
-            options={choices(RATINGS, GALLERY.ratingOf, search.nota)}
-            {...select('nota')}
-          />
-          {votes}
-        </div>
-      )}
+      <SortAndRatings quick={quick} search={search} change={set && change} />
       <SeenAndRating
         seen={
           marks.marks && !quick
@@ -987,7 +1007,7 @@ function Extras({
                 : GALLERY.ageRatingHint
             }
             options={AGE_RATING_OPTIONS}
-            {...select('classificacao')}
+            {...selectProps(search, 'classificacao', set && change)}
           />
         }
       />
@@ -996,6 +1016,50 @@ function Extras({
         {(!marks.shelves || set) &&
           toggle('maior_nota', GALLERY.topRated(marks.topRated))}
       </div>
+    </>
+  )
+}
+
+function SortAndRatings({
+  quick,
+  search,
+  change,
+}: {
+  quick: boolean
+  search: GallerySearch
+  change?: (patch: Record<string, unknown>) => void
+}) {
+  const select = (name: 'ordem' | 'nota' | 'votos' | 'classificacao') =>
+    selectProps(search, name, change)
+  const votes = (
+    <Select
+      label={GALLERY.votes}
+      options={choices(VOTES, GALLERY.votesOf, search.votos)}
+      {...select('votos')}
+    />
+  )
+  return (
+    <>
+      {' '}
+      {!quick && (
+        <Select
+          label={GALLERY.sort}
+          options={SORT_OPTIONS}
+          {...select('ordem')}
+        />
+      )}
+      {quick ? (
+        votes
+      ) : (
+        <div className="grid grid-cols-2 gap-3">
+          <Select
+            label={GALLERY.rating}
+            options={choices(RATINGS, GALLERY.ratingOf, search.nota)}
+            {...select('nota')}
+          />
+          {votes}
+        </div>
+      )}
     </>
   )
 }
@@ -1259,76 +1323,19 @@ const needsFilterBand = (
   onSearch !== undefined &&
   filtersOn(search) > (search.visto === undefined ? 0 : 1)
 
-export function GalleryFilterBar({
-  options,
-  search,
-  onSearch,
-  path = GALLERY_PATH,
-  keep = {},
-  person,
-  marks = true,
-  shelves = false,
-  countOf = asItIs,
-  noun,
-  quick = false,
-  sort = false,
-  hrefOf,
-}: GalleryFilterBarProps): ReactNode {
-  const live = useHydrated() && onSearch !== undefined
-  const { learned, learn } = useLearned(galleryListState(search))
-  const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
-  const namedOf = (state: ListState) =>
-    listGroups(options, state, learned, only).map((group) =>
-      group.id === 'services'
-        ? { ...group, hint: GALLERY.servicesHint }
-        : group,
-    )
-  const groupsOf = quick
-    ? (state: ListState) =>
-        namedOf(state).filter((group) => !QUICK_GROUPS.includes(group.id))
-    : namedOf
-  const flags: Marks = {
-    marks,
-    quick,
-    shelves,
-    topRated: options.topRated.size,
-  }
-  const count = useCallback(
-    (draft: GallerySearch) =>
-      readGalleryCount({
-        data: { search: countOf(draft), ...(person && { pessoa: person }) },
-      }),
-    [person, countOf],
-  )
-  const kept = new URLSearchParams(keep).toString()
-  if (!live) {
-    // The plain form sends every filter, the quick ones too: a GET form
-    // replaces the whole query.
-    const plain = (
-      <PlainFilters
+export function GalleryFilterBar(props: GalleryFilterBarProps): ReactNode {
+  const { options, search, onSearch, noun, hrefOf, sort } = props
+  const { flags, groupsOf, namedOf, learn, count } = useGalleryFilters(props)
+  const { quick, marks } = flags
+  const live = useHydrated()
+  if (!live || !onSearch)
+    return (
+      <PlainGalleryBar
+        {...props}
+        flags={flags}
         groups={namedOf(galleryListState(search))}
-        search={search}
-        path={path}
-        keep={keep}
-        marks={{ ...flags, quick: false }}
-        cleared={kept === '' ? path : `${path}?${kept}`}
-        summary={quick ? GALLERY.moreFilters : undefined}
       />
     )
-    if (!quick) return plain
-    return (
-      <QuickRow wrap reserveBand={needsFilterBand(search, onSearch)}>
-        {plain}
-        <GalleryQuickFilters
-          options={options}
-          search={search}
-          hrefOf={hrefOf}
-          marks={marks}
-        />
-        {sort && <GallerySortMenu search={search} hrefOf={hrefOf} />}
-      </QuickRow>
-    )
-  }
   return (
     <ListFilterControls
       applied={search}
@@ -1340,19 +1347,13 @@ export function GalleryFilterBar({
               <QuickRow>
                 <MoreFilters on={moreOn(search)} onOpen={open} />
                 <GalleryQuickFilters
+                  sort={sort}
                   options={options}
                   search={search}
                   go={onSearch}
                   hrefOf={hrefOf}
                   marks={marks}
                 />
-                {sort && (
-                  <GallerySortMenu
-                    search={search}
-                    go={onSearch}
-                    hrefOf={hrefOf}
-                  />
-                )}
               </QuickRow>
             )
           : undefined
@@ -1382,6 +1383,87 @@ export function GalleryFilterBar({
         </>
       )}
     />
+  )
+}
+
+function useGalleryFilters({
+  options,
+  search,
+  marks = true,
+  shelves = false,
+  quick = false,
+  person,
+  countOf = asItIs,
+}: GalleryFilterBarProps) {
+  const { learned, learn } = useLearned(galleryListState(search))
+  const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
+  const namedOf = (state: ListState) =>
+    listGroups(options, state, learned, only).map((group) =>
+      group.id === 'services'
+        ? { ...group, hint: GALLERY.servicesHint }
+        : group,
+    )
+  const groupsOf = quick
+    ? (state: ListState) =>
+        namedOf(state).filter((group) => !QUICK_GROUPS.includes(group.id))
+    : namedOf
+  const flags = {
+    marks,
+    quick,
+    shelves,
+    topRated: options.topRated.size,
+  }
+  const count = useCallback(
+    (draft: GallerySearch) =>
+      readGalleryCount({
+        data: { search: countOf(draft), ...(person && { pessoa: person }) },
+      }),
+    [person, countOf],
+  )
+  return { flags, groupsOf, namedOf, learn, count }
+}
+
+function PlainGalleryBar({
+  options,
+  search,
+  onSearch,
+  path = GALLERY_PATH,
+  keep = {},
+  sort,
+  hrefOf,
+  flags,
+  groups,
+}: GalleryFilterBarProps & {
+  flags: Marks
+  groups: PlainFiltersProps['groups']
+}) {
+  const { quick, marks } = flags
+  const kept = new URLSearchParams(keep).toString()
+  // The plain form sends every filter, the quick ones too: a GET form
+  // replaces the whole query.
+  const plain = (
+    <PlainFilters
+      groups={groups}
+      search={search}
+      path={path}
+      keep={keep}
+      marks={{ ...flags, quick: false }}
+      cleared={kept === '' ? path : `${path}?${kept}`}
+      summary={quick ? GALLERY.moreFilters : undefined}
+    />
+  )
+  if (!quick) return plain
+  return (
+    <QuickRow wrap reserveBand={needsFilterBand(search, onSearch)}>
+      {plain}
+      <GalleryQuickFilters
+        sort={sort}
+        options={options}
+        search={search}
+        hrefOf={hrefOf}
+        marks={marks}
+      />
+    </QuickRow>
   )
 }
 
@@ -1706,7 +1788,29 @@ function GalleryPoster({
   onUndo,
   onList,
   nominate,
-}: {
+}: GalleryPosterProps) {
+  return (
+    <div
+      id={anchor}
+      className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative"
+    >
+      <GalleryPosterLink film={film} n={n} mark={mark} open={open} />
+      <Row
+        film={film}
+        n={n}
+        mark={mark}
+        open={open}
+        list={list}
+        onSeen={onSeen}
+        onUndo={onUndo}
+        onList={onList}
+        nominate={nominate}
+      />
+    </div>
+  )
+}
+
+type GalleryPosterProps = {
   film: GalleryFilm
   /** Its place in the grid, from 1. */
   n: number
@@ -1727,7 +1831,13 @@ function GalleryPoster({
   onList?: () => void
   /** The Indicação's rows (#567); none, no rows. */
   nominate?: NominateMenu
-}) {
+}
+function GalleryPosterLink({
+  film,
+  n,
+  mark,
+  open,
+}: Pick<GalleryPosterProps, 'film' | 'n' | 'mark' | 'open'>) {
   // Under the Nota prevista order, her previsto takes the IMDb's place
   // (#1703).
   const facts = [
@@ -1738,60 +1848,44 @@ function GalleryPoster({
   ].filter((fact) => fact !== null)
   const onOpen = useFilmLinkClick(film.id)
   return (
-    <div
-      id={anchor}
-      className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative"
+    <AppLink
+      href={filmPath(film.id)}
+      onClick={onOpen}
+      aria-label={GALLERY.poster(film.title, film.year)}
+      className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
     >
-      <AppLink
-        href={filmPath(film.id)}
-        onClick={onOpen}
-        aria-label={GALLERY.poster(film.title, film.year)}
-        className="group block rounded-md text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
-      >
-        <div className="relative">
-          <Poster
-            src={film.poster}
-            title={film.title}
-            sizes={GALLERY_SIZES}
-            priority={n === 1}
-            className={cx(
-              'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
-              open && 'outline-2 outline-offset-2 outline-brand-ink',
-            )}
-          />
-          {mark !== null && (
-            <SeenSeal mark={mark}>{GALLERY.stamp(mark)}</SeenSeal>
+      <div className="relative">
+        <Poster
+          src={film.poster}
+          title={film.title}
+          sizes={GALLERY_SIZES}
+          priority={n === 1}
+          className={cx(
+            'transition-transform duration-(--duration-state) ease-(--ease-house) group-active:scale-[0.98]',
+            open && 'outline-2 outline-offset-2 outline-brand-ink',
           )}
-        </div>
-        <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
-          {film.title}
+        />
+        {mark !== null && (
+          <SeenSeal mark={mark}>{GALLERY.stamp(mark)}</SeenSeal>
+        )}
+      </div>
+      <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
+        {film.title}
+      </span>
+      {facts.length > 0 && (
+        <span className="mt-0.5 block text-caption text-fg-2 tabular-nums">
+          {facts.join(' · ')}
         </span>
-        {facts.length > 0 && (
-          <span className="mt-0.5 block text-caption text-fg-2 tabular-nums">
-            {facts.join(' · ')}
-          </span>
-        )}
-        {film.predicted && (
-          <span className="mt-0.5 block text-caption tabular-nums">
-            <PredictedFact
-              value={film.predicted.value}
-              confidence={film.predicted.confidence}
-            />
-          </span>
-        )}
-      </AppLink>
-      <Row
-        film={film}
-        n={n}
-        mark={mark}
-        open={open}
-        list={list}
-        onSeen={onSeen}
-        onUndo={onUndo}
-        onList={onList}
-        nominate={nominate}
-      />
-    </div>
+      )}
+      {film.predicted && (
+        <span className="mt-0.5 block text-caption tabular-nums">
+          <PredictedFact
+            value={film.predicted.value}
+            confidence={film.predicted.confidence}
+          />
+        </span>
+      )}
+    </AppLink>
   )
 }
 
@@ -1959,15 +2053,7 @@ export function GalleryTitleSearch({
   go,
   hrefOf = galleryHref,
 }: GalleryTitleSearchProps) {
-  const [text, setText] = useBoxText(search.q ?? '')
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const send = (value: string) => {
-    clearTimeout(timer.current)
-    const { q: _q, ...rest } = search
-    const q = value.trim()
-    go?.(q === '' ? rest : { ...rest, q })
-  }
+  const { text, type, send, clear } = useTitleSearch(search, go)
   return (
     <form
       ref={controlValues(queryFields(search, hrefOf))}
@@ -1994,12 +2080,7 @@ export function GalleryTitleSearch({
           autoComplete="off"
           enterKeyHint="search"
           value={text}
-          onChange={(event) => {
-            const value = event.target.value
-            setText(value)
-            clearTimeout(timer.current)
-            timer.current = setTimeout(() => send(value), TYPE_DELAY)
-          }}
+          onChange={(event) => type(event.target.value)}
           onKeyDown={(event) => {
             // Enter searches at once, without waiting for the pause.
             if (!go || event.key !== 'Enter') return
@@ -2009,17 +2090,35 @@ export function GalleryTitleSearch({
         />
       </div>
       {go && text !== '' && (
-        <IconButton
-          icon="close"
-          label={GALLERY.clearSearch}
-          onClick={() => {
-            setText('')
-            send('')
-          }}
-        />
+        <IconButton icon="close" label={GALLERY.clearSearch} onClick={clear} />
       )}
     </form>
   )
+}
+
+function useTitleSearch(
+  search: GallerySearch,
+  go: GalleryTitleSearchProps['go'],
+) {
+  const [text, setText] = useBoxText(search.q ?? '')
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const send = (value: string) => {
+    clearTimeout(timer.current)
+    const { q: _q, ...rest } = search
+    const q = value.trim()
+    go?.(q === '' ? rest : { ...rest, q })
+  }
+  const type = (value: string) => {
+    setText(value)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => send(value), TYPE_DELAY)
+  }
+  const clear = () => {
+    setText('')
+    send('')
+  }
+  return { text, type, send, clear }
 }
 
 // Explorar is the Galeria (#556, map #452; #1478): the whole Catálogo as
@@ -2463,26 +2562,7 @@ function Results({
       className="flex min-w-0 flex-col gap-3 min-[560px]:gap-4"
     >
       <PeopleRow people={gallery.people} />
-      {/* The count, Dar notas beside it (#1594), and Ordenar at the end
-          of the line (#1558), the chips' row above kept to the filters.
-          Positioned: on the phone, Ordenar's menu spans this line. */}
-      <div className="flex flex-col gap-1">
-        <div className="relative flex items-center gap-3">
-          {!gallery.streaming && (
-            <p
-              aria-live="polite"
-              className="font-ui text-control-m text-fg tabular-nums"
-            >
-              {GALLERY.count(gallery.total)}
-            </p>
-          )}
-          <RateLink search={search} />
-          <div className="ml-auto min-w-0">
-            <GallerySortMenu search={search} go={go} end />
-          </div>
-        </div>
-        <SortCaption gallery={gallery} search={search} />
-      </div>
+      <ResultsHeader gallery={gallery} search={search} go={go} />
       <Warnings warnings={gallery.warnings ?? []} />
       {gallery.films.length === 0 ? (
         <Empty search={search} stopped={stopped} go={go} />
@@ -2512,6 +2592,35 @@ function Results({
         />
       )}
     </section>
+  )
+}
+
+function ResultsHeader({
+  gallery,
+  search,
+  go,
+}: Pick<ResultsProps, 'gallery' | 'search' | 'go'>) {
+  /* The count, Dar notas beside it (#1594), and Ordenar at the end
+          of the line (#1558), the chips' row above kept to the filters.
+          Positioned: on the phone, Ordenar's menu spans this line. */
+  return (
+    <div className="flex flex-col gap-1">
+      <div className="relative flex items-center gap-3">
+        {!gallery.streaming && (
+          <p
+            aria-live="polite"
+            className="font-ui text-control-m text-fg tabular-nums"
+          >
+            {GALLERY.count(gallery.total)}
+          </p>
+        )}
+        <RateLink search={search} />
+        <div className="ml-auto min-w-0">
+          <GallerySortMenu search={search} go={go} end />
+        </div>
+      </div>
+      <SortCaption gallery={gallery} search={search} />
+    </div>
   )
 }
 

@@ -510,34 +510,7 @@ const merged = (pack: Package, hers: Person) =>
       kept: zero(),
       files: [],
     }
-    const targets = new Set(hers.vetoes.map((v) => v.target))
-    const vetoes = from.vetoes.filter((v) =>
-      tally(merge, 'vetoes', !targets.has(v.target)),
-    )
-    const defaults = defaultValues((yield* Environment).weights)
-    const mine = foldAdjustments(defaults, hers.settings, hers.adjustments)
-    const theirs = foldAdjustments(defaults, from.settings, from.adjustments)
-    const links = Object.entries(theirs.links ?? {}).filter(([link]) =>
-      tally(merge, 'links', mine.links?.[link] === undefined),
-    )
-    const settings = {
-      ...mine,
-      ...(links.length > 0 && {
-        links: { ...mine.links, ...Object.fromEntries(links) },
-      }),
-    }
-    const { settings: _settings, ...rest } = merge.person
-    const films = new Set(hers.watchlist.map((e) => e.film))
-    const watchlist = from.watchlist
-      .filter((e) => tally(merge, 'watchlist', !films.has(e.film)))
-      .map((e) => ({ ...e, addedBy: hers.slug }))
-    merge.person = {
-      ...rest,
-      ...(!isEmpty(settings) && { settings }),
-      vetoes: [...hers.vetoes, ...vetoes],
-      adjustments: [],
-      watchlist: [...hers.watchlist, ...watchlist],
-    }
+    yield* mergePreferences(merge, from)
     yield* mergeBody(merge, from)
     yield* mergeDiary(merge, pack)
     mergeImports(merge, from, pack.zip)
@@ -564,6 +537,41 @@ const merged = (pack: Package, hers: Person) =>
     const episodes = yield* mergedEpisodes(merge, pack)
     return { merge, programs, favorites, episodes }
   })
+
+const mergePreferences = Effect.fnUntraced(function* (
+  merge: Merge,
+  from: Person,
+) {
+  const hers = merge.person
+  const targets = new Set(hers.vetoes.map((v) => v.target))
+  const vetoes = from.vetoes.filter((v) =>
+    tally(merge, 'vetoes', !targets.has(v.target)),
+  )
+  const defaults = defaultValues((yield* Environment).weights)
+  const mine = foldAdjustments(defaults, hers.settings, hers.adjustments)
+  const theirs = foldAdjustments(defaults, from.settings, from.adjustments)
+  const links = Object.entries(theirs.links ?? {}).filter(([link]) =>
+    tally(merge, 'links', mine.links?.[link] === undefined),
+  )
+  const settings = {
+    ...mine,
+    ...(links.length > 0 && {
+      links: { ...mine.links, ...Object.fromEntries(links) },
+    }),
+  }
+  const { settings: _settings, ...rest } = merge.person
+  const films = new Set(hers.watchlist.map((e) => e.film))
+  const watchlist = from.watchlist
+    .filter((e) => tally(merge, 'watchlist', !films.has(e.film)))
+    .map((e) => ({ ...e, addedBy: hers.slug }))
+  merge.person = {
+    ...rest,
+    ...(!isEmpty(settings) && { settings }),
+    vetoes: [...hers.vetoes, ...vetoes],
+    adjustments: [],
+    watchlist: [...hers.watchlist, ...watchlist],
+  }
+})
 
 /** Her episode history with the package's episodes she lacks, by the
  * episode's tconst, each line as it came; null when none is added. */

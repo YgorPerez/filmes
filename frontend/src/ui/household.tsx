@@ -494,31 +494,34 @@ function HouseholdHistorySection({
           </AppLink>
         </div>
       ) : (
-        <>
-          <SatisfactionList satisfaction={history.satisfaction} />
-          <ul aria-label={HISTORY.title} className="flex flex-col">
-            {history.sessions.map((s) => (
-              <li key={s.id} className="border-rule not-first:border-t">
-                <AppLink
-                  href={sessionPath(s.id)}
-                  className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
-                >
-                  <span className="font-semibold">
-                    {s.open ? HISTORY.open : (s.film ?? HISTORY.nothingChosen)}
-                  </span>
-                  <Meta
-                    parts={[
-                      weekdayDate(s.date),
-                      ...s.reactions.map(reactionText),
-                    ]}
-                  />
-                </AppLink>
-              </li>
-            ))}
-          </ul>
-        </>
+        <HistorySessions history={history} />
       )}
     </section>
+  )
+}
+
+function HistorySessions({ history }: { history: HouseholdHistoryView }) {
+  return (
+    <>
+      <SatisfactionList satisfaction={history.satisfaction} />
+      <ul aria-label={HISTORY.title} className="flex flex-col">
+        {history.sessions.map((s) => (
+          <li key={s.id} className="border-rule not-first:border-t">
+            <AppLink
+              href={sessionPath(s.id)}
+              className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
+            >
+              <span className="font-semibold">
+                {s.open ? HISTORY.open : (s.film ?? HISTORY.nothingChosen)}
+              </span>
+              <Meta
+                parts={[weekdayDate(s.date), ...s.reactions.map(reactionText)]}
+              />
+            </AppLink>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -867,15 +870,7 @@ function HouseholdServicesSection({
 }: HouseholdServicesSectionProps) {
   const boxes = useRef<HTMLDivElement>(null)
   const { picked, toggle } = usePicked(services, boxes)
-  // A service TMDB lists under another id shows under the Casa's (#938).
-  const held = new Set(services.chosen.map((s) => s.id))
-  const offered =
-    services.offered === null ? null : asHeld(services.offered, held)
-  const common = offered?.slice(0, COMMON_SERVICES) ?? []
-  const rest = offered?.slice(COMMON_SERVICES) ?? []
-  // The Casa's that the list does not give (or all, without it).
-  const listed = new Set(offered?.map((s) => s.id))
-  const unlisted = services.chosen.filter((s) => !listed.has(s.id))
+  const { offered, common, rest, unlisted } = serviceGroups(services)
   return (
     <FoldSection
       id="servicos"
@@ -902,26 +897,13 @@ function HouseholdServicesSection({
               </p>
             )}
             <div ref={boxes} className="flex flex-col gap-lg">
-              {common.length + unlisted.length > 0 && (
-                <ul
-                  aria-label={
-                    offered === null ? SERVICES.title : SERVICES.common
-                  }
-                  className={GRID}
-                >
-                  {[...common, ...unlisted].map((service) => (
-                    <Toggle
-                      key={service.id}
-                      service={service}
-                      checked={picked.has(service.id)}
-                      onChange={(on) => toggle(service.id, on)}
-                    />
-                  ))}
-                </ul>
-              )}
-              {rest.length > 0 && (
-                <Others rest={rest} picked={picked} toggle={toggle} />
-              )}
+              <ServiceChoices
+                common={[...common, ...unlisted]}
+                listed={offered !== null}
+                rest={rest}
+                picked={picked}
+                toggle={toggle}
+              />
             </div>
             <ServicesSubmit busy={busy} listed={offered !== null} />
           </>
@@ -936,6 +918,51 @@ function HouseholdServicesSection({
         </AppLink>
       )}
     </FoldSection>
+  )
+}
+
+function serviceGroups(services: HouseholdServices) {
+  // A service TMDB lists under another id shows under the Casa's (#938).
+  const held = new Set(services.chosen.map((s) => s.id))
+  const offered =
+    services.offered === null ? null : asHeld(services.offered, held)
+  const common = offered?.slice(0, COMMON_SERVICES) ?? []
+  const rest = offered?.slice(COMMON_SERVICES) ?? []
+  // The Casa's that the list does not give (or all, without it).
+  const listed = new Set(offered?.map((s) => s.id))
+  const unlisted = services.chosen.filter((s) => !listed.has(s.id))
+  return { offered, common, rest, unlisted }
+}
+
+function ServiceChoices({
+  common,
+  listed,
+  rest,
+  picked,
+  toggle,
+}: OthersProps & { common: HouseholdServices['chosen']; listed: boolean }) {
+  return (
+    <>
+      {' '}
+      {common.length > 0 && (
+        <ul
+          aria-label={!listed ? SERVICES.title : SERVICES.common}
+          className={GRID}
+        >
+          {common.map((service) => (
+            <Toggle
+              key={service.id}
+              service={service}
+              checked={picked.has(service.id)}
+              onChange={(on) => toggle(service.id, on)}
+            />
+          ))}
+        </ul>
+      )}
+      {rest.length > 0 && (
+        <Others rest={rest} picked={picked} toggle={toggle} />
+      )}
+    </>
   )
 }
 
@@ -1346,26 +1373,32 @@ function Manage({
                   className={`${FIELD} w-full`}
                 />
               </FieldLabel>
-              <button
-                type="submit"
-                disabled={busy}
-                className={buttonClass({
-                  variant: 'secondary',
-                  className: 'self-start',
-                })}
-              >
-                <BusyLabel
-                  busy={busy}
-                  label={page.renameSubmit}
-                  pending={page.renaming}
-                />
-              </button>
+              <RenameSubmit busy={busy} />
             </>
           )}
         </ActionForm>
       </FoldRow>
       <DeleteRow household={household} />
     </RowMenu>
+  )
+}
+
+function RenameSubmit({ busy }: { busy: boolean }) {
+  return (
+    <button
+      type="submit"
+      disabled={busy}
+      className={buttonClass({
+        variant: 'secondary',
+        className: 'self-start',
+      })}
+    >
+      <BusyLabel
+        busy={busy}
+        label={page.renameSubmit}
+        pending={page.renaming}
+      />
+    </button>
   )
 }
 
@@ -1414,17 +1447,8 @@ function HouseholdHead({
 
 /** The Casa's page. `household` is null when the engine cannot run on this
  * server; `self` is the logged-in Dono's Pessoa. */
-export function HouseholdScreen({
-  household,
-  self,
-  notice,
-  refusal,
-  defaults,
-  collection,
-  list,
-  stats,
-  shows,
-}: HouseholdScreenProps) {
+export function HouseholdScreen(props: HouseholdScreenProps) {
+  const { household, refusal } = props
   return (
     <Screen
       title={household === null ? HOUSEHOLDS.title : household.name}
@@ -1447,39 +1471,53 @@ export function HouseholdScreen({
       {household === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
-        <>
-          <HouseholdHead notice={notice} refusal={refusal} />
-          <Members household={household} self={self} />
-          {defaults && (
-            <HouseholdDefaultsSection
-              slug={household.household}
-              defaults={household.defaults}
-              hasServices={household.services.chosen.length > 0}
-              {...defaults}
-            />
-          )}
-          <HouseholdServicesSection
-            household={household.household}
-            services={household.services}
-          />
-          {collection && (
-            <HouseholdCollectionSection
-              household={household.household}
-              {...collection}
-            />
-          )}
-          {list && (
-            <HouseholdListPanel household={household.household} {...list} />
-          )}
-          {shows && <HouseholdShows {...shows} />}
-          <HouseholdHistorySection
-            household={household.household}
-            history={household.history}
-          />
-          {stats !== undefined && <HouseholdStatsSection stats={stats} />}
-        </>
+        <HouseholdSections {...props} household={household} />
       )}
     </Screen>
+  )
+}
+
+function HouseholdSections({
+  household,
+  self,
+  notice,
+  refusal,
+  defaults,
+  collection,
+  list,
+  stats,
+  shows,
+}: HouseholdScreenProps & { household: HouseholdPage }) {
+  return (
+    <>
+      <HouseholdHead notice={notice} refusal={refusal} />
+      <Members household={household} self={self} />
+      {defaults && (
+        <HouseholdDefaultsSection
+          slug={household.household}
+          defaults={household.defaults}
+          hasServices={household.services.chosen.length > 0}
+          {...defaults}
+        />
+      )}
+      <HouseholdServicesSection
+        household={household.household}
+        services={household.services}
+      />
+      {collection && (
+        <HouseholdCollectionSection
+          household={household.household}
+          {...collection}
+        />
+      )}
+      {list && <HouseholdListPanel household={household.household} {...list} />}
+      {shows && <HouseholdShows {...shows} />}
+      <HouseholdHistorySection
+        household={household.household}
+        history={household.history}
+      />
+      {stats !== undefined && <HouseholdStatsSection stats={stats} />}
+    </>
   )
 }
 

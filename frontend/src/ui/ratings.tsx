@@ -275,9 +275,7 @@ function LiveSearch({
   onRate,
   loadRatings,
 }: LiveSearchProps) {
-  const [shown, setShown] = useState<readonly string[]>(() =>
-    initial && 'found' in initial ? initial.found.films.map((f) => f.id) : [],
-  )
+  const [shown, setShown] = useState(() => shownFilms(initial))
   const rated = useRated(loadRatings, given, shown)
   const [picked, setPicked] = useState<FilmMatch | null>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -306,13 +304,7 @@ function LiveSearch({
             aside: ratingText(pending[option.key], rated[option.key]),
           }))
         }
-        onAnswer={(answer) =>
-          setShown(
-            answer && 'found' in answer
-              ? answer.found.films.map((f) => f.id)
-              : [],
-          )
-        }
+        onAnswer={(answer) => setShown(shownFilms(answer))}
         onPick={setPicked}
       />
       {picked && (
@@ -321,14 +313,7 @@ function LiveSearch({
           rated={rated[picked.id]}
           pending={pending[picked.id]}
           onRate={(rating) => {
-            onRate(
-              {
-                id: picked.id,
-                title: foundTitle(picked).title,
-                year: picked.year,
-              },
-              rating,
-            )
+            onRate(searchedFilm(picked), rating)
             setPicked(null)
             requestAnimationFrame(() => field.current?.focus())
           }}
@@ -336,6 +321,14 @@ function LiveSearch({
       )}
     </section>
   )
+}
+
+function searchedFilm(film: FilmMatch): SearchedFilm {
+  return { id: film.id, title: foundTitle(film).title, year: film.year }
+}
+
+function shownFilms(answer: SearchAnswer | null | undefined) {
+  return answer && 'found' in answer ? answer.found.films.map((f) => f.id) : []
 }
 
 /** Her Nota of a film found: in the draft, or written; none. */
@@ -623,38 +616,10 @@ type RatingProps = {
   loadRatings?: LoadRatings
 }
 
-function Rating({
-  queue,
-  search,
-  film,
-  picked,
-  rated,
-  written,
-  settled,
-  onAnswer,
-  feedback,
-  loadCard,
-  loadRatings,
-}: RatingProps) {
-  const voice = useVoice()
-  const sitting = useSitting(queue, settled, onAnswer, voice.clear)
+function Rating(props: RatingProps) {
+  const { queue, search, picked, rated, written, feedback, loadRatings } = props
+  const { voice, sitting, current, cards, count, actions } = useRating(props)
   const { draft, change } = sitting
-  const left = filmsLeft(draft, search, film, picked)
-  const [current] = left
-  const cards = useCards(
-    loadCard,
-    left.map((f) => f.id),
-  )
-  const count = queue.rated + Object.keys(draft.ratings).length
-  const nameOf = (f?: CardFilm) => f && (cards[f.id]?.title ?? f.title)
-  const actions = taps({
-    draft,
-    change,
-    queue,
-    current,
-    say: voice.say,
-    name: nameOf(current) ?? '',
-  })
   return (
     <>
       <Announced text={voice.announced} />
@@ -699,6 +664,39 @@ function Rating({
       )}
     </>
   )
+}
+
+function useRating({
+  queue,
+  search,
+  film,
+  picked,
+
+  settled,
+  onAnswer,
+
+  loadCard,
+}: RatingProps) {
+  const voice = useVoice()
+  const sitting = useSitting(queue, settled, onAnswer, voice.clear)
+  const { draft, change } = sitting
+  const left = filmsLeft(draft, search, film, picked)
+  const [current] = left
+  const cards = useCards(
+    loadCard,
+    left.map((f) => f.id),
+  )
+  const count = queue.rated + Object.keys(draft.ratings).length
+  const nameOf = (f?: CardFilm) => f && (cards[f.id]?.title ?? f.title)
+  const actions = taps({
+    draft,
+    change,
+    queue,
+    current,
+    say: voice.say,
+    name: nameOf(current) ?? '',
+  })
+  return { voice, sitting, current, cards, count, actions }
 }
 
 /** The draft's Notas, by film. */
@@ -1902,16 +1900,17 @@ function RatingFilters({
   )
 }
 
-function RatingPage({
-  view,
-  gallery,
-  more,
-  search,
-  onSearch,
-  onUnsaved,
-  sagas,
-  sagaPending = 0,
-}: RatingPageProps) {
+function RatingPage(props: RatingPageProps) {
+  const {
+    view,
+    gallery,
+    more,
+    search,
+    onSearch,
+    onUnsaved,
+    sagas,
+    sagaPending = 0,
+  } = props
   const state = useGalleryRatingDraft(
     view.person,
     view.self,
@@ -1920,14 +1919,7 @@ function RatingPage({
   )
   const [hidden, hide] = useHidden(view.person)
   const drafting = Object.keys(state.draft).length > 0 || sagaPending > 0
-  const { keep, filters } = queryOf(search)
-  const action = ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)
-  const go =
-    onSearch &&
-    ((next: GallerySearch) => {
-      const { visto: _v, ...rest } = next
-      onSearch({ ...rest, ...keep })
-    })
+  const { keep, filters, action, go } = ratingQuery(props)
   return (
     <Column>
       <RatingHeader view={view} sagas={search.sagas === 'sim'} />
@@ -1966,6 +1958,18 @@ function RatingPage({
       />
     </Column>
   )
+}
+
+function ratingQuery({ search, onSearch }: RatingPageProps) {
+  const { keep, filters } = queryOf(search)
+  const action = ratingModeHref({ ...keep, ...filters }, RATING_MODE_SEND)
+  const go =
+    onSearch &&
+    ((next: GallerySearch) => {
+      const { visto: _v, ...rest } = next
+      onSearch({ ...rest, ...keep })
+    })
+  return { keep, filters, action, go }
 }
 
 export function GalleryRatingScreen({

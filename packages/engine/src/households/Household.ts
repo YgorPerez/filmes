@@ -187,7 +187,6 @@ const decodeHousehold = (
     const createdBy = text(frontmatter.get('created_by'))
     const createdOn = frontmatter.get('created_on')
     const members = frontmatter.get('members') ?? []
-    const services = frontmatter.get('services') ?? []
     if (name === null || createdBy === null)
       return yield* invalid(`${file}: a Casa precisa de name e created_by`)
     if (createdOn === undefined || !(isPyDate(createdOn) || text(createdOn)))
@@ -199,15 +198,7 @@ const decodeHousehold = (
     const defaults = frontmatter.get('defaults') ?? new Map()
     if (!isMapping(defaults))
       return yield* invalid(`${file}: defaults precisa ser um mapa`)
-    const ids = isSequence(services)
-      ? services.flatMap((s) =>
-          isPyInt(s) && typeof s.int === 'number' ? [s.int] : [],
-        )
-      : []
-    if (!isSequence(services) || ids.length !== services.length)
-      return yield* invalid(
-        `${file}: services precisa ser uma lista de ids: ${pyReprValue(services)}`,
-      )
+    const ids = yield* serviceIds(file, frontmatter)
     const list = yield* entriesOf(
       file,
       frontmatter,
@@ -243,6 +234,23 @@ const decodeHousehold = (
       rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
     }
   })
+
+const serviceIds = Effect.fnUntraced(function* (
+  file: string,
+  frontmatter: YamlMapping,
+) {
+  const services = frontmatter.get('services') ?? []
+  const ids = isSequence(services)
+    ? services.flatMap((s) =>
+        isPyInt(s) && typeof s.int === 'number' ? [s.int] : [],
+      )
+    : []
+  if (!isSequence(services) || ids.length !== services.length)
+    return yield* invalid(
+      `${file}: services precisa ser uma lista de ids: ${pyReprValue(services)}`,
+    )
+  return ids
+})
 
 /** The Casa of a slug, or null when there is none. */
 export const readHouseholdFile = (

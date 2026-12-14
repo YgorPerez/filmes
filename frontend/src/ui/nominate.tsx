@@ -361,23 +361,47 @@ function LiveNominate({
         onChange={(event) => live.setQuery(event.target.value)}
       />
       {reply !== null && <Alert>{reply}</Alert>}
-      <div aria-live="polite" className="flex flex-col gap-sm">
-        {live.searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
-        {live.answer && (
-          <NominateResults
-            answer={live.answer}
-            refusals={marks}
-            action={(film, wontEnter) => (
-              <NominateButton
-                film={film}
-                busy={busy}
-                wontEnter={wontEnter}
-                onNominate={nominate}
-              />
-            )}
-          />
-        )}
-      </div>
+      <LiveNominationResults
+        answer={live.answer}
+        searching={live.searching}
+        refusals={marks}
+        busy={busy}
+        nominate={nominate}
+      />
+    </div>
+  )
+}
+
+function LiveNominationResults({
+  answer,
+  searching,
+  refusals,
+  busy,
+  nominate,
+}: {
+  answer: NominateResultsSearchAnswer | null
+  searching: boolean
+  refusals: NominateRefusals
+  busy: string | null
+  nominate: (film: FilmMatch) => void
+}) {
+  return (
+    <div aria-live="polite" className="flex flex-col gap-sm">
+      {searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
+      {answer && (
+        <NominateResults
+          answer={answer}
+          refusals={refusals}
+          action={(film, wontEnter) => (
+            <NominateButton
+              film={film}
+              busy={busy}
+              wontEnter={wontEnter}
+              onNominate={nominate}
+            />
+          )}
+        />
+      )}
     </div>
   )
 }
@@ -781,33 +805,7 @@ function PersonGrid({
       open={open}
       className={row ? 'group' : 'group border-t border-line'}
     >
-      <summary
-        className={
-          row
-            ? 'flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
-            : // Her own line is a link that folds (#1425), not a heading:
-              // body weight, underlined, with the chevron.
-              'flex min-h-touch cursor-pointer list-none items-center gap-xs self-start text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden'
-        }
-      >
-        {row ? (
-          <RowSummary count={count} kind={kind} />
-        ) : (
-          // The link's line says what a tap does, open or folded (#1291).
-          <>
-            <span className="group-open:hidden">
-              {SEEN_CHECK.showOwn(count, kind)}
-            </span>
-            <span className="hidden group-open:inline">
-              {SEEN_CHECK.hideOwn(count, kind)}
-            </span>
-            <InlineIcon
-              name="chevron"
-              className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
-            />
-          </>
-        )}
-      </summary>
+      <PersonSummary row={row} count={count} kind={kind} />
       {failed && (
         <div className="px-xl max-[480px]:px-lg">
           <Alert>{SEEN_CHECK.failed}</Alert>
@@ -834,6 +832,42 @@ function PersonGrid({
         }
       />
     </details>
+  )
+}
+
+function PersonSummary({
+  row,
+  count,
+  kind,
+}: Pick<PersonGridProps, 'row' | 'kind'> & { count: number }) {
+  return (
+    <summary
+      className={
+        row
+          ? 'flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
+          : // Her own line is a link that folds (#1425), not a heading:
+            // body weight, underlined, with the chevron.
+            'flex min-h-touch cursor-pointer list-none items-center gap-xs self-start text-fg underline underline-offset-2 [&::-webkit-details-marker]:hidden'
+      }
+    >
+      {row ? (
+        <RowSummary count={count} kind={kind} />
+      ) : (
+        // The link's line says what a tap does, open or folded (#1291).
+        <>
+          <span className="group-open:hidden">
+            {SEEN_CHECK.showOwn(count, kind)}
+          </span>
+          <span className="hidden group-open:inline">
+            {SEEN_CHECK.hideOwn(count, kind)}
+          </span>
+          <InlineIcon
+            name="chevron"
+            className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
+          />
+        </>
+      )}
+    </summary>
   )
 }
 
@@ -1118,14 +1152,10 @@ export function NominateSheet({
   check,
 }: NominateSheetProps) {
   const field = useRef<HTMLInputElement | null>(null)
-  const [checkFilms] = useState(() => check ?? ownerCheck(session))
-  const { refusals, hear } = useNominationCheck(checkFilms)
-  const { query, setQuery, answer, searching } = useLiveSearch(
-    true,
-    '',
-    null,
+  const { refusals, query, setQuery, answer, searching } = useOwnerSearch(
+    session,
+    check,
     search,
-    hear,
   )
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
@@ -1162,26 +1192,33 @@ export function NominateSheet({
           onChange={(event) => setQuery(event.target.value)}
         />
         {refused !== null && <Alert>{refused}</Alert>}
-        <div aria-live="polite" className="flex flex-col gap-sm">
-          {searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
-          {answer && (
-            <NominateResults
-              answer={answer}
-              refusals={refusals}
-              action={(film, wontEnter) => (
-                <NominateButton
-                  film={film}
-                  busy={busy}
-                  wontEnter={wontEnter}
-                  onNominate={nominate}
-                />
-              )}
-            />
-          )}
-        </div>
+        <LiveNominationResults
+          answer={answer}
+          searching={searching}
+          refusals={refusals}
+          busy={busy}
+          nominate={nominate}
+        />
       </div>
     </Sheet>
   )
+}
+
+function useOwnerSearch(
+  session: NominateSheetProps['session'],
+  check: NominateSheetProps['check'],
+  search: NonNullable<NominateSheetProps['search']>,
+) {
+  const [checkFilms] = useState(() => check ?? ownerCheck(session))
+  const { refusals, hear } = useNominationCheck(checkFilms)
+  const { query, setQuery, answer, searching } = useLiveSearch(
+    true,
+    '',
+    null,
+    search,
+    hear,
+  )
+  return { refusals, query, setQuery, answer, searching }
 }
 
 /** The link's address, carried by the answer's form. */
@@ -1421,35 +1458,46 @@ function PairQuestion({
           {failed && <Alert>{PAIRWISE.failed}</Alert>}
           {/* One form per pair (#1037): the next pair never inherits the
               last one's post. */}
-          <ValidatedForm
-            submit={pairwiseAnswerSubmit}
-            values={{
-              sessao: link.session,
-              chave: link.token,
-              presente: link.person,
-              a: pair[0].id,
-              b: pair[1].id,
-            }}
-            key={`${pair[0].id}-${pair[1].id}`}
-            action="/participar/perguntas/enviar"
-            label={PAIRWISE.title}
-            className="flex flex-col gap-md"
-          >
-            {(busy) => (
-              <PairFields
-                page={page}
-                pair={pair}
-                busy={busy}
-                progress={progress}
-              />
-            )}
-          </ValidatedForm>
+          <PairForm link={link} page={page} pair={pair} progress={progress} />
         </>
       )}
       <AppLink href={back} className={buttonVariants({ variant: 'link' })}>
         {PAIRWISE.back}
       </AppLink>
     </section>
+  )
+}
+
+function PairForm({
+  link,
+  page,
+  pair,
+  progress,
+}: {
+  link: PairwiseLink
+  page: PairwisePage
+  pair: readonly [PairFilm, PairFilm]
+  progress: RefObject<HTMLParagraphElement | null>
+}) {
+  return (
+    <ValidatedForm
+      submit={pairwiseAnswerSubmit}
+      values={{
+        sessao: link.session,
+        chave: link.token,
+        presente: link.person,
+        a: pair[0].id,
+        b: pair[1].id,
+      }}
+      key={`${pair[0].id}-${pair[1].id}`}
+      action="/participar/perguntas/enviar"
+      label={PAIRWISE.title}
+      className="flex flex-col gap-md"
+    >
+      {(busy) => (
+        <PairFields page={page} pair={pair} busy={busy} progress={progress} />
+      )}
+    </ValidatedForm>
   )
 }
 

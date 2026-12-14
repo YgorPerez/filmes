@@ -682,19 +682,7 @@ export const pairwiseAnswers = (
             ...gestures.map((g) => g.film),
           ]),
         ]
-        const films = new Map(
-          (yield* db.all(FILMS_BY_ID, JSON.stringify(ids))).map((row) => [
-            text(row, 'id'),
-            filmOf(row),
-          ]),
-        )
-        const names = new Map(
-          (yield* db.all(
-            `SELECT j.value AS slug, COALESCE(p.nome, j.value) AS nome
-             FROM json_each(?) j LEFT JOIN pessoas p ON p.slug = j.value`,
-            JSON.stringify(people),
-          )).map((row) => [text(row, 'slug'), text(row, 'nome')]),
-        )
+        const { films, names } = yield* waitingDetails(db, people, ids)
         const out: WaitingAnswers[] = []
         for (const person of people) {
           const groups = yield* groupChoices(
@@ -724,6 +712,27 @@ export const pairwiseAnswers = (
       }),
     )
   })
+
+const waitingDetails = Effect.fnUntraced(function* (
+  db: Connection,
+  people: readonly string[],
+  ids: readonly string[],
+) {
+  const films = new Map(
+    (yield* db.all(FILMS_BY_ID, JSON.stringify(ids))).map((row) => [
+      text(row, 'id'),
+      filmOf(row),
+    ]),
+  )
+  const names = new Map(
+    (yield* db.all(
+      `SELECT j.value AS slug, COALESCE(p.nome, j.value) AS nome
+             FROM json_each(?) j LEFT JOIN pessoas p ON p.slug = j.value`,
+      JSON.stringify(people),
+    )).map((row) => [text(row, 'slug'), text(row, 'nome')]),
+  )
+  return { films, names }
+})
 
 /** Records a Presente's waiting answers: the chosen films become Notas
  * of `PAIRWISE_RATING` and the others Já vistos with no Nota, skipping a
@@ -798,66 +807,68 @@ export const decidePairwise = (
         author,
         message: `pairwise ${record ? 'record' : 'discard'} ${session} ${decision.person}`,
       },
-      (db) =>
-        Effect.gen(function* () {
-          const read = yield* readSession(session)
-          const front = new Map(read.frontmatter)
-          let person = yield* resolvePerson(decision.person)
-          const slug = person.slug
-          const mine = pairwiseList
-            .waiting(front)
-            .filter(([, a]) => a.person === slug)
-          const picks = waitingGroupPicksOf(front, slug)
-          let added = 0
-          if (record) {
-            const recorded = yield* recordAnswers(db, {
-              person,
-              mine,
-              session,
-              today,
-            })
-            const picked = yield* addGroupPicks(yield* required(db), {
-              person: recorded.person,
-              groups: picks.flatMap(([, groups]) => groups),
-              session,
-              today,
-            })
-            person = picked.person
-            added = recorded.added + picked.added
-            if (added > 0) yield* savePersonAndSync(db, person)
-          }
-          const mark = record ? 'recorded_on' : 'discarded_on'
-          const gestures = waitingGestures(front).filter(
-            (g) => g.person === slug,
-          )
-          if (record && gestures.length > 0) {
-            person = yield* recordGestures(db, {
-              person,
-              gestures,
-              session,
-              today,
-            })
-            added += gestures.length
-          }
-          settleGestures(front, record ? 'record' : 'discard', today, slug)
-          pairwiseList.settle(
-            front,
-            mine.map(([index]) => index),
-            mark,
-            today,
-          )
-          groupPicks.settle(
-            front,
-            picks.map(([index]) => index),
-            mark,
-            today,
-          )
-          if (mine.length > 0 || picks.length > 0 || gestures.length > 0)
-            yield* writeSession(session, front, read.body)
-          return { person: slug, added }
-        }),
+      (db) => settlePairwise(db, decision, today),
     )
   })
+
+const settlePairwise = Effect.fnUntraced(function* (
+  db: Connection | null,
+  decision: PairwiseDecision,
+  today: string,
+) {
+  const { session, record } = decision
+  const read = yield* readSession(session)
+  const front = new Map(read.frontmatter)
+  let person = yield* resolvePerson(decision.person)
+  const slug = person.slug
+  const mine = pairwiseList.waiting(front).filter(([, a]) => a.person === slug)
+  const picks = waitingGroupPicksOf(front, slug)
+  let added = 0
+  if (record) {
+    const recorded = yield* recordAnswers(db, {
+      person,
+      mine,
+      session,
+      today,
+    })
+    const picked = yield* addGroupPicks(yield* required(db), {
+      person: recorded.person,
+      groups: picks.flatMap(([, groups]) => groups),
+      session,
+      today,
+    })
+    person = picked.person
+    added = recorded.added + picked.added
+    if (added > 0) yield* savePersonAndSync(db, person)
+  }
+  const mark = record ? 'recorded_on' : 'discarded_on'
+  const gestures = waitingGestures(front).filter((g) => g.person === slug)
+  if (record && gestures.length > 0) {
+    person = yield* recordGestures(db, {
+      person,
+      gestures,
+      session,
+      today,
+    })
+    added += gestures.length
+  }
+  settleGestures(front, record ? 'record' : 'discard', today, slug)
+  pairwiseList.settle(
+    front,
+    mine.map(([index]) => index),
+    mark,
+    today,
+  )
+  groupPicks.settle(
+    front,
+    picks.map(([index]) => index),
+    mark,
+    today,
+  )
+  if (mine.length > 0 || picks.length > 0 || gestures.length > 0)
+    yield* writeSession(session, front, read.body)
+  return { person: slug, added }
+})
 
 export type DeleteSessionRequest = {
   readonly session: string
@@ -1046,21 +1057,7 @@ export const sessionRequestEditDraft = (id: string) =>
   Effect.gen(function* () {
     const front = yield* openSessionFront(id)
     const asked = yield* sessionRedoRequest(id)
-    const context = front.get('context')
-    const list = isMapping(context) ? context.get('constraints') : undefined
-    const stored = (isSequence(list) ? list : [])
-      .filter(isMapping)
-      .map((item) => yamlToJson(item) as Record<string, unknown>)
-    const films = stored.find((c) => c['name'] === 'similar')?.['films']
-    const people = stored.find((c) => c['name'] === 'with_person')?.['people']
-    const exceptions = stored.find((c) => c['name'] === 'exceptions')?.['films']
-    const ours = stored.find((c) => c['name'] === 'only_ours')
-    const lists = stored.find((c) => c['name'] === 'list_filters')
-    const services = ours?.['services']
-    const collectionOf = ours?.['household']
-    const mode = SERIES_ORDER_MODES.find(
-      (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
-    )
+
     const household = front.get('household')
     const draft: SessionRequestEdit & {
       readonly attendees: ReadonlyArray<string>
@@ -1079,33 +1076,54 @@ export const sessionRequestEditDraft = (id: string) =>
       ) as Pick<SessionRequestEdit, (typeof EDIT_FIELDS)[number]>),
       attendees: asked.attendees ?? [],
       moods: asked.moods ?? [],
-      ...(Array.isArray(films) &&
-        films.length > 0 && { similar: films.map(String) }),
-      ...(Array.isArray(people) &&
-        people.length > 0 && { withPeople: people.map(String) }),
-      ...(Array.isArray(exceptions) &&
-        exceptions.length > 0 && { exceptions: exceptions.map(String) }),
-      ...(mode !== undefined &&
-        mode !== DEFAULT_SERIES_ORDER && { seriesOrder: mode }),
-      ...(ours !== undefined && {
-        onlyOurs: {
-          services: Array.isArray(services) ? services.map(Number) : [],
-          // The Casa whose Coleção counts too (#656).
-          ...(typeof collectionOf === 'string' && { household: collectionOf }),
-        },
-      }),
-      // The list filters (#988), without the labels the version kept.
-      ...(lists !== undefined && {
-        filters: {
-          ...(isRecord(lists['include']) && { include: lists['include'] }),
-          ...(isRecord(lists['exclude']) && { exclude: lists['exclude'] }),
-        },
-      }),
+      ...draftConstraints(front),
       ...(typeof household === 'string' && household !== '' && { household }),
       ...(asked.kind === 'show' && { kind: 'show' as const }),
     }
     return draft
   })
+
+function draftConstraints(front: YamlMapping) {
+  const context = front.get('context')
+  const list = isMapping(context) ? context.get('constraints') : undefined
+  const stored = (isSequence(list) ? list : [])
+    .filter(isMapping)
+    .map((item) => yamlToJson(item) as Record<string, unknown>)
+  const films = stored.find((c) => c['name'] === 'similar')?.['films']
+  const people = stored.find((c) => c['name'] === 'with_person')?.['people']
+  const exceptions = stored.find((c) => c['name'] === 'exceptions')?.['films']
+  const ours = stored.find((c) => c['name'] === 'only_ours')
+  const lists = stored.find((c) => c['name'] === 'list_filters')
+  const services = ours?.['services']
+  const collectionOf = ours?.['household']
+  const mode = SERIES_ORDER_MODES.find(
+    (m) => m === stored.find((c) => c['name'] === 'series_order')?.['mode'],
+  )
+  return {
+    ...(Array.isArray(films) &&
+      films.length > 0 && { similar: films.map(String) }),
+    ...(Array.isArray(people) &&
+      people.length > 0 && { withPeople: people.map(String) }),
+    ...(Array.isArray(exceptions) &&
+      exceptions.length > 0 && { exceptions: exceptions.map(String) }),
+    ...(mode !== undefined &&
+      mode !== DEFAULT_SERIES_ORDER && { seriesOrder: mode }),
+    ...(ours !== undefined && {
+      onlyOurs: {
+        services: Array.isArray(services) ? services.map(Number) : [],
+        // The Casa whose Coleção counts too (#656).
+        ...(typeof collectionOf === 'string' && { household: collectionOf }),
+      },
+    }),
+    // The list filters (#988), without the labels the version kept.
+    ...(lists !== undefined && {
+      filters: {
+        ...(isRecord(lists['include']) && { include: lists['include'] }),
+        ...(isRecord(lists['exclude']) && { exclude: lists['exclude'] }),
+      },
+    }),
+  }
+}
 
 const isRecord = (value: unknown): value is Record<string, never> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)

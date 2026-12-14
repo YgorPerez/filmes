@@ -1181,129 +1181,149 @@ const latestSnapshot = (person: Person) =>
     (all) => all.at(-1) ?? {},
   )
 
+type TraktRead = {
+  readonly user: string | undefined
+  readonly token: string | null
+  readonly author: Author
+  /** Why she cannot be read, when nothing links her. */
+  readonly unlinked?: string
+}
+
 /** Reads her Trakt by `user`, or with `token`, or by the username she was
  * linked to, and keeps it. */
 const readTrakt = (
   connection: TraktConnection,
   person: Person,
-  input: {
-    readonly user: string | undefined
-    readonly token: string | null
-    readonly author: Author
-    /** Why she cannot be read, when nothing links her. */
-    readonly unlinked?: string
-  },
+  input: TraktRead,
 ) =>
   Effect.gen(function* () {
-    const { token } = input
-    const user = input.user ?? (token !== null ? 'me' : linkedTraktUser(person))
-    if (user === null)
-      return yield* engineError(
-        'invalid_usage',
-        input.unlinked ??
-          `${person.name} não conectou o Trakt nem tem um usuário do Trakt`,
-        'trakt_not_linked',
-      )
-    if (user !== 'me' && !TRAKT_USER.test(user))
-      return yield* engineError(
-        'invalid_usage',
-        `${JSON.stringify(user)} não é um usuário do Trakt`,
-        'trakt_user_missing',
-      )
-    const lists = yield* readTraktLists(user, connection.clientId, token).pipe(
-      Effect.catchTag('SourceFailure', (failure) =>
-        Effect.fail(
-          engineError(
-            'source_unavailable',
-            `o Trakt não respondeu (${failure.reason})`,
-          ),
-        ),
-      ),
-    )
-    if (lists === 'missing')
-      return yield* engineError(
-        'invalid_usage',
-        `o Trakt não tem o usuário ${user}`,
-        'trakt_user_missing',
-      )
-    if (lists === 'private')
-      return yield* engineError(
-        'source_unavailable',
-        `o perfil ${user} do Trakt é privado`,
-        'trakt_private',
-      )
-    const { shows, showsFailed, ...films } = lists
-    // A list of the shows that did not answer: the one before, if any.
-    const before = showsFailed === null ? {} : yield* latestSnapshot(person)
-    const kept = Object.fromEntries(
-      TRAKT_SHOW_LISTS.flatMap((key) => {
-        const list = shows[key] ?? before[key]
-        return Array.isArray(list) ? [[key, list]] : []
-      }),
-    )
-    const content = Buffer.from(
-      `${JSON.stringify({ user, ...films, ...kept })}\n`,
+    const { user, content, showsFailed } = yield* fetchTraktSnapshot(
+      connection,
+      person,
+      input,
     )
     const writer = yield* DataStore
     return yield* writer.transaction(
       { author: input.author, message: `sync trakt ${person.slug}: ${user}` },
-      (db) =>
-        Effect.gen(function* () {
-          yield* requireImportTables(db)
-          const before = yield* traktFactCounts(db, person.slug)
-          const showsBefore = yield* traktShowCounts(db, person.slug)
-          const taste = yield* tasteSnapshot(db, person.slug)
-          const kept = yield* storeImport(
-            person,
-            TRAKT_API_KIND,
-            user === 'me' ? CONNECTED : `@${user}`,
-            content,
-            'json',
-          )
-          const current = yield* dropOlderSnapshots(kept.person, kept.file)
-          const report = yield* loadPersonTrakt(
-            db,
-            current,
-            yield* personTraktRows(current),
-          )
-          const episodes = yield* mergeTraktEpisodes(
-            db,
-            current,
-            yield* attempt(
-              () => readTraktSnapshotTv(kept.file, content).episodes,
-            ),
-          )
-          const after = yield* traktFactCounts(db, person.slug)
-          const showsAfter = yield* traktShowCounts(db, person.slug)
-          const done: TraktSync = {
-            ...report,
-            person: person.slug,
-            user,
-            file: kept.file,
-            newFile: kept.new,
-            facts: after,
-            changes: yield* tasteChange(db, person.slug, TRAKT_KIND, taste),
-            newFacts: {
-              ratings: after.ratings - before.ratings,
-              seen: after.seen - before.seen,
-              watchlist: after.watchlist - before.watchlist,
-            },
-            showFacts: showsAfter,
-            newShowFacts: {
-              ratings: showsAfter.ratings - showsBefore.ratings,
-              watchlist: showsAfter.watchlist - showsBefore.watchlist,
-            },
-            episodes,
-            attributions: [TRAKT_ATTRIBUTION],
-            ...(showsFailed !== null && {
-              showsMissing: true,
-              warnings: [showsFailedWarning(person.name, showsFailed)],
-            }),
-          }
-          return done
-        }),
+      (db) => storeTraktSnapshot(db, person, user, content, showsFailed),
     )
   })
+
+const storeTraktSnapshot = Effect.fnUntraced(function* (
+  db: Connection,
+  person: Person,
+  user: string,
+  content: Buffer,
+  showsFailed: string | null,
+) {
+  yield* requireImportTables(db)
+  const before = yield* traktFactCounts(db, person.slug)
+  const showsBefore = yield* traktShowCounts(db, person.slug)
+  const taste = yield* tasteSnapshot(db, person.slug)
+  const kept = yield* storeImport(
+    person,
+    TRAKT_API_KIND,
+    user === 'me' ? CONNECTED : `@${user}`,
+    content,
+    'json',
+  )
+  const current = yield* dropOlderSnapshots(kept.person, kept.file)
+  const report = yield* loadPersonTrakt(
+    db,
+    current,
+    yield* personTraktRows(current),
+  )
+  const episodes = yield* mergeTraktEpisodes(
+    db,
+    current,
+    yield* attempt(() => readTraktSnapshotTv(kept.file, content).episodes),
+  )
+  const after = yield* traktFactCounts(db, person.slug)
+  const showsAfter = yield* traktShowCounts(db, person.slug)
+  const done: TraktSync = {
+    ...report,
+    person: person.slug,
+    user,
+    file: kept.file,
+    newFile: kept.new,
+    facts: after,
+    changes: yield* tasteChange(db, person.slug, TRAKT_KIND, taste),
+    newFacts: {
+      ratings: after.ratings - before.ratings,
+      seen: after.seen - before.seen,
+      watchlist: after.watchlist - before.watchlist,
+    },
+    showFacts: showsAfter,
+    newShowFacts: {
+      ratings: showsAfter.ratings - showsBefore.ratings,
+      watchlist: showsAfter.watchlist - showsBefore.watchlist,
+    },
+    episodes,
+    attributions: [TRAKT_ATTRIBUTION],
+    ...(showsFailed !== null && {
+      showsMissing: true,
+      warnings: [showsFailedWarning(person.name, showsFailed)],
+    }),
+  }
+  return done
+})
+
+const fetchTraktSnapshot = Effect.fnUntraced(function* (
+  connection: TraktConnection,
+  person: Person,
+  input: TraktRead,
+) {
+  const { token } = input
+  const user = input.user ?? (token !== null ? 'me' : linkedTraktUser(person))
+  if (user === null)
+    return yield* engineError(
+      'invalid_usage',
+      input.unlinked ??
+        `${person.name} não conectou o Trakt nem tem um usuário do Trakt`,
+      'trakt_not_linked',
+    )
+  if (user !== 'me' && !TRAKT_USER.test(user))
+    return yield* engineError(
+      'invalid_usage',
+      `${JSON.stringify(user)} não é um usuário do Trakt`,
+      'trakt_user_missing',
+    )
+  const lists = yield* readTraktLists(user, connection.clientId, token).pipe(
+    Effect.catchTag('SourceFailure', (failure) =>
+      Effect.fail(
+        engineError(
+          'source_unavailable',
+          `o Trakt não respondeu (${failure.reason})`,
+        ),
+      ),
+    ),
+  )
+  if (lists === 'missing')
+    return yield* engineError(
+      'invalid_usage',
+      `o Trakt não tem o usuário ${user}`,
+      'trakt_user_missing',
+    )
+  if (lists === 'private')
+    return yield* engineError(
+      'source_unavailable',
+      `o perfil ${user} do Trakt é privado`,
+      'trakt_private',
+    )
+  const { shows, showsFailed, ...films } = lists
+  // A list of the shows that did not answer: the one before, if any.
+  const before = showsFailed === null ? {} : yield* latestSnapshot(person)
+  const kept = Object.fromEntries(
+    TRAKT_SHOW_LISTS.flatMap((key) => {
+      const list = shows[key] ?? before[key]
+      return Array.isArray(list) ? [[key, list]] : []
+    }),
+  )
+  const content = Buffer.from(
+    `${JSON.stringify({ user, ...films, ...kept })}\n`,
+  )
+  return { user, content, showsFailed }
+})
 
 /** Reads the Pessoa's Trakt and keeps it (`sincronizar agora`). */
 export const syncTrakt = (
