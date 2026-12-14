@@ -30,7 +30,6 @@ import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
 import { Route as ContaExcluirRouteImport } from './routes/conta/excluir'
-import { Route as DiarioEnviarRouteImport } from './routes/diario/enviar'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
 import { Route as ExportarLetterboxdListaDotcsvRouteImport } from './routes/exportar/letterboxd-lista[.]csv'
@@ -268,11 +267,6 @@ const AvisosInscricaoRoute = AvisosInscricaoRouteImport.update({
 const ContaExcluirRoute = ContaExcluirRouteImport.update({
   id: '/conta/excluir',
   path: '/conta/excluir',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const DiarioEnviarRoute = DiarioEnviarRouteImport.update({
-  id: '/diario/enviar',
-  path: '/diario/enviar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExportarIndexRoute = ExportarIndexRouteImport.update({
@@ -996,7 +990,6 @@ export interface FileRoutesByFullPath {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/conta/excluir': typeof ContaExcluirRoute
-  '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -1151,7 +1144,6 @@ export interface FileRoutesByTo {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/conta/excluir': typeof ContaExcluirRoute
-  '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -1310,7 +1302,6 @@ export interface FileRoutesById {
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
   '/conta/excluir': typeof ContaExcluirRoute
-  '/diario/enviar': typeof DiarioEnviarRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -1470,7 +1461,6 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/conta/excluir'
-    | '/diario/enviar'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
@@ -1625,7 +1615,6 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/conta/excluir'
-    | '/diario/enviar'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
@@ -1783,7 +1772,6 @@ export interface FileRouteTypes {
     | '/avisos/chave'
     | '/avisos/inscricao'
     | '/conta/excluir'
-    | '/diario/enviar'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
@@ -1934,7 +1922,6 @@ export interface RootRouteChildren {
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
   ContaExcluirRoute: typeof ContaExcluirRoute
-  DiarioEnviarRoute: typeof DiarioEnviarRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
   ExportarLetterboxdWatchlistDotcsvRoute: typeof ExportarLetterboxdWatchlistDotcsvRoute
@@ -2164,13 +2151,6 @@ declare module '@tanstack/react-router' {
       path: '/conta/excluir'
       fullPath: '/conta/excluir'
       preLoaderRoute: typeof ContaExcluirRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/diario/enviar': {
-      id: '/diario/enviar'
-      path: '/diario/enviar'
-      fullPath: '/diario/enviar'
-      preLoaderRoute: typeof DiarioEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/exportar/': {
@@ -3273,7 +3253,6 @@ const rootRouteChildren: RootRouteChildren = {
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
   ContaExcluirRoute: ContaExcluirRoute,
-  DiarioEnviarRoute: DiarioEnviarRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,
   ExportarLetterboxdWatchlistDotcsvRoute:

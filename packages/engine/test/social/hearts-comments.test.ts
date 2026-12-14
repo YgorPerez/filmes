@@ -13,8 +13,7 @@ import {
   commentEdit,
   commentRemove,
   publicComments,
-  diaryAdd,
-  diaryEdit,
+  personEdit,
   heart,
   listCreate,
   personCreate,
@@ -27,6 +26,7 @@ import {
   unheart,
   type RunOptions,
 } from '../../src/index.ts'
+import { legacyEntry } from './watch.ts'
 import { FIXTURE_TODAY, useFixture, type Fixture } from '../fixture.ts'
 
 const AUTHOR = { name: 'Teste', email: 'teste@example.org' }
@@ -66,16 +66,25 @@ const rows = (database: string, sql: string) => {
   }
 }
 
-/** Ana's public entry and public Lista, and Beto and Carla to react. */
+/** Ana's public watch that was a Diário entry (#1744: it keeps the
+ * entry's target), her public Lista, and Beto and Carla to react. */
 const scene = async (fixture: Fixture) => {
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
   const carla = await signUp(fixture, 'carla', 'Carla')
-  const entry = await fixture.ok(
-    diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol no fim.' }),
-    {},
-    ana.as,
-  )
+  legacyEntry(fixture.docs, ana.person, '2026-11-20-1', {
+    film: 'tt9000101',
+    watched: '2026-11-20',
+    rating: 9,
+    writeup: 'O farol no fim.',
+  })
+  legacyEntry(fixture.docs, ana.person, '2026-11-20-2', {
+    film: 'tt9000102',
+    watched: '2026-11-20',
+    private: true,
+  })
+  await fixture.ok(reloadData)
+  const entry = { id: '2026-11-20-1' }
   const list = await fixture.ok(
     listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }),
     {},
@@ -132,12 +141,8 @@ test('a heart is idempotent, counted, and undone', async () => {
 
 test('only a public item she sees takes a heart, never her own', async () => {
   const fixture = useFixture()
-  const { ana, beto, entryId, review } = await scene(fixture)
-  const hidden = await fixture.ok(
-    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
-    {},
-    ana.as,
-  )
+  const { ana, beto, review } = await scene(fixture)
+  const hidden = { id: '2026-11-20-2' }
 
   for (const target of [
     `diary:${hidden.id}`,
@@ -167,7 +172,12 @@ test('only a public item she sees takes a heart, never her own', async () => {
   // An entry made private takes no more hearts; the one it had stays.
   await fixture.ok(heart({ target: review }), {}, beto.as)
   await fixture.ok(
-    diaryEdit({ id: entryId, visibility: 'private' }),
+    personEdit({
+      person: ana.person,
+      kind: 'seen',
+      id: 'tt9000101',
+      private: true,
+    }),
     {},
     ana.as,
   )

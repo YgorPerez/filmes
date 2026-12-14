@@ -28,6 +28,10 @@
 //
 // None of them enters the fato_id: editing them keeps the watch's id.
 //
+// A watch that was an entry of the Diário (#1744) ends with the entry's id,
+// `· diário 2026-11-20-1`: its fato_id is the entry's (`diario:`), so the
+// Fato and what a Curtida or a comment names (`diary:<id>`) stay.
+//
 // An item corrected on the Pessoa's page (#330) keeps its date and ends with
 // `· editado AAAA-MM-DD`, the day of the last edit; a Veto has `edited:` in
 // the frontmatter. The edit date is not part of the fato_id.
@@ -167,6 +171,9 @@ export interface Seen {
   readonly spoiler?: true
   /** What she thought of it, "o que achou" (#1742). */
   readonly text?: string
+  /** The Diário entry it was (#1744): its fato_id and target are the
+   * entry's. */
+  readonly entry?: string
   /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
 }
@@ -298,6 +305,7 @@ const SEEN_LINE = new RegExp(
     '(?: · visto em (?<watched>[0-9]{4}-[0-9]{2}-[0-9]{2}))?' +
     '(?<rewatch> · já tinha visto)?(?<private> · só eu)?(?<spoiler> · spoiler)?' +
     '(?: · achou (?<text>"(?:[^"\\\\]|\\\\.)*"))?' +
+    '(?: · diário (?<entry>[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+))?' +
     '(?: · editado (?<edited>[0-9]{4}-[0-9]{2}-[0-9]{2}))?$',
   'u',
 )
@@ -337,6 +345,7 @@ export const seenLine = (s: Seen): string => {
   if (s.private === true) fields.push('só eu')
   if (s.spoiler === true) fields.push('spoiler')
   if (s.text !== undefined) fields.push(`achou ${JSON.stringify(s.text)}`)
+  if (s.entry !== undefined) fields.push(`diário ${s.entry}`)
   if (s.edited !== undefined) fields.push(`${EDITED_MARK} ${s.edited}`)
   return `- ${fields.join(' · ')}`
 }
@@ -374,6 +383,7 @@ const seen = (g: Groups): Seen => ({
   ...(g.private === undefined ? {} : { private: true as const }),
   ...(g.spoiler === undefined ? {} : { spoiler: true as const }),
   ...(g.text === undefined ? {} : { text: JSON.parse(g.text) as string }),
+  ...(g.entry === undefined ? {} : { entry: g.entry }),
   ...(g.edited === undefined ? {} : { edited: g.edited }),
 })
 

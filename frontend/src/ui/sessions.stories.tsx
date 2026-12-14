@@ -542,10 +542,10 @@ export const SessionToldWithComments: Story = {
     await expect(tape).toHaveTextContent('“dormiu no meio”')
     await expect(tape).toHaveTextContent('4 de 5 ★')
     await expect(tape).toHaveTextContent('“a Iara riu do trailer”')
-    // Telling does not write her Diário: the tape offers it (#973).
+    // Telling gives no Nota of hers: the tape offers her page's (#973, #1744).
     await expect(
-      within(tape).getByRole('link', { name: 'Registrar no Diário' }),
-    ).toHaveAttribute('href', '/diario?filme=tt9000104#registrar')
+      within(tape).getByRole('link', { name: 'Dar a minha nota' }),
+    ).toHaveAttribute('href', '/filme/tt9000104#sua-nota')
   },
 }
 

@@ -1,9 +1,9 @@
-import type { DiaryEntryJson, PublicCommentJson } from '@filmes/engine'
+import type { HistoryItem, PublicCommentJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
-import { diaryEntryPath, type ReactionAnswer } from '#/content/reaction-form'
+import { watchPagePath, type ReactionAnswer } from '#/content/reaction-form'
 import type { ReactionsData } from '#/platform/reactions'
 import { shortDate } from './dates'
-import { DiaryEntryMeta, DiaryEntryWriteup } from './diary-entry-text'
+import { WatchMeta, WatchText } from './history-watch-text'
 import { Notice } from './ds/notice'
 import { SkeletonText } from './ds/skeleton'
 import { PROFILE } from './profile.copy'
@@ -13,17 +13,17 @@ import { SocialPage } from './social-page'
 import { filmPath } from '#/content/releases-address'
 import { Poster } from './ds/poster'
 
-// `/u/<handle>/diario/<id>` (#602, map #459; on the design system in
-// #993): one entry of her Diário, open to whoever sees her Perfil. The way
-// back to her Perfil ("Diário de Ana"), the film (its poster and title
+// `/u/<handle>/historico/<id>` (#602, map #459, #1743; on the design system in
+// #993): one watch of her Histórico, open to whoever sees her Perfil. The way
+// back to her Perfil ("Histórico de Ana"), the film (its poster and title
 // open its page for whoever is logged in, #1039), the day, the Nota and
-// the Resenha (a Spoiler folded), then its Curtidas and comments. Her own
-// private entry shows to her alone, with nothing to heart or comment; an
+// what she thought (a Spoiler folded), then its Curtidas and comments. Her own
+// private watch shows to her alone, with nothing to heart or comment; an
 // Oculto one, to her and the admins with the notice.
 
-export function DiaryEntryScreen({
+export function HistoryWatchScreen({
   author,
-  entry,
+  watch,
   cover = null,
   linked = false,
   reactions,
@@ -33,12 +33,12 @@ export function DiaryEntryScreen({
   notice,
 }: {
   author: { readonly handle: string; readonly name: string }
-  entry: DiaryEntryJson
+  watch: HistoryItem
   /** The film's poster. */
   cover?: string | null
   /** The film's page is open to whoever looks: she is logged in. */
   linked?: boolean
-  /** Null for a private entry, which takes none. */
+  /** Null for a private watch, which takes none. */
   reactions: ReactionsData | null
   answer?: ReactionAnswer
   editing?: string
@@ -48,29 +48,29 @@ export function DiaryEntryScreen({
 }) {
   return (
     <SocialPage
-      title={<EntryTitle entry={entry} linked={linked} />}
-      lead={<DiaryEntryMeta entry={entry} />}
+      title={<EntryTitle watch={watch} linked={linked} />}
+      lead={<WatchMeta watch={watch} />}
       back={{
         href: `/u/${encodeURIComponent(author.handle)}#historico`,
         label: `${PROFILE.entry.of} ${author.name}`,
       }}
     >
-      {cover && <EntryCover entry={entry} cover={cover} linked={linked} />}
+      {cover && <EntryCover watch={watch} cover={cover} linked={linked} />}
       <article className="flex flex-col gap-4">
-        {entry.hidden && (
+        {watch.hidden && (
           <Notice tone="alert">
-            {REACTIONS.hidden(shortDate(entry.hidden.on), entry.hidden.reason)}
+            {REACTIONS.hidden(shortDate(watch.hidden.on), watch.hidden.reason)}
           </Notice>
         )}
-        {entry.visibility === 'private' && (
+        {watch.visibility === 'private' && (
           <Notice>{PROFILE.entry.private}</Notice>
         )}
-        <DiaryEntryWriteup entry={entry} />
+        <WatchText watch={watch} />
       </article>
       {reactions && (
         <Reactions
           data={reactions}
-          back={diaryEntryPath(author.handle, entry.id)}
+          back={watchPagePath(author.handle, watch)}
           answer={answer}
           editing={editing}
           moderation={moderation}
@@ -83,30 +83,30 @@ export function DiaryEntryScreen({
 
 /** The film's title, a link to its page for whoever is logged in. */
 function EntryTitle({
-  entry,
+  watch,
   linked,
 }: {
-  entry: DiaryEntryJson
+  watch: HistoryItem
   linked: boolean
 }) {
-  if (!linked) return entry.title
+  if (!linked) return watch.title
   return (
     <a
-      href={filmPath(entry.film)}
+      href={filmPath(watch.film)}
       className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
     >
-      {entry.title}
+      {watch.title}
     </a>
   )
 }
 
 /** The film's poster, a link to its page too when the title is one. */
 function EntryCover({
-  entry,
+  watch,
   cover,
   linked,
 }: {
-  entry: DiaryEntryJson
+  watch: HistoryItem
   cover: string
   linked: boolean
 }) {
@@ -114,7 +114,7 @@ function EntryCover({
     return (
       <Poster
         src={cover}
-        title={entry.title}
+        title={watch.title}
         sizes="160px"
         priority
         className="w-28 min-[560px]:w-40"
@@ -123,18 +123,18 @@ function EntryCover({
   return (
     // The title above is the link a screen reader hears.
     <a
-      href={filmPath(entry.film)}
+      href={filmPath(watch.film)}
       tabIndex={-1}
       aria-hidden="true"
       className="block w-28 min-[560px]:w-40"
     >
-      <Poster src={cover} title={entry.title} sizes="160px" priority />
+      <Poster src={cover} title={watch.title} sizes="160px" priority />
     </a>
   )
 }
 
-/** An entry while it loads: the title, its line and the Resenha. */
-export function DiaryEntrySkeleton() {
+/** An watch while it loads: the title, its line and the Resenha. */
+export function HistoryWatchSkeleton() {
   return (
     <SocialPage title={<SkeletonText width="65%" />} busy>
       <div className="flex flex-col">

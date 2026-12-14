@@ -53,7 +53,7 @@ export const Open: Story = {
     await expect(profile).toHaveTextContent('denunciado por Ana em 20 nov 2026')
     await expect(profile).toHaveTextContent('Assédio')
     const item = canvas.getByRole('listitem', {
-      name: 'Entrada do Diário de Beto',
+      name: 'Vez no Histórico de Beto',
     })
     await expect(
       within(item)

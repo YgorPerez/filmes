@@ -1,23 +1,20 @@
 import { readArrivalsPage } from '#/content/arrivals'
-import { DIARY_PAGE_SIZE } from '#/content/diary-form'
-import { readMyDiary } from '#/content/diary'
 import { readFeedPage } from '#/content/feed'
 import { readWriteupsPage } from '#/content/public-writeups'
 import { readProfileSearch } from '#/content/profile-search'
 import { readFollowList } from '#/content/follows'
-import { readProfileDiary, readProfilePage } from '#/content/profile'
+import { readProfilePage } from '#/content/profile'
 import { readMyHistory, readProfileHistory } from '#/content/history'
-import type { DiaryList } from '@filmes/engine'
 import type { ArrivalsScreenPage } from '#/platform/arrivals'
 import type { FeedScreenPage } from '#/platform/feed'
 import type { WriteupsScreenPage } from '#/platform/public-writeups'
 import type { FollowListPage, FollowSide } from '#/platform/follows'
-import type { ProfileDiaryPage, ProfilePage } from '#/platform/profile'
+import type { ProfilePage } from '#/platform/profile'
 import type { HistoryScreenPage } from '#/platform/history'
 import type { QueryClient } from '@tanstack/react-query'
 import { cursorListQuery, useListPages } from './kit/infinite-list'
 
-// The lists of the Diário, the Feed, the Perfil and Seguir as TanStack
+// The lists of the Histórico, the Feed, the Perfil and Seguir as TanStack
 // Query holds them (#895, map #887): one infinite query each, which the
 // route's loader fills and the screen grows as it scrolls. The Feed pages
 // by the engine's cursor; the others by page number, which is the cursor
@@ -104,30 +101,14 @@ export const arrivalsQuery = () =>
     (page: ArrivalsScreenPage) => page.next,
   )
 
-/** The logged-in Dono's Diário (`/diario`). */
-export const myDiaryQuery = () =>
-  cursorListQuery(
-    ['diario'],
-    (cursor) => readMyDiary({ data: { page: pageOf(cursor) } }),
-    (list: DiaryList) =>
-      after(list.page, list.page * DIARY_PAGE_SIZE < list.total),
-  )
-
-/** The Perfil at `handle`: the first page is the whole Perfil, the
- * others only its Diário. */
+/** The Perfil at `handle`: one page, the whole Perfil; her Histórico is
+ * its own query (`profileHistoryQuery`). */
 export const profileQuery = (handle: string, asFollower = false) =>
-  cursorListQuery<ProfilePage | ProfileDiaryPage | 'unknown'>(
+  cursorListQuery<ProfilePage | 'unknown'>(
     asFollower ? ['perfil', handle, 'seguidor'] : ['perfil', handle],
-    (cursor) => {
-      const view = asFollower ? { asFollower } : {}
-      return cursor === undefined
-        ? readProfilePage({ data: { handle, page: 1, ...view } })
-        : readProfileDiary({ data: { handle, page: pageOf(cursor), ...view } })
-    },
-    (page) =>
-      page === 'unknown'
-        ? null
-        : after(page.diary.page, page.diary.page < page.diary.pages),
+    () =>
+      readProfilePage({ data: { handle, ...(asFollower && { asFollower }) } }),
+    () => null,
   )
 
 /** The logged-in Dono's Histórico (`/historico`, #1743), a page at a
@@ -178,28 +159,18 @@ export function followListView(
   }
 }
 
-/** The Perfil the pages hold: the first page's Perfil, Favoritos and Listas, and
- * her Diário on every page read; null when the first could not be read. */
+/** The Perfil the pages hold: the first page's Perfil, Favoritos and
+ * Listas; null when it could not be read. */
 export function profileView(
-  pages: ReadonlyArray<ProfilePage | ProfileDiaryPage | 'unknown' | null>,
+  pages: ReadonlyArray<ProfilePage | 'unknown' | null>,
 ) {
   const first = pages[0]
   if (first === undefined || first === null || first === 'unknown') return null
-  if (!('profile' in first)) return null
-  const read = pages.filter((page) => page !== null && page !== 'unknown')
-  const last = read.at(-1)?.diary
   return {
     profile: first.profile,
     ...(first.asFollower && { asFollower: first.asFollower }),
     lists: first.lists,
     favorites: first.favorites,
-    diary: {
-      entries: read.flatMap((page) => page.diary.entries),
-      counts: Object.fromEntries(
-        read.flatMap((page) => Object.entries(page.diary.counts)),
-      ),
-      more: last !== undefined && last.page < last.pages,
-    },
   }
 }
 

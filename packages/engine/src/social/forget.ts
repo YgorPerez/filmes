@@ -53,8 +53,9 @@ const BLOCKS_FOLDER = 'blocks'
 const fileSlug = (folder: string, path: string) =>
   path.slice(folder.length + 1, -'.md'.length)
 
-/** The target of a Diário entry or a Lista among her removed documents
- * (`diary/<slug>/<id>.md`, `lists/<slug>/<id>.md`). */
+/** The target of a Lista, or of a Diário entry not yet moved into her
+ * Histórico (#1744), among her removed documents (`lists/<slug>/<id>.md`,
+ * `diary/<slug>/<id>.md`). */
 const ITEM_PATH = /^(diary|lists)\/[^/]+\/([^/]+)\.md$/u
 
 const itemTarget = (path: string): string[] => {
@@ -92,9 +93,16 @@ export const forgetSocial = (
     const removed: string[] = []
     // Every target that goes: her Perfil, her entries and Listas, then the
     // comments on them and hers.
+    const formerEntries = yield* db.all(
+      `SELECT 'diary:' || entry AS target FROM watch_notes
+        WHERE entry IS NOT NULL AND person IN (SELECT value FROM json_each(?))`,
+      JSON.stringify([...slugs]),
+    )
     const gone = new Set([
       ...[...slugs].map((slug) => `profile:${slug}`),
       ...removedPaths.flatMap(itemTarget),
+      // Her watches that were Diário entries keep the entry's target.
+      ...formerEntries.map((row) => String(row['target'])),
     ])
     yield* forgetHearts(db, (t) => goneTarget(t, slugs, gone), slugs)
     for (const said of yield* readPublicComments) {

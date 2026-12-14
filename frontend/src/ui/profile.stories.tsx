@@ -39,7 +39,6 @@ const meta = {
       memberSince: '2026-11-02',
       public: true,
       counts: {
-        diary: 3,
         lists: 0,
         followers: 0,
         following: 0,
@@ -140,7 +139,6 @@ export const NoEntries: Story = {
       memberSince: '2026-12-01',
       public: true,
       counts: {
-        diary: 0,
         lists: 0,
         followers: 0,
         following: 0,
@@ -175,7 +173,6 @@ export const OwnNew: Story = {
       memberSince: '2026-12-06',
       public: true,
       counts: {
-        diary: 0,
         lists: 0,
         followers: 0,
         following: 0,
@@ -204,7 +201,6 @@ export const OwnClosed: Story = {
       memberSince: '2026-11-02',
       public: false,
       counts: {
-        diary: 1,
         lists: 0,
         followers: 0,
         following: 0,

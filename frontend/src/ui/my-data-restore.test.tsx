@@ -32,7 +32,6 @@ const REPORT: RestoreReport = {
   ignored: {
     sessions: 2,
     people: 1,
-    diary: 0,
     lists: 0,
     social: 0,
     households: 0,
@@ -83,7 +82,6 @@ it('with nothing new, says so and has no Restaurar', () => {
         ignored: {
           sessions: 0,
           people: 0,
-          diary: 0,
           lists: 0,
           social: 0,
           households: 0,
@@ -129,7 +127,6 @@ it('counts in the singular and the plural', () => {
         ignored: {
           sessions: 1,
           people: 1,
-          diary: 1,
           lists: 2,
           social: 1,
           households: 0,
@@ -142,9 +139,9 @@ it('counts in the singular and the plural', () => {
   expect(
     screen.getByText(MY_DATA_RESTORE.ignored.sessions(1)).textContent,
   ).toBe('1 Sessão: Sessões não voltam num pacote.')
-  // Her own Diário and Listas apart from the other Pessoas' files (#926).
-  expect(screen.getByText(MY_DATA_RESTORE.ignored.mine(1, 2)).textContent).toBe(
-    '1 entrada do seu Diário e 2 Listas suas: a restauração traz só o gosto. Elas continuam no ZIP.',
+  // Her own Listas apart from the other Pessoas' files (#926).
+  expect(screen.getByText(MY_DATA_RESTORE.ignored.mine(2)).textContent).toBe(
+    '2 Listas suas: a restauração traz só o gosto. Elas continuam no ZIP.',
   )
   expect(MY_DATA_RESTORE.ignored.social(1)).toContain('1 arquivo de quem')
 })

@@ -1,15 +1,13 @@
 import type { ReactNode } from 'react'
-import { brDay } from '#/content/diary-form'
+import { brDay } from '#/content/watch-day'
 import { WATCH_TEXT_MAX } from '#/content/film-action'
 import {
-  formIdOf,
   HISTORY_SEND_PATH,
-  originOf,
   type HistoryNotice,
   type HistoryRefusal,
 } from '#/content/history-form'
 import { titlePath } from '#/content/paths'
-import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
+import { watchPagePath } from '#/content/reaction-form'
 import type { HistoryCard } from '#/platform/history'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
@@ -34,7 +32,7 @@ import { YOU_BACK } from './tab-landings.copy'
 // Each watch is the poster, the title (to the film's page), the day (or
 // that she does not remember), where it came from, her Nota, the Reprise
 // mark and what she wrote, folded when it has a Spoiler. `/historico` is
-// hers: a watch of the app (or a Diário entry, until #1744) has Editar,
+// hers: a watch of the app (a Diário entry became one, #1744) has Editar,
 // the form of its day, Nota, "já tinha visto", "o que achou", spoiler and
 // "só eu", and Apagar, which asks first, both in folds that work before
 // the JavaScript; an import's says where to change it. The Perfil shows
@@ -176,13 +174,11 @@ const titled = (item: HistoryCard) =>
   item.year === null ? item.title : `${item.title} (${item.year})`
 
 /** Where the title leads: on a Perfil, the watch's own page, where its
- * Curtidas and comments are (a Diário entry's, else her film's mark,
- * #1682); on her `/historico`, the film's page. */
+ * Curtidas and comments are (the Diário entry's it was, #1744, else her
+ * film's mark, #1682); on her `/historico`, the film's page. */
 const hrefOf = (item: HistoryCard, handle: string | undefined) => {
   if (handle === undefined) return titlePath(item.film, item.kind)
-  return item.target.startsWith('diary:')
-    ? diaryEntryPath(handle, item.target.slice('diary:'.length))
-    : watchedPath(handle, item.film)
+  return watchPagePath(handle, item)
 }
 
 function HistoryRow({
@@ -195,7 +191,7 @@ function HistoryRow({
   handle?: string
 }) {
   const href = hrefOf(item, handle)
-  const origin = originOf(item.source.kind)
+  const editable = item.editable && item.source.kind === 'app'
   return (
     <>
       {/* The title is the link a screen reader hears. */}
@@ -227,10 +223,10 @@ function HistoryRow({
         <Meta item={item} />
         <Said item={item} />
         {own &&
-          (item.editable && origin !== null ? (
+          (editable ? (
             <div className="flex flex-wrap items-start gap-2">
-              <EditFold item={item} origin={origin} />
-              <RemoveFold item={item} origin={origin} />
+              <EditFold item={item} />
+              <RemoveFold item={item} />
             </div>
           ) : (
             <p className="text-caption text-fg-2">
@@ -296,18 +292,15 @@ function Said({ item }: { item: HistoryCard }) {
 /** The hidden fields every form of a watch sends. */
 function Names({
   item,
-  origin,
   action,
 }: {
   item: HistoryCard
-  origin: 'app' | 'diario'
   action: 'editar' | 'apagar'
 }) {
   return (
     <>
       <input type="hidden" name="acao" value={action} />
-      <input type="hidden" name="origem" value={origin} />
-      <input type="hidden" name="id" value={formIdOf(item)} />
+      <input type="hidden" name="id" value={item.id} />
     </>
   )
 }
@@ -319,13 +312,7 @@ const SUMMARY = buttonClass({
 })
 
 /** Editar: the watch's form, prefilled. */
-function EditFold({
-  item,
-  origin,
-}: {
-  item: HistoryCard
-  origin: 'app' | 'diario'
-}) {
+function EditFold({ item }: { item: HistoryCard }) {
   const { edit } = HISTORY
   return (
     <details className="group w-full">
@@ -337,7 +324,7 @@ function EditFold({
       >
         {(busy) => (
           <>
-            <Names item={item} origin={origin} action="editar" />
+            <Names item={item} action="editar" />
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-0 flex-1 basis-[200px]">
                 <TextField
@@ -409,13 +396,7 @@ function EditFold({
 }
 
 /** Apagar: opening the fold is the question, its button the yes. */
-function RemoveFold({
-  item,
-  origin,
-}: {
-  item: HistoryCard
-  origin: 'app' | 'diario'
-}) {
+function RemoveFold({ item }: { item: HistoryCard }) {
   const { remove } = HISTORY
   return (
     <details className="w-full">
@@ -427,7 +408,7 @@ function RemoveFold({
       >
         {(busy) => (
           <>
-            <Names item={item} origin={origin} action="apagar" />
+            <Names item={item} action="apagar" />
             <p className="text-body-m text-fg">{remove.confirm}</p>
             <div>
               <button

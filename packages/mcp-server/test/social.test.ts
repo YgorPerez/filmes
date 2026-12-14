@@ -1,5 +1,5 @@
-// The Diário and the Listas on the MCP (#607, map #459): the Dono logs a
-// film and keeps her Listas from the chat, always as the Pessoa of the
+// The Histórico (#1744) and the Listas (#607, map #459) on the MCP: the
+// Dono logs a film and keeps her Listas from the chat, always as the Pessoa of the
 // token's Conta (#524).
 
 import assert from 'node:assert/strict'
@@ -26,60 +26,69 @@ const asAccount = async (fixture: Fixture, sub: string, name: string) => {
   }
 }
 
-describe('the Diário on the MCP', () => {
-  test('an entry she adds comes back in her Diário', async () => {
+describe('the Histórico on the MCP', () => {
+  test('a watch she records with a day comes back in her Histórico', async () => {
     const fixture = useFixture()
-    const { mcp } = await asAccount(fixture, 'ana', 'Ana')
+    const { slug, mcp } = await asAccount(fixture, 'ana', 'Ana')
 
-    const added = await mcp.ok('diary_add', {
+    await mcp.ok('person', {
+      action: 'seen',
+      person: slug,
       film: 'tt9000101',
+      rating: '9/10',
       watched: '2026-11-18',
-      rating: 9,
-      writeup: 'O farol no fim.',
+      text: 'O farol no fim.',
       spoiler: true,
-      visibility: 'private',
+      onlyMe: true,
     })
 
-    assert.equal(added.author, 'ana')
-    assert.equal(added.title, 'O Farol de Areia')
-    assert.match(added.factId, /^diario:/)
-    const diary = await mcp.ok('diary_list')
-    assert.equal(diary.handle, 'ana')
-    assert.equal(diary.total, 1)
-    assert.deepEqual(diary.entries, [added])
+    const watches = await mcp.ok('history')
+    assert.equal(watches.total, 1)
+    const [watch] = watches.items
     assert.deepEqual(
-      [added.watched, added.rating, added.spoiler, added.visibility],
-      ['2026-11-18', 9, true, 'private'],
+      [
+        watch.film,
+        watch.title,
+        watch.day,
+        watch.rating,
+        watch.text,
+        watch.spoiler,
+        watch.visibility,
+      ],
+      [
+        'tt9000101',
+        'O Farol de Areia',
+        '2026-11-18',
+        9,
+        'O farol no fim.',
+        true,
+        'private',
+      ],
     )
   })
 
-  test('"não lembro" is a null date, and a bad Nota never reaches the engine', async () => {
-    const fixture = useFixture()
-    const { mcp } = await asAccount(fixture, 'ana', 'Ana')
-
-    const added = await mcp.ok('diary_add', {
-      film: 'tt9000101',
-      watched: null,
-    })
-    assert.equal(added.watched, null)
-    assert.equal(added.visibility, 'public')
-    const refused = await mcp.call('diary_add', {
-      film: 'tt9000101',
-      rating: 11,
-    })
-    assert.equal(refused.isError, true)
-  })
-
-  test('each Conta reads only her own Diário', async () => {
+  test('another Pessoa’s Histórico shows only what her Perfil shows', async () => {
     const fixture = useFixture()
     const ana = await asAccount(fixture, 'ana', 'Ana')
-    await ana.mcp.ok('diary_add', { film: 'tt9000101' })
+    await ana.mcp.ok('person', {
+      action: 'seen',
+      person: ana.slug,
+      film: 'tt9000101',
+    })
+    await ana.mcp.ok('person', {
+      action: 'seen',
+      person: ana.slug,
+      film: 'tt9000102',
+      onlyMe: true,
+    })
     const beto = await asAccount(fixture, 'beto', 'Beto')
 
-    const diary = await beto.mcp.ok('diary_list')
+    const hers = await beto.mcp.ok('history', { person: ana.slug })
 
-    assert.equal(diary.handle, 'beto')
-    assert.deepEqual(diary.entries, [])
+    assert.deepEqual(
+      hers.items.map((item: { film: string }) => item.film),
+      ['tt9000101'],
+    )
   })
 })
 

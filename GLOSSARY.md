@@ -40,11 +40,11 @@ _Evitar_: anônimo
 ## Lado público
 
 **Perfil** [profile, `Profile`]:
-A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no filmes, as entradas do Diário e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Com o interruptor dela ligado (o padrão), mostra também tudo o que ela viu, com a Nota: o Já viu (#1677). Nunca mostra o e-mail, os Vetos, os Relatos, os números de Como o app escolhe, os Declarados, os Presentes de uma Sessão nem a Nota prevista. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
+A página pública de uma Pessoa que tem Conta própria (`self`), no endereço `/u/<slug>`: o nome, desde quando ela está no filmes, o Histórico e as Listas que ela marcou como públicas, quem ela segue e quem a segue. Nasce público, e ela pode fechá-lo em Meu gosto. Com o interruptor dela ligado (o padrão), mostra também tudo o que ela viu, com a Nota: o Já viu (#1677). Nunca mostra o e-mail, os Vetos, os Relatos, os números de Como o app escolhe, os Declarados, os Presentes de uma Sessão nem a Nota prevista. Convidado, criança e Pessoa sem Conta não têm Perfil (mapa #459, [ADR 0012](docs/adr/0012-a-claimed-pessoa-has-a-public-profile.md)).
 _Evitar_: conta, página da Pessoa (é a de Meu gosto e das Pessoas, privada)
 
 **Visibilidade** [visibility, `canSee`; item social [social item, `SocialItem`]; quem olha [viewer, `Viewer`]]:
-A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma entrada do Diário, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
+A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um item social: uma vez do Histórico, uma Lista, um Seguir, um Comentário público ou o próprio Perfil. Quem o escreveu sempre o vê; os outros, só se o Perfil dela é público, o item é público e não está Oculto. O Bloqueio entra na mesma regra (#591, #603).
 _Evitar_: permissão, privacidade
 
 **Histórico** [history; uma vez no Histórico [history item, `HistoryItem`]]:
@@ -52,15 +52,15 @@ Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do 
 _Evitar_: diário (o que ele substitui), log, timeline
 
 **Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
-O registro, que a própria Pessoa faz, de cada vez que viu um filme: o filme, a data (ou "não lembro"), uma Nota se quiser, se foi uma revisão, a Resenha se quiser, o Spoiler e se a entrada é pública ou só dela. Cada entrada é também um Já visto com o Diário como Fonte, e a Nota dela é uma Nota como as outras; mudar ou apagar a entrada muda ou apaga esse Fato.
-_Evitar_: histórico, log
+O registro, que a própria Pessoa fazia, de cada vez que viu um filme. Saiu (#1744): cada entrada virou uma vez do app no Histórico, com o mesmo Fato (`diario:...`) e o mesmo Alvo (`diary:<id>`), e "diário" ficou só o nome da Fonte dela. O de hoje é o Histórico.
+_Evitar_: histórico (é o que o substituiu), log
 
 **Revisão** [rewatched, `rewatched`]:
-A marca, numa entrada do Diário, de que a Pessoa já tinha visto o filme antes. A revisão é uma entrada a mais, com o próprio Já visto; se as duas têm Nota, vale a mais recente, e a Evidência continua com uma linha só. Não é o Já vi, mas reveria [rewatch], que diz que ela veria de novo.
+A marca, numa vez do Histórico (antes, numa entrada do Diário), de que a Pessoa já tinha visto o filme antes. A revisão é uma entrada a mais, com o próprio Já visto; se as duas têm Nota, vale a mais recente, e a Evidência continua com uma linha só. Não é o Já vi, mas reveria [rewatch], que diz que ela veria de novo.
 _Evitar_: rewatch (é o Já vi, mas reveria), reprise
 
 **Resenha** [writeup, `writeup`]:
-O texto que a Pessoa escreve numa entrada do Diário sobre o filme. Não é Evidência nem tem Força: o motor lê a Nota da entrada, não o texto.
+O texto que a Pessoa escreve sobre o filme numa vez do Histórico (o Já vi ou a Nota com o texto; antes, a entrada do Diário). Não é Evidência nem tem Força: o motor lê a Nota, não o texto.
 _Evitar_: review (é o Tipo de Evidência de terceiros), crítica, comentário
 
 **Spoiler** [spoiler, `spoiler`]:
@@ -75,7 +75,7 @@ Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e 
 _Evitar_: amizade, adicionar
 
 **Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:
-O que chega de quem a Pessoa segue: as entradas públicas do Diário, no dia em que foram escritas, as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, e as Escolhas da Sessão, no dia da Sessão, das mais novas para as mais velhas; embaixo, os outros vistos dela, sem dia (#1677). Do que acontece numa Sessão, só entra o filme de cada um.
+O que chega de quem a Pessoa segue: as vezes do Histórico, no dia em que ela viu (#1746), as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, e as Escolhas da Sessão, no dia da Sessão, das mais novas para as mais velhas; embaixo, os outros vistos dela, sem dia (#1677). Do que acontece numa Sessão, só entra o filme de cada um.
 _Evitar_: timeline, mural
 
 **Já viu** [watched mark, `WatchedMark`]:
@@ -86,23 +86,23 @@ _Evitar_: histórico, atividade
 No lado público, o filme de uma Sessão de que a Pessoa foi Presente (o Filme escolhido, ou o Hoje é este confirmado), no dia da Sessão: só ela e o filme, nunca os outros Presentes (#1677).
 
 **Resenhas** [public writeups, `publicWriteups`]:
-A aba de Amigos com as entradas públicas do Diário que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra.
+A aba de Amigos com as vezes públicas que têm Resenha, de qualquer Perfil público, não só de quem a Pessoa segue: primeiro as Populares da semana, pelas Curtidas e Comentários públicos dos últimos 7 dias, depois as mais novas. A resenha importada do Letterboxd não entra.
 _Evitar_: críticas, reviews (review é o Tipo de Evidência de terceiros)
 
 **Amigos que viram** [friends watched, `friendsWatched`]:
-Na página de um filme, a entrada mais recente do Diário sobre ele de cada Pessoa que quem olha segue, das que ela pode ver, com a média das Notas quando há duas ou mais. "Amigo" aqui é só quem ela segue, sem reciprocidade.
+Na página de um filme, a vez mais recente do Histórico com ele de cada Pessoa que quem olha segue, das que ela pode ver, com a média das Notas quando há duas ou mais. "Amigo" aqui é só quem ela segue, sem reciprocidade.
 _Evitar_: amigos (fora deste bloco é Seguir)
 
 **Curtida** [heart, `heart`]:
-O coração que uma Pessoa dá a uma entrada do Diário ou a uma Lista de outra.
+O coração que uma Pessoa dá a uma vez do Histórico, a um filme do Já viu ou a uma Lista de outra.
 _Evitar_: like, gostei (são Reações)
 
 **Comentário público** [public comment, `PublicComment`]:
-O que uma Pessoa escreve embaixo de uma entrada do Diário ou de uma Lista pública, que o Perfil mostra a quem pode vê-la. A autora do item também responde ali.
+O que uma Pessoa escreve embaixo de uma vez do Histórico, de um filme do Já viu ou de uma Lista pública, que o Perfil mostra a quem pode vê-la. A autora do item também responde ali.
 _Evitar_: comentário (é o que um Presente diz no Feedback), resposta
 
 **Alvo** [target, `target`]:
-Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma entrada do Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil), `seen:ana.tt0000001` (um filme do Já viu dela). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
+Um item social nomeado por `<tipo>:<id>`: `diary:2026-11-20-1` (uma vez do Histórico que foi uma entrada do Diário), `list:0123456789` (uma Lista), `comment:2026-11-21-1` (um Comentário público), `profile:ana` (um Perfil), `seen:ana.tt0000001` (um filme do Já viu dela). A Curtida, o Comentário público, a Denúncia e o Oculto dizem do que tratam por ele.
 _Evitar_: objeto, referência
 
 **Denúncia** [flag, `flag`]:
@@ -110,7 +110,7 @@ O aviso que uma Pessoa manda aos admins sobre uma Resenha, uma Lista, um Coment�
 _Evitar_: relato (é o que o Dono diz do gosto de outra Pessoa), reclamação
 
 **Bloqueio** [block, `block`]:
-O que uma Pessoa faz para não ter mais contato com outra. Vale nos dois sentidos: nenhuma das duas vê o Perfil, o Diário, as Listas e os Comentários públicos da outra, nem a segue, curte ou comenta, e quem seguia a outra deixa de seguir.
+O que uma Pessoa faz para não ter mais contato com outra. Vale nos dois sentidos: nenhuma das duas vê o Perfil, o Histórico, as Listas e os Comentários públicos da outra, nem a segue, curte ou comenta, e quem seguia a outra deixa de seguir.
 _Evitar_: silenciar, veto (é sobre filmes)
 
 **Oculto** [hidden, `hidden`]:
@@ -540,7 +540,7 @@ Um dado guardado no banco, com Fonte e data. Ex.: Ana deu 4,5 a Paddington 2 em 
 _Evitar_: dado, sinal
 
 **Fonte** [source, `source`]:
-De onde um Fato veio: uma base pública, o export de uma Pessoa, uma resposta de questionário, uma descrição do Dono, o Feedback de uma Sessão ou o Diário da própria Pessoa.
+De onde um Fato veio: uma base pública, o export de uma Pessoa, uma resposta de questionário, uma descrição do Dono, o Feedback de uma Sessão ou o que a própria Pessoa registrou no app.
 _Evitar_: origem
 
 **Import** [import, `import`; tipo [kind: `letterboxd`, `letterboxd-rss`, `trakt`, `trakt-api`, `imdb`, `simkl`, `tvtime`, `csv`]]:
@@ -652,7 +652,7 @@ _Evitar_: descrição, declarado
 
 **Review** [review, `review`]:
 Um sinal tirado de opiniões de terceiros, que não estão entre as Pessoas, como as tags de uma base pública ou quantos estranhos que gostaram de um filme gostaram de outro.
-_Evitar_: resenha (é o texto do Diário)
+_Evitar_: resenha (é o texto de uma vez do Histórico)
 
 **Vizinhos de gosto** [taste neighbors, `tasteNeighbors`]:
 Os usuários do MovieLens mais perto do gosto de uma Pessoa: os que, nos filmes que ela também viu, deram notas no mesmo percentil que as dela, cada um lido na própria escala. Quantos e com quantos filmes em comum ficam em `[taste_neighbors]` de `config/weights.toml`. O que eles deram a um Candidato é uma Review ("23 pessoas de gosto parecido deram 8,6 de 10 em média a este filme"), com Força pela régua: quantos o viram, quanto concordam e quanto dividem com ela.

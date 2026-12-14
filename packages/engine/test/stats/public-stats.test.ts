@@ -5,7 +5,6 @@
 
 import { expect, test } from 'vite-plus/test'
 import {
-  diaryAdd,
   importLetterboxd,
   joinSession,
   personCreate,
@@ -17,6 +16,7 @@ import {
   type RunOptions,
   type Vars,
 } from '../../src/index.ts'
+import { watch } from '../social/watch.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
 import { RECORDINGS } from '../sources/support.ts'
@@ -64,16 +64,16 @@ const withAna = async (fixture: Fixture) => {
     ana.as,
   )
   await fixture.ok(
-    diaryAdd({ film: 'tt9000101', watched: '2026-11-18', rating: 9 }),
+    watch(ana.person, { film: 'tt9000101', watched: '2026-11-18', rating: 9 }),
     {},
     ana.as,
   )
   await fixture.ok(
-    diaryAdd({
+    watch(ana.person, {
       film: 'tt9000102',
       watched: '2026-11-19',
       rating: 2,
-      visibility: 'private',
+      private: true,
     }),
     {},
     ana.as,

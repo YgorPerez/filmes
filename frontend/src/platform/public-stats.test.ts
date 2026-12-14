@@ -1,5 +1,4 @@
 import {
-  diaryAdd,
   makeEngine,
   signIn,
   type Engine,
@@ -10,6 +9,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { watch } from '../../../packages/engine/test/social/watch.ts'
 import { publicStatsPage, publicYearInReviewPage } from './public-stats'
 
 /** A new Conta and her own Pessoa, as her first login makes them. */
@@ -34,16 +34,16 @@ const withEngine = async <A>(
   }
 }
 
-it('shows anyone her Estatísticas without a private Diário entry', async () => {
+it('shows anyone her Estatísticas without a "só eu" watch', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   await fixture.ok(
-    diaryAdd({ film: 'tt9000101', watched: '2026-11-18', rating: 9 }),
+    watch('ana', { film: 'tt9000101', watched: '2026-11-18', rating: 9 }),
     {},
     ana.as,
   )
   await fixture.ok(
-    diaryAdd({ film: 'tt9000102', rating: 2, visibility: 'private' }),
+    watch('ana', { film: 'tt9000102', rating: 2, private: true }),
     {},
     ana.as,
   )

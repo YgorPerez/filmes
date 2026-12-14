@@ -32,7 +32,6 @@ const sum = (counts: RestoreReport['added']) =>
 const ignoredLines = ({
   sessions,
   people,
-  diary,
   lists,
   social,
   households,
@@ -41,7 +40,7 @@ const ignoredLines = ({
   const { ignored } = MY_DATA_RESTORE
   return [
     sessions > 0 ? ignored.sessions(sessions) : null,
-    diary + lists > 0 ? ignored.mine(diary, lists) : null,
+    lists > 0 ? ignored.mine(lists) : null,
     people > 0 ? ignored.people(people) : null,
     social > 0 ? ignored.social(social) : null,
     households > 0 ? ignored.households(households) : null,

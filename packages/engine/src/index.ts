@@ -1580,6 +1580,8 @@ export {
 export {
   HISTORY_PAGE_SIZE,
   history,
+  historyWatch,
+  type HistoryWatchInput,
   type HistoryInput,
   type HistoryItem,
   type HistoryPage,
@@ -1591,24 +1593,7 @@ export {
   type WatchedMarkInput,
   type WatchedMarkPage,
 } from './social/watched-page.ts'
-export {
-  DIARY_PAGE_SIZE,
-  WRITEUP_MAX,
-  diaryAdd,
-  diaryEdit,
-  diaryEntry,
-  diaryList,
-  diaryRemove,
-  type DiaryAddInput,
-  type DiaryEditInput,
-  type DiaryEntryInput,
-  type DiaryEntryJson,
-  type DiaryList,
-  type DiaryListInput,
-  type DiaryRemoveInput,
-  type DiaryRemoveResult,
-} from './social/diary.ts'
-export type { DiaryEntry } from './social/diary-file.ts'
+export { WRITEUP_MAX } from './people/watch.ts'
 export {
   listClone,
   listCreate,
@@ -1715,7 +1700,6 @@ export {
   FEED_PAGE_SIZE,
   feed,
   type FeedCompany,
-  type FeedDiaryEntry,
   type FeedFilm,
   type FeedInput,
   type FeedItem,
@@ -1729,6 +1713,7 @@ export {
   PUBLIC_REVIEWS_PAGE_SIZE,
   publicWriteups,
   type PublicWriteup,
+  type WriteupWatch,
   type PublicWriteupsInput,
   type PublicWriteupsPage,
 } from './social/public-writeups.ts'

@@ -1,7 +1,7 @@
 import {
   block,
-  diaryAdd,
   makeEngine,
+  reloadData,
   signIn,
   type Engine,
   type RunOptions,
@@ -11,9 +11,10 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { legacyEntry } from '../../../packages/engine/test/social/watch.ts'
 import { Route as Send } from '#/routes/reacoes/enviar'
 import type { Owner } from './owners'
-import { diaryEntryPage, profilePage } from './profile'
+import { historyWatchPage, profilePage } from './profile'
 import { reactionAction, reactionsOf } from './reactions'
 
 const ORIGIN = 'http://localhost'
@@ -56,21 +57,26 @@ const post = (fields: Record<string, string>, origin = ORIGIN) => {
   })
 }
 
-/** Ana's public entry and her private one, and Beto to react. */
+/** Ana's public entry of the Diário and her private one, watches since
+ * the start-up reload (#1744), and Beto to react. */
 const scene = async (fixture: Fixture) => {
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
-  const entry = await fixture.ok(
-    diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol no fim.' }),
-    {},
-    ana.as,
-  )
-  const secret = await fixture.ok(
-    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
-    {},
-    ana.as,
-  )
-  const back = `/u/ana/diario/${entry.id}`
+  const entry = { id: '2026-11-20-1' }
+  const secret = { id: '2026-11-20-2' }
+  legacyEntry(fixture.docs, 'ana', entry.id, {
+    film: 'tt9000101',
+    watched: '2026-11-20',
+    rating: 9,
+    writeup: 'O farol no fim.',
+  })
+  legacyEntry(fixture.docs, 'ana', secret.id, {
+    film: 'tt9000102',
+    watched: '2026-11-20',
+    private: true,
+  })
+  await fixture.ok(reloadData)
+  const back = `/u/ana/historico/${entry.id}`
   return { ana, beto, entry, secret, back, target: `diary:${entry.id}` }
 }
 
@@ -299,31 +305,31 @@ describe('the form route', () => {
   })
 })
 
-describe('the page of a Diário entry', () => {
-  it('shows a public entry to anyone, with whose it is', async () => {
+describe('the page of a watch that was a Diário entry', () => {
+  it('shows a public watch to anyone, with whose it is', async () => {
     const fixture = useFixture()
     const { entry } = await scene(fixture)
 
     const page = await withEngine(fixture, (engine) =>
-      diaryEntryPage(engine, 'ana', entry.id, null),
+      historyWatchPage(engine, 'ana', entry.id, null),
     )
 
     if (page === null || page === 'unknown') throw new Error(String(page))
     expect(page.author).toEqual({ handle: 'ana', name: 'Ana' })
-    expect(page.entry).toMatchObject({
-      id: entry.id,
-      writeup: 'O farol no fim.',
+    expect(page.watch).toMatchObject({
+      target: `diary:${entry.id}`,
+      text: 'O farol no fim.',
     })
   })
 
-  it('shows her private entry to her alone', async () => {
+  it('shows her "só eu" watch to her alone', async () => {
     const fixture = useFixture()
     const { secret, entry } = await scene(fixture)
 
     const own = await withEngine(fixture, (engine) =>
-      diaryEntryPage(engine, 'ana', secret.id, 'ana'),
+      historyWatchPage(engine, 'ana', secret.id, 'ana'),
     )
-    expect(own).toMatchObject({ entry: { id: secret.id } })
+    expect(own).toMatchObject({ watch: { target: `diary:${secret.id}` } })
     for (const [handle, id, viewer] of [
       ['ana', secret.id, 'beto'],
       ['ana', secret.id, null],
@@ -333,14 +339,14 @@ describe('the page of a Diário entry', () => {
     ] as const)
       expect(
         await withEngine(fixture, (engine) =>
-          diaryEntryPage(engine, handle, id, viewer),
+          historyWatchPage(engine, handle, id, viewer),
         ),
       ).toBe('unknown')
   })
 })
 
-describe('the page of a Diário entry, blocked and counted', () => {
-  it('hides the entry and its reactions from a blocked pair, both ways', async () => {
+describe('the page of a watch, blocked', () => {
+  it('hides the watch and its reactions from a blocked pair, both ways', async () => {
     const fixture = useFixture()
     const { ana, entry, target } = await scene(fixture)
     const carla = await signUp(fixture, 'carla', 'Carla')
@@ -350,7 +356,7 @@ describe('the page of a Diário entry, blocked and counted', () => {
     for (const viewer of ['beto', 'carla']) {
       expect(
         await withEngine(fixture, (engine) =>
-          diaryEntryPage(engine, 'ana', entry.id, viewer),
+          historyWatchPage(engine, 'ana', entry.id, viewer),
         ),
       ).toBe('unknown')
       expect(
@@ -362,34 +368,9 @@ describe('the page of a Diário entry, blocked and counted', () => {
     // Anyone else still sees it.
     expect(
       await withEngine(fixture, (engine) =>
-        diaryEntryPage(engine, 'ana', entry.id, null),
+        historyWatchPage(engine, 'ana', entry.id, null),
       ),
-    ).toMatchObject({ entry: { id: entry.id } })
-  })
-
-  it('counts the Curtidas and comments of each entry on her Perfil', async () => {
-    const fixture = useFixture()
-    const { beto, back, target, entry } = await scene(fixture)
-    await act(fixture, beto.owner, {
-      acao: 'curtir',
-      alvo: target,
-      voltar: back,
-    })
-    await act(fixture, beto.owner, {
-      acao: 'comentar',
-      alvo: target,
-      texto: 'Bonito.',
-      voltar: back,
-    })
-
-    const page = await withEngine(fixture, (engine) =>
-      profilePage(engine, 'ana', null, 1),
-    )
-
-    if (page === null || page === 'unknown') throw new Error(String(page))
-    expect(page.diary.counts).toEqual({
-      [entry.id]: { hearts: 1, comments: 1 },
-    })
+    ).toMatchObject({ watch: { target: `diary:${entry.id}` } })
   })
 })
 
@@ -443,7 +424,7 @@ describe('when the engine fails', () => {
       email: 'beto@example.org',
       admin: false,
     }
-    const back = '/u/ana/diario/2026-11-20-1'
+    const back = '/u/ana/historico/2026-11-20-1'
 
     const response = await reactionAction(
       post({ acao: 'curtir', alvo: 'diary:2026-11-20-1', voltar: back }),
@@ -461,43 +442,33 @@ describe('when the engine fails', () => {
 })
 
 describe('when the engine fails, the Perfil', () => {
-  it('opens no Perfil without its Diário or Listas, and one without the counts', async () => {
+  it('opens no Perfil without its Listas, and no watch whose Perfil is gone', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const profile = ok({ handle: 'ana', name: 'Ana', favorites: [] })
-    const diary = ok({
-      entries: [{ id: 'e1', visibility: 'public' }],
-      total: 1,
-    })
-    const lists = ok({ lists: [] })
 
-    for (const engine of [
-      scripted(profile, failed('invalid_data'), lists),
-      scripted(profile, diary, failed('invalid_data')),
-    ])
-      expect(await profilePage(engine, 'ana', null, 1)).toBeNull()
     expect(
-      await profilePage(
-        scripted(profile, diary, lists, failed('invalid_data')),
-        'ana',
-        null,
-        1,
-      ),
-    ).toMatchObject({ diary: { counts: {} } })
-    // Her entry, whose Perfil is gone in between, or unreadable.
-    const entry = ok({ id: 'e1', author: 'ana' })
+      await profilePage(scripted(profile, failed('invalid_data')), 'ana', null),
+    ).toBeNull()
+    // Her watch, whose Perfil is gone in between, or unreadable.
+    const watch = ok({ id: 'e1', film: 'tt9000101' })
     expect(
-      await diaryEntryPage(
-        scripted(entry, failed('not_found')),
+      await historyWatchPage(
+        scripted(watch, failed('not_found')),
         'ana',
         'e1',
         null,
       ),
     ).toBe('unknown')
     expect(
-      await diaryEntryPage(scripted(failed('invalid_data')), 'ana', 'e1', null),
+      await historyWatchPage(
+        scripted(failed('invalid_data')),
+        'ana',
+        'e1',
+        null,
+      ),
     ).toBeNull()
 
-    expect(log).toHaveBeenCalledTimes(4)
+    expect(log).toHaveBeenCalledTimes(2)
     log.mockRestore()
   })
 })

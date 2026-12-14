@@ -42,28 +42,21 @@ export const PROFILE = {
   },
   /** No Lista and nothing in the Histórico to show (#929). */
   nothingYet: 'Nada público no Histórico nem nas Listas ainda.',
-  diary: {
-    title: 'Diário',
+  /** A watch on its page (#602, #1743). */
+  watch: {
     forgotten: 'não lembra quando',
     rating: ratingText,
     ratingLabel: (n: number) => `nota ${ratingText(n)}`,
     rewatched: 'revisto',
-    /** Her private entry, on her own Perfil (#1044). */
+    /** Her "só eu" watch, on her own page (#1044). */
     onlyYou: 'só você',
     spoiler: SPOILER.show,
-    /** The next page of the Diário (#895). */
-    pages: {
-      more: 'Mais do Diário',
-      loading: 'Carregando…',
-      failed: 'Não deu para trazer mais do Diário.',
-      retry: 'Tentar de novo',
-    },
     reactions: (hearts: number, comments: number) =>
       `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
   },
   entry: {
-    of: 'Diário de',
-    private: 'Entrada privada. Só você a vê, e ninguém curte nem comenta.',
+    of: 'Histórico de',
+    private: 'Só você vê esta vez, e ninguém curte nem comenta.',
   },
 } as const
 

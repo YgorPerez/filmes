@@ -3,7 +3,7 @@
 // Shared by the page and the server (`platform/film-actions.ts`), so nothing
 // here imports the engine.
 
-import { dayOf } from './diary-form'
+import { dayOf } from './watch-day'
 import { field, oneOf, within } from './form-fields'
 
 const FILM_ACTIONS = [

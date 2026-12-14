@@ -3,8 +3,9 @@
 // a page at a time. Two things enter its timeline:
 //
 // - every watch of their Histórico (`history`, #1741) the viewer sees, on
-//   the day watched ("não lembro" on the day it entered): a Diário entry, a
-//   Já vi or a Nota given in the app, one item each; the watches of one
+//   the day watched ("não lembro" on the day it entered): a Já vi or a Nota
+//   given in the app (a former Diário entry among them, #1744), one item
+//   each; the watches of one
 //   import (Letterboxd, Trakt, a CSV...) on one day, one item per Pessoa,
 //   source and day ("Ana viu 3 filmes em 12 mar 2023"); a Sessão's chosen
 //   film, for each Presente she follows, with who watched with her: the
@@ -57,16 +58,6 @@ export interface FeedFilm {
   readonly year: number | null
 }
 
-export interface FeedDiaryEntry extends FeedFilm {
-  readonly id: string
-  readonly watched: string | null
-  readonly rating: number | null
-  readonly rewatched: boolean
-  readonly writeup: string | null
-  /** The Resenha tells the story: the screen hides it until asked. */
-  readonly spoiler: boolean
-}
-
 export interface FeedList {
   readonly id: string
   readonly title: string
@@ -113,17 +104,9 @@ export interface FeedCompany {
 /** Item do Feed [feed item]. */
 export type FeedItem =
   | {
-      /** A Diário entry of hers, on the day she watched it. */
-      readonly kind: 'diary'
-      /** Its place on the timeline: the day watched, or the day it
-       * entered. */
-      readonly at: string
-      readonly person: FeedPerson
-      readonly entry: FeedDiaryEntry
-    }
-  | {
       /** One watch from the app (a Já vi, a Nota), or the only one of an
-       * import on its day. */
+       * import on its day. Its place on the timeline (`at`): the day
+       * watched, or the day it entered. */
       readonly kind: 'watch'
       readonly at: string
       readonly person: FeedPerson
@@ -256,7 +239,7 @@ const HISTORY_PAGE = 100
 
 /** Every watch of her Histórico the viewer sees; none of a Perfil the
  * viewer does not see. */
-const wholeHistory = (person: string, viewer: string, before?: string) =>
+export const wholeHistory = (person: string, viewer: string, before?: string) =>
   Effect.gen(function* () {
     const items: HistoryItem[] = []
     let next = before
@@ -301,23 +284,9 @@ const atOf = (item: HistoryItem) => item.day ?? item.recorded
 
 /** A source of hers that is an import, whose days gather. */
 const imported = (item: HistoryItem) =>
-  item.source.kind !== 'app' &&
-  item.source.kind !== 'diary' &&
-  item.source.kind !== 'session'
+  item.source.kind !== 'app' && item.source.kind !== 'session'
 
 const DIARY_TARGET = 'diary:'
-
-const diaryEntryOf = (item: HistoryItem): FeedDiaryEntry => ({
-  id: item.target.slice(DIARY_TARGET.length),
-  film: item.film,
-  title: item.title,
-  year: item.year,
-  watched: item.day,
-  rating: item.rating,
-  rewatched: item.rewatch,
-  writeup: item.text,
-  spoiler: item.spoiler,
-})
 
 /** The Sessão of a Sessão Fato, and its night. */
 interface SessionFact {
@@ -387,7 +356,7 @@ const companyOf = (rule: Visibility, person: string, at: SessionFact) =>
   })
 
 /** A watch's place among those of its day: the day it entered, then, for
- * Diário entries, the order she wrote them, else its Fato. */
+ * former Diário entries, the order she wrote them, else its Fato. */
 const tieOf = (owner: string, item: HistoryItem) =>
   `${item.recorded} ${owner} ${
     item.target.startsWith(DIARY_TARGET)
@@ -423,18 +392,6 @@ const watchRows = (
             watch: watchOf(item),
             with: company,
           })),
-      })
-    else if (item.target.startsWith(DIARY_TARGET))
-      rows.push({
-        key,
-        owner,
-        build: (person) =>
-          Effect.succeed({
-            kind: 'diary',
-            at,
-            person,
-            entry: diaryEntryOf(item),
-          }),
       })
     else if (imported(item)) {
       const day = `${item.source.kind} ${item.source.name}\n${item.day ?? '-'} ${at}`

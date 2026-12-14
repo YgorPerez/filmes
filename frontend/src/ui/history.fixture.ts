@@ -1,5 +1,6 @@
 // Watches of a Histórico (#1743) for the stories: an app Nota with what she
-// thought, a Diário entry with a Spoiler, a Letterboxd import and a
+// thought, one that was a Diário entry (#1744) with a Spoiler, a Letterboxd
+// import and a
 // "não lembro" one she keeps to herself.
 import type { HistoryCard } from '#/platform/history'
 
@@ -40,7 +41,7 @@ export const HISTORY_CARDS: readonly HistoryCard[] = [
   }),
   historyCard('diario:cais', 'tt9000201', 'Cais 2', {
     day: '2026-11-10',
-    source: { kind: 'diary', name: 'diário', session: null },
+    source: { kind: 'app', name: 'diário', session: null },
     rating: 6,
     rewatch: true,
     text: 'O barco afunda no final.',

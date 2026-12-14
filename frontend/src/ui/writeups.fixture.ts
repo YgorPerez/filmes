@@ -7,26 +7,33 @@ const writeup = (
   id: string,
   title: string,
   person: { handle: string; name: string },
-  writeup: string,
+  text: string,
   fields: Partial<WriteupCard> &
-    Partial<Pick<WriteupCard['entry'], 'rating' | 'spoiler'>> = {},
+    Partial<Pick<WriteupCard['watch'], 'rating' | 'spoiler'>> = {},
 ): WriteupCard => {
   const { rating = null, spoiler = false, ...card } = fields
+  const film = `tt${id.replace(/\D/g, '')}`
   return {
-    kind: 'diary',
+    kind: 'watch',
     at: '2026-12-12',
     person,
     poster: null,
-    entry: {
+    watch: {
       id,
-      film: `tt${id.replace(/\D/g, '')}`,
+      film,
       title,
+      originalTitle: null,
       year: 2012,
-      watched: '2026-12-11',
+      kind: 'film',
+      day: '2026-12-11',
+      recorded: '2026-12-12',
+      source: { kind: 'app', name: 'filmes', session: null },
       rating,
-      rewatched: false,
-      writeup,
+      text,
       spoiler,
+      rewatch: false,
+      // A watch that was a Diário entry keeps its target (#1744).
+      target: `diary:${id}`,
     },
     counts: { hearts: 0, comments: 0 },
     popular: false,

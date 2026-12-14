@@ -2,9 +2,9 @@
 // her watches with their posters, as each viewer sees it, and the form
 // route that edits and removes hers.
 import {
-  diaryAdd,
   makeEngine,
   personRate,
+  reloadData,
   setShowHistory,
   signIn,
   type Engine,
@@ -15,8 +15,8 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { legacyEntry } from '../../../packages/engine/test/social/watch.ts'
 import { Route as Send } from '#/routes/historico/enviar'
-import { diaryFromEngine } from './diary'
 import { historyAction, historyPage } from './history'
 import type { Owner } from './owners'
 import { peopleFromEngine } from './people'
@@ -61,7 +61,8 @@ const post = (fields: Record<string, string>, origin = ORIGIN) => {
   })
 }
 
-/** Beto with a Nota given in the app and a Diário entry. */
+/** Beto with a Nota given in the app and an entry of the Diário that the
+ * start-up reload made a watch (#1744). */
 const withBeto = async (fixture: Fixture) => {
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
@@ -70,12 +71,13 @@ const withBeto = async (fixture: Fixture) => {
     { FILMES_HOJE: '2026-11-10' },
     beto.as,
   )
-  const entry = await fixture.ok(
-    diaryAdd({ film: 'tt9000401', watched: '2026-11-15', rating: 8 }),
-    {},
-    beto.as,
-  )
-  return { ana, beto, entry }
+  legacyEntry(fixture.docs, 'beto', '2026-11-15-1', {
+    film: 'tt9000401',
+    watched: '2026-11-15',
+    rating: 8,
+  })
+  await fixture.ok(reloadData)
+  return { ana, beto }
 }
 
 /** Posts the form as `owner` and gives where it went and her page after. */
@@ -89,7 +91,6 @@ const send = async (
       post(fields),
       owner,
       peopleFromEngine(engine),
-      diaryFromEngine(engine),
       ORIGIN,
     )
     const page = await historyPage(engine, owner.person, owner.person)
@@ -147,7 +148,6 @@ describe('historyAction', () => {
     )!
     const { location, page } = await send(fixture, beto.owner, {
       acao: 'editar',
-      origem: 'app',
       id: app.id,
       dia: '12/11/2026',
       nota: '7',
@@ -165,12 +165,18 @@ describe('historyAction', () => {
     })
   })
 
-  it('edits and removes a Diário entry by its id', async () => {
+  it('edits and removes a watch that was a Diário entry by its fato_id', async () => {
     const fixture = useFixture()
-    const { beto, entry } = await withBeto(fixture)
+    const { beto } = await withBeto(fixture)
+    const entry = (await send(fixture, beto.owner, {})).page.items.find(
+      (i) => i.film === 'tt9000401',
+    )!
+    expect(entry).toMatchObject({
+      source: { kind: 'app' },
+      target: 'diary:2026-11-15-1',
+    })
     const edited = await send(fixture, beto.owner, {
       acao: 'editar',
-      origem: 'diario',
       id: entry.id,
       'nao-lembro': 'sim',
       revisto: 'sim',
@@ -182,7 +188,6 @@ describe('historyAction', () => {
 
     const removed = await send(fixture, beto.owner, {
       acao: 'apagar',
-      origem: 'diario',
       id: entry.id,
     })
     expect(removed.location).toBe('/historico?feito=apagado')
@@ -197,7 +202,6 @@ describe('historyAction', () => {
     )!
     const { location, page } = await send(fixture, beto.owner, {
       acao: 'apagar',
-      origem: 'app',
       id: app.id,
     })
     expect(location).toBe('/historico?feito=apagado')
@@ -206,15 +210,14 @@ describe('historyAction', () => {
 
   it('refuses a day still to come, what is not hers and a form it never sends', async () => {
     const fixture = useFixture()
-    const { ana, beto, entry } = await withBeto(fixture)
-    const app = (await send(fixture, beto.owner, {})).page.items.find(
-      (i) => i.film === 'tt9000101',
-    )!
+    const { ana, beto } = await withBeto(fixture)
+    const { items } = (await send(fixture, beto.owner, {})).page
+    const app = items.find((i) => i.film === 'tt9000101')!
+    const entry = items.find((i) => i.film === 'tt9000401')!
     expect(
       (
         await send(fixture, beto.owner, {
           acao: 'editar',
-          origem: 'app',
           id: app.id,
           dia: '21/11/2026',
         })
@@ -224,13 +227,12 @@ describe('historyAction', () => {
       (
         await send(fixture, ana.owner, {
           acao: 'apagar',
-          origem: 'diario',
           id: entry.id,
         })
       ).location,
     ).toBe('/historico?erro=alvo')
     expect(
-      (await send(fixture, beto.owner, { acao: 'apagar', origem: 'trakt' }))
+      (await send(fixture, beto.owner, { acao: 'apagar', id: 'trakt' }))
         .location,
     ).toBe('/historico?erro=pedido')
   })

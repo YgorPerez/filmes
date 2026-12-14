@@ -9,12 +9,11 @@ import confirmTonight from './confirm-tonight.ts'
 import consult from './consult.ts'
 import contentNotes from './content-notes.ts'
 import deleteSession from './delete-session.ts'
-import diaryAdd from './diary-add.ts'
-import diaryList from './diary-list.ts'
 import editAttendees from './edit-attendees.ts'
 import editSessionRequest from './edit-session-request.ts'
 import evaluate from './evaluate.ts'
 import exportTool from './export.ts'
+import history from './history.ts'
 import household from './household.ts'
 import importQueue from './import-queue.ts'
 import importTool from './import.ts'
@@ -61,8 +60,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   person,
   stats,
   household,
-  diaryAdd,
-  diaryList,
+  history,
   listCreate,
   listAddFilm,
   lists,

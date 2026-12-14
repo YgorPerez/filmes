@@ -1,11 +1,11 @@
 import {
-  diaryAdd,
   makeEngine,
   setProfilePublic,
   signIn,
   type Engine,
   type RunOptions,
 } from '@filmes/engine'
+import { watch } from '../../../packages/engine/test/social/watch.ts'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import {
   useFixture,
@@ -64,7 +64,7 @@ it('draws her public Retrospectiva as a PNG in both formats', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   await fixture.ok(
-    diaryAdd({ film: 'tt9000101', watched: '2025-03-02', rating: 9 }),
+    watch('ana', { film: 'tt9000101', watched: '2025-03-02', rating: 9 }),
     {},
     ana.as,
   )
@@ -89,7 +89,7 @@ it('is not found where her Perfil is closed, as the page is', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   await fixture.ok(
-    diaryAdd({ film: 'tt9000101', watched: '2025-03-02', rating: 9 }),
+    watch('ana', { film: 'tt9000101', watched: '2025-03-02', rating: 9 }),
     {},
     ana.as,
   )
@@ -118,7 +118,7 @@ it('keeps her own image private, and draws the same one once', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   await fixture.ok(
-    diaryAdd({ film: 'tt9000101', watched: '2025-03-02', rating: 9 }),
+    watch('ana', { film: 'tt9000101', watched: '2025-03-02', rating: 9 }),
     {},
     ana.as,
   )

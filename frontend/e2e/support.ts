@@ -8,8 +8,10 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  history,
   makeEngine,
   personCreate,
+  personSeen,
   signIn,
   type Engine,
   type Outcome,
@@ -45,6 +47,39 @@ export async function engineRun<A>(
   } finally {
     await engine.dispose()
   }
+}
+
+/** A watch of hers with the film page's Nota (#1742), once: a retry finds
+ * her Histórico already holding the film and writes nothing. In place of
+ * a Diário entry (#1744). */
+export async function writeWatch(
+  slug: string,
+  watch: {
+    film: string
+    watched?: string
+    rating?: number
+    text?: string
+    private?: boolean
+  },
+) {
+  const read = await engineRun((engine) =>
+    engine.run(history({ person: slug, viewer: slug, limit: 100 })),
+  )
+  if (read.items.some((item) => item.film === watch.film)) return
+  await engineRun((engine) =>
+    engine.run(
+      personSeen({
+        person: slug,
+        film: watch.film,
+        source: 'página do filme',
+        watched: watch.watched ?? 'today',
+        ...(watch.rating !== undefined && { rating: `${watch.rating}/10` }),
+        ...(watch.text !== undefined && { text: watch.text }),
+        ...(watch.private !== undefined && { private: watch.private }),
+      }),
+      { owner: slug },
+    ),
+  )
 }
 
 /** A Pessoa of one test alone: the file's other tests and its other

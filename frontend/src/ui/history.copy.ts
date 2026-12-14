@@ -40,7 +40,6 @@ export const HISTORY = {
   on: (date: string) => date,
   source: (kind: string) => {
     if (kind === 'app') return 'no filmes'
-    if (kind === 'diary') return 'no Diário'
     if (kind === 'session') return 'numa Sessão'
     const name = IMPORTS[kind]
     return name === undefined ? 'de um import' : `pelo ${name}`

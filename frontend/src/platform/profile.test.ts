@@ -1,5 +1,4 @@
 import {
-  diaryAdd,
   makeEngine,
   signIn,
   type Engine,
@@ -10,11 +9,11 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { watch } from '../../../packages/engine/test/social/watch.ts'
 import { Route as Switch } from '#/routes/perfil/publico'
 import type { Owner } from './owners'
 import {
   profileAction,
-  profileDiaryPage,
   profilePage,
   profileSwitch,
   showHistoryAction,
@@ -61,22 +60,22 @@ const post = (fields: Record<string, string>, origin = ORIGIN) => {
 }
 
 // the Perfil page:
-it('shows anyone her name and her public Diário, never a private entry nor the e-mail', async () => {
+it('shows anyone her name and counts her public Histórico, never a "só eu" watch nor the e-mail', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   await fixture.ok(
-    diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol no fim.' }),
+    watch('ana', { film: 'tt9000101', rating: 9, text: 'O farol no fim.' }),
     {},
     ana.as,
   )
   await fixture.ok(
-    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
+    watch('ana', { film: 'tt9000102', private: true }),
     {},
     ana.as,
   )
 
   const page = await withEngine(fixture, (engine) =>
-    profilePage(engine, 'ana', null, 1),
+    profilePage(engine, 'ana', null),
   )
 
   if (page === null || page === 'unknown') throw new Error(String(page))
@@ -84,48 +83,10 @@ it('shows anyone her name and her public Diário, never a private entry nor the 
     handle: 'ana',
     name: 'Ana',
     public: true,
-    counts: { diary: 1 },
+    counts: { history: 1 },
   })
-  expect(page.diary.entries.map((e) => e.film)).toEqual(['tt9000101'])
-  expect(page.diary.pages).toBe(1)
+  expect(page).not.toHaveProperty('diary')
   expect(JSON.stringify(page)).not.toContain('@')
-})
-
-it('pages the Diário', async () => {
-  const fixture = useFixture()
-  const ana = await signUp(fixture, 'ana', 'Ana')
-  for (const film of ['tt9000101', 'tt9000102', 'tt9000103'])
-    await fixture.ok(diaryAdd({ film }), {}, ana.as)
-
-  const second = await withEngine(fixture, (engine) =>
-    profilePage(engine, 'ana', null, 2, 2),
-  )
-
-  if (second === null || second === 'unknown') throw new Error('no page')
-  expect(second.diary).toMatchObject({ page: 2, pages: 2, total: 3 })
-  expect(second.diary.entries).toHaveLength(1)
-})
-
-it('reads a later page of the Diário alone, as the Perfil scrolls (#895)', async () => {
-  const fixture = useFixture()
-  const ana = await signUp(fixture, 'ana', 'Ana')
-  for (const film of ['tt9000101', 'tt9000102', 'tt9000103'])
-    await fixture.ok(diaryAdd({ film }), {}, ana.as)
-
-  await withEngine(fixture, async (engine) => {
-    const second = await profileDiaryPage(engine, 'ana', null, 2, 2)
-    if (second === null || second === 'unknown') throw new Error('no page')
-    expect(second).not.toHaveProperty('profile')
-    expect(second.diary).toMatchObject({ page: 2, pages: 2, total: 3 })
-    expect(second.diary.entries).toHaveLength(1)
-    expect(await profileDiaryPage(engine, 'bruno', null, 2)).toBe('unknown')
-  })
-  const broken = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
-  try {
-    expect(await profileDiaryPage(broken, 'ana', null, 2)).toBeNull()
-  } finally {
-    await broken.dispose()
-  }
 })
 
 it('is unknown for a handle with no Perfil, and for a closed one to others', async () => {
@@ -133,8 +94,8 @@ it('is unknown for a handle with no Perfil, and for a closed one to others', asy
   const ana = await signUp(fixture, 'ana', 'Ana')
   await withEngine(fixture, async (engine) => {
     // Bruno is a Pessoa of the fixture with no Conta.
-    expect(await profilePage(engine, 'bruno', null, 1)).toBe('unknown')
-    expect(await profilePage(engine, 'ninguem', null, 1)).toBe('unknown')
+    expect(await profilePage(engine, 'bruno', null)).toBe('unknown')
+    expect(await profilePage(engine, 'ninguem', null)).toBe('unknown')
     const closed = await profileAction(
       post({ publico: 'nao' }),
       ana.owner,
@@ -144,9 +105,9 @@ it('is unknown for a handle with no Perfil, and for a closed one to others', asy
     expect(closed.headers.get('Location')).toBe(
       '/meu-gosto/conta?perfil=fechado#perfil',
     )
-    expect(await profilePage(engine, 'ana', null, 1)).toBe('unknown')
+    expect(await profilePage(engine, 'ana', null)).toBe('unknown')
     // She still sees hers.
-    const own = await profilePage(engine, 'ana', 'ana', 1)
+    const own = await profilePage(engine, 'ana', 'ana')
     expect(own !== null && own !== 'unknown' && own.profile.public).toBe(false)
   })
 })
@@ -155,24 +116,22 @@ it('is unknown for a handle with no Perfil, and for a closed one to others', asy
 it('shows her own Perfil as a follower sees it, and says when no one does', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
-  await fixture.ok(diaryAdd({ film: 'tt9000101' }), {}, ana.as)
+  await fixture.ok(watch('ana', { film: 'tt9000101' }), {}, ana.as)
   await fixture.ok(
-    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
+    watch('ana', { film: 'tt9000102', private: true }),
     {},
     ana.as,
   )
   await withEngine(fixture, async (engine) => {
-    const view = await profilePage(engine, 'ana', 'ana', 1, 20, 'follower')
+    const view = await profilePage(engine, 'ana', 'ana', 'follower')
     if (view === null || view === 'unknown') throw new Error('no Perfil')
     expect(view.asFollower).toBe('open')
-    expect(view.diary.entries.map((e) => e.film)).toEqual(['tt9000101'])
-    expect(view.profile.counts.diary).toBe(1)
+    expect(view.profile.counts.history).toBe(1)
     await profileAction(post({ publico: 'nao' }), ana.owner, engine, ORIGIN)
-    const closed = await profilePage(engine, 'ana', 'ana', 1, 20, 'follower')
+    const closed = await profilePage(engine, 'ana', 'ana', 'follower')
     expect(closed).toMatchObject({
       asFollower: 'closed',
-      profile: { name: 'Ana', public: false, counts: { diary: 0 } },
-      diary: { entries: [] },
+      profile: { name: 'Ana', public: false, counts: { history: 0 } },
       lists: [],
     })
   })
@@ -182,7 +141,7 @@ it('is null when the engine cannot answer', async () => {
   const fixture = useFixture()
   const engine = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
   try {
-    expect(await profilePage(engine, 'ana', null, 1)).toBeNull()
+    expect(await profilePage(engine, 'ana', null)).toBeNull()
   } finally {
     await engine.dispose()
   }

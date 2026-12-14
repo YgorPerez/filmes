@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
-import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
+import { watchedPath, watchPagePath } from '#/content/reaction-form'
 import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
@@ -21,8 +21,8 @@ import { WATCHED } from './watched-films.copy'
 // what the Pessoas she follows watched and the Listas they made or
 // changed, newest first (`feed`, #598). Each row is the
 // poster, who did what and when, the title, her Nota, the start of her
-// Resenha (folded when it has a Spoiler), its Curtidas and comments, and
-// the way to it: the poster, the title and the button open the entry's
+// text (folded when it has a Spoiler), its Curtidas and comments, and
+// the way to it: the poster, the title and the button open the watch's
 // own page, where she hearts and comments, or the Lista's (#1039).
 // The list grows as it scrolls (#895): the next page comes as its end
 // nears the screen, and the button at the foot asks for it by hand. The
@@ -37,8 +37,6 @@ export const CARD_ROW = 132
 
 const keyOf = (item: FeedCard) => {
   switch (item.kind) {
-    case 'diary':
-      return `d-${item.entry.id}`
     case 'list':
       return `l-${item.list.id}`
     case 'imports':
@@ -148,13 +146,6 @@ export function FeedRow({ item }: { item: FeedCard }) {
             {title}
           </a>
         </h2>
-        {item.kind === 'diary' && (
-          <Said
-            rating={item.entry.rating}
-            text={item.entry.writeup}
-            spoiler={item.entry.spoiler}
-          />
-        )}
         {item.kind === 'list' && <List item={item} />}
         {(item.kind === 'watch' || item.kind === 'session') && (
           <Said
@@ -168,7 +159,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
         {counts && (counts.hearts > 0 || counts.comments > 0) && (
           <p className="flex items-center gap-1.5 text-caption text-fg-2 tabular-nums">
             <Icon name="heart" size={16} />
-            {PROFILE.diary.reactions(counts.hearts, counts.comments)}
+            {PROFILE.watch.reactions(counts.hearts, counts.comments)}
           </p>
         )}
         {item.kind !== 'imports' && (
@@ -211,8 +202,6 @@ function When({ item }: { item: FeedCard }) {
           {FEED.via(FEED.sources[item.source.kind] ?? FEED.otherSource)}
         </>
       )
-    case 'diary':
-      return <Day day={item.entry.watched} />
     default:
       return <Day day={item.watch.day} />
   }
@@ -231,8 +220,6 @@ function Day({ day }: { day: string | null }) {
 
 const titleOf = (item: FeedCard) => {
   switch (item.kind) {
-    case 'diary':
-      return item.entry.title
     case 'list':
       return item.list.title
     case 'imports':
@@ -242,25 +229,17 @@ const titleOf = (item: FeedCard) => {
   }
 }
 
-/** A watch's page: its Diário entry's, else her mark of the film (#1682). */
-const watchPath = (handle: string, watch: { target: string; film: string }) =>
-  watch.target.startsWith('diary:')
-    ? diaryEntryPath(handle, watch.target.slice('diary:'.length))
-    : watchedPath(handle, watch.film)
-
 /** The page the card opens: the entry's, the Lista's, the watch's; an
  * import day's first film. */
 const hrefOf = (item: FeedCard) => {
   const { handle } = item.person
   switch (item.kind) {
-    case 'diary':
-      return diaryEntryPath(handle, item.entry.id)
     case 'list':
       return publicListPath(handle, item.list.id)
     case 'imports':
       return watchedPath(handle, item.watches[0]?.film ?? '')
     default:
-      return watchPath(handle, item.watch)
+      return watchPagePath(handle, item.watch)
   }
 }
 
@@ -271,8 +250,6 @@ const headline = (item: FeedCard) => {
       return item.list.created ? FEED.newList(name) : FEED.changedList(name)
     case 'imports':
       return FEED.watchedMany(name, item.watches.length)
-    case 'diary':
-      return item.entry.rewatched ? FEED.rewatched(name) : FEED.watched(name)
     default:
       return item.watch.rewatch ? FEED.rewatched(name) : FEED.watched(name)
   }
@@ -343,7 +320,7 @@ function Imports({ item }: { item: Extract<FeedCard, { kind: 'imports' }> }) {
         {item.watches.map((watch) => (
           <li key={watch.id} className="flex items-baseline gap-2">
             <a
-              href={watchPath(item.person.handle, watch)}
+              href={watchPagePath(item.person.handle, watch)}
               className="tap-target text-fg underline-offset-3 hover:underline"
             >
               {watch.title}

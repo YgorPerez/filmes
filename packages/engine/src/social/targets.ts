@@ -1,6 +1,7 @@
 // Alvos (#601, map #459): a social item named by `<kind>:<id>`, as the
 // Curtidas, the Comentários públicos and the Moderação (#603) name what
-// they are about. `diary:2026-11-20-1` is an entry of the Diário,
+// they are about. `diary:2026-11-20-1` is a watch of the Histórico that was
+// that entry of the Diário (#1744: it keeps the entry's target),
 // `list:0123456789` a Lista, `comment:2026-11-20-1` a Comentário público.
 // `seen:beto.tt0000001` is a watched mark (#1678, map #1676): Beto's film in
 // his Perfil's "Já viu", one target per Pessoa and film whatever marks it
@@ -16,9 +17,8 @@ import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import { findDiaryEntry } from './diary-file.ts'
 import { readFilmList } from './FilmList.ts'
 import { findPublicComment } from './comment-file.ts'
 import { watchedFilms } from './watched.ts'
@@ -69,11 +69,26 @@ const finders: Readonly<
   >
 > = {
   diary: (id) =>
-    Effect.map(findDiaryEntry(id), (entry) =>
-      entry === null
-        ? null
-        : { owner: entry.author, visibility: entry.visibility, hidden: false },
-    ),
+    Effect.gen(function* () {
+      const row = yield* (yield* Sqlite).read((db) =>
+        db.get(
+          'SELECT person, visibility FROM watch_notes WHERE entry = ?',
+          id,
+        ),
+      )
+      if (row === undefined) return null
+      const owner = String(row['person'])
+      const shown = yield* readPersonBySlug(owner).pipe(
+        Effect.map((person) => person.profile.showHistory),
+        Effect.orElseSucceed(() => false),
+      )
+      return {
+        owner,
+        visibility:
+          shown && row['visibility'] === 'public' ? 'public' : 'private',
+        hidden: false,
+      }
+    }),
   list: (id) =>
     Effect.map(readFilmList(id), (list) =>
       list === null

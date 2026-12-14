@@ -2,9 +2,8 @@
 // viewer sees them (`history`), each with its film's poster, for `/historico`
 // and the Perfil; and the one form route (`HISTORY_SEND_PATH`) that edits
 // or removes one of hers. An app watch is a `pessoa` edit of her Já visto
-// (`People`), a Diário entry a `diaryEdit` or `diaryRemove`, until #1744
-// moves the entries into the app's watches. An import's watch is not hers
-// to change here (Trakt comes in #1745). Server only.
+// (`People`); a Diário entry became one (#1744). An import's watch is not
+// hers to change here (Trakt comes in #1745). Server only.
 
 import {
   filmCovers,
@@ -23,7 +22,6 @@ import {
   type HistoryRefusal,
 } from '#/content/history-form'
 import type { PersonAction } from '#/content/person-action'
-import { diaryFromEngine, type Diaries } from './diary'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
@@ -101,34 +99,11 @@ function appAction(post: HistoryPost): PersonAction {
 }
 
 /** Runs the post as the logged-in Dono on her own watch. */
-function write(
+const write = (
   post: HistoryPost,
   owner: Owner,
   people: People,
-  diaries: Diaries,
-): Promise<Outcome<unknown>> {
-  if (post.origin === 'app')
-    return people.act(owner.person, appAction(post), owner)
-  if (post.kind === 'remove')
-    return diaries.write({ kind: 'remove', id: post.id, page: 1 }, owner)
-  const { fields } = post
-  return diaries.write(
-    {
-      kind: 'edit',
-      id: post.id,
-      page: 1,
-      fields: {
-        ...(fields.watched !== undefined && { watched: fields.watched }),
-        rating: fields.rating,
-        rewatched: fields.rewatch,
-        writeup: fields.text,
-        spoiler: fields.spoiler,
-        visibility: fields.private ? 'private' : 'public',
-      },
-    },
-    owner,
-  )
-}
+): Promise<Outcome<unknown>> => people.act(owner.person, appAction(post), owner)
 
 function refusalOf(outcome: { output: ErrorOutput }): HistoryRefusal {
   const { code } = outcome.output.error
@@ -154,14 +129,13 @@ export async function historyAction(
   request: Request,
   owner: Owner | null,
   people: People,
-  diaries: Diaries,
   origin: string | undefined,
 ): Promise<Response> {
   const poster = formPoster(request, owner, origin)
   if (poster instanceof Response) return poster
   const post = parseHistoryForm(await request.formData())
   if (post === null) return back({ erro: 'pedido' })
-  const outcome = await write(post, poster, people, diaries)
+  const outcome = await write(post, poster, people)
   if (outcome.exitCode !== 0)
     return back({ erro: refusalOf(outcome as { output: ErrorOutput }) })
   return back({ feito: DONE[post.kind] })
@@ -178,12 +152,5 @@ export const appHistoryPage = (
 /** The form route for the app: the logged-in Dono, the process's engine. */
 export const serveHistory = async (request: Request) => {
   const { owner, origin } = await appPoster(request)
-  const engine = appEngine()
-  return historyAction(
-    request,
-    owner,
-    peopleFromEngine(engine),
-    diaryFromEngine(engine),
-    origin,
-  )
+  return historyAction(request, owner, peopleFromEngine(appEngine()), origin)
 }

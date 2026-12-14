@@ -1,25 +1,20 @@
 // The Perfil (#594, map #459): what `/u/<handle>` shows anyone, through
-// the Visibilidade of the engine (`publicProfile`, `diaryList`), and the
+// the Visibilidade of the engine (`publicProfile`, `listsOf`), and the
 // switch on Meu gosto that opens or closes hers (`setProfilePublic`). A
 // closed Perfil, a Pessoa without her own Conta and an unknown handle are
 // the same 404. Server only.
 
 import {
-  DIARY_PAGE_SIZE,
-  diaryEntry,
-  diaryList,
   filmCovers,
+  historyWatch,
   listsOf,
   publicProfile,
   setProfilePublic,
   setShowHistory,
-  socialCounts,
-  type DiaryEntryJson,
-  type DiaryList,
   type Engine,
   type FavoriteJson,
   type FilmListJson,
-  type Outcome,
+  type HistoryItem,
   type PublicProfile,
   type ViewAs,
 } from '@filmes/engine'
@@ -44,16 +39,10 @@ async function profileOf(
   return null
 }
 
-/** What `/u/<handle>` shows: the Perfil, a page of the Diário, with how
- * many pages there are, and her Listas (#596). */
+/** What `/u/<handle>` shows: the Perfil and her Listas (#596); her
+ * Histórico comes on its own (`historyPage`). */
 export type ProfilePage = {
   profile: PublicProfile
-  diary: DiaryList & {
-    pages: number
-    /** The Curtidas and comments of each public entry on the page, by id
-     * (#602). */
-    counts: Readonly<Record<string, EntryCounts>>
-  }
   lists: readonly FilmListJson[]
   /** Her Favoritos (#1174), each with its poster. */
   favorites: readonly ProfileFavorite[]
@@ -80,58 +69,6 @@ async function favoritesOf(
   return favorites.map((f) => ({ ...f, poster: posters[f.film] ?? null }))
 }
 
-/** How many Curtidas and comments an entry has, as the viewer sees them. */
-export type EntryCounts = { readonly hearts: number; readonly comments: number }
-
-/** The counts of the page's public entries; none when the engine cannot
- * give them (logged), as the page still shows the entries. */
-async function countsOf(
-  engine: Engine,
-  entries: readonly DiaryEntryJson[],
-  viewer: string | null,
-): Promise<Record<string, EntryCounts>> {
-  const ids = entries.filter((e) => e.visibility === 'public').map((e) => e.id)
-  if (ids.length === 0) return {}
-  const outcome = await engine.run(
-    socialCounts({ targets: ids.map((id) => `diary:${id}`), viewer }),
-  )
-  if (outcome.exitCode !== 0) {
-    logEngineError(outcome)
-    return {}
-  }
-  return Object.fromEntries(
-    outcome.output.map((c) => [
-      c.target.slice('diary:'.length),
-      { hearts: c.hearts, comments: c.comments },
-    ]),
-  )
-}
-
-/** A page of her Diário as `viewer` sees it, with how many pages there
- * are and the counts of each public entry (#895: the pages after the
- * first, as the Perfil scrolls). */
-export type ProfileDiaryPage = { diary: ProfilePage['diary'] }
-
-/** Her Diário's page as `diaryList` gave it, with how many pages there
- * are and the counts of its public entries; null when the engine could not
- * read it (logged). */
-async function diaryOf(
-  engine: Engine,
-  diary: Outcome<DiaryList>,
-  viewer: string | null,
-  pageSize: number,
-): Promise<ProfilePage['diary'] | null> {
-  if (diary.exitCode !== 0) {
-    logEngineError(diary)
-    return null
-  }
-  return {
-    ...diary.output,
-    pages: Math.max(1, Math.ceil(diary.output.total / pageSize)),
-    counts: await countsOf(engine, diary.output.entries, viewer),
-  }
-}
-
 /** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
  * none for him, null when the engine cannot run. With `as: 'follower'`
  * (#1683), her own Perfil as one of her followers sees it: when they see
@@ -140,37 +77,26 @@ export async function profilePage(
   engine: Engine,
   handle: string,
   viewer: string | null,
-  page: number,
-  pageSize = DIARY_PAGE_SIZE,
   as: ViewAs = 'self',
 ): Promise<ProfilePage | 'unknown' | null> {
   const profile = await profileOf(engine, handle, viewer, as)
   if (as === 'follower' && profile === 'unknown')
     return closedToFollowers(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const [read, lists, favorites] = await Promise.all([
-    engine.run(diaryList({ handle, viewer, as, page, pageSize })),
+  const [lists, favorites] = await Promise.all([
     engine.run(listsOf({ handle, viewer, as })),
     favoritesOf(engine, profile.favorites),
   ])
-  if (read.exitCode !== 0) {
-    logEngineError(read)
-    return null
-  }
   if (lists.exitCode !== 0) {
     logEngineError(lists)
     return null
   }
-  const diary = await diaryOf(engine, read, viewer, pageSize)
-  return diary === null
-    ? null
-    : {
-        profile,
-        diary,
-        lists: lists.output.lists,
-        favorites,
-        ...(as === 'follower' && { asFollower: 'open' as const }),
-      }
+  return {
+    profile,
+    lists: lists.output.lists,
+    favorites,
+    ...(as === 'follower' && { asFollower: 'open' as const }),
+  }
 }
 
 /** Her own Perfil that no follower sees (closed, or Oculto): her name and
@@ -186,7 +112,6 @@ async function closedToFollowers(
     profile: {
       ...profile,
       counts: {
-        diary: 0,
         lists: 0,
         followers: 0,
         following: 0,
@@ -195,65 +120,44 @@ async function closedToFollowers(
       },
       favorites: [],
     },
-    diary: { handle, page: 1, total: 0, entries: [], pages: 1, counts: {} },
     lists: [],
     favorites: [],
     asFollower: 'closed',
   }
 }
 
-/** Page `page` of the Diário of the Perfil at `handle`, without the rest
- * of the Perfil; `'unknown'` where she has none for him, null when the
- * engine cannot run. */
-export async function profileDiaryPage(
-  engine: Engine,
-  handle: string,
-  viewer: string | null,
-  page: number,
-  pageSize = DIARY_PAGE_SIZE,
-  as: ViewAs = 'self',
-): Promise<ProfileDiaryPage | 'unknown' | null> {
-  const profile = await profileOf(engine, handle, viewer, as)
-  if (profile === null || profile === 'unknown') return profile
-  const read = await engine.run(
-    diaryList({ handle, viewer, as, page, pageSize }),
-  )
-  const diary = await diaryOf(engine, read, viewer, pageSize)
-  return diary === null ? null : { diary }
-}
-
-/** `/u/<handle>/diario/<id>` (#602): one entry of her Diário; its
+/** `/u/<handle>/historico/<id>` (#602, #1743): one watch of her
+ * Histórico, by its id or the id of the Diário entry it was (#1744); its
  * Curtidas and comments come from `readReactions`. */
-export type DiaryEntryPage = {
+export type HistoryWatchPage = {
   author: { readonly handle: string; readonly name: string }
-  entry: DiaryEntryJson
+  watch: HistoryItem
   /** The film's poster, null where TMDB has none (#1039). */
   cover: string | null
 }
 
-/** Her entry `id` as `viewer` sees it; `'unknown'` where he cannot, or it
- * is not hers, null when the engine cannot run. */
-export async function diaryEntryPage(
+/** Her watch `id` as `viewer` sees it; `'unknown'` where he cannot, null
+ * when the engine cannot run. */
+export async function historyWatchPage(
   engine: Engine,
   handle: string,
   id: string,
   viewer: string | null,
-): Promise<DiaryEntryPage | 'unknown' | null> {
-  const entry = await engine.run(diaryEntry({ id, viewer }))
-  if (entry.exitCode !== 0) {
-    if (entry.output.error.code === 'not_found') return 'unknown'
-    logEngineError(entry)
+): Promise<HistoryWatchPage | 'unknown' | null> {
+  const watch = await engine.run(historyWatch({ person: handle, id, viewer }))
+  if (watch.exitCode !== 0) {
+    if (watch.output.error.code === 'not_found') return 'unknown'
+    logEngineError(watch)
     return null
   }
-  if (entry.output.author !== handle) return 'unknown'
   const profile = await profileOf(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const covers = await engine.run(filmCovers({ films: [entry.output.film] }))
+  const covers = await engine.run(filmCovers({ films: [watch.output.film] }))
   return {
     author: { handle, name: profile.name },
-    entry: entry.output,
+    watch: watch.output,
     cover:
-      covers.exitCode === 0 ? (covers.output[entry.output.film] ?? null) : null,
+      covers.exitCode === 0 ? (covers.output[watch.output.film] ?? null) : null,
   }
 }
 
@@ -311,8 +215,7 @@ export async function profileAction(
 }
 
 /** The watched switch's POST (#1681): `mostrar=sim` shows her followers
- * everything she watched, `mostrar=nao` keeps it to the Diário and the
- * Listas. Only her own: the engine refuses anyone else's. */
+ * everything she watched, `mostrar=nao` keeps it to the Listas. Only her own: the engine refuses anyone else's. */
 export async function showHistoryAction(
   request: Request,
   owner: Owner | null,
@@ -354,24 +257,15 @@ export const serveProfileSwitch = async (request: Request) => {
 export const appProfilePage = (
   handle: string,
   viewer: string | null,
-  page: number,
   as: ViewAs = 'self',
-) => profilePage(appEngine(), handle, viewer, page, DIARY_PAGE_SIZE, as)
+) => profilePage(appEngine(), handle, viewer, as)
 
-/** A page of the Perfil's Diário for the app. */
-export const appProfileDiaryPage = (
-  handle: string,
-  viewer: string | null,
-  page: number,
-  as: ViewAs = 'self',
-) => profileDiaryPage(appEngine(), handle, viewer, page, DIARY_PAGE_SIZE, as)
-
-/** `/u/<handle>/diario/<id>` for the app. */
-export const appDiaryEntryPage = (
+/** `/u/<handle>/historico/<id>` for the app. */
+export const appHistoryWatchPage = (
   handle: string,
   id: string,
   viewer: string | null,
-) => diaryEntryPage(appEngine(), handle, id, viewer)
+) => historyWatchPage(appEngine(), handle, id, viewer)
 
 /** Meu gosto's switch for the app. */
 export const appProfileSwitch = (owner: Owner) =>

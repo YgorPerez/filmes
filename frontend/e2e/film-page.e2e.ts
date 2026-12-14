@@ -1,14 +1,14 @@
 // The film page (#472), over the build and on the fixture copy: an id out
 // of the Catálogo is the film's 404; Bruno rates a film from its page (#473) and
 // sees the Nota there and on Meu gosto → Notas. "Amigos que viram" (#600):
-// a Dona follows another, who wrote a public Diário entry of the film,
-// sees it on the film's page and opens the Diário's form for the film from
+// a Dona follows another, who marked a public watch of the film,
+// sees it on the film's page and goes to her Nota of the film from
 // there. Opened from a Cartaz, the way back names the Sessão (#1087).
 // Logged out (#1175), the page shows the Catálogo's part, `noindex`, with
 // the shortcuts and the share link; an action leads to Entrar and back.
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
-import { diaryAdd, diaryList, recommendSession } from '@filmes/engine'
+import { recommendSession } from '@filmes/engine'
 import {
   addOwner,
   engineRun,
@@ -18,6 +18,7 @@ import {
   reactHydrated,
   snap,
   test,
+  writeWatch,
 } from './support'
 
 /** The two Donas of the project: who follows, and whom. */
@@ -114,7 +115,7 @@ test('Bruno wants a film from its page, rates it in one tap, and Meu gosto → N
   await expect(page.getByText('sua nota 7 de 10')).toBeVisible()
 })
 
-test('she sees whom she follows on the film and logs it in her Diário', async ({
+test('she sees whom she follows on the film and logs that she saw it', async ({
   page,
   browser,
 }, info) => {
@@ -128,16 +129,8 @@ test('she sees whom she follows on the film and logs it in her Diário', async (
   } finally {
     await other.close()
   }
-  // Her public entry, once: a retry finds it there.
-  const written = await engineRun((engine) =>
-    engine.run(diaryList({ handle: writer.slug, viewer: writer.slug })),
-  )
-  if (written.total === 0)
-    await engineRun((engine) =>
-      engine.run(diaryAdd({ film: FILM, rating: 8, writeup: WRITEUP }), {
-        owner: writer.slug,
-      }),
-    )
+  // Her public watch, once: a retry finds it there.
+  await writeWatch(writer.slug, { film: FILM, rating: 8, text: WRITEUP })
   await loginAs(page, reader.email)
   await page.goto(`/u/${writer.slug}`)
   const follow = page.getByRole('button', { name: 'Seguir', exact: true })
@@ -148,14 +141,14 @@ test('she sees whom she follows on the film and logs it in her Diário', async (
   const friends = page.getByRole('region', { name: 'Amigos que viram' })
   await expect(
     friends.getByRole('link', { name: `${writer.name} viu` }),
-  ).toHaveAttribute('href', new RegExp(`^/u/${writer.slug}/historico/`))
+  ).toHaveAttribute('href', new RegExp(`^/u/${writer.slug}/viu/${FILM}$`))
   await expect(friends.getByText(WRITEUP)).toBeVisible()
   await expect(friends.getByLabel('nota 8 de 10')).toBeVisible()
   await snap(page, info, 'filme-amigos')
 
   // The Diário gave way to the Histórico (#1743): logging the film is the
   // Nota with its day, on the same page.
-  await page.getByRole('link', { name: 'Registrar no diário' }).click()
+  await page.getByRole('link', { name: 'Registrar que vi' }).click()
   await expect(page).toHaveURL(new RegExp(`/filme/${FILM}#sua-nota$`))
 })
 

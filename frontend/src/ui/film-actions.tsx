@@ -37,7 +37,7 @@ import { shortDate } from './dates'
 // in place (#990).
 //
 // The critique (#970): the first button fits where she is with the film
-// (`leadOf`): on one she saw, "Registrar no diário"; on one she has not,
+// (`leadOf`): on one she saw, "Registrar que vi"; on one she has not,
 // "Quero ver" (her Lista do filmes, #564), and once it is on a list of
 // hers, "Nova Sessão parecida com este". The Nota is one tap.
 //
@@ -54,10 +54,10 @@ import { shortDate } from './dates'
 // she has a Nota and no Declarado; with one, it shows it with Editar.
 //
 // One ask at a time (#1592): after a low Nota the page asked why, what she
-// thinks and Nunca mais at once, under "Registrar no diário" still the
+// thinks and Nunca mais at once, under "Registrar que vi" still the
 // velvet. Now "Quer dizer por quê?" comes alone, and "Nunca mais quer
 // ver?" only once she answered it or said "Agora não"; a rated film has no
-// velvet first button, the Diário is one of the compact ones. Without the
+// velvet first button, "Registrar que vi" is one of the compact ones. Without the
 // JavaScript nothing can be dismissed, so the page shows both, as before.
 //
 // Back to the vote (#1648): opened from a vote's card, the velvet is
@@ -109,19 +109,19 @@ const similarPath = (film: string, kind: Kind) =>
   `/sessoes/nova?parecido=${encodeURIComponent(film)}${kind === 'show' ? '&tipo=serie' : ''}`
 
 // The Diário gave way to the Histórico (#1743): logging a watch is the
-// Nota with its day, just below, until #1744 renames the button.
-const DIARY_HREF = `#${FILM_RATING_ID}`
+// Nota with its day, just below: "Registrar que vi" (#1744).
+const WATCH_HREF = `#${FILM_RATING_ID}`
 
 /** The page's first button (#970): what fits a film she saw, one she
  * wants, one she has not met; none once she rated it (#1592), where the
  * Nota and what she says of it lead. */
-type Lead = 'diary' | 'want' | 'similar' | null
+type Lead = 'watch' | 'want' | 'similar' | null
 
 const leadOf = (viewer: FilmPageViewer): Lead =>
   viewer.rating
     ? null
     : viewer.seen
-      ? 'diary'
+      ? 'watch'
       : viewer.watchlist
         ? 'similar'
         : 'want'
@@ -202,10 +202,10 @@ function LeadAction({
         )}
       </PostForm>
     )
-  return lead === 'diary' ? (
-    <a href={DIARY_HREF} className={primary}>
+  return lead === 'watch' ? (
+    <a href={WATCH_HREF} className={primary}>
       <Icon name="plus" size={20} />
-      {FILM_ACTIONS.logDiary}
+      {FILM_ACTIONS.logWatch}
     </a>
   ) : (
     <a href={similarPath(film, kind)} className={primary}>
@@ -233,13 +233,13 @@ function tapsOf(
 ): Tap[] {
   return [
     ...(lead === null && leadOf(viewer) === 'want' ? [WANT_TAP] : []),
-    ...(lead === 'diary'
+    ...(lead === 'watch'
       ? []
       : [
           {
-            key: 'diary',
-            href: DIARY_HREF,
-            label: FILM_ACTIONS.logDiary,
+            key: 'watch',
+            href: WATCH_HREF,
+            label: FILM_ACTIONS.logWatch,
             icon: 'plus',
           } as const,
         ]),

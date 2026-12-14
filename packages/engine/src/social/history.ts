@@ -1,20 +1,21 @@
 // The Histórico (#1741, map #1740): every time a Pessoa watched a film, with
 // the day, from every source, in one read. A watch is built from her Fatos
-// of the film (`ja_visto`, the Notas she gave, her Diário entries):
+// of the film (`ja_visto` and the Notas she gave):
 //
 // - the day comes from the Fato that says when she watched it: an
-//   Assistida (the Letterboxd diary, Trakt's history, a Sessão's night...),
-//   a Diário entry's day, a Netflix or CSV line, a Stremio opening;
+//   Assistida (the Letterboxd diary, Trakt's history, a Sessão's night, the
+//   day of an app watch...), a Netflix or CSV line, a Stremio opening;
 // - the Fatos of one film and day are one watch, as in `assistidas`;
 // - a Fato with no watch day (watched.csv, a rating file, a Já vi or a Nota
 //   given in the app before it asked the day) joins the latest watch of the
 //   film on or before the day it entered, else the earliest; a film with no
 //   dated Fato at all is one watch without a day ("não lembro").
 //
-// Each watch says its source (the Fato that gave the day, a Diário entry or
-// an app Fato first), the Nota (the latest one in it, 1 to 10), what she
-// wrote and its spoiler (a Diário entry's Resenha, an app watch's "o que
-// achou" of #1742, else a Letterboxd review of that film and day), whether it is a Reprise (a rewatch mark, or an earlier
+// Each watch says its source (the Fato that gave the day, an app Fato
+// first), the Nota (the latest one in it, 1 to 10), what she wrote and its
+// spoiler (an app watch's "o que achou" of #1742, a former Diário entry's
+// Resenha among them since #1744, else a Letterboxd review of that film and
+// day), whether it is a Reprise (a rewatch mark, or an earlier
 // dated watch of the film), whether she may edit it (an app Fato; Trakt
 // while connected, #1740) and whether it is "só eu". Newest first by the
 // day, "não lembro" last; the cursor is a total order.
@@ -45,11 +46,10 @@ import {
 } from './visibility.ts'
 
 /** Where a watch came from. `app`: a Já vi or a Nota given in the app
- * (Cartaz, film page, Dar notas, Stremio...); `diary`: a Diário entry, until
- * #1744 moves them into the app's watches. */
+ * (Cartaz, film page, Dar notas, Stremio...), a former Diário entry
+ * included (#1744). */
 export type HistorySourceKind =
   | 'app'
-  | 'diary'
   | 'session'
   | 'letterboxd'
   | 'trakt'
@@ -86,8 +86,8 @@ export interface HistoryItem {
   readonly source: HistorySource
   /** From 1 to 10; `null` without one. */
   readonly rating: number | null
-  /** What she wrote about it: the Diário's Resenha, the app watch's "o
-   * que achou" (#1742) or her Letterboxd review; `null` without. */
+  /** What she wrote about it: the app watch's "o que achou" (#1742) or
+   * her Letterboxd review; `null` without. */
   readonly text: string | null
   readonly spoiler: boolean
   /** Reprise: an earlier watch of the film, or her rewatch mark. */
@@ -97,8 +97,9 @@ export interface HistoryItem {
   readonly editable: boolean
   /** `private` only when every Fato of it is "só eu". */
   readonly visibility: 'public' | 'private'
-  /** What a Curtida, a comment or a Denúncia names: the Diário entry's, or
-   * her film in "Já viu" (`seen:<slug>.<tconst>`). */
+  /** What a Curtida, a comment or a Denúncia names: the former Diário
+   * entry's (`diary:<id>`, #1744), or her film in "Já viu"
+   * (`seen:<slug>.<tconst>`). */
   readonly target: string
   /** Every Fato folded into it, the leading one first. */
   readonly facts: readonly string[]
@@ -162,16 +163,14 @@ const IMPORTS: Readonly<Record<string, HistorySourceKind>> = {
 
 const kindOf = (id: string, session: string | null): HistorySourceKind => {
   const prefix = id.slice(0, id.indexOf(':'))
-  if (prefix === 'diario') return 'diary'
   if (session !== null) return 'session'
-  if (prefix === 'vistos') return 'app'
+  if (prefix === 'vistos' || prefix === 'diario') return 'app'
   return IMPORTS[prefix] ?? 'other'
 }
 
-/** Which Fato leads a watch: the Diário and the app first, then the
- * Sessão, then an import. */
+/** Which Fato leads a watch: the app first, then the Sessão, then an
+ * import. */
 const RANK: Readonly<Record<HistorySourceKind, number>> = {
-  diary: 0,
   app: 1,
   session: 2,
   letterboxd: 3,
@@ -184,7 +183,7 @@ const RANK: Readonly<Record<HistorySourceKind, number>> = {
   other: 4,
 }
 
-/** Her Fatos that are watches, with the film and the Diário entry. */
+/** Her Fatos that are watches, with the film and what the app watch says. */
 const FACTS_SQL = `
   WITH fatos AS (
     SELECT fato_id, filme_id, data, assistida, fonte, sessao, reprise,
@@ -196,14 +195,11 @@ const FACTS_SQL = `
      WHERE pessoa = ? AND tipo = 'nota' AND par_a_par = 0
        AND fato_id NOT LIKE 'notas_de_episodios:%'
   )
-  SELECT x.*, d.id AS diary_id, d.watched AS diary_day, d.created AS diary_created,
-         d.rating AS diary_rating, d.rewatched, d.writeup, d.spoiler,
-         d.visibility AS diary_visibility,
+  SELECT x.*, w.entry AS diary_id,
          w.rewatched AS app_rewatched, w.writeup AS app_writeup,
          w.spoiler AS app_spoiler, w.visibility AS app_visibility,
          ${titleColumnsSql('f')}, f.ano AS year, f.kind AS kind
     FROM fatos x
-    LEFT JOIN diary_entries d ON d.fato_id = x.fato_id
     LEFT JOIN watch_notes w ON w.fato_id = x.fato_id
     LEFT JOIN filmes f ON f.id = x.filme_id`
 
@@ -220,7 +216,6 @@ const str = (value: unknown): string | null =>
 
 /** The watch day a Fato gives, or `null`. */
 const dayOf = (row: Row, kind: HistorySourceKind): string | null => {
-  if (kind === 'diary') return str(row['diary_day'])
   const watched = str(row['assistida'])
   if (watched !== null) return watched
   const dated =
@@ -233,29 +228,23 @@ const factOf = (row: Row): Fact => {
   const id = String(row['fato_id'])
   const session = str(row['sessao'])
   const kind = kindOf(id, session)
-  const diary = kind === 'diary'
   return {
     id,
     film: String(row['filme_id']),
     row,
     day: dayOf(row, kind),
-    recorded: String((diary ? row['diary_created'] : null) ?? row['data']),
+    recorded: String(row['data']),
     source: {
       kind,
-      name: diary ? 'diário' : String(row['fonte']),
+      name: String(row['fonte']),
       session: kind === 'session' ? session : null,
     },
     rating: typeof row['nota'] === 'number' ? row['nota'] : null,
-    rewatch:
-      row['reprise'] === 1 ||
-      row['app_rewatched'] === 1 ||
-      (diary && row['rewatched'] === 1),
-    private: diary
-      ? row['diary_visibility'] === 'private'
-      : row['app_visibility'] === 'private',
-    diaryId: diary ? String(row['diary_id']) : null,
-    text: str(diary ? row['writeup'] : row['app_writeup']),
-    spoiler: diary ? row['spoiler'] === 1 : row['app_spoiler'] === 1,
+    rewatch: row['reprise'] === 1 || row['app_rewatched'] === 1,
+    private: row['app_visibility'] === 'private',
+    diaryId: str(row['diary_id']),
+    text: str(row['app_writeup']),
+    spoiler: row['app_spoiler'] === 1,
   }
 }
 
@@ -482,7 +471,6 @@ export const history = (
         editable:
           self &&
           (item.source.kind === 'app' ||
-            item.source.kind === 'diary' ||
             (item.source.kind === 'trakt' && trakt)),
         ...hiddenNotice(rule, item.target),
       })),
@@ -491,5 +479,45 @@ export const history = (
         from + limit < watches.length && page.length > 0
           ? page.at(-1)!.key
           : null,
+    }
+  })
+
+export interface HistoryWatchInput {
+  /** Her slug. */
+  readonly person: string
+  readonly viewer: Viewer
+  /** The watch's `id`, or the id of the Diário entry it was (#1744). */
+  readonly id: string
+}
+
+/** One watch of her Histórico, as `history` lets the viewer see it; none
+ * there, or unseen, is `not_found`. */
+export const historyWatch = (
+  input: HistoryWatchInput,
+): Effect.Effect<
+  HistoryItem,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
+  Effect.gen(function* () {
+    const target = `diary:${input.id}`
+    let before: string | undefined
+    for (;;) {
+      const page = yield* history({
+        person: input.person,
+        viewer: input.viewer,
+        limit: HISTORY_PAGE_MAX,
+        ...(before !== undefined && { before }),
+      })
+      const found = page.items.find(
+        (item) => item.id === input.id || item.target === target,
+      )
+      if (found !== undefined) return found
+      if (page.next === null)
+        return yield* engineError(
+          'not_found',
+          `nenhuma vez do Histórico é '${input.id}'`,
+        )
+      before = page.next
     }
   })

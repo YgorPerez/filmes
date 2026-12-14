@@ -415,11 +415,11 @@ it('is on her Perfil, the public ones to others and all to her', async () => {
     ana.as,
   )
   await withEngine(fixture, async (engine) => {
-    const visitor = await profilePage(engine, 'ana', null, 1)
+    const visitor = await profilePage(engine, 'ana', null)
     if (visitor === null || visitor === 'unknown') throw new Error('none')
     expect(visitor.lists.map((l) => l.title)).toEqual(['Faróis'])
     expect(visitor.profile.counts.lists).toBe(1)
-    const own = await profilePage(engine, 'ana', 'ana', 1)
+    const own = await profilePage(engine, 'ana', 'ana')
     if (own === null || own === 'unknown') throw new Error('none')
     expect(own.lists.map((l) => l.title).toSorted()).toEqual([
       'Faróis',

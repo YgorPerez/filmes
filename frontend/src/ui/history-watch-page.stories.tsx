@@ -1,40 +1,31 @@
-// `/u/<handle>/diario/<id>` (#602): Ana's entry as Carla sees it, with
+// `/u/<handle>/historico/<id>` (#602, #1744): Ana's watch as Carla sees it, with
 // its Curtidas and comments; with a Spoiler; her own private one; and one
 // an admin hid, as Ana sees it.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { DiaryEntryJson } from '@filmes/engine'
 import { expect, within } from 'storybook/test'
-import { DiaryEntryScreen, DiaryEntrySkeleton } from './diary-entry-page'
+import { HistoryWatchScreen, HistoryWatchSkeleton } from './history-watch-page'
 import { dark } from './ds/theme-decorators'
+import { historyCard } from './history.fixture'
 import { PROFILE } from './profile.copy'
 import { REACTIONS } from './reactions.copy'
 import { REACTIONS_DATA } from './reactions.fixture'
 
-const ENTRY: DiaryEntryJson = {
-  id: '2026-11-20-1',
-  author: 'ana',
-  film: 'tt9000101',
-  title: 'O Farol de Areia',
-  watched: '2026-11-18',
+const WATCH = historyCard('diario:farol', 'tt9000101', 'O Farol de Areia', {
   rating: 9,
-  rewatched: true,
-  writeup:
-    'Um filme pequeno que cresce no silêncio.\n\nA última meia hora, no farol, vale a noite.',
-  spoiler: false,
-  visibility: 'public',
-  created: '2026-11-20',
-  factId: 'diario:2026-11-20-1',
-}
+  rewatch: true,
+  text: 'Um filme pequeno que cresce no silêncio.\n\nA última meia hora, no farol, vale a noite.',
+  target: 'diary:2026-11-20-1',
+})
 
 const meta = {
-  component: DiaryEntryScreen,
+  component: HistoryWatchScreen,
   parameters: { layout: 'fullscreen' },
   args: {
     author: { handle: 'ana', name: 'Ana' },
-    entry: ENTRY,
+    watch: WATCH,
     reactions: REACTIONS_DATA,
   },
-} satisfies Meta<typeof DiaryEntryScreen>
+} satisfies Meta<typeof HistoryWatchScreen>
 
 export default meta
 
@@ -48,7 +39,7 @@ export const Public: Story = {
     ).toBeVisible()
     // The way back is her Perfil, at the entry.
     await expect(
-      page.getByRole('link', { name: 'Diário de Ana' }),
+      page.getByRole('link', { name: 'Histórico de Ana' }),
     ).toHaveAttribute('href', '/u/ana#historico')
     await expect(page.getByText(/cresce no silêncio/u)).toBeVisible()
     // A visitor's title is not a link.
@@ -91,12 +82,12 @@ export const Linked: Story = {
 }
 
 export const Spoiler: Story = {
-  args: { entry: { ...ENTRY, spoiler: true } },
+  args: { watch: { ...WATCH, spoiler: true } },
 }
 
 /** Her own private entry: no Curtidas, no comments. */
 export const Private: Story = {
-  args: { entry: { ...ENTRY, visibility: 'private' }, reactions: null },
+  args: { watch: { ...WATCH, visibility: 'private' }, reactions: null },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText(PROFILE.entry.private)).toBeVisible()
@@ -108,8 +99,8 @@ export const Private: Story = {
 
 export const Hidden: Story = {
   args: {
-    entry: {
-      ...ENTRY,
+    watch: {
+      ...WATCH,
       hidden: { on: '2026-11-22', reason: 'spoiler sem aviso' },
     },
     reactions: { ...REACTIONS_DATA, viewer: 'ana', hearted: false },
@@ -123,7 +114,7 @@ export const Hidden: Story = {
 
 /** While it loads: the screen's own shape, no spinner. */
 export const Loading: Story = {
-  render: () => <DiaryEntrySkeleton />,
+  render: () => <HistoryWatchSkeleton />,
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector('[aria-busy]')).toBeTruthy()
   },

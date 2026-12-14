@@ -44,7 +44,6 @@ const report = (dryRun: boolean): RestoreReport => ({
   ignored: {
     sessions: 2,
     people: 0,
-    diary: 0,
     lists: 0,
     social: 1,
     households: 0,

@@ -1,12 +1,11 @@
 // The Retrospectiva's share image (#628, map #586): a Dona of each project
-// logs in, so her Conta makes her Perfil, and writes a Diário entry of 2025
+// logs in, so her Conta makes her Perfil, and marks a watch of 2025
 // through the engine. A visitor with no login opens her Retrospectiva of
 // 2025: the link's preview (`og:image`) and "Baixar imagem" point at the
 // PNG the server draws, 1200×630 and 1080×1920. A Perfil that does not
 // exist has no image.
 
-import { diaryAdd, diaryList } from '@filmes/engine'
-import { addOwner, engineRun, expect, loginAs, test } from './support'
+import { addOwner, expect, loginAs, test, writeWatch } from './support'
 
 /** The Dona of the project: her name, slug and e-mail. */
 const donaOf = (project: string) =>
@@ -14,19 +13,9 @@ const donaOf = (project: string) =>
     ? { name: 'Yasmin', slug: 'yasmin', email: 'yasmin@example.org' }
     : { name: 'Zuleica', slug: 'zuleica', email: 'zuleica@example.org' }
 
-/** Her entry of 2025, once: a retry finds it there. */
-async function writeDiary(slug: string) {
-  const written = await engineRun((engine) =>
-    engine.run(diaryList({ handle: slug, viewer: slug })),
-  )
-  if (written.total > 0) return
-  await engineRun((engine) =>
-    engine.run(
-      diaryAdd({ film: 'tt9000101', watched: '2025-03-02', rating: 9 }),
-      { owner: slug },
-    ),
-  )
-}
+/** Her watch of 2025, once: a retry finds it there. */
+const writeDiary = (slug: string) =>
+  writeWatch(slug, { film: 'tt9000101', watched: '2025-03-02', rating: 9 })
 
 /** A PNG's width and height, from its IHDR. */
 const sizeOf = (png: Buffer) => ({

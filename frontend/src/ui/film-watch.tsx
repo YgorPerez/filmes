@@ -1,5 +1,5 @@
 import type { FilmPageWatch } from '@filmes/engine'
-import { brDay } from '#/content/diary-form'
+import { brDay } from '#/content/watch-day'
 import { WATCH_TEXT_MAX } from '#/content/film-action'
 import { buttonClass } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'

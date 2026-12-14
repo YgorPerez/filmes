@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
-  diaryAdd,
   history,
   importLetterboxd,
   importTrakt,
@@ -22,6 +21,7 @@ import {
   type TraktConnection,
   type Vars,
 } from '../../src/index.ts'
+import { watch } from './watch.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
 import { RECORDINGS } from '../sources/support.ts'
@@ -90,18 +90,18 @@ const withBeto = async (fixture: Fixture) => {
     beto.as,
   )
   const open = await fixture.ok(
-    diaryAdd({
+    watch(beto.person, {
       film: 'tt9000401',
       watched: '2026-11-15',
       rating: 8,
-      writeup: 'Lindo até o fim.',
+      text: 'Lindo até o fim.',
       spoiler: true,
     }),
     {},
     beto.as,
   )
   await fixture.ok(
-    diaryAdd({ film: 'tt9000501', rating: 2, visibility: 'private' }),
+    watch(beto.person, { film: 'tt9000501', rating: 2, private: true }),
     {},
     beto.as,
   )
@@ -172,7 +172,7 @@ test('a page size outside 1 to 100 is invalid_usage', async () => {
     ).toMatchObject({ error: { code: 'invalid_usage' } })
 })
 
-test('her app Notas and Diário entries are hers to edit; the Diário entry has its text and spoiler, the private one is only hers', async () => {
+test('her app watches are hers to edit; one has its text and spoiler, the private one is only hers', async () => {
   const fixture = useFixture()
   const { open } = await withBeto(fixture)
 
@@ -188,17 +188,17 @@ test('her app Notas and Diário entries are hers to edit; the Diário entry has 
       item.editable,
     ]),
   ).toEqual([
-    ['tt9000501', '2026-11-20', 2, 'diary', 'private', true],
-    ['tt9000401', '2026-11-15', 8, 'diary', 'public', true],
+    ['tt9000501', '2026-11-20', 2, 'app', 'private', true],
+    ['tt9000401', '2026-11-15', 8, 'app', 'public', true],
     // A Nota on Dar notas says no day: she does not remember it.
     ['tt9000101', null, 9, 'app', 'public', true],
   ])
   expect(mine.items[1]).toMatchObject({
-    id: open.factId,
+    id: open.id,
     text: 'Lindo até o fim.',
     spoiler: true,
     recorded: '2026-11-20',
-    target: `diary:${open.id}`,
+    target: open.target,
   })
   expect(mine.items[2]).toMatchObject({
     recorded: '2026-11-10',

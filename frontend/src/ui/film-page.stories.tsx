@@ -199,12 +199,12 @@ const actionsUnderHead = async (canvasElement: HTMLElement) => {
   ).toBeTruthy()
 }
 
-/** Has "Registrar no diário" for the film and the friends who watched it. */
-const diaryAndFriends = async (canvasElement: HTMLElement) => {
+/** Has "Registrar que vi" for the film and the friends who watched it. */
+const loggedAndFriends = async (canvasElement: HTMLElement) => {
   const screen = within(canvasElement)
   const you = screen.getByRole('region', { name: FILM_PAGE.you })
   await expect(
-    within(you).getByRole('link', { name: FILM_ACTIONS.logDiary }),
+    within(you).getByRole('link', { name: FILM_ACTIONS.logWatch }),
   ).toHaveProperty('href', expect.stringContaining('#sua-nota'))
   await expect(
     screen.getByRole('region', { name: 'Amigos que viram' }),
@@ -399,10 +399,10 @@ export const WithFriends: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(
-      page.getByRole('link', { name: 'Registrar no diário' }),
+      page.getByRole('link', { name: 'Registrar que vi' }),
     ).toHaveAttribute('href', '#sua-nota')
     await expect(page.getByText('Média dos amigos: 7,5 de 10')).toBeVisible()
-    await diaryAndFriends(canvasElement)
+    await loggedAndFriends(canvasElement)
   },
 }
 
