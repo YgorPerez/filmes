@@ -67,7 +67,9 @@ export async function measureQueries(
     async () => {
       await warm()
       if (counts.usersOpens > 1)
-        throw new Error(`Expected at most one cold users open, got ${counts.usersOpens}`)
+        throw new Error(
+          `Expected at most one cold users open, got ${counts.usersOpens}`,
+        )
       counts.usersOpens = 0
       counts.usersQueries = 0
       await run()
