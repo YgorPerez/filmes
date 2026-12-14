@@ -350,7 +350,6 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const pinned = get('FILMES_HOJE')
   const today = pinned === undefined ? undefined : yield* checkToday(pinned)
 
-<<<<<<< HEAD
   const configCache = new WeakMap<
     object,
     Map<ConfigName, { readonly stamp: string; readonly value: unknown }>
@@ -388,10 +387,8 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
       )
     })
 
-=======
   const usersPool = new DatabasePool()
   yield* Effect.addFinalizer(() => Effect.sync(() => usersPool.close()))
->>>>>>> origin/spec/1725-perf-diet
   return Environment.of({
     usersPool,
     config,
