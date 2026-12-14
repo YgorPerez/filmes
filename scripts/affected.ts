@@ -72,8 +72,9 @@ const RUNS_SLOW_ENGINE_TESTS = [
   /^packages\/engine\/test\/rebuild-real\.test\.ts$/,
 ]
 
-/** Runs on every plan: the app builds, serves its login and lets a Dono in. */
-const SMOKE_E2E = 'login.e2e.ts'
+/** Runs on every plan: the app builds, serves its login, lets a Dono in, and
+ * holds its network budget. */
+const SMOKE_E2E = ['login.e2e.ts', 'perf-budget.e2e.ts']
 
 /** What every e2e spec stands on: the harness that builds and serves the
  * app, the routes' root, the engine's core and the data the app's servers
@@ -113,7 +114,7 @@ const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
 
 /** The e2e specs a diff affects; `files` skips text, which none reads. */
 function e2eForDiff(files: readonly string[]): Plan['e2e'] {
-  const specs = new Set([SMOKE_E2E])
+  const specs = new Set(SMOKE_E2E)
   for (const file of files) {
     if (ALL_E2E.some((pattern) => pattern.test(file))) return 'all'
     const spec = /^frontend\/e2e\/([^/]+\.e2e\.ts)$/.exec(file)?.[1]

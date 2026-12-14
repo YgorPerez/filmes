@@ -1,0 +1,33 @@
+{
+  "readme": "Per-route E2E network ceilings measured by frontend/e2e/perf-budget.e2e.ts against the built fixture app. Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
+  "ceiling": {
+    "cold:/entrar": {
+      "requests": 117,
+      "jsBytes": 971985,
+      "cssBytes": 110637,
+      "apiBytes": 0,
+      "serverFns": 0
+    },
+    "cold:/": {
+      "requests": 158,
+      "jsBytes": 1188361,
+      "cssBytes": 110637,
+      "apiBytes": 14983,
+      "serverFns": 5
+    },
+    "nav:/amigos": {
+      "requests": 0,
+      "jsBytes": 0,
+      "cssBytes": 0,
+      "apiBytes": 0,
+      "serverFns": 0
+    },
+    "nav:/explorar": {
+      "requests": 16,
+      "jsBytes": 22270,
+      "cssBytes": 0,
+      "apiBytes": 6913,
+      "serverFns": 8
+    }
+  }
+}
