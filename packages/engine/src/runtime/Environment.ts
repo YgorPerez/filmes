@@ -333,6 +333,42 @@ const makeConfigReader = (config: string) => {
     })
 }
 
+const parseRuntimeOptions = Effect.fnUntraced(function* (get: Getter) {
+  const dataStore = get('FILMES_DATA_STORE') ?? 'git'
+  if (dataStore !== 'git' && dataStore !== 'sqlite')
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_DATA_STORE inválido: '${dataStore}' (git ou sqlite)`,
+    )
+  const maintenance = get('FILMES_MAINTENANCE') ?? '0'
+  if (maintenance !== '0' && maintenance !== '1')
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_MAINTENANCE inválido: '${maintenance}' (0 ou 1)`,
+    )
+  const mmap = get('FILMES_SQLITE_MMAP_MB') ?? String(DEFAULT_MMAP_MB)
+  if (!/^\d{1,6}$/u.test(mmap))
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_SQLITE_MMAP_MB inválido: '${mmap}' (um número de MB)`,
+    )
+  const resultCache =
+    get('FILMES_RESULT_CACHE_MB') ?? String(DEFAULT_RESULT_CACHE_MB)
+  if (!/^\d{1,5}$/u.test(resultCache))
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_RESULT_CACHE_MB inválido: '${resultCache}' (um número de MB)`,
+    )
+  const pinned = get('FILMES_HOJE')
+  return {
+    dataStore: dataStore as 'git' | 'sqlite',
+    maintenance: maintenance === '1',
+    sqliteMmapBytes: Number(mmap) * 1024 * 1024,
+    resultCacheBytes: Number(resultCache) * 1024 * 1024,
+    fixedToday: pinned === undefined ? undefined : yield* checkToday(pinned),
+  }
+})
+
 const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const get: Getter = (name) => vars[name] || undefined
 
@@ -348,48 +384,12 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     ? ((yield* readConfigFile(localFile, LocalToml)).paths ?? {})
     : {}
   const paths = resolvePaths(get, config, local)
-
   const weights = yield* readConfigFile(
     get('FILMES_PESOS') ?? join(config, 'weights.toml'),
     Weights,
   )
-  const sourceKeys = readSourceKeys(get)
-
+  const options = yield* parseRuntimeOptions(get)
   const dataKey = get('FILMES_DATA_KEY')
-  const dataStore = get('FILMES_DATA_STORE') ?? 'git'
-  if (dataStore !== 'git' && dataStore !== 'sqlite')
-    return yield* engineError(
-      'invalid_config',
-      `FILMES_DATA_STORE inválido: '${dataStore}' (git ou sqlite)`,
-    )
-
-  const maintenance = get('FILMES_MAINTENANCE') ?? '0'
-  if (maintenance !== '0' && maintenance !== '1')
-    return yield* engineError(
-      'invalid_config',
-      `FILMES_MAINTENANCE inválido: '${maintenance}' (0 ou 1)`,
-    )
-
-  const mmap = get('FILMES_SQLITE_MMAP_MB') ?? String(DEFAULT_MMAP_MB)
-  if (!/^\d{1,6}$/u.test(mmap))
-    return yield* engineError(
-      'invalid_config',
-      `FILMES_SQLITE_MMAP_MB inválido: '${mmap}' (um número de MB)`,
-    )
-
-  const resultCache =
-    get('FILMES_RESULT_CACHE_MB') ?? String(DEFAULT_RESULT_CACHE_MB)
-  if (!/^\d{1,5}$/u.test(resultCache))
-    return yield* engineError(
-      'invalid_config',
-      `FILMES_RESULT_CACHE_MB inválido: '${resultCache}' (um número de MB)`,
-    )
-
-  const pinned = get('FILMES_HOJE')
-  const today = pinned === undefined ? undefined : yield* checkToday(pinned)
-
-  const readMemoizedConfig = makeConfigReader(config)
-
   const usersPool = new DatabasePool()
   yield* Effect.addFinalizer(() => Effect.sync(() => usersPool.close()))
   return Environment.of({
@@ -397,16 +397,12 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     config,
     paths,
     weights,
-    sourceKeys,
+    sourceKeys: readSourceKeys(get),
     dataRemote: get('FILMES_DATA_REMOTE'),
     dataKey: dataKey === undefined ? undefined : Redacted.make(dataKey),
-    dataStore,
-    maintenance: maintenance === '1',
-    sqliteMmapBytes: Number(mmap) * 1024 * 1024,
-    resultCacheBytes: Number(resultCache) * 1024 * 1024,
-    fixedToday: today,
+    ...options,
     path: pathIn(paths),
-    readConfig: readMemoizedConfig,
+    readConfig: makeConfigReader(config),
   })
 })
 
