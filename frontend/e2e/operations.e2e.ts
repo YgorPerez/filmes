@@ -70,10 +70,17 @@ async function refusedEvaluation(
   let refused = false
   await page.route('**/_serverFn/**', async (route) => {
     const body = route.request().postData()
-    if (refused || !body?.includes('avaliar')) return route.continue()
+    if (
+      refused ||
+      route.request().method() !== 'POST' ||
+      !body?.includes('"kind"') ||
+      !body.includes('"grid"') ||
+      !body.includes('"evaluate"')
+    )
+      return route.continue()
     refused = true
     await promise
-    await route.continue({ postData: body.replace('avaliar', 'invalid') })
+    await route.continue({ postData: body.replace('"evaluate"', '"invalid"') })
   })
 
   const grid = evaluation.getByRole('checkbox', {
@@ -94,6 +101,7 @@ async function refusedEvaluation(
   await expect(page.getByRole('alert')).toContainText(
     'Esse pedido não veio desta tela. Use o botão da ação.',
   )
+  expect(refused).toBe(true)
   await expect(grid).toBeChecked()
   await expect(
     evaluation.getByRole('button', { name: 'Avaliar', exact: true }),

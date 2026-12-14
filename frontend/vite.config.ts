@@ -65,16 +65,12 @@ export default defineConfig({
                 // Group by fan-out alone. A size filter can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
                 { name: 'shared', minShareCount: 25, priority: 5 },
-                // Meu gosto and Pessoa open the same import and export screens.
-                // Share their small route entries without pulling either screen
-                // into startup or loading imports on the export page.
+                // Hoje reads these together on a cold visit. Keep the copy
+                // in a single lazy request, outside the login entry.
                 {
-                  name: 'import-entries',
-                  test: /\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/importar\.tsx\?/,
-                },
-                {
-                  name: 'export-entries',
-                  test: /\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/levar\.tsx\?/,
+                  name: 'home-copy',
+                  test: /\/ui\/(?:home|bring-taste|shelves|stale-sessions)\.copy\.ts$/,
+                  minSize: 0,
                 },
                 // Friends and the profile links in its navigation are read
                 // together. Keep their small route entries in one request.

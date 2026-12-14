@@ -24,6 +24,8 @@ import {
   addOwner,
   addPerson,
   callPresente,
+  pastPhoneSwipe,
+  phoneSwipe,
   engineRun,
   expect,
   expectSignedInAs,
@@ -73,7 +75,11 @@ async function openSessionWithLara(page: Page, dono: Dono) {
   await callPresente(page, 'Lara')
   await toStep(page, 'grupo')
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  await recommendNew(page)
+  // The Dono is a Presente here. React commits the dialog after the
+  // session marker has been consumed, so wait for the actual deck.
+  await recommendNew(page, { swipe: true })
+  await expect(phoneSwipe(page)).toBeVisible()
+  await pastPhoneSwipe(page)
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-lara[^/]*\?feito=aberta$/)
   return decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',

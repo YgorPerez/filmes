@@ -1,4 +1,4 @@
-import { controlValues } from '#/content/form-fields'
+import { controlValues } from './control-values'
 import { useId } from 'react'
 import type { PanelSlider } from '@filmes/engine'
 import type { SessionHouseholdChoice } from '#/platform/sessions'

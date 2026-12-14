@@ -1,5 +1,5 @@
 import { sessionRequestSubmit } from '#/content/session-mutations'
-import { controlValues } from '#/content/form-fields'
+import { controlValues } from './control-values'
 import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import {

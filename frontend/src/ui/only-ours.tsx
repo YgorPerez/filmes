@@ -1,4 +1,4 @@
-import { controlValues } from '#/content/form-fields'
+import { controlValues } from './control-values'
 import { useRef, useState, type ReactNode } from 'react'
 import type { OnlyOursChoice, ServiceChoice } from '#/platform/only-ours'
 import { Segmented } from './ds/segmented'

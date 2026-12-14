@@ -1,4 +1,4 @@
-import { controlValues } from '#/content/form-fields'
+import { controlValues } from './control-values'
 import { useState } from 'react'
 import {
   MAX_CHILD_AGE,

@@ -1,5 +1,4 @@
 import { feedbackActionSubmit } from '#/content/billboard-mutations'
-import { controlValues } from '#/content/form-fields'
 import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ComponentProps } from 'react'
@@ -275,6 +274,18 @@ function useChoice({
   return { other, choice, choose, fixed }
 }
 
+// A rating already given in Como foi is shown as text. Keep it with
+// the form's state while the reactions fieldset is enabled.
+function ownRatings(page: FeedbackPage, draft: FeedbackDraft | null) {
+  const values: Record<string, string> = {}
+  for (const { person } of page.attendees) {
+    const value = draft?.[person]?.reaction ?? ''
+    if (page.theirOwn?.includes(person) && keptRating(value) !== null)
+      values[`reacao.${person}`] = value
+  }
+  return values
+}
+
 function FeedbackForm(props: FeedbackFormProps) {
   const { session, page, film, search, draft, pick, refusal, correcting } =
     props
@@ -288,6 +299,7 @@ function FeedbackForm(props: FeedbackFormProps) {
     <MutationForm
       submit={feedbackActionSubmit}
       values={{
+        ...(choice !== 'nada' && ownRatings(page, draft)),
         corrigir: correcting ? 'sim' : undefined,
         presentes: props.editAttendees
           ? page.attendees.map((a) => a.person)
@@ -869,10 +881,7 @@ function Reaction({
       {hers === null ? (
         <ReactionChoice attendee={attendee} name={name} value={value} />
       ) : (
-        <p
-          ref={controlValues({ [name]: value })}
-          className="clear-left pt-sm text-body text-fg"
-        >
+        <p className="clear-left pt-sm text-body text-fg">
           {form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}
         </p>
       )}

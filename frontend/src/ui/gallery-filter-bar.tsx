@@ -1,4 +1,4 @@
-import { controlValues } from '#/content/form-fields'
+import { controlValues } from './control-values'
 import { AppLink } from '#/ui/app-link'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {

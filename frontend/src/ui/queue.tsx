@@ -1,5 +1,4 @@
 import { queueActionSubmit } from '#/content/imports-mutations'
-import { controlValues } from '#/content/form-fields'
 import { FIELD } from './ds/field-class'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { QueueNotice, QueueRefusal } from '#/content/import-action'
@@ -487,13 +486,11 @@ function FindInCatalog({
   search: SearchAnswer | null
 }) {
   const live = useHydrated()
-  const from = useContext(FromContext)
   if (live) return <LiveFind item={item} title={title} search={search} />
   return (
     <div className="flex flex-col gap-lg">
       <form
         method="get"
-        ref={controlValues({ para: item.id, de: from })}
         action={QUEUE_PATH}
         role="search"
         aria-label={QUEUE.searchLabel(title)}

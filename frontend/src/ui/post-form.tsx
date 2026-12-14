@@ -1,7 +1,4 @@
-import {
-  controlValues,
-  type ControlValues as Values,
-} from '#/content/form-fields'
+import { controlValues, type ControlValues as Values } from './control-values'
 import type { Submit } from './mutation-submit'
 import {
   useLayoutEffect,
