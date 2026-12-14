@@ -3,6 +3,7 @@
 // a film first, the latest Sessão with its Feedback, and the setup guide as
 // one list of three steps while a step is pending.
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -118,9 +119,12 @@ const STALE = [
   },
 ]
 
-it('asks first how each stale Sessão went, and not again in its stub (#546)', () => {
+it('asks first how each stale Sessão went, and not again in its stub (#546)', async () => {
   const { container } = show({ latest: SESSION, stale: STALE })
-  const asked = screen.getByRole('region', { name: 'Sessões para contar' })
+  await act(() => vi.dynamicImportSettled())
+  const asked = screen.getByRole('region', {
+    name: 'Sessões para contar',
+  })
   expect(within(asked).getByRole('heading').textContent).toBe(
     'Como foi a Sessão de ontem?',
   )
@@ -375,7 +379,7 @@ describe('Meu gosto, the MCP URL and skipped steps', () => {
 })
 
 describe('Home, the first visit (#1109)', () => {
-  it('keeps Continuar assistindo and the Stremio question under the guide (#1128)', () => {
+  it('keeps Continuar assistindo and the Stremio question under the guide (#1128)', async () => {
     const { container } = render(
       <Home
         home={{ ...SET_UP, ...guiding({}, 0) }}
@@ -384,8 +388,11 @@ describe('Home, the first visit (#1109)', () => {
         toTell="/contar"
       />,
     )
+    await act(() => vi.dynamicImportSettled())
+    const shows = screen.getByRole('heading', {
+      name: 'Continuar assistindo',
+    })
     const html = container.innerHTML
-    const shows = screen.getByRole('heading', { name: 'Continuar assistindo' })
     const stremio = screen.getByRole('region', { name: 'Perguntas do Stremio' })
     expect(html.indexOf('Para começar')).toBeLessThan(
       html.indexOf('Continuar assistindo'),

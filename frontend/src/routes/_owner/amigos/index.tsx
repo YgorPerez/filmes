@@ -8,7 +8,6 @@ import { FriendsTabs, WriteupsList, type FriendsTab } from '#/ui/writeups'
 import { WRITEUPS } from '#/ui/social-labels'
 import {
   loadFeed,
-  loadWriteups,
   useFeedPages,
   useFeedWatched,
   useWriteupsPages,
@@ -36,15 +35,8 @@ export const Route = createFileRoute('/_owner/amigos/')({
     pessoa: search.pessoa ?? '',
     tab: (search.aba ?? 'feed') satisfies FriendsTab,
   }),
-  loader: async ({ context, deps }) => {
-    const [feed] = await Promise.all([
-      loadFeed(context.queryClient, deps.pessoa),
-      deps.tab === 'resenhas'
-        ? loadWriteups(context.queryClient)
-        : Promise.resolve(),
-    ])
-    return feed
-  },
+  loader: ({ context, deps }) =>
+    loadFeed(context.queryClient, deps.pessoa, deps.tab === 'resenhas'),
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   component: FriendsRoute,
   pendingComponent: pendingShape('list'),

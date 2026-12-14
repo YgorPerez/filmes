@@ -1,6 +1,6 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
-import { openVia, snap, youTab } from './support'
+import { openVia, reactHydrated, snap, youTab } from './support'
 
 /** Through the app's button to the stand-in Google, as `email`. */
 async function loginAs(page: Page, email: string) {
@@ -118,6 +118,7 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   // The row and Netflix's "Como baixar" open.
   await expect(page.getByText('Abra “Atividade de visualização”')).toBeVisible()
   await page.goto('/')
+  await reactHydrated(name)
   await name.fill(full)
   await guide.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(guide.getByText('Nome salvo.')).toBeVisible()

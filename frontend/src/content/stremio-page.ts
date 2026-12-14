@@ -14,12 +14,3 @@ export const readStremioPanel = createServerFn({ method: 'GET' })
     const { appStremioPanel } = await import('#/platform/stremio')
     return appStremioPanel(data, context.owner.person)
   })
-
-/** The logged-in Dono's Perguntas do Stremio, for the home. */
-export const readStremioQuestions = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .handler(async ({ context }) => {
-    requireOwner(context.owner)
-    const { appStremioQuestions } = await import('#/platform/stremio')
-    return appStremioQuestions(context.owner.person)
-  })

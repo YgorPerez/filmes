@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { readExploreLanding } from '#/content/gallery'
+import { arrivalsQuery } from '#/ui/social-queries'
 import { gallerySearch } from '#/content/gallery-search'
 import { arrivalsTab } from '#/ui/explore-tabs-query'
 import { GalleryScreen } from '#/ui/gallery'
@@ -24,19 +26,31 @@ import { pendingShape } from '#/ui/page-pending'
 export const Route = createFileRoute('/_owner/explorar')({
   validateSearch: gallerySearch,
   loaderDeps: ({ search }) => search,
-  // The open Sessions of the Indicar menu are read by the screen, after
-  // the grid: only the poster's menu offers them (#1041).
-  loader: async ({ deps, context, cause }) => {
-    const pages = context.queryClient.ensureInfiniteQueryData(
-      galleryQuery(deps),
-    )
-    const arrivals = arrivalsTab(context.queryClient)
-    if (cause === 'stay') {
-      pages.catch(() => undefined)
-      return { arrivals: await arrivals }
+  loader: async ({ deps, context: { queryClient }, cause }) => {
+    const query = galleryQuery(deps)
+    if (
+      cause !== 'stay' &&
+      queryClient.getQueryData(query.queryKey) === undefined
+    ) {
+      const { gallery, arrivals, sessions } = await readExploreLanding({
+        data: deps,
+      })
+      queryClient.setQueryData(query.queryKey, {
+        pages: [gallery],
+        pageParams: [undefined],
+      })
+      if (arrivals)
+        queryClient.setQueryData(
+          arrivalsQuery().queryKey,
+          (previous) =>
+            previous ?? { pages: [arrivals], pageParams: [undefined] },
+        )
+      queryClient.setQueryData(nominationSessionsQuery().queryKey, sessions)
+      return { arrivals: (arrivals?.withServices ?? 0) > 0 }
     }
-    await pages
-    return { arrivals: await arrivals }
+    if (cause === 'stay')
+      queryClient.ensureInfiniteQueryData(query).catch(() => undefined)
+    return { arrivals: await arrivalsTab(queryClient) }
   },
   component: ExploreRoute,
   pendingComponent: pendingShape('grid'),

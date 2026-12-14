@@ -90,23 +90,41 @@ export default defineConfig({
                   test: /\/ui\/(?:imports|import-status|ds\/file-picker)\.tsx?$/,
                   priority: 7,
                 },
-                // Shared formatting and labels need no screen components.
-                // Keep them below the shared views in the dependency graph.
+                // The Feed uses the same carousel as the streamed shelves.
+                // A row must never fetch the entire Friends screen.
                 {
-                  name: 'labels',
-                  test: /\/ui\/(?:setup-steps|session-actions|social-labels|diary-text|ds\/nota)\.ts$/,
-                  minShareCount: 25,
-                  priority: 6,
+                  name: 'carousel',
+                  test: /\/ui\/ds\/shelf-row\.tsx$/,
+                  priority: 7,
+                  includeDependenciesRecursively: true,
                 },
                 // Group by fan-out alone. A size filter can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
                 { name: 'shared', minShareCount: 25, priority: 5 },
-                // Home and Friends share the tab landing and feed dependencies.
-                // Keep profile editing and the diary out of this group.
+                // Give the authenticated shell and Home their own static
+                // dependencies before grouping the rest by fan-out.
+                {
+                  name: 'shell',
+                  test: /\/routes\/_owner\.tsx\?/,
+                  priority: 9,
+                  includeDependenciesRecursively: true,
+                },
+                {
+                  name: 'home',
+                  test: /\/routes\/_owner\/index\.tsx\?/,
+                  priority: 8,
+                  includeDependenciesRecursively: true,
+                },
                 {
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/shell\.tsx$)/,
+                  test: /\/routes\/_owner\/amigos\/index\.tsx\?/,
                   priority: 2,
+                  includeDependenciesRecursively: true,
+                },
+                {
+                  name: 'explore',
+                  test: /\/routes\/_owner\/explorar\.tsx\?/,
+                  priority: 1,
                   includeDependenciesRecursively: true,
                 },
                 {
