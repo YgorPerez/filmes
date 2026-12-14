@@ -216,8 +216,8 @@ const trackGitPath = (path: string) =>
   )
 
 const withGitPaths = <A, E, R>(
-  openRepo: Effect.Effect<string, EngineError>,
-  options: TransactionOptions,
+  openRepo: Parameters<typeof committed>[0],
+  options: Parameters<typeof committed>[1],
   paths: Set<string>,
   effect: Effect.Effect<A, E, R>,
 ) =>
@@ -261,7 +261,7 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
             Effect.gen(function* () {
               const paths = new Set<string>()
               const database = yield* env.path('database')
-              const run = (db: Database | null) =>
+              const run = (db: Parameters<typeof use>[0]) =>
                 withGitPaths(pusher.openRepo, options, paths, use(db))
               if (yield* Effect.sync(() => existsSync(database)))
                 return yield* sqlite.writeScoped(() => paths, run)
