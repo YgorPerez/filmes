@@ -591,6 +591,68 @@ const predictedRanking = (
       .map(({ id, predicted }) => ({ id, predicted }))
   })
 
+type Ranked = ReadonlyArray<{
+  readonly id: string
+  readonly predicted: StoredPrediction
+}>
+
+/** The page's films of her stored set, from place `from` of the ranking. */
+const rankedRows = (ranked: Ranked, from: number, n: number) =>
+  Effect.gen(function* () {
+    const head = ranked.slice(from, from + n)
+    const shown =
+      head.length === 0
+        ? []
+        : yield* (yield* Sqlite).read((db) =>
+            db.all(
+              `SELECT ${PAGE_COLUMNS} FROM filmes f
+               WHERE f.id IN (SELECT value FROM json_each(?))`,
+              JSON.stringify(head.map((film) => film.id)),
+            ),
+          )
+    const byId = new Map(shown.map((row) => [text(row, 'id'), row]))
+    return head.map((film, i): Row => ({
+      id: film.id,
+      row: byId.get(film.id)!,
+      position: { key: from + i, id: film.id },
+      predicted: film.predicted,
+    }))
+  })
+
+/** The films after her stored set, with no Nota prevista, by votes; the
+ * place of each goes on from `start`. */
+const unratedRows = (
+  filters: {
+    readonly where: ReadonlyArray<string>
+    readonly params: Params
+    readonly viewer: string
+    readonly setIds: string
+  },
+  page: { readonly start: number; readonly offset: number; readonly n: number },
+) =>
+  Effect.gen(function* () {
+    const { where, params, viewer, setIds } = filters
+    const tail = yield* (yield* Sqlite).read((db) =>
+      db.all(
+        `SELECT ${PAGE_COLUMNS} FROM filmes f
+         WHERE ${[...where, NOT_RATED, 'f.id NOT IN (SELECT value FROM json_each(?))'].join(' AND ')}
+         ORDER BY f.votos DESC, f.id
+         LIMIT ? OFFSET ?`,
+        ...params,
+        viewer,
+        setIds,
+        page.n,
+        page.offset,
+      ),
+    )
+    return tail.map((row, i): Row => ({
+      id: text(row, 'id'),
+      row,
+      position: { key: page.start + i, id: text(row, 'id') },
+      predicted: null,
+    }))
+  })
+
 /** The `predicted` order's fetch (#1703): her stored set ranked once for
  * every page of the same filters (the cache of results, #890, by the
  * set's generation, as the cache database is not the derived one), then
@@ -618,52 +680,14 @@ const predictedPager = (
     const fetch = (after: Position | null, n: number) =>
       Effect.gen(function* () {
         const from = after === null ? 0 : Number(after.key) + 1
-        const head = ranked.slice(from, from + n)
-        const sqlite = yield* Sqlite
-        const shown =
-          head.length === 0
-            ? []
-            : yield* sqlite.read((db) =>
-                db.all(
-                  `SELECT ${PAGE_COLUMNS} FROM filmes f
-                   WHERE f.id IN (SELECT value FROM json_each(?))`,
-                  JSON.stringify(head.map((film) => film.id)),
-                ),
-              )
-        const byId = new Map(shown.map((row) => [text(row, 'id'), row]))
-        const rows: Row[] = head.map((film, i) => ({
-          id: film.id,
-          row: byId.get(film.id)!,
-          position: { key: from + i, id: film.id },
-          predicted: film.predicted,
-        }))
+        const rows = yield* rankedRows(ranked, from, n)
         if (rows.length === n) return rows
         const offset = Math.max(0, from - ranked.length)
-        const tail = yield* sqlite.read((db) =>
-          db.all(
-            `SELECT ${PAGE_COLUMNS} FROM filmes f
-             WHERE ${[...where, NOT_RATED, 'f.id NOT IN (SELECT value FROM json_each(?))'].join(' AND ')}
-             ORDER BY f.votos DESC, f.id
-             LIMIT ? OFFSET ?`,
-            ...params,
-            viewer,
-            setIds,
-            n - rows.length,
-            offset,
-          ),
+        const tail = yield* unratedRows(
+          { where, params, viewer, setIds },
+          { start: ranked.length + offset, offset, n: n - rows.length },
         )
-        return [
-          ...rows,
-          ...tail.map((row, i): Row => ({
-            id: text(row, 'id'),
-            row,
-            position: {
-              key: ranked.length + offset + i,
-              id: text(row, 'id'),
-            },
-            predicted: null,
-          })),
-        ]
+        return [...rows, ...tail]
       })
     return {
       fetch,

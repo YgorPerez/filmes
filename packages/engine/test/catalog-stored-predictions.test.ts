@@ -91,7 +91,9 @@ describe('the stored set', () => {
       true,
     )
   })
+})
 
+describe('the stored set', () => {
   test('a new Nota of hers asks for another run and keeps the set in use', async () => {
     const fixture = useFixture()
     const { engine, asked } = withJobs(fixture)

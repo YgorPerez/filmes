@@ -347,7 +347,7 @@ describe('for a Pessoa', () => {
   })
 })
 
-describe('sort', () => {
+describe('sort by rating', () => {
   test("by rating, the filter sheet's live count is the page's total, with the vote floor", async () => {
     const fixture = useFixture()
 
@@ -402,7 +402,9 @@ describe('sort', () => {
       page.films.filter((film) => film.votes === 30000).map((film) => film.id),
     ).toEqual(['tt9000402', 'tt9000503', 'tt9001108'])
   })
+})
 
+describe('sort by year, by title and the cursor', () => {
   test('by year, the newest first', async () => {
     const fixture = useFixture()
 

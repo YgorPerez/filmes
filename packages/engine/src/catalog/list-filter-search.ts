@@ -68,21 +68,34 @@ export const searchFilterItems = (field: FilterItemField, query: string) =>
       field === 'sagas'
         ? yield* knownSagas(false)
         : yield* sqlite.read((db) => credits(db, CREDIT_PREDICATES[field]))
-    if (qid !== null) {
-      const item = items.find(({ id }) => id === qid)
-      return item ? [{ id: item.id, label: item.label, exact: true }] : []
-    }
-    return items
-      .flatMap(({ id, label, keys, films }) => {
-        let rank = Infinity
-        for (const name of keys)
-          rank = Math.min(rank, rankOf(name, key) ?? Infinity)
-        return rank === Infinity ? [] : [{ id, label, rank, films }]
-      })
-      .sort(
-        (a, b) =>
-          a.rank - b.rank || b.films - a.films || a.id.localeCompare(b.id),
-      )
-      .slice(0, SEARCH_LIMIT)
-      .map(({ id, label, rank }) => ({ id, label, exact: rank === 0 }))
+    // A ternary, not an early return: v8 counts the implicit else of an `if`
+    // that returns right after a `yield*` as -1, which fallow can't parse.
+    return qid === null ? ranked(items, key) : exactItem(items, qid)
   })
+
+type FilterItem = {
+  readonly id: string
+  readonly label: string
+  readonly keys: ReadonlyArray<string>
+  readonly films: number
+}
+
+const exactItem = (items: ReadonlyArray<FilterItem>, qid: string) => {
+  const item = items.find(({ id }) => id === qid)
+  return item ? [{ id: item.id, label: item.label, exact: true }] : []
+}
+
+const ranked = (items: ReadonlyArray<FilterItem>, key: string) =>
+  items
+    .flatMap(({ id, label, keys, films }) => {
+      let rank = Infinity
+      for (const name of keys)
+        rank = Math.min(rank, rankOf(name, key) ?? Infinity)
+      return rank === Infinity ? [] : [{ id, label, rank, films }]
+    })
+    .sort(
+      (a, b) =>
+        a.rank - b.rank || b.films - a.films || a.id.localeCompare(b.id),
+    )
+    .slice(0, SEARCH_LIMIT)
+    .map(({ id, label, rank }) => ({ id, label, exact: rank === 0 }))

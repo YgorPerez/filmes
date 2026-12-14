@@ -76,7 +76,9 @@ describe('the Galeria filters in the list filters', () => {
       ),
     ).toEqual({ total: 0 })
   })
+})
 
+describe('the Galeria filters in the list filters', () => {
   test('the recommendation names the sagas and credits it applied', async () => {
     const fixture = useFixture()
     const filters = {

@@ -68,7 +68,9 @@ describe('releases', () => {
       },
     ])
   })
+})
 
+describe('releases', () => {
   test('narrows the window with from and to, never past it', async () => {
     const out = await useFixture().ok(
       releases({ from: '2026-01-01', to: '2026-11-30' }),

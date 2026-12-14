@@ -49,7 +49,9 @@ describe('the confidence of the Nota prevista', () => {
       film(out, 'Pequenos Milagres').predictedRating?.['iara'],
     ).toMatchObject({ value: 6.87, raters: 5, confidence: 0.8 })
   })
+})
 
+describe('the confidence of the Nota prevista', () => {
   test('the film page and its breakdown say the same, and why', async () => {
     const fixture = useFixture()
     const vars = tenNeighbours(fixture)
