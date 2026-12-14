@@ -334,6 +334,7 @@ describe('write', () => {
       lastError: expect.stringContaining('não é um repositório git'),
     })
     const alertCounts = await measureQueries(
+      () => Promise.resolve(),
       async () => {
         const alert = await fixture.ok(pushAlertStatus, {
           FILMES_DATA_REMOTE: join(fixture.root, 'remote.git'),
@@ -346,7 +347,6 @@ describe('write', () => {
           queued: [],
         })
       },
-      () => {},
     )
     expect(alertCounts.gitForks).toBe(0)
   })

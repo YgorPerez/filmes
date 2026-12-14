@@ -85,11 +85,11 @@ test('filmTileMeta returns batched title and w342 poster in 1 SQLite query', asy
   // First call opens the pooled connection (1 PRAGMA user_version + 1 SELECT);
   // second call reuses the pooled connection (1 SELECT) -> 3 queries total.
   const counts = await measureQueries(
+    () => Promise.resolve(),
     async () => {
       await engine.run(filmTileMeta(ids))
       await engine.run(filmTileMeta(ids))
     },
-    () => {},
   )
   expect(counts.filmesQueries).toBe(3)
 })
