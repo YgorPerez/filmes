@@ -1713,12 +1713,7 @@ export {
 export {
   FEED_PAGE_SIZE,
   feed,
-  feedWatched,
-  FEED_WATCHED_FILMS,
-  FEED_WATCHED_PAGE_SIZE,
-  type FeedWatchedInput,
-  type FeedWatchedPage,
-  type FeedWatchedRow,
+  type FeedCompany,
   type FeedDiaryEntry,
   type FeedFilm,
   type FeedInput,
@@ -1726,6 +1721,7 @@ export {
   type FeedList,
   type FeedPage,
   type FeedPerson,
+  type FeedWatch,
 } from './social/feed.ts'
 export {
   POPULAR_DAYS,

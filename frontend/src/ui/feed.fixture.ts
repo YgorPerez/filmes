@@ -1,7 +1,9 @@
 // Feed items for the Feed's stories and tests (#599): an entry with a Nota
-// and a Resenha, one with a Spoiler, a rewatch with no words and a Lista.
+// and a Resenha, one with a Spoiler, a rewatch with no words and a Lista;
+// a Sessão's film, an app watch and an import day (#1746); and a Perfil's
+// "Já viu".
 
-import type { FeedCard, WatchedCard, WatchedRow } from '#/platform/feed'
+import type { FeedCard, WatchedCard } from '#/platform/feed'
 
 const BETO = { handle: 'beto', name: 'Beto' }
 const CAIO = { handle: 'caio', name: 'Caio' }
@@ -65,23 +67,81 @@ export const FEED_ITEMS: readonly FeedCard[] = [
   entry('2026-11-18-1', 'Quermesse', { rewatched: true, watched: null }, CAIO),
 ]
 
-/** A Sessão's film on Beto's timeline (#1681): the night and his Nota,
- * with a comment on his mark. */
+const watch = (
+  film: string,
+  title: string,
+  fields: Partial<Extract<FeedCard, { kind: 'watch' }>['watch']> = {},
+): Extract<FeedCard, { kind: 'watch' }>['watch'] => ({
+  id: `ja_visto:${film}`,
+  film,
+  title,
+  originalTitle: null,
+  year: 2014,
+  kind: 'film',
+  day: '2026-11-15',
+  recorded: '2026-11-16',
+  source: { kind: 'app', name: 'página do filme', session: null },
+  rating: null,
+  text: null,
+  spoiler: false,
+  rewatch: false,
+  target: `seen:beto.${film}`,
+  ...fields,
+})
+
+/** A Sessão's film on Beto's timeline (#1681, #1746): the night, his Nota
+ * and who watched with him, with a comment on his mark. */
 export const FEED_PICK: FeedCard = {
   kind: 'session',
   at: '2026-11-15',
   person: BETO,
   poster: null,
   counts: { hearts: 0, comments: 1 },
-  pick: {
-    id: '0123456789abcdef',
-    film: 'tt9000104',
-    title: 'Sal e Ferrugem',
+  watch: watch('tt9000104', 'Sal e Ferrugem', {
     year: 2019,
-    kind: 'film',
-    day: '2026-11-15',
     rating: 8,
-  },
+    source: {
+      kind: 'session',
+      name: 'Feedback da Sessão 2026-11-15',
+      session: null,
+    },
+  }),
+  with: { named: [CAIO], you: true, others: 2 },
+}
+
+/** A Já vi Caio gave in the app, without a day. */
+export const FEED_WATCH: FeedCard = {
+  kind: 'watch',
+  at: '2026-11-12',
+  person: CAIO,
+  poster: null,
+  watch: watch('tt9000201', 'Cais 2', {
+    day: null,
+    recorded: '2026-11-12',
+    rating: 7,
+    target: 'seen:caio.tt9000201',
+  }),
+}
+
+/** Beto's Letterboxd on 12 mar 2023: three films, one card. */
+export const FEED_IMPORTS: FeedCard = {
+  kind: 'imports',
+  at: '2023-03-12',
+  person: BETO,
+  poster: null,
+  day: '2023-03-12',
+  source: { kind: 'letterboxd', name: 'Letterboxd de Beto', session: null },
+  watches: [
+    ['tt9000101', 'O Farol de Areia', 9],
+    ['tt9000102', 'As Horas Lentas', null],
+    ['tt9000303', 'Rio Abaixo', 6],
+  ].map(([film, title, rating]) =>
+    watch(String(film), String(title), {
+      day: '2023-03-12',
+      rating: typeof rating === 'number' ? rating : null,
+      source: { kind: 'letterboxd', name: 'Letterboxd de Beto', session: null },
+    }),
+  ),
 }
 
 const mark = (
@@ -101,31 +161,13 @@ const mark = (
   ...extra,
 })
 
-/** "Também viram" (#1681): Beto with more films than his row shows, and
- * Caio with two, one of them hearted. */
-export const WATCHED_ROWS: readonly WatchedRow[] = [
-  {
-    person: BETO,
-    total: 812,
-    films: [
-      mark('tt9000201', 'Cais 2', 6),
-      mark('tt9000301', 'Quermesse', null, { year: 2015 }),
-      mark('tt9000101', 'O Farol de Areia', 9),
-      mark('tt9000102', 'As Horas Lentas', 7),
-      mark('tt9000103', 'Jardim Suspenso', 10),
-      mark('tt9000105', 'Deserto Branco', 5),
-      mark('tt9000106', 'Pequenos Milagres', 8),
-      mark('tt9000107', 'Vila Serena', null),
-    ],
-  },
-  {
-    person: CAIO,
-    total: 2,
-    films: [
-      mark('tt9000101', 'O Farol de Areia', 8, {
-        counts: { hearts: 2, comments: 1 },
-      }),
-      mark('tt9000102', 'As Horas Lentas', null),
-    ],
-  },
+/** Beto's "Já viu" (#1681): his films, one of them hearted. */
+export const WATCHED_FILMS: readonly WatchedCard[] = [
+  mark('tt9000201', 'Cais 2', 6),
+  mark('tt9000301', 'Quermesse', null, { year: 2015 }),
+  mark('tt9000101', 'O Farol de Areia', 10, {
+    counts: { hearts: 2, comments: 1 },
+  }),
+  mark('tt9000102', 'As Horas Lentas', 7),
+  mark('tt9000103', 'Jardim Suspenso', 10),
 ]

@@ -1,5 +1,5 @@
 // The words of what she watched outside the Diário (#1681, map #1676): the
-// Feed's Sessão picks and "Também viram", the Perfil's "Já viu" and Meu
+// Feed's Sessão picks, the Perfil's "Já viu" and Meu
 // gosto's switch.
 
 import { ratingText } from './ds/nota'
@@ -8,13 +8,6 @@ const films = (n: number) =>
   `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`
 
 export const WATCHED = {
-  /** Under the Feed's timeline: what they watched without a day. */
-  alsoWatched: {
-    title: 'Também viram',
-    lead: 'O que as pessoas que você segue viram, sem data.',
-    /** Under her row, to her Perfil. */
-    more: (name: string, n: number) => `${name} viu mais ${films(n)}`,
-  },
   /** A Sessão's film on the Feed's timeline. */
   pick: {
     /** After "Ana viu": the night of the Sessão. */

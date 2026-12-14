@@ -1,17 +1,14 @@
 import type { ReactNode } from 'react'
 import { watchedPath } from '#/content/reaction-form'
-import type { WatchedCard, WatchedRow } from '#/platform/feed'
+import type { WatchedCard } from '#/platform/feed'
 import { Icon } from './ds/icons'
 import { PosterCard } from './ds/poster-card'
-import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { MoreButton, type MorePages } from './kit/more-button'
 import { WATCHED } from './watched-films.copy'
 
 // What she watched outside the Diário (#1681, map #1676): every film of a
-// Perfil whose switch is on, with her Nota. On the Feed, "Também viram"
-// sits under the timeline: one row of posters per Pessoa she follows, her
-// newest first, and "Beto viu mais 812 filmes" to the rest on her Perfil.
-// On the Perfil, "Já viu" is a grid of posters after the Diário, a page at
+// Perfil whose switch is on, with her Nota. On the Perfil, "Já viu" is a
+// grid of posters after the Diário, a page at
 // a time. Each poster opens her mark of the film (`/u/<slug>/viu/<id>`,
 // #1682), with a badge when someone hearted or commented it.
 
@@ -48,46 +45,6 @@ function WatchedFilmCard({
         )
       }
     />
-  )
-}
-
-/** "Também viram" under the Feed's timeline: nothing without a row. */
-export function AlsoWatched({ rows }: { rows: readonly WatchedRow[] }) {
-  if (rows.length === 0) return null
-  return (
-    <section
-      aria-labelledby="tambem-viram"
-      className="flex flex-col gap-6 pt-6"
-    >
-      <div className="flex flex-col gap-1">
-        <h2 id="tambem-viram" className="text-overline text-fg-2 uppercase">
-          {WATCHED.alsoWatched.title}
-        </h2>
-        <p className="text-body-m text-fg-2">{WATCHED.alsoWatched.lead}</p>
-      </div>
-      {rows.map((row) => (
-        <div key={row.person.handle} className="flex flex-col gap-2">
-          <ShelfRow title={row.person.name}>
-            {row.films.map((film) => (
-              <ShelfItem key={film.film}>
-                <WatchedFilmCard handle={row.person.handle} film={film} />
-              </ShelfItem>
-            ))}
-          </ShelfRow>
-          {row.total > row.films.length && (
-            <a
-              href={`/u/${encodeURIComponent(row.person.handle)}#ja-viu`}
-              className="tap-target self-start text-body-m text-fg underline underline-offset-3"
-            >
-              {WATCHED.alsoWatched.more(
-                row.person.name,
-                row.total - row.films.length,
-              )}
-            </a>
-          )}
-        </div>
-      ))}
-    </section>
   )
 }
 

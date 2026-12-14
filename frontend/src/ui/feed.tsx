@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
 import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
-import type { FeedCard, FeedScreenPage, WatchedRow } from '#/platform/feed'
+import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
@@ -15,12 +15,11 @@ import { PROFILE } from './profile.copy'
 import { FEED, FEED_WORDS } from './follow.copy'
 import { SocialPage } from './social-page'
 import { SpoilerFold } from './kit/spoiler-fold'
-import { AlsoWatched } from './watched-films'
 import { WATCHED } from './watched-films.copy'
 
 // `/feed` (#599, map #459; redesigned for the phone in #993, map #985):
-// what the Pessoas she follows left public in the Diário and the Listas
-// they made or changed, newest first (`feed`, #598). Each row is the
+// what the Pessoas she follows watched and the Listas they made or
+// changed, newest first (`feed`, #598). Each row is the
 // poster, who did what and when, the title, her Nota, the start of her
 // Resenha (folded when it has a Spoiler), its Curtidas and comments, and
 // the way to it: the poster, the title and the button open the entry's
@@ -28,29 +27,32 @@ import { WATCHED } from './watched-films.copy'
 // The list grows as it scrolls (#895): the next page comes as its end
 // nears the screen, and the button at the foot asks for it by hand. The
 // people search (#929) sits under the title, empty Feed or not; on the
-// empty one it also suggests the Pessoas of her Sessões and Casas. The
-// film a Sessão chose is on the timeline too, on the night of the Sessão,
-// naming her and the film only (#1681, map #1676), and under the timeline
-// "Também viram" has what they watched without a day.
+// empty one it also suggests the Pessoas of her Sessões and Casas. Since
+// #1746 (map #1740) the timeline is their Histórico: every watch, on the
+// day watched, the days of an import gathered into one card that opens the
+// list of its films, and a Sessão's film with who watched with her.
 
 /** A row before it is measured: the poster's height and its margins. */
 export const CARD_ROW = 132
 
-const keyOf = (item: FeedCard) =>
-  item.kind === 'diary'
-    ? `d-${item.entry.id}`
-    : item.kind === 'list'
-      ? `l-${item.list.id}`
-      : `s-${item.pick.id}`
+const keyOf = (item: FeedCard) => {
+  switch (item.kind) {
+    case 'diary':
+      return `d-${item.entry.id}`
+    case 'list':
+      return `l-${item.list.id}`
+    case 'imports':
+      return `i-${item.person.handle}-${item.at}-${item.source.kind}-${item.watches[0]?.id ?? ''}`
+    default:
+      return `${item.kind[0]}-${item.person.handle}-${item.watch.id}`
+  }
+}
 
 export function FeedScreen({
   page,
   more,
   people,
-  watched,
 }: {
-  /** "Também viram" (#1681), under the timeline. */
-  watched?: readonly WatchedRow[]
   /** The people search (#929). */
   people?: ReactNode
   /** The pages read so far, as one: the cards and the last one's `next`. */
@@ -61,7 +63,7 @@ export function FeedScreen({
   return (
     <SocialPage title={FEED.title} lead={FEED.lead}>
       {people}
-      <FeedList page={page} more={more} watched={watched} />
+      <FeedList page={page} more={more} />
     </SocialPage>
   )
 }
@@ -71,18 +73,13 @@ export function FeedScreen({
 export function FeedList({
   page,
   more,
-  watched = [],
 }: {
   page: FeedScreenPage
   more?: MorePages
-  /** "Também viram" (#1681), under the timeline. */
-  watched?: readonly WatchedRow[]
 }) {
   const { items, next } = page
   if (items.length === 0)
-    return watched.length > 0 ? (
-      <AlsoWatched rows={watched} />
-    ) : (
+    return (
       <EmptyState icon="friends" title={FEED.empty.title}>
         {FEED.empty.body}
       </EmptyState>
@@ -106,7 +103,6 @@ export function FeedList({
       {next === null && (
         <p className="pt-4 text-center text-caption text-fg-2">{FEED.end}</p>
       )}
-      <AlsoWatched rows={watched} />
     </div>
   )
 }
@@ -152,26 +148,40 @@ export function FeedRow({ item }: { item: FeedCard }) {
             {title}
           </a>
         </h2>
-        {item.kind === 'diary' && <Entry item={item} />}
-        {item.kind === 'list' && <List item={item} />}
-        {item.kind === 'session' && item.pick.rating !== null && (
-          <Rating rating={item.pick.rating} />
+        {item.kind === 'diary' && (
+          <Said
+            rating={item.entry.rating}
+            text={item.entry.writeup}
+            spoiler={item.entry.spoiler}
+          />
         )}
+        {item.kind === 'list' && <List item={item} />}
+        {(item.kind === 'watch' || item.kind === 'session') && (
+          <Said
+            rating={item.watch.rating}
+            text={item.watch.text}
+            spoiler={item.watch.spoiler}
+          />
+        )}
+        {item.kind === 'session' && <Company item={item} />}
+        {item.kind === 'imports' && <Imports item={item} />}
         {counts && (counts.hearts > 0 || counts.comments > 0) && (
           <p className="flex items-center gap-1.5 text-caption text-fg-2 tabular-nums">
             <Icon name="heart" size={16} />
             {PROFILE.diary.reactions(counts.hearts, counts.comments)}
           </p>
         )}
-        <a
-          href={href}
-          className={buttonClass({
-            variant: 'quiet',
-            className: '-ml-2 self-start',
-          })}
-        >
-          {item.kind === 'list' ? FEED.seeList : FEED.seeEntry}
-        </a>
+        {item.kind !== 'imports' && (
+          <a
+            href={href}
+            className={buttonClass({
+              variant: 'quiet',
+              className: '-ml-2 self-start',
+            })}
+          >
+            {item.kind === 'list' ? FEED.seeList : FEED.seeEntry}
+          </a>
+        )}
       </div>
     </>
   )
@@ -181,50 +191,91 @@ export function FeedRow({ item }: { item: FeedCard }) {
  * dez 2026", or that she does not remember), never the day she wrote it,
  * which only orders the Feed (#1108); of a Lista, the day it changed. */
 function When({ item }: { item: FeedCard }) {
-  if (item.kind === 'session')
-    return (
-      <span className="tabular-nums">
-        {WATCHED.pick.on(shortDate(item.pick.day))}
-      </span>
-    )
-  if (item.kind === 'list')
-    return (
-      <>
-        · <span className="tabular-nums">{shortDate(item.at)}</span>
-      </>
-    )
-  const { watched } = item.entry
-  return watched === null ? (
+  switch (item.kind) {
+    case 'session':
+      return (
+        <span className="tabular-nums">
+          {WATCHED.pick.on(shortDate(item.at))}
+        </span>
+      )
+    case 'list':
+      return (
+        <>
+          · <span className="tabular-nums">{shortDate(item.at)}</span>
+        </>
+      )
+    case 'imports':
+      return (
+        <>
+          <Day day={item.day} />{' '}
+          {FEED.via(FEED.sources[item.source.kind] ?? FEED.otherSource)}
+        </>
+      )
+    case 'diary':
+      return <Day day={item.entry.watched} />
+    default:
+      return <Day day={item.watch.day} />
+  }
+}
+
+/** The day she watched it, or that she does not remember. */
+function Day({ day }: { day: string | null }) {
+  return day === null ? (
     <>
       · <span>{FEED.forgot}</span>
     </>
   ) : (
-    <span className="tabular-nums">{FEED.on(shortDate(watched))}</span>
+    <span className="tabular-nums">{FEED.on(shortDate(day))}</span>
   )
 }
 
-const titleOf = (item: FeedCard) =>
-  item.kind === 'diary'
-    ? item.entry.title
-    : item.kind === 'list'
-      ? item.list.title
-      : item.pick.title
+const titleOf = (item: FeedCard) => {
+  switch (item.kind) {
+    case 'diary':
+      return item.entry.title
+    case 'list':
+      return item.list.title
+    case 'imports':
+      return FEED.importTitle(item.watches.map((watch) => watch.title))
+    default:
+      return item.watch.title
+  }
+}
 
-/** The page the card opens: the entry's, the Lista's or her mark of the
- * Sessão's film (#1682). */
-const hrefOf = (item: FeedCard) =>
-  item.kind === 'diary'
-    ? diaryEntryPath(item.person.handle, item.entry.id)
-    : item.kind === 'list'
-      ? publicListPath(item.person.handle, item.list.id)
-      : watchedPath(item.person.handle, item.pick.film)
+/** A watch's page: its Diário entry's, else her mark of the film (#1682). */
+const watchPath = (handle: string, watch: { target: string; film: string }) =>
+  watch.target.startsWith('diary:')
+    ? diaryEntryPath(handle, watch.target.slice('diary:'.length))
+    : watchedPath(handle, watch.film)
+
+/** The page the card opens: the entry's, the Lista's, the watch's; an
+ * import day's first film. */
+const hrefOf = (item: FeedCard) => {
+  const { handle } = item.person
+  switch (item.kind) {
+    case 'diary':
+      return diaryEntryPath(handle, item.entry.id)
+    case 'list':
+      return publicListPath(handle, item.list.id)
+    case 'imports':
+      return watchedPath(handle, item.watches[0]?.film ?? '')
+    default:
+      return watchPath(handle, item.watch)
+  }
+}
 
 const headline = (item: FeedCard) => {
   const { name } = item.person
-  if (item.kind === 'session') return FEED.watched(name)
-  if (item.kind === 'list')
-    return item.list.created ? FEED.newList(name) : FEED.changedList(name)
-  return item.entry.rewatched ? FEED.rewatched(name) : FEED.watched(name)
+  switch (item.kind) {
+    case 'list':
+      return item.list.created ? FEED.newList(name) : FEED.changedList(name)
+    case 'imports':
+      return FEED.watchedMany(name, item.watches.length)
+    case 'diary':
+      return item.entry.rewatched ? FEED.rewatched(name) : FEED.watched(name)
+    default:
+      return item.watch.rewatch ? FEED.rewatched(name) : FEED.watched(name)
+  }
 }
 
 /** Her Nota of the film, "9 de 10". */
@@ -239,27 +290,76 @@ function Rating({ rating }: { rating: number }) {
   )
 }
 
-function Entry({ item }: { item: Extract<FeedCard, { kind: 'diary' }> }) {
-  const { entry } = item
+/** Her Nota and what she wrote, the Spoiler folded. */
+function Said({
+  rating,
+  text,
+  spoiler,
+}: {
+  rating: number | null
+  text: string | null
+  spoiler: boolean
+}) {
   return (
     <>
-      {entry.rating !== null && <Rating rating={entry.rating} />}
-      {entry.writeup !== null &&
-        (entry.spoiler ? (
+      {rating !== null && <Rating rating={rating} />}
+      {text !== null &&
+        (spoiler ? (
           <SpoilerFold
             className="text-body-m"
             summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3"
           >
             <p className="text-pretty break-words whitespace-pre-line">
-              {excerpt(entry.writeup)}
+              {excerpt(text)}
             </p>
           </SpoilerFold>
         ) : (
           <p className="text-body-m text-pretty break-words whitespace-pre-line">
-            {excerpt(entry.writeup)}
+            {excerpt(text)}
           </p>
         ))}
     </>
+  )
+}
+
+/** Who watched a Sessão's film with her, when the viewer may know. */
+function Company({ item }: { item: Extract<FeedCard, { kind: 'session' }> }) {
+  const line = FEED.with(
+    item.with.named.map((person) => person.name),
+    item.with.you,
+    item.with.others,
+  )
+  return line === null ? null : <p className="text-caption text-fg-2">{line}</p>
+}
+
+/** The films of an import day, folded: each with her Nota, to her mark. */
+function Imports({ item }: { item: Extract<FeedCard, { kind: 'imports' }> }) {
+  return (
+    <details className="text-body-m">
+      <summary className="flex min-h-11 cursor-pointer items-center text-fg-2 underline underline-offset-3">
+        {FEED.seeFilms(item.watches.length)}
+      </summary>
+      <ul className="flex flex-col gap-1 pb-1">
+        {item.watches.map((watch) => (
+          <li key={watch.id} className="flex items-baseline gap-2">
+            <a
+              href={watchPath(item.person.handle, watch)}
+              className="tap-target text-fg underline-offset-3 hover:underline"
+            >
+              {watch.title}
+            </a>
+            {watch.rating !== null && (
+              <span
+                aria-label={FEED.ratingLabel(watch.rating)}
+                className="text-caption text-fg-2 tabular-nums"
+              >
+                {FEED.rating(watch.rating)}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }
 
