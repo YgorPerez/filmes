@@ -24,8 +24,23 @@ import {
   type BillboardReply,
   type BillboardState,
   type SessionRecommendation,
+  billboard,
+  currentVersion,
+  readSession,
+  sessionAsksRequest,
+  shownFilms,
+  personVeto,
+  recordedFeedback,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
+import { Effect } from 'effect'
+
+// `cartaz responder` (#97); the pytest twin is tests/test_cartaz_responder.py.
+//
+// The text comes as the Cartaz's Copiar pro chat builds it (`billboardText`).
+// Já vi becomes the Pessoa's Já visto (with a Nota, half of it); stars,
+// comments and acrescentar stay in the Session's version. The answer says
+// whether to regenerate and what to keep.
 
 const open = async (fixture: Fixture, ...attendees: string[]) => {
   const out = await fixture.ok(
@@ -1227,5 +1242,197 @@ describe('cartaz responder: a seen comment is the Dono’s Já vi (#545)', () =>
       ['iara', 3],
       ['bruno', 4.5],
     ])
+  })
+})
+
+// Ask request
+
+// Nada agradou? (#549, map #454): after two consecutive versions in which
+// every film on the screen was Trocado or Já vi, the request is wrong, and
+// the next Cartaz asks for a new one (`askRequest`) above the list.
+
+/** The current version's screen and number. */
+const screenOf = (fixture: Fixture, id: string) =>
+  fixture.ok(
+    Effect.gen(function* () {
+      const version = currentVersion((yield* readSession(id)).frontmatter)
+      return {
+        screen: shownFilms(version),
+        number: String(yamlToJson(version.get('version') ?? null)),
+      }
+    }),
+  )
+
+/** Marks each film of the current screen (`marks(film index)`), pastes the
+ * Cartaz back and redoes the Session with what it keeps. */
+const answerAndRedo = async (
+  fixture: Fixture,
+  id: string,
+  marks: (index: number) => string | null,
+) => {
+  const { screen, number } = await screenOf(fixture, id)
+  const lines = screen.flatMap((film, index) => {
+    const mark = marks(index)
+    return mark === null ? [] : [`${film.position} ${film.id} · ${mark}`]
+  })
+  const reply = await fixture.ok(
+    answerBillboard({
+      session: id,
+      text: [`#cartaz ${id} v${number}`, ...lines, ''].join('\n'),
+    }),
+  )
+  await fixture.ok(
+    recommendSession({ attendees: ['dono'], session: id, keep: reply.keep }),
+  )
+}
+
+const asks = async (fixture: Fixture, id: string) => ({
+  engine: await fixture.ok(sessionAsksRequest(id)),
+  cartaz: (await fixture.ok(billboard({ session: id }))).billboard.askRequest,
+})
+
+const openForRequest = async (fixture: Fixture) =>
+  (
+    await fixture.ok(
+      recommendSession({
+        attendees: ['dono'],
+        count: 3,
+        request: 'algo bom',
+      }),
+    )
+  ).session.id
+
+test('two versions all Trocado or Já vi ask for a new request on the third', async () => {
+  const fixture = useFixture()
+  const id = await openForRequest(fixture)
+
+  // v1: two Trocados and a Já vi.
+  await answerAndRedo(fixture, id, (i) => (i === 0 ? 'já vi: dono' : 'trocar'))
+  expect((await asks(fixture, id)).engine).toBe(false)
+  expect((await asks(fixture, id)).cartaz).toBeUndefined()
+
+  // v2: everything Trocado.
+  await answerAndRedo(fixture, id, () => 'trocar')
+  const third = await asks(fixture, id)
+  expect(third.engine).toBe(true)
+  expect(third.cartaz?.presets.length).toBeGreaterThan(0)
+})
+
+test('a version that kept a film does not count', async () => {
+  const fixture = useFixture()
+  const id = await openForRequest(fixture)
+
+  await answerAndRedo(fixture, id, () => 'trocar')
+  // v2 keeps its first film.
+  await answerAndRedo(fixture, id, (i) => (i === 0 ? null : 'trocar'))
+
+  expect(await asks(fixture, id)).toEqual({
+    engine: false,
+    cartaz: undefined,
+  })
+})
+
+test('"outras opções" (the whole screen in swap) counts as all Trocado', async () => {
+  const fixture = useFixture()
+  const id = await openForRequest(fixture)
+  for (let round = 0; round < 2; round++) {
+    const { screen } = await screenOf(fixture, id)
+    await fixture.ok(
+      recommendSession({
+        attendees: ['dono'],
+        session: id,
+        swap: screen.map((film) => film.id),
+      }),
+    )
+  }
+
+  expect((await asks(fixture, id)).engine).toBe(true)
+})
+
+// Edit attendees
+
+test('editing the Presentes refills the place of a film vetoed by the newcomer', async () => {
+  const fixture = useFixture()
+  const owner = { owner: 'bruno' }
+  const first = await fixture.ok(
+    recommendSession({ attendees: ['bruno'], count: 3, request: 'até 2h' }),
+    undefined,
+    owner,
+  )
+  const [vetoed, kept, alsoKept] = first.films
+  const id = first.session.id
+  await fixture.ok(
+    personVeto({ person: 'iara', target: vetoed!.id, text: 'não vejo este' }),
+  )
+
+  const outsider = await fixture.run(
+    editSessionAttendees(id, ['bruno', 'iara']),
+    undefined,
+    { owner: 'vera' },
+  )
+  expect(outsider.output).toMatchObject({ error: { code: 'invalid_usage' } })
+
+  const edited = await fixture.ok(
+    editSessionAttendees(id, ['bruno', 'iara']),
+    undefined,
+    owner,
+  )
+
+  expect(edited.session).toMatchObject({ id, version: 2 })
+  expect(edited.attendees).toEqual(['bruno', 'iara'])
+  expect(edited.kept).toEqual([kept!.id, alsoKept!.id])
+  expect(edited.films).toMatchObject([
+    { position: 1, new: true },
+    { position: 2, id: kept!.id },
+    { position: 3, id: alsoKept!.id },
+  ])
+  expect(edited.dropped).toMatchObject([
+    { position: 1, id: vetoed!.id, cause: 'veto', person: 'iara' },
+  ])
+  const { sessions } = await fixture.ok(listSessions)
+  expect(sessions.find((s) => s.id === id)).toMatchObject({
+    request: 'até 2h',
+    attendees: ['bruno', 'iara'],
+  })
+})
+
+test('correcting Feedback replaces a departed Presente with a newcomer', async () => {
+  const fixture = useFixture()
+  const owner = { owner: 'bruno' }
+  const first = await fixture.ok(
+    recommendSession({ attendees: ['bruno', 'iara'], count: 3 }),
+    undefined,
+    owner,
+  )
+  const session = first.session.id
+  const film = first.films[0]!.id
+  await fixture.ok(
+    recordFeedback({ session, film, ratings: ['bruno=4', 'iara=2'] }),
+    undefined,
+    owner,
+  )
+  const correction = recordFeedback({
+    session,
+    film,
+    correct: true,
+    attendees: ['bruno', 'teo'],
+    ratings: ['bruno=4', 'teo=5'],
+  })
+
+  const outsider = await fixture.run(correction, undefined, { owner: 'vera' })
+  expect(outsider.output).toMatchObject({ error: { code: 'invalid_usage' } })
+  await fixture.ok(correction, undefined, owner)
+
+  const { sessions } = await fixture.ok(listSessions)
+  expect(sessions.find((s) => s.id === session)).toMatchObject({
+    attendees: ['bruno', 'teo'],
+    open: false,
+  })
+  expect(await fixture.ok(recordedFeedback(session))).toMatchObject({
+    chosen: film,
+    reactions: [
+      { person: 'bruno', rating: 8 },
+      { person: 'teo', rating: 10 },
+    ],
   })
 })

@@ -1,3 +1,38 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, test } from 'vite-plus/test'
+import {
+  filmReason,
+  importImdb,
+  choiceSettingsSet,
+  personState,
+  pyRound,
+  recommend,
+  attributionsOf,
+  CREDITS,
+  compareTuple,
+  firstSentence,
+  sessionOrder,
+} from '../../src/index.ts'
+import { suiteFixture, useFixture, type Fixture, ROOT } from '../fixture.ts'
+import {
+  engineRecommendation,
+  evidenceOf,
+  film,
+  weightsWith,
+} from './support.ts'
+import { titledCatalog } from '../titled-catalog.ts'
+
+const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
+
+const all = (fixture: Fixture, count = 100, vars = {}) =>
+  engineRecommendation(fixture, { attendees: ['dono'], count }, vars)
+
+const sortedRows = <T>(rows: T[]): T[] =>
+  [...rows].sort((a, b) => (String(a) < String(b) ? -1 : 1))
+
+// Content
+
 // `tests/test_caminho_conteudo.py` and `tests/test_ajuste_e_corte.py`: the
 // content path by writer, cast, series and genre besides the director, a
 // Pessoa's own weight of a link (#1300), and the diminishing return of the
@@ -10,34 +45,7 @@
 // Aberto is on the same list as Fronteira, which Wikidata puts in P179 but
 // is no series. The weights are writer 0.8, cast 0.5, series 1.0, genre 0.3.
 
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { describe, expect, test } from 'vite-plus/test'
-import {
-  filmReason,
-  importImdb,
-  choiceSettingsSet,
-  personState,
-  pyRound,
-  recommend,
-} from '../../src/index.ts'
-import { suiteFixture, useFixture, type Fixture } from '../fixture.ts'
-import {
-  engineRecommendation,
-  evidenceOf,
-  film,
-  weightsWith,
-} from './support.ts'
-
-const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
-
-const all = (fixture: Fixture, count = 100, vars = {}) =>
-  engineRecommendation(fixture, { attendees: ['dono'], count }, vars)
-
 const defaultContent = suiteFixture((fixture) => all(fixture))
-
-const sortedRows = <T>(rows: T[]): T[] =>
-  [...rows].sort((a, b) => (String(a) < String(b) ? -1 : 1))
 
 describe('the content path', () => {
   test('a shared writer links the Nota to the Candidate, at most moderate', () => {
@@ -570,4 +578,319 @@ describe('a link with no genre in common', () => {
     expect(found.length).toBeGreaterThan(0)
     expect(new Set(found)).toEqual(new Set(['weak']))
   })
+})
+
+// Content genre labels
+
+describe('genre labels in the content path', () => {
+  test('a genre with only an English label says it in Portuguese where the tags have it (#1034)', async () => {
+    const fixture = useFixture()
+    const entities = readFileSync(
+      join(ROOT, 'tests/fixture/catalogo/entidades.csv'),
+      'utf8',
+    ).replace('Q9001904,faroeste', 'Q9001904,western film')
+    expect(entities).toContain('Q9001904,western film')
+    const vars = await titledCatalog(fixture, {
+      files: { 'entidades.csv': entities },
+    })
+
+    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
+
+    expect(line?.[0]).toMatch(/^do gênero faroeste, como 4 filmes/u)
+  })
+
+  /** Poeira's genre as `label`, with only an English label on Wikidata. */
+  const englishGenre = async (fixture: Fixture, label: string) => {
+    const read = (name: string) =>
+      readFileSync(join(ROOT, 'tests/fixture/catalogo', name), 'utf8')
+    return titledCatalog(fixture, {
+      files: {
+        'entidades.csv': read('entidades.csv').replace(
+          'Q9001904,faroeste',
+          `Q9001904,${label}`,
+        ),
+        'rotulos_wikidata.csv': `${read('rotulos_wikidata.csv')}Q9001904,,${label},,\n`,
+      },
+    })
+  }
+
+  test('a genre with only an English label takes its words from genre_labels.toml (#1058)', async () => {
+    const fixture = useFixture()
+    const vars = await englishGenre(fixture, 'psychological thriller film')
+
+    const [line] = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
+
+    expect(line?.[0]).toMatch(/^do gênero thriller psicológico, como 4/u)
+  })
+
+  const acidWestern = suiteFixture(async (fixture) => {
+    const before = film(await all(fixture), 'Poeira')
+    const vars = await englishGenre(fixture, 'acid western film')
+    const after = film(await all(fixture, 100, vars), 'Poeira')
+    await fixture.ok(
+      personState({
+        person: 'bruno',
+        text: 'adoro esses faroestes',
+        target: 'Q9001904',
+        reaction: 'like',
+      }),
+      vars,
+    )
+
+    const declared = evidenceOf(
+      await all(fixture, 100, vars),
+      'Poeira',
+      'bruno',
+    )
+    return { before, after, declared }
+  })
+
+  test('a genre with no Portuguese words still counts, with no line (#1058)', () => {
+    const { before, after } = acidWestern()
+
+    expect(before.evidence['bruno']?.[0]?.text).toMatch(/^do gênero faroeste/u)
+    expect(after.evidence['bruno']).toEqual([])
+    expect(after.utility['bruno']).toBe(before.utility['bruno'])
+  })
+
+  test('a Declarado about a genre with no Portuguese words leaves the genre out (#1058)', () => {
+    const [line] = acidWestern().declared
+
+    expect(line?.[0]).toBe('disse "adoro esses faroestes"')
+  })
+})
+
+// Credits
+
+// The credits page's list (#292): every source the engine reads, with the
+// wording its terms require, once, so the cards carry none.
+
+const named = (source: string) => {
+  const credit = CREDITS.find((c) => c.source === source)
+  if (!credit) throw new Error(`no credit for ${source}`)
+  return credit
+}
+
+describe('the credits', () => {
+  test('carry every attribution a Recommendation can return, word for word', () => {
+    const every = attributionsOf([
+      'IMDb',
+      'TMDB',
+      'Does the Dog Die',
+      'Tag Genome',
+      'Trakt da Ana',
+      'Wikipedia',
+    ])
+    expect(every).toHaveLength(6)
+    for (const { source, text } of every)
+      expect(named(source).notice).toBe(text)
+  })
+
+  test('name each source the engine reads, once, with its page', () => {
+    const sources = CREDITS.map((c) => c.source)
+    expect(sources).toEqual([
+      'IMDb',
+      'TMDB',
+      'JustWatch',
+      'Wikidata',
+      'Wikipedia',
+      'MovieLens',
+      'Tag Genome',
+      'OMDb',
+      'Rotten Tomatoes',
+      'Metacritic',
+      'Does the Dog Die',
+      'Trakt',
+      'Letterboxd',
+      'Simkl',
+      'TV Time',
+      'YouTube',
+    ])
+    expect(new Set(sources).size).toBe(sources.length)
+    for (const { url } of CREDITS) expect(url).toMatch(/^https:\/\//)
+  })
+
+  test('OMDb and MovieLens get what their licenses ask', () => {
+    expect(named('OMDb').notice).toContain('CC BY-NC 4.0')
+    expect(named('Wikipedia').notice).toContain('CC BY-SA 4.0')
+    expect(named('MovieLens').notice).toContain('não endossa')
+    expect(named('Wikidata').notice).toContain('CC0')
+    expect(named('Letterboxd').notice).toBeNull()
+  })
+
+  test('JustWatch, where-to-watch data, carries the line the block shows (#482)', () => {
+    expect(named('JustWatch')).toEqual({
+      source: 'JustWatch',
+      url: 'https://www.justwatch.com/br',
+      notice: 'Dados de onde assistir: JustWatch.',
+    })
+  })
+})
+
+// Edges
+
+// Pieces of the pipeline with cases the fixture does not reach: the first
+// sentence of a synopsis and the order of Sessions on the same day.
+
+test.each([
+  [null, null],
+  ['', null],
+  ['Sem ponto final', 'Sem ponto final'],
+  ['Uma frase. Outra.', 'Uma frase.'],
+  ['O Sr. Lemos chega. Depois sai.', 'O Sr. Lemos chega.'],
+  ['Ele disse "chega!" e saiu.', 'Ele disse "chega!"'],
+  ['Fim… e mais', 'Fim…'],
+  ['Versão 2.0 saiu. Ok', 'Versão 2.0 saiu.'],
+  ['. começa com ponto', '.'],
+  ['Dr.\u{2003}Lemos chega.', 'Dr.\u{2003}Lemos chega.'],
+  ['Termina na quebra.\n', 'Termina na quebra.'],
+])('the first sentence of %j is %j', (text, sentence) => {
+  expect(firstSentence(text)).toBe(sentence)
+})
+
+test('a second Session on a day comes after the first, by number', () => {
+  const ids = [
+    '2026-11-20-bruno-10',
+    '2026-11-20-bruno',
+    '2026-11-20-bruno-9',
+    '2026-11-19-iara',
+    '2026-11-20-bruno-2',
+    'x-3',
+  ]
+  const sorted = ids
+    .map((id) => ({ id, key: sessionOrder({ id, date: id.slice(0, 10) }) }))
+    .sort((a, b) => compareTuple([...a.key], [...b.key]))
+    .map(({ id }) => id)
+
+  expect(sorted).toEqual([
+    '2026-11-19-iara',
+    '2026-11-20-bruno',
+    '2026-11-20-bruno-2',
+    '2026-11-20-bruno-9',
+    '2026-11-20-bruno-10',
+    'x-3',
+  ])
+  expect(sessionOrder({ id: 'x-3', date: 'x-3' })).toEqual(['x-3', 'x-3', 1n])
+})
+
+// Show content
+
+// The content path across kinds (#509, map #460 decision 6): a Série de TV
+// has the Wikidata edges of a film plus its creator (`criador`), and film
+// Notas seed shows and show Notas seed films through the entities they
+// share.
+//
+// In the fixture (LEIAME, "Séries de TV"): O Vale Calado has Ana Ruiz as a
+// writer and Rita Lobo in the cast, like O Farol de Areia and Ponte Aérea,
+// which Bruno rated; Leo Matos created Vila Serena and Estação Norte; Nina
+// Teles is in the cast of Vila Serena and of Pequenos Milagres, a film.
+// Rita Lobo is outside O Vale Calado's first 3 IMDb credits.
+
+/** Vera gives Vila Serena a 10 (a 5, a strong seed). */
+const veraRatesVilaSerena = (fixture: Fixture) =>
+  fixture.ok(
+    importImdb({
+      person: 'vera',
+      original: 'ratings.csv',
+      content: new TextEncoder().encode(
+        'Const,Your Rating,Date Rated,Title,Original Title,URL,Title Type,IMDb Rating,Runtime (mins),Year,Genres,Num Votes,Release Date,Directors\n' +
+          'tt9050701,10,2025-03-01,Vila Serena,Vila Serena,https://www.imdb.com/title/tt9050701/,TV Series,8.4,45,2019,Drama,52000,2019-03-01,\n',
+      ),
+      author: AUTHOR,
+    }),
+  )
+
+// the content path across kinds:
+test('film Notas reach a show through its writer and its cast, the supporting cast at most weak', async () => {
+  const out = await engineRecommendation(useFixture(), {
+    attendees: ['dono'],
+    count: 10,
+    kind: 'show',
+  })
+
+  expect(sortedRows(evidenceOf(out, 'O Vale Calado', 'bruno'))).toEqual([
+    [
+      'com Rita Lobo no elenco, como 1 filme a que deu nota alta: Ponte Aérea (2016)',
+      'weak',
+      'metadata',
+      0.15,
+    ],
+    [
+      'deu 10 de 10 a O Farol de Areia (2012), também escrito por Ana Ruiz',
+      'moderate',
+      'rating',
+      0.3915,
+    ],
+    [
+      'deu 9 de 10 a Ponte Aérea (2016), também com Rita Lobo',
+      // Outside the show's first 3 IMDb credits: weak at most.
+      'weak',
+      'rating',
+      // 0.5 × 0.3, ×0.7528 for the 4.5 of 2024-11-02.
+      0.1129,
+    ],
+    [
+      'escrito por Ana Ruiz, como 1 filme a que deu nota alta: O Farol de Areia (2012)',
+      'weak',
+      'metadata',
+      0.24,
+    ],
+  ])
+})
+
+test('the creator links a show Nota to another show, up to strong', async () => {
+  const fixture = useFixture()
+  await veraRatesVilaSerena(fixture)
+  const out = await engineRecommendation(fixture, {
+    attendees: ['vera'],
+    count: 10,
+    kind: 'show',
+  })
+
+  expect(sortedRows(evidenceOf(out, 'Estação Norte', 'vera'))).toEqual([
+    [
+      'criada por Leo Matos, como 1 série a que deu nota alta: Vila Serena (2019)',
+      'weak',
+      'metadata',
+      0.3,
+    ],
+    [
+      'deu 10 de 10 a Vila Serena (2019), também criada por Leo Matos',
+      'strong',
+      'rating',
+      // 1.0 × 1.0, ×0.7876 for the 5 of 2025-03-01.
+      0.7876,
+    ],
+    // Vera watched two episodes of Estação Norte (#513): Já visto, weighing nothing (#996).
+    ['já viu', 'strong', 'stated', 0],
+  ])
+  expect(filmReason(film(out, 'Estação Norte').evidence)).toEqual({
+    kind: 'entity',
+    name: 'Leo Matos',
+    people: ['vera'],
+  })
+})
+
+test('a show Nota reaches a film through a shared actor', async () => {
+  const fixture = useFixture()
+  await veraRatesVilaSerena(fixture)
+  const out = await engineRecommendation(fixture, {
+    attendees: ['vera'],
+    count: 100,
+  })
+
+  expect(sortedRows(evidenceOf(out, 'Pequenos Milagres', 'vera'))).toEqual([
+    [
+      'com Nina Teles no elenco, como 1 série a que deu nota alta: Vila Serena (2019)',
+      'weak',
+      'metadata',
+      0.15,
+    ],
+    [
+      'deu 10 de 10 a Vila Serena (2019), também com Nina Teles',
+      'moderate',
+      'rating',
+      0.2363,
+    ],
+  ])
 })

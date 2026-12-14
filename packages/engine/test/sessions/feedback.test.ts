@@ -1,15 +1,3 @@
-// The Feedback (ticket #96); the pytest twin is tests/test_feedback.py. The
-// Dono tells what they watched and how each Presente reacted, and that
-// closes the Session:
-// - the Dono's Nota and the number he relays from someone are Nota; the
-//   relayed one says "repassado pelo Dono" in its Fonte;
-// - the Dono's impression of someone is a Relato: gostou, neutro or não
-//   gostou;
-// - a Presente with no reaction gives no Fato but gets the Já visto;
-// - a Nota or Relato from the Feedback is one Força level up.
-// Where Python rebuilt the database, these reload the Sessions
-// (`reloadSessions`).
-
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -28,8 +16,45 @@ import {
   type Recommendation,
   type RecommendSessionRequest,
   type Vars,
+  recordedFeedback,
+  feedbackEpisodes,
+  markEpisodes,
+  progress,
+  billboardModel,
+  nominateFilm,
+  type SessionRecommendation,
+  addReaction,
+  deleteSession,
+  listSessions,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
+
+const notas = (fixture: Fixture, id: string) =>
+  fixture.ok(
+    Effect.gen(function* () {
+      const rows = yield* (yield* Sqlite).read((db) =>
+        db.all(
+          'SELECT pessoa, filme_id, nota FROM notas WHERE sessao = ? ORDER BY pessoa',
+          id,
+        ),
+      )
+      return rows.map((row) => Object.values(row))
+    }),
+  )
+
+// Feedback
+
+// The Feedback (ticket #96); the pytest twin is tests/test_feedback.py. The
+// Dono tells what they watched and how each Presente reacted, and that
+// closes the Session:
+// - the Dono's Nota and the number he relays from someone are Nota; the
+//   relayed one says "repassado pelo Dono" in its Fonte;
+// - the Dono's impression of someone is a Relato: gostou, neutro or não
+//   gostou;
+// - a Presente with no reaction gives no Fato but gets the Já visto;
+// - a Nota or Relato from the Feedback is one Força level up.
+// Where Python rebuilt the database, these reload the Sessions
+// (`reloadSessions`).
 
 const open = async (
   fixture: Fixture,
@@ -695,7 +720,12 @@ describe('a Nota on the scale of 10, and a comment per Presente (#40)', () => {
     })
 
     expect(readFile(fixture, id).front.feedback.reactions).toEqual([
-      { person: 'bruno', kind: 'rating', rating: 4.5, original_rating: '9/10' },
+      {
+        person: 'bruno',
+        kind: 'rating',
+        rating: 4.5,
+        original_rating: '9/10',
+      },
       {
         person: 'iara',
         kind: 'rating',
@@ -837,7 +867,11 @@ describe('a Nota on the scale of 10, and a comment per Presente (#40)', () => {
         'invalid_usage',
       ])
     expect(
-      await errorOf(fixture, { session: id, film: null, comments: ['dono=a'] }),
+      await errorOf(fixture, {
+        session: id,
+        film: null,
+        comments: ['dono=a'],
+      }),
     ).toEqual([2, 'invalid_usage'])
   })
 })
@@ -888,4 +922,793 @@ describe('pessoa remover of a Feedback comment', () => {
       ),
     ).toEqual([[4.5]])
   })
+})
+
+// Correct feedback
+
+// Correcting a told Session (#344, decided in #341): the Dono reopens
+// Contar, prefilled with what was told, and saving replaces the whole
+// Feedback. The night's date stays; the Fatos, the Satisfação and the
+// Histórico de apostas follow from the file.
+
+const correctFeedbackOpen = async (fixture: Fixture, attendees: string[]) =>
+  (await fixture.ok(recommendSession({ attendees }))).session.id
+
+const front = (fixture: Fixture, id: string) => {
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
+  return {
+    text,
+    front: yamlToJson(
+      parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+    ) as Record<string, any>,
+  }
+}
+
+const told = (fixture: Fixture, request: FeedbackRequest, vars?: object) =>
+  fixture.ok(recordFeedback(request), vars as never)
+
+describe('correcting a told Session', () => {
+  test('replaces the whole Feedback and keeps the night’s date', async () => {
+    const fixture = useFixture()
+    const id = await correctFeedbackOpen(fixture, ['dono', 'iara'])
+    await told(fixture, {
+      session: id,
+      film: 'noite de estreia',
+      ratings: ['dono=4', 'iara=2'],
+      comments: ['iara=longo demais'],
+    })
+
+    await told(
+      fixture,
+      {
+        session: id,
+        film: 'deserto branco',
+        ratings: ['dono=9/10'],
+        reports: ['iara=gostou'],
+        correct: true,
+      },
+      { FILMES_HOJE: '2026-11-23' },
+    )
+
+    const after = front(fixture, id)
+    expect(after.front.chosen).toBe('tt9000701')
+    expect(after.front.feedback.reactions).toEqual([
+      {
+        person: 'bruno',
+        kind: 'rating',
+        rating: 4.5,
+        original_rating: '9/10',
+      },
+      { person: 'iara', kind: 'report', reaction: 'liked' },
+    ])
+    // The night is when it was told; the correction has its own date.
+    expect(after.text).toContain('\n  recorded_on: 2026-11-20\n')
+    expect(after.text).toContain('\n  corrected_on: 2026-11-23\n')
+    expect(await notas(fixture, id)).toEqual([['bruno', 'tt9000701', 4.5]])
+    expect(await fixture.ok(openSessions)).toEqual({ sessions: [] })
+  })
+
+  test('without correct, a told Session still takes no other Feedback', async () => {
+    const fixture = useFixture()
+    const id = await correctFeedbackOpen(fixture, ['dono'])
+    await told(fixture, { session: id, film: null })
+
+    const { output } = await fixture.run(
+      recordFeedback({ session: id, film: 'Vento Norte' }),
+    )
+    expect(output).toMatchObject({ error: { code: 'closed_session' } })
+  })
+
+  test('only a Dono who was there corrects it, and she becomes its Dono', async () => {
+    const fixture = useFixture()
+    const id = await correctFeedbackOpen(fixture, ['dono', 'iara'])
+    await told(fixture, { session: id, film: null })
+    const request = {
+      session: id,
+      film: 'noite de estreia',
+      ratings: ['iara=4'],
+      correct: true,
+    }
+
+    const outsider = await fixture.run(recordFeedback(request), undefined, {
+      owner: 'teo',
+    })
+    expect(outsider.output).toMatchObject({
+      error: { code: 'invalid_usage' },
+    })
+    expect(front(fixture, id).front.chosen).toBeNull()
+
+    await fixture.ok(recordFeedback(request), undefined, { owner: 'iara' })
+    expect(front(fixture, id).front.owner).toBe('iara')
+  })
+
+  test('correct on an open Session is a plain Feedback', async () => {
+    const fixture = useFixture()
+    const id = await correctFeedbackOpen(fixture, ['dono'])
+
+    await told(fixture, { session: id, film: null, correct: true })
+
+    const after = front(fixture, id)
+    expect(after.front.feedback.reactions).toEqual([])
+    expect(after.text).not.toContain('corrected_on')
+  })
+})
+
+describe('what was told, to prefill the correction', () => {
+  test('gives the chosen film and each reaction on the scale of 10', async () => {
+    const fixture = useFixture()
+    const id = await correctFeedbackOpen(fixture, ['dono', 'iara', 'teo'])
+    await told(fixture, {
+      session: id,
+      film: 'noite de estreia',
+      ratings: ['dono=9/10', 'iara=2'],
+      reports: ['teo=não gostou'],
+      comments: ['iara=longo demais'],
+    })
+
+    expect(await fixture.ok(recordedFeedback(id))).toEqual({
+      session: id,
+      chosen: 'tt9000203',
+      reactions: [
+        { person: 'bruno', rating: 9, report: null, comment: null },
+        { person: 'iara', rating: 4, report: null, comment: 'longo demais' },
+        { person: 'teo', rating: null, report: 'disliked', comment: null },
+      ],
+    })
+  })
+
+  test('an open Session has nothing told', async () => {
+    const fixture = useFixture()
+    const id = await correctFeedbackOpen(fixture, ['dono'])
+    expect(await fixture.ok(recordedFeedback(id))).toBeNull()
+  })
+})
+
+// Show feedback
+
+// A Sessão of Séries de TV starts a show together (#523): its Feedback
+// marks the episodes watched that night for every Presente, with the
+// Sessão as their Fonte, from the episode after the furthest one all of
+// them share up to the one they stopped at. The reaction stays the
+// Sessão's (Satisfação, Histórico de apostas) and becomes the rating of
+// that last episode, never a Nota of the show.
+
+// Vila Serena: T1E1 tt9050711, T1E2 tt9050712, T2E1 tt9050713,
+// T2E2 tt9050714, T3E1 tt9050715, special T0E1 tt9050716.
+const VILA = 'tt9050701'
+
+const showFeedbackOpen = async (fixture: Fixture, attendees: string[]) =>
+  (await fixture.ok(recommendSession({ attendees, count: 2, kind: 'show' })))
+    .session.id
+
+const nextOf = async (fixture: Fixture, person: string) =>
+  (await fixture.ok(progress({ person }))).shows.find((s) => s.show === VILA)
+    ?.next.code
+
+const rows = (fixture: Fixture, sql: string, ...params: string[]) =>
+  fixture.ok(
+    Effect.flatMap(Sqlite, (sqlite) =>
+      sqlite.read((db) => db.all(sql, ...params)),
+    ),
+  )
+
+// the Feedback of a Sessão of Séries de TV:
+test('marks the episodes up to the one they stopped at for every Presente', async () => {
+  const fixture = useFixture()
+  const id = await showFeedbackOpen(fixture, ['dono', 'iara'])
+
+  const out = await fixture.ok(
+    recordFeedback({ session: id, film: VILA, upTo: 'tt9050712' }),
+  )
+
+  expect(out.episodes?.map((e) => e.code)).toEqual(['T1E1', 'T1E2'])
+  expect(await nextOf(fixture, 'bruno')).toBe('T2E1')
+  expect(await nextOf(fixture, 'iara')).toBe('T2E1')
+  const sources = await rows(
+    fixture,
+    'SELECT DISTINCT fonte FROM episodios_vistos WHERE serie_id = ?',
+    VILA,
+  )
+  expect(sources).toEqual([{ fonte: `Sessão ${id}` }])
+})
+
+test('starts after the furthest episode all Presentes share', async () => {
+  const fixture = useFixture()
+  for (const [person, upTo] of [
+    ['bruno', 'tt9050713'],
+    ['iara', 'tt9050711'],
+  ] as const)
+    await fixture.ok(markEpisodes({ person, show: VILA, upTo }))
+  const id = await showFeedbackOpen(fixture, ['dono', 'iara'])
+
+  const before = await fixture.ok(
+    feedbackEpisodes({ session: id, shows: [VILA] }),
+  )
+  const out = await fixture.ok(recordFeedback({ session: id, film: VILA }))
+
+  expect(before.shows[VILA]?.start).toBe('tt9050712')
+  expect(before.shows[VILA]?.episodes.map((e) => e.code)).toEqual([
+    'T1E1',
+    'T1E2',
+    'T2E1',
+    'T2E2',
+    'T3E1',
+  ])
+  expect(out.episodes?.map((e) => e.code)).toEqual(['T1E2'])
+  expect(await nextOf(fixture, 'iara')).toBe('T2E1')
+  expect(await nextOf(fixture, 'bruno')).toBe('T2E2')
+})
+
+test('the reaction rates the last episode, and is no Nota of the show', async () => {
+  const fixture = useFixture()
+  const id = await showFeedbackOpen(fixture, ['dono', 'iara'])
+
+  await fixture.ok(
+    recordFeedback({
+      session: id,
+      film: VILA,
+      upTo: 'tt9050712',
+      ratings: ['dono=4,5', 'iara=8/10'],
+    }),
+  )
+
+  expect(
+    await rows(
+      fixture,
+      'SELECT pessoa, episodio_id, nota FROM episodios_vistos WHERE serie_id = ? AND nota IS NOT NULL ORDER BY pessoa',
+      VILA,
+    ),
+  ).toEqual([
+    { pessoa: 'bruno', episodio_id: 'tt9050712', nota: 9 },
+    { pessoa: 'iara', episodio_id: 'tt9050712', nota: 8 },
+  ])
+  expect(
+    await rows(fixture, 'SELECT * FROM notas WHERE filme_id = ?', VILA),
+  ).toEqual([])
+  expect(
+    await rows(
+      fixture,
+      'SELECT pessoa FROM reacoes WHERE sessao = ? ORDER BY pessoa',
+      id,
+    ),
+  ).toEqual([{ pessoa: 'bruno' }, { pessoa: 'iara' }])
+  expect(await fixture.ok(recordedFeedback(id))).toMatchObject({
+    chosen: VILA,
+    upTo: 'tt9050712',
+  })
+})
+
+test('correcting the Feedback replaces the episodes it marked', async () => {
+  const fixture = useFixture()
+  await fixture.ok(
+    markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
+  )
+  const id = await showFeedbackOpen(fixture, ['dono', 'iara'])
+  await fixture.ok(
+    recordFeedback({ session: id, film: VILA, upTo: 'tt9050713' }),
+  )
+
+  await fixture.ok(
+    recordFeedback({
+      session: id,
+      film: VILA,
+      upTo: 'tt9050711',
+      attendees: ['dono'],
+      correct: true,
+    }),
+    undefined,
+    { owner: 'bruno' },
+  )
+
+  expect(await nextOf(fixture, 'bruno')).toBe('T1E2')
+  // Hers from before the Sessão stays; the Sessão's are gone.
+  expect(await nextOf(fixture, 'iara')).toBe('T1E2')
+  expect(
+    await rows(
+      fixture,
+      'SELECT episodio_id, fonte FROM episodios_vistos WHERE pessoa = ?',
+      'iara',
+    ),
+  ).toEqual([{ episodio_id: 'tt9050711', fonte: 'conversa com o Dono' }])
+})
+
+test('the episode is asked only of a show', async () => {
+  const fixture = useFixture()
+  const id = await showFeedbackOpen(fixture, ['dono'])
+
+  const out = await fixture.run(
+    recordFeedback({ session: id, film: 'tt9000701', upTo: 'tt9050712' }),
+  )
+  const other = await fixture.run(
+    recordFeedback({ session: id, film: VILA, upTo: 'tt9050721' }),
+  )
+
+  expect(out).toMatchObject({ output: { error: { code: 'invalid_usage' } } })
+  expect(other).toMatchObject({
+    output: { error: { code: 'invalid_usage' } },
+  })
+})
+
+// Mood quality
+
+// The Climas steer the top and the refills, and an Indicação no asked
+// Clima backs is flagged (#937, map #919). In the fixture, Bruno's taste
+// puts As Horas Lentas, Noite de Estreia and A Volta do Mar (dramas with
+// no Clima tag) among his first five; the films 1101 to 1110 carry the
+// leve and pra rir tags and genres (see the fixture's LEIAME), and Porão
+// Escuro (1801) is terror.
+
+const OWNER = { owner: 'bruno' }
+const MOODS = ['leve', 'pra rir']
+
+const backed = (film: SessionRecommendation['films'][number]) =>
+  film.filmLines.some((line) => line.text.startsWith('Clima '))
+
+const moodQualityOpen = (
+  fixture: Fixture,
+  attendees: string[],
+  more: { panel?: Record<string, number> } = {},
+) =>
+  fixture.ok(
+    recommendSession({ attendees, count: 5, moods: MOODS, ...more }),
+    undefined,
+    OWNER,
+  )
+
+describe('the Climas steer the order', () => {
+  test('a film no asked Clima backs does not lead while backed films remain', async () => {
+    const out = await moodQualityOpen(useFixture(), ['bruno'])
+
+    expect(out.films.map((f) => [f.title, backed(f)])).toEqual([
+      ['Dia de Feira', true],
+      ['Quermesse', true],
+      ['Tarde de Domingo', true],
+      ['Bolo de Fubá', true],
+      ['Carnaval de Rua', true],
+    ])
+  })
+
+  test('the refill after a Trocar comes from a backed film', async () => {
+    const fixture = useFixture()
+    const opened = await moodQualityOpen(fixture, ['bruno'])
+
+    const redone = await fixture.ok(
+      recommendSession({
+        session: opened.session.id,
+        attendees: ['bruno'],
+        moods: MOODS,
+        keep: opened.films.slice(1).map((f) => f.id),
+        swap: [opened.films[0]!.id],
+      }),
+      undefined,
+      OWNER,
+    )
+
+    const refill = redone.films.filter((f) => f.new)
+    expect(refill.map((f) => f.title)).toEqual(['Piquenique'])
+    expect(refill.every(backed)).toBe(true)
+  })
+
+  test('on the taste side of Pedido ↔ Gosto the Climas only pull', async () => {
+    const out = await moodQualityOpen(useFixture(), ['bruno'], {
+      panel: { request: 5 },
+    })
+
+    expect(out.films.some((f) => !backed(f))).toBe(true)
+  })
+})
+
+describe('an Indicação off the Climas', () => {
+  test('enters with "não é leve" on its line and in the warnings', async () => {
+    const fixture = useFixture()
+    const opened = await moodQualityOpen(fixture, ['bruno', 'iara'])
+
+    const redone = await fixture.ok(
+      nominateFilm({
+        session: opened.session.id,
+        person: 'iara',
+        film: 'tt9001801',
+      }),
+      undefined,
+      OWNER,
+    )
+
+    const entered = redone.films.find((f) => f.id === 'tt9001801')
+    expect(entered).toMatchObject({ position: 6, nominatedBy: ['iara'] })
+    expect(entered?.filmLines).toContainEqual(
+      expect.objectContaining({
+        text: 'indicado por Iara, mas não é leve nem pra rir',
+      }),
+    )
+    expect(redone.warnings).toContain(
+      'Porão Escuro não é leve nem pra rir: entrou pela Indicação de Iara.',
+    )
+    const billboard = await fixture.ok(
+      billboardModel({ session: opened.session.id }),
+    )
+    expect(billboard.films.find((f) => f.id === 'tt9001801')).toMatchObject({
+      nomination: 'indicado por Iara, mas não é leve nem pra rir',
+    })
+  })
+
+  test('a nominated film a Clima backs keeps the plain line', async () => {
+    const fixture = useFixture()
+    const opened = await moodQualityOpen(fixture, ['bruno', 'iara'])
+
+    const redone = await fixture.ok(
+      nominateFilm({
+        session: opened.session.id,
+        person: 'iara',
+        film: 'tt9001104',
+      }),
+      undefined,
+      OWNER,
+    )
+
+    expect(
+      redone.films.find((f) => f.id === 'tt9001104')?.filmLines,
+    ).toContainEqual(expect.objectContaining({ text: 'indicado por Iara' }))
+    expect(redone.warnings.some((w) => w.includes('Indicação'))).toBe(false)
+  })
+})
+
+// Add reaction
+
+// One Presente's Nota without the form (#579, map #457): `addReaction`
+// creates the Feedback with the Session's film and only her reaction, or
+// adds or replaces only hers in a told Session. Her reaction is a Nota as
+// the form's is: the same Fato, Satisfação and Histórico de apostas.
+
+const addReactionOpen = async (fixture: Fixture, attendees: string[]) => {
+  const out = await fixture.ok(recommendSession({ attendees }))
+  return { id: out.session.id, films: out.films.map((f) => f.id) }
+}
+
+const sessionText = (fixture: Fixture, id: string) =>
+  fixture.docs.read(`sessions/${id}.md`)
+
+const addReactionFront = (fixture: Fixture, id: string) => {
+  const text = sessionText(fixture, id)
+  return yamlToJson(
+    parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+  ) as Record<string, any>
+}
+
+const code = async (fixture: Fixture, effect: ReturnType<typeof addReaction>) =>
+  ((await fixture.run(effect)).output as { error: { code: string } }).error.code
+
+// addReaction:
+test('a Session with no Feedback gets one, with the film and only her Nota', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara'])
+  const film = films[1]!
+
+  const out = await fixture.ok(
+    addReaction({ session: id, person: 'iara', film, rating: 8 }),
+  )
+
+  expect(out).toMatchObject({ recorded: true, film })
+  const after = addReactionFront(fixture, id)
+  expect(after.chosen).toBe(film)
+  expect(after.feedback).toEqual({
+    recorded_on: '2026-11-20',
+    partial: true,
+    reactions: [
+      {
+        person: 'iara',
+        kind: 'rating',
+        rating: 4,
+        original_rating: '8/10',
+      },
+    ],
+  })
+  expect(await notas(fixture, id)).toEqual([['iara', film, 4]])
+  expect(await fixture.ok(openSessions)).toEqual({ sessions: [] })
+})
+
+test('a told Session gets her Nota and keeps the rest byte for byte', async () => {
+  const fixture = useFixture()
+  const { id } = await addReactionOpen(fixture, ['dono', 'iara', 'teo'])
+  await fixture.ok(
+    recordFeedback({
+      session: id,
+      film: 'noite de estreia',
+      ratings: ['dono=4', 'iara=2'],
+      comments: ['iara=longo demais'],
+    }),
+  )
+  const before = sessionText(fixture, id)
+  const film = addReactionFront(fixture, id).chosen as string
+
+  await fixture.ok(
+    addReaction({ session: id, person: 'teo', film, rating: 7 }),
+    { FILMES_HOJE: '2026-11-23' },
+  )
+
+  const reactions = addReactionFront(fixture, id).feedback.reactions
+  expect(reactions).toEqual([
+    { person: 'bruno', kind: 'rating', rating: 4 },
+    {
+      person: 'iara',
+      kind: 'rating',
+      rating: 2,
+      relayed: true,
+      comment: 'longo demais',
+    },
+    { person: 'teo', kind: 'rating', rating: 3.5, original_rating: '7/10' },
+  ])
+  // Only her lines were added: the night's date and the others stay.
+  const after = sessionText(fixture, id)
+  const removed = before.split('\n').filter((l) => !after.includes(l))
+  expect(removed).toEqual([])
+  expect(after).toContain('\n  recorded_on: 2026-11-20\n')
+  expect(await notas(fixture, id)).toEqual([
+    ['bruno', film, 4],
+    ['iara', film, 2],
+    ['teo', film, 3.5],
+  ])
+})
+
+test('her new Nota replaces hers and keeps her comment', async () => {
+  const fixture = useFixture()
+  const { id } = await addReactionOpen(fixture, ['dono', 'iara'])
+  await fixture.ok(
+    recordFeedback({
+      session: id,
+      film: 'noite de estreia',
+      ratings: ['dono=4', 'iara=2'],
+      comments: ['iara=longo demais'],
+    }),
+  )
+  const film = addReactionFront(fixture, id).chosen as string
+
+  await fixture.ok(
+    addReaction({ session: id, person: 'iara', film, rating: 9 }),
+  )
+
+  expect(addReactionFront(fixture, id).feedback.reactions).toEqual([
+    { person: 'bruno', kind: 'rating', rating: 4 },
+    {
+      person: 'iara',
+      kind: 'rating',
+      rating: 4.5,
+      original_rating: '9/10',
+      comment: 'longo demais',
+    },
+  ])
+  expect(await notas(fixture, id)).toEqual([
+    ['bruno', film, 4],
+    ['iara', film, 4.5],
+  ])
+})
+
+test('a told Session refuses another film', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara'])
+  await fixture.ok(recordFeedback({ session: id, film: films[0]! }))
+
+  expect(
+    await code(
+      fixture,
+      addReaction({
+        session: id,
+        person: 'iara',
+        film: films[1]!,
+        rating: 8,
+      }),
+    ),
+  ).toBe('invalid_usage')
+})
+
+test('a film the Session never showed is refused', async () => {
+  const fixture = useFixture()
+  const { id } = await addReactionOpen(fixture, ['dono', 'iara'])
+
+  expect(
+    await code(
+      fixture,
+      addReaction({
+        session: id,
+        person: 'iara',
+        film: 'tt0000001',
+        rating: 8,
+      }),
+    ),
+  ).toBe('invalid_usage')
+})
+
+test('"não vi" records nothing', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara'])
+  const before = sessionText(fixture, id)
+
+  const out = await fixture.ok(
+    addReaction({
+      session: id,
+      person: 'iara',
+      film: films[0]!,
+      rating: 'not_seen',
+    }),
+  )
+
+  expect(out).toMatchObject({ recorded: false })
+  expect(sessionText(fixture, id)).toBe(before)
+  expect(await notas(fixture, id)).toEqual([])
+})
+
+test('a deleted Session is closed, and a Pessoa not there is not found', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara'])
+  const film = films[0]!
+
+  expect(
+    await code(
+      fixture,
+      addReaction({ session: id, person: 'teo', film, rating: 8 }),
+    ),
+  ).toBe('not_found')
+  await fixture.ok(deleteSession({ session: id }), undefined, {
+    owner: 'bruno',
+  })
+  expect(
+    await code(
+      fixture,
+      addReaction({ session: id, person: 'iara', film, rating: 8 }),
+    ),
+  ).toBe('closed_session')
+})
+
+test('the Satisfação of the next Session sees her Nota', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'quim'])
+  await fixture.ok(
+    addReaction({ session: id, person: 'quim', film: films[0]!, rating: 10 }),
+  )
+
+  const out = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'quim'] }),
+  )
+  expect(out.satisfaction).toEqual({ quim: 1 })
+})
+
+// Contar como foi after Como foi (#1074): the form's Feedback merges.
+test('Contar como foi after her Como foi merges, and her Nota stays', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara', 'teo'])
+  const film = films[0]!
+  await fixture.ok(
+    addReaction({ session: id, person: 'iara', film, rating: 8 }),
+  )
+
+  await fixture.ok(
+    recordFeedback({
+      session: id,
+      film,
+      ratings: ['dono=9/10', 'teo=6/10'],
+      reports: ['iara=não gostou'],
+      comments: ['iara=gostou do fim'],
+    }),
+    { FILMES_HOJE: '2026-11-21' },
+  )
+
+  const after = addReactionFront(fixture, id)
+  expect(after.feedback).toEqual({
+    recorded_on: '2026-11-20',
+    reactions: [
+      {
+        person: 'bruno',
+        kind: 'rating',
+        rating: 4.5,
+        original_rating: '9/10',
+      },
+      {
+        person: 'iara',
+        kind: 'rating',
+        rating: 4,
+        original_rating: '8/10',
+        comment: 'gostou do fim',
+      },
+      {
+        person: 'teo',
+        kind: 'rating',
+        rating: 3,
+        original_rating: '6/10',
+        relayed: true,
+      },
+    ],
+  })
+  expect(await notas(fixture, id)).toEqual([
+    ['bruno', film, 4.5],
+    ['iara', film, 4],
+    ['teo', film, 3],
+  ])
+})
+
+test("the Dono's own Nota in the form replaces her Como foi", async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara'])
+  const film = films[0]!
+  await fixture.ok(
+    addReaction({ session: id, person: 'bruno', film, rating: 3 }),
+  )
+
+  await fixture.ok(
+    recordFeedback({ session: id, film, ratings: ['dono=7/10'] }),
+  )
+
+  expect(addReactionFront(fixture, id).feedback.reactions).toEqual([
+    { person: 'bruno', kind: 'rating', rating: 3.5, original_rating: '7/10' },
+  ])
+})
+
+test('Contar como foi with another film leaves the Como foi Nota out', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara'])
+  await fixture.ok(
+    addReaction({ session: id, person: 'iara', film: films[0]!, rating: 8 }),
+  )
+
+  await fixture.ok(
+    recordFeedback({ session: id, film: films[1]!, ratings: ['dono=7/10'] }),
+  )
+
+  const after = addReactionFront(fixture, id)
+  expect(after.chosen).toBe(films[1])
+  expect(
+    after.feedback.reactions.map((r: { person: string }) => r.person),
+  ).toEqual(['bruno'])
+})
+
+test('a Feedback the form told still refuses a second one', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara'])
+  await fixture.ok(recordFeedback({ session: id, film: films[0]! }))
+  await fixture.ok(
+    addReaction({ session: id, person: 'iara', film: films[0]!, rating: 8 }),
+  )
+
+  const out = await fixture.run(
+    recordFeedback({ session: id, film: films[0]! }),
+  )
+  expect((out.output as { error: { code: string } }).error.code).toBe(
+    'closed_session',
+  )
+})
+
+test('the told Feedback says when only Como foi wrote it (#1074)', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara'])
+  const film = films[0]!
+  await fixture.ok(
+    addReaction({ session: id, person: 'iara', film, rating: 8 }),
+  )
+
+  expect(await fixture.ok(recordedFeedback(id))).toEqual({
+    session: id,
+    chosen: film,
+    partial: true,
+    reactions: [{ person: 'iara', rating: 8, report: null, comment: null }],
+  })
+
+  await fixture.ok(
+    recordFeedback({ session: id, film, ratings: ['dono=7/10'] }),
+  )
+  expect(await fixture.ok(recordedFeedback(id))).not.toHaveProperty('partial')
+})
+
+test('the Session list says a Feedback only Como foi wrote (#1076)', async () => {
+  const fixture = useFixture()
+  const { id, films } = await addReactionOpen(fixture, ['dono', 'iara'])
+  const film = films[0]!
+  const listed = async () =>
+    (await fixture.ok(listSessions)).sessions.find((s) => s.id === id)
+  await fixture.ok(
+    addReaction({ session: id, person: 'iara', film, rating: 8 }),
+  )
+  expect(await listed()).toMatchObject({ open: false, partial: true })
+
+  await fixture.ok(
+    recordFeedback({ session: id, film, ratings: ['dono=7/10'] }),
+  )
+  expect(await listed()).not.toHaveProperty('partial')
 })

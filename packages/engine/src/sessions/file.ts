@@ -578,7 +578,7 @@ const rpartition = (
     : [text.slice(0, at), separator, text.slice(at + separator.length)]
 }
 
-/** A Já visto's line (`signals/seen.ts`), always against the film. */
+/** A Já visto's line (`signals/lists.ts`), always against the film. */
 const SEEN_TEXT = 'já viu'
 
 const bodyEvidence = (full: string): BodyEvidence => {

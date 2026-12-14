@@ -21,8 +21,8 @@ import {
 } from './prediction-confidence.ts'
 import type { BetRecord } from '../sessions/bet-record.ts'
 import { NEUTRAL_UTILITY } from './rule.ts'
-import { RECENT_SWAPS_TABLE } from './signals/recent-swaps.ts'
-import { TASTE_NEIGHBORS_TABLE } from './signals/taste-neighbors.ts'
+import { RECENT_SWAPS_TABLE } from './signals/group.ts'
+import { TASTE_NEIGHBORS_TABLE } from './signals/neighbors.ts'
 
 export const CAUTIOUS_BET_REASON =
   'As últimas Apostas não agradaram, então esta precisou de uma nota prevista mais alta.'

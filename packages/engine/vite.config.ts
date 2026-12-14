@@ -31,11 +31,7 @@ const OWN_STORE_TESTS = [
  * seam, filmes-dados as a folder or a git repository (put it in
  * `test/data/git-folder.test.ts`), the import and export between the
  * stores, the nightly export. Any other test runs on `sqlite` alone. */
-const GIT_STORE_TESTS = [
-  ...OWN_STORE_TESTS,
-  'test/data/data-store.test.ts',
-  'test/data/documents.test.ts',
-]
+const GIT_STORE_TESTS = [...OWN_STORE_TESTS, 'test/data/documents.test.ts']
 
 export default defineConfig({
   test: {
@@ -65,6 +61,9 @@ export default defineConfig({
         },
       },
     ],
+    // The engine workers each run SQLite and a full Effect runtime. Leave
+    // CPU for each worker's I/O and garbage collection on shared runners.
+    maxWorkers: '50%',
     testTimeout: 30_000,
     // Only explicit assertions belong in the engine tests (#1748).
     update: 'none',
