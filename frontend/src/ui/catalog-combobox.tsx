@@ -1,19 +1,79 @@
 import {
+  type ReactNode,
   useId,
   useState,
   type KeyboardEvent,
-  type ReactNode,
   type Ref,
 } from 'react'
+import { FilmCover } from './ds/film-cover'
+import { FilmTitle } from './ds/film-title'
+import {
+  type SearchItem,
+  CATALOG_SEARCH,
+  MIN_LENGTH,
+  useLiveSearch,
+  useSearchCovers,
+} from './search-items'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { CATALOG_SEARCH } from './catalog-search.copy'
 import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './ds/field-class'
-import { InlineIcon as Icon } from './ds/icons'
-import { MIN_LENGTH, useLiveSearch } from './live-search'
-import { useSearchCovers } from './search-covers'
+import { InlineIcon } from './ds/icons'
 import { Alert } from './ds/status'
-import { SearchResultRow } from './search-result-row'
-import type { SearchItem } from './search-items'
+
+// The row of a Catálogo search result (#924), the same in every search:
+// the top bar's box, `/buscar`, and each film picker (Diário, the Lista
+// editor, the Casa, Dar notas, Indicar, Parecido com, Outro filme). A film
+// has its small tape, its title (the Brazilian one, the year and the
+// original when it differs), and the directors and the votes; a name, its
+// roles. Never the raw id.
+
+/** The tape's width: a phone row of 44px holds it. */
+const TAPE = 'w-10'
+
+export function SearchResultRow({
+  item,
+  poster = null,
+  aside,
+  below,
+}: {
+  item: SearchItem
+  /** A film's poster, once known; without it, the title written on the tape. */
+  poster?: string | null
+  /** What the row says after the meta: her Nota, "Na lista". */
+  aside?: ReactNode
+  /** A line of its own under the meta, in the text's colour: why an
+   * Indicação would not enter (#1425). */
+  below?: ReactNode
+}) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-md">
+      {item.film && (
+        <FilmCover
+          small
+          poster={poster}
+          title={item.title}
+          sizes="40px"
+          className={TAPE}
+        />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <FilmTitle
+          title={item.title}
+          year={item.year}
+          original={item.original}
+          titleClassName="font-semibold"
+        />
+        {(item.meta !== '' || aside) && (
+          <span className="text-meta text-ink-2">
+            {item.meta}
+            {item.meta !== '' && aside ? ' · ' : null}
+            {aside}
+          </span>
+        )}
+        {below && <span className="text-meta text-fg">{below}</span>}
+      </span>
+    </span>
+  )
+}
 
 // The one Catálogo search of the screens that pick a film (#924): a
 // combobox (ARIA 1.2, list autocomplete), as the top bar's box (#476). As
@@ -158,7 +218,7 @@ function Options<T>({
 function FieldError({ id, text }: { id: string; text: string }) {
   return (
     <span id={id} className="flex items-start gap-2xs text-meta text-ink">
-      <Icon name="alert" className="mt-px size-4 shrink-0" />
+      <InlineIcon name="alert" className="mt-px size-4 shrink-0" />
       {text}
     </span>
   )
@@ -290,7 +350,7 @@ function ClearButton({
       }
       className="absolute top-0 right-0 grid size-touch cursor-pointer place-items-center rounded-md text-ink-2 hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
     >
-      <Icon name="close" className="size-5" />
+      <InlineIcon name="close" className="size-5" />
     </button>
   )
 }
@@ -355,7 +415,7 @@ export function CatalogCombobox<T>({
         )}
       </label>
       <span className="relative flex">
-        <Icon name="search" className={SEARCH_LENS} />
+        <InlineIcon name="search" className={SEARCH_LENS} />
         <input
           {...inputProps}
           id={field}

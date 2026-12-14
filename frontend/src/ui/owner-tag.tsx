@@ -1,4 +1,4 @@
-import { PERSON } from './person.copy'
+import { PERSON } from './people-labels'
 import { CHOSEN_PART_LINE, CHOSEN_PART_TEXT } from './ds/option'
 
 // The tag beside the Dono's name, wherever the Pessoas are listed; inside

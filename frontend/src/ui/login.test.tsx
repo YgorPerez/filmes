@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vite-plus/test'
-import { LOGIN_REFUSALS } from '#/content/login-refusal'
-import { LOGIN } from './login.copy'
+import { LOGIN_REFUSALS } from '#/content/login-back'
+import { LOGIN } from './account-labels'
 import { Login, TraktScreen } from './login'
 
 describe('Login', () => {

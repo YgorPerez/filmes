@@ -19,7 +19,7 @@ import {
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { PairwiseQuestion } from './pairwise'
-import { PAIRWISE } from './pairwise.copy'
+import { PAIRWISE } from './session-feedback'
 
 afterEach(() => {
   cleanup()

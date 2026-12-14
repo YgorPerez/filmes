@@ -6,10 +6,10 @@ import type { QuickReactionView } from '#/platform/quick-reaction'
 import { buttonVariants } from './session-actions'
 import { Poster } from './ds/poster'
 import { GuestTasteInvite } from './guest-link'
-import { GUEST_IMPORT } from './guest-link.copy'
+import { GUEST_IMPORT } from './guest-import-refusals'
 import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
-import { QUICK_REACTION } from './quick-reaction.copy'
+import { QUICK_REACTION } from './diary-text'
 import { RatingScale } from './rating-scale'
 
 type QuickReactionProps = {

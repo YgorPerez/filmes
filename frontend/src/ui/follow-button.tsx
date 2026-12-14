@@ -3,7 +3,7 @@ import type { FollowNotice } from '#/content/follows'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
 import { ValidatedForm } from './post-form'
-import { FOLLOW } from './follow.copy'
+import { FOLLOW } from './social-labels'
 
 // The follow button of `/u/<handle>` (#599, map #459; on the design system
 // in #993), for a logged-in Pessoa on someone else's Perfil: "Seguir", the

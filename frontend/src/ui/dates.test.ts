@@ -1,32 +1,100 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { shortDate, weekdayDate, dayAndMonth } from './dates'
+import { excerpt } from './excerpt'
+import { initialsOf } from './initials'
+import { ownSourceText, sessionSourceText, sourceText } from './source-text'
 
-describe('shortDate', () => {
-  it('writes the day, the month and the year in PT-BR', () => {
-    expect(shortDate('2025-06-01')).toBe('1 jun 2025')
-    expect(shortDate('2026-11-20T22:10:00Z')).toBe('20 nov 2026')
+{
+  describe('shortDate', () => {
+    it('writes the day, the month and the year in PT-BR', () => {
+      expect(shortDate('2025-06-01')).toBe('1 jun 2025')
+      expect(shortDate('2026-11-20T22:10:00Z')).toBe('20 nov 2026')
+    })
+
+    it('leaves the current year out', () => {
+      expect(shortDate('2026-11-20', 2026)).toBe('20 nov')
+      expect(shortDate('2025-12-31', 2026)).toBe('31 dez 2025')
+    })
+
+    it('gives back what is not a date', () => {
+      expect(shortDate('ontem')).toBe('ontem')
+      expect(shortDate('2026-13-01')).toBe('2026-13-01')
+    })
   })
 
-  it('leaves the current year out', () => {
-    expect(shortDate('2026-11-20', 2026)).toBe('20 nov')
-    expect(shortDate('2025-12-31', 2026)).toBe('31 dez 2025')
+  describe('weekdayDate', () => {
+    it('names the weekday', () => {
+      expect(weekdayDate('2026-11-20')).toBe('sex, 20 nov')
+      expect(weekdayDate('2026-11-22')).toBe('dom, 22 nov')
+      expect(weekdayDate('x')).toBe('x')
+    })
   })
 
-  it('gives back what is not a date', () => {
-    expect(shortDate('ontem')).toBe('ontem')
-    expect(shortDate('2026-13-01')).toBe('2026-13-01')
+  it('says a day close to today without its year (#1175)', () => {
+    expect(dayAndMonth('2026-12-08')).toBe('8 dez')
+    expect(dayAndMonth('ontem')).toBe('ontem')
   })
-})
+}
 
-describe('weekdayDate', () => {
-  it('names the weekday', () => {
-    expect(weekdayDate('2026-11-20')).toBe('sex, 20 nov')
-    expect(weekdayDate('2026-11-22')).toBe('dom, 22 nov')
-    expect(weekdayDate('x')).toBe('x')
+{
+  // A Resenha's start on the Feed. The stories play the cards, the empty
+  // hint and "Carregar mais" (`feed.stories.tsx`).
+
+  describe('excerpt', () => {
+    it('keeps a short text and cuts a long one at a word', () => {
+      expect(excerpt('curto')).toBe('curto')
+      expect(excerpt('um dois três quatro', 10)).toBe('um dois…')
+      expect(excerpt('abcdefghijklmno', 10)).toBe('abcdefghij…')
+    })
   })
-})
+}
 
-it('says a day close to today without its year (#1175)', () => {
-  expect(dayAndMonth('2026-12-08')).toBe('8 dez')
-  expect(dayAndMonth('ontem')).toBe('ontem')
-})
+{
+  // A service's initials (#938): the first letter of its first two words.
+
+  it('takes the first letter of the first two words', () => {
+    expect(initialsOf('Disney+')).toBe('D')
+    expect(initialsOf('Claro TV+')).toBe('CT')
+    expect(initialsOf('MUBI')).toBe('M')
+    expect(initialsOf('Telecine Amazon Channel')).toBe('TA')
+  })
+}
+
+{
+  // A Fonte by the Sessão's day, not its id (#1044, #1088).
+
+  describe('a Sessão as a Fonte', () => {
+    it('is its day on the Cartaz, the relay kept', () => {
+      expect(sessionSourceText('cartaz 2026-11-25-lilise-2')).toBe(
+        'Sessão de 25 nov',
+      )
+      expect(
+        sessionSourceText('Feedback da Sessão 2026-11-22, repassado por você'),
+      ).toBe('Sessão de 22 nov, repassado por você')
+      expect(sessionSourceText('Letterboxd do Bruno')).toBe(
+        'Letterboxd do Bruno',
+      )
+    })
+
+    it('is its day on her own pages, without the relay', () => {
+      expect(
+        sourceText('Feedback da Sessão 2026-11-22-ana, repassado pelo Dono'),
+      ).toBe('Sessão de 22 nov')
+    })
+  })
+
+  describe('her own import as a Fonte (#1422)', () => {
+    it('is hers, not her name', () => {
+      expect(ownSourceText('Letterboxd de Ana Souza')).toBe('seu Letterboxd')
+      expect(ownSourceText('RSS do Letterboxd de Ana')).toBe(
+        'RSS do seu Letterboxd',
+      )
+      expect(ownSourceText('Netflix de Ana')).toBe('sua Netflix')
+      expect(ownSourceText('filmes, por vera')).toBe('filmes, por vera')
+      expect(ownSourceText('cartaz 2026-11-25-lilise-2')).toBe(
+        'Sessão de 25 nov',
+      )
+      expect(ownSourceText(null)).toBeNull()
+    })
+  })
+}

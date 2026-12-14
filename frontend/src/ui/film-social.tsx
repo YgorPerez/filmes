@@ -1,12 +1,29 @@
+import { ratingText } from './ds/nota'
 import { AppLink } from './ds/button'
-import type { FavoritedBy, ListWithFilm } from '@filmes/engine'
+import type {
+  FavoritedBy,
+  ListWithFilm,
+  FriendsWatched as FriendsWatchedData,
+  FriendWatched,
+} from '@filmes/engine'
 import { useId } from 'react'
 import { publicListPath } from '#/content/list-form'
 import { titleListsPath } from '#/content/paths'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
 import { LinkList } from './ds/link-list'
-import { FILM_LIST } from './film-list.copy'
-import { FILM_SOCIAL } from './film-social.copy'
+import { FILM_LIST, FILM_SOCIAL } from './film-declared'
+import { shortDate } from './dates'
+import { excerpt } from './excerpt'
+import { FEED } from './social-labels'
+import { SpoilerFold } from './spoiler-fold'
+
+const FRIENDS_WATCHED = {
+  title: 'Amigos que viram',
+  /** "esta série" on a Série de TV's page (#1043). */
+  empty: (kind: 'film' | 'show' = 'film') =>
+    `Ninguém que você segue registrou ${kind === 'show' ? 'esta série' : 'este filme'}.`,
+  average: (n: number) => `Média dos amigos: ${ratingText(n)}`,
+} as const
 
 // "Em N Listas" and "Nos Favoritos de" (#1174, map #1173), on the film
 // page: the public Listas that hold the film, the ones of whom she follows
@@ -158,5 +175,93 @@ function People({
         </li>
       ))}
     </ul>
+  )
+}
+
+// "Amigos que viram" (#600, map #459), on the film page: the latest public
+// Diário entry about the film of each Pessoa she follows (`friendsWatched`),
+// newest first, with her Nota, the day, the start of the Resenha (folded
+// when it has a Spoiler) and a link to the entry on her Perfil; then the
+// average of their Notas, which the engine gives with 2 or more.
+//
+// The redesign (#990): the design system's tones; each friend's Nota as a
+// number, the one she chose, so plain text, not the app's amber.
+
+export function FriendsWatched({
+  friends,
+  kind = 'film',
+}: {
+  friends: FriendsWatchedData
+  kind?: 'film' | 'show'
+}) {
+  return (
+    <section aria-label={FRIENDS_WATCHED.title} className="flex flex-col gap-2">
+      <h2 className="text-title-m">{FRIENDS_WATCHED.title}</h2>
+      {friends.friends.length === 0 ? (
+        <p className="text-body-m text-fg-2">{FRIENDS_WATCHED.empty(kind)}</p>
+      ) : (
+        <ul className="flex flex-col">
+          {friends.friends.map((friend) => (
+            <Friend key={friend.entry.id} friend={friend} />
+          ))}
+        </ul>
+      )}
+      {friends.average !== null && (
+        <p className="text-caption text-fg-2 tabular-nums">
+          {FRIENDS_WATCHED.average(friends.average)}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Friend({ friend }: { friend: FriendWatched }) {
+  const { person, entry } = friend
+  const who = entry.rewatched
+    ? FEED.rewatched(person.name)
+    : FEED.watched(person.name)
+  return (
+    <li className="flex flex-col gap-1 border-t border-line py-3">
+      <p className="text-caption text-fg-2">
+        <AppLink
+          href={`/u/${person.handle}#diario-${entry.id}`}
+          className="inline-flex min-h-11 items-center text-control-m text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+        >
+          {who}
+        </AppLink>
+        {entry.watched !== null && (
+          <span className="tabular-nums"> · {shortDate(entry.watched)}</span>
+        )}
+      </p>
+      {entry.rating !== null && (
+        <p
+          aria-label={FEED.ratingLabel(entry.rating)}
+          className="text-control-s text-fg tabular-nums"
+        >
+          {FEED.rating(entry.rating)}
+        </p>
+      )}
+      {entry.writeup !== null && (
+        <Writeup text={entry.writeup} spoiler={entry.spoiler} />
+      )}
+    </li>
+  )
+}
+
+/** The start of the Resenha; folded when it has a Spoiler. */
+function Writeup({ text, spoiler }: { text: string; spoiler: boolean }) {
+  const body = (
+    <p className="text-body-m text-pretty break-words whitespace-pre-line">
+      {excerpt(text)}
+    </p>
+  )
+  if (!spoiler) return body
+  return (
+    <SpoilerFold
+      className="text-body-m"
+      summaryClassName="min-h-11 content-center text-brand-ink underline underline-offset-4"
+    >
+      {body}
+    </SpoilerFold>
   )
 }

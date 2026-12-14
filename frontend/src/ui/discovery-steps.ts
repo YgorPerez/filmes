@@ -1,5 +1,5 @@
 import type { PanelSlider } from '@filmes/engine'
-import { DJ_PANEL } from './dj-panel.copy'
+import { DJ_PANEL } from './dj-panel-moods'
 
 // The Painel's Conhecido do gosto ↔ Descoberta (#488) said in films of the
 // list, not in a share (#1424): "Arriscar: 2 de 5 filmes", not "40% de

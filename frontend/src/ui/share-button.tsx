@@ -1,7 +1,12 @@
 import { type ReactNode, useState } from 'react'
 import { FIELD } from './ds/field-class'
-import { InlineIcon as Icon } from './ds/icons'
-import { SHARE } from './share-button.copy'
+import { InlineIcon } from './ds/icons'
+
+const SHARE = {
+  label: 'Compartilhar',
+  copied: 'Copiado',
+  manual: 'Selecione o link abaixo para copiar.',
+} as const
 
 // Compartilhar (#655): the system share sheet where the browser has one
 // (a phone, Safari), else the text and the link on the clipboard, with the
@@ -63,7 +68,7 @@ export function ShareButton({
         className={className}
         onClick={async () => setState(await shareOrCopy({ title, text, url }))}
       >
-        {copied ? <Icon name="check" className="size-4" /> : icon}
+        {copied ? <InlineIcon name="check" className="size-4" /> : icon}
         <span className="grid">
           <span
             className={copied ? 'invisible [grid-area:1/1]' : '[grid-area:1/1]'}

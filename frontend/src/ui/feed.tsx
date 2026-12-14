@@ -12,12 +12,10 @@ import { Skeleton, SkeletonText } from './ds/skeleton'
 import { LoadMoreFoot, PagedList } from './paged-list'
 import { excerpt } from './excerpt'
 import { Icon } from './ds/icons'
-import { PROFILE } from './profile.copy'
-import { FEED, FEED_WORDS } from './follow.copy'
+import { PROFILE, FEED, FEED_WORDS, WATCHED } from './social-labels'
 import { SocialPage } from './social-page'
 import { SpoilerFold } from './spoiler-fold'
-import { AlsoWatched } from './watched-films'
-import { WATCHED } from './watched-films.copy'
+import { AlsoWatched } from './watched-page'
 
 // `/feed` (#599, map #459; redesigned for the phone in #993, map #985):
 // what the Pessoas she follows left public in the Diário and the Listas

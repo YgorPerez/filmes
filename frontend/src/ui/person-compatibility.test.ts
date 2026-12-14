@@ -1,6 +1,6 @@
 // The Compatibilidade's line of two Notas.
 import { expect, it } from 'vite-plus/test'
-import { COMPATIBILITY } from './person-compatibility.copy'
+import { COMPATIBILITY } from './taste-labels'
 
 it('writes a half Nota with a comma, as Brazil does (#1098)', () => {
   expect(COMPATIBILITY.ratings('Você', 8.5, 'Lilise', 8.5)).toBe(

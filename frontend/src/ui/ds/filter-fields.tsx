@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
-import { FILTER_FIELDS } from './filter-sheet.copy'
+import {
+  FILTER_FIELDS,
+  stateOf,
+  type FilterState,
+  type TriState,
+} from './filter-state'
 import type { FilterGroup, FilterOption } from './filter-sheet'
-import { stateOf, type FilterState, type TriState } from './filter-state'
 import { Icon } from './icons'
 
 // The filter sheet's groups as plain form fields (#989, map #985), for the

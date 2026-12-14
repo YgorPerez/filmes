@@ -10,8 +10,7 @@ import {
   readPosterMark,
   readRatingMode,
 } from '#/content/gallery'
-import type { RatingModeSearch } from '#/content/gallery-rating'
-import type { GallerySearch } from '#/content/gallery-search'
+import type { RatingModeSearch, GallerySearch } from '#/content/gallery-search'
 import type { GalleryPage, GalleryView, PosterMark } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { cursorListQuery } from './infinite-list'

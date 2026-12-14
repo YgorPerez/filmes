@@ -3,7 +3,7 @@
 // form posted as she taps, the last count in italics while the next comes.
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import type { RequestCount } from '#/content/request-count'
+import type { RequestCount } from '#/content/session-request'
 import { FEW_FLOOR, LiveCount, StepCount } from './live-count'
 import { COUNT_PATH, countBodyOf } from './use-live-count'
 

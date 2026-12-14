@@ -5,8 +5,7 @@ import type { TagAnswer } from '#/platform/catalog-search'
 import { FIELD } from './ds/field-class'
 import { InlineIcon as Icon } from './ds/icons'
 import { Option } from './ds/option'
-import { labelOf, type TagChip, type TagChips } from './tag-chips'
-import { TAG_PICKER } from './tag-picker.copy'
+import { labelOf, type TagChip, type TagChips, TAG_PICKER } from './tag-chips'
 
 // The tag picker (#588, map #455): "Subgênero ou tag" in the Painel. The
 // field autocompletes from the engine's `searchTags` as the Dono types,

@@ -1,4 +1,4 @@
-import { REWATCH } from './billboard-rewatch.copy'
+import { REWATCH } from './session-actions'
 import { ActionHint, PressedPill } from './ds/pressed-pill'
 
 // Já vi, mas reveria in the swipe's film sheet (#401): a pill that stays

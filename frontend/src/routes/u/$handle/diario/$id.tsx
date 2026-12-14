@@ -7,8 +7,8 @@ import {
   isReactionAnswer,
 } from '#/content/reaction-form'
 import { readReactions } from '#/content/reactions'
-import { CommentModeration } from '#/ui/comment-moderation'
-import { DiaryEntryScreen, DiaryEntrySkeleton } from '#/ui/diary-entry-page'
+import { CommentModeration } from '#/ui/comment-thread'
+import { DiaryEntryScreen, DiaryEntrySkeleton } from '#/ui/diary'
 import { ModerationNotice } from '#/ui/moderation-notice'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 

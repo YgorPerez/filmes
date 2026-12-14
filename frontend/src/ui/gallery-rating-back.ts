@@ -1,4 +1,4 @@
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { BACK_TO_EXPLORE } from './navigation'
 
 /** Where the way back goes when the app does not know the way in: the
  * page of the Pessoa she rates for (#1102), else Explorar. A filter

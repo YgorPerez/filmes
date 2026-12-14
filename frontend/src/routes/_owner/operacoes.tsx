@@ -3,16 +3,14 @@ import {
   readEvaluationPanel,
   readOperationsPage,
   readReplayJob,
-} from '#/content/operations'
-import {
   consultSql,
   isOperationsNotice,
   isOperationsRefusal,
-} from '#/content/operations-search'
+} from '#/content/operations'
 import { readFlagsQueue } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
 import { FlagsQueue } from '#/ui/flags-queue'
-import { ModerationStatus } from '#/ui/moderation-status'
+import { ModerationStatus } from '#/ui/moderation-notice'
 import { Operations } from '#/ui/operations'
 
 // Only an admin Dono: for anyone else the page does not exist. The server

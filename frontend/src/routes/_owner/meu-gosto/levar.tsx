@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readImportsPage } from '#/content/imports'
 import { doneOf, importsSearch } from '#/content/imports-search'
-import { PersonExportScreen } from '#/ui/import-export'
+import { PersonExportScreen } from '#/ui/imports'
 
 // The Dono's own Levar daqui (#1421), under Meu gosto.
 export const Route = createFileRoute('/_owner/meu-gosto/levar')({

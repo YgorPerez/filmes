@@ -24,7 +24,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { isPersonNotice } from '#/content/person-action'
 import { PersonScreen } from './person'
-import { PERSON } from './person.copy'
+import { PERSON } from './people-labels'
 
 afterEach(() => {
   cleanup()

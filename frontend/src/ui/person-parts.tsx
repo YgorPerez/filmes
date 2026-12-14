@@ -19,10 +19,14 @@ import {
   type FieldProblem,
 } from '#/content/person-action'
 import { ROW_ACTION } from './person-action-style'
-import { PERSON } from './person.copy'
+import { PERSON } from './people-labels'
 import { FIELD } from './ds/field-class'
-import { useMutationSubmit, useHydrated } from './mutation-submit'
-import { refusalOn, useRefusalInPlace } from './refusal-in-place'
+import {
+  useMutationSubmit,
+  useHydrated,
+  refusalOn,
+  useRefusalInPlace,
+} from './mutation-submit'
 import { FieldLabel } from './ds/field-label'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/status'

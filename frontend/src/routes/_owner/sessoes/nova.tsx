@@ -6,7 +6,7 @@ import {
   similarParam,
   withPeopleParam,
 } from '#/content/catalog-search'
-import { isPersonCreateRefusal } from '#/content/person-create'
+import { isPersonCreateRefusal } from '#/content/person-action'
 import { isSessionRequestRefusal } from '#/content/session-edit'
 import {
   draftFor,
@@ -14,7 +14,7 @@ import {
   readStaleSessions,
 } from '#/content/sessions'
 import { NewSession } from '#/ui/new-session'
-import { isStepScreen } from '#/content/request-steps'
+import { isStepScreen } from '#/content/session-request'
 
 export const Route = createFileRoute('/_owner/sessoes/nova')({
   validateSearch: (search) => ({

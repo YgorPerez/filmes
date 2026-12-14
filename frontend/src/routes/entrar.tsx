@@ -1,6 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { loginBack } from '#/content/login-back'
-import { isLoginRefusal } from '#/content/login-refusal'
+import { loginBack, isLoginRefusal } from '#/content/login-back'
 import { Login } from '#/ui/login'
 
 export const Route = createFileRoute('/entrar')({

@@ -3,9 +3,9 @@ import { useRef, useState, type ReactNode } from 'react'
 import type { OnlyOursChoice, ServiceChoice } from '#/platform/only-ours'
 import { Segmented } from './ds/segmented'
 import { useHydrated } from './mutation-submit'
-import { ONLY_OURS } from './only-ours.copy'
+import { ONLY_OURS } from './only-ours-open'
 import { asHeld } from './service-ids'
-import { ServiceLogo } from './service-logo'
+import { ServiceLogo } from './watch-providers'
 
 // Só o que temos (#500) on Nova Sessão and on the edit form: the Onde
 // step opens on a two-way choice, "Tanto faz | Só o que temos" (#1581),

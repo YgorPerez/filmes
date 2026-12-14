@@ -7,7 +7,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it } from 'vite-plus/test'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { FeedbackPage } from '#/platform/feedback'
-import { CATALOG_SEARCH } from './catalog-search.copy'
+import { CATALOG_SEARCH } from './search-items'
 import { FeedbackScreen } from './feedback'
 import { NewSession } from './new-session'
 

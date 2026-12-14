@@ -2,7 +2,7 @@
 // year left out when the caller says it is the current one. Code, not a
 // component: a screen's `Meta` line and the page titles take it.
 
-const MONTHS = [
+export const MONTHS = [
   'jan',
   'fev',
   'mar',
@@ -17,7 +17,7 @@ const MONTHS = [
   'dez',
 ] as const
 
-const MONTH_NAMES = [
+export const MONTH_NAMES = [
   'janeiro',
   'fevereiro',
   'março',

@@ -1,17 +1,17 @@
 import type { FilmMatch } from '@filmes/engine'
 import { useRef, useState } from 'react'
-import type { NominateAnswer } from '#/content/gallery-nominate'
+import type { NominateAnswer } from '#/content/gallery-seen'
 import {
   nominationReply,
   postNominate,
   type SendNominate,
-} from './gallery-nominate'
+} from './gallery-marks'
 import { readOwnerNominateCheck } from '#/content/nominate-check'
 import { Sheet } from './ds/sheet'
 import { searchFilms, type SearchAnswer } from './film-search'
-import { useLiveSearch } from './live-search'
+import { useLiveSearch, foundTitle } from './search-items'
 import { Alert } from './ds/status'
-import { NOMINATE } from './nominate.copy'
+import { NOMINATE } from './seen-check-tiles'
 import {
   NominateButton,
   NominateField,
@@ -19,7 +19,6 @@ import {
   useNominationCheck,
   type CheckNominations,
 } from './nominate-results'
-import { foundTitle } from './search-items'
 
 // The Dono's Indicação on her Cartaz (#935): a sheet over the page with
 // the Catálogo search that runs as she types (the app's, #235), the films

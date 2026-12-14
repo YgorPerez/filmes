@@ -53,7 +53,7 @@ import {
   type SessionSummary,
   streamingServices,
 } from '@filmes/engine'
-import { fillFromHousehold } from '#/content/household-fill'
+import { fillFromHousehold } from '#/content/household-form'
 import {
   sessionEditBack,
   sessionEditPath,

@@ -4,8 +4,8 @@
 // it, and each paper in the hand's size.
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, test } from 'vite-plus/test'
-import { NewSessionLink, NightRequest } from './session-parts'
-import { HandNote, ShelfLabel } from './shelf-label'
+import { NewSessionLink, NightRequest } from './session-frame'
+import { HandNote, ShelfLabel } from './shelf-page'
 
 afterEach(cleanup)
 

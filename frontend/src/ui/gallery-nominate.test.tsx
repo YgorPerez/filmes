@@ -10,8 +10,8 @@ import { afterEach, expect, it, vi } from 'vite-plus/test'
 import type {
   NominateAnswer,
   NominationSession,
-} from '#/content/gallery-nominate'
-import type { SeenAnswer } from '#/content/gallery-seen'
+  SeenAnswer,
+} from '#/content/gallery-seen'
 import type { GalleryView } from '#/platform/gallery'
 import { GalleryScreen } from './gallery'
 import { GALLERY_OPTIONS } from './gallery.fixture'

@@ -1,3 +1,6 @@
+import { type ReactNode, useContext, useEffect, useId, useState } from 'react'
+import { Segmented } from './ds/segmented'
+import { SEEN_AND_RATING } from './session-actions'
 import { AppLink } from './ds/button'
 import type { BillboardPerson } from '@filmes/engine'
 import {
@@ -5,27 +8,83 @@ import {
   QueryClientContext,
   useQuery,
 } from '@tanstack/react-query'
-import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
 import { titlePath } from '#/content/paths'
 import { BillboardEvidence, EloGroups, Predicted } from './billboard-evidence'
-import { ContentNotesSection } from './content-notes'
+import { ContentNotesSection } from './film-details'
 import { useContentNotesLoader } from './content-notes-loader'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
-import { EmptyState } from './ds/empty-state'
 import { EvidenceKey } from './ds/evidence-line'
 import { Sheet } from './ds/sheet'
 import { scrollSheetTo } from './ds/sheet-scroll'
 import { keepOnOpen, nameClicks, type KeptSheet } from './film-sheet-back'
-import { FILM_PAGE } from './film-page.copy'
-import { PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
-import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
+import { FILM_PAGE, PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
+import {
+  FilmView,
+  FilmViewSkeleton,
+  type FilmViewProps,
+  useFilmAnswer,
+  NoFilm,
+} from './film-view'
 import { filmViewQuery, type FilmViewData } from './film-view-query'
-import { useFilmAnswer } from './film-view-sheet'
 import { PostAnswers } from './post-form'
-import { SESSION_SHEET } from './session-film-sheet.copy'
+import { SESSION_SHEET } from './session-names'
 import { TrailerPlayer } from './trailer-player'
+
+// "Já vi?" and "Classificação" (#1294): one block in the Galeria's Filtros
+// and in Ajustar, in the same place and the same order, so the two sheets
+// ask them alike. Each screen gives its own choice of what was seen (the
+// Galeria's is hers, a Sessão's is everyone's) and its own rating field
+// (the Galeria's "Classificação até", a Sessão's child), or, where the
+// rating lives elsewhere, the line that says where.
+
+type SeenChoice<V extends string> = {
+  readonly label: string
+  readonly options: readonly { value: V; label: string }[]
+  readonly value: V
+  readonly onChange: (value: V) => void
+  /** The form field, when the choice goes in a form. */
+  readonly name?: string
+}
+
+export function SeenAndRating<V extends string>({
+  seen,
+  rating,
+}: {
+  /** None where the screen has no Pessoa to see (the rating mode). */
+  seen?: SeenChoice<V>
+  /** The rating field, or a line that says where it is. */
+  rating: ReactNode
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={SEEN_AND_RATING.label}
+      className="flex flex-col gap-3"
+    >
+      {seen && (
+        <Segmented
+          label={seen.label}
+          showLabel
+          name={seen.name}
+          options={seen.options}
+          value={seen.value}
+          onChange={seen.onChange}
+        />
+      )}
+      {rating}
+    </div>
+  )
+}
+
+/** The rating's line where the rating is another control's. */
+export const RatingElsewhere = ({ children }: { children: ReactNode }) => (
+  <div className="font-ui text-fg">
+    <p className="mb-1 text-control-s">{SEEN_AND_RATING.rating}</p>
+    <p className="text-caption text-fg-2">{children}</p>
+  </div>
+)
 
 // The film's sheet opened from a Session (#1534): the whole film page, the
 // same `FilmView` as `/filme/<id>` and the Galeria's sheet, never weaker
@@ -75,7 +134,7 @@ type SessionFilmSheetProps = {
   vote?: boolean
 }
 
-export type SessionSheetState =
+type SessionSheetState =
   | { status: 'loading' }
   | { status: 'failed' }
   | { status: 'ready'; data: FilmViewData }
@@ -239,16 +298,6 @@ function SheetTop({
 }
 
 /** No film to show: one the Catálogo does not know, or a failed read. */
-function NoFilm({ unknown }: { unknown: boolean }) {
-  return (
-    <EmptyState
-      icon={unknown ? 'film' : 'alert'}
-      title={unknown ? FILM_PAGE.unknown.title : FILM_PAGE.unavailableTitle}
-    >
-      {unknown ? FILM_PAGE.unknown.lead : FILM_PAGE.unavailable}
-    </EmptyState>
-  )
-}
 
 /** The Notas de conteúdo (#639), where the screen gives a loader. */
 function NotesOf({ film }: { film: string }) {

@@ -27,7 +27,7 @@ import {
   isHouseholdDefaultsRefusal,
   type HouseholdDefaults,
   type HouseholdDefaultsRefusal,
-} from '#/content/household-defaults'
+} from '#/content/household-collection'
 import { HOUSEHOLDS_PATH, householdPath } from '#/content/household-form'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'

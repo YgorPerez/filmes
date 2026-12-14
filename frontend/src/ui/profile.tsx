@@ -1,4 +1,20 @@
+import { BLOCKED_PATH, profilePath } from '#/content/moderation-form'
+import { LinkList } from './ds/link-list'
+import { MODERATION, targetSubject } from './flag-reasons'
+import { FlagDialog, ModerationDialog } from './comment-thread'
 import { AppLink } from './ds/button'
+import {
+  profileSwitchSubmit,
+  showWatchedSubmit,
+} from '#/content/social-mutations'
+import { MutationForm } from '#/ui/post-form'
+import { MY_LISTS } from '#/content/list-form'
+import type { ProfileNotice } from '#/content/profile'
+import { buttonClass } from './ds/button-class'
+import { useMutationSubmit } from './mutation-submit'
+import { Alert, PlainNotice, PostFailed } from './ds/status'
+import { Panel } from './ds/panel'
+import { PROFILE_SWITCH, SHOW_WATCHED, PROFILE } from './social-labels'
 import type { ReactNode } from 'react'
 import type {
   DiaryEntryJson,
@@ -6,22 +22,202 @@ import type {
   PublicProfile,
 } from '@filmes/engine'
 import { DIARY_PATH, followerViewPath, publicStatsPath } from '#/content/paths'
-import { MY_LISTS } from '#/content/list-form'
 import { diaryEntryPath } from '#/content/reaction-form'
 import type { EntryCounts } from '#/platform/profile'
 import { shortDate } from './dates'
-import { DiaryEntryMeta, DiaryEntryWriteup } from './diary-entry-text'
+import { DiaryEntryMeta, DiaryEntryWriteup } from './diary'
 import { Icon } from './ds/icons'
-import { LinkList } from './ds/link-list'
 import type { MorePages } from './more-button'
 import { Notice } from './ds/notice'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import { FILM_LIST } from './film-list.copy'
+import { FILM_LIST } from './film-declared'
 import { LoadMoreFoot, PagedList } from './paged-list'
-import { PROFILE } from './profile.copy'
-import { PUBLIC_STATS } from './public-stats.copy'
+import { PUBLIC_STATS } from './group-members'
 import { SocialPage } from './social-page'
 import { myTastePath } from '#/content/my-taste-tabs'
+
+/** Bloqueados, in Meu gosto's Conta tab: a link to the screen under Amigos
+ * (#604, #993), with how many she blocks; null `count` when the engine
+ * could not say. */
+export function BlockedPeople({ count }: { count: number | null }) {
+  const { blocked } = MODERATION
+  return (
+    <LinkList
+      items={[
+        {
+          href: BLOCKED_PATH,
+          label: blocked.title,
+          hint: count === null ? undefined : blocked.count(count),
+        },
+      ]}
+    />
+  )
+}
+
+// Denunciar and Bloquear on a Perfil (#604, map #459; quiet buttons beside
+// Seguir in #993), for the Perfil page (#594) to place in one line:
+//
+//   <ProfileModeration profile={{ handle, name }} viewer={viewer} />
+//
+// Nothing for nobody logged in, nor on her own Perfil. Desbloquear is in
+// Amigos, Bloqueados (`blocked-people.tsx`): once blocked, the Perfil is
+// gone for her, both ways.
+
+export function ProfileModeration({
+  profile,
+  viewer,
+}: {
+  profile: { handle: string; name: string }
+  /** The logged-in Pessoa, null for nobody. */
+  viewer: string | null
+}) {
+  if (viewer === null || viewer === profile.handle) return null
+  const back = profilePath(profile.handle)
+  const target = `profile:${profile.handle}`
+  const { block } = MODERATION
+  return (
+    <div className="-ml-2 flex flex-wrap gap-1">
+      <FlagDialog
+        target={target}
+        subject={targetSubject(target, profile.name)}
+        back={back}
+      />
+      <ModerationDialog
+        values={{ acao: 'bloquear', perfil: profile.handle }}
+        open={block.open}
+        icon="block"
+        title={block.title(profile.name)}
+        lead={block.lead(profile.name)}
+        back={back}
+        submit={block.confirm}
+        sending={block.sending}
+        danger
+      ></ModerationDialog>
+    </div>
+  )
+}
+
+// Meu gosto's "Perfil público" (#594, map #459): her Perfil is open unless
+// she closes it here, and "Ver meu Perfil" opens it as anyone sees it. The
+// switch is a button in a plain form (`POST /perfil/publico`), so it works
+// before the JavaScript; it comes back to the Conta tab with `?perfil=` and
+// says what happened. With the JavaScript it posts by `fetch` and flips as
+// she taps, until the page's answer says how it stands (#1041). Under it,
+// "Mostrar a quem me segue tudo que eu vi" (#1681, map #1676), the same
+// kind of form to `/perfil/viu`: on, her Perfil and her followers' Feed
+// show every film she watched; off, only the Diário and the Listas.
+
+export function ProfileSwitch({
+  handle,
+  open,
+  showWatched = true,
+  notice,
+}: {
+  handle: string
+  open: boolean
+  /** Whether her followers see everything she watched (#1681). */
+  showWatched?: boolean
+  notice?: ProfileNotice
+}) {
+  const text = PROFILE_SWITCH
+  const publicForm = useMutationSubmit()
+  const watchedForm = useMutationSubmit()
+  // While the post runs, the switch already shows where it goes.
+  const shown = publicForm.busy === null ? open : !open
+  return (
+    <Panel
+      id="perfil"
+      title={text.title}
+      aside={shown ? text.on : text.off}
+      lead={text.lead}
+    >
+      {notice === 'falha' ? (
+        <Alert>{text.notices.falha}</Alert>
+      ) : notice === 'mostra' || notice === 'esconde' ? (
+        <PlainNotice>{SHOW_WATCHED.notices[notice]}</PlainNotice>
+      ) : (
+        notice && <PlainNotice>{text.notices[notice]}</PlainNotice>
+      )}
+      <SwitchForm
+        action="/perfil/publico"
+        name="publico"
+        on={open}
+        form={publicForm}
+        label={text.switchLabel}
+      />
+      <div className="flex flex-col gap-1">
+        <SwitchForm
+          action="/perfil/viu"
+          name="mostrar"
+          on={showWatched}
+          form={watchedForm}
+          label={SHOW_WATCHED.label}
+        />
+        <p className="text-body-m text-fg-2">{SHOW_WATCHED.lead}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-md">
+        <AppLink
+          href={`/u/${handle}`}
+          className={buttonClass({ variant: 'quiet' })}
+        >
+          {text.see}
+        </AppLink>
+        <AppLink href={MY_LISTS} className={buttonClass({ variant: 'quiet' })}>
+          {text.lists}
+        </AppLink>
+      </div>
+    </Panel>
+  )
+}
+
+/** One switch: a button in a plain form that posts the other value of
+ * `name` (`sim` or `nao`). */
+function SwitchForm({
+  action,
+  name,
+  on,
+  form,
+  label,
+}: {
+  action: string
+  name: string
+  on: boolean
+  form: ReturnType<typeof useMutationSubmit>
+  label: string
+}) {
+  const shown = form.busy === null ? on : !on
+  return (
+    <MutationForm
+      submit={name === 'publico' ? profileSwitchSubmit : showWatchedSubmit}
+      values={{ [name]: on ? 'nao' : 'sim' }}
+      action={action}
+      onSubmit={form.onSubmit}
+    >
+      <PostFailed failed={form.failed} />
+
+      <button
+        type="submit"
+        role="switch"
+        aria-checked={shown}
+        aria-busy={form.busy !== null || undefined}
+        className={buttonClass({
+          variant: 'secondary',
+          className: 'py-2 text-left',
+        })}
+      >
+        <span
+          aria-hidden
+          className={`relative inline-block h-[22px] w-[38px] shrink-0 rounded-pill border-(length:--border-width-stroke) transition-colors duration-(--duration-state) ${shown ? 'border-ink bg-ink' : 'border-rule bg-surface-2'}`}
+        >
+          <span
+            className={`absolute top-[2px] size-[14px] rounded-pill transition-[left] duration-(--duration-state) ${shown ? 'left-[19px] bg-surface' : 'left-[2px] bg-ink-2'}`}
+          />
+        </span>
+        {label}
+      </button>
+    </MutationForm>
+  )
+}
 
 // `/u/<handle>` (#594, map #459; redesigned for the phone in #993, map
 // #985): a Pessoa's Perfil, open to anyone. Her name and since when she is
@@ -41,7 +237,7 @@ import { myTastePath } from '#/content/my-taste-tabs'
 // viu" (#1681): every other film she watched, when her switch shows them.
 
 /** Her Diário on the pages read so far (#895). */
-export type ProfileDiary = {
+type ProfileDiary = {
   entries: readonly DiaryEntryJson[]
   /** Whether a page comes after the last one read. */
   more: boolean

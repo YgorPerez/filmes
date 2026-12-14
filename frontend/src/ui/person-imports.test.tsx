@@ -9,10 +9,8 @@ import {
   IMPORT_REFUSALS,
   parseImport,
 } from '#/content/import-action'
-import { PERSON_IMPORTS } from './imports.copy'
-import { TRAKT_SYNC } from './trakt-sync.copy'
-import { IMPORT_EXPORT } from './import-export.copy'
-import { PersonExportScreen } from './import-export'
+import { PERSON_IMPORTS, TRAKT_SYNC, IMPORT_EXPORT } from './import-status'
+import { PersonExportScreen } from './imports'
 import { PersonImportsScreen, type PersonImportsView } from './person-imports'
 
 afterEach(cleanup)

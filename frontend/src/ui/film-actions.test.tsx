@@ -12,8 +12,8 @@ import {
 } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { FilmScreen } from './film-page'
-import { FILM_ACTIONS } from './film-actions.copy'
-import { FILM_PAGE } from './film-page.copy'
+import { FILM_ACTIONS } from './film-declared'
+import { FILM_PAGE } from './film-sections'
 import {
   FILM_PAGE_ON_MY_LIST,
   FILM_PAGE_RATED,

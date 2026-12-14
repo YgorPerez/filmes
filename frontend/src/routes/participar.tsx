@@ -11,12 +11,16 @@ import {
 } from '#/content/session-link-address'
 import { sessionPath } from '#/content/session-paths'
 import { GuestJoin } from '#/ui/guest-link'
-import { JoinCodeForm } from '#/ui/join-code'
-import { JOIN_CODE } from '#/ui/join-code.copy'
+import {
+  JoinCodeForm,
+  LinkHeader,
+  LinkPicker,
+  LinkUnavailable,
+} from '#/ui/session-link'
+import { JOIN_CODE } from '#/ui/guest-import-refusals'
 import { SiteFooter } from '#/ui/site-footer'
 import { BrandBar } from '#/ui/outside-shell'
-import { LinkHeader, LinkPicker, LinkUnavailable } from '#/ui/session-link'
-import { PARTICIPATION } from '#/ui/session-link.copy'
+import { PARTICIPATION } from '#/ui/session-names'
 
 /** How long a read of the link serves the next preload or tap. */
 const SHARED_MS = 5_000

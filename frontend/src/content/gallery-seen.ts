@@ -1,4 +1,56 @@
-import type { MarkSeenInput } from '#/content/catalog-inputs'
+import type {
+  NominateFromGalleryInput,
+  MarkSeenInput,
+  ToggleWatchlistInput,
+} from '#/content/catalog-inputs'
+
+// The Galeria's Indicação (#567, map #452): a poster's menu posts to
+// `GALLERY_NOMINATE` the open Session (`sessao`) and the film (`filme`),
+// and gets JSON back (`NominateAnswer`). With no open Session, the menu
+// offers a new one like the film (`newSessionLike`). Client-safe.
+
+export const GALLERY_NOMINATE = '/galeria/indicar'
+
+/** An open Session where the logged-in Dono is a Presente: its day and
+ * the names of the other Presentes. */
+export interface NominationSession {
+  readonly id: string
+  readonly date: string
+  readonly others: ReadonlyArray<string>
+}
+
+interface NominateRequest {
+  readonly session: string
+  readonly film: string
+}
+
+/** Why nothing was asked of the engine, or it failed: `sessao` is a
+ * Session that is closed or that she is not in. */
+type NominateFailure = 'pedido' | 'sessao' | 'indisponivel' | 'falha'
+
+/** The film entered the Session (`entrou`) or was already on its list
+ * (`na-lista`); the engine refused it and says why (`refused`); or it
+ * failed. */
+export type NominateAnswer =
+  | { readonly nominated: 'entrou' | 'na-lista' }
+  | { readonly refused: string }
+  | { readonly error: NominateFailure }
+
+/** The menu's form, or null for one the page never sends. */
+export function parseNominate(
+  form: NominateFromGalleryInput,
+): NominateRequest | null {
+  const session = form.session
+  const film = form.film
+  if (typeof film !== 'string' || !/^tt\d+$/.test(film)) return null
+  if (typeof session !== 'string' || !/^[\w-]{1,80}$/.test(session)) return null
+  return { session, film }
+}
+
+/** "Nova Sessão com este": the form with the Parecido filled (#473). */
+export const newSessionLike = (film: string) =>
+  `/sessoes/nova?parecido=${encodeURIComponent(film)}`
+
 // The Galeria's one-tap Já vi (#562, map #452): the strip on a poster posts
 // to `GALLERY_SEEN` the film (`filme`) and what she says of it (`nota`: 1
 // to 10, `sem` for "Vi, sem nota", `reveria` for "Já vi, mas reveria"), or
@@ -51,4 +103,43 @@ export function parseSeen(form: MarkSeenInput): SeenRequest | null {
   return film !== null && /^tt\d+$/.test(film) && said !== null
     ? { kind: 'mark', film, said }
     : null
+}
+
+// The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu
+// posts to `GALLERY_WATCHLIST` the film (`filme`) and whether it goes on
+// her Lista do filmes (`lista`: `sim` or `nao`), and gets JSON back
+// (`WatchlistAnswer`): the list the film is on now. Client-safe.
+
+export const GALLERY_WATCHLIST = '/galeria/quero-ver'
+
+export interface WatchlistRequest {
+  readonly film: string
+  /** On her Lista do filmes, or off it. */
+  readonly on: boolean
+}
+
+/** Why the toggle wrote nothing: `importado` is a film only an imported
+ * list has, removed at its service. */
+export type WatchlistRefusal =
+  | 'pedido'
+  | 'alvo'
+  | 'importado'
+  | 'indisponivel'
+  | 'falha'
+
+/** The list the film is on now (`filmes`, or the imported service's
+ * name; null for none), or why nothing was written. */
+export type WatchlistAnswer =
+  | { readonly watchlist: string | null }
+  | { readonly error: WatchlistRefusal }
+
+/** The toggle's form, or null for one the page never sends. */
+export function parseWatchlist(
+  form: ToggleWatchlistInput,
+): WatchlistRequest | null {
+  const film = form.film
+  const on = form.on
+  if (typeof film !== 'string' || !/^tt\d+$/.test(film)) return null
+  if (on !== 'sim' && on !== 'nao') return null
+  return { film, on: on === 'sim' }
 }

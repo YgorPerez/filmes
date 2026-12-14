@@ -1,8 +1,67 @@
 import { createServerFn } from '@tanstack/react-start'
+import { filmParam } from './catalog-search'
+import { ownerMiddleware, requireOwner, pathSlug } from './owner'
+import { sessionLinkSearch } from './session-link-address'
 import { getRequest } from '@tanstack/react-start/server'
 import { readPushAlert } from './operations'
-import { ownerMiddleware, pathSlug } from './owner'
 import { listsPage } from './paths'
+
+// A film's Notas de conteúdo (#639), loaded when its section opens: for a
+// logged-in Dono, or with the Link da Sessão the page was opened by.
+
+/** The film's notes (`appContentNotes`), or null. */
+const readContentNotes = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const search = (value ?? {}) as Record<string, unknown>
+    const film = filmParam(search.filme)
+    if (film === undefined) throw new Error('film required')
+    return { film, link: sessionLinkSearch(search) }
+  })
+  .handler(async ({ context, data }) => {
+    const { appContentNotes } = await import('#/platform/content-notes')
+    return appContentNotes(data.film, {
+      owner: context.owner !== null,
+      link: data.link.sessao ? data.link : null,
+    })
+  })
+
+/** The loader of a page under the Link da Sessão: its key goes along. */
+export const linkContentNotes =
+  (link: { sessao?: string; chave?: string; presente?: string }) =>
+  (film: string) =>
+    readContentNotes({ data: { ...link, filme: film } })
+
+// The posters of a Catálogo search's results (#924): the result row asks
+// for them once the films are on screen, so the search itself never waits
+// on TMDB.
+
+/** How many films one call asks for: a search's list shows fewer. */
+const MAX_FILMS = 12
+
+/** The ids of `value` that are IMDb film ids, each once, at most
+ * `MAX_FILMS`. */
+const coverIds = (value: unknown): readonly string[] =>
+  Array.isArray(value)
+    ? [
+        ...new Set(
+          value.filter(
+            (id): id is string => typeof id === 'string' && /^tt\d+$/.test(id),
+          ),
+        ),
+      ].slice(0, MAX_FILMS)
+    : []
+
+/** The posters of some films, for a logged-in Dono. */
+export const readSearchCovers = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => coverIds(value))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    if (data.length === 0) return {}
+    const { appSearchCovers } = await import('#/platform/film-covers')
+    return appSearchCovers(data)
+  })
 
 /** The film's and the series' page keep out of the search engines (#1175):
  * anyone opens them, logged in or not. */
@@ -77,3 +136,40 @@ export const readFilmLists = createServerFn({ method: 'GET' })
     const { appFilmLists } = await import('#/platform/film-page')
     return appFilmLists(data.id, context.owner?.person ?? null, data.page)
   })
+
+// How a Nota prevista came about (#651), loaded when its name on the
+// "previsto" line opens the panel: for a logged-in Dono, or with the Link
+// da Sessão the page was opened by, for the Presente it names.
+
+const SLUG = /^[a-z0-9-]{1,80}$/
+
+/** The breakdown (`appPredictionBreakdown`), or null. */
+const readPredictionBreakdown = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const search = (value ?? {}) as Record<string, unknown>
+    const film = filmParam(search.filme)
+    const person = search.pessoa
+    if (film === undefined) throw new Error('film required')
+    if (typeof person !== 'string' || !SLUG.test(person))
+      throw new Error('person required')
+    return { film, person, link: sessionLinkSearch(search) }
+  })
+  .handler(async ({ context, data }) => {
+    const { appPredictionBreakdown } =
+      await import('#/platform/prediction-breakdown')
+    return appPredictionBreakdown(data.person, data.film, {
+      owner: context.owner !== null,
+      link: data.link.sessao ? data.link : null,
+    })
+  })
+
+/** The loader of a Dono's page. */
+export const ownerPredictionBreakdown = (person: string, film: string) =>
+  readPredictionBreakdown({ data: { pessoa: person, filme: film } })
+
+/** The loader of a page under the Link da Sessão: its key goes along. */
+export const linkPredictionBreakdown =
+  (link: { sessao?: string; chave?: string; presente?: string }) =>
+  (person: string, film: string) =>
+    readPredictionBreakdown({ data: { ...link, pessoa: person, filme: film } })

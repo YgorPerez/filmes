@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { FieldProblem } from '#/content/person-action'
 import { Panel } from './ds/panel'
 import { ActionForm, Submit, ActionTextField } from './person-parts'
-import { PERSON_CHILD_AGE } from './person-child-age.copy'
+import { PERSON_CHILD_AGE } from './taste-labels'
 
 // Idade (#1116): the year a child was born, on her page, for who cares
 // for her (never on a Dono, never on a Perfil). The Sessão with her among

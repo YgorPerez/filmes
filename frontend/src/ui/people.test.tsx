@@ -6,8 +6,8 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it } from 'vite-plus/test'
-import { parseNewPerson, PERSON_CREATE_REFUSALS } from '#/content/person-create'
-import { PEOPLE } from './people.copy'
+import { parseNewPerson, PERSON_CREATE_REFUSALS } from '#/content/person-action'
+import { PEOPLE } from './people-labels'
 import { PeopleList } from './people'
 
 afterEach(cleanup)

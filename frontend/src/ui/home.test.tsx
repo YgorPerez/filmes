@@ -17,7 +17,7 @@ import type {
   SetupStepView,
 } from '#/platform/setup-guide'
 import { Home } from './home'
-import { HOME } from './home.copy'
+import { HOME } from './setup-steps'
 import { MyStartSections } from './my-start'
 import { SHOWS } from './show-progress.fixture'
 

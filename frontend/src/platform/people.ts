@@ -77,17 +77,15 @@ import {
   type PersonDone,
   type PersonNotice,
   type PersonRefusal,
-} from '#/content/person-action'
-import {
   parseNewPerson,
   queryOfTyped,
   typedPerson,
   type NewPersonForm,
   type PersonCreateRefusal,
   type TypedPerson,
-} from '#/content/person-create'
+} from '#/content/person-action'
 import type { CatalogScope } from '#/content/catalog-search'
-import { ratingModeFor } from '#/content/gallery-rating'
+import { ratingModeFor } from '#/content/gallery-search'
 import { MY_TASTE, personPath } from '#/content/paths'
 import { movedPart } from '#/content/my-taste-tabs'
 import { catalogSearch, tagSearch } from './catalog-search'

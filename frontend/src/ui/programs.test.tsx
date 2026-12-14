@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import type { MyPrograms } from '#/platform/programs'
 import { ProgramList } from './programs'
-import { PROGRAMS } from './programs.copy'
+import { PROGRAMS } from './session-actions'
 
 afterEach(cleanup)
 

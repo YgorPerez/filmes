@@ -1,7 +1,7 @@
 // The words of the home's latest Sessão: its day counted from today and
 // who was there.
 import { describe, expect, it } from 'vite-plus/test'
-import { HOME } from './home.copy'
+import { HOME } from './setup-steps'
 
 const { when, againWhat } = HOME.latest
 

@@ -5,7 +5,7 @@ import { command } from '../../test/domain-command'
 // nothing written; another site's form or no Dono is refused.
 import type { Outcome } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import type { RequestCount } from '#/content/request-count'
+import type { RequestCount } from '#/content/session-request'
 import type { CountRun } from './session-count'
 import { sessionEditCountAction, type KindRun } from './session-edit-count'
 

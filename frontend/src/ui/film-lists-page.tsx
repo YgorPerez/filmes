@@ -3,9 +3,9 @@ import type { ListsWithFilm } from '@filmes/engine'
 import { titleListsPath, titlePath } from '#/content/paths'
 import { useBack } from './came-from'
 import { EmptyState } from './ds/empty-state'
-import { FILM_PAGE } from './film-page.copy'
+import { FILM_PAGE } from './film-sections'
 import { FilmListRows } from './film-social'
-import { FILM_SOCIAL } from './film-social.copy'
+import { FILM_SOCIAL } from './film-declared'
 import { SocialPage } from './social-page'
 
 // `/filme/<id>/listas` and `/serie/<id>/listas` (#1174, map #1173): every

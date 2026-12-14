@@ -18,7 +18,7 @@ import {
   type WatchlistAnswer,
   type WatchlistRefusal,
   type WatchlistRequest,
-} from '#/content/gallery-watchlist'
+} from '#/content/gallery-seen'
 import { appEngine, logEngineError } from './engine'
 import type { Viewer } from './gallery-rating'
 

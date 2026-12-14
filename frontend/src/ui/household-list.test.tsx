@@ -16,19 +16,16 @@ import {
 } from '@tanstack/react-router'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { Billboard } from './billboard'
-import { BillboardCard } from './billboard-card'
+import { Billboard, BillboardCard } from './billboard'
 import { MODEL } from './billboard.fixture'
-import { HouseholdScreen } from './household'
-import { HouseholdListPanel } from './household-list'
-import { WANTED_COPY } from './household-list.copy'
+import { HouseholdScreen, HouseholdListPanel } from './household'
+import { WANTED_COPY, CardWanted, SheetWanted } from './household-list-wanted'
 import { HOUSEHOLD } from './households.fixture'
 import {
   CardWantedToggle,
   SheetWantedToggle,
   WantedToggle,
 } from './household-list-toggle'
-import { CardWanted, SheetWanted } from './household-list-wanted'
 import { CASA_LIST, LIST_SECTION, VOLEI_LIST } from './household-list.fixture'
 import type { SearchAnswer } from './film-search'
 

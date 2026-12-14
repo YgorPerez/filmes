@@ -1,11 +1,10 @@
-import type { RequestCount } from '#/content/request-count'
+import type { RequestCount } from '#/content/session-request'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { listSizeOf } from './discovery-steps'
-import { LIVE_COUNT, nounOf } from './live-count.copy'
-import type { StepScreenId } from './request-step-lines'
-import { REQUEST_STEPS } from './request-steps.copy'
-import { useLiveCount } from './use-live-count'
+import { LIVE_COUNT, nounOf, useLiveCount } from './use-live-count'
+import type { StepScreenId } from './request-summary'
+import { REQUEST_STEPS } from './request-step-events'
 
 // Pedir filme's live count (#1634, map #1503): under each step that
 // narrows the list, and on the Resumo, how many films pass with what is

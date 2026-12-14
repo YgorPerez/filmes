@@ -4,7 +4,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { ChoiceSettingsScreen } from './choice-settings'
-import { CHOICE } from './choice-settings.copy'
+import { CHOICE } from './taste-labels'
 import { AT_DEFAULT, CHANGED } from './choice-settings.fixture'
 
 afterEach(cleanup)

@@ -51,11 +51,11 @@ import {
   type HouseholdRefusal,
   type NewHouseholdForm,
 } from '#/content/household-form'
-import type { HouseholdDefaults } from '#/content/household-defaults'
+import type { HouseholdDefaults } from '#/content/household-collection'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
 import { serviceChoices } from './only-ours'
-import { HISTORY } from '#/ui/household-history.copy'
+import { HISTORY } from '#/ui/household-settings'
 
 /** A Pessoa as the Casa pages show her: her name, and whether she is a
  * Dono (the tag beside her name). */

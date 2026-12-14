@@ -62,16 +62,17 @@ export default defineConfig({
                   priority: 20,
                 },
                 { name: 'startup', tags: ['$initial'], priority: 10 },
+                // Shared formatting and labels need no screen components.
+                // Keep them below the shared views in the dependency graph.
+                {
+                  name: 'labels',
+                  test: /\/ui\/(?:import-status|setup-steps|session-actions|social-labels|diary-text|ds\/nota)\.ts$/,
+                  minShareCount: 25,
+                  priority: 6,
+                },
                 // Group by fan-out alone. A size filter can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
                 { name: 'shared', minShareCount: 25, priority: 5 },
-                // Hoje reads these together on a cold visit. Keep the copy
-                // in a single lazy request, outside the login entry.
-                {
-                  name: 'home-copy',
-                  test: /\/ui\/(?:home|bring-taste|shelves|stale-sessions)\.copy\.ts$/,
-                  minSize: 0,
-                },
                 // Friends and the profile links in its navigation are read
                 // together. Keep their small route entries in one request.
                 {

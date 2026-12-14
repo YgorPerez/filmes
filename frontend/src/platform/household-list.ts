@@ -21,15 +21,16 @@ import {
   type HouseholdListFilm,
   type Outcome,
 } from '@filmes/engine'
-import { householdPath, HOUSEHOLDS_PATH } from '#/content/household-form'
 import {
+  householdPath,
+  HOUSEHOLDS_PATH,
   noFilmPicked,
   parseHouseholdListForm,
   type HouseholdListForm,
-} from '#/content/household-list-form'
+} from '#/content/household-form'
 import { appEngine, logEngineError } from './engine'
 import type { WantedList } from './household-list-wanted'
-import { WANTED_COPY } from '#/ui/household-list.copy'
+import { WANTED_COPY } from '#/ui/household-list-wanted'
 import { shortDate } from '#/ui/dates'
 import type { Owner } from './owners'
 

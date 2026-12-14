@@ -7,16 +7,19 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { CATALOG_SEARCH } from './catalog-search.copy'
+import {
+  CATALOG_SEARCH,
+  useSearchCovers,
+  filmItem,
+  foundTitle,
+} from './search-items'
 import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './ds/field-class'
 import { InlineIcon } from './ds/icons'
 import type { SearchAnswer } from './film-search'
-import { useSearchCovers } from './search-covers'
 import { Alert } from './ds/status'
-import { NOMINATE } from './nominate.copy'
-import { filmItem, foundTitle } from './search-items'
+import { NOMINATE } from './seen-check-tiles'
 import { buttonVariants } from './session-actions'
-import { SearchResultRow } from './search-result-row'
+import { SearchResultRow } from './catalog-combobox'
 import { BusyLabel } from './ds/busy-label'
 
 // The films of an Indicação's search (#1077), the same on the Cartaz's

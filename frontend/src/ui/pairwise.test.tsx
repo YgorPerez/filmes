@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PairwiseQuestion } from './pairwise'
 import { pairwiseSearch } from '#/content/pairwise-address'
-import { PAIRWISE } from './pairwise.copy'
+import { PAIRWISE } from './session-feedback'
 
 afterEach(cleanup)
 

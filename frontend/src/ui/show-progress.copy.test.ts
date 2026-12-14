@@ -1,9 +1,8 @@
 // The words of the Séries de TV (#520, #523, #529): an episode the
 // Catálogo has no code or season for still gets a sentence.
 import { describe, expect, it } from 'vite-plus/test'
-import { FEEDBACK } from './feedback.copy'
-import { SHOW_PROGRESS } from './show-progress.copy'
-import { SHOW_SEASONS } from './show-seasons.copy'
+import { FEEDBACK } from './session-feedback'
+import { SHOW_PROGRESS, SHOW_SEASONS } from './show-form-target'
 
 describe('Continuar assistindo', () => {
   it('names the next and the last episode, with a code or without', () => {

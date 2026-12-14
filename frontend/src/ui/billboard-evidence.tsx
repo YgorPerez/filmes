@@ -5,7 +5,7 @@ import type {
 } from '@filmes/engine'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
 import { useId, type ReactNode } from 'react'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD } from './billboard-lines'
 import { InlineIcon } from './ds/icons'
 import {
   AgainstMark,

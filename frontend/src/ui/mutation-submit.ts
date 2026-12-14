@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useHydrated, useRouter } from '@tanstack/react-router'
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, useEffect } from 'react'
 import { ownerQuery } from '#/content/owner'
 
 export { useHydrated }
@@ -145,4 +145,71 @@ export function useGetForm() {
       resetScroll: false,
     })
   }
+}
+
+// What a screen says about a form it posted by `fetch` (#240): the page
+// stays where the Dono was, so the notice or the alert the answer brought
+// scrolls into view once the page has it, even when it says what it said
+// before, and a form that went through is emptied, as the reload emptied
+// it (a file picked, a name typed). A refusal keeps the form as the Dono
+// left it.
+
+/** `feedback`, the box of the notice or alert, and `onAnswer`, for
+ * `useMutationSubmit`: it lets the page go to the answer, and scrolls the box
+ * into view once the page loaded it. */
+export function usePostedFeedback() {
+  const feedback = useRef<HTMLDivElement>(null)
+  const [answers, setAnswers] = useState(0)
+  useEffect(() => {
+    if (answers > 0) feedback.current?.scrollIntoView({ block: 'nearest' })
+  }, [answers])
+  const onAnswer = (to: string, form: HTMLFormElement) => {
+    if (!new URL(to, window.location.origin).searchParams.has('erro'))
+      form.reset()
+    return () => setAnswers((n) => n + 1)
+  }
+  return { feedback, onAnswer }
+}
+
+// A refusal a form posted by `fetch` came back with (#235), shown in place
+// over the form as the Dono left it, and scrolled into view. The page's
+// own (`?erro=` of a plain POST) is where it starts.
+
+/** Reads the refusal of an answer's `to`: its `?erro=` when `isRefusal`
+ * says it is one (and `to` is `path`, when given), null otherwise. */
+export const refusalOn =
+  <R extends string>(
+    isRefusal: (value: unknown) => value is R,
+    path?: string,
+  ) =>
+  (to: URL): R | null => {
+    const why = to.searchParams.get('erro')
+    return (path === undefined || to.pathname === path) && isRefusal(why)
+      ? why
+      : null
+  }
+
+/** `refused`: the refusal to show, from the page's URL first, then from
+ * the last answer. `onAnswer` is `useMutationSubmit`'s: true when `to` is a
+ * refusal (`readRefusal` gives it, `refusalOn` makes one), which then
+ * shows here and in no new page; anything else clears it. `alert` goes on
+ * the alert's box; `refusals`, how many came back by `fetch`. */
+export function useRefusalInPlace<R extends string>(
+  initial: R | undefined,
+  readRefusal: (to: URL) => R | null,
+) {
+  const [refused, setRefused] = useState(initial)
+  const [refusals, setRefusals] = useState(0)
+  const alert = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (refusals > 0) alert.current?.scrollIntoView({ block: 'center' })
+  }, [refusals])
+  const onAnswer = (to: string) => {
+    const why = readRefusal(new URL(to, window.location.origin))
+    setRefused(why ?? undefined)
+    if (why === null) return false
+    setRefusals((n) => n + 1)
+    return true
+  }
+  return { refused, refusals, alert, onAnswer }
 }

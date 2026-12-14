@@ -18,15 +18,15 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
-import { CATALOG_SEARCH } from './catalog-search.copy'
-import { SEED_GRID } from './seed-grid.copy'
+import { CATALOG_SEARCH } from './search-items'
+import { SEED_GRID } from './request-limits'
 import { POST_FAILED } from './ds/status'
 import { POPULARITY } from './dj-panel.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
 import { goTo } from './new-session.fixture'
-import { REQUEST_STEPS } from './request-steps.copy'
-import { SESSIONS } from './sessions.copy'
+import { REQUEST_STEPS } from './request-step-events'
+import { SESSIONS } from './session-actions'
 
 const { searched, GODFATHER } = vi.hoisted(() => ({
   searched: [] as string[],

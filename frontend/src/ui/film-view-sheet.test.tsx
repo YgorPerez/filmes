@@ -21,13 +21,9 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { GalleryFilm, GalleryPage } from '#/platform/gallery'
 import { FilmScreen } from './film-page'
-import { FILM_PAGE } from './film-page.copy'
+import { FILM_PAGE } from './film-sections'
 import { FILM_PAGE_SAMPLE } from './film-page.fixture'
-import {
-  FilmSheetHost,
-  FilmViewSheet,
-  useFilmLinkClick,
-} from './film-view-sheet'
+import { FilmSheetHost, FilmViewSheet, useFilmLinkClick } from './film-view'
 import { answerOf, filmViewQuery } from './film-view-query'
 import { galleryQuery, nominationSessionsQuery } from './gallery-query'
 

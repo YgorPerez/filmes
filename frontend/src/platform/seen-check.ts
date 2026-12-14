@@ -16,7 +16,7 @@ import {
   type Engine,
   type SeenCheckPerson,
 } from '@filmes/engine'
-import { seenCheckFilms } from '#/content/seen-check-form'
+import { seenCheckFilms } from '#/content/rating-form'
 import {
   sessionLinkHome,
   sessionLinkSearch,

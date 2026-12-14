@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { makeEngine, type Engine } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import type { RatingModeSearch } from '#/content/gallery-rating'
+import type { RatingModeSearch } from '#/content/gallery-search'
 import { rateModeAction, ratingModePage, type Viewer } from './gallery-rating'
 
 const BRUNO: Viewer = {

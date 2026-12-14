@@ -1,6 +1,6 @@
 // Which Programa the form still asks (#1103).
 import { describe, expect, it } from 'vite-plus/test'
-import { presetHolds } from './preset-holds'
+import { presetHolds } from './preset-summary'
 
 describe('presetHolds', () => {
   it('holds while every field it set is asked, more besides', () => {

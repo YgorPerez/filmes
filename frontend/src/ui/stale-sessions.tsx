@@ -6,7 +6,7 @@ import { buttonVariants } from './session-actions'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { ValidatedForm } from './post-form'
-import { STALE_SESSIONS } from './stale-sessions.copy'
+import { STALE_SESSIONS } from './setup-steps'
 import { BusyLabel } from './ds/busy-label'
 
 // Como foi? (#546): the open Sessões of the Dono from before today, each a

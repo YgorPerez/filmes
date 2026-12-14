@@ -8,8 +8,12 @@ import {
 } from './ds/filter-sheet'
 import { activeCount, type FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
-import { ITEM_SEARCHES, labelIn, type Learned } from './list-filter-groups'
-import { LIST_FILTERS } from './list-filters.copy'
+import {
+  ITEM_SEARCHES,
+  labelIn,
+  type Learned,
+  LIST_FILTERS,
+} from './list-filter-groups'
 
 // The list filters of the Galeria and of Nova Sessão on the design
 // system's sheet (#989, map #985): the groups from the engine's options,

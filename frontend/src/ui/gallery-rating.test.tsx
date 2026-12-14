@@ -6,12 +6,12 @@ import { rateModeInput } from '#/content/taste-inputs'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { parseRatingMode } from '#/content/gallery-rating'
+import { parseRatingMode } from '#/content/gallery-search'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { GALLERY_PAGE } from './gallery.fixture'
 import { GalleryRatingScreen } from './gallery-rating'
 import { ratingBack } from './gallery-rating-back'
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { BACK_TO_EXPLORE } from './navigation'
 
 afterEach(() => {
   cleanup()

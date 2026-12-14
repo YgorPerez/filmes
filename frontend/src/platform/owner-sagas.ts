@@ -1,7 +1,7 @@
 import type { OwnerSagaCommand } from '#/content/taste-inputs'
 import { authorize, identity, isResult, destination } from './form-post'
 import { recordSeenBatch, type Engine } from '@filmes/engine'
-import { RATING_MODE_PATH } from '#/content/gallery-rating'
+import { RATING_MODE_PATH } from '#/content/gallery-search'
 import { ownerSagaBack } from '#/content/owner-saga-address'
 import { isSagaId } from '#/content/sagas'
 import { appEngine, logEngineError } from './engine'

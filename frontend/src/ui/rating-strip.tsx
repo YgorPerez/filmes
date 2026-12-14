@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from 'react'
-import { GALLERY_RATING } from './gallery-rating.copy'
+import { GALLERY_RATING } from './gallery-marks'
 import { SheetHeader } from './ds/sheet'
 import { RatingEnds } from './rating-scale'
 import { buttonVariants } from './session-actions'

@@ -7,22 +7,28 @@ import {
   type ImportForm as FormName,
   type ImportNotice,
   type ImportRefusal,
+  TRAKT_PATH,
 } from '#/content/import-action'
 import type { CsvPreviewer } from '#/content/csv-map'
 import type { ImportSource } from '#/content/imports-search'
 import { exportPath, personPath, QUEUE_PATH } from '#/content/paths'
-import { TRAKT_PATH } from '#/content/trakt-form'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
 import { FilePicker } from './ds/file-picker'
 import { InlineIcon as Icon } from './ds/icons'
 import { FoldRow } from './ds/fold-row'
 import { PostAnswers, ValidatedForm } from './post-form'
-import { usePostedFeedback } from './posted-feedback'
+import { usePostedFeedback } from './mutation-submit'
 import { useBack } from './came-from'
-import { CsvMapper } from './csv-mapper'
-import { ServiceGuides } from './service-guides'
-import { PERSON_IMPORTS, rssUser, type Resolved } from './imports.copy'
+import {
+  CsvMapper,
+  TraktReadNow,
+  TraktSync,
+  type TraktLinkView,
+  type ExportList,
+} from './imports'
+import { ServiceGuides } from './watch-providers'
+import { PERSON_IMPORTS, rssUser, type Resolved } from './import-status'
 import { Notice } from './ds/notice'
 import { Breakable } from './ds/breakable'
 import { Panel } from './ds/panel'
@@ -31,9 +37,7 @@ import { RowArrow } from './ds/row-arrow'
 import { Alert, Item, Items, Meta, Section, Submit } from './person-parts'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { TraktReadNow, TraktSync, type TraktLinkView } from './trakt-sync'
 import { BusyLabel } from './ds/busy-label'
-import type { ExportList } from './import-export'
 
 const COPY = PERSON_IMPORTS
 

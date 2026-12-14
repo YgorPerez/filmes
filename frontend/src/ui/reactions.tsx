@@ -7,7 +7,7 @@ import { CommentThread } from './comment-thread'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
 import { HeartButton } from './heart-button'
-import { DONE_ANSWERS, REACTIONS } from './reactions.copy'
+import { DONE_ANSWERS, REACTIONS } from './diary-text'
 
 // Curtidas and Comentários públicos under an item (#602, map #459; on the
 // design system in #993): the heart, what the last post said, the

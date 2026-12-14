@@ -28,7 +28,7 @@ import {
   unseenSearch,
   type RatingModeRefusal,
   type RatingModeSearch,
-} from '#/content/gallery-rating'
+} from '#/content/gallery-search'
 import { appEngine, logEngineError } from './engine'
 import { galleryPage, type GalleryPage } from './gallery'
 

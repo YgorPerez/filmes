@@ -4,8 +4,15 @@ import type { EntityMatch, FilmMatch, FilmRef, ShowMatch } from '@filmes/engine'
 import { titlePath } from '#/content/paths'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { searchFieldOf } from '#/content/person-action'
-import { CATALOG_SEARCH } from './catalog-search.copy'
-import { PERSON } from './person.copy'
+import {
+  CATALOG_SEARCH,
+  useSearchCovers,
+  filmItem,
+  filmOptions,
+  foundTitle,
+  nameItem,
+} from './search-items'
+import { PERSON } from './people-labels'
 import { FIELD } from './ds/field-class'
 import { useGetForm, useHydrated } from './mutation-submit'
 import { ShadcnButton as Button } from './shadcn/button'
@@ -17,13 +24,14 @@ import {
 } from './film-search'
 import { FieldLabel } from './ds/field-label'
 import { leave } from './leave'
-import { useSearchCovers } from './search-covers'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert } from './ds/status'
 import { formButtonClass } from './ds/button-class'
-import { CatalogCombobox, type ComboOption } from './catalog-combobox'
-import { SearchResultRow } from './search-result-row'
-import { filmItem, filmOptions, foundTitle, nameItem } from './search-items'
+import {
+  CatalogCombobox,
+  type ComboOption,
+  SearchResultRow,
+} from './catalog-combobox'
 import {
   Item,
   Meta,

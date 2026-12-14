@@ -1,6 +1,11 @@
 import { openStorage } from './billboard-marks'
 
-export type StoredControl = {
+export const REQUEST_CHOICES = {
+  /** After the kind in Editar o pedido: a redo keeps it (#512). */
+  kindFixed: 'para trocar, abra outra Sessão',
+} as const
+
+type StoredControl = {
   name: string
   value: string
   checked?: boolean

@@ -11,7 +11,7 @@ import {
   type SessionOffer,
   type SessionRequestForm,
 } from '#/content/session-request'
-import { SliderRow } from './dj-panel-parts'
+import { SliderRow } from './dj-panel'
 import { Select } from './ds/field'
 import { CHOICE_PILL } from './ds/choice-pill'
 import { useHydrated } from './mutation-submit'
@@ -21,10 +21,10 @@ import { MarkText, Option } from './ds/option'
 import { ActionTextField, SelectField } from './person-parts'
 import { minutesOf, timeOf } from './preset-summary'
 import type { FilterState } from './ds/filter-state'
-import { CHOICE_TITLE } from './request-choices'
-import { REQUEST_STEPS } from './request-steps.copy'
+import { CHOICE_TITLE } from './request-steps'
+import { REQUEST_STEPS } from './request-step-events'
 import { ADJUST_IDS } from './request-summary'
-import { SESSIONS } from './sessions.copy'
+import { SESSIONS } from './session-actions'
 
 type Asked = Partial<SessionRequestForm>
 const grid = 'grid grid-cols-1 gap-lg sm:grid-cols-2'

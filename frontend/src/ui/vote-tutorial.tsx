@@ -1,7 +1,7 @@
 import { useId } from 'react'
 import { buttonVariants } from './session-actions'
 import { InlineIcon as Icon } from './ds/icons'
-import { VOTES } from './session-votes.copy'
+import { VOTES } from './vote-sides'
 import { SwipeStamp, SwipeTint } from './vote-cue'
 import type { Pose, Tutorial, TutorialStep } from './vote-tutorial-pose'
 

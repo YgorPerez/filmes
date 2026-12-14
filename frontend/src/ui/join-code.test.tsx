@@ -4,8 +4,8 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { JoinCodeForm } from './join-code'
-import { JOIN_CODE } from './join-code.copy'
+import { JoinCodeForm } from './session-link'
+import { JOIN_CODE } from './guest-import-refusals'
 
 afterEach(() => {
   cleanup()

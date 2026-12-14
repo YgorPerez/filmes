@@ -48,7 +48,7 @@ import {
   type SchemaTable,
   type SessionsReplay,
 } from '@filmes/engine'
-import { type OperationsRefusal } from '#/content/operations-search'
+import { type OperationsRefusal } from '#/content/operations'
 import { appAdminJobs, appEngine, logEngineError } from './engine'
 
 /** What Operações needs of the logged-in Dono (`platform/owners.ts`'s

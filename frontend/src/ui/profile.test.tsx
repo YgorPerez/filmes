@@ -3,8 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { DiaryEntryJson } from '@filmes/engine'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { ProfileScreen } from './profile'
-import { ProfileSwitch } from './profile-switch'
+import { ProfileScreen, ProfileSwitch } from './profile'
 
 afterEach(cleanup)
 

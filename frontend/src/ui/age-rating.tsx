@@ -5,7 +5,7 @@ import {
   ageRatingLabel,
   foreignRating,
   foreignRatingPrefix,
-} from './film-details.copy'
+} from './film-declared'
 
 // The ClassInd badge (#561): L, 10, 12, 14, 16 or 18 on the square of the
 // official colour, the same in both themes (The Same Objects Rule). The

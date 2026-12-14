@@ -6,16 +6,19 @@ import {
   isPersonCreateRefusal,
   type PersonCreateRefusal,
   type TypedPerson,
-} from '#/content/person-create'
+} from '#/content/person-action'
 import type { PersonEntry } from '#/platform/people'
 import type { PeopleRefusal } from '#/content/people-search'
 import { personPath } from '#/content/paths'
 import { HOUSEHOLDS_PATH } from '#/content/household-form'
 import { formButtonClass } from './ds/button-class'
-import { PEOPLE } from './people.copy'
-import { useMutationSubmit } from './mutation-submit'
+import { PEOPLE } from './people-labels'
+import {
+  useMutationSubmit,
+  refusalOn,
+  useRefusalInPlace,
+} from './mutation-submit'
 import { OwnerTag } from './owner-tag'
-import { refusalOn, useRefusalInPlace } from './refusal-in-place'
 import {
   Alert,
   Disclosure,

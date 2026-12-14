@@ -1,11 +1,9 @@
 import { pairwiseDecisionSubmit } from '#/content/billboard-mutations'
 import { MutationForm } from '#/ui/post-form'
 import type { WaitingAnswers } from '@filmes/engine'
-import { buttonVariants } from './session-actions'
+import { buttonVariants, REWATCH } from './session-actions'
 import type { FormEventHandler } from 'react'
-import { GROUP_PICK } from './group-pick.copy'
-import { REWATCH } from './billboard-rewatch.copy'
-import { PAIRWISE } from './pairwise.copy'
+import { GROUP_PICK, PAIRWISE } from './session-feedback'
 
 const film = (f: { title: string; year: number | null }) =>
   PAIRWISE.film(f.title, f.year)
