@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vite-plus/test'
 import { planForDiff, SLOW_ENGINE_TESTS } from './affected.ts'
 
 describe('planForDiff', () => {
+  it('runs the engine for a SQLite budget edit alone', () => {
+    expect(planForDiff(['.github/query-budget.json']).vitest).toEqual([
+      'packages/engine',
+    ])
+  })
+
   it('an app file runs only the app Vitest', () => {
     expect(planForDiff(['frontend/src/ui/home.tsx'])).toMatchObject({
       full: null,

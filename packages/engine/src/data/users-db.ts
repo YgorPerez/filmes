@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
+import { observer } from '../sqlite/observer.ts'
 import { SqliteError } from '../sqlite/Sqlite.ts'
 import { USERS_MIGRATIONS } from './users-schema/index.ts'
 
@@ -64,6 +65,7 @@ export const openUsers = (path: string) =>
     try: () => {
       const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS })
       try {
+        observer?.opened('users', db)
         // A deleted row's bytes are zeroed, not left in a free page (#606).
         db.exec('PRAGMA secure_delete = ON')
         migrate(db)

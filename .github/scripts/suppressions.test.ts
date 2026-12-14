@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { countInGrep, findDirective, judge, readDiff } from './suppressions.ts'
+import {
+  raisedQueryCeilings,
+  countInGrep,
+  findDirective,
+  judge,
+  readDiff,
+} from './suppressions.ts'
 
 // The directives are assembled in pieces: written whole, this file would be
 // read as a suppression by the auditor itself (and by Oxlint).
@@ -58,6 +64,14 @@ const diff = (file: string, ...lines: string[]) =>
   ].join('\n')
 
 describe('readDiff', () => {
+  it('flags a raised SQLite query ceiling', () => {
+    const file = '.github/query-budget.json'
+    const lines = ['-    "filmesQueries": 10,', '+    "filmesQueries": 11,']
+    expect(readDiff(diff(file, ...lines)).configuration.get(file)).toEqual(
+      lines,
+    )
+  })
+
   it('splits the new ones with and without a reason, with the line of each', () => {
     const read = readDiff(
       diff(
@@ -206,4 +220,13 @@ describe('judge', () => {
     expect(passes).toBe(true)
     expect(lines.join('\n')).toContain('lower in')
   })
+})
+
+it('names each raised ceiling even when other operations get cheaper', () => {
+  expect(
+    raisedQueryCeilings(
+      { home: { usersOpens: 9, filmesQueries: 10 }, feed: { usersOpens: 1 } },
+      { home: { usersOpens: 10, filmesQueries: 9 }, feed: { usersOpens: 0 } },
+    ),
+  ).toEqual(['home.usersOpens: 9 → 10'])
 })

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { observer } from '@filmes/engine/sqlite-observer'
 
 // `auth.sqlite`: web sessions, Google login attempts, the MCP OAuth clients,
 // codes and tokens (#120), and the Session link signing key (#180). Losing the
@@ -84,6 +85,7 @@ export function openAuthDatabase(
 ) {
   const db = new DatabaseSync(path)
   try {
+    observer?.opened('auth', db)
     db.exec(
       // `secure_delete`: a deleted row's bytes are zeroed, not left in a
       // free page (#606).

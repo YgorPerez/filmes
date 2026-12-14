@@ -6,6 +6,7 @@
 
 import { spawn } from 'node:child_process'
 import { Effect, Schema } from 'effect'
+import { observer } from '../sqlite/observer.ts'
 
 /** git refused, or could not run. At an edge it is `internal`. */
 export class GitError extends Schema.TaggedError<
@@ -50,6 +51,7 @@ export const runGit = (
   Effect.tryPromise({
     try: (signal) =>
       new Promise<GitResult>((resolve, reject) => {
+        observer?.gitFork()
         const child = spawn(
           'git',
           [
