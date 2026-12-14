@@ -1435,6 +1435,30 @@ type HomeProps = {
   toTell?: string
 }
 
+function HomeShows({
+  shows,
+  showDone,
+}: {
+  shows: ShowsView | null
+  showDone?: ShowDone
+}) {
+  if (!shows || (shows.watching.length === 0 && !showDone)) return null
+  return (
+    <Suspense fallback={null}>
+      <ShowProgress shows={shows} where="inicio" done={showDone} />
+    </Suspense>
+  )
+}
+
+function HomeInstallInvite() {
+  if (useInstallPath() === 'none') return null
+  return (
+    <Suspense fallback={null}>
+      <InstallInvite />
+    </Suspense>
+  )
+}
+
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
  * them, no row. `reminder`: her Perguntas do
@@ -1450,12 +1474,7 @@ export function Home({
   toTell,
 }: HomeProps) {
   const setup = home.setup
-  const install = useInstallPath()
-  const showRow = shows && (shows.watching.length > 0 || showDone) && (
-    <Suspense fallback={null}>
-      <ShowProgress shows={shows} where="inicio" done={showDone} />
-    </Suspense>
-  )
+  const showRow = <HomeShows shows={shows} showDone={showDone} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
     return (
@@ -1493,11 +1512,7 @@ export function Home({
         {/* Tonight's card above already shows it (#1417). */}
         {!tonight && <LatestOrNone home={home} />}
         {showRow}
-        {install !== 'none' && (
-          <Suspense fallback={null}>
-            <InstallInvite />
-          </Suspense>
-        )}
+        <HomeInstallInvite />
       </main>
       {toTell !== undefined && <TodayMore toTell={told ? toTell : null} />}
     </>
