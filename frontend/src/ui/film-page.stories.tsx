@@ -205,10 +205,7 @@ const diaryAndFriends = async (canvasElement: HTMLElement) => {
   const you = screen.getByRole('region', { name: FILM_PAGE.you })
   await expect(
     within(you).getByRole('link', { name: FILM_ACTIONS.logDiary }),
-  ).toHaveProperty(
-    'href',
-    expect.stringContaining(`/diario?filme=${FILM_PAGE_SAMPLE.id}`),
-  )
+  ).toHaveProperty('href', expect.stringContaining('#sua-nota'))
   await expect(
     screen.getByRole('region', { name: 'Amigos que viram' }),
   ).toBeTruthy()
@@ -403,7 +400,7 @@ export const WithFriends: Story = {
     const page = within(canvasElement)
     await expect(
       page.getByRole('link', { name: 'Registrar no diário' }),
-    ).toHaveAttribute('href', '/diario?filme=tt9016502')
+    ).toHaveAttribute('href', '#sua-nota')
     await expect(page.getByText('Média dos amigos: 7,5 de 10')).toBeVisible()
     await diaryAndFriends(canvasElement)
   },

@@ -47,7 +47,7 @@ describe('FilmLead', () => {
     ).toBe('quero-ver')
     expect(
       you().getByRole('link', { name: FILM_ACTIONS.logDiary }),
-    ).toHaveProperty('href', expect.stringContaining('/diario?filme='))
+    ).toHaveProperty('href', expect.stringContaining('#sua-nota'))
   })
 
   it('opens with a new Sessão like it once it is on a list of hers', () => {

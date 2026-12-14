@@ -8,12 +8,9 @@
 import {
   feed,
   FEED_PAGE_SIZE,
-  filmCovers,
   socialCounts,
-  watchedTarget,
   type Engine,
   type FeedItem,
-  type WatchedMark,
 } from '@filmes/engine'
 import { appEngine, logEngineError } from './engine'
 import { cardsById } from './session-link'
@@ -136,51 +133,6 @@ export async function feedPage(
       }
     }),
   }
-}
-
-/** A film of the Perfil's "Já viu": the mark, its
- * poster and, when someone reacted to it, its Curtidas and comments. */
-export type WatchedCard = WatchedMark & {
-  poster: string | null
-  counts?: FeedCounts
-}
-
-/** Her marks with their posters and counts; without them where the engine
- * could not give them (logged). */
-export async function watchedCards(
-  engine: Engine,
-  marks: ReadonlyArray<{ handle: string; films: readonly WatchedMark[] }>,
-  viewer: string | null,
-): Promise<WatchedCard[][]> {
-  const films = [...new Set(marks.flatMap((m) => m.films.map((f) => f.film)))]
-  const targets = marks.flatMap((m) =>
-    m.films.map((f) => watchedTarget(m.handle, f.film)),
-  )
-  const [covers, counts] = await Promise.all([
-    films.length === 0
-      ? null
-      : engine.run(filmCovers({ films })).then((outcome) => {
-          if (outcome.exitCode === 0) return outcome.output
-          logEngineError(outcome)
-          return null
-        }),
-    viewer === null
-      ? new Map<string, FeedCounts>()
-      : countsOf(engine, targets, viewer),
-  ])
-  return marks.map((m) =>
-    m.films.map((film): WatchedCard => {
-      const count = counts.get(watchedTarget(m.handle, film.film))
-      return {
-        ...film,
-        poster: covers?.[film.film] ?? null,
-        ...(count &&
-          (count.hearts > 0 || count.comments > 0) && {
-            counts: count,
-          }),
-      }
-    }),
-  )
 }
 
 /** The Feed for the app. */

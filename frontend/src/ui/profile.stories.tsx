@@ -1,34 +1,32 @@
-// `/u/<handle>`: a Perfil with Diário entries (a Nota, a rewatch, a Resenha
-// and one with a Spoiler folded), one empty, and her own closed Perfil.
+// `/u/<handle>`: a Perfil with her Histórico (#1743: a Nota, a rewatch, what
+// she thought and one with a Spoiler folded), one empty, and her own closed
+// Perfil.
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { DiaryEntryJson } from '@filmes/engine'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { FollowButton } from './follow-button'
 import { FollowerViewBar } from './follower-view-bar'
 import { ProfileScreen, ProfileSkeleton } from './profile'
 import { ProfileFavorites } from './profile-favorites'
+import { ProfileHistory } from './history'
+import { HISTORY } from './history.copy'
+import { HISTORY_CARDS, historyCard } from './history.fixture'
 import { dark } from './ds/theme-decorators'
 import { PROFILE } from './profile.copy'
 
-const entry = (
-  id: string,
-  title: string,
-  fields: Partial<DiaryEntryJson> = {},
-): DiaryEntryJson => ({
-  id,
-  author: 'ana',
-  film: `tt${id.replace(/\D/g, '')}`,
-  title,
-  watched: '2026-11-18',
-  rating: null,
-  rewatched: false,
-  writeup: null,
-  spoiler: false,
-  visibility: 'public',
-  created: '2026-11-20',
-  factId: `diario:${id}`,
-  ...fields,
-})
+/** Her Histórico on the Perfil, as the route puts it. */
+const history = (items = HISTORY_CARDS, hasMore = false) => (
+  <ProfileHistory
+    handle="ana"
+    history={{
+      items: items.map((item) => ({ ...item, editable: false })),
+      total: items.length,
+      more: hasMore,
+    }}
+    more={{ more: fn(), loading: false, failed: false }}
+  />
+)
+
+const HISTORY_COUNT = HISTORY_CARDS.length
 
 const meta = {
   component: ProfileScreen,
@@ -46,27 +44,11 @@ const meta = {
         followers: 0,
         following: 0,
         watched: 0,
+        history: HISTORY_COUNT,
       },
       favorites: [],
     },
-    diary: {
-      more: true,
-      entries: [
-        entry('2026-11-20-2', 'O Farol de Areia', {
-          rating: 9,
-          writeup: 'O farol no fim.\n\nE a areia, que não para.',
-        }),
-        entry('2026-11-20-1', 'Cais 2', {
-          watched: '2026-11-10',
-          rating: 6,
-          rewatched: true,
-          writeup: 'O barco afunda no final.',
-          spoiler: true,
-        }),
-        entry('2026-11-19-1', 'Quermesse', { watched: null }),
-      ],
-    },
-    more: { more: fn(), loading: false, failed: false },
+    history: history(HISTORY_CARDS, true),
   },
 } satisfies Meta<typeof ProfileScreen>
 
@@ -74,11 +56,11 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** Her own Perfil leads to her Diário, her Listas and the switch. */
+/** Her own Perfil leads to her Histórico, her Listas and the switch. */
 const herOwnLinks = async (canvasElement: HTMLElement) => {
   const href = (name: RegExp) =>
     within(canvasElement).getByRole('link', { name }).getAttribute('href')
-  await expect(href(/^Seu Diário/)).toBe('/diario')
+  await expect(href(/^Seu Histórico/)).toBe('/historico')
   await expect(href(/^Suas Listas/)).toBe('/listas')
   await expect(href(/^Perfil público/)).toBe('/meu-gosto/conta#perfil')
   await expect(href(/^Como os outros me veem/)).toMatch(
@@ -90,7 +72,7 @@ const herOwnLinks = async (canvasElement: HTMLElement) => {
 const noneOfHerLinks = async (canvasElement: HTMLElement) => {
   const page = within(canvasElement)
   await expect(page.queryByText(PROFILE.own.lead)).toBeNull()
-  await expect(page.queryByRole('link', { name: /^Seu Diário/ })).toBeNull()
+  await expect(page.queryByRole('link', { name: /^Seu Histórico/ })).toBeNull()
 }
 
 export const WithEntries: Story = {
@@ -100,37 +82,34 @@ export const WithEntries: Story = {
       page.getByRole('heading', { level: 1, name: 'Ana' }),
     ).toBeVisible()
     await expect(page.getByText('O farol no fim.')).toBeVisible()
-    await expect(page.getByText(PROFILE.diary.forgotten)).toBeVisible()
+    await expect(page.getByText(HISTORY.forgotten)).toBeVisible()
     // The Spoiler stays folded until asked.
     const spoiler = page.getByText('O barco afunda no final.')
     await expect(spoiler).not.toBeVisible()
-    await userEvent.click(page.getByText(PROFILE.diary.spoiler))
+    await userEvent.click(page.getByText(HISTORY.spoiler))
     await expect(spoiler).toBeVisible()
     await expect(
-      page.getByRole('button', { name: PROFILE.diary.pages.more }),
+      page.getByRole('button', { name: HISTORY.pages.more }),
     ).toBeVisible()
     await noneOfHerLinks(canvasElement)
   },
 }
 
-/** Every entry is on the page: no button. */
+/** Every watch is on the page: no button. */
 export const LastPage: Story = {
   args: {
-    diary: {
-      more: false,
-      entries: [entry('2026-11-01-1', 'Fronteira', { rating: 10 })],
-    },
+    history: history([historyCard('vistos:f', 'tt9000999', 'Fronteira')]),
   },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).queryByRole('button', {
-        name: PROFILE.diary.pages.more,
+        name: HISTORY.pages.more,
       }),
     ).toBeNull()
   },
 }
 
-/** Her Favoritos (#1174) over her Diário, as the route puts them. */
+/** Her Favoritos (#1174) over her Histórico, as the route puts them. */
 export const WithFavorites: Story = {
   args: {
     favorites: (
@@ -166,26 +145,27 @@ export const NoEntries: Story = {
         followers: 0,
         following: 0,
         watched: 0,
+        history: 0,
       },
       favorites: [],
     },
-    diary: { more: false, entries: [] },
+    history: history([]),
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     // One line, not an empty block per section (#929).
     await expect(page.getByText(PROFILE.nothingYet)).toBeVisible()
     await expect(
-      page.queryByRole('heading', { name: PROFILE.diary.title }),
+      page.queryByRole('heading', { name: HISTORY.section.title }),
     ).toBeNull()
     await expect(
-      page.queryByRole('button', { name: PROFILE.diary.pages.more }),
+      page.queryByRole('button', { name: HISTORY.pages.more }),
     ).toBeNull()
   },
 }
 
 /** A newcomer on her own Perfil (#1039): how others see her, and the way
- * to her Diário, her Listas and the switch. */
+ * to her Histórico, her Listas and the switch. */
 export const OwnNew: Story = {
   args: {
     own: true,
@@ -200,17 +180,18 @@ export const OwnNew: Story = {
         followers: 0,
         following: 0,
         watched: 0,
+        history: HISTORY_COUNT,
       },
       favorites: [],
     },
-    diary: { more: false, entries: [] },
+    history: history([]),
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText(PROFILE.own.lead)).toBeVisible()
     await expect(
-      page.getByRole('link', { name: new RegExp(PROFILE.own.diary.label) }),
-    ).toHaveAttribute('href', '/diario')
+      page.getByRole('link', { name: new RegExp(PROFILE.own.history.label) }),
+    ).toHaveAttribute('href', '/historico')
     await herOwnLinks(canvasElement)
   },
 }
@@ -228,18 +209,16 @@ export const OwnClosed: Story = {
         followers: 0,
         following: 0,
         watched: 0,
+        history: HISTORY_COUNT,
       },
       favorites: [],
     },
-    diary: {
-      more: false,
-      entries: [
-        entry('2026-11-20-1', 'O Farol de Areia', {
-          visibility: 'private',
-          rating: 1,
-        }),
-      ],
-    },
+    history: history([
+      historyCard('vistos:p', 'tt9000101', 'O Farol de Areia', {
+        visibility: 'private',
+        rating: 2,
+      }),
+    ]),
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText(PROFILE.closed)).toBeVisible()

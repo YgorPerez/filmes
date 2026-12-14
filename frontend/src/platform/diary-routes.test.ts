@@ -3,40 +3,26 @@ import { Route as Send } from '#/routes/diario/enviar'
 import { Route as Screen } from '#/routes/_owner/diario/index'
 
 describe('the Diário routes', () => {
-  // An old `?pagina=` is dropped: the list opens at the first page (#895).
-  it('keeps only what the page knows in the query', () => {
-    const search = Screen.options.validateSearch as (search: object) => object
-    expect(
-      search({
-        feito: 'editado',
-        erro: 'alvo',
-        buscar: ' farol ',
-        filme: 'tt9000101',
-        editar: '2026-11-20-1',
-        pagina: '2',
-      }),
-    ).toEqual({
-      feito: 'editado',
-      erro: 'alvo',
-      buscar: 'farol',
-      filme: 'tt9000101',
-      editar: '2026-11-20-1',
-    })
-    expect(
-      search({
-        feito: 'x',
-        erro: 'x',
-        filme: 'Q1',
-        editar: '../a',
-        pagina: '0',
-      }),
-    ).toEqual({
-      feito: undefined,
-      erro: undefined,
-      buscar: undefined,
-      filme: undefined,
-      editar: undefined,
-    })
+  // The Diário gave way to the Histórico (#1743): its old address opens
+  // `/historico`, and `?filme=` the film's page, where a Nota is a watch.
+  it('sends an old /diario link to the Histórico or the film', () => {
+    const where = (search: object) => {
+      try {
+        ;(Screen.options.beforeLoad as (ctx: object) => void)({ search })
+      } catch (thrown) {
+        const answer = thrown as {
+          options: { href: string; statusCode: number }
+        }
+        return [answer.options.href, answer.options.statusCode]
+      }
+      return null
+    }
+    expect(where({})).toEqual(['/historico', 301])
+    expect(where({ filme: 'tt9000101' })).toEqual([
+      '/filme/tt9000101#sua-nota',
+      301,
+    ])
+    expect(where({ filme: 'Q1' })).toEqual(['/historico', 301])
   })
 
   it('sends a post with no Dono session to the login', async () => {

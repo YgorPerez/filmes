@@ -3,7 +3,7 @@
 // a Sessão's film, an app watch and an import day (#1746); and a Perfil's
 // "Já viu".
 
-import type { FeedCard, WatchedCard } from '#/platform/feed'
+import type { FeedCard } from '#/platform/feed'
 
 const BETO = { handle: 'beto', name: 'Beto' }
 const CAIO = { handle: 'caio', name: 'Caio' }
@@ -143,31 +143,3 @@ export const FEED_IMPORTS: FeedCard = {
     }),
   ),
 }
-
-const mark = (
-  film: string,
-  title: string,
-  rating: number | null,
-  extra: Partial<WatchedCard> = {},
-): WatchedCard => ({
-  film,
-  title,
-  year: 2014,
-  kind: 'film',
-  rating,
-  recorded: '2026-11-12',
-  nights: [],
-  poster: null,
-  ...extra,
-})
-
-/** Beto's "Já viu" (#1681): his films, one of them hearted. */
-export const WATCHED_FILMS: readonly WatchedCard[] = [
-  mark('tt9000201', 'Cais 2', 6),
-  mark('tt9000301', 'Quermesse', null, { year: 2015 }),
-  mark('tt9000101', 'O Farol de Areia', 10, {
-    counts: { hearts: 2, comments: 1 },
-  }),
-  mark('tt9000102', 'As Horas Lentas', 7),
-  mark('tt9000103', 'Jardim Suspenso', 10),
-]

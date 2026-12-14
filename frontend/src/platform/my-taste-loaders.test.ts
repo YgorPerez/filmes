@@ -72,7 +72,7 @@ vi.mock('#/content/profile', async (original) => ({
   readProfileSwitch: fake('profile', () => ({
     handle: 'ana',
     public: true,
-    showWatched: true,
+    showHistory: true,
   })),
 }))
 vi.mock('#/content/catalog-search', async (original) => ({

@@ -1,6 +1,6 @@
 // Everything she watched, on the public side (#1677, map #1676): every Já
 // visto of a Pessoa with a public Perfil and the switch on
-// (`profile.showWatched`), from any source (imports, the Cartaz, Dar notas,
+// (`profile.showHistory`), from any source (imports, the Cartaz, Dar notas,
 // the Diário, a Sessão), with her Nota of 1 to 10 when she has one. Two
 // kinds of mark come out of it:
 //
@@ -220,7 +220,7 @@ const tonightPicks = (people: ReadonlySet<string>, peopleJson: string) =>
 const switchedOn = (slug: string) =>
   Effect.map(
     readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)),
-    (person) => person?.profile.showWatched ?? false,
+    (person) => person?.profile.showHistory ?? false,
   )
 
 /** Whose marks the viewer may see among `people`: a Perfil she sees, with

@@ -6,7 +6,6 @@ import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query'
 import { isNotFound } from '@tanstack/react-router'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
 import type { GalleryPage } from '#/platform/gallery'
-import { Route as Diary } from '#/routes/_owner/diario/index'
 import { Route as Gallery } from '#/routes/_owner/explorar'
 import { Route as RatingMode } from '#/routes/_owner/galeria/avaliar'
 import { Route as Followers } from '#/routes/u/$handle/seguidores'
@@ -324,23 +323,4 @@ test('a change of the Galeria’s filters does not wait for its list (#1040)', a
   // It asks for the list and returns: the screen waits for it in the grid.
   expect(calls.map((c) => c.fn)).toContain('gallery')
   expect(await loading).toEqual({ arrivals: false })
-})
-
-test('the Diário’s loader fills her first page, the search and the picked film', async () => {
-  const load = (deps: object) =>
-    (Diary.options.loader as Loader)({
-      deps,
-      context: { queryClient: new QueryClient() },
-    })
-  pages.diary.push({ handle: 'bruno', page: 1, total: 0, entries: [] })
-  expect(await load({ buscar: 'farol', filme: 'tt9000101' })).toEqual({
-    search: { found: 'farol' },
-    picked: { id: 'tt9000101' },
-    current: { rating: 8 },
-  })
-  expect(await load({})).toEqual({
-    search: null,
-    picked: null,
-    current: null,
-  })
 })

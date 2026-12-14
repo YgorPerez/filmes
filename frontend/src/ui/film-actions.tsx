@@ -108,7 +108,9 @@ export function FilmActionStatus({
 const similarPath = (film: string, kind: Kind) =>
   `/sessoes/nova?parecido=${encodeURIComponent(film)}${kind === 'show' ? '&tipo=serie' : ''}`
 
-const diaryPath = (film: string) => `/diario?filme=${encodeURIComponent(film)}`
+// The Diário gave way to the Histórico (#1743): logging a watch is the
+// Nota with its day, just below, until #1744 renames the button.
+const DIARY_HREF = `#${FILM_RATING_ID}`
 
 /** The page's first button (#970): what fits a film she saw, one she
  * wants, one she has not met; none once she rated it (#1592), where the
@@ -201,7 +203,7 @@ function LeadAction({
       </PostForm>
     )
   return lead === 'diary' ? (
-    <a href={diaryPath(film)} className={primary}>
+    <a href={DIARY_HREF} className={primary}>
       <Icon name="plus" size={20} />
       {FILM_ACTIONS.logDiary}
     </a>
@@ -236,7 +238,7 @@ function tapsOf(
       : [
           {
             key: 'diary',
-            href: diaryPath(film),
+            href: DIARY_HREF,
             label: FILM_ACTIONS.logDiary,
             icon: 'plus',
           } as const,

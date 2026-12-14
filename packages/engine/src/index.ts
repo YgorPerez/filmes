@@ -1561,13 +1561,13 @@ export {
 export {
   publicProfile,
   setProfilePublic,
-  setShowWatched,
+  setShowHistory,
   type PublicProfile,
   type PublicProfileInput,
   type SetProfilePublicInput,
   type SetProfilePublicResult,
-  type SetShowWatchedInput,
-  type SetShowWatchedResult,
+  type SetShowHistoryInput,
+  type SetShowHistoryResult,
 } from './social/profile.ts'
 export {
   profileWatched,

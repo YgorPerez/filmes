@@ -248,17 +248,22 @@ const decodeSkippedSetup = (
   })
 
 /** The Perfil is public unless `profile.public` is `false` (#591); her
- * watched marks show unless `profile.show_watched` is `false` (#1677). */
+ * Histórico shows unless `profile.show_history` is `false` (#1743). The
+ * switch was `show_watched` (#1677), for her watched marks: a file that
+ * still has it turned off keeps her Histórico hidden. */
 const decodeProfile = (value: YamlValue | undefined): Profile => ({
   public: !(isMapping(value) && value.get('public') === false),
-  showWatched: !(isMapping(value) && value.get('show_watched') === false),
+  showHistory: !(
+    isMapping(value) &&
+    (value.get('show_history') ?? value.get('show_watched')) === false
+  ),
 })
 
 /** Her `profile:`, only the switches turned off. */
 const encodeProfile = (profile: Profile) => {
   const front = new Map<string, YamlValue>()
   if (!profile.public) front.set('public', false)
-  if (!profile.showWatched) front.set('show_watched', false)
+  if (!profile.showHistory) front.set('show_history', false)
   return front
 }
 
@@ -712,7 +717,7 @@ export const createPerson = (
       imports: [],
       skippedSetup: [],
       watchlist: [],
-      profile: { public: true, showWatched: true },
+      profile: { public: true, showHistory: true },
       ...(input.birthYear !== undefined && { birthYear: input.birthYear }),
       body: '',
     }

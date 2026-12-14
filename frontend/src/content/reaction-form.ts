@@ -3,7 +3,8 @@ import { field, within } from './form-fields'
 // Curtidas and Comentários públicos on a page (#602, map #459): what their
 // forms post (`REACTIONS_SEND_PATH`) and what the page hears back in
 // `?reacao=`. The read a page's loader makes is in `reactions.ts`. An entry
-// of the Diário has them on `/u/<handle>/diario/<id>`; a Lista (#596) takes
+// of the Diário has them on `/u/<handle>/historico/<id>` (#1743; it was
+// `/u/<handle>/diario/<id>`, which comes there); a Lista (#596) takes
 // them with `readReactions` in its loader and `<Reactions>` on its page.
 // Shared by the pages and the server (`platform/reactions.ts`), so nothing
 // here imports the engine outside a handler.
@@ -11,9 +12,9 @@ import { field, within } from './form-fields'
 /** Where the forms of Curtidas and comments post. */
 export const REACTIONS_SEND_PATH = '/reacoes/enviar'
 
-/** The public page of an entry of her Diário. */
+/** The public page of an entry of her Diário, in her Histórico (#1743). */
 export const diaryEntryPath = (handle: string, id: string) =>
-  `/u/${encodeURIComponent(handle)}/diario/${encodeURIComponent(id)}`
+  `/u/${encodeURIComponent(handle)}/historico/${encodeURIComponent(id)}`
 
 /** The public page of a film she watched, from her Perfil's "Já viu"
  * (#1682, map #1676). */

@@ -20,8 +20,9 @@
 // day, "não lembro" last; the cursor is a total order.
 //
 // Who sees what goes through `visibilityFor`: she sees everything; anyone
-// else sees nothing of a Perfil they do not see, never a private Fato, and,
-// with her "Já viu" switch off (#1677), only her Diário. The Nota of a
+// else sees nothing of a Perfil they do not see, never a private Fato, and
+// nothing at all with "Mostrar meu Histórico no Perfil" off (#1743): the
+// Perfil stays open, the Histórico empty. The Nota of a
 // Pergunta par a par, a Declarado, a Relato and a series Nota derived from
 // episodes are no watch.
 
@@ -398,10 +399,10 @@ const traktConnected = (person: string) =>
 
 /** Whether the viewer may see her Fato. */
 const shownFact =
-  (rule: Visibility, person: string, showWatched: boolean, self: boolean) =>
+  (rule: Visibility, person: string, showHistory: boolean, self: boolean) =>
   (fact: Fact) =>
     self ||
-    ((showWatched || fact.source.kind === 'diary') &&
+    (showHistory &&
       rule.canSee({
         owner: person,
         visibility: fact.private ? 'private' : 'public',
@@ -432,10 +433,10 @@ export const history = (
         'not_found',
         `nenhum Perfil se chama '${person}'`,
       )
-    const showWatched = self
+    const showHistory = self
       ? true
       : yield* readPersonBySlug(person).pipe(
-          Effect.map((p) => p.profile.showWatched),
+          Effect.map((p) => p.profile.showHistory),
           Effect.orElseSucceed(() => false),
         )
     const { rows, reviews } = yield* (yield* Sqlite).read((db) =>
@@ -446,7 +447,7 @@ export const history = (
     )
     const facts = rows
       .map(factOf)
-      .filter(shownFact(rule, person, showWatched, self))
+      .filter(shownFact(rule, person, showHistory, self))
     const watches = watchesOf(
       person,
       facts,

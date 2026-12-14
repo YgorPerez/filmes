@@ -51,7 +51,7 @@ export function DiaryEntryScreen({
       title={<EntryTitle entry={entry} linked={linked} />}
       lead={<DiaryEntryMeta entry={entry} />}
       back={{
-        href: `/u/${encodeURIComponent(author.handle)}#diario-${entry.id}`,
+        href: `/u/${encodeURIComponent(author.handle)}#historico`,
         label: `${PROFILE.entry.of} ${author.name}`,
       }}
     >

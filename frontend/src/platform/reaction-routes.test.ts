@@ -18,7 +18,7 @@ vi.mock('#/content/profile', async (actual) => ({
 vi.mock('#/content/lists', () => ({ readPublicList: reads.list }))
 vi.mock('#/content/reactions', () => ({ readReactions: reads.reactions }))
 
-const { Route: Entry } = await import('#/routes/u/$handle/diario/$id')
+const { Route: Entry } = await import('#/routes/u/$handle/historico/$id')
 const { Route: List } = await import('#/routes/u/$handle/lista/$id')
 
 const REACTIONS = { target: 'x', comments: [] }

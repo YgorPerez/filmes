@@ -1,0 +1,189 @@
+// The Histórico (#1743, map #1740): a page of a Pessoa's watches as the
+// viewer sees them (`history`), each with its film's poster, for `/historico`
+// and the Perfil; and the one form route (`HISTORY_SEND_PATH`) that edits
+// or removes one of hers. An app watch is a `pessoa` edit of her Já visto
+// (`People`), a Diário entry a `diaryEdit` or `diaryRemove`, until #1744
+// moves the entries into the app's watches. An import's watch is not hers
+// to change here (Trakt comes in #1745). Server only.
+
+import {
+  filmCovers,
+  history,
+  type Engine,
+  type ErrorOutput,
+  type HistoryItem,
+  type Outcome,
+  type ViewAs,
+} from '@filmes/engine'
+import {
+  HISTORY_PATH,
+  parseHistoryForm,
+  type HistoryNotice,
+  type HistoryPost,
+  type HistoryRefusal,
+} from '#/content/history-form'
+import type { PersonAction } from '#/content/person-action'
+import { diaryFromEngine, type Diaries } from './diary'
+import { appEngine, logEngineError } from './engine'
+import { appPoster, failureOf, formPoster, seeOther } from './form-post'
+import type { Owner } from './owners'
+import { peopleFromEngine, type People } from './people'
+
+/** A watch with its film's poster. */
+export type HistoryCard = HistoryItem & { poster: string | null }
+
+export type HistoryScreenPage = {
+  items: readonly HistoryCard[]
+  /** How many watches the viewer sees in all. */
+  total: number
+  /** The `before` of the next page; null on the last. */
+  next: string | null
+}
+
+/** A page of the Histórico of `person` after `before`, as `viewer` sees it
+ * (`as` her follower on her own, #1683); `'unknown'` where she has no
+ * Perfil for him, null when the engine cannot run (logged). */
+export async function historyPage(
+  engine: Engine,
+  person: string,
+  viewer: string | null,
+  before?: string,
+  as: ViewAs = 'self',
+): Promise<HistoryScreenPage | 'unknown' | null> {
+  const page = await engine.run(
+    history({
+      person,
+      viewer,
+      ...(as === 'follower' && { as }),
+      ...(before !== undefined && { before }),
+    }),
+  )
+  if (page.exitCode !== 0) {
+    if (page.output.error.code === 'not_found') return 'unknown'
+    logEngineError(page)
+    return null
+  }
+  const films = [...new Set(page.output.items.map((item) => item.film))]
+  const covers =
+    films.length === 0
+      ? null
+      : await engine.run(filmCovers({ films })).then((outcome) => {
+          if (outcome.exitCode === 0) return outcome.output
+          logEngineError(outcome)
+          return null
+        })
+  return {
+    items: page.output.items.map((item) => ({
+      ...item,
+      poster: covers?.[item.film] ?? null,
+    })),
+    total: page.output.total,
+    next: page.output.next,
+  }
+}
+
+/** The `pessoa` action an edit or a removal of an app watch is. */
+function appAction(post: HistoryPost): PersonAction {
+  if (post.kind === 'remove')
+    return { kind: 'remove', what: 'seen', id: post.id }
+  const { fields } = post
+  return {
+    kind: 'edit',
+    what: 'seen',
+    id: post.id,
+    rating: fields.rating === null ? null : `${fields.rating}/10`,
+    ...(fields.watched !== undefined && { watched: fields.watched }),
+    rewatch: fields.rewatch,
+    text: fields.text,
+    spoiler: fields.spoiler,
+    private: fields.private,
+  }
+}
+
+/** Runs the post as the logged-in Dono on her own watch. */
+function write(
+  post: HistoryPost,
+  owner: Owner,
+  people: People,
+  diaries: Diaries,
+): Promise<Outcome<unknown>> {
+  if (post.origin === 'app')
+    return people.act(owner.person, appAction(post), owner)
+  if (post.kind === 'remove')
+    return diaries.write({ kind: 'remove', id: post.id, page: 1 }, owner)
+  const { fields } = post
+  return diaries.write(
+    {
+      kind: 'edit',
+      id: post.id,
+      page: 1,
+      fields: {
+        ...(fields.watched !== undefined && { watched: fields.watched }),
+        rating: fields.rating,
+        rewatched: fields.rewatch,
+        writeup: fields.text,
+        spoiler: fields.spoiler,
+        visibility: fields.private ? 'private' : 'public',
+      },
+    },
+    owner,
+  )
+}
+
+function refusalOf(outcome: { output: ErrorOutput }): HistoryRefusal {
+  const { code } = outcome.output.error
+  if (code === 'invalid_usage') return 'pedido'
+  if (code === 'not_found' || code.startsWith('unknown_')) return 'alvo'
+  logEngineError(outcome)
+  return failureOf(outcome)
+}
+
+const DONE: Record<HistoryPost['kind'], HistoryNotice> = {
+  edit: 'editado',
+  remove: 'apagado',
+}
+
+const back = (params: Record<string, string>) =>
+  seeOther(`${HISTORY_PATH}?${new URLSearchParams(params).toString()}`)
+
+/** `POST /historico/enviar`: edits or removes a watch of the logged-in
+ * Dono's Histórico, and goes back to it saying what it did (`?feito=`) or
+ * why not (`?erro=`). Only a Dono, and only a form of this site: the page
+ * gate does not cover this route. */
+export async function historyAction(
+  request: Request,
+  owner: Owner | null,
+  people: People,
+  diaries: Diaries,
+  origin: string | undefined,
+): Promise<Response> {
+  const poster = formPoster(request, owner, origin)
+  if (poster instanceof Response) return poster
+  const post = parseHistoryForm(await request.formData())
+  if (post === null) return back({ erro: 'pedido' })
+  const outcome = await write(post, poster, people, diaries)
+  if (outcome.exitCode !== 0)
+    return back({ erro: refusalOf(outcome as { output: ErrorOutput }) })
+  return back({ feito: DONE[post.kind] })
+}
+
+/** A page of the Histórico for the app. */
+export const appHistoryPage = (
+  person: string,
+  viewer: string | null,
+  before?: string,
+  as: ViewAs = 'self',
+) => historyPage(appEngine(), person, viewer, before, as)
+
+/** The form route for the app: the logged-in Dono, the process's engine. */
+export const serveHistory = async (request: Request) => {
+  const { owner, origin } = await appPoster(request)
+  const engine = appEngine()
+  return historyAction(
+    request,
+    owner,
+    peopleFromEngine(engine),
+    diaryFromEngine(engine),
+    origin,
+  )
+}

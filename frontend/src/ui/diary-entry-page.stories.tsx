@@ -49,7 +49,7 @@ export const Public: Story = {
     // The way back is her Perfil, at the entry.
     await expect(
       page.getByRole('link', { name: 'Diário de Ana' }),
-    ).toHaveAttribute('href', '/u/ana#diario-2026-11-20-1')
+    ).toHaveAttribute('href', '/u/ana#historico')
     await expect(page.getByText(/cresce no silêncio/u)).toBeVisible()
     // A visitor's title is not a link.
     await expect(

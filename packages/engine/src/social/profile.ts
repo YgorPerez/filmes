@@ -27,6 +27,7 @@ import { visibleDiaryCount } from './diary.ts'
 import { visibleListCount } from './lists.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { followCounts } from './follows.ts'
+import { history } from './history.ts'
 import { profileWatchedMarks } from './watched.ts'
 import {
   hiddenNotice,
@@ -54,8 +55,8 @@ export interface PublicProfile {
   readonly memberSince: string
   /** `false` only for her: a closed Perfil is seen by no one else. */
   readonly public: boolean
-  /** Only for her (#1677): whether her switch shows her watched marks. */
-  readonly showWatched?: boolean
+  /** Only for her: "Mostrar meu Histórico no Perfil" (#1743). */
+  readonly showHistory?: boolean
   /** What the Perfil lists, as many as the viewer may see: the Diário
    * (#592), the Listas (#595), follows (#597) and the films of "Já viu"
    * (#1677, zero with her switch off). */
@@ -65,6 +66,8 @@ export interface PublicProfile {
     readonly followers: number
     readonly following: number
     readonly watched: number
+    /** The watches of her Histórico (#1743), zero with her switch off. */
+    readonly history: number
   }
   /** Her Favoritos (#660), up to 4, in her order: public with the Perfil
    * (#1174). */
@@ -109,13 +112,19 @@ export const publicProfile = (
       memberSince: account.createdOn,
       public: person.profile.public,
       ...(input.viewer === person.slug && {
-        showWatched: person.profile.showWatched,
+        showHistory: person.profile.showHistory,
       }),
       counts: {
         diary: yield* visibleDiaryCount(person.slug, rule.canSee),
         lists: yield* visibleListCount(person.slug, rule),
         ...follows,
         watched: (yield* profileWatchedMarks(rule, person.slug)).length,
+        history: (yield* history({
+          person: person.slug,
+          viewer: input.viewer,
+          ...(input.as !== undefined && { as: input.as }),
+          limit: 1,
+        })).total,
       },
       favorites: yield* (yield* Sqlite).read((db) =>
         favoritesOf(db, person.slug),
@@ -166,29 +175,31 @@ export const setProfilePublic = (
       }),
   )
 
-export interface SetShowWatchedInput extends WrittenBy {
+export interface SetShowHistoryInput extends WrittenBy {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
-  /** "Mostrar a quem me segue tudo que eu vi". */
+  /** "Mostrar meu Histórico no Perfil". */
   readonly show: boolean
 }
 
-export interface SetShowWatchedResult {
+export interface SetShowHistoryResult {
   readonly person: string
   readonly show: boolean
   /** The file changed. */
   readonly new: boolean
 }
 
-/** Turns her watched marks on or off on the public side (#1677): off, the
- * Perfil and the Feed show only her Diário and Listas, as before. Only her
- * own Conta does it, like the Perfil's switch. */
-export const setShowWatched = (
-  input: SetShowWatchedInput,
-): Effect.Effect<SetShowWatchedResult, PersonWriteError, PersonServices> =>
+/** "Mostrar meu Histórico no Perfil" (#1743; the "Já viu" switch of
+ * #1677): off, no one else sees her Histórico, imports and Diário
+ * included, nor her watched marks, on the Perfil or in the Feed; the
+ * Perfil stays open with her Listas and the rest. Only her own Conta does
+ * it, like the Perfil's switch. */
+export const setShowHistory = (
+  input: SetShowHistoryInput,
+): Effect.Effect<SetShowHistoryResult, PersonWriteError, PersonServices> =>
   writePerson(
     input,
-    `pessoa perfil ${input.person}: ${input.show ? 'mostra' : 'esconde'} o que viu`,
+    `pessoa perfil ${input.person}: ${input.show ? 'mostra' : 'esconde'} o Histórico`,
     (db) =>
       Effect.gen(function* () {
         const person = yield* resolvePerson(input.person)
@@ -196,15 +207,15 @@ export const setShowWatched = (
         if (access !== null && access.self !== person.slug)
           return yield* engineError(
             'invalid_usage',
-            'só a própria Pessoa decide se mostra o que viu',
+            'só a própria Pessoa decide se mostra o Histórico',
             'not_self',
           )
         const result = { person: person.slug, show: input.show }
-        if (person.profile.showWatched === input.show)
+        if (person.profile.showHistory === input.show)
           return { ...result, new: false }
         yield* savePersonAndSync(db, {
           ...person,
-          profile: { ...person.profile, showWatched: input.show },
+          profile: { ...person.profile, showHistory: input.show },
         })
         return { ...result, new: true }
       }),

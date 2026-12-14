@@ -16,7 +16,7 @@ import {
   recommendSession,
   recordFeedback,
   setProfilePublic,
-  setShowWatched,
+  setShowHistory,
   signIn,
   watchedMark,
   type RunOptions,
@@ -91,7 +91,7 @@ test('the Perfil shows the same Já viu, counts it, and one film of it opens', a
   expect(films(page.films)).toEqual(['tt9000201', 'tt9000301', 'tt9000101'])
   expect(page.total).toBe(3)
   expect(profile.counts.watched).toBe(3)
-  expect(profile.showWatched).toBeUndefined()
+  expect(profile.showHistory).toBeUndefined()
   expect(
     await fixture.ok(
       watchedMark({ handle: 'beto', film: 'tt9000101', viewer: 'ana' }),
@@ -182,7 +182,7 @@ test('the confirmed Hoje é este of an open Sessão is in her Já viu too', asyn
   })
 })
 
-test('her switch off leaves only the Diário and Listas; only her Conta turns it', async () => {
+test('her switch off hides her whole Histórico, the Diário too; only her Conta turns it', async () => {
   const fixture = useFixture()
   const { ana, beto } = await setUp(fixture)
   const opened = await fixture.ok(
@@ -199,7 +199,7 @@ test('her switch off leaves only the Diário and Listas; only her Conta turns it
   await fixture.ok(personCreate({ name: 'Lia', author: AUTHOR }), {}, ana.as)
   expect(
     await fixture.run(
-      setShowWatched({ person: 'lia', show: false }),
+      setShowHistory({ person: 'lia', show: false }),
       {},
       ana.as,
     ),
@@ -208,7 +208,7 @@ test('her switch off leaves only the Diário and Listas; only her Conta turns it
     output: { error: { code: 'invalid_usage', reason: 'not_self' } },
   })
   const off = await fixture.ok(
-    setShowWatched({ person: 'beto', show: false }),
+    setShowHistory({ person: 'beto', show: false }),
     {},
     beto.as,
   )
@@ -216,7 +216,7 @@ test('her switch off leaves only the Diário and Listas; only her Conta turns it
   expect(off).toEqual({ person: 'beto', show: false, new: true })
   expect(
     (await fixture.ok(feed({ viewer: 'ana' }))).items.map((item) => item.kind),
-  ).toEqual(['diary'])
+  ).toEqual([])
   const page = await fixture.ok(
     profileWatched({ handle: 'beto', viewer: 'ana' }),
   )
@@ -224,10 +224,15 @@ test('her switch off leaves only the Diário and Listas; only her Conta turns it
   const own = await fixture.ok(
     publicProfile({ handle: 'beto', viewer: 'beto' }),
   )
-  expect(own.showWatched).toBe(false)
+  expect(own.showHistory).toBe(false)
   expect(own.counts.watched).toBe(0)
+  expect(own.counts.history).toBeGreaterThan(0)
+  expect(
+    (await fixture.ok(publicProfile({ handle: 'beto', viewer: 'ana' }))).counts
+      .history,
+  ).toBe(0)
 
-  await fixture.ok(setShowWatched({ person: 'beto', show: true }), {}, beto.as)
+  await fixture.ok(setShowHistory({ person: 'beto', show: true }), {}, beto.as)
   expect(
     (await fixture.ok(feed({ viewer: 'ana' }))).items.length,
   ).toBeGreaterThan(1)
