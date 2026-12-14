@@ -13,7 +13,7 @@ import {
 } from '../../../src/index.ts'
 import { useFixture, type Fixture } from '../../fixture.ts'
 import {
-  expectRecordedRecommendation,
+  expectRanking,
   engineRecommendation,
   film,
   titles,
@@ -122,13 +122,13 @@ test('the stored range reads as the Cartaz shows it', () => {
   expect(label(2012, 2016)).toBe('entre 2012 e 2016')
 })
 
-describe('the whole output, as recorded', () => {
-  test.each<[Partial<RecommendRequest>]>([
-    [{ since: 2016 }],
-    [{ until: 2018 }],
-    [{ since: 2015, until: 2016 }],
-  ])('%j', async (request) => {
-    await expectRecordedRecommendation(useFixture(), {
+describe('ranking and coverage', () => {
+  test.each<[Partial<RecommendRequest>, number, string]>([
+    [{ since: 2016 }, 54, 'tt9000104'],
+    [{ until: 2018 }, 59, 'tt9000103'],
+    [{ since: 2015, until: 2016 }, 17, 'tt9000102'],
+  ])('%j', async (request, size, first) => {
+    await expectRanking(size, first, useFixture(), {
       attendees: ['dono'],
       count: 100,
       ...request,

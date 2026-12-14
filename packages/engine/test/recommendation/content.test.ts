@@ -18,7 +18,6 @@ import {
   importImdb,
   choiceSettingsSet,
   personState,
-  pyExp,
   pyRound,
   recommend,
 } from '../../src/index.ts'
@@ -309,7 +308,7 @@ describe('her weight of a link', () => {
 describe('every Evidence counts, with diminishing returns', () => {
   // #997: sorted by magnitude, the i-th contribution weighs decay^(i − 1);
   // the Já visto stays outside and counts whole.
-  const sigmoid = (sum: number) => pyRound(1 / (1 + pyExp(-sum)), 4)
+  const sigmoid = (sum: number) => pyRound(1 / (1 + Math.exp(-sum)), 4)
   const decayed = (values: number[], decay: number) =>
     [...values]
       .sort((a, b) => Math.abs(b) - Math.abs(a))

@@ -1,4 +1,4 @@
-// Archivo is served by the app so the offline page can cache its variable face.
+// The app serves both faces and their licenses under /fonts/.
 import archivoLicense from '../fonts/archivo-OFL.txt?raw'
 import archivoVar from '../fonts/archivo-latin-var.woff2?inline'
 import marker from '../fonts/permanent-marker-latin-400.woff2?inline'
@@ -45,12 +45,6 @@ const FILES: ReadonlyMap<string, File> = new Map<string, File>([
   ['fonts.css', { body: stylesheet, type: 'text/css; charset=utf-8' }],
   ['archivo-OFL.txt', { body: archivoLicense, type: TEXT }],
 ])
-
-export const FONT_PATHS: readonly string[] = [
-  `${PREFIX}fonts.css`,
-  `${PREFIX}${FACE}`,
-  `${PREFIX}${HAND}`,
-]
 
 /** The answer for `/fonts/*`, or null for any other path. */
 export function fontRequest(request: Request): Response | null {

@@ -73,6 +73,46 @@ const rebuild = (fixture: Fixture) =>
     FILMES_TMDB_CHAVE: undefined,
   })
 
+const overlappingLetterboxdRatings = () =>
+  zipOf([
+    [
+      'ratings.csv',
+      'Date,Name,Year,Letterboxd URI,Rating\n' +
+        '2025-02-04,O Farol de Areia,2012,https://boxd.it/9a1,2\n' +
+        '2025-04-02,Maré Baixa,2015,https://boxd.it/9a2,5\n',
+    ],
+  ])
+
+describe('importTrakt', () => {
+  test('the UTC day and the full precision of a Trakt rating survive reload', async () => {
+    const fixture = useFixture()
+    const zip = traktZip(
+      [],
+      [
+        {
+          name: 'ratings-movies.json',
+          content: fixtureFile('ratings-movies.json')
+            .toString()
+            .replace(
+              '2025-02-05T14:00:00.000Z',
+              '2025-02-05T22:30:00.123456-03:00',
+            ),
+        },
+      ],
+    )
+    await fixture.ok(importZip(zip))
+    const rating = () =>
+      query(
+        fixture,
+        "SELECT data, fato_id FROM notas WHERE pessoa = 'teo' AND filme_id = 'tt9000101'",
+      )
+    const expected = [['2025-02-06', 'trakt:88ffa75e64a9']]
+    expect(await rating()).toEqual(expected)
+    await rebuild(fixture)
+    expect(await rating()).toEqual(expected)
+  })
+})
+
 describe('importTrakt', () => {
   test('imports the Notas and the history of Trakt', async () => {
     const fixture = useFixture()
@@ -114,20 +154,12 @@ describe('importTrakt', () => {
   test('the latest Nota counts, and the database can be rebuilt', async () => {
     const fixture = useFixture()
     const trakt = traktZip()
-    const letterboxd = zipOf([
-      [
-        'ratings.csv',
-        'Date,Name,Year,Letterboxd URI,Rating\n' +
-          '2025-02-04,O Farol de Areia,2012,https://boxd.it/9a1,2\n' +
-          '2025-04-02,Maré Baixa,2015,https://boxd.it/9a2,5\n',
-      ],
-    ])
     await fixture.ok(importZip(trakt))
     const second = await fixture.ok(
       importLetterboxd({
         person: 'teo',
         original: 'letterboxd.zip',
-        content: letterboxd,
+        content: overlappingLetterboxdRatings(),
         author: AUTHOR,
       }),
     )

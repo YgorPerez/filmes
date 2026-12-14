@@ -41,7 +41,6 @@
 
 import { Effect } from 'effect'
 import { compareTuple } from '../compat/compare.ts'
-import { pyLog1pInt } from '../compat/log1p.ts'
 import { pySum } from '../compat/number.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
@@ -502,7 +501,7 @@ const tagVector = (
     const vector = new Map(
       [...ofReference].map(
         ([tag, users]) =>
-          [tag, pyLog1pInt(users) * valueOf(rarity, tag)] as const,
+          [tag, Math.log1p(users) * valueOf(rarity, tag)] as const,
       ),
     )
     const norm = Math.sqrt(pySum([...vector.values()].map((w) => w * w)))
@@ -550,7 +549,7 @@ const tags = (
       const filmId = text(row, 'filme_id')
       const tag = text(row, 'tag')
       const w =
-        (pyLog1pInt(num(row, 'usuarios')) * valueOf(rarity, tag)) /
+        (Math.log1p(num(row, 'usuarios')) * valueOf(rarity, tag)) /
         (norm * filmNorm)
       products.set(
         filmId,

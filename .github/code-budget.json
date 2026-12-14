@@ -3,15 +3,15 @@
   "areas": {
     "frontend/src": {
       "files": 1316,
-      "loc": 186493
+      "loc": 186397
     },
     "packages/engine/src": {
-      "files": 583,
-      "loc": 97569
+      "files": 578,
+      "loc": 94164
     },
     "packages/engine/test": {
-      "files": 302,
-      "loc": 73899
+      "files": 296,
+      "loc": 73011
     },
     "packages/mcp-server": {
       "files": 82,
@@ -19,7 +19,7 @@
     }
   },
   "total": {
-    "files": 2288,
-    "loc": 367693
+    "files": 2272,
+    "loc": 362708
   }
 }

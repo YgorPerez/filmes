@@ -63,14 +63,13 @@ export const SLOW_ENGINE_TESTS = [
 ]
 
 /** What the slow engine tests prove: the evaluation, the load, the config
- * and the fixture they run on, and the files themselves, with their
- * recorded snapshots. A full plan leaves them out too, without one of
- * these in the diff. */
+ * and the fixture they run on, and the files themselves. A full plan leaves
+ * them out too, without one of these in the diff. */
 const RUNS_SLOW_ENGINE_TESTS = [
   /^packages\/engine\/src\/(evaluation|rebuild)\//,
   ENGINE_FIXTURE,
   /^packages\/engine\/test\/(fixture|global-setup)\.ts$/,
-  /^packages\/engine\/test\/evaluation\/(__snapshots__\/)?(evaluate|movielens)\.test\.ts(\.snap)?$/,
+  /^packages\/engine\/test\/evaluation\/(evaluate|movielens)\.test\.ts$/,
   /^packages\/engine\/test\/rebuild-real\.test\.ts$/,
 ]
 
