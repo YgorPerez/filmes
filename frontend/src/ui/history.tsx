@@ -288,14 +288,27 @@ function Meta({ item }: { item: HistoryCard }) {
   )
 }
 
+/** Her text's paragraphs, a blank line apart, each keyed by where it
+ * starts in the text. */
+const paragraphsOf = (text: string) => {
+  const out: { part: string; at: number }[] = []
+  const gap = /\n\s*\n/g
+  let at = 0
+  for (const match of text.matchAll(gap)) {
+    out.push({ part: text.slice(at, match.index), at })
+    at = match.index + match[0].length
+  }
+  out.push({ part: text.slice(at), at })
+  return out
+}
+
 /** What she wrote, a paragraph per blank line; folded with a Spoiler. */
 function Said({ item }: { item: HistoryCard }) {
   if (item.text === null) return null
   const text = (
     <div className="flex flex-col gap-2 font-ui text-body-m text-pretty break-words whitespace-pre-line text-fg">
-      {item.text.split(/\n\s*\n/).map((part, index) => (
-        // The paragraphs never move: their place is their key.
-        <p key={`${index}-${part.length}`}>{part}</p>
+      {paragraphsOf(item.text).map(({ part, at }) => (
+        <p key={at}>{part}</p>
       ))}
     </div>
   )
