@@ -79,32 +79,39 @@ describe('planForDiff', () => {
     }
   })
 
-  it('every plan runs the smoke e2e spec, even for text alone', () => {
-    expect(planForDiff(['README.md']).e2e).toEqual(['login.e2e.ts'])
+  it('every plan runs the smoke e2e specs, even for text alone', () => {
+    expect(planForDiff(['README.md']).e2e).toEqual([
+      'login.e2e.ts',
+      'perf-budget.e2e.ts',
+    ])
     expect(planForDiff(['scripts/verify-push.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
     ])
   })
 
-  it("an app area runs the smoke spec and that area's e2e specs", () => {
+  it("an app area runs the smoke specs and that area's e2e specs", () => {
     expect(planForDiff(['frontend/src/routes/importar/index.tsx']).e2e).toEqual(
-      ['login.e2e.ts', 'imports.e2e.ts'],
+      ['login.e2e.ts', 'perf-budget.e2e.ts', 'imports.e2e.ts'],
     )
     expect(planForDiff(['frontend/src/platform/billboard.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
       'billboard.e2e.ts',
     ])
   })
 
-  it('an app file no area claims runs only the smoke spec', () => {
+  it('an app file no area claims runs only the smoke specs', () => {
     expect(planForDiff(['frontend/src/ui/base.css']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
     ])
   })
 
   it('an engine area runs the e2e specs of the screens over it', () => {
     expect(planForDiff(['packages/engine/src/export/imdb.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
       'export.e2e.ts',
     ])
   })
@@ -112,12 +119,13 @@ describe('planForDiff', () => {
   it('the MCP server runs the MCP e2e spec', () => {
     expect(
       planForDiff(['packages/mcp-server/src/tools/recommend.ts']).e2e,
-    ).toEqual(['login.e2e.ts', 'mcp.e2e.ts'])
+    ).toEqual(['login.e2e.ts', 'perf-budget.e2e.ts', 'mcp.e2e.ts'])
   })
 
   it('a changed e2e spec runs itself', () => {
     expect(planForDiff(['frontend/e2e/owners.e2e.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
       'owners.e2e.ts',
     ])
   })
