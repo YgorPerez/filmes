@@ -1,8 +1,11 @@
 // Archivo is served by the app so the offline page can cache its variable face.
 import archivoLicense from '../fonts/archivo-OFL.txt?raw'
 import archivoVar from '../fonts/archivo-latin-var.woff2?inline'
+import marker from '../fonts/permanent-marker-latin-400.woff2?inline'
+import markerLicense from '../fonts/permanent-marker-LICENSE.txt?raw'
 
 const PREFIX = '/fonts/'
+const HAND = 'permanent-marker-latin-400.woff2'
 const FACE = 'archivo-latin-var.woff2'
 const stylesheet = `@font-face {
   font-family: 'Archivo';
@@ -11,6 +14,14 @@ const stylesheet = `@font-face {
   font-stretch: 62% 125%;
   font-display: swap;
   src: url('./${FACE}') format('woff2');
+}
+
+@font-face {
+  font-family: 'Permanent Marker';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./${HAND}') format('woff2');
 }
 `
 
@@ -28,6 +39,8 @@ interface File {
 const TEXT = 'text/plain; charset=utf-8'
 
 const FILES: ReadonlyMap<string, File> = new Map<string, File>([
+  [HAND, { body: bytesOf(marker), type: 'font/woff2' }],
+  ['permanent-marker-LICENSE.txt', { body: markerLicense, type: TEXT }],
   [FACE, { body: bytesOf(archivoVar), type: 'font/woff2' }],
   ['fonts.css', { body: stylesheet, type: 'text/css; charset=utf-8' }],
   ['archivo-OFL.txt', { body: archivoLicense, type: TEXT }],
@@ -36,6 +49,7 @@ const FILES: ReadonlyMap<string, File> = new Map<string, File>([
 export const FONT_PATHS: readonly string[] = [
   `${PREFIX}fonts.css`,
   `${PREFIX}${FACE}`,
+  `${PREFIX}${HAND}`,
 ]
 
 /** The answer for `/fonts/*`, or null for any other path. */

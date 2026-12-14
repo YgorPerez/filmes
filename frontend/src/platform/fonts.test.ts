@@ -16,19 +16,25 @@ describe('the /fonts/ route', () => {
     expect(new TextDecoder().decode(bytes.slice(0, 4))).toBe('wOF2')
   })
 
-  it('serves the stylesheet that declares Archivo, pointing next to itself', async () => {
+  it('serves the stylesheet that declares Archivo and Permanent Marker, pointing next to itself', async () => {
     const response = get('/fonts/fonts.css')
     const css = await response!.text()
 
     expect(response?.headers.get('content-type')).toBe(
       'text/css; charset=utf-8',
     )
-    expect(css.match(/@font-face/gu)).toHaveLength(1)
+    expect(css.match(/@font-face/gu)).toHaveLength(2)
     expect(css).toContain("font-family: 'Archivo'")
+    expect(css).toContain("font-family: 'Permanent Marker'")
+    expect(css).toContain(
+      "url('./permanent-marker-latin-400.woff2') format('woff2')",
+    )
+    expect(get('/fonts/permanent-marker-latin-400.woff2')?.status).toBe(200)
+    expect(get('/fonts/permanent-marker-LICENSE.txt')?.status).toBe(200)
     expect(css).toContain('font-weight: 100 900;')
     expect(css).toContain('font-stretch: 62% 125%;')
     expect(css).toContain("url('./archivo-latin-var.woff2') format('woff2')")
-    expect(css.match(/font-display: swap/gu)).toHaveLength(1)
+    expect(css.match(/font-display: swap/gu)).toHaveLength(2)
   })
 
   it('serves the Archivo license', async () => {

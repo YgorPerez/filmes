@@ -541,7 +541,7 @@ function WrittenNote({
     <section className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
       <PlainNotice>{RATINGS.written(written)}</PlainNotice>
       {count >= goal && (
-        <p className="font-ui text-hand-large leading-tight text-ink">
+        <p className="font-hand text-hand-large leading-tight text-ink">
           {RATINGS.writtenNext}
         </p>
       )}
@@ -561,7 +561,7 @@ function WrittenNote({
 function GoalBlock({ goal, onMore }: { goal: number; onMore: () => void }) {
   return (
     <section className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
-      <p className="font-ui text-hand-large leading-tight text-ink">
+      <p className="font-hand text-hand-large leading-tight text-ink">
         {RATINGS.goal(goal)}
       </p>
       <p className="text-ink-2">{RATINGS.goalLead}</p>

@@ -14,6 +14,7 @@ test('a label reads its items, or the words it is given, with a tag', () => {
   expect(screen.getByRole('img', { name: 'Leve · Até 2h' })).toBeTruthy()
   expect(screen.getByText('v2')).toBeTruthy()
   expect(screen.getByText('algo leve').className).toContain('text-hand')
+  expect(screen.getByText('algo leve').className).toContain('font-hand')
   cleanup()
   render(
     <ShelfLabel

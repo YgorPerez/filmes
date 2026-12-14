@@ -4,7 +4,8 @@
  * spacing `md` is `--spacing-md` (`p-md`) and the type `label` is
  * `--text-label` with its line height, weight and letter spacing. A type
  * role's family is separate: `font-display` and `font-body` are both
- * Archivo now, the Sala de cinema's one face (DESIGN.md, #1035). When
+ * Archivo now, the Sala de cinema's one face (DESIGN.md, #1035), `font-hand`
+ * (Permanent Marker) and `font-mono`. When
  * DESIGN.md changes, this file follows.
  *
  * The Tailwind scales DESIGN.md does not have are dropped (`initial`), so a
@@ -74,6 +75,7 @@
   --font-*: initial;
   --font-display:
     Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-hand: 'Permanent Marker', 'Comic Sans MS', cursive;
   --font-body:
     Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, SF Mono, Menlo, Consolas, monospace;
@@ -168,6 +170,8 @@
   --text-cover-mark: 26px;
   --text-cover-mark--line-height: 1;
   --text-cover-mark--font-weight: 800;
+  /* Permanent Marker (`font-hand`): short phrases only (The Hand Is Short
+   * Rule). */
   --text-hand: 18px;
   --text-hand--line-height: 1.2;
   --text-hand--font-weight: 400;

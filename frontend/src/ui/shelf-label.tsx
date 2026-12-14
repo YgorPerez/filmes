@@ -133,7 +133,7 @@ export function HandNote({
     compact === 'narrow' ? HAND.narrow : compact ? HAND.compact : HAND.full
   return (
     <p
-      className={`${tilt === 'left' ? '-rotate-2' : 'rotate-[1.5deg]'} mx-0.5 max-w-[calc(100%-4px)] rounded-note bg-sticker-yellow px-xl pt-1.25 pb-2xs font-ui text-on-sticker ${hand}`}
+      className={`${tilt === 'left' ? '-rotate-2' : 'rotate-[1.5deg]'} mx-0.5 max-w-[calc(100%-4px)] rounded-note bg-sticker-yellow px-xl pt-1.25 pb-2xs font-hand text-on-sticker ${hand}`}
     >
       {children}
     </p>
