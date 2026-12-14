@@ -26,7 +26,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/rebuild/             `rebuild`: schema/NN_area.sql, steps/<etapa>.ts (listados em steps/index.ts) e schema/compact/, que roda depois das etapas
   src/recommendation/      Candidatos, utilidade, ordem; signals/<caminho>.ts, constraints/<nome>.ts, panel/<régua>.ts
   src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
-  src/compat/              as regras de texto, número e ordem do motor antigo que a saída mantém
+  src/compat/              formatação, datas e valores tipados que preservam o fato_id e a ordem
   src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
   src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<campo>.ts, vocabulário em config/request_reading.toml
   src/stremio/             o add-on pessoal do Stremio: o link (só o hash do token), as Aberturas e as Perguntas do Stremio, os catálogos
@@ -34,8 +34,6 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/stats/               Estatísticas: o período dá o conjunto de filmes (film-set.ts), cada seção é sections/<seção>.ts, listada em sections/index.ts; group/ dá as do grupo (#612)
   src/<área>/              o resto: people, episodes (o histórico de Episódios vistos e o Progresso), households, sessions, billboard, catalog, sources, imports, export, evaluation, verify, consult, social (o Perfil e a regra de Visibilidade)
   test/                    Vitest pela costura de test/fixture.ts; o global-setup monta a fixture com o `rebuild` do motor
-    **/__snapshots__/      saídas inteiras gravadas do motor em Python antes de ele sair (test/expected.ts)
-    **/golden/             vetores de ouro (*.jsonl.gz) do Python, gravados uma vez
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<nome>.ts, um por arquivo, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz
   scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, anon-copy.ts com anonymize.ts, db-build.ts, db-rebuild.ts, data-store.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, embeddings.ts com o run.py da GPU em embeddings/, tag-labels.ts com a tag-labels-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh, cutover-wizard.sh, cloudflare-wizard.sh e cloudflare.ts, a zona do Cloudflare; ADR 0006) e o login do MCP para o Claude Code (mcp-token.ts)
@@ -57,7 +55,7 @@ Cada ponto de extensão é um arquivo novo numa pasta (ferramenta MCP, etapa de 
 O código é em inglês: nomes de arquivo e pasta, identificadores, comentários, mensagens de log, nomes das ferramentas do MCP. ADRs, issues, PRs e commits também. Um termo do domínio usa o nome em código do `GLOSSARY.md`; um termo que falta lá entra no glossário antes de virar identificador. Texto da interface, URLs, descrições das ferramentas, `instructions` do MCP e prosa continuam em PT-BR (ADR 0001).
 
 - **Testes só pelas costuras.** Motor: `useFixture()` (`packages/engine/test/fixture.ts`) dá uma cópia da fixture já construída e roda as operações públicas por `makeEngine`, a mesma borda do app e do MCP; nada de importar o interno de uma área. MCP: cliente do SDK sobre `InMemoryTransport`, com o motor de verdade (`packages/mcp-server/test/connect.ts`). Nenhum teste usa rede.
-- **Saída gravada.** Um snapshot em `__snapshots__/` que guarda uma saída inteira foi gravado do motor em Python enquanto o teste de paridade passava. Ele só muda com uma decisão de comportamento (abaixo); nunca rode `vitest -u` para fazer um teste passar. O Vitest do motor não grava snapshot fora do `-u` (`update: 'none'` em `packages/engine/vite.config.ts`): um snapshot que falta faz o teste falhar, também na sua máquina. Antes, um teste que estourava o tempo continuava rodando e gravava a saída dele no `.snap`, como segundo snapshot do teste seguinte. Decisão do agente de 2026-12-09 (#1205, mapa #1189).
+- **Saída do motor.** Verifique o comportamento por `makeEngine` com a fixture, usando exemplos curtos de ordem, Evidência e Força. Ao mexer no cálculo do `fato_id`, confira os IDs conhecidos e a estabilidade entre reconstruções (#1748).
 - **Fixture.** `tests/fixture/catalogo/<tabela>.csv` vai direto para a tabela de mesmo nome; coluna `fato_id` ausente é calculada do conteúdo da linha. O `LEIAME.md` da fixture diz quem deu Nota a quê; acrescente filmes com IDs novos em vez de mudar os existentes.
 - **Força** só sai da régua (`packages/engine/src/evidence/ruler.ts`), por regra fixa. Números que se calibram ficam em `config/weights.toml`.
 - **Fato** tem `fato_id` estável entre reconstruções, Fonte e data.

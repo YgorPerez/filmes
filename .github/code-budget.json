@@ -6,12 +6,12 @@
       "loc": 217776
     },
     "packages/engine/src": {
-      "files": 583,
-      "loc": 97569
+      "files": 578,
+      "loc": 94164
     },
     "packages/engine/test": {
-      "files": 302,
-      "loc": 73899
+      "files": 296,
+      "loc": 73007
     },
     "packages/mcp-server": {
       "files": 82,
@@ -19,7 +19,7 @@
     }
   },
   "total": {
-    "files": 2531,
-    "loc": 398363
+    "files": 2520,
+    "loc": 394166
   }
 }

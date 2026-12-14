@@ -74,6 +74,34 @@ const rebuild = (fixture: Fixture) =>
   })
 
 describe('importTrakt', () => {
+  test('the UTC day and the full precision of a Trakt rating survive reload', async () => {
+    const fixture = useFixture()
+    const zip = traktZip(
+      [],
+      [
+        {
+          name: 'ratings-movies.json',
+          content: fixtureFile('ratings-movies.json')
+            .toString()
+            .replace(
+              '2025-02-05T14:00:00.000Z',
+              '2025-02-05T22:30:00.123456-03:00',
+            ),
+        },
+      ],
+    )
+    await fixture.ok(importZip(zip))
+    const rating = () =>
+      query(
+        fixture,
+        "SELECT data, fato_id FROM notas WHERE pessoa = 'teo' AND filme_id = 'tt9000101'",
+      )
+    const expected = [['2025-02-06', 'trakt:88ffa75e64a9']]
+    expect(await rating()).toEqual(expected)
+    await rebuild(fixture)
+    expect(await rating()).toEqual(expected)
+  })
+
   test('imports the Notas and the history of Trakt', async () => {
     const fixture = useFixture()
     const zip = traktZip()

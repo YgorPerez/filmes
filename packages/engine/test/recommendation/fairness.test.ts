@@ -72,7 +72,7 @@ describe('the slider Justo com o grupo ↔ Maioria', () => {
   test('at Maioria nobody gets the satisfaction line', async () => {
     const fixture = await behind(useFixture())
     // Without the IMDb bonus the order is the utility's, which the
-    // satisfaction moves (whole-output.test.ts).
+    // satisfaction moves (ranking.test.ts).
     const noImdbBonus = weightsWith(
       fixture,
       '\nweight = 0.3\n\n[no_sad]',

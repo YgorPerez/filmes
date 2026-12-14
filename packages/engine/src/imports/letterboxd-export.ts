@@ -15,7 +15,7 @@
 // CSV reader. The `deleted/`, `orphaned/` and `lists/` folders stay out.
 
 import { factId, pyInt } from '../compat/fact-id.ts'
-import { pyHtmlUnescape } from '../compat/html.ts'
+import { decodeHTML } from 'entities'
 import { pyIsoDate, pyParseFloat } from '../compat/parse.ts'
 import {
   letterboxdSlug,
@@ -170,7 +170,7 @@ const rating = (value: string | null, where: string): number | null => {
  * characters. */
 const reviewText = (value: string | null): string | null => {
   if (!value || !pyStrip(value)) return null
-  const text = pyJoinWords(pyHtmlUnescape(value.replace(/<[^>]+>/g, ' ')))
+  const text = pyJoinWords(decodeHTML(value.replace(/<[^>]+>/g, ' ')))
   return text.replace(/ ([,.;:!?])/g, '$1') || null
 }
 

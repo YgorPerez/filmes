@@ -1,9 +1,5 @@
-// Python-compat primitives: where JavaScript's arithmetic, formatting, text
-// rules or ordering differ from the Python engine's, the port goes through
-// these, so its output matches the Python's (map #72, ticket #81).
+// Shared formatting, ordering and typed values used by persisted data.
 export { compareTuple, type PyOrderable } from './compare.ts'
-export { pyExp } from './exp.ts'
-export { pyLog1pInt } from './log1p.ts'
 export {
   factId,
   pyFloat,
@@ -42,8 +38,5 @@ export {
   pyParseInt,
 } from './parse.ts'
 export { pyEmailDate } from './email-date.ts'
-export { pyHtmlUnescape } from './html.ts'
 export { pyDecodeUtf8, type Decoded } from './utf8.ts'
 export { pyIsoInstantUtc } from './datetime.ts'
-export { PyRandom } from './random.ts'
-export { pyMean, ratioToFloat } from './mean.ts'

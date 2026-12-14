@@ -12,8 +12,7 @@
 // serie`): the best three are sorted stably, so the order breaks ties.
 
 import { compareTuple } from '../compat/compare.ts'
-import { pyMean } from '../compat/mean.ts'
-import { pyRound } from '../compat/number.ts'
+import { pyRound, pySum } from '../compat/number.ts'
 import type { Weights } from '../runtime/Weights.ts'
 import { LINK_PREDICATE } from '../sqlite/vocabulary.ts'
 import type { Measures } from './offline.ts'
@@ -190,7 +189,7 @@ const meanOf = (
   const values = Object.values(offline)
     .map((m) => m[metric])
     .filter((v): v is number => v !== null)
-  return values.length ? pyMean(values) : null
+  return values.length ? pySum(values) / values.length : null
 }
 
 const entry = (

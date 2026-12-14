@@ -1,5 +1,5 @@
 // The ml-32m sample (`avaliacao/movielens.py`): 1,000 users drawn with
-// Python's `Random(27)`, held out of the item-item neighbourhood and of the
+// a fixed seed, held out of the item-item neighbourhood and of the
 // MovieLens tags, and measured like the Pessoas.
 
 import { existsSync, readFileSync, statSync } from 'node:fs'
@@ -11,7 +11,6 @@ import { compareTuple } from '../compat/compare.ts'
 import { factId, pyFloat } from '../compat/fact-id.ts'
 import { pyParseFloat, pyParseInt } from '../compat/parse.ts'
 import { pythonError } from '../compat/python-error.ts'
-import { PyRandom } from '../compat/random.ts'
 import { pyReprStr } from '../compat/text.ts'
 import { HIGH_RATING } from '../evidence/ruler.ts'
 import { similarity } from '../rebuild/steps/similarity.ts'
@@ -151,9 +150,18 @@ const drawUsers = (linksCsv: string, ratingsCsv: string) => {
   for (const [userId] of csvColumns(ratingsCsv, RATING_COLUMNS))
     ids.add(int(userId))
   const sorted = [...ids].sort((a, b) => a - b)
-  const drawn = new Set(
-    new PyRandom(SEED).sample(sorted, Math.min(SAMPLE_SIZE, sorted.length)),
-  )
+  // Partial Fisher-Yates with xorshift32 keeps the holdout reproducible
+  // across runs and independent of the order of the ratings CSV.
+  const count = Math.min(SAMPLE_SIZE, sorted.length)
+  let state = SEED
+  for (let i = 0; i < count; i++) {
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    const j = i + Math.floor(((state >>> 0) / 2 ** 32) * (sorted.length - i))
+    ;[sorted[i], sorted[j]] = [sorted[j]!, sorted[i]!]
+  }
+  const drawn = new Set(sorted.slice(0, count))
   return { films, drawn }
 }
 

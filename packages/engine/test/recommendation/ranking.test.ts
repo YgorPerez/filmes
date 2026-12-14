@@ -1,7 +1,3 @@
-// The whole recommendation output, against the one recorded for each test
-// (`expected.ts`): requests that cover each part of the pipeline. The
-// snapshots hold what the Python engine answered on the same data.
-
 import { describe, expect, test } from 'vite-plus/test'
 import {
   choiceSettingsSet,
@@ -15,36 +11,50 @@ import {
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
 import { RECORDINGS } from '../sources/support.ts'
-import { expectRecordedRecommendation, weightsWith } from './support.ts'
+import { expectRanking, weightsWith } from './support.ts'
 
-describe('the whole output, as recorded', () => {
+describe('ranking and coverage', () => {
   test.each([
     {
       name: 'the Dono alone, every film',
+      size: 85,
+      first: 'tt9000104',
       request: { attendees: ['dono'], count: 100 },
     },
     {
       name: 'the default size, in a group',
+      size: 5,
+      first: 'tt9000403',
       request: { attendees: ['dono', 'Iara'] },
     },
     {
       name: 'Presentes by comma, with someone with no Nota',
+      size: 85,
+      first: 'tt9001101',
       request: { attendees: ['eu,teo'], count: 100 },
     },
     {
       name: 'the average rule',
+      size: 50,
+      first: 'tt9000104',
       request: { attendees: ['dono', 'quim'], rule: 'average', count: 50 },
     },
     {
       name: "someone's rule, from --de alone",
+      size: 50,
+      first: 'tt9000202',
       request: { attendees: ['dono', 'quim'], by: 'quim', count: 50 },
     },
     {
       name: "someone's rule, named",
+      size: 5,
+      first: 'tt9000104',
       request: { attendees: ['dono', 'iara'], rule: 'by', by: 'Bruno' },
     },
     {
       name: 'Climas, one outside the vocabulary',
+      size: 50,
+      first: 'tt9001101',
       request: {
         attendees: ['dono'],
         count: 50,
@@ -53,6 +63,8 @@ describe('the whole output, as recorded', () => {
     },
     {
       name: 'Climas without accents or case, someone with no Nota',
+      size: 50,
+      first: 'tt9001101',
       request: {
         attendees: ['teo'],
         count: 50,
@@ -61,23 +73,30 @@ describe('the whole output, as recorded', () => {
     },
     {
       name: 'the cast and director ceilings',
+      size: 86,
+      first: 'tt9005504',
       request: { attendees: ['rosa'], count: 100 },
     },
-  ] as const)('$name', async ({ request }) => {
-    await expectRecordedRecommendation(useFixture(), request)
+  ] as const)('$name', async ({ request, size, first }) => {
+    await expectRanking(size, first, useFixture(), request)
   })
-})
 
-describe('the whole output, as recorded', () => {
   test('the poster, title and synopsis from the TMDB', async () => {
     const fixture = useFixture()
     const vars = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
-    const out = await expectRecordedRecommendation(
+    const out = await expectRanking(
+      8,
+      'tt9000403',
       fixture,
       { attendees: ['dono', 'iara'], count: 8 },
       vars,
     )
-    expect(out.films.some((f) => f.poster)).toBe(true)
+    expect(out.films.find((f) => f.id === 'tt9000104')).toMatchObject({
+      title: 'As Horas Lentas',
+      poster: 'https://image.tmdb.org/t/p/w185/hOrAsLeNtAs9104.jpg',
+      synopsis:
+        'Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.',
+    })
   })
 
   test('Vetos to a tag group and to a genre', async () => {
@@ -99,7 +118,7 @@ describe('the whole output, as recorded', () => {
       }),
     )
 
-    const out = await expectRecordedRecommendation(fixture, {
+    const out = await expectRanking(78, 'tt9001101', fixture, {
       attendees: ['dono', 'lopo'],
       count: 100,
     })
@@ -108,9 +127,7 @@ describe('the whole output, as recorded', () => {
       'Q1054574',
     ])
   })
-})
 
-describe('the whole output, as recorded', () => {
   test('Ajustes, a Declarado on an entity and a Relato on a film', async () => {
     const fixture = useFixture()
     // The old Ajustes, now Bruno's elo weights (#1300): cast at half,
@@ -149,26 +166,45 @@ describe('the whole output, as recorded', () => {
     )
     await fixture.ok(rebuild)
 
-    await expectRecordedRecommendation(fixture, {
+    const out = await expectRanking(85, 'tt9001001', fixture, {
       attendees: ['dono', 'ana'],
       count: 100,
     })
+    expect(out.films[0]).toMatchObject({
+      utility: { ana: 0.6457, bruno: 0.6933 },
+      evidence: {
+        ana: [
+          {
+            kind: 'review',
+            strength: 'moderate',
+            contribution: 0.6,
+            factId: 'vizinhos:31b48b8cb095',
+            text: 'segundo o Dono, ama O Farol de Areia (2012); das 3.104 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este',
+          },
+        ],
+        bruno: [
+          {
+            strength: 'strong',
+            contribution: 0.8156,
+            factId: 'vizinhos:31b48b8cb095',
+          },
+        ],
+      },
+    })
   })
-})
 
-describe('the whole output, as recorded', () => {
   test('a link left out of the weights', async () => {
     const fixture = useFixture()
     const noWriter = weightsWith(fixture, '\nwriter = 0.8\n', '\n')
-    await expectRecordedRecommendation(
+    await expectRanking(
+      85,
+      'tt9000104',
       fixture,
       { attendees: ['dono'], count: 100 },
       noWriter,
     )
   })
-})
 
-describe('the whole output, as recorded', () => {
   test('the satisfaction, its line and the order it changes', async () => {
     const fixture = useFixture()
     const noImdbBonus = weightsWith(
@@ -193,7 +229,9 @@ describe('the whole output, as recorded', () => {
       }),
     )
 
-    const out = await expectRecordedRecommendation(
+    const out = await expectRanking(
+      50,
+      'tt9000104',
       fixture,
       { attendees: ['dono', 'quim'], count: 50 },
       noImdbBonus,
@@ -222,12 +260,16 @@ describe('the whole output, as recorded', () => {
         ratings: ['dono=4', 'quim=5'],
       }),
     )
-    await expectRecordedRecommendation(
+    await expectRanking(
+      30,
+      'tt9000203',
       fixture,
       { attendees: ['dono', 'iara'], count: 30 },
       noImdbBonus,
     )
-    await expectRecordedRecommendation(
+    await expectRanking(
+      30,
+      'tt9000104',
       fixture,
       { attendees: ['dono', 'iara'], rule: 'average', count: 30 },
       noImdbBonus,

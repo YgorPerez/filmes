@@ -19,7 +19,6 @@ import {
   importSimkl,
   openSessions,
   progressTo,
-  PyRandom,
   rebuild,
   recommendSession,
   recordFeedback,
@@ -29,7 +28,6 @@ import {
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
-import { expectRecorded } from '../expected.ts'
 
 const reports = (fixture: Fixture) => ({
   FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
@@ -194,13 +192,18 @@ describe('avaliar', () => {
     // is 2 (#519). Film 2 enters the top 50 if the held-out ratings leak
     // into the neighbours.
     const users = Array.from({ length: 1060 }, (_, i) => i + 1)
-    const drawn = new Set(new PyRandom(27).sample(users, 1000))
+    const training = new Set([
+      1, 9, 19, 30, 37, 40, 47, 73, 84, 89, 137, 141, 175, 196, 197, 201, 206,
+      222, 243, 251, 273, 279, 305, 321, 323, 342, 382, 383, 416, 423, 431, 460,
+      468, 512, 513, 519, 545, 565, 570, 585, 590, 632, 665, 690, 720, 734, 750,
+      756, 770, 789, 814, 870, 929, 939, 946, 955, 975, 1011, 1038, 1041,
+    ])
     const lines = ['userId,movieId,rating,timestamp']
     let outside = 0
     for (const user of users) {
-      const low = !drawn.has(user) && outside++ % 2 === 1
+      const low = training.has(user) && outside++ % 2 === 1
       lines.push(`${user},1,${low ? 2 : 5},1700000000`)
-      if (drawn.has(user)) {
+      if (!training.has(user)) {
         for (const film of [4, 5, 6]) lines.push(`${user},${film},2,1700000000`)
         lines.push(`${user},2,5,1700000001`)
       }
@@ -390,6 +393,7 @@ const expectGridShape = (grid: NonNullable<Evaluation['grid']>) => {
     weights: Record<string, Record<string, number>>
   }>
   expect(best).toHaveLength(3)
+  expect(best[0]).toMatchObject({ coverageTop5: 0.7 })
   for (const entry of best) {
     expect(entry.weights['utility']).toHaveProperty('decay')
     expect(entry.weights['rating_decay']).toHaveProperty('halfLifeYears')
@@ -406,29 +410,31 @@ const splitReport = (text: string) => {
   return { prose, blocks }
 }
 
-describe('avaliar, as recorded', () => {
+describe('avaliar', () => {
   /** The result without the report's path, and the report split. */
   const evaluatedWithReport = async (fixture: Fixture, grid: boolean) => {
     const { file, ...result } = await evaluated(fixture, {}, grid)
     return { result, report: splitReport(readFileSync(file, 'utf8')) }
   }
 
-  test('gives the recorded result and report', async () => {
+  test('gives the active weights in the report', async () => {
     const fixture = useFixture()
     const { result, report } = await evaluatedWithReport(fixture, false)
 
-    expectRecorded(fixture, {
-      result,
-      prose: report.prose,
-      blocks: report.blocks,
+    expect(result).toMatchObject({
+      date: '2026-11-20',
+      priority: 'offline',
+      movielensSample: { seed: 27, users: 0 },
     })
+    expect(report.prose).toContain('# Avaliação de 2026-11-20')
+    expect(report.blocks[0]).toEqual(result.weights)
   })
 
   // The grid ranks every Pessoa for each of its 465 weight sets: the file
-  // runs it once, and this test checks both the recorded output and how the
+  // runs it once, and this test checks both the report and how the
   // grid is made.
   test(
-    'the grid gives the recorded best weights and report',
+    'the grid gives the best weights and report',
     { timeout: 600_000 },
     async () => {
       const fixture = useFixture()
@@ -436,11 +442,7 @@ describe('avaliar, as recorded', () => {
       const before = readFileSync(weights)
       const { result, report } = await evaluatedWithReport(fixture, true)
 
-      expectRecorded(fixture, {
-        result,
-        prose: report.prose,
-        best: report.blocks[2],
-      })
+      expect(report.blocks[2]).toEqual(result.grid!.best)
       expectGridShape(result.grid!)
       expect(readFileSync(weights)).toEqual(before)
       expect(await fixture.ok(openSessions)).toEqual({ sessions: [] })

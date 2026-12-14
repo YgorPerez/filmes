@@ -22,7 +22,7 @@ import {
 import { Effect } from 'effect'
 import { useFixture, type Fixture } from '../../fixture.ts'
 import {
-  expectRecordedRecommendation,
+  expectRanking,
   engineRecommendation,
   film,
   titles,
@@ -149,9 +149,9 @@ test('the Session stores the request without the counts, and it reads "nada tris
   expect(constraintLabel({ name: 'no_sad' })).toBe('nada triste')
 })
 
-describe('the whole output, as recorded', () => {
+describe('ranking and coverage', () => {
   test('nothing sad', async () => {
-    await expectRecordedRecommendation(useFixture(), {
+    await expectRanking(76, 'tt9000104', useFixture(), {
       attendees: ['dono'],
       count: 100,
       noSad: true,

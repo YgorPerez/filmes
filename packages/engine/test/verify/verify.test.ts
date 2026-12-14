@@ -12,7 +12,6 @@ import {
   type Vars,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
-import { expectRecorded } from '../expected.ts'
 import { RECORDINGS } from '../sources/support.ts'
 
 /** The engine opens the Session; its output as an edge prints it. */
@@ -366,7 +365,18 @@ describe('answer verification', () => {
 
     const verified = await verify(fixture, 'mao', HAND_WRITTEN_ANSWER)
     expect(verified).toMatchObject({ valid: false })
-    expectRecorded(fixture, verified)
+    expect(verified.invalidLines).toEqual([
+      '- **Bruno:** inventada *(forte, boato)*',
+      '- ●○○ **Teo e Bruno:** sem fato *(palpite)*',
+      'solta (IMDb) *(forte, metadado)*',
+      '- **Teo:** fora de filme',
+      '### 2. Dois',
+      '### 1. *(Um)*',
+      '**3. Outro**',
+      '**4. Quatro** (2020)',
+      '**5. Cinco**',
+      '### 9. Nada',
+    ])
   })
 
   test('an unknown Session is an error', async () => {

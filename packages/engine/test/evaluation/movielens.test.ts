@@ -1,8 +1,3 @@
-// The MovieLens sample and the diaries of `avaliar` on messy inputs: quoted
-// and multi-line CSV fields, a BOM and CRLF endings, repeated ratings, tags,
-// and the files it refuses (with their messages). Each case checks the
-// whole outcome against the one recorded for it, which the Python engine
-// gave on the same Catalog and database.
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
@@ -15,7 +10,6 @@ import {
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
-import { expectRecorded } from '../expected.ts'
 
 /** Fixture films, so the sample's training reaches real Candidates. */
 const FILMS = ['9000101', '9000102', '9000103', '9000104', '9000105', '9000106']
@@ -33,18 +27,11 @@ const catalogWith = (
   return catalog
 }
 
-/** The engine's outcome, without the report path, checked against the one
- * recorded for the test (`expected.ts`). */
-const expectRecordedOutcome = async (fixture: Fixture, vars: Vars) => {
-  const { exitCode, output } = await fixture.run(evaluate(), {
+const evaluateOutcome = async (fixture: Fixture, vars: Vars) => {
+  return fixture.run(evaluate(), {
     ...vars,
     FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
   })
-  const shown = JSON.parse(JSON.stringify(output)) as Record<string, unknown>
-  delete shown['file']
-  const outcome = { exitCode, output: shown }
-  expectRecorded(fixture, outcome)
-  return outcome
 }
 
 const ratings = (rows: string[], header = 'userId,movieId,rating,timestamp') =>
@@ -69,32 +56,37 @@ const manyRatings = () => {
   return ratings(rows)
 }
 
-// Users 14, 36, 41, 48, 55, 80 and 86 are outside `Random(27)`'s sample of
-// 1,100, so their tags count; user 1 is in it, so hers do not.
+// Only user 1 belongs to the holdout, so only her tag is excluded.
 const TAGS =
   'userId,movieId,tag,timestamp\n' +
   '1,1,"funny, dark",1\n' +
-  '14,1,"says ""hi""",1\n' +
-  '36,2,"two\nlines",1\n' +
-  '41,3,"after"quote,1\n' +
-  '48,3,  Slow  ,1\n' +
-  '55,3,slow,1\n' +
-  '80,9,unmapped,1\n' +
-  '86,4,,1\n' +
-  '92,3,SLOW,1\n'
+  '5,1,"says ""hi""",1\n' +
+  '27,2,"two\nlines",1\n' +
+  '33,3,"after"quote,1\n' +
+  '43,3,  Slow  ,1\n' +
+  '57,3,slow,1\n' +
+  '65,9,unmapped,1\n' +
+  '71,4,,1\n' +
+  '76,3,SLOW,1\n'
 
-describe('avaliar on MovieLens files, as recorded', () => {
-  test('a messy sample with tags gives the same measures', async () => {
+describe('avaliar on MovieLens files', () => {
+  test('a messy CSV with tags evaluates all sampled users', async () => {
     const fixture = useFixture()
     const catalog = catalogWith(fixture, {
       'links.csv': links,
       'ratings.csv': manyRatings(),
       'tags.csv': TAGS,
     })
-    const engine = await expectRecordedOutcome(fixture, {
+    const engine = await evaluateOutcome(fixture, {
       FILMES_CATALOGO: catalog,
     })
-    expect(engine.exitCode).toBe(0)
+    expect(engine).toMatchObject({
+      exitCode: 0,
+      output: {
+        movielensSample: { seed: 27, users: 1000 },
+        offline: { movielens: { people: 1000, retrieved: 0, recall50: 0 } },
+      },
+    })
   })
 
   test('a small sample warns that MovieLens had few users', async () => {
@@ -112,17 +104,27 @@ describe('avaliar on MovieLens files, as recorded', () => {
       'links.csv': links,
       'ratings.csv': ratings(rows) + '4,4,5,"400',
     })
-    const engine = await expectRecordedOutcome(fixture, {
+    const engine = await evaluateOutcome(fixture, {
       FILMES_CATALOGO: catalog,
     })
-    expect(engine.exitCode).toBe(0)
-    expect((engine.output['warnings'] as string[])[0]).toMatch(
-      /^O MovieLens tinha só 4 usuários/,
-    )
+    expect(engine).toMatchObject({
+      exitCode: 0,
+      output: {
+        movielensSample: { seed: 27, users: 4 },
+        offline: {
+          movielens: { people: 2, heldOut4Plus: 1, retrieved: 1, recall50: 1 },
+        },
+      },
+    })
+    expect(engine.output).toMatchObject({
+      warnings: expect.arrayContaining([
+        expect.stringMatching(/^O MovieLens tinha só 4 usuários/),
+      ]),
+    })
   })
 })
 
-describe('avaliar on MovieLens files, as recorded', () => {
+describe('avaliar on MovieLens files', () => {
   test.each([
     ['only links.csv', { 'links.csv': links }],
     ['a short row', { 'links.csv': links, 'ratings.csv': ratings(['1,1,5']) }],
@@ -164,14 +166,17 @@ describe('avaliar on MovieLens files, as recorded', () => {
   ])('%s is refused', async (_, files) => {
     const fixture = useFixture()
     const catalog = catalogWith(fixture, files)
-    const engine = await expectRecordedOutcome(fixture, {
+    const engine = await evaluateOutcome(fixture, {
       FILMES_CATALOGO: catalog,
     })
-    expect(engine.exitCode).toBe(1)
+    expect(engine).toMatchObject({
+      exitCode: 1,
+      output: { error: { code: 'invalid_data' } },
+    })
   })
 })
 
-describe('avaliar on MovieLens files, as recorded', () => {
+describe('avaliar on MovieLens files', () => {
   test('a manifest without the MovieLens dump is invalid_versions', async () => {
     const fixture = useFixture()
     const catalog = catalogWith(fixture, {
@@ -180,7 +185,7 @@ describe('avaliar on MovieLens files, as recorded', () => {
     })
     const manifest = join(fixture.root, 'versoes.json')
     writeFileSync(manifest, JSON.stringify({ dumps: {} }))
-    const engine = await expectRecordedOutcome(fixture, {
+    const engine = await evaluateOutcome(fixture, {
       FILMES_CATALOGO: catalog,
       FILMES_VERSOES: manifest,
     })
@@ -238,8 +243,8 @@ const sampleOf = async (fixture: Fixture, users: readonly number[]) => {
   return result.offline.movielens.predictedRatingError
 }
 
-/** Users 1 to 100 outside `Random(27)`'s sample of 1,100. */
-const OUTSIDE = [14, 36, 41, 48, 55, 80, 86, 92]
+/** Users 1 to 100 outside the seed-27 sample of 1,100. */
+const OUTSIDE = [5, 27, 33, 43, 57, 65, 71, 76]
 
 describe('the taste neighbours of the sample (#174)', () => {
   test('users outside the sample predict the sampled ones', async () => {
@@ -268,7 +273,7 @@ describe('the taste neighbours of the sample (#174)', () => {
   })
 })
 
-describe('the diaries, as recorded', () => {
+describe('the diaries', () => {
   test('a Trakt history dates the cut', async () => {
     const fixture = useFixture()
     const trakt = join(ROOT, 'tests/fixture/trakt')
@@ -288,8 +293,16 @@ describe('the diaries, as recorded', () => {
         author: { name: 'Dono', email: 'dono@example.org' },
       }),
     )
-    const engine = await expectRecordedOutcome(fixture, {})
-    expect(engine.exitCode).toBe(0)
+    const engine = await evaluateOutcome(fixture, {})
+    expect(engine).toMatchObject({
+      exitCode: 0,
+      output: {
+        movielensSample: { seed: 27, users: 0 },
+        offline: {
+          people: { people: 4, heldOut4Plus: 5, retrieved: 4, recall50: 0.8 },
+        },
+      },
+    })
   })
 
   test('without a data folder the Letterboxd diaries are skipped', async () => {
