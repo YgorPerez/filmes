@@ -1,3 +1,8 @@
+import {
+  type StoreState,
+  RestartStore,
+  fileIdentity,
+} from '../runtime/RestartStore.ts'
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { Effect, Clock, Context, Layer } from 'effect'
@@ -519,6 +524,10 @@ export interface DataStoreShape {
     options: WriteOptions,
     use: (db: Connection | null) => Effect.Effect<A, E, R>,
   ) => Effect.Effect<A, E | EngineError | SqliteError | GitError, R>
+  /** Where users.sqlite is: its file and its last change (#1800). Only the
+   * sqlite store has one; the git store says nothing, and the start-up
+   * reload then always runs. */
+  readonly state?: Effect.Effect<StoreState, EngineError>
   /** Pushes what is queued, now, after any push already running. A
    * failure is recorded in the status, not returned. */
   readonly push: Effect.Effect<PushStatus>
@@ -822,19 +831,43 @@ const makeSqliteStore = Effect.gen(function* () {
     new Date(millis).toISOString(),
   )
 
+  /** After both COMMITs: the derived database holds users.sqlite up to
+   * `after` if it held it up to `before` (`RestartStore`, #1800). */
+  const advanceMark = (changes: { before: number; after: number }) =>
+    Effect.gen(function* () {
+      const path = yield* usersPath
+      yield* (yield* RestartStore).advance(
+        fileIdentity(path),
+        changes.before,
+        changes.after,
+      )
+    })
+
   /** Runs `use` with users.sqlite inside `BEGIN IMMEDIATE`, then records
    * it in `changes` and commits. The caller holds the write lock. */
+  /** The last change of users.sqlite, in a connection to it. */
+  const lastChange = (db: DatabaseSync) =>
+    Number(
+      db.prepare('SELECT coalesce(max(id), 0) AS id FROM changes').get()?.[
+        'id'
+      ] ?? 0,
+    )
+
   const committed = <A, E, R>(
     options: WriteOptions,
     use: Effect.Effect<A, E, R>,
     paths: Set<string> = new Set(),
+    changes: { before: number; after: number } = { before: 0, after: 0 },
   ) =>
     Effect.acquireUseRelease(
       Effect.flatMap(usersPath, (path) => openUsers(env.usersPool, path)),
       (db) =>
         Effect.gen(function* () {
           yield* Effect.try({
-            try: () => db.exec('BEGIN IMMEDIATE'),
+            try: () => {
+              db.exec('BEGIN IMMEDIATE')
+              changes.before = lastChange(db)
+            },
             catch: sqliteError,
           })
           const tx: Transaction = { db, paths }
@@ -856,6 +889,7 @@ const makeSqliteStore = Effect.gen(function* () {
                   options.message,
                   JSON.stringify([...tx.paths].sort()),
                 )
+              changes.after = lastChange(db)
               db.exec('COMMIT')
             },
             catch: sqliteError,
@@ -975,25 +1009,37 @@ const makeSqliteStore = Effect.gen(function* () {
       ),
     transaction: (options, use) => {
       const paths = new Set<string>()
-      return sqlite.writeScoped(
-        () => paths,
-        (db) => committed(options, use(db), paths),
-      )
+      const changes = { before: 0, after: 0 }
+      return sqlite
+        .writeScoped(
+          () => paths,
+          (db) => committed(options, use(db), paths, changes),
+        )
+        .pipe(Effect.tap(() => advanceMark(changes)))
     },
     transactionFiles: (options, use) =>
       Effect.gen(function* () {
         const paths = new Set<string>()
         const database = yield* env.path('database')
+        const changes = { before: 0, after: 0 }
         if (yield* Effect.sync(() => existsSync(database)))
-          return yield* sqlite.writeScoped(
-            () => paths,
-            (db) => committed(options, use(db), paths),
-          )
+          return yield* sqlite
+            .writeScoped(
+              () => paths,
+              (db) => committed(options, use(db), paths, changes),
+            )
+            .pipe(Effect.tap(() => advanceMark(changes)))
         return yield* sqlite.exclusiveScoped(
           () => paths,
           committed(options, use(null), paths),
         )
       }),
+    state: Effect.flatMap(usersPath, (path) =>
+      Effect.map(
+        reading((db) => lastChange(db)),
+        (changeId): StoreState => ({ users: fileIdentity(path), changeId }),
+      ),
+    ),
     push: pusher.push,
     status: pusher.status,
     alertStatus: pusher.alertStatus,

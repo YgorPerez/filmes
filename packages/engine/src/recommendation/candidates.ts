@@ -22,6 +22,7 @@ import {
   ratingPercentile,
 } from '../evidence/ruler.ts'
 import { AccountAccess, ownerOf, Run, cachedRead } from '../runtime/Run.ts'
+import { RestartStore } from '../runtime/RestartStore.ts'
 import { createHash } from 'node:crypto'
 import type { BetRecord } from '../sessions/votes.ts'
 import { NEUTRAL_UTILITY, type Round } from './preferences.ts'
@@ -1090,7 +1091,9 @@ const mostSimilar = (
  * similar first; on a tie, by id. A pair's Parecença does not depend on
  * the other films measured, so the ranking over every Candidato, read
  * once per database file (`Connection.memo`, #888), gives any subset's
- * order: the grid, its redraws and each `expandSeed` measure a seed once. */
+ * order: the grid, its redraws and each `expandSeed` measure a seed once.
+ * A ranking measured before a restart of the same code on the same file
+ * is read back from the cache file instead (`RestartStore`, #1800). */
 const similarRanking = (
   pool: Pool,
   reference: string,
@@ -1098,6 +1101,9 @@ const similarRanking = (
   pool.db.memo(
     `seed-grid-similar:${reference}`,
     Effect.gen(function* () {
+      const kept = yield* RestartStore
+      const before = yield* kept.ranking(reference)
+      if (before !== undefined) return before
       const { similar, model_tags } = pool.weights
       const pairs = yield* measure(
         pool.db,
@@ -1107,10 +1113,12 @@ const similarRanking = (
         pool.eligible,
         { forOrder: true },
       )
-      return [...pairs]
+      const ranking = [...pairs]
         .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)
         .sort((a, b) => compareTuple([-a[1], a[0]], [-b[1], b[0]]))
         .map(([id]) => id)
+      yield* kept.keepRanking(reference, ranking)
+      return ranking
     }),
   )
 
@@ -1218,9 +1226,12 @@ const WITH_SEEDS = `SELECT pessoa FROM (
  * with a Nota or a watchlist: her own grid of films. A group's grid takes
  * turns over its members' seeds, the best first, so it mostly reads seeds
  * her own grid already measured (`similarRanking` keeps them by the file),
- * and the first Pedir filme after a restart does not measure them. A
+ * and the first Pedir filme after a restart does not measure them. After a
+ * restart of the same code, the rankings come back from the cache file. A
  * Pessoa whose grid fails is skipped. Gives how many grids it made. */
 export const warmSeedGrids: GridEffect<number> = Effect.gen(function* () {
+  // Rankings of another Catálogo, weights or code are never read again.
+  yield* (yield* RestartStore).dropOtherRankings
   const sqlite = yield* Sqlite
   const people = yield* sqlite.read((db) => db.all(WITH_SEEDS))
   let warmed = 0

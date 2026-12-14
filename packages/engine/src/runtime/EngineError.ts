@@ -479,8 +479,12 @@ export { Weights }
 //     FILMES_RESULT_CACHE_MB  how much memory the cache of heavy read
 //                          results may take, in MB (default 32; 0 turns it
 //                          off; #890)
+//     FILMES_COMMIT        the commit the code was built from (the deploy's
+//                          image sets it). Set, what holds across a restart
+//                          is kept under it (`restart-store.ts`, #1800);
+//                          unset, nothing is
 //
-// The last eight came after the Python engine (which never committed), so they are named in English like the app's
+// The last nine came after the Python engine (which never committed), so they are named in English like the app's
 // `FILMES_DATABASE`. Environment only, never local.toml: only the VPS pushes (ADR 0005).
 //
 // A variable wins over `[paths]` in local.toml. An empty variable counts as unset, as in Python.
@@ -645,6 +649,9 @@ export interface EnvironmentShape {
   /** `FILMES_HOJE` when set. Code asks `Run` (or `Today`) for today, never
    * this. */
   readonly fixedToday: string | undefined
+  /** `FILMES_COMMIT`: the commit the code was built from, or undefined in
+   * a checkout (dev, tests), where nothing is kept across a restart. */
+  readonly commit: string | undefined
   /** A path that must be set: `missing_config` names the variable and the
    * `local.toml` key that set it. */
   readonly path: (name: PathName) => Effect.Effect<string, EngineError>
@@ -799,6 +806,7 @@ const parseRuntimeOptions = Effect.fnUntraced(function* (get: Getter) {
     sqliteMmapBytes: Number(mmap) * 1024 * 1024,
     resultCacheBytes: Number(resultCache) * 1024 * 1024,
     fixedToday: pinned === undefined ? undefined : yield* checkToday(pinned),
+    commit: get('FILMES_COMMIT'),
   }
 })
 

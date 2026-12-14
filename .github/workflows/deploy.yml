@@ -119,6 +119,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: ghcr.io/ygorperez/filmes-app:sha-${{ github.sha }}
+          build-args: FILMES_COMMIT=${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           provenance: false
           sbom: false

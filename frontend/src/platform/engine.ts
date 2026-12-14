@@ -2,7 +2,7 @@ import { dirname, join } from 'node:path'
 import {
   makeAdminJobs,
   makeEngine,
-  reloadData,
+  reloadIfBehind,
   warmGallery,
   warmSeedGrids,
   type AdminJobs,
@@ -150,7 +150,8 @@ export const appLinkEngine = (): Engine =>
 
 /** Reloads filmes-dados into the live database (#104): the database
  * `db:publish` swapped in was built from an older filmes-dados than the one
- * the app has been writing to. Never rejects: a failure goes to the log and
+ * the app has been writing to. A restart of the same image on the same
+ * database skips it when nothing reached users.sqlite alone (#1800). Never rejects: a failure goes to the log and
  * the app serves what the database has (the pages that cannot work say the
  * engine is not ready). */
 export async function reloadOnStart(
@@ -163,11 +164,13 @@ export async function reloadOnStart(
     return
   }
   const started = performance.now()
-  const outcome = await engine.run(reloadData)
+  const outcome = await engine.run(reloadIfBehind)
   const ms = Math.round(performance.now() - started)
   if (outcome.exitCode === 0)
     log(
-      `engine: reloaded ${outcome.output.people.length} Pessoas and ${outcome.output.sessions.length} Sessions in ${ms}ms`,
+      outcome.output.skipped
+        ? `engine: the database already holds users.sqlite, no reload (${ms}ms)`
+        : `engine: reloaded ${outcome.output.people.length} Pessoas and ${outcome.output.sessions.length} Sessions in ${ms}ms`,
     )
   else
     log(

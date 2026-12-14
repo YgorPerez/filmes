@@ -53,6 +53,13 @@ USER node
 # of the pair Nginx is not using (`scripts/vps.ts`).
 EXPOSE 3000
 
+# The commit the image was built from (`deploy.yml`): what the engine keeps
+# across a restart is kept under it, so a deploy never reads what older
+# code computed (`packages/engine/src/runtime/RestartStore.ts`, #1800).
+# Last, since it changes with every build.
+ARG FILMES_COMMIT
+ENV FILMES_COMMIT=${FILMES_COMMIT}
+
 # Each request goes to stdout as `GET /path 200 12ms`, without the query
 # (`src/platform/request-log.ts`), and that is what `docker logs` shows.
 CMD ["node", "server/index.mjs"]
