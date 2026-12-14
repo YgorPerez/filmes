@@ -1,3 +1,5 @@
+import { command } from '../../test/domain-command'
+import { phoneVotesInput } from '#/content/billboard-input'
 // The same phone saves each não the moment she taps it, takes it back on
 // Desfazer, and deals a batch of 5 after a deck with no sim (#1586).
 import { join } from 'node:path'
@@ -31,13 +33,11 @@ test('a não alone counts at once, Desfazer brings the film back, and a batch is
       phoneDeal(session, 'bruno', ask, engine, database)
     const post = (body: string[][]) =>
       phoneVoteAction(
-        new Request(`${ORIGIN}/sessoes/${session}/escolher`, {
-          method: 'POST',
+        command(phoneVotesInput, {
           headers: {
             origin: ORIGIN,
-            'content-type': 'application/x-www-form-urlencoded',
           },
-          body: new URLSearchParams(body).toString(),
+          fields: new URLSearchParams(body).toString(),
         }),
         { person: 'bruno' },
         session,

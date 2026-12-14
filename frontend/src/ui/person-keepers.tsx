@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Keeper } from '@filmes/engine'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 import { buttonClass } from './ds/button-class'
 import { ActionForm, Submit } from './person-parts'
 import { KEEPERS } from './person-keepers.copy'
@@ -49,16 +49,12 @@ export function KeepersFold({
                 <div className="mt-sm flex max-w-[360px] flex-col gap-sm rounded-field bg-surface-2 p-lg">
                   <p className="text-meta">{KEEPERS.warning(keeper.name)}</p>
                   <ActionForm
+                    values={{ cuidador: keeper.person }}
                     slug={slug}
                     action="tirar-cuidador"
                     label={KEEPERS.confirm(keeper.name)}
                     busy={KEEPERS.busy}
                   >
-                    <input
-                      type="hidden"
-                      name="cuidador"
-                      value={keeper.person}
-                    />
                     <Submit>{KEEPERS.confirm(keeper.name)}</Submit>
                   </ActionForm>
                 </div>

@@ -1,3 +1,5 @@
+import { choiceSettingsInput } from '#/content/taste-inputs'
+import { command } from '../../test/domain-command'
 // Como o app escolhe on the web (#1000): the screen reads her settings, the
 // form saves what she picked (only what is off the default stays), "Voltar
 // ao padrão" takes them all back, and a value the engine refuses or a post
@@ -10,7 +12,6 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { Route as Post } from '#/routes/meu-gosto/como-escolhe/enviar'
 import {
   choiceSettingsAction,
   choiceSettingsPage,
@@ -26,12 +27,10 @@ const BRUNO = {
 }
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/meu-gosto/como-escolhe/enviar`, {
-    method: 'POST',
+  const body = new URLSearchParams(fields)
+  return command(choiceSettingsInput, {
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 
@@ -85,10 +84,8 @@ it('saves the form, keeping only what is off the default', async () => {
     'bonus-era': 'nada',
   })
 
-  expect(answer.status).toBe(303)
-  expect(answer.headers.get('location')).toBe(
-    '/meu-gosto/como-escolhe?feito=salvo',
-  )
+  expect(answer.to).toBeDefined()
+  expect(answer.to).toBe('/meu-gosto/como-escolhe?feito=salvo')
   expect(await savedOf(fixture)).toEqual({
     film: { min_rating: 7.5 },
     show: { min_votes: 5000 },
@@ -103,9 +100,7 @@ it('"Voltar ao padrão" takes every value back', async () => {
 
   const answer = await send(fixture, { acao: 'padrao', 'link-cast': '1' })
 
-  expect(answer.headers.get('location')).toBe(
-    '/meu-gosto/como-escolhe?feito=padrao',
-  )
+  expect(answer.to).toBe('/meu-gosto/como-escolhe?feito=padrao')
   expect(await savedOf(fixture)).toEqual({})
 })
 
@@ -115,9 +110,7 @@ it('a value the engine refuses comes back as invalido, and nothing changes', asy
 
   const answer = await send(fixture, { 'film-min_rating': '12' })
 
-  expect(answer.headers.get('location')).toBe(
-    '/meu-gosto/como-escolhe?erro=invalido',
-  )
+  expect(answer.to).toBe('/meu-gosto/como-escolhe?erro=invalido')
   expect(await savedOf(fixture)).toEqual({ links: { cast: 1 } })
 })
 
@@ -130,19 +123,8 @@ it('a form from another site is refused; no Dono goes to the login', async () =>
   )
 
   expect(other.status).toBe(403)
-  expect(nobody.headers.get('location')).toBe('/entrar')
+  expect(nobody.to).toBe('/entrar')
   expect(await savedOf(fixture)).toEqual({})
-})
-
-it('the route sends a POST with no login to the login', async () => {
-  const handlers = Post.options.server?.handlers as {
-    POST: (ctx: { request: Request }) => Promise<Response>
-  }
-
-  const response = await handlers.POST({ request: post({ 'link-cast': '1' }) })
-
-  expect(response.status).toBe(303)
-  expect(response.headers.get('Location')).toBe('/entrar')
 })
 
 it('a Dono sets them for another Pessoa, and comes back to her screen', async () => {
@@ -150,9 +132,7 @@ it('a Dono sets them for another Pessoa, and comes back to her screen', async ()
 
   const answer = await send(fixture, { pessoa: 'iara', 'link-cast': '0' })
 
-  expect(answer.headers.get('location')).toBe(
-    '/meu-gosto/como-escolhe?pessoa=iara&feito=salvo',
-  )
+  expect(answer.to).toBe('/meu-gosto/como-escolhe?pessoa=iara&feito=salvo')
   expect(
     (await fixture.ok(choiceSettings({ person: 'iara' }))).settings,
   ).toEqual({ links: { cast: 0 } })

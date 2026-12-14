@@ -1,3 +1,15 @@
+import type {
+  HouseholdCreateCommand,
+  HouseholdActionCommand,
+} from '#/content/household-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // The Casa pages (#487): the Dono's Casas, a new one, and a Casa's page with
 // its members. Every read and write runs as the logged-in Dono, and the
 // engine shows her only the Casas she is in (#485): to anyone else a Casa
@@ -39,10 +51,8 @@ import {
   type HouseholdRefusal,
   type NewHouseholdForm,
 } from '#/content/household-form'
-import { field } from '#/content/form-fields'
 import type { HouseholdDefaults } from '#/content/household-defaults'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { serviceChoices } from './only-ours'
 import { HISTORY } from '#/ui/household-history.copy'
@@ -367,31 +377,31 @@ function refusalOf(outcome: { output: ErrorOutput }): HouseholdRefusal {
 }
 
 /** The list, saying the Casa a form was about is gone. */
-const goneTo = () => seeOther(`${HOUSEHOLDS_PATH}?erro=casa`)
+const goneTo = () => destination(`${HOUSEHOLDS_PATH}?erro=casa`)
 
 /** `POST /casas/nova/enviar`: creates the Casa as the logged-in Dono, with
  * her in it, and opens its page (`?feito=criada`); refused, back to the
  * form with why and the name typed. */
 export async function householdCreateAction(
-  request: Request,
+  request: HouseholdCreateCommand,
   owner: Owner | null,
   households: Households,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.data
   const refused = (refusal: HouseholdRefusal) => {
     const params = new URLSearchParams({ erro: refusal })
-    const name = field(form, 'nome')
+    const name = form.name?.trim() || undefined
     if (name !== undefined) params.set('nome', name)
-    return seeOther(`${NEW_HOUSEHOLD_PATH}?${params.toString()}`)
+    return destination(`${NEW_HOUSEHOLD_PATH}?${params.toString()}`)
   }
   const input = parseNewHousehold(form)
   if (typeof input === 'string') return refused(input)
   const made = await households.create(input, poster)
   if (made.exitCode !== 0) return refused(refusalOf(made))
-  return seeOther(`${householdPath(made.output)}?feito=criada`)
+  return destination(`${householdPath(made.output)}?feito=criada`)
 }
 
 const NOTICES: Record<
@@ -409,17 +419,17 @@ const NOTICES: Record<
  * Casa goes to the list (`?feito=excluida`), and so does one the Dono can
  * no longer see (`?erro=casa`): she took herself out, or it is gone. */
 export async function householdAction(
-  request: Request,
+  request: HouseholdActionCommand,
   household: string,
   owner: Owner | null,
   households: Households,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const back = (query: string) =>
-    seeOther(`${householdPath(household)}?${query}`)
-  const action = parseHouseholdAction(await request.formData())
+    destination(`${householdPath(household)}?${query}`)
+  const action = parseHouseholdAction(request.data)
   if (typeof action === 'string') return back(`erro=${action}`)
   const done = await households.act(household, action, poster)
   if (done.exitCode !== 0)
@@ -427,9 +437,9 @@ export async function householdAction(
       ? goneTo()
       : back(`erro=${refusalOf(done)}`)
   if (action.kind === 'delete')
-    return seeOther(`${HOUSEHOLDS_PATH}?feito=excluida`)
+    return destination(`${HOUSEHOLDS_PATH}?feito=excluida`)
   if (action.kind === 'remove' && action.person === poster.person)
-    return seeOther(HOUSEHOLDS_PATH)
+    return destination(HOUSEHOLDS_PATH)
   return back(`feito=${NOTICES[action.kind]}`)
 }
 
@@ -446,15 +456,15 @@ export const appNewHouseholdPage = (owner: Owner) =>
 export const appHouseholdPage = (household: string, owner: Owner) =>
   householdPage(household, appHouseholds(), owner)
 
-export const serveHouseholdCreate = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveHouseholdCreate = async (request: HouseholdCreateCommand) => {
+  const { owner, origin } = await identity(request.http)
   return householdCreateAction(request, owner, appHouseholds(), origin)
 }
 
 export const serveHouseholdAction = async (
-  request: Request,
+  request: HouseholdActionCommand,
   household: string,
 ) => {
-  const { owner, origin } = await appPoster(request)
+  const { owner, origin } = await identity(request.http)
   return householdAction(request, household, owner, appHouseholds(), origin)
 }

@@ -11,7 +11,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import type { NominateAnswer } from '#/content/gallery-nominate'
-import type { SearchAnswer } from './kit/film-search'
+import type { SearchAnswer } from './film-search'
 import { nominationReply } from './gallery-nominate'
 import { NOMINATE } from './nominate.copy'
 import { NominateSheet } from './session-nominate'

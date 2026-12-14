@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { ARRIVALS_PATH } from '#/content/arrivals'
 import { GALLERY_PATH } from '#/content/gallery-search'
 import { RELEASES_PATH } from '#/content/releases-address'
@@ -43,7 +44,7 @@ export function ExploreTabs({
         className="flex gap-5 border-b border-line"
       >
         {views.map(({ view, href, label }) => (
-          <a
+          <AppLink
             key={view}
             href={href}
             aria-current={view === current ? 'page' : undefined}
@@ -55,7 +56,7 @@ export function ExploreTabs({
             )}
           >
             {label}
-          </a>
+          </AppLink>
         ))}
       </nav>
     </header>

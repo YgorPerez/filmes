@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { Route as Post } from '#/routes/operacoes/acao'
 import { Route as Report } from '#/routes/operacoes/relatorio[.]md'
 import { Route as Page } from '#/routes/_owner/operacoes'
 
@@ -15,22 +14,6 @@ describe('the Operações routes', () => {
       erro: undefined,
     })
     expect(validate({ sql: 3 })).toMatchObject({ sql: undefined })
-  })
-
-  it('send a form with no Dono session to the login', async () => {
-    const { POST } = (
-      Post.options.server as {
-        handlers: { POST: (ctx: { request: Request }) => Promise<Response> }
-      }
-    ).handlers
-    const response = await POST({
-      request: new Request('http://localhost/operacoes/acao', {
-        method: 'POST',
-        body: new FormData(),
-      }),
-    })
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/entrar')
   })
 })
 

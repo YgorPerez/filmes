@@ -11,7 +11,7 @@ import { Route as Gallery } from '#/routes/_owner/explorar'
 import { Route as RatingMode } from '#/routes/_owner/galeria/avaliar'
 import { Route as Followers } from '#/routes/u/$handle/seguidores'
 import { Route as Following } from '#/routes/u/$handle/seguindo'
-import type { CursorListQuery } from './kit/infinite-list'
+import type { CursorListQuery } from './infinite-list'
 import {
   galleryQuery,
   galleryViewOf,

@@ -1,3 +1,5 @@
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -94,15 +96,14 @@ function fake(
 }
 
 const form = (fields: [string, string][]) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
   return body
 }
 
 const post = (fields: [string, string][], origin: string | null = ORIGIN) =>
-  new Request(`${ORIGIN}/sessoes/nova/enviar`, {
-    method: 'POST',
-    body: form(fields),
+  command(requestInput, {
+    fields: form(fields),
     headers: origin === null ? {} : { origin },
   })
 
@@ -355,7 +356,7 @@ describe('parseSessionRequest, on what is missing or wrong', () => {
 
 /** `sessionRequestAction` as `owner` (Bruno by default). */
 const act = (
-  request: Request,
+  request: ReturnType<typeof post>,
   sessions: Sessions,
   owner: typeof BRUNO | null = BRUNO,
   notes = new Notes(),
@@ -365,10 +366,8 @@ describe('sessionRequestAction', () => {
   it('opens the Session as the logged-in Dono and goes to its page', async () => {
     const { sessions, open } = fake()
     const response = await act(post([...BASIC, ['sem-lento', 'sim']]), sessions)
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe(
-      '/sessoes/2026-11-20-iara?feito=aberta',
-    )
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe('/sessoes/2026-11-20-iara?feito=aberta')
     expect(open).toHaveBeenCalledWith(
       {
         attendees: ['bruno', 'iara'],
@@ -386,10 +385,7 @@ describe('sessionRequestAction', () => {
       open: { exitCode: 0, output: { id: '2026-11-20-iara', warnings } },
     })
     const notes = new Notes()
-    const location =
-      (await act(post(BASIC), sessions, BRUNO, notes)).headers.get(
-        'Location',
-      ) ?? ''
+    const location = (await act(post(BASIC), sessions, BRUNO, notes)).to ?? ''
     const token = /&nota=([\w-]+)$/.exec(location)?.[1]
     expect(location).toMatch(/^\/sessoes\/2026-11-20-iara\?feito=aberta&nota=/)
     expect(notes.recall(token)).toEqual({ warnings, addition: null })
@@ -397,8 +393,11 @@ describe('sessionRequestAction', () => {
 })
 
 describe('sessionPrepareAction (#1583)', () => {
-  const prepareAs = (request: Request, sessions: Sessions, owner = BRUNO) =>
-    sessionPrepareAction(request, owner, sessions, ORIGIN)
+  const prepareAs = (
+    request: ReturnType<typeof post>,
+    sessions: Sessions,
+    owner = BRUNO,
+  ) => sessionPrepareAction(request, owner, sessions, ORIGIN)
 
   it('prepares the request the Recomendar would open, as the Dono', async () => {
     const { sessions, open, prepare } = fake()
@@ -446,7 +445,7 @@ describe('“Continuar nela” in sessionRequestAction (#548)', () => {
       BRUNO,
       notes,
     )
-    const location = response.headers.get('Location') ?? ''
+    const location = response.to ?? ''
     expect(location).toMatch(/^\/sessoes\/2026-11-20-iara\/pedido\?nota=/)
     expect(open).not.toHaveBeenCalled()
     const token = /nota=([\w-]+)$/.exec(location)?.[1]
@@ -461,9 +460,7 @@ describe('“Continuar nela” in sessionRequestAction (#548)', () => {
 describe('sessionRequestAction refusing', () => {
   it('sends who is not logged in to the login, and refuses another site', async () => {
     const { sessions, open } = fake()
-    expect(
-      (await act(post(BASIC), sessions, null)).headers.get('Location'),
-    ).toBe('/entrar')
+    expect((await act(post(BASIC), sessions, null)).to).toBe('/entrar')
     expect(
       (await act(post(BASIC, 'https://evil.example'), sessions)).status,
     ).toBe(403)
@@ -473,9 +470,7 @@ describe('sessionRequestAction refusing', () => {
   it('goes back to the form with what the page refused', async () => {
     const { sessions, open } = fake()
     const response = await act(post([]), sessions)
-    expect(response.headers.get('Location')).toBe(
-      '/sessoes/nova?erro=presentes',
-    )
+    expect(response.to).toBe('/sessoes/nova?erro=presentes')
     expect(open).not.toHaveBeenCalled()
   })
 
@@ -496,9 +491,7 @@ describe('sessionRequestAction refusing', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { sessions } = fake({ open: failure(code, message) })
     const response = await act(post(BASIC), sessions)
-    expect(response.headers.get('Location')).toBe(
-      `/sessoes/nova?erro=${refusal}`,
-    )
+    expect(response.to).toBe(`/sessoes/nova?erro=${refusal}`)
     expect(log.mock.calls.length > 0).toBe(
       refusal === 'indisponivel' || refusal === 'falha',
     )
@@ -530,7 +523,7 @@ async function readForm(
       ORIGIN,
     )
     expect(open).not.toHaveBeenCalled()
-    const location = response.headers.get('Location') ?? ''
+    const location = response.to ?? ''
     const token = new URL(location, ORIGIN).searchParams.get('nota')
     return {
       location,
@@ -710,7 +703,7 @@ describe('“Ler” in sessionRequestAction failing', () => {
       new Notes(),
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe('/sessoes/nova?erro=falha')
+    expect(response.to).toBe('/sessoes/nova?erro=falha')
     expect(log).toHaveBeenCalledWith(
       'engine: missing_database: mensagem de missing_database',
     )
@@ -718,11 +711,12 @@ describe('“Ler” in sessionRequestAction failing', () => {
   })
 
   it('sends who is not logged in to the login, and refuses another site', async () => {
-    const act = (request: Request, owner: typeof BRUNO | null = BRUNO) =>
+    const act = (
+      request: ReturnType<typeof post>,
+      owner: typeof BRUNO | null = BRUNO,
+    ) =>
       sessionRequestAction(request, owner, fake().sessions, new Notes(), ORIGIN)
-    expect(
-      (await act(ler([['pedido', 'eu']]), null)).headers.get('Location'),
-    ).toBe('/entrar')
+    expect((await act(ler([['pedido', 'eu']]), null)).to).toBe('/entrar')
     expect(
       (await act(ler([['pedido', 'eu']], 'https://evil.example'))).status,
     ).toBe(403)
@@ -758,7 +752,7 @@ describe('the Catálogo search in sessionRequestAction', () => {
       ORIGIN,
     )
     expect(open).not.toHaveBeenCalled()
-    const location = new URL(response.headers.get('Location') ?? '', ORIGIN)
+    const location = new URL(response.to ?? '', ORIGIN)
     expect(location.pathname).toBe('/sessoes/nova')
     expect(location.searchParams.get('buscar')).toBe('farol')
     const draft = newSessionDraft(
@@ -793,10 +787,7 @@ describe('the Catálogo search in sessionRequestAction, with Enter', () => {
       reading,
     })
     const response = await search([...BASIC, ['nota', before ?? '']], notes)
-    const token = new URL(
-      response.headers.get('Location') ?? '',
-      ORIGIN,
-    ).searchParams.get('nota')
+    const token = new URL(response.to ?? '', ORIGIN).searchParams.get('nota')
     expect(newSessionDraft(token ?? undefined, notes)?.reading).toEqual(reading)
   })
 
@@ -814,7 +805,7 @@ describe('the Catálogo search in sessionRequestAction, with Enter', () => {
       new Notes(),
       ORIGIN,
     )
-    const location = new URL(response.headers.get('Location') ?? '', ORIGIN)
+    const location = new URL(response.to ?? '', ORIGIN)
     expect(location.pathname).toBe('/sessoes/nova')
     expect(location.searchParams.get('buscar')).toBe('farol')
     expect(open).not.toHaveBeenCalled()
@@ -840,10 +831,7 @@ describe('the Catálogo search in sessionRequestAction, run or empty', () => {
   })
 
   it('with nothing typed, comes back to the form with no search', async () => {
-    const location = new URL(
-      (await search(BASIC)).headers.get('Location') ?? '',
-      ORIGIN,
-    )
+    const location = new URL((await search(BASIC)).to ?? '', ORIGIN)
     expect(location.searchParams.has('buscar')).toBe(false)
   })
 })
@@ -1100,7 +1088,7 @@ describe('“Mais alguém?” in sessionRequestAction (#971)', () => {
         peopleFromEngine(engine),
       )
       expect(open).not.toHaveBeenCalled()
-      const location = new URL(response.headers.get('Location') ?? '', ORIGIN)
+      const location = new URL(response.to ?? '', ORIGIN)
       const token = location.searchParams.get('nota')
       const people = await peopleFromEngine(engine).list('bruno')
       return {

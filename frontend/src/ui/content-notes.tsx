@@ -1,9 +1,10 @@
+import { AppLink } from './ds/button'
 import type { ContentNote, ContentNotes } from '@filmes/engine'
 import { useState } from 'react'
 import type { LoadContentNotes } from './content-notes-loader'
 import { CONTENT_NOTES } from './content-notes.copy'
-import { FoldRow } from './kit/fold-row'
-import { PendingLine } from './kit/pending-line'
+import { FoldRow } from './ds/fold-row'
+import { PendingLine } from './ds/pending-line'
 
 // A film's Notas de conteúdo (#639), from Does the Dog Die: what it has,
 // what it has not behind a fold, the unclear themes left out, and the
@@ -12,7 +13,7 @@ import { PendingLine } from './kit/pending-line'
 // `ContentNotesSection` loads them when it first opens (a network source).
 
 /** The yes and the no themes; nothing at all when every one is unclear. */
-export function ContentNotesList({ notes }: { notes: ContentNotes }) {
+function ContentNotesList({ notes }: { notes: ContentNotes }) {
   const has = notes.notes.filter((note) => note.state === 'yes')
   const hasNot = notes.notes.filter((note) => note.state === 'no')
   if (has.length === 0 && hasNot.length === 0) return null
@@ -33,7 +34,7 @@ export function ContentNotesList({ notes }: { notes: ContentNotes }) {
       )}
       {notes.source && (
         <p className="text-meta text-ink-2">
-          <a
+          <AppLink
             href="https://www.doesthedogdie.com"
             target="_blank"
             rel="noopener noreferrer"
@@ -41,7 +42,7 @@ export function ContentNotesList({ notes }: { notes: ContentNotes }) {
             className="underline"
           >
             {notes.source.attribution}
-          </a>
+          </AppLink>
         </p>
       )}
     </div>

@@ -1,3 +1,13 @@
+import type { StremioFormCommand } from '#/content/people-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+} from './form-post'
 // The Stremio add-on (#698) on the server: the add-on's own HTTP answers at
 // `/stremio/<token>/...`, and the forms of a Pessoa's Stremio ficha.
 //
@@ -31,7 +41,6 @@ import {
   STREMIO_LINK_FRAGMENT,
 } from '#/content/stremio'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { ownerAuthor } from './people'
 
@@ -196,22 +205,21 @@ export async function stremioPanel(
  * question, in a commit the logged-in Dono signs, for herself or for a
  * Pessoa who is no Dono. A new link comes back in the fragment only. */
 export async function stremioFormAction(
-  request: Request,
+  request: StremioFormCommand,
   slug: string,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const action = parseStremioAction(await request.formData())
-  if (action === null) return new Response('Pedido inválido', { status: 400 })
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const action = parseStremioAction(request.data)
+  if (action === null) return rejected('Pedido inválido', 400)
   const back = action.kind === 'answer' ? action.back : 'pagina'
   const answer = (said: Parameters<typeof stremioBack>[2]) =>
-    seeOther(stremioBack(slug, poster.person, said, back))
+    destination(stremioBack(slug, poster.person, said, back))
   const other = await isOtherOwner(engine, slug, poster.person)
-  if (other === null)
-    return new Response('Pessoa desconhecida', { status: 404 })
+  if (other === null) return rejected('Pessoa desconhecida', 404)
   if (other) return answer('outra-dona')
   const author = ownerAuthor(poster)
   const options = { owner: poster.person }
@@ -221,7 +229,7 @@ export async function stremioFormAction(
       options,
     )
     if (out.exitCode !== 0) return answer(failureOf(out))
-    return seeOther(
+    return destination(
       `${pageOf(slug, poster.person)}?stremio=conectado#${STREMIO_LINK_FRAGMENT}${out.output.token}`,
     )
   }
@@ -255,7 +263,10 @@ export const appStremioPanel = (slug: string, viewer: string) =>
 export const appStremioQuestions = (person: string) =>
   stremioQuestionsOf(appEngine(), person)
 
-export const serveStremioForm = async (request: Request, slug: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveStremioForm = async (
+  request: StremioFormCommand,
+  slug: string,
+) => {
+  const { owner, origin } = await identity(request.http)
   return stremioFormAction(request, slug, owner, appEngine(), origin)
 }

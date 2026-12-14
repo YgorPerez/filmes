@@ -1,5 +1,5 @@
 import type { ClassIndRating, FilmDetails } from '@filmes/engine'
-import { Chip } from './kit/chip'
+import { Chip } from './ds/chip'
 import { ratingCountry } from './ficha-rating'
 import {
   ageRatingLabel,

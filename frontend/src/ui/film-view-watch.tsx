@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { WatchProvider, WatchProviders } from '@filmes/engine'
 import { useId } from 'react'
 import { dayAndMonth } from './dates'
@@ -57,7 +58,7 @@ export function FilmViewWatch({
       )}
       <p className="flex flex-wrap items-center gap-x-3 text-caption text-fg-2">
         {groups.length > 0 && providers.link !== null && (
-          <a
+          <AppLink
             href={providers.link}
             target="_blank"
             rel="noopener noreferrer"
@@ -65,7 +66,7 @@ export function FilmViewWatch({
           >
             {WATCH.more}
             <span className="sr-only"> {WATCH.newTab}</span>
-          </a>
+          </AppLink>
         )}
         <span>{WATCH.attribution}</span>
         <span>{WATCH.checked(dayAndMonth(providers.checkedOn))}</span>

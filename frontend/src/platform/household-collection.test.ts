@@ -1,3 +1,5 @@
+import { householdCollectionInput } from '#/content/household-inputs'
+import { command } from '../../test/domain-command'
 // A Casa's Coleção (#656): the page reads it as the Dono, and the forms'
 // posts put a film in and take it out, over the engine on the fixture.
 import { makeEngine } from '@filmes/engine'
@@ -24,12 +26,11 @@ const ORIGIN = 'http://localhost'
 const SAL = 'tt9000105'
 
 const post = (fields: [string, string][], origin = ORIGIN) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}/casas/casa-do-bruno/colecao`, {
-    method: 'POST',
+  return command(householdCollectionInput, {
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 
@@ -51,7 +52,7 @@ const send = (
     owner,
     port,
     ORIGIN,
-  ).then((r) => r.headers.get('Location'))
+  ).then((r) => r.to)
 
 test('puts a film in with its format and takes it out', async () => {
   const port = usePort()
@@ -133,7 +134,7 @@ test('refuses a post from another site or with no Dono', async () => {
     port,
     ORIGIN,
   )
-  expect(nobody.headers.get('Location')).toBe('/entrar')
+  expect(nobody.to).toBe('/entrar')
 })
 
 test('an engine failure says so', async () => {

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { filmPath } from '#/content/releases-address'
 import type { ComponentProps, ReactNode } from 'react'
 import type { PersonStats, StatsRanking } from '@filmes/engine'
@@ -8,13 +9,13 @@ import {
   type StatsKind,
 } from '#/content/paths'
 import type { StatsPage } from '#/platform/stats'
-import { BarList } from './kit/bar-list'
+import { BarList } from './ds/bar-list'
 import { buttonClass } from './ds/button-class'
-import { Columns } from './kit/columns'
-import { Histogram } from './kit/histogram'
+import { Columns } from './ds/columns'
+import { Histogram } from './ds/histogram'
 import { Screen } from './ds/screen'
 import { Panel } from './ds/panel'
-import { StatTile } from './kit/stat-tile'
+import { StatTile } from './ds/stat-tile'
 import { Alert } from './person-parts'
 import { CalendarSlip } from './stats-calendar'
 import { CrowdSlip } from './stats-crowd'
@@ -123,9 +124,9 @@ function Empty({
   return (
     <div className="flex flex-col items-start gap-md">
       <p className="text-ink-2">{STATS.empty(own, name)}</p>
-      <a href={importsPath(slug, own)} className={buttonClass()}>
+      <AppLink href={importsPath(slug, own)} className={buttonClass()}>
         {STATS.importLink}
-      </a>
+      </AppLink>
     </div>
   )
 }

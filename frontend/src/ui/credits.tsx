@@ -1,7 +1,8 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import type { Credit } from '@filmes/engine'
 import { CREDIT_USES, CREDITS_PAGE } from './credits.copy'
-import { PageHead } from './kit/page-head'
+import { PageHead } from './ds/page-head'
 import tmdbLogo from './tmdb-logo.svg?url'
 
 // `/creditos` (#292): every source filmes reads, linked, with what it gives
@@ -33,13 +34,13 @@ function Notice({ text }: { text: string }) {
     const [url] = match
     parts.push(text.slice(last, match.index))
     parts.push(
-      <a
+      <AppLink
         key={match.index}
         href={url}
         className="tap-target text-ink-2 underline underline-offset-2 hover:text-ink"
       >
         {url}
-      </a>,
+      </AppLink>,
     )
     last = match.index + url.length
   }
@@ -63,12 +64,12 @@ export function Credits({ credits }: { credits: readonly Credit[] }) {
             <h2 className="font-display text-row-title">
               {/* A 44px target that takes the line's height in the layout,
                   so the name sits on its line. */}
-              <a
+              <AppLink
                 href={url}
                 className="tap-target -my-[11px] inline-flex min-h-touch items-center text-ink underline underline-offset-3"
               >
                 {source === 'TMDB' ? <TmdbLogo /> : source}
-              </a>
+              </AppLink>
             </h2>
             <p className="text-pretty text-ink-2">{CREDIT_USES[source]}</p>
             {notice && <Notice text={notice} />}

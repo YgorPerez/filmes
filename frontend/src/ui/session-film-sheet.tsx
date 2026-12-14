@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { BillboardPerson } from '@filmes/engine'
 import {
   QueryClient,
@@ -22,9 +23,9 @@ import { PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
 import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
 import { filmViewQuery, type FilmViewData } from './film-view-query'
 import { useFilmAnswer } from './film-view-sheet'
-import { PostAnswers } from './kit/post-form'
+import { PostAnswers } from './post-form'
 import { SESSION_SHEET } from './session-film-sheet.copy'
-import { TrailerPlayer } from './kit/trailer-player'
+import { TrailerPlayer } from './trailer-player'
 
 // The film's sheet opened from a Session (#1534): the whole film page, the
 // same `FilmView` as `/filme/<id>` and the Galeria's sheet, never weaker
@@ -153,14 +154,14 @@ export function SessionFilmSheetView({
       bridge
       title={FILM_PAGE.sheetTitle[shown]}
       action={
-        <a
+        <AppLink
           href={titlePath(id, shown)}
           // From a vote, the card comes back with Back (#1585).
           onClick={vote ? keepOnOpen(kept) : undefined}
           className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
         >
           {FILM_PAGE.openPage}
-        </a>
+        </AppLink>
       }
     >
       <div className="flex flex-col gap-8 pb-lg" ref={nameClicks(kept)}>

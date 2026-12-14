@@ -1,3 +1,5 @@
+import { rateSubmit } from '#/content/taste-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { FilmCard, RatingQueue } from '@filmes/engine'
 import { MY_TASTE } from '#/content/paths'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
@@ -11,11 +13,11 @@ import {
 } from 'react'
 import { ratingField, type RatingRefusal } from '#/content/rating-form'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { useFetchForm, type Answered } from './kit/fetch-form'
-import { usePostedFeedback } from './kit/posted-feedback'
-import { Chip } from './kit/chip'
+import { useMutationSubmit, type Answered } from './mutation-submit'
+import { usePostedFeedback } from './posted-feedback'
+import { Chip } from './ds/chip'
 import { Screen } from './ds/screen'
-import { PosterCover, TapeCase } from './kit/tape-case'
+import { PosterCover, TapeCase } from './ds/tape-case'
 import { Alert, Meta, PlainNotice, PostFailed } from './person-parts'
 import {
   lastTaken,
@@ -35,9 +37,9 @@ import { RatingDisc } from './person-marks'
 import { RatingScale } from './rating-scale'
 import { RatingSearch, type LoadRatings } from './rating-search'
 import { RATINGS } from './ratings.copy'
-import { FilmTitle } from './kit/film-title'
+import { FilmTitle } from './ds/film-title'
 import { foundTitle } from './search-items'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 
 // The rating screen (#144; #274 made it say what each tap did; #923 made
@@ -488,12 +490,12 @@ function RatingModeLink() {
     <section className="flex flex-col items-start gap-md rounded-card border border-rule bg-surface p-xl">
       <h2 className="font-display text-step-title-small">{ratingMode.title}</h2>
       <p className="text-evidence text-pretty text-ink-2">{ratingMode.text}</p>
-      <a
+      <AppLink
         href={RATING_MODE_PATH}
         className={buttonClass({ variant: 'secondary' })}
       >
         {ratingMode.link}
-      </a>
+      </AppLink>
     </section>
   )
 }
@@ -546,9 +548,9 @@ function WrittenNote({
         </p>
       )}
       <div className="flex flex-wrap gap-sm">
-        <a href="/sessoes/nova" className={buttonClass()}>
+        <AppLink href="/sessoes/nova" className={buttonClass()}>
           {RATINGS.ask}
-        </a>
+        </AppLink>
         <Button variant="secondary" onClick={onMore}>
           {RATINGS.moreRatings}
         </Button>
@@ -669,7 +671,7 @@ type RatingBarProps = {
  * plain option, not the orange (#274), and says so instead of posting. */
 function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
   const rated = Object.entries(draft.ratings)
-  const { onSubmit, busy, failed } = useFetchForm(onAnswer)
+  const { onSubmit, busy, failed } = useMutationSubmit(onAnswer)
   const [empty, setEmpty] = useState(false)
   return (
     <section
@@ -677,8 +679,12 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
       aria-label={RATINGS.bar}
       className="sticky bottom-0 z-10 flex flex-col gap-2xs rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
     >
-      <form
-        method="post"
+      <MutationForm
+        submit={rateSubmit}
+        values={Object.fromEntries(
+          rated.map(([id, entry]) => [ratingField(id), entry.rating]),
+        )}
+
         action="/notas/enviar"
         className="flex items-center justify-between gap-md"
         onSubmit={(event) => {
@@ -692,14 +698,6 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
           onSubmit(event)
         }}
       >
-        {rated.map(([id, entry]) => (
-          <input
-            key={id}
-            type="hidden"
-            name={ratingField(id)}
-            value={entry.rating}
-          />
-        ))}
         <Progress draft={draft} count={count} goal={goal} />
         <button
           type="submit"
@@ -714,7 +712,7 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
         >
           {busy === null ? RATINGS.done(rated.length) : RATINGS.writing}
         </button>
-      </form>
+      </MutationForm>
       {empty && rated.length === 0 && (
         <p className="text-meta text-ink">{RATINGS.nothing}</p>
       )}

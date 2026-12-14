@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useRef, type ReactNode } from 'react'
 import {
   GALLERY_SORTS,
@@ -10,7 +11,7 @@ import type { GalleryView } from '#/platform/gallery'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { GALLERY } from './gallery.copy'
-import { closeOnOutside } from './kit/dismiss'
+import { closeOnOutside } from './ds/dismiss'
 import { listGroups } from './list-filter-groups'
 import { ServiceLogo } from './service-logo'
 import { TriToggle } from './tri-toggle'
@@ -255,7 +256,7 @@ export function QuickMenu<S = GallerySearch>({
         <ul aria-label={name} className="flex flex-col">
           {choices.map((choice) => (
             <li key={choice.key}>
-              <a
+              <AppLink
                 href={hrefOf(choice.next)}
                 aria-current={choice.on ? 'true' : undefined}
                 onClick={
@@ -281,7 +282,7 @@ export function QuickMenu<S = GallerySearch>({
                 )}
                 <span className="flex-1">{choice.label}</span>
                 {choice.on && <Icon name="check" size={16} />}
-              </a>
+              </AppLink>
             </li>
           ))}
         </ul>

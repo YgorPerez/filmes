@@ -1,4 +1,9 @@
 import {
+  householdCreateInput,
+  householdActionInput,
+} from '#/content/household-inputs'
+import { command } from '../../test/domain-command'
+import {
   makeEngine,
   recommendSession,
   recordFeedback,
@@ -36,21 +41,22 @@ const VERA: Owner = {
 
 const ORIGIN = 'http://localhost'
 
-const post = (
+const post = <T>(
+  input: { read(form: FormData): T; decode(value: T): T },
   path: string,
   fields: [string, string][],
   origin: string = ORIGIN,
 ) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}${path}`, {
-    method: 'POST',
+  return command(input, {
+    search: new URL(path, ORIGIN).searchParams,
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 
-const locationOf = (response: Response) => response.headers.get('Location')
+const locationOf = (response: import('./form-post').Result) => response.to
 
 /** The Casas over a fresh engine on a copy of the fixture, disposed of
  * when the test ends. */
@@ -124,7 +130,7 @@ describe('the Casa pages over the engine', () => {
   it('creates, renames, changes the members and deletes a Casa', async () => {
     const households = useFixtureHouseholds()
     const created = await householdCreateAction(
-      post('/casas/nova/enviar', [
+      post(householdCreateInput, '/casas/nova/enviar', [
         ['nome', ' Vôlei '],
         ['pessoas', 'quim'],
         ['pessoas', 'iara'],
@@ -137,7 +143,7 @@ describe('the Casa pages over the engine', () => {
     const act = async (fields: [string, string][], owner = VERA) =>
       locationOf(
         await householdAction(
-          post('/casas/volei/acao', fields),
+          post(householdActionInput, '/casas/volei/acao', fields),
           'volei',
           owner,
           households,
@@ -191,7 +197,7 @@ describe('the Casa pages over the engine, more', () => {
     const act = async (fields: [string, string][], owner = BRUNO) =>
       locationOf(
         await householdAction(
-          post('/casas/casa-do-bruno/acao', fields),
+          post(householdActionInput, '/casas/casa-do-bruno/acao', fields),
           'casa-do-bruno',
           owner,
           households,
@@ -242,7 +248,7 @@ describe('the Casa pages over the engine, more', () => {
     const create = async (fields: [string, string][]) =>
       locationOf(
         await householdCreateAction(
-          post('/casas/nova/enviar', fields),
+          post(householdCreateInput, '/casas/nova/enviar', fields),
           BRUNO,
           households,
           ORIGIN,
@@ -264,7 +270,10 @@ describe('the Casa pages over the engine, more', () => {
 const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 const act = (households: Households, fields: [string, string][]) =>
   householdAction(
-    post('/casas/casa-do-bruno/acao', [['acao', 'servicos'], ...fields]),
+    post(householdActionInput, '/casas/casa-do-bruno/acao', [
+      ['acao', 'servicos'],
+      ...fields,
+    ]),
     'casa-do-bruno',
     BRUNO,
     households,
@@ -425,11 +434,13 @@ describe('the Casa forms', () => {
   }
 
   it('send whoever is not a Dono to the login, and refuse another site', async () => {
-    const request = () => post('/casas/nova/enviar', [['nome', 'Praia']])
+    const request = () =>
+      post(householdCreateInput, '/casas/nova/enviar', [['nome', 'Praia']])
     expect(
       locationOf(await householdCreateAction(request(), null, never, ORIGIN)),
     ).toBe('/entrar')
     const other = post(
+      householdActionInput,
       '/casas/x/acao',
       [['acao', 'excluir']],
       'https://elsewhere.example',
@@ -459,7 +470,7 @@ describe('the Casa forms', () => {
     expect(await newHouseholdPage(broken, BRUNO)).toBeNull()
     expect(await householdPage('x', broken, BRUNO)).toBeNull()
     const created = await householdCreateAction(
-      post('/casas/nova/enviar', [['nome', 'Praia']]),
+      post(householdCreateInput, '/casas/nova/enviar', [['nome', 'Praia']]),
       BRUNO,
       broken,
       ORIGIN,

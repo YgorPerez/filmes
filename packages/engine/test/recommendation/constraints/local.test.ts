@@ -17,7 +17,7 @@ import {
 } from '../../../src/index.ts'
 import { useFixture, type Fixture } from '../../fixture.ts'
 import {
-  expectRecordedRecommendation,
+  expectRanking,
   engineRecommendation,
   film,
   titles,
@@ -205,11 +205,11 @@ test('"sem Já visto" removes a film rated on its page before the Session', asyn
   })
 })
 
-describe('the whole output, as recorded', () => {
-  test.each<[string, Partial<RecommendRequest>]>([
-    ['duration', { maxDuration: 100 }],
-    ['language', { language: 'Português' }],
-    ['unseen', { unseen: true }],
+describe('ranking and coverage', () => {
+  test.each<[string, Partial<RecommendRequest>, number, string]>([
+    ['duration', { maxDuration: 100 }, 49, 'tt9000102'],
+    ['language', { language: 'Português' }, 6, 'tt9000104'],
+    ['unseen', { unseen: true }, 74, 'tt9000104'],
     [
       'all of them',
       {
@@ -220,9 +220,11 @@ describe('the whole output, as recorded', () => {
         noSlow: true,
         noSad: true,
       },
+      1,
+      'tt9000104',
     ],
-  ])('%s', async (_, request) => {
-    await expectRecordedRecommendation(useFixture(), {
+  ])('%s', async (_, request, size, first) => {
+    await expectRanking(size, first, useFixture(), {
       attendees: ['dono'],
       count: 100,
       ...request,

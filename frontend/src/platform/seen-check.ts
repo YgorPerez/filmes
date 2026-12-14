@@ -1,3 +1,5 @@
+import type { LinkSeenCheckCommand } from '#/content/taste-inputs'
+import { type Result, destination, rejected } from './form-post'
 // Quem já viu? on the web (#543). For a Presente with fewer Notas than the
 // minimum, the Link da Sessão shows the films most likely to reach its
 // list (`seenCheck`), and she marks her own with a Nota each (#1542),
@@ -13,7 +15,6 @@ import {
   seenCheck,
   type Engine,
   type SeenCheckPerson,
-  type SeenFilm,
 } from '@filmes/engine'
 import { seenCheckFilms } from '#/content/seen-check-form'
 import {
@@ -22,7 +23,6 @@ import {
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { appEngine, logEngineError } from './engine'
-import { seeOther } from './form-post'
 import { fromThisSite } from './same-site'
 import { resolveSessionLink, type SessionLinkView } from './session-link'
 import { serverEnv } from './server-env'
@@ -87,38 +87,28 @@ function withoutFilms(
   }
 }
 
-const field = (form: FormData, name: string) => {
-  const value = form.get(name)
-  return typeof value === 'string' ? value : undefined
-}
-
-/** The marked films: a single one with its Nota only (#1542), a saga's
- * whole (#1491). */
-const markedFilms = (form: FormData): SeenFilm[] => seenCheckFilms(form)
-
 /** `POST /participar/vistos`: the Presente the link chose records what she
  * marked and the Session is redone; back to her film list with
  * `vistos=feito` and `saiu`, how many of them were on the list, or `vistos=erro` when it was not kept. A link that no
  * longer opens goes to `/participar`. Only a form of this site. */
 export async function linkSeenCheckAction(
-  request: Request,
+  request: LinkSeenCheckCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<Response> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const form = await request.formData()
+): Promise<Result> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const form = request.data
   const search = sessionLinkSearch({
-    sessao: field(form, 'sessao'),
-    chave: field(form, 'chave'),
-    presente: field(form, 'presente'),
+    sessao: form.session,
+    chave: form.token,
+    presente: form.person,
   })
   const link = await resolveSessionLink(search, engine, database, null)
   const home = sessionLinkHome(search)
-  if (!link?.selected || !home) return seeOther('/participar')
-  const films = markedFilms(form)
-  if (films.length === 0) return seeOther(`${home}&vistos=feito`)
+  if (!link?.selected || !home) return destination('/participar')
+  const films = seenCheckFilms(form)
+  if (films.length === 0) return destination(`${home}&vistos=feito`)
   const done = await engine.run(
     answerSeenCheck({
       session: link.session,
@@ -129,9 +119,10 @@ export async function linkSeenCheckAction(
   // What left the list (#1226): her marked films that were on it.
   const onList = new Set(link.films.map((f) => f.id))
   const left = films.filter((f) => onList.has(f.film)).length
-  if (done.exitCode === 0) return seeOther(`${home}&vistos=feito&saiu=${left}`)
+  if (done.exitCode === 0)
+    return destination(`${home}&vistos=feito&saiu=${left}`)
   if (done.output.error.code !== 'invalid_usage') logEngineError(done)
-  return seeOther(`${home}&vistos=erro`)
+  return destination(`${home}&vistos=erro`)
 }
 
 // --- the app's -----------------------------------------------------------------
@@ -142,7 +133,7 @@ export const appSeenCheckOfLink = (link: SessionLinkView) =>
   seenCheckOfLink(link, appEngine())
 
 /** The route of a Presente's own marks on the link, for the app. */
-export const serveLinkSeenCheck = (request: Request) => {
+export const serveLinkSeenCheck = (request: LinkSeenCheckCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return linkSeenCheckAction(
     request,

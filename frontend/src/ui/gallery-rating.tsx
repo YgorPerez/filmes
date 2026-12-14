@@ -1,3 +1,5 @@
+import { rateModeSubmit } from '#/content/taste-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   useEffect,
   useRef,
@@ -20,7 +22,7 @@ import type { GalleryView } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { BringTaste } from './bring-taste'
 import { BRING_TASTE } from './bring-taste.copy'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
 import { GalleryFilterBar } from './gallery-filter-bar'
 import { GalleryShelves } from './gallery-shelves'
@@ -29,22 +31,22 @@ import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { Select } from './ds/field'
 import { EmptyState } from './ds/empty-state'
 import { Notice } from './ds/notice'
 import { LoadMore } from './ds/load-more'
 import { PageHeader } from './ds/page-header'
 import { Poster as PosterImage } from './ds/poster'
-import { useBeforeUnload } from './kit/leave-guard'
+import { useBeforeUnload } from './leave-guard'
 import { FOOT, GALLERY_SIZES, SeenSeal } from './gallery-poster'
-import type { MorePages } from './kit/more-button'
+import type { MorePages } from './more-button'
 import { useBack } from './came-from'
 import { BACK_TO_EXPLORE } from './tab-landings.copy'
 import { ratingBack } from './gallery-rating-back'
 import { ActionForm, Submit, ActionTextField } from './person-parts'
 import { PERSON_CHILD_AGE } from './person-child-age.copy'
-import { VirtualGrid } from './kit/virtual-grid'
+import { VirtualGrid } from './ds/virtual-grid'
 import {
   loadDraft,
   parseDraft,
@@ -202,7 +204,11 @@ function PlainRate({
       >
         <PosterFace film={film} open={false} />
       </summary>
-      <form method="post" action={action} className="mt-2 flex flex-col gap-2">
+      <MutationForm
+        submit={rateModeSubmit}
+        action={action}
+        className="mt-2 flex flex-col gap-2"
+      >
         <Select
           name={ratingField(film.id)}
           label={GALLERY_RATING.strip(film.title)}
@@ -215,7 +221,7 @@ function PlainRate({
         >
           {GALLERY_RATING.plain.save}
         </button>
-      </form>
+      </MutationForm>
     </details>
   )
 }
@@ -259,13 +265,13 @@ function Poster({
           {face}
         </button>
       ) : (
-        <a
+        <AppLink
           href={filmRatingPath(film.id)}
           aria-label={name}
           className={POSTER_TAP}
         >
           {face}
-        </a>
+        </AppLink>
       )}
     </div>
   )
@@ -489,13 +495,13 @@ function AgeAsk({ view }: { view: Page }) {
           {ageAsk.lead(view.name)}
         </p>
         <ActionForm
+          values={{ voltar: 'avaliar' }}
           slug={view.person}
           action="nascimento"
           label={PERSON_CHILD_AGE.title}
           busy={PERSON_CHILD_AGE.saving}
           className="flex flex-col gap-md"
         >
-          <input type="hidden" name="voltar" value="avaliar" />
           <ActionTextField
             name="ano"
             type="number"

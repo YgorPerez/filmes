@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useCallback, useEffect, useState } from 'react'
 import { RATING_MODE_PATH } from '#/content/gallery-rating'
 import { SHELVES_NOW_PATH } from '#/content/paths'
@@ -74,12 +75,12 @@ function NoShelf({
       <p className="text-body-m text-pretty text-fg-2">
         {SHELVES.few(goal?.ratings ?? null, goal?.needed ?? null)}
       </p>
-      <a
+      <AppLink
         href={RATING_MODE_PATH}
         className={buttonClass({ variant: 'secondary' })}
       >
         {SHELVES.rate}
-      </a>
+      </AppLink>
     </section>
   )
 }
@@ -204,13 +205,13 @@ function GrowingRow({
       title={shelf.title}
       aside={
         hasMore && (
-          <a
+          <AppLink
             href={shelfPath(shelf.slug)}
             aria-label={SHELVES.seeAllLabel(shelf.title)}
             className="inline-flex min-h-11 items-center px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
           >
             {SHELVES.seeAll}
-          </a>
+          </AppLink>
         )
       }
     >
@@ -262,7 +263,7 @@ function FilmCard({ film, priority }: { film: ShelfFilm; priority: boolean }) {
 /** The card a row ends in: the way to every film of the shelf. */
 function SeeAllCard({ shelf }: { shelf: ShelfView }) {
   return (
-    <a
+    <AppLink
       href={shelfPath(shelf.slug)}
       aria-label={SHELVES.seeAllLabel(shelf.title)}
       className="group flex aspect-[2/3] flex-col items-center justify-center gap-1 rounded-md border border-line bg-raised p-3 text-center font-ui text-fg no-underline hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
@@ -273,7 +274,7 @@ function SeeAllCard({ shelf }: { shelf: ShelfView }) {
       <span className="text-caption text-fg-2 tabular-nums">
         {SHELVES.seeAllCount(shelf.total)}
       </span>
-    </a>
+    </AppLink>
   )
 }
 
@@ -296,12 +297,12 @@ export function ShelvesLoading() {
       <noscript>
         <p className="flex flex-col items-start gap-3 font-ui text-body-m text-fg-2">
           {SHELVES.noScript}
-          <a
+          <AppLink
             href={SHELVES_NOW_PATH}
             className={buttonClass({ variant: 'secondary' })}
           >
             {SHELVES.noScriptLink}
-          </a>
+          </AppLink>
         </p>
       </noscript>
     </>

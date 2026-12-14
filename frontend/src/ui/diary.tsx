@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { CurrentRating, FilmCard } from '@filmes/engine'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
 import { DIARY_PATH, MY_TASTE } from '#/content/paths'
@@ -5,7 +6,7 @@ import type { SearchAnswer } from '#/platform/catalog-search'
 import { DIARY } from './diary.copy'
 import { DiaryEntryForm } from './diary-entry-form'
 import { DiaryList, type DiaryListEntry } from './diary-list'
-import type { MorePages } from './kit/more-button'
+import type { MorePages } from './more-button'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
 import { Notice } from './ds/notice'
@@ -92,9 +93,9 @@ export function DiaryScreen({
           >
             <p className="text-meta text-ink-2">
               {DIARY.imported.before}
-              <a href={MY_TASTE} className="underline underline-offset-3">
+              <AppLink href={MY_TASTE} className="underline underline-offset-3">
                 {DIARY.imported.link}
-              </a>
+              </AppLink>
               {DIARY.imported.after}
             </p>
             <DiaryList
@@ -129,12 +130,12 @@ function Register({
         lead={DIARY.registerLead}
       >
         <DiaryEntryForm film={{ id: film.id, title }} current={current} />
-        <a
+        <AppLink
           href={DIARY_PATH}
           className="inline-flex min-h-11 items-center self-start text-link text-ink-2 underline underline-offset-3"
         >
           {DIARY.otherFilm}
-        </a>
+        </AppLink>
       </Section>
     </div>
   )

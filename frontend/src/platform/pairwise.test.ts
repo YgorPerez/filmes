@@ -1,3 +1,6 @@
+import { pairwiseDecisionInput } from '#/content/billboard-input'
+import { pairwiseAnswerInput, groupPickInput } from '#/content/link-input'
+import { command } from '../../test/domain-command'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -21,15 +24,14 @@ import { issueSessionLink } from './session-link'
 
 const ORIGIN = 'https://cinema.example'
 
-const post = (
-  path: string,
+const post = <T>(
+  input: { read(form: FormData): T; decode(data: T): T },
   fields: Record<string, string>,
   headers: Record<string, string> = { origin: ORIGIN },
 ) =>
-  new Request(`${ORIGIN}${path}`, {
-    method: 'POST',
+  command(input, {
     headers,
-    body: new URLSearchParams(fields),
+    fields: new URLSearchParams(fields),
   })
 
 async function linkSession(fixture: Fixture) {
@@ -80,14 +82,14 @@ test('a Presente answers the pairs one at a time through the Session link', asyn
       origin: string | null = ORIGIN,
     ) =>
       pairwiseAnswerAction(
-        post('/participar/perguntas/enviar', form),
+        post(pairwiseAnswerInput, form),
         engine,
         database,
         origin ?? undefined,
       )
     const send = (headers: Record<string, string>) =>
       pairwiseAnswerAction(
-        post('/participar/perguntas/enviar', fields, headers),
+        post(pairwiseAnswerInput, fields, headers),
         engine,
         database,
         ORIGIN,
@@ -105,20 +107,20 @@ test('a Presente answers the pairs one at a time through the Session link', asyn
       origin: 'null',
       'sec-fetch-site': 'same-origin',
     })
-    expect(answered.status).toBe(303)
-    expect(answered.headers.get('location')).toBe(back)
+    expect(answered.to).toBeDefined()
+    expect(answered.to).toBe(back)
     const second = await pairwisePage(search('teo'), engine, database)
     expect(second).toMatchObject({ answered: 1, total: 10 })
     expect(second!.pair!.map((f) => f.id)).toEqual(['tt9000702', 'tt9000105'])
 
     // The same pair again is no longer asked.
     const again = await answer(fields)
-    expect(again.headers.get('location')).toBe(`${back}&erro=1`)
+    expect(again.to).toBe(`${back}&erro=1`)
 
     // A form without the pair keeps nothing.
     const { a: _a, ...withoutPair } = fields
     const partial = await answer(withoutPair)
-    expect(partial.headers.get('location')).toBe(`${back}&erro=1`)
+    expect(partial.to).toBe(`${back}&erro=1`)
     // A server with no origin configured takes no form.
     expect((await answer(fields, null)).status).toBe(403)
 
@@ -129,7 +131,7 @@ test('a Presente answers the pairs one at a time through the Session link', asyn
       a: 'tt9000702',
       b: 'tt9000105',
     })
-    expect(forged.headers.get('location')).toBe('/participar')
+    expect(forged.to).toBe('/participar')
     expect(
       (await pairwisePage(search('teo'), engine, database))?.answered,
     ).toBe(1)
@@ -143,7 +145,7 @@ test('the Dono sees the waiting answers and records them on her yes', async () =
     await linkSession(useFixture())
   try {
     await pairwiseAnswerAction(
-      post('/participar/perguntas/enviar', {
+      post(pairwiseAnswerInput, {
         ...link,
         presente: 'teo',
         a: 'tt9000201',
@@ -175,37 +177,31 @@ test('the Dono sees the waiting answers and records them on her yes', async () =
       owner = { person: 'bruno' },
     ) =>
       pairwiseDecisionAction(
-        post(`${page}/perguntas`, fields),
+        post(pairwiseDecisionInput, fields),
         owner,
         session,
         engine,
         ORIGIN,
       )
     const nobody = await pairwiseDecisionAction(
-      post(`${page}/perguntas`, { presente: 'teo', decisao: 'gravar' }),
+      post(pairwiseDecisionInput, { presente: 'teo', decisao: 'gravar' }),
       null,
       session,
       engine,
       ORIGIN,
     )
-    expect(nobody.headers.get('location')).toBe('/entrar')
-    expect(
-      (await decide({ presente: 'teo', decisao: 'talvez' })).headers.get(
-        'location',
-      ),
-    ).toBe(`${page}?erro=indisponivel`)
+    expect(nobody.to).toBe('/entrar')
+    expect((await decide({ presente: 'teo', decisao: 'talvez' })).to).toBe(
+      `${page}?erro=indisponivel`,
+    )
 
-    expect(
-      (await decide({ presente: 'ninguem', decisao: 'gravar' })).headers.get(
-        'location',
-      ),
-    ).toBe(`${page}?erro=indisponivel`)
+    expect((await decide({ presente: 'ninguem', decisao: 'gravar' })).to).toBe(
+      `${page}?erro=indisponivel`,
+    )
     expect(await pairwiseWaiting('no-such-session', engine)).toEqual([])
 
     const recorded = await decide({ presente: 'teo', decisao: 'gravar' })
-    expect(recorded.headers.get('location')).toBe(
-      `${page}?feito=perguntas-gravadas`,
-    )
+    expect(recorded.to).toBe(`${page}?feito=perguntas-gravadas`)
     expect(await pairwiseWaiting(session, engine)).toEqual([])
     expect(
       (
@@ -222,11 +218,9 @@ test('the Dono sees the waiting answers and records them on her yes', async () =
       {},
       { owner: 'bruno' },
     )
-    expect(
-      (await decide({ presente: 'teo', decisao: 'descartar' })).headers.get(
-        'location',
-      ),
-    ).toBe(`${page}?feito=perguntas-descartadas`)
+    expect((await decide({ presente: 'teo', decisao: 'descartar' })).to).toBe(
+      `${page}?feito=perguntas-descartadas`,
+    )
   } finally {
     await engine.dispose()
   }
@@ -261,7 +255,7 @@ test('a Presente with few Notas picks groups of films before the pairs (#415)', 
     const back = pairwisePath(session, link.chave, 'teo')
     const send = (fields: Record<string, string>) =>
       groupPickAction(
-        post('/participar/perguntas/grupos', {
+        post(groupPickInput, {
           ...link,
           presente: 'teo',
           ...fields,
@@ -271,13 +265,11 @@ test('a Presente with few Notas picks groups of films before the pairs (#415)', 
         ORIGIN,
       )
     // "Pronto" with nothing marked keeps nothing.
-    expect((await send({ acao: 'escolher' })).headers.get('location')).toBe(
-      `${back}&erro=1`,
-    )
+    expect((await send({ acao: 'escolher' })).to).toBe(`${back}&erro=1`)
     const picked = await send({ acao: 'escolher', grupo: 'noise' })
-    expect(picked.status).toBe(303)
+    expect(picked.to).toBeDefined()
     // The pairs say the groups were kept (#1099).
-    expect(picked.headers.get('location')).toBe(`${back}&grupos=1`)
+    expect(picked.to).toBe(`${back}&grupos=1`)
 
     // Then the pairs.
     const next = await pairwisePage(search('teo'), engine, database)
@@ -289,9 +281,7 @@ test('a Presente with few Notas picks groups of films before the pairs (#415)', 
       ),
     ).toEqual([['Barulho e fronteira']])
     // Asked once.
-    expect((await send({ acao: 'nenhum' })).headers.get('location')).toBe(
-      `${back}&erro=1`,
-    )
+    expect((await send({ acao: 'nenhum' })).to).toBe(`${back}&erro=1`)
   } finally {
     await engine.dispose()
   }

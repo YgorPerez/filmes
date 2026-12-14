@@ -74,7 +74,6 @@ it('answers by fetch and goes to the next pair through the router', async () => 
 
   await waitFor(() => expect(router.state.location.href).toBe(`${NEXT}&erro=1`))
   const [, init] = answered.mock.calls[0] ?? []
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect((init?.body as FormData | undefined)?.get('escolha')).toBe(PONTE.id)
 })
 

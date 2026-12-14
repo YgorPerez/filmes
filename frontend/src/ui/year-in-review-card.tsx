@@ -1,5 +1,5 @@
 import type { PublicYearInReview, StatsFilm } from '@filmes/engine'
-import { formatNumber } from './kit/format-number'
+import { formatNumber } from './ds/format-number'
 import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
 import { cardFilms, type CardFormat } from './year-in-review-card-films'
 

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { filmPath } from '#/content/releases-address'
 import type { ArrivalCard, ArrivalsScreenPage } from '#/platform/arrivals'
 import { ARRIVALS } from './arrivals.copy'
@@ -6,8 +7,8 @@ import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import type { MorePages } from './kit/more-button'
-import { LoadMoreFoot, PagedList } from './kit/paged-list'
+import type { MorePages } from './more-button'
+import { LoadMoreFoot, PagedList } from './paged-list'
 import { ServiceLogo } from './service-logo'
 import { SocialPage } from './social-page'
 import { ExploreTabs } from './explore-tabs'
@@ -56,12 +57,12 @@ export function ArrivalsScreen({ page, more }: ArrivalsScreenProps) {
           icon="film"
           title={empty.title}
           action={
-            <a
+            <AppLink
               href={empty.href}
               className={buttonClass({ variant: 'primary' })}
             >
               {empty.action}
-            </a>
+            </AppLink>
           }
         >
           {empty.body}
@@ -118,7 +119,7 @@ function Row({ item, newDay, named }: RowProps) {
       )}
       <div className="flex gap-3 border-t border-line py-3.5">
         {/* The title is the link a screen reader hears. */}
-        <a
+        <AppLink
           href={href}
           tabIndex={-1}
           aria-hidden="true"
@@ -130,15 +131,15 @@ function Row({ item, newDay, named }: RowProps) {
             sizes="64px"
             className="rounded-sm"
           />
-        </a>
+        </AppLink>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="text-title-s text-balance font-stretch-semi-condensed">
-            <a
+            <AppLink
               href={href}
               className="text-fg underline-offset-3 hover:underline"
             >
               {item.title}
-            </a>
+            </AppLink>
             {item.year !== null && (
               <span className="text-fg-2 tabular-nums"> ({item.year})</span>
             )}
@@ -153,7 +154,7 @@ function Row({ item, newDay, named }: RowProps) {
             {item.whose}
             {named && ` · ${ARRIVALS.household(item.householdName)}`}
           </p>
-          <a
+          <AppLink
             href={href}
             className={buttonClass({
               variant: 'quiet',
@@ -161,7 +162,7 @@ function Row({ item, newDay, named }: RowProps) {
             })}
           >
             {ARRIVALS.see}
-          </a>
+          </AppLink>
         </div>
       </div>
     </>

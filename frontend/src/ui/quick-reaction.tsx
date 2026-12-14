@@ -1,3 +1,5 @@
+import { AppLink } from './ds/button'
+import { quickReactionSubmit } from '#/content/billboard-mutations'
 import type { ReactNode } from 'react'
 import { NOT_SEEN } from '#/content/quick-reaction-address'
 import type { QuickReactionView } from '#/platform/quick-reaction'
@@ -5,8 +7,8 @@ import { buttonVariants } from './session-actions'
 import { Poster } from './ds/poster'
 import { GuestTasteInvite } from './guest-link'
 import { GUEST_IMPORT } from './guest-link.copy'
-import { PostForm } from './kit/post-form'
-import { Alert } from './kit/status'
+import { ValidatedForm } from './post-form'
+import { Alert } from './ds/status'
 import { QUICK_REACTION } from './quick-reaction.copy'
 import { RatingScale } from './rating-scale'
 
@@ -34,7 +36,7 @@ function Unavailable({
   if (view.state === 'expired')
     return (
       <Message title={QUICK_REACTION.expired} lead={QUICK_REACTION.expiredLead}>
-        <a
+        <AppLink
           href="/"
           className={buttonVariants({
             variant: 'option',
@@ -42,13 +44,13 @@ function Unavailable({
           })}
         >
           {QUICK_REACTION.expiredHome}
-        </a>
+        </AppLink>
       </Message>
     )
   return view.tell === null ? (
     <Message title={QUICK_REACTION.noFilm} lead={QUICK_REACTION.noFilmLead}>
       {view.link && (
-        <a
+        <AppLink
           href={view.link}
           className={buttonVariants({
             variant: 'option',
@@ -56,17 +58,17 @@ function Unavailable({
           })}
         >
           {QUICK_REACTION.toLink}
-        </a>
+        </AppLink>
       )}
     </Message>
   ) : (
     <Message title={QUICK_REACTION.tell} lead={QUICK_REACTION.tellLead}>
-      <a
+      <AppLink
         href={view.tell}
         className={buttonVariants({ className: 'self-start' })}
       >
         {QUICK_REACTION.tellLink}
-      </a>
+      </AppLink>
     </Message>
   )
 }
@@ -123,13 +125,19 @@ export function QuickReaction({
             {done}
           </p>
           <div className="flex flex-wrap justify-center gap-2">
-            <a href={change} className={buttonVariants({ variant: 'option' })}>
+            <AppLink
+              href={change}
+              className={buttonVariants({ variant: 'option' })}
+            >
               {QUICK_REACTION.change}
-            </a>
+            </AppLink>
             {session !== null && (
-              <a href={session} className={buttonVariants({ variant: 'link' })}>
+              <AppLink
+                href={session}
+                className={buttonVariants({ variant: 'link' })}
+              >
                 {QUICK_REACTION.session}
-              </a>
+              </AppLink>
             )}
           </div>
         </div>
@@ -155,11 +163,16 @@ function Buttons({
   current: number | null
 }) {
   return (
-    <PostForm action={action} className="flex flex-col items-center gap-4">
+    <ValidatedForm
+      submit={quickReactionSubmit}
+      values={{ chave: chave }}
+      action={action}
+      className="flex flex-col items-center gap-4"
+    >
       {(busy) => (
         <>
           {failed && <Alert>{QUICK_REACTION.failed}</Alert>}
-          <input type="hidden" name="chave" value={chave} />
+
           <p className="text-body-m text-fg-2">{QUICK_REACTION.lead}</p>
           <div className="w-full max-w-[360px]">
             <RatingScale
@@ -180,7 +193,7 @@ function Buttons({
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

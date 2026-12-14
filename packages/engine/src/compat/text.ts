@@ -1,34 +1,12 @@
-// Python's text rules where JavaScript's differ: full case folding, the
-// letters and digits of `str.isalnum`, and the two slugs the Python engine
-// makes.
-import { MULTI, RUNS } from './casefold-table.ts'
-
-const FOLDS: ReadonlyMap<string, string> = new Map([
-  ...RUNS.flatMap(([first, last, step, shift]) =>
-    Array.from(
-      { length: (last - first) / step + 1 },
-      (_, i): [string, string] => [
-        String.fromCodePoint(first + i * step),
-        String.fromCodePoint(first + i * step + shift),
-      ],
-    ),
-  ),
-  ...MULTI.map(([cp, folded]): [string, string] => [
-    String.fromCodePoint(cp),
-    folded,
-  ]),
-])
-
-/** Python's `str.casefold()`, one code point at a time: "ß" is "ss", "ς" is
- * "σ", "ﬁ" is "fi", where `toLowerCase` leaves them. The table is the
- * Unicode of the Python it replaces. */
-export const casefold = (text: string): string => {
-  let out = ''
-  for (const char of text) {
-    out += FOLDS.get(char) ?? char
-  }
-  return out
-}
+// Uppercasing expands ligatures and sharp s. Preserve dotless i and fold
+// both forms of Greek sigma independent of their position in the word.
+export const casefold = (text: string): string =>
+  text
+    .replaceAll('ẞ', 'ss')
+    .split('ı')
+    .map((part) => part.toUpperCase().toLowerCase())
+    .join('ı')
+    .replaceAll('ς', 'σ')
 
 const ALNUM = /^[\p{L}\p{N}]+$/u
 

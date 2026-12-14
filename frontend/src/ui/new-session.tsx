@@ -1,4 +1,12 @@
 import {
+  isSessionRequestRefusal,
+  type SessionRequestRefusal,
+} from '#/content/session-edit'
+import { AppLink } from './ds/button'
+import { sessionRequestSubmit } from '#/content/session-mutations'
+import { controlValues } from './control-values'
+import { MutationForm } from '#/ui/post-form'
+import {
   useCallback,
   useEffect,
   useEffectEvent,
@@ -11,7 +19,6 @@ import {
 import type { StaleSession } from '@filmes/engine'
 import {
   DEFAULT_SERIES_ORDER_CHOICE,
-  isSessionRequestRefusal,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
@@ -20,7 +27,6 @@ import {
   PRESENT_CHILD_SHOWN,
   UNSEEN_SHOWN,
   type SessionRequestForm,
-  type SessionRequestRefusal,
 } from '#/content/session-request'
 import { similarParam } from '#/content/catalog-search'
 import { fillFromHousehold } from '#/content/household-fill'
@@ -112,14 +118,14 @@ import { OnlyOurs } from './only-ours'
 import { oursOpen } from './only-ours-open'
 import { SaveProgram } from './programs'
 import { PROGRAMS } from './programs.copy'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
+import { useMutationSubmit, useHydrated } from './mutation-submit'
 import { askPhoneSwipe } from './phone-ask'
-import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { MarkText, Option, OptionHint } from './kit/option'
-import { CHOICE_PILL } from './kit/choice-pill'
+import { refusalOn, useRefusalInPlace } from './refusal-in-place'
+import { MarkText, Option, OptionHint } from './ds/option'
+import { CHOICE_PILL } from './ds/choice-pill'
 import { PresentChild } from './present-child'
 import { type YoungestChild, youngestPresent } from './youngest-present'
-import { KitIcon as Icon } from './kit/icon'
+import { InlineIcon as Icon } from './ds/icons'
 import { buttonVariants } from './session-actions'
 import { AttendeeOptions, type PersonAdded } from './session-attendees'
 import {
@@ -143,7 +149,7 @@ import { presetHolds } from './preset-holds'
 import { SESSIONS, spoken } from './sessions.copy'
 import { sessionListState } from './session-list-state'
 import { StaleLine } from './stale-line'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 import {
   clearRequestDraft,
   controlsOf,
@@ -275,12 +281,12 @@ function ReadingSaid({
       {missing.map((a) => (
         <p key={a.words} className="text-caption">
           {said.missing(a.words)}{' '}
-          <a
+          <AppLink
             href={`/sessoes/nova?${new URLSearchParams({ buscar: a.words }).toString()}`}
             className="font-semibold text-fg"
           >
             {said.missingSearch}
-          </a>
+          </AppLink>
         </p>
       ))}
       {films.map((a) => (
@@ -312,7 +318,10 @@ function Sentence({
 }) {
   const { form } = SESSIONS
   return (
-    <div className="flex flex-col gap-lg">
+    <div
+      ref={controlValues({ [READ_SENTENCE]: reading ? text : undefined })}
+      className="flex flex-col gap-lg"
+    >
       <div className="flex flex-col gap-sm sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <ActionTextField
@@ -336,9 +345,6 @@ function Sentence({
           />
         </Submit>
       </div>
-      {reading && text !== undefined && (
-        <input type="hidden" name={READ_SENTENCE} value={text} />
-      )}
       {reading && (
         <ReadingSaid
           reading={reading}
@@ -724,7 +730,7 @@ function useRequestPost(
     }
     return refused
   }
-  return { refused, alert, ...useFetchForm(onOpened) }
+  return { refused, alert, ...useMutationSubmit(onOpened) }
 }
 
 /** Who watches: the Casa, its chips and "Chamar mais alguém". The
@@ -955,9 +961,11 @@ function NewSessionForm(props: NewSessionFormProps) {
       similar: state.similarLabels,
     })
   return (
-    <form
+    <MutationForm
+      submit={sessionRequestSubmit}
+      values={{ passo: flow.screen, nota: note }}
       ref={start}
-      method="post"
+
       action="/sessoes/nova/enviar"
       aria-label={SESSIONS.form.label}
       onSubmit={(event) => {
@@ -978,9 +986,9 @@ function NewSessionForm(props: NewSessionFormProps) {
       onKeyDown={stepEnter(flow)}
       className={STEP_FORM}
     >
-      <EnterSends note={note} />
+      <EnterSends />
       {/* The step she posts from, to come back to (#1504). */}
-      <input type="hidden" name="passo" value={flow.screen} />
+
       {post.refused && (
         <div ref={alert}>
           <Alert>{SESSIONS.refusals[post.refused]}</Alert>
@@ -1012,7 +1020,7 @@ function NewSessionForm(props: NewSessionFormProps) {
           )
         }
       />
-    </form>
+    </MutationForm>
   )
 }
 
@@ -1301,8 +1309,7 @@ function LastSteps({ form, state }: StepsProps) {
  * or violento; Editar o pedido's too (#1481). */
 export function NightNo({ asked }: { asked: Asked }) {
   return (
-    <div className={pills}>
-      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
+    <div className={pills} ref={controlValues({ [UNSEEN_SHOWN]: 'sim' })}>
       <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
         {SESSIONS.form.unseen}
       </Option>
@@ -1412,12 +1419,12 @@ function SummaryBody({ form, state }: StepsProps) {
       {lines ? (
         <StepSummary lines={lines} onGo={flow.go}>
           {save}
-          <a
+          <AppLink
             href="/sessoes/nova?limpar=sim"
             className="self-start text-link underline"
           >
             Limpar
-          </a>
+          </AppLink>
         </StepSummary>
       ) : (
         save
@@ -1429,13 +1436,12 @@ function SummaryBody({ form, state }: StepsProps) {
 /** Enter in any field sends the form, as before "Ler" came above: the
  * first submit button is the one Enter presses. With a search not run yet
  * in its field, the server searches instead (`searchAsked`). */
-function EnterSends({ note }: { note: string | undefined }) {
+function EnterSends() {
   return (
     <>
       <button type="submit" name="tecla" value="enter" hidden>
         {SESSIONS.form.submit}
       </button>
-      {note && <input type="hidden" name="nota" value={note} />}
     </>
   )
 }
@@ -1894,11 +1900,18 @@ function ChildAge({ age, youngest, optional }: ChildAgeProps) {
           ? form.youngestAgeOf(youngest.name, age)
           : form.youngestAgeLead}
       </p>
-      <div className={pills} role="radiogroup" aria-label={form.youngestAge}>
+      <div
+        ref={
+          optional ? controlValues({ [PRESENT_CHILD_SHOWN]: 'sim' }) : undefined
+        }
+        className={pills}
+        role="radiogroup"
+        aria-label={form.youngestAge}
+      >
         {optional && (
           <>
             {/* Unchecked, the age is off tonight, as the box's (#1116). */}
-            <input type="hidden" name={PRESENT_CHILD_SHOWN} value="sim" />
+
             <Option type="radio" name="crianca" value="">
               {form.childNone}
             </Option>

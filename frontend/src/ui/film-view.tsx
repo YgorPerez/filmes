@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type {
   FilmPage,
   FilmPageViewer,
@@ -448,12 +449,12 @@ function RelatedFilms({
                   {label}
                 </span>
               ) : (
-                <a
+                <AppLink
                   href={titlePath(film.id, 'film')}
                   className="flex min-h-11 flex-1 items-center text-body-m text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
                 >
                   {label}
-                </a>
+                </AppLink>
               )}
             </li>
           )

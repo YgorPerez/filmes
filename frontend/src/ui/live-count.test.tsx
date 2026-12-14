@@ -118,8 +118,8 @@ describe('StepCount', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(300))
     expect(screen.getByText('40 filmes passam.')).toBeTruthy()
-    const body = fetch.mock.calls[1]?.[1]?.body as URLSearchParams
-    expect(body.toString()).toBe(countBodyOf(next))
+    const body = fetch.mock.calls[1]?.[1]?.body as FormData
+    expect(countBodyOf(body)).toBe(countBodyOf(next))
   })
 
   it('asks nothing on a screen that does not narrow, nor for another screen alone', async () => {

@@ -10,7 +10,7 @@ import { useInstall } from './install-sheet'
 
 /** The row as it shows; `InstallRow` runs it. A `<li>` of the list, with
  * the sheet it opens inside. */
-export function InstallRowButton({
+function InstallRowButton({
   onInstall,
   children,
 }: {

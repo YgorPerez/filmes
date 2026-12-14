@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { Route as Send } from '#/routes/diario/enviar'
 import { Route as Screen } from '#/routes/_owner/diario/index'
 
 describe('the Diário routes', () => {
@@ -37,19 +36,5 @@ describe('the Diário routes', () => {
       filme: undefined,
       editar: undefined,
     })
-  })
-
-  it('sends a post with no Dono session to the login', async () => {
-    const handlers = Send.options.server?.handlers as {
-      POST: (ctx: { request: Request }) => Promise<Response>
-    }
-    const response = await handlers.POST({
-      request: new Request('http://localhost/diario/enviar', {
-        method: 'POST',
-        body: new FormData(),
-      }),
-    })
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/entrar')
   })
 })

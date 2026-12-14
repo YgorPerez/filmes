@@ -1,11 +1,13 @@
 // The rating mode's query and Pronto's form (#569), and the poster's Já vi
 // form (#562): what the page sends goes through, the rest is dropped.
+import { rateModeInput } from '#/content/taste-inputs'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   parseRatingMode,
   ratingModeHref,
   ratingModeSearch,
 } from './gallery-rating'
+import { markSeenInput } from './catalog-inputs'
 import { parseSeen } from './gallery-seen'
 
 const formOf = (fields: readonly (readonly [string, string | Blob])[]) => {
@@ -37,10 +39,12 @@ describe('parseRatingMode', () => {
   it('reads the Notas and the films seen without one', () => {
     expect(
       parseRatingMode(
-        formOf([
-          ['nota.tt9000101', ' 8 '],
-          ['visto.tt9000102', ''],
-        ]),
+        rateModeInput.read(
+          formOf([
+            ['nota.tt9000101', ' 8 '],
+            ['visto.tt9000102', ''],
+          ]),
+        ),
       ),
     ).toEqual({
       ratings: [{ film: 'tt9000101', rating: 8 }],
@@ -49,20 +53,27 @@ describe('parseRatingMode', () => {
   })
 
   it('refuses a field the page never sends, a file, or nothing', () => {
-    expect(parseRatingMode(formOf([['outro', '8']]))).toBeNull()
     expect(
-      parseRatingMode(formOf([['nota.tt9000101', new Blob(['8'])]])),
+      parseRatingMode(rateModeInput.read(formOf([['outro', '8']]))),
     ).toBeNull()
-    expect(parseRatingMode(formOf([['nota.tt9000101', '11']]))).toBeNull()
-    expect(parseRatingMode(formOf([]))).toBeNull()
+    expect(() =>
+      rateModeInput.read(formOf([['nota.tt9000101', new Blob(['8'])]])),
+    ).toThrow('Expected text')
+    expect(
+      parseRatingMode(rateModeInput.read(formOf([['nota.tt9000101', '11']]))),
+    ).toBeNull()
+    expect(parseRatingMode(rateModeInput.read(formOf([])))).toBeNull()
   })
 })
+
+const markOf = (fields: [string, string][]) =>
+  markSeenInput.read(formOf(fields))
 
 describe('parseSeen', () => {
   it('reads "Vi, sem nota", "reveria" and a Nota', () => {
     const mark = (nota: string) =>
       parseSeen(
-        formOf([
+        markOf([
           ['filme', 'tt9000101'],
           ['nota', nota],
         ]),
@@ -83,30 +94,30 @@ describe('parseSeen', () => {
   it('refuses a bad film, a file, and more than two undo tokens', () => {
     expect(
       parseSeen(
-        formOf([
+        markOf([
           ['filme', 'x'],
           ['nota', 'sem'],
         ]),
       ),
     ).toBeNull()
-    expect(
-      parseSeen(
+    expect(() =>
+      markSeenInput.read(
         formOf([
           ['filme', new Blob(['tt9000101'])],
           ['nota', 'sem'],
         ]),
       ),
-    ).toBeNull()
+    ).toThrow('Expected text')
     expect(
       parseSeen(
-        formOf([
+        markOf([
           ['desfazer', 'seen:a'],
           ['desfazer', 'seen:b'],
           ['desfazer', 'seen:c'],
         ]),
       ),
     ).toBeNull()
-    expect(parseSeen(formOf([['desfazer', 'seen:a']]))).toEqual({
+    expect(parseSeen(markOf([['desfazer', 'seen:a']]))).toEqual({
       kind: 'undo',
       tokens: ['seen:a'],
     })

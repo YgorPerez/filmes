@@ -1,3 +1,6 @@
+import { AppLink } from './ds/button'
+import { claimKeeperActionSubmit } from '#/content/people-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { ClaimLinkRead, ClaimLinkState } from '@filmes/engine'
 import {
   claimKeeperActionPath,
@@ -10,11 +13,11 @@ import {
 import { personPath } from '#/content/paths'
 import { CLAIM_KEEPER, CLAIM_LANDING } from './claim-link.copy'
 import { ImportsFrame } from './imports'
-import { buttonVariants } from './kit/button-variants'
-import { PageHead } from './kit/page-head'
-import { RowArrow } from './kit/row-arrow'
-import { Slip } from './kit/slip'
-import { Alert, PlainNotice } from './kit/status'
+import { formButtonClass } from './ds/button-class'
+import { PageHead } from './ds/page-head'
+import { RowArrow } from './ds/row-arrow'
+import { Slip } from './ds/slip'
+import { Alert, PlainNotice } from './ds/status'
 import { ShadcnButton as Button } from './shadcn/button'
 
 // The Link de reivindicação (#521). The keeper's page, under the Pessoa's:
@@ -84,19 +87,25 @@ function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
         {live ? CLAIM_KEEPER.live(live.expiresOn) : CLAIM_KEEPER.none}
       </p>
       <div className="flex flex-wrap gap-md">
-        <form method="post" action={action}>
-          <input type="hidden" name="acao" value="criar" />
+        <MutationForm
+          submit={claimKeeperActionSubmit}
+          values={{ acao: 'criar' }}
+          action={action}
+        >
           <Button type="submit">
             {live ? CLAIM_KEEPER.createAgain : CLAIM_KEEPER.create}
           </Button>
-        </form>
+        </MutationForm>
         {live && (
-          <form method="post" action={action}>
-            <input type="hidden" name="acao" value="revogar" />
+          <MutationForm
+            submit={claimKeeperActionSubmit}
+            values={{ acao: 'revogar' }}
+            action={action}
+          >
             <Button type="submit" variant="option">
               {CLAIM_KEEPER.revoke}
             </Button>
-          </form>
+          </MutationForm>
         )}
       </div>
     </Slip>
@@ -164,9 +173,12 @@ function LandingBody({
             ]
           }
         </p>
-        <a href="/entrar" className={buttonVariants({ variant: 'option' })}>
+        <AppLink
+          href="/entrar"
+          className={formButtonClass({ variant: 'option' })}
+        >
           {CLAIM_LANDING.enter}
-        </a>
+        </AppLink>
       </>
     )
   return (
@@ -177,12 +189,12 @@ function LandingBody({
       ) : (
         <p className="text-balance">{CLAIM_LANDING.lead(link.name)}</p>
       )}
-      <a
+      <AppLink
         href={claimLoginPath(chave)}
-        className={buttonVariants({ className: 'sm:self-start' })}
+        className={formButtonClass({ className: 'sm:self-start' })}
       >
         {CLAIM_LANDING.google}
-      </a>
+      </AppLink>
     </>
   )
 }
@@ -191,12 +203,12 @@ function LandingBody({
  * for a Dono, who enters with her own account. */
 export function ClaimLinkRow({ slug, name }: { slug: string; name: string }) {
   return (
-    <a
+    <AppLink
       href={claimKeeperPath(slug)}
       className="flex min-h-touch items-center justify-between gap-md border-t border-rule font-display text-row-title text-ink no-underline"
     >
       {CLAIM_KEEPER.title(name)}
       <RowArrow />
-    </a>
+    </AppLink>
   )
 }

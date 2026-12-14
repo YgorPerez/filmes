@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { EvidenceKey, EvidenceLine, EvidenceText } from './ds/evidence-line'
 import { Poster } from './ds/poster'
@@ -139,12 +140,12 @@ function ExampleNext({ signedIn }: { signedIn: boolean }) {
         {cta.title}
       </h2>
       <p className="text-body-m text-pretty text-fg-2">{cta.lead}</p>
-      <a
+      <AppLink
         href={signedIn ? '/' : '/auth/google'}
         className={buttonClass({ className: 'w-full sm:w-auto' })}
       >
         {signedIn ? cta.home : cta.signIn}
-      </a>
+      </AppLink>
     </section>
   )
 }

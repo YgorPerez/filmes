@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { MouseEvent } from 'react'
 import { diaryHref } from '#/content/diary-form'
 import { diaryEntryPath } from '#/content/reaction-form'
@@ -6,11 +7,11 @@ import { DIARY } from './diary.copy'
 import { DiaryEntryForm, type DiaryEntryValues } from './diary-entry-form'
 import { shortDate } from './dates'
 import { MENU_ROW } from './ds/menu-row'
-import type { MorePages } from './kit/more-button'
-import { PagedList } from './kit/paged-list'
+import type { MorePages } from './more-button'
+import { PagedList } from './paged-list'
 import { ITEM_ROW, ItemBody, Meta } from './person-parts'
-import { SpoilerFold } from './kit/spoiler-fold'
-import { RowMenu } from './kit/row-menu'
+import { SpoilerFold } from './spoiler-fold'
+import { RowMenu } from './ds/row-menu'
 
 // Her Diário (#593): the entries, newest first, each with its day, its
 // Nota, whether it was a Revisão and whether only she sees it, then the
@@ -103,32 +104,32 @@ function Entry({
     <ItemBody
       actions={
         <RowMenu label={DIARY.menuLabel(entry.title)}>
-          <a
+          <AppLink
             href={diaryHref({ editing: entry.id })}
             onClick={edit}
             aria-label={DIARY.editLabel(entry.title)}
             className={MENU_ROW}
           >
             {DIARY.edit}
-          </a>
+          </AppLink>
           {handle !== undefined && entry.visibility === 'public' && (
-            <a
+            <AppLink
               href={diaryEntryPath(handle, entry.id)}
               aria-label={DIARY.openLabel(entry.title)}
               className={MENU_ROW}
             >
               {DIARY.open}
-            </a>
+            </AppLink>
           )}
         </RowMenu>
       }
     >
-      <a
+      <AppLink
         href={filmPath(entry.film)}
         className="self-start font-semibold text-fg underline decoration-line-strong underline-offset-4 after:absolute after:inset-0 hover:decoration-fg focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
       >
         {entry.title}
-      </a>
+      </AppLink>
       <Meta
         parts={[
           entry.watched === null

@@ -1,6 +1,6 @@
 import { buttonVariants } from './session-actions'
-import { FIELD } from './kit/field'
-import { Option } from './kit/option'
+import { FIELD } from './ds/field-class'
+import { Option } from './ds/option'
 import { VOTE_ASK } from './vote-ask.copy'
 
 // Nada agradou? on the swipe (#1586): her deck and then her batch of 5

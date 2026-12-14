@@ -1,34 +1,48 @@
+import { AppLink } from './ds/button'
+import { deleteAccount } from '#/content/account-deletion'
+import { MutationForm, PostAnswers } from '#/ui/post-form'
 import { useId } from 'react'
 import type { AccountDeletion } from '@filmes/engine'
-import type { AccountDeletionError } from '#/content/account-deletion-form'
+import {
+  ACCOUNT_DELETION_PAGE,
+  type AccountDeletionError,
+} from '#/content/account-deletion-address'
 import { myTastePath } from '#/content/my-taste-tabs'
 import { ACCOUNT_DELETION as COPY } from './account-deletion.copy'
 import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
 import { Panel } from './ds/panel'
-import { Alert } from './kit/status'
+import { Alert } from './ds/status'
 
 // "Excluir minha conta" (#606, research #590): what goes at once, what
 // stays for a while (the backups, with the date), what is not ours (Trakt),
-// and her handle typed to confirm. A plain POST: the answer logs her out.
+// and her handle typed to confirm. Success logs her out.
 
 const panel = 'flex flex-col gap-sm'
 const list = 'flex list-disc flex-col gap-xs pl-xl'
+
+// Each wrong confirmation starts over, even when the URL already says
+// erro=handle. Wait for navigation to finish before restoring the viewport.
+function afterConfirmation(to: string, form: HTMLFormElement) {
+  if (to !== `${ACCOUNT_DELETION_PAGE}?erro=handle`) return false
+  return () => {
+    form.reset()
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+}
 
 /** The confirmation page; `deletion` null when this server cannot delete
  * a Conta (the git store). */
 export function AccountDeletionScreen({
   deletion,
-  action,
   error,
 }: {
   deletion: AccountDeletion | null
-  action: string
   error?: AccountDeletionError
 }) {
   const errorId = useId()
@@ -70,42 +84,52 @@ export function AccountDeletionScreen({
             </ul>
             <p>{COPY.again}</p>
           </section>
-          <form method="post" action={action} className="flex flex-col gap-lg">
-            <FieldLabel
-              label={COPY.confirm(deletion.handle)}
-              error={
-                error === undefined
-                  ? undefined
-                  : { id: errorId, text: COPY.errors[error] }
-              }
+          <PostAnswers onAnswer={afterConfirmation}>
+            <MutationForm
+              submit={(_, form) => {
+                const confirm = form.get('confirmar')
+                return deleteAccount({
+                  data: { confirm: typeof confirm === 'string' ? confirm : '' },
+                })
+              }}
+              className="flex flex-col gap-lg"
             >
-              <input
-                name="confirmar"
-                required
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                className={FIELD}
-                aria-invalid={error === 'handle'}
-                aria-describedby={error === undefined ? undefined : errorId}
-              />
-            </FieldLabel>
-            <div className="flex flex-wrap gap-sm">
-              <button
-                type="submit"
-                className={buttonClass({ variant: 'danger' })}
+              <FieldLabel
+                label={COPY.confirm(deletion.handle)}
+                error={
+                  error === undefined
+                    ? undefined
+                    : { id: errorId, text: COPY.errors[error] }
+                }
               >
-                <Icon name="trash" size={20} />
-                {COPY.submit}
-              </button>
-              <a
-                href={myTastePath('conta')}
-                className={buttonClass({ variant: 'secondary' })}
-              >
-                {COPY.cancel}
-              </a>
-            </div>
-          </form>
+                <input
+                  name="confirmar"
+                  required
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  className={FIELD}
+                  aria-invalid={error === 'handle'}
+                  aria-describedby={error === undefined ? undefined : errorId}
+                />
+              </FieldLabel>
+              <div className="flex flex-wrap gap-sm">
+                <button
+                  type="submit"
+                  className={buttonClass({ variant: 'danger' })}
+                >
+                  <Icon name="trash" size={20} />
+                  {COPY.submit}
+                </button>
+                <AppLink
+                  href={myTastePath('conta')}
+                  className={buttonClass({ variant: 'secondary' })}
+                >
+                  {COPY.cancel}
+                </AppLink>
+              </div>
+            </MutationForm>
+          </PostAnswers>
         </>
       )}
     </Screen>
@@ -118,7 +142,7 @@ export function DeleteAccountLink({ href }: { href: string }) {
   return (
     <div className="mt-2xl">
       <Panel id="excluir-conta" title={COPY.zone} lead={COPY.linkLead}>
-        <a
+        <AppLink
           href={href}
           className={buttonClass({
             variant: 'danger',
@@ -127,7 +151,7 @@ export function DeleteAccountLink({ href }: { href: string }) {
         >
           <Icon name="trash" size={20} />
           {COPY.link}
-        </a>
+        </AppLink>
       </Panel>
     </div>
   )

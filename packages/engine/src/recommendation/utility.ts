@@ -16,7 +16,6 @@
 // nothing, so the utility is the one the film would have if she had not
 // seen it.
 
-import { pyExp } from '../compat/exp.ts'
 import { pySum } from '../compat/number.ts'
 import { contribution, type Evidence } from '../evidence/Evidence.ts'
 import type { Weights } from '../runtime/Weights.ts'
@@ -65,5 +64,5 @@ export const individualUtility = (
   const sum =
     pySum(decayed) +
     pySum(withFact.filter((e) => e.seen).map((e) => contribution(e, weights)))
-  return 1 / (1 + pyExp(-weights.utility.k * sum))
+  return 1 / (1 + Math.exp(-weights.utility.k * sum))
 }

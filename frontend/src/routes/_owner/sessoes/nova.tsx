@@ -7,7 +7,7 @@ import {
   withPeopleParam,
 } from '#/content/catalog-search'
 import { isPersonCreateRefusal } from '#/content/person-create'
-import { isSessionRequestRefusal } from '#/content/session-request'
+import { isSessionRequestRefusal } from '#/content/session-edit'
 import {
   draftFor,
   readRequestOptions,

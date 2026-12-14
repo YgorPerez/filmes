@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { buttonVariants } from './session-actions'
-import { KitIcon as Icon } from './kit/icon'
+import { InlineIcon as Icon } from './ds/icons'
 import { VOTES } from './session-votes.copy'
 import { SwipeStamp, SwipeTint } from './vote-cue'
 import type { Pose, Tutorial, TutorialStep } from './vote-tutorial-pose'

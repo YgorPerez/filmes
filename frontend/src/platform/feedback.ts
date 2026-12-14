@@ -1,3 +1,12 @@
+import type { FeedbackActionCommand } from '#/content/billboard-input'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // Feedback (map #72, W3): the open Sessions, the form that records what the
 // Presentes saw and thought (`recordFeedback`, #96), and the satisfaction
 // it changes (#176). The form posts to `/feedback/<sessao>/enviar`, which records it
@@ -24,13 +33,12 @@ import {
   feedbackDraftOf,
   feedbackSearch,
   parseFeedback,
+  feedbackAttendees,
   type FeedbackDraft,
   type FeedbackForm,
   type FeedbackRefusal,
 } from '#/content/feedback-form'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
-import { all } from '#/content/form-fields'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appEngine, logEngineError } from './engine'
 import { appNotes, type Notes } from './notes'
 import { appQuickReactionLink } from './quick-reaction'
@@ -376,12 +384,12 @@ function refusalOf(outcome: { output: ErrorOutput }): FeedbackRefusal {
  * typed, saying so) and, in a note (`?nota=`), the reactions and comments
  * as the Dono left them, which the URL does not carry. */
 function searchCatalog(
-  form: FormData,
+  form: FeedbackActionCommand['data'],
   query: string,
   session: string,
   notes: Notes,
   again = '',
-): Response {
+): Result {
   const draft = feedbackDraftOf(form)
   const token = notes.remember({
     warnings: [],
@@ -392,7 +400,7 @@ function searchCatalog(
     query ? { buscar: query } : { erro: 'filme' },
   )
   if (token) params.set('nota', token)
-  return seeOther(`${feedbackPath(session)}?${params}${again}`)
+  return destination(`${feedbackPath(session)}?${params}${again}`)
 }
 
 /** `POST /feedback/<sessao>/enviar`: records the form's Feedback as the
@@ -404,21 +412,21 @@ function searchCatalog(
  * (the `Origin`, as the logout checks): the page gate does not cover this
  * route. */
 export async function feedbackAction(
-  request: Request,
+  request: FeedbackActionCommand,
   session: string,
   owner: Owner | null,
   feedback: Feedback,
   notes: Notes,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.data
   // A correction goes back to the correction's form (#344).
   const correction = new URLSearchParams()
-  if (form.get('corrigir') === 'sim') {
+  if (form.correct === 'sim') {
     correction.set('corrigir', 'sim')
-    for (const person of all(form, 'presentes'))
+    for (const person of feedbackAttendees(form))
       correction.append('presentes', person)
   }
   const again = correction.size > 0 ? `&${correction}` : ''
@@ -427,16 +435,18 @@ export async function feedbackAction(
     return searchCatalog(form, query, session, notes, again)
   const parsed = parseFeedback(form)
   if ('refused' in parsed)
-    return seeOther(`${feedbackPath(session)}?erro=${parsed.refused}${again}`)
+    return destination(
+      `${feedbackPath(session)}?erro=${parsed.refused}${again}`,
+    )
   const outcome = await feedback.record(session, parsed.ok, poster.person)
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code === 'unknown_session')
-      return seeOther(sessionPath(session))
+      return destination(sessionPath(session))
     // Another Dono told it first: her Cartaz says who, and the way to
     // change it (#1287).
     if (outcome.output.error.code === 'closed_session')
-      return seeOther(`${sessionPath(session)}?feito=ja-contada`)
-    return seeOther(
+      return destination(`${sessionPath(session)}?feito=ja-contada`)
+    return destination(
       `${feedbackPath(session)}?erro=${refusalOf(outcome)}${again}`,
     )
   }
@@ -446,7 +456,7 @@ export async function feedbackAction(
   })
   const done = parsed.ok.correct === true ? 'corrigida' : 'contada'
   const notice = token ? `feito=${done}&nota=${token}` : `feito=${done}`
-  return seeOther(`${sessionPath(session)}?${notice}`)
+  return destination(`${sessionPath(session)}?${notice}`)
 }
 
 /** The reactions and comments the note `token` holds; null when there are
@@ -495,10 +505,10 @@ export async function quickLinks(
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
 export const serveFeedbackAction = async (
-  request: Request,
+  request: FeedbackActionCommand,
   session: string,
 ) => {
-  const { owner, origin } = await appPoster(request)
+  const { owner, origin } = await identity(request.http)
   return feedbackAction(
     request,
     session,

@@ -1,3 +1,6 @@
+import { AppLink } from './ds/button'
+import { nominateSubmit } from '#/content/link-mutations'
+
 import type { FilmMatch } from '@filmes/engine'
 import { useState } from 'react'
 import {
@@ -9,9 +12,8 @@ import { readNominateCheck } from '#/content/nominate-check'
 import { readNominateSearch } from '#/content/session-link'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { buttonVariants } from './session-actions'
-import { useHydrated } from './kit/fetch-form'
-import { useLiveSearch } from './kit/live-search'
-import { Alert } from './kit/status'
+import { useLiveSearch } from './live-search'
+import { Alert } from './ds/status'
 import { NOMINATE } from './nominate.copy'
 import {
   NominateButton,
@@ -21,7 +23,6 @@ import {
   type CheckNominations,
   type NominateRefusals,
 } from './nominate-results'
-import { foundTitle } from './search-items'
 
 // The Indicação of the Link da Sessão (#506): a Presente searches the
 // Catálogo and puts one film forward. A plain GET search and a POST per
@@ -37,19 +38,8 @@ interface NominateLink {
   readonly person: string
 }
 
-/** The link's hidden fields. */
-function LinkFields({ link }: { link: NominateLink }) {
-  return (
-    <>
-      <input type="hidden" name="sessao" value={link.session} />
-      <input type="hidden" name="chave" value={link.token} />
-      <input type="hidden" name="presente" value={link.person} />
-    </>
-  )
-}
-
 /** Why the film did not enter, as the engine said it. */
-export function NominateRefusal({ reason }: { reason: string }) {
+function NominateRefusal({ reason }: { reason: string }) {
   return <Alert>{NOMINATE.refused(reason)}</Alert>
 }
 
@@ -70,7 +60,7 @@ export function NominateInvite({
           ? NOMINATE.inviteLead
           : NOMINATE.invitedLead(yours)}
       </p>
-      <a
+      <AppLink
         href={href}
         className={buttonVariants({
           variant: 'option',
@@ -78,67 +68,8 @@ export function NominateInvite({
         })}
       >
         {yours === undefined ? NOMINATE.invite : NOMINATE.inviteAgain}
-      </a>
+      </AppLink>
     </section>
-  )
-}
-
-/** One film's Indicar before the JavaScript: a form that posts it with
- * the link; off on a film the check refused. */
-function NominateForm({
-  film,
-  link,
-  wontEnter,
-}: {
-  film: FilmMatch
-  link: NominateLink
-  wontEnter: boolean
-}) {
-  return (
-    <form method="post" action={NOMINATE_POST}>
-      <LinkFields link={link} />
-      <input type="hidden" name="filme" value={film.id} />
-      <button
-        type="submit"
-        disabled={wontEnter}
-        aria-label={NOMINATE.buttonName(foundTitle(film).title, wontEnter)}
-        className={buttonVariants({ variant: 'commit' })}
-      >
-        {NOMINATE.buttonLabel(wontEnter)}
-      </button>
-    </form>
-  )
-}
-
-/** The Catálogo search of the Indicação, with the link's fields. */
-function NominateSearch({
-  link,
-  query,
-}: {
-  link: NominateLink
-  query: string
-}) {
-  return (
-    <form
-      method="get"
-      action="/participar/indicar"
-      role="search"
-      aria-label={NOMINATE.title}
-      // No English bubble before the JavaScript (#1236): an empty search
-      // only opens the page again.
-      noValidate
-      className="flex flex-wrap items-end gap-sm"
-    >
-      <LinkFields link={link} />
-      <NominateField
-        name="buscar"
-        defaultValue={query}
-        className="min-w-0 flex-1 basis-[220px]"
-      />
-      <button type="submit" className={buttonVariants({ variant: 'commit' })}>
-        {NOMINATE.submit}
-      </button>
-    </form>
   )
 }
 
@@ -147,14 +78,8 @@ type SendLinkNominate = (form: FormData) => Promise<LinkNominateReply>
 
 /** The app's: the form to `NOMINATE_POST`, asking for JSON back. */
 const postLinkNominate: SendLinkNominate = (form) =>
-  fetch(NOMINATE_POST, {
-    method: 'POST',
-    body: form,
-    headers: { Accept: 'application/json' },
-  })
-    .then((response) =>
-      response.ok ? (response.json() as Promise<LinkNominateReply>) : null,
-    )
+  nominateSubmit(NOMINATE_POST, form)
+    .then((result) => ('value' in result ? result.value : null))
     .catch(() => null)
     .then((reply) => reply ?? { error: true })
 
@@ -274,7 +199,6 @@ export function NominatePage({
   send = postLinkNominate,
   go = goTo,
 }: NominatePageProps) {
-  const hydrated = useHydrated()
   const [apps] = useState(() => linkCalls(link))
   const refusals =
     yours === null ? checked : { ...checked, [yours]: YOUR_NOMINATION }
@@ -289,32 +213,17 @@ export function NominatePage({
       <p className="max-w-[60ch] text-pretty text-fg-2">{NOMINATE.lead}</p>
       {refusal !== null && <NominateRefusal reason={refusal} />}
       {failed && <Alert>{NOMINATE.failed}</Alert>}
-      {hydrated ? (
-        <LiveNominate
-          link={link}
-          query={query}
-          answer={answer}
-          refusals={refusals}
-          search={search ?? apps.search}
-          check={check ?? apps.check}
-          send={send}
-          go={go}
-        />
-      ) : (
-        <>
-          <NominateSearch link={link} query={query} />
-          {answer && (
-            <NominateResults
-              answer={answer}
-              refusals={refusals ?? {}}
-              action={(film, wontEnter) => (
-                <NominateForm film={film} link={link} wontEnter={wontEnter} />
-              )}
-            />
-          )}
-        </>
-      )}
-      <a
+      <LiveNominate
+        link={link}
+        query={query}
+        answer={answer}
+        refusals={refusals}
+        search={search ?? apps.search}
+        check={check ?? apps.check}
+        send={send}
+        go={go}
+      />
+      <AppLink
         href={back}
         className={buttonVariants({
           variant: 'option',
@@ -322,7 +231,7 @@ export function NominatePage({
         })}
       >
         {NOMINATE.back}
-      </a>
+      </AppLink>
     </section>
   )
 }

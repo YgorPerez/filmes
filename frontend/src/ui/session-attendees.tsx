@@ -1,3 +1,6 @@
+import { AppLink } from './ds/button'
+import { attendeeEditSubmit } from '#/content/session-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   useEffect,
   useRef,
@@ -12,13 +15,13 @@ import type { SessionItem, SessionPerson } from '#/platform/sessions'
 import { AttendeeCombobox, AttendeeSelect } from './attendee-combobox'
 import { SessionFrame } from './session-frame'
 import { buttonVariants } from './session-actions'
-import { useHydrated } from './kit/fetch-form'
-import { Option } from './kit/option'
-import { Alert } from './kit/status'
+import { useHydrated } from './mutation-submit'
+import { Option } from './ds/option'
+import { Alert } from './ds/status'
 import { PEOPLE } from './people.copy'
 import { Section, ActionTextField } from './person-parts'
 import { SESSIONS } from './sessions.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 /** What "Acrescentar" under the Presentes came back with (#971): the slug
  * of the Pessoa it made, or why not and the name typed. */
@@ -285,7 +288,7 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
             : SESSIONS.form.ratingModeLabel(person.name)
           return (
             <li key={person.person}>
-              <a
+              <AppLink
                 href={
                   person.owner
                     ? RATING_MODE_PATH
@@ -302,7 +305,7 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
                     ? SESSIONS.form.ratingModeOwnShort
                     : person.name
                   : label}
-              </a>
+              </AppLink>
             </li>
           )
         })}
@@ -359,13 +362,14 @@ export function SessionAttendees({
       {people === null ? (
         <Alert>{SESSIONS.unavailable}</Alert>
       ) : (
-        <form
-          method="post"
+        <MutationForm
+          submit={attendeeEditSubmit}
+          values={{ contada: !session.open ? 'sim' : undefined }}
+
           action={`${path}/editar-presentes`}
           className="flex flex-col gap-xl"
           onSubmit={session.open ? onSubmit : undefined}
         >
-          {!session.open && <input type="hidden" name="contada" value="sim" />}
           {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
           <AttendeeOptions
             people={people}
@@ -380,7 +384,7 @@ export function SessionAttendees({
             {session.open ? copy.redo : copy.correct}
           </button>
           {session.open && <RedoingStatus redoing={redoing} />}
-        </form>
+        </MutationForm>
       )}
     </SessionFrame>
   )

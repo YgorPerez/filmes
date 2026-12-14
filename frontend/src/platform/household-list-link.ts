@@ -1,3 +1,5 @@
+import type { LinkListCommand } from '#/content/household-inputs'
+import { type Result, identity, rejected, destination } from './form-post'
 // "Queremos ver" on the Link da Sessão (#502): a Presente of the Session's
 // Casa puts a film on the Lista da Casa, or takes it off, from the film
 // sheet. The post revalidates the link (`resolveSessionLink`) and takes the
@@ -6,34 +8,41 @@
 
 import type { Engine } from '@filmes/engine'
 import { parseHouseholdListForm } from '#/content/household-list-form'
-import { sessionLinkPath } from '#/content/session-link-address'
+import { fromThisSite } from './same-site'
+import {
+  sessionLinkSearch,
+  sessionLinkPath,
+} from '#/content/session-link-address'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, seeOther } from './form-post'
 import { changeList } from './household-list'
 import { serverEnv } from './server-env'
-import { linkPost, resolveSessionLink } from './session-link'
+import { resolveSessionLink } from './session-link'
 
 /** `POST /participar/lista`: changes the list as the link's Presente and
  * goes back to `volta`, else the link's film list; `lista=falha` after it
  * when the engine refused. A link that no longer opens, or a Presente not
  * in the Session's Casa, goes to `/participar`. */
 export async function linkListAction(
-  request: Request,
+  request: LinkListCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
   viewer: string | null,
-): Promise<Response> {
-  const posted = await linkPost(request, origin)
-  if (posted instanceof Response) return posted
-  const { form, search } = posted
+): Promise<Result> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const form = request.data
+  const search = sessionLinkSearch({
+    sessao: form.session?.trim() || undefined,
+    chave: form.token?.trim() || undefined,
+    presente: form.person?.trim() || undefined,
+  })
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected || !link.wanted || !search.chave)
-    return seeOther('/participar')
+    return destination('/participar')
   const home = sessionLinkPath(link.session, search.chave, link.selected.person)
   const asked = parseHouseholdListForm(form)
   const back = asked?.back ?? home
-  if (asked === null) return seeOther(`${home}&lista=falha`)
+  if (asked === null) return destination(`${home}&lista=falha`)
   const done = await changeList(
     engine,
     link.wanted.list.household,
@@ -41,14 +50,14 @@ export async function linkListAction(
     link.wanted.signer,
     link.selected.person,
   )
-  if (done.exitCode === 0) return seeOther(back)
+  if (done.exitCode === 0) return destination(back)
   logEngineError(done)
-  return seeOther(`${home}&lista=falha`)
+  return destination(`${home}&lista=falha`)
 }
 
 /** The route's, for the app. */
-export const serveLinkList = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveLinkList = async (request: LinkListCommand) => {
+  const { owner, origin } = await identity(request.http)
   return linkListAction(
     request,
     appEngine(),

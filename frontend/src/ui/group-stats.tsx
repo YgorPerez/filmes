@@ -1,18 +1,19 @@
+import { AppLink } from './ds/button'
 import type { GroupChosenFilm, GroupStats } from '@filmes/engine'
 import { groupYearInReviewPath } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
 import type { GroupStatsPage } from '#/platform/group-stats'
 import { shortDate } from './dates'
-import { BarList } from './kit/bar-list'
-import { ChartTable } from './kit/chart-table'
-import { FilmCover } from './kit/film-cover'
-import { LineChart } from './kit/line-chart'
+import { BarList } from './ds/bar-list'
+import { ChartTable } from './ds/chart-table'
+import { FilmCover } from './ds/film-cover'
+import { LineChart } from './ds/line-chart'
 import { Icon } from './ds/icons'
 import { Screen } from './ds/screen'
-import { Avatar } from './kit/person'
+import { Avatar } from './ds/avatar'
 import { Panel } from './ds/panel'
-import { StatTile } from './kit/stat-tile'
-import { Alert } from './kit/status'
+import { StatTile } from './ds/stat-tile'
+import { Alert } from './ds/status'
 import { NewSessionLink } from './session-parts'
 import { capitalized, GROUP_STATS, percent, YOU } from './group-stats.copy'
 import { membersOf, nameIn, type Member } from './group-members'
@@ -219,12 +220,12 @@ export function Chosen({
                 sizes="40px"
               />
               <div className="flex min-w-0 flex-col gap-2xs">
-                <a
+                <AppLink
                   href={sessionPath(c.session)}
                   className="font-medium text-ink text-pretty"
                 >
                   {c.title ?? copy.untitled}
-                </a>
+                </AppLink>
                 <span className="text-meta text-ink-2">
                   {[
                     shortDate(c.date),
@@ -401,13 +402,13 @@ export function ReviewYears({
       <ul className="flex flex-wrap gap-x-md gap-y-xs">
         {years.map((year) => (
           <li key={year}>
-            <a
+            <AppLink
               href={pathOf(year)}
               className="inline-flex min-h-11 items-center gap-1 text-control-s text-brand-ink underline-offset-4 hover:underline"
             >
               {copy.year(year)}
               <Icon name="chevronRight" size={18} className="shrink-0" />
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>

@@ -1,3 +1,8 @@
+import { guestJoinInput } from '#/content/link-input'
+import { quickReactionInput } from '#/content/billboard-input'
+import { linkSagaInput } from '#/content/taste-inputs'
+import { command } from '../../test/domain-command'
+import { mutation } from '../../test/mutation'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -44,7 +49,12 @@ const post = (
   path: string,
   body: FormData | URLSearchParams,
   headers: Record<string, string> = SAME,
-) => new Request(`${ORIGIN}${path}`, { method: 'POST', headers, body })
+) =>
+  mutation({
+    search: new URL(path, ORIGIN).searchParams,
+    headers,
+    fields: body,
+  })
 
 async function linkSession(fixture: Fixture) {
   const engine = makeEngine(fixture.vars)
@@ -70,11 +80,10 @@ const joinAs = (
   headers?: Record<string, string>,
 ) =>
   guestJoinAction(
-    post(
-      '/participar/entrar',
-      new URLSearchParams({ ...setup.link, ...fields }),
-      headers,
-    ),
+    command(guestJoinInput, {
+      fields: new URLSearchParams({ ...setup.link, ...fields }),
+      headers: headers ?? SAME,
+    }),
     setup.engine,
     setup.database,
     ORIGIN,
@@ -97,9 +106,9 @@ test(
   withLink(async (setup) => {
     const { engine, database, session, link } = setup
     const joined = await joinAs(setup, { nome: 'Marina' })
-    expect(joined.status).toBe(303)
+    expect(joined.to).toBeDefined()
     // "Traga o seu gosto" before anything else (#1490).
-    expect(joined.headers.get('location')).toBe(
+    expect(joined.to).toBe(
       guestImportPath(session, link.chave, 'marina', { start: true }),
     )
     const view = await resolveSessionLink(
@@ -133,18 +142,16 @@ test(
       ['', 'nome'],
       ['x'.repeat(41), 'longo'],
     ] as const)
-      expect((await joinAs(setup, { nome })).headers.get('location')).toBe(
+      expect((await joinAs(setup, { nome })).to).toBe(
         `${names}&entrada=${refusal}`,
       )
     // A Presente's name, any case, says whose (#1099).
-    expect(
-      (await joinAs(setup, { nome: '  teo ' })).headers.get('location'),
-    ).toBe(`${names}&entrada=presente&quem=teo`)
+    expect((await joinAs(setup, { nome: '  teo ' })).to).toBe(
+      `${names}&entrada=presente&quem=teo`,
+    )
     // A key that does not open the Session creates no one.
     const forged = await joinAs(setup, { nome: 'Rita', chave: 'x'.repeat(43) })
-    expect(forged.headers.get('location')).toBe(
-      sessionLinkPath(session, 'x'.repeat(43)),
-    )
+    expect(forged.to).toBe(sessionLinkPath(session, 'x'.repeat(43)))
   }),
 )
 
@@ -181,7 +188,7 @@ const asGuest = (body: (setup: Setup, send: Send) => Promise<void>) =>
             database,
             ORIGIN,
           )
-        ).headers.get('location')!,
+        ).to!,
         ORIGIN,
       )
     await body(setup, send)
@@ -232,7 +239,7 @@ test(
       database,
       ORIGIN,
     )
-    const step = new URL(refused.headers.get('location')!, ORIGIN)
+    const step = new URL(refused.to!, ORIGIN)
     expect(step.pathname).toBe('/participar/importar')
     expect(step.searchParams.get('erro')).toBe('origem')
     expect(step.searchParams.get('inicio')).toBe('1')
@@ -258,7 +265,7 @@ async function ratedAfterTheNight({
   const chave = new URL(url!).searchParams.get('chave')!
   const body = new URLSearchParams({ chave, nota: '8' })
   await quickReactionAction(
-    post(`/como-foi/${session}/olga/enviar`, body),
+    command(quickReactionInput, { fields: body, headers: SAME }),
     session,
     'olga',
     engine,
@@ -299,7 +306,7 @@ test(
       database,
       ORIGIN,
     )
-    const done = new URL(sent.headers.get('location')!, ORIGIN)
+    const done = new URL(sent.to!, ORIGIN)
     expect(done.pathname).toBe(`/como-foi/${session}/olga/gosto`)
     expect(done.searchParams.get('feito')).toBe('novo')
     expect(Number(done.searchParams.get('notas'))).toBeGreaterThan(0)
@@ -331,12 +338,17 @@ test(
     form.append('filme', 'tt9016502')
     form.set('nota-tt9016502', '8')
     const sent = await linkSagaAction(
-      post(guestSagaPostPath(session, link.chave, 'olga'), form),
+      command(linkSagaInput, {
+        headers: SAME,
+        fields: form,
+        search: new URL(guestSagaPostPath(session, link.chave, 'olga'), ORIGIN)
+          .searchParams,
+      }),
       engine,
       database,
       ORIGIN,
     )
-    const back = new URL(sent.headers.get('location')!, ORIGIN)
+    const back = new URL(sent.to!, ORIGIN)
     expect(back.pathname).toBe('/participar')
     expect(back.searchParams.get('trouxe')).toBe('saga')
     expect(back.searchParams.get('filmes')).toBe('2')

@@ -1,3 +1,13 @@
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+} from './form-post'
 // Operações (map #72, W7), only for a Pessoa with `admin: true`: the push
 // of filmes-dados (#121's status, and a push now), the last run of the
 // daily Avisos (#584), `evaluate` with its live
@@ -39,12 +49,8 @@ import {
   type SchemaTable,
   type SessionsReplay,
 } from '@filmes/engine'
-import {
-  parseOperation,
-  type OperationsRefusal,
-} from '#/content/operations-form'
+import { type OperationsRefusal } from '#/content/operations-search'
 import { appAdminJobs, appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 
 /** What Operações needs of the logged-in Dono (`platform/owners.ts`'s
  * Owner): who she is, and whether admin. */
@@ -557,14 +563,14 @@ export async function pushAlert(
   return status.exitCode === 0 && status.output.alert ? status.output : null
 }
 
-const back = (query: string) => seeOther(`/operacoes?${query}`)
+const back = (query: string) => destination(`/operacoes?${query}`)
 
 async function evaluateAction(
   operations: Operations,
   runs: EvaluationRuns,
   by: string,
   grid: boolean,
-): Promise<Response> {
+): Promise<Result> {
   const folder = await operations.evaluationsFolder()
   if (folder.exitCode !== 0) {
     if (folder.output.error.code === 'missing_config')
@@ -582,21 +588,23 @@ async function evaluateAction(
 
 const refused = (refusal: OperationsRefusal) => back(`erro=${refusal}`)
 
-/** `POST /operacoes/acao`: starts `evaluate`, or tries the push now, and
- * goes back to the page. Only an admin Dono, and only a form of this site:
- * the page gate does not cover this route. */
+type OperationRequest = Pick<Mutation, 'http' | 'headers'> & {
+  action: ReturnType<typeof import('#/content/operations-mutations').operation>
+}
+
+/** Start a job or push now, only for an admin on this site. */
 export async function operationsAction(
-  request: Request,
+  request: OperationRequest,
   owner: Operator | null,
   operations: Operations,
   runs: Runs,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  if (!poster.admin) return new Response('Só para admin', { status: 403 })
-  const action = parseOperation(await request.formData())
-  if (action === undefined) return refused('pedido')
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  if (!poster.admin) return rejected('Só para admin', 403)
+  const { action } = request
+  if (!action) return refused('pedido')
   if (action.kind === 'evaluate')
     return evaluateAction(operations, runs.evaluation, poster.name, action.grid)
   if (action.kind === 'replay') {
@@ -673,11 +681,11 @@ export const appPushAlert = (owner: Operator) =>
 
 /** The report's download for the app. */
 export const serveReportDownload = async (request: Request) =>
-  reportDownload(request, (await appPoster(request)).owner, appOperations())
+  reportDownload(request, (await identity(request)).owner, appOperations())
 
 /** The form's route for the app: the logged-in Dono, the process's engine. */
-export const serveOperationsAction = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveOperationsAction = async (request: OperationRequest) => {
+  const { owner, origin } = await identity(request.http)
   return operationsAction(request, owner, appOperations(), appRuns(), origin)
 }
 

@@ -1,3 +1,5 @@
+import { feedbackActionInput } from '#/content/billboard-input'
+import { command } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import {
   makeEngine,
@@ -109,11 +111,9 @@ const post = (
   fields: Record<string, string>,
   origin: string | null = ORIGIN,
 ) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/feedback/${SESSION.id}/enviar`, {
-    method: 'POST',
-    body,
+  const body = new URLSearchParams(fields)
+  return command(feedbackActionInput, {
+    fields: body,
     headers: origin === null ? {} : { origin },
   })
 }
@@ -122,7 +122,7 @@ const FORM = { filme: 'tt9000101', 'reacao.bruno': 'nota:8' }
 
 /** `feedbackAction` on the Session, as `owner` (Bruno by default). */
 const act = (
-  request: Request,
+  request: ReturnType<typeof post>,
   feedback: Feedback,
   owner: Owner | null = BRUNO,
 ) => feedbackAction(request, SESSION.id, owner, feedback, new Notes(), ORIGIN)
@@ -142,7 +142,7 @@ describe('feedbackAction', () => {
       notes,
       ORIGIN,
     )
-    const location = new URL(response.headers.get('Location')!, ORIGIN)
+    const location = new URL(response.to!, ORIGIN)
     expect(location.searchParams.get('feito')).toBe('contada')
     expect(
       notes.recall(location.searchParams.get('nota') ?? undefined)?.warnings,
@@ -163,11 +163,8 @@ describe('feedbackAction recording', () => {
       }),
       feedback,
     )
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe(
-      '/sessoes/2026-11-20-quim?feito=contada',
-    )
-    expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe('/sessoes/2026-11-20-quim?feito=contada')
     expect(record).toHaveBeenCalledWith(
       SESSION.id,
       {
@@ -194,7 +191,7 @@ describe('feedbackAction recording', () => {
   it('sends who is not logged in to the login, and refuses another site', async () => {
     const { feedback, record } = fake()
     const login = await act(post(FORM), feedback, null)
-    expect(login.headers.get('Location')).toBe('/entrar')
+    expect(login.to).toBe('/entrar')
     expect(
       (await act(post(FORM, 'https://evil.example'), feedback)).status,
     ).toBe(403)
@@ -207,9 +204,7 @@ describe('feedbackAction refusing', () => {
   it('goes back to the form with what the page refused', async () => {
     const { feedback, record } = fake()
     const response = await act(post({ 'comentario.quim': 'x' }), feedback)
-    expect(response.headers.get('Location')).toBe(
-      '/sessoes/2026-11-20-quim/contar?erro=comentario',
-    )
+    expect(response.to).toBe('/sessoes/2026-11-20-quim/contar?erro=comentario')
     expect(record).not.toHaveBeenCalled()
   })
 
@@ -219,9 +214,7 @@ describe('feedbackAction refusing', () => {
       post({ filme: 'tt9050701', 'episodio.tt9050701': 'T1E2' }),
       feedback,
     )
-    expect(response.headers.get('Location')).toBe(
-      '/sessoes/2026-11-20-quim/contar?erro=pedido',
-    )
+    expect(response.to).toBe('/sessoes/2026-11-20-quim/contar?erro=pedido')
     expect(record).not.toHaveBeenCalled()
   })
 
@@ -237,7 +230,7 @@ describe('feedbackAction refusing', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { feedback } = fake({ record: failure(code) })
     const response = await act(post(FORM), feedback)
-    expect(response.headers.get('Location')).toBe(location)
+    expect(response.to).toBe(location)
     expect(log.mock.calls.length > 0).toBe(code === 'missing_database')
     log.mockRestore()
   })
@@ -256,18 +249,19 @@ const search = (fields: Record<string, string>, notes = new Notes()) => {
   )
   return { response, record }
 }
-const searched = (location: string | null) => new URL(location ?? '', ORIGIN)
+const searched = (location: string | undefined) =>
+  new URL(location ?? '', ORIGIN)
 
 describe('the Catálogo search in feedbackAction', () => {
   it('comes back to the form with the search, recording nothing', async () => {
     const asked = (busca: string) =>
       search({ filme: 'outro', busca, 'buscar-catalogo': 'sim' })
     const found = asked(' Fronteira (2012) ')
-    expect((await found.response).headers.get('Location')).toBe(
+    expect((await found.response).to).toBe(
       '/sessoes/2026-11-20-quim/contar?buscar=Fronteira+%282012%29',
     )
     const empty = asked('  ')
-    expect((await empty.response).headers.get('Location')).toBe(
+    expect((await empty.response).to).toBe(
       '/sessoes/2026-11-20-quim/contar?erro=filme',
     )
     expect(found.record).not.toHaveBeenCalled()
@@ -286,7 +280,7 @@ describe('the Catálogo search in feedbackAction', () => {
       },
       notes,
     )
-    const location = searched((await response).headers.get('Location'))
+    const location = searched((await response).to)
     expect(location.pathname).toBe('/sessoes/2026-11-20-quim/contar')
     expect(location.searchParams.get('buscar')).toBe('fronteira')
     expect(
@@ -308,7 +302,7 @@ describe('the Catálogo search in feedbackAction, with Enter', () => {
       tecla: 'enter',
       'reacao.bruno': 'nota:8',
     })
-    const location = searched((await response).headers.get('Location'))
+    const location = searched((await response).to)
     expect(location.searchParams.get('buscar')).toBe('fronteira')
     expect(record).not.toHaveBeenCalled()
   })
@@ -321,7 +315,7 @@ describe('the Catálogo search in feedbackAction, with Enter', () => {
       tecla: 'enter',
       'reacao.bruno': 'nota:8',
     })
-    expect((await enter.response).headers.get('Location')).toBe(
+    expect((await enter.response).to).toBe(
       '/sessoes/2026-11-20-quim?feito=contada',
     )
     const click = search({
@@ -330,7 +324,7 @@ describe('the Catálogo search in feedbackAction, with Enter', () => {
       buscado: '',
       'reacao.bruno': 'nota:8',
     })
-    expect((await click.response).headers.get('Location')).toBe(
+    expect((await click.response).to).toBe(
       '/sessoes/2026-11-20-quim?feito=contada',
     )
   })
@@ -486,9 +480,7 @@ describe('feedbackFromEngine', () => {
         new Notes(),
         ORIGIN,
       )
-      expect(response.headers.get('Location')).toBe(
-        `/sessoes/${first.session.id}?feito=contada`,
-      )
+      expect(response.to).toBe(`/sessoes/${first.session.id}?feito=contada`)
       expect(await openSessionList(feedback)).toEqual([])
       const log = git(fixture.data, 'log', '-1', '--format=%an <%ae>|%s')
       expect(log.trim()).toBe(
@@ -561,15 +553,13 @@ describe('correcting a told Session (#344)', () => {
     const { feedback, record } = fake()
     const response = await act(post({ ...FORM, corrigir: 'sim' }), feedback)
     expect(record.mock.calls[0]?.[1]).toMatchObject({ correct: true })
-    expect(response.headers.get('location')).toBe(
-      `/sessoes/${SESSION.id}?feito=corrigida`,
-    )
+    expect(response.to).toBe(`/sessoes/${SESSION.id}?feito=corrigida`)
   })
 
   it('a refused correction goes back to the correction’s form', async () => {
     const { feedback } = fake({ record: failure('invalid_usage') })
     const response = await act(post({ ...FORM, corrigir: 'sim' }), feedback)
-    expect(response.headers.get('location')).toBe(
+    expect(response.to).toBe(
       `/sessoes/${SESSION.id}/contar?erro=pedido&corrigir=sim`,
     )
   })
@@ -602,9 +592,7 @@ describe('a Sessão of séries', () => {
         new Notes(),
         ORIGIN,
       )
-      expect(response.headers.get('Location')).toBe(
-        `/sessoes/${id}?feito=contada`,
-      )
+      expect(response.to).toBe(`/sessoes/${id}?feito=contada`)
       const told = await feedbackCorrection(id, feedback)
       if (told === null || told === 'unknown') throw new Error(String(told))
       expect(told.upTo).toBe('tt9050712')

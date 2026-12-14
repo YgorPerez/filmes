@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useHydrated } from '@tanstack/react-router'
 import {
   createContext,
@@ -30,9 +31,9 @@ import type { ShowDone } from '#/content/show-progress'
 import type { ShowsView } from '#/platform/show-progress'
 import { ShowProgress } from './show-progress'
 import type { TasteSummary } from '@filmes/engine'
-import { KitIcon as Icon } from './kit/icon'
-import { OwnerTag } from './kit/owner-tag'
-import { FoldRow } from './kit/fold-row'
+import { InlineIcon as Icon } from './ds/icons'
+import { OwnerTag } from './owner-tag'
+import { FoldRow } from './ds/fold-row'
 import { Notice } from './ds/notice'
 import { Panel } from './ds/panel'
 import { ScreenBackLink } from './ds/screen'
@@ -58,7 +59,7 @@ import { ClaimLinkRow } from './claim-link'
 import { MyDataDownload } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'
 import { DeleteAccountLink } from './account-deletion'
-import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-form'
+import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-address'
 import { CHOICE_PATH, choicePathOf } from '#/content/choice-settings'
 import { CompatibilitySection } from './person-compatibility'
 import { KeepersFold } from './person-keepers'
@@ -73,7 +74,7 @@ import { myTastePath, type MyTastePart } from '#/content/my-taste-tabs'
 import { PERSON } from './person.copy'
 import { buttonClass } from './ds/button-class'
 import { shortDate, weekdayDate } from './dates'
-import { FilmTitle } from './kit/film-title'
+import { FilmTitle } from './ds/film-title'
 
 type Statement = PersonPage['stated'][number]
 type Reaction = keyof typeof PERSON.reactions
@@ -591,9 +592,12 @@ function TraktStatus({ state }: { state: 'connected' | 'disconnected' }) {
   return (
     <p className="text-meta text-ink-2">
       {trakt.state(state === 'connected')} ·{' '}
-      <a href={TRAKT_PATH} className="text-ink underline underline-offset-3">
+      <AppLink
+        href={TRAKT_PATH}
+        className="text-ink underline underline-offset-3"
+      >
         {trakt.link(state === 'connected')}
-      </a>
+      </AppLink>
     </p>
   )
 }
@@ -609,7 +613,7 @@ export function UnknownPerson() {
         <h1 className="font-display text-page-title">{unknown.title}</h1>
         <p className="max-w-[60ch] text-ink-2">{unknown.lead}</p>
       </div>
-      <a
+      <AppLink
         href="/pessoas"
         className={buttonClass({
           variant: 'secondary',
@@ -617,7 +621,7 @@ export function UnknownPerson() {
         })}
       >
         {unknown.back}
-      </a>
+      </AppLink>
     </main>
   )
 }
@@ -690,13 +694,13 @@ function DownloadAgain({ slug }: { slug: string }) {
   return (
     <span className="mt-xs block">
       {notes.retry}{' '}
-      <a href={imdbCsvPath(slug)} className={link}>
+      <AppLink href={imdbCsvPath(slug)} className={link}>
         {notes.retryImdb}
-      </a>
+      </AppLink>
       {' · '}
-      <a href={letterboxdCsvPath(slug)} className={link}>
+      <AppLink href={letterboxdCsvPath(slug)} className={link}>
         {notes.retryLetterboxd}
-      </a>
+      </AppLink>
     </span>
   )
 }
@@ -752,9 +756,9 @@ function NextStep({
       <span className="font-display text-label text-ink-2 uppercase">
         {PERSON.summary.next}
       </span>
-      <a href={href} className={buttonClass({ variant })}>
+      <AppLink href={href} className={buttonClass({ variant })}>
         {step}
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -828,7 +832,7 @@ function SessionsWith({ page }: { page: PersonPage }) {
       <ul className="flex flex-col">
         {recent.map((s) => (
           <li key={s.id} className="border-rule not-first:border-t">
-            <a
+            <AppLink
               href={sessionPath(s.id)}
               className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
             >
@@ -843,7 +847,7 @@ function SessionsWith({ page }: { page: PersonPage }) {
                   s.chosen ? copy.reaction(s.reaction) : null,
                 ]}
               />
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>
@@ -942,30 +946,30 @@ function NotesLinks({
     return (
       <div className="flex flex-wrap items-center gap-xs">
         {/* An option: the glance's next step is the page's own button. */}
-        <a href={RATING_MODE_PATH} className={option}>
+        <AppLink href={RATING_MODE_PATH} className={option}>
           {notes.rate}
-        </a>
-        <a href={importsPath(slug, true)} className={option}>
+        </AppLink>
+        <AppLink href={importsPath(slug, true)} className={option}>
           {notes.import}
-        </a>
+        </AppLink>
       </div>
     )
   return (
     <div className="flex flex-wrap items-center gap-xs">
       {page.ratingMode && (
-        <a
+        <AppLink
           href={ratingModeFor(slug, page.childAge ?? undefined)}
           className={option}
         >
           {notes.ratingMode(page.name)}
-        </a>
+        </AppLink>
       )}
-      <a href={importsPath(slug, own)} className={option}>
+      <AppLink href={importsPath(slug, own)} className={option}>
         {notes.import}
-      </a>
-      <a href={statsPath(slug)} className={option}>
+      </AppLink>
+      <AppLink href={statsPath(slug)} className={option}>
         {notes.stats}
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -977,9 +981,12 @@ function Pending({ pending }: { pending: number }) {
     // A plain notice, not an orange pill (#1299): orange is no state here.
     <Notice>
       <span>{notes.pending(pending)}</span>{' '}
-      <a href={QUEUE_PATH} className="text-fg underline underline-offset-3">
+      <AppLink
+        href={QUEUE_PATH}
+        className="text-fg underline underline-offset-3"
+      >
         {notes.resolve}
-      </a>
+      </AppLink>
     </Notice>
   )
 }
@@ -1013,13 +1020,13 @@ function NotesList({
               actions={
                 <span className="flex shrink-0 items-center gap-xs">
                   {own && (
-                    <a
+                    <AppLink
                       href={`${RATINGS_PATH}?filme=${encodeURIComponent(r.filmId)}`}
                       aria-label={notes.changeLabel(title)}
                       className={buttonClass({ variant: 'secondary' })}
                     >
                       {notes.change}
-                    </a>
+                    </AppLink>
                   )}
                   {inFile.has(r.factId) && (
                     <RemoveForm
@@ -1148,12 +1155,12 @@ function Contents({ page }: { page: PersonPage }) {
       <ul className="flex flex-wrap gap-xs">
         {entries.map(([id, title, n]) => (
           <li key={id}>
-            <a
+            <AppLink
               href={id === 'disse' ? myTastePath('disse') : `#${id}`}
               className="inline-flex min-h-touch items-center gap-xs rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink no-underline hover:bg-surface-2"
             >
               {title} <span className="text-ink-2 tabular-nums">{n}</span>
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>
@@ -1290,12 +1297,12 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
       <p className="text-meta text-pretty text-ink-2">
         {own ? choice.ownText : choice.text(page.name)}
       </p>
-      <a
+      <AppLink
         href={own ? CHOICE_PATH : choicePathOf(page.person)}
         className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
       >
         {choice.link}
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -1343,22 +1350,18 @@ function QuickAnswer({
   const like = reaction === 'like'
   return (
     <ActionForm
+      values={{
+        pergunta: q.factId,
+        texto: like
+          ? questions.likesText(about)
+          : questions.dislikesText(about),
+        reacao: q.subject?.startsWith('Q') === true ? reaction : undefined,
+      }}
       slug={slug}
       action="responder"
       className="flex"
       label={`${like ? questions.likes : questions.dislikes}: ${q.text}`}
     >
-      <input type="hidden" name="pergunta" value={q.factId} />
-      <input
-        type="hidden"
-        name="texto"
-        value={
-          like ? questions.likesText(about) : questions.dislikesText(about)
-        }
-      />
-      {q.subject?.startsWith('Q') === true && (
-        <input type="hidden" name="reacao" value={reaction} />
-      )}
       <Submit className="">
         {like ? questions.likes : questions.dislikes}
       </Submit>
@@ -1389,15 +1392,15 @@ function Question({
           <QuickAnswer slug={slug} q={q} reaction="like" />
           <QuickAnswer slug={slug} q={q} reaction="dislike" />
           <ActionForm
+            values={{
+              texto: q.text,
+              assunto: q.subject ? q.subject : undefined,
+            }}
             slug={slug}
             action="pular"
             className="flex"
             busy={questions.skipping}
           >
-            <input type="hidden" name="texto" value={q.text} />
-            {q.subject && (
-              <input type="hidden" name="assunto" value={q.subject} />
-            )}
             <Submit className="" aria-label={`${questions.skip}: ${q.text}`}>
               {questions.skip}
             </Submit>
@@ -1424,11 +1427,11 @@ function LongAnswer({
   return (
     <FoldRow summary={questions.answer}>
       <ActionForm
+        values={{ pergunta: q.factId }}
         slug={slug}
         action="responder"
         label={`${questions.answer}: ${q.text}`}
       >
-        <input type="hidden" name="pergunta" value={q.factId} />
         <ActionTextField
           name="texto"
           label={questions.answerText(name)}
@@ -1528,13 +1531,13 @@ function StatementTarget({ s }: { s: Statement }) {
   return (
     <span className="text-meta text-ink-2">
       {reaction}{' '}
-      <a
+      <AppLink
         href={PERSON.targetUrl(s.target)}
         {...(away && { target: '_blank', rel: 'noreferrer' })}
         className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
       >
         {PERSON.plainLabel(s.label ?? s.target)}
-      </a>
+      </AppLink>
     </span>
   )
 }
@@ -1703,12 +1706,12 @@ function Seen({ slug, page }: Part) {
             context={[s.title, shortDate(s.date)]}
             form={<SeenFields s={s} />}
           >
-            <a
+            <AppLink
               href={PERSON.targetUrl(s.film)}
               className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
             >
               {s.title}
-            </a>
+            </AppLink>
             <Meta
               parts={[
                 s.rating === null ? null : PERSON.ratingText(s.rating),
@@ -2113,13 +2116,13 @@ function EditOpen({ id, label }: { id: string; label: string }) {
   }, [back])
   if (!hydrated)
     return (
-      <a
+      <AppLink
         href={`?editar=${encodeURIComponent(id)}#${itemAnchor(id)}`}
         aria-label={PERSON.edit.label(label)}
         className={ROW_ACTION}
       >
         {PERSON.edit.open}
-      </a>
+      </AppLink>
     )
   return (
     <button
@@ -2166,6 +2169,7 @@ function EditForm({
       className="scroll-mt-2xl border-rule py-sm not-first:border-t"
     >
       <ActionForm
+        values={{ tipo: what, id: id }}
         slug={slug}
         action="editar"
         label={PERSON.edit.label(label)}
@@ -2179,8 +2183,7 @@ function EditForm({
           <Meta parts={context} />
         </div>
         {warned && <Alert>{PERSON.edit.held}</Alert>}
-        <input type="hidden" name="tipo" value={what} />
-        <input type="hidden" name="id" value={id} />
+
         <div
           className="flex flex-col gap-xl"
           onInput={editing.touch}
@@ -2221,9 +2224,9 @@ function EditButtons({ id, close }: { id: string; close: () => void }) {
           {PERSON.edit.cancel}
         </button>
       ) : (
-        <a href={`?#${itemAnchor(id)}`} className={LINK}>
+        <AppLink href={`?#${itemAnchor(id)}`} className={LINK}>
           {PERSON.edit.cancel}
-        </a>
+        </AppLink>
       )}
     </span>
   )

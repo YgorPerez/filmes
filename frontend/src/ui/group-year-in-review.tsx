@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type {
   GroupChosenFilm,
   GroupReviewChoice,
@@ -14,13 +15,13 @@ import { shortDate } from './dates'
 import { membersOf, nameIn, type Member } from './group-members'
 import { Bets, Chosen } from './group-stats'
 import { GROUP_YEAR_IN_REVIEW as COPY } from './group-year-in-review.copy'
-import { BarList } from './kit/bar-list'
-import { FilmCover } from './kit/film-cover'
+import { BarList } from './ds/bar-list'
+import { FilmCover } from './ds/film-cover'
 import { Screen } from './ds/screen'
-import { Avatar } from './kit/person'
+import { Avatar } from './ds/avatar'
 import { Panel } from './ds/panel'
-import { StatTile } from './kit/stat-tile'
-import { Alert } from './kit/status'
+import { StatTile } from './ds/stat-tile'
+import { Alert } from './ds/status'
 import { ReviewSoon } from './year-in-review'
 
 // The Retrospectiva of a Casa or a group (#625, map #586), at
@@ -230,9 +231,12 @@ function Highlight({
         className="w-full max-w-[200px]"
       />
       <p className="flex flex-col gap-2xs">
-        <a href={sessionPath(choice.session)} className="text-body text-ink">
+        <AppLink
+          href={sessionPath(choice.session)}
+          className="text-body text-ink"
+        >
           {title}
-        </a>
+        </AppLink>
         <span className="text-meta text-ink-2 tabular-nums">
           {[
             ...(mean ? [COPY.liked.mean(choice.liking)] : []),

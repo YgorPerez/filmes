@@ -1,6 +1,7 @@
+import { AppLink } from './ds/button'
 import { statsPath, yearInReviewPath, type StatsKind } from '#/content/paths'
 import { CHOSEN_CURRENT } from './ds/chosen'
-import { buttonVariants } from './kit/button-variants'
+import { formButtonClass } from './ds/button-class'
 import { STATS } from './stats.copy'
 import { YEAR_IN_REVIEW } from './year-in-review.copy'
 
@@ -24,7 +25,7 @@ export interface StatsLinks {
 }
 
 // The year shown is her choice: the chosen look (#1283).
-const TAB = buttonVariants({ variant: 'option', className: CHOSEN_CURRENT })
+const TAB = formButtonClass({ variant: 'option', className: CHOSEN_CURRENT })
 
 const KINDS: ReadonlyArray<StatsKind> = ['films', 'shows', 'all']
 
@@ -48,7 +49,7 @@ export function StatsKindTabs({
       className="inline-flex w-full max-w-sm rounded-md bg-sunken p-1 font-ui"
     >
       {KINDS.map((kind) => (
-        <a
+        <AppLink
           key={kind}
           href={href(kind)}
           data-route
@@ -56,7 +57,7 @@ export function StatsKindTabs({
           className={KIND}
         >
           {STATS.kinds[kind]}
-        </a>
+        </AppLink>
       ))}
     </nav>
   )
@@ -108,7 +109,7 @@ export function StatsYearTabs({
     <div className="flex flex-col items-start gap-md">
       <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-sm">
         {tabs.map((year) => (
-          <a
+          <AppLink
             key={year ?? 'all'}
             href={links.stats(slug, year, kind)}
             data-route
@@ -116,16 +117,16 @@ export function StatsYearTabs({
             className={TAB}
           >
             {year ?? STATS.tabs.all}
-          </a>
+          </AppLink>
         ))}
       </nav>
       {review !== null && (
-        <a
+        <AppLink
           href={links.review(slug, review, kind)}
-          className={buttonVariants({ variant: 'link' })}
+          className={formButtonClass({ variant: 'link' })}
         >
           {YEAR_IN_REVIEW.link.year(review)} →
-        </a>
+        </AppLink>
       )}
     </div>
   )

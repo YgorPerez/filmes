@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useState, useSyncExternalStore } from 'react'
 import { buttonClass } from './ds/button-class'
 import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
@@ -84,13 +85,13 @@ export function YearInReviewShare({
             {copy.share}
           </button>
         )}
-        <a
+        <AppLink
           href={href}
           download={fileName}
           className={buttonClass({ variant: 'secondary' })}
         >
           {copy.download}
-        </a>
+        </AppLink>
       </div>
       <p role="status" className="text-meta text-ink-2 empty:hidden">
         {failed && copy.failed}

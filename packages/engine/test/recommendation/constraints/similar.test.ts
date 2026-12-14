@@ -22,7 +22,7 @@ import {
 } from '../../../src/index.ts'
 import { useFixture, type Fixture } from '../../fixture.ts'
 import {
-  expectRecordedRecommendation,
+  expectRanking,
   engineRecommendation,
   film,
   weightsWith,
@@ -451,15 +451,15 @@ describe('the card header', () => {
   })
 })
 
-describe('the whole output, as recorded', () => {
+describe('ranking and coverage', () => {
   test.each([
-    [[WRITING_LETTERS]],
-    [[DOWN_THE_ROAD]],
-    [[WRITING_LETTERS, DOWN_THE_ROAD]],
-    [[STARTING_POINT]],
-    [[`${WRITING_LETTERS},${SUNDAY_TABLE}`]],
-  ])('similar to %j', async (similar) => {
-    await expectRecordedRecommendation(useFixture(), {
+    [[WRITING_LETTERS], 3, 'tt9006716'],
+    [[DOWN_THE_ROAD], 1, 'tt9006713'],
+    [[WRITING_LETTERS, DOWN_THE_ROAD], 4, 'tt9006716'],
+    [[STARTING_POINT], 1, 'tt9006722'],
+    [[`${WRITING_LETTERS},${SUNDAY_TABLE}`], 2, 'tt9006716'],
+  ])('similar to %j', async (similar, size, first) => {
+    await expectRanking(size, first, useFixture(), {
       attendees: ['dono'],
       count: 10,
       similar,
@@ -469,10 +469,15 @@ describe('the whole output, as recorded', () => {
   test('the cut and its warning', async () => {
     const fixture = useFixture()
     const weights = candidates(fixture, 3)
-    await expectRecordedRecommendation(
+    const out = await expectRanking(
+      3,
+      'tt9006716',
       fixture,
       { attendees: ['dono'], similar: [WRITING_LETTERS], noSlow: true },
       weights,
+    )
+    expect(out.warnings).toContain(
+      'só 3 parecidos com Escrever Cartas passaram nas Restrições',
     )
   })
 })

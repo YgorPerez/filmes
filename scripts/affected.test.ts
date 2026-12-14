@@ -217,7 +217,6 @@ describe('planForDiff', () => {
       'tests/fixture/catalogo/filmes.csv',
       'packages/engine/test/fixture.ts',
       'packages/engine/test/global-setup.ts',
-      'packages/engine/test/evaluation/__snapshots__/evaluate.test.ts.snap',
       ...SLOW_ENGINE_TESTS,
     ])
       expect({

@@ -1,7 +1,8 @@
+import { AppLink } from './ds/button'
 import { importsPath } from '#/content/paths'
 import { IMPORT_SOURCES, sourcePath } from '#/content/imports-search'
 import { BRING_TASTE } from './bring-taste.copy'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 
 // "Traga o seu gosto" (#1512) and "Traga o gosto de <nome>" (#1538): every
 // source the import reads as its own card, each opening its row of the
@@ -36,7 +37,7 @@ export function BringTasteSources({
           const { name: label, hint } = sources[source]
           return (
             <li key={source} className="flex">
-              <a
+              <AppLink
                 href={sourcePath(imports, source)}
                 className="flex min-h-14 w-full flex-col justify-center gap-2xs rounded-md border border-line px-md py-sm text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
               >
@@ -44,7 +45,7 @@ export function BringTasteSources({
                 <span className="text-caption text-pretty text-fg-2">
                   {hint}
                 </span>
-              </a>
+              </AppLink>
             </li>
           )
         })}
@@ -71,12 +72,12 @@ export function BringTaste({
     return (
       <p className="text-body-m text-pretty text-fg-2">
         {BRING_TASTE.line(name, self)}{' '}
-        <a
+        <AppLink
           href={importsPath(person, self)}
           className="text-fg underline underline-offset-3"
         >
           {BRING_TASTE.lineLink}
-        </a>
+        </AppLink>
       </p>
     )
   return (

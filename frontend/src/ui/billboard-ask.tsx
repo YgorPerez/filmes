@@ -4,8 +4,8 @@ import { ASK } from './billboard-ask.copy'
 import { withPreset } from './billboard-ask-preset'
 import { chosenMoods, type Marks } from './billboard-marks'
 import { chipMoods } from './dj-panel-moods'
-import { FIELD } from './kit/field'
-import { Option } from './kit/option'
+import { FIELD } from './ds/field-class'
+import { Option } from './ds/option'
 
 // Nada agradou? (#549): after two versions with every film Trocado or Já
 // vi, the request is wrong, and the Cartaz opens with this piece above the

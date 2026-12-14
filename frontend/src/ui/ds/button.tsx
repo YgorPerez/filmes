@@ -67,3 +67,6 @@ export function IconButton({
     </button>
   )
 }
+
+// The public shell imports this directly to avoid loading the button icons.
+export { AppLink } from '../app-link'

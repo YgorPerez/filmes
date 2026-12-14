@@ -1,6 +1,6 @@
 // The words of the Perfil (#594): `/u/<handle>` and Meu gosto's switch.
 
-import { SPOILER } from './kit/spoiler-fold.copy'
+import { SPOILER } from './spoiler-fold.copy'
 import { ratingText } from './ds/nota'
 import { FOLLOWER_VIEW } from './follower-view-bar.copy'
 

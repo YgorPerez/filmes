@@ -65,6 +65,13 @@ export default defineConfig({
                 // Group by fan-out alone. A size filter can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
                 { name: 'shared', minShareCount: 25, priority: 5 },
+                // Hoje reads these together on a cold visit. Keep the copy
+                // in a single lazy request, outside the login entry.
+                {
+                  name: 'home-copy',
+                  test: /\/ui\/(?:home|bring-taste|shelves|stale-sessions)\.copy\.ts$/,
+                  minSize: 0,
+                },
                 // Friends and the profile links in its navigation are read
                 // together. Keep their small route entries in one request.
                 {

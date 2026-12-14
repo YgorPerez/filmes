@@ -1,14 +1,15 @@
+import { reactionsSubmit } from '#/content/social-mutations'
 import type { ReactNode } from 'react'
 import type { PublicCommentJson } from '@filmes/engine'
 import { REACTIONS_SEND_PATH, reactionsHref } from '#/content/reaction-form'
 import { shortDate } from './dates'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TextArea } from './ds/field'
 import { Notice } from './ds/notice'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './post-form'
 import { REACTIONS } from './reactions.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // The Comentários públicos of an item (#602), oldest first: who wrote,
 // the day, "editado", the text. Her own comment has Editar, whose form
@@ -147,23 +148,22 @@ function ThreadTitle({ total }: { total: number }) {
 /** The form of a new comment on `target`. */
 function NewComment({ target, back }: { target: string; back: string }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={reactionsSubmit}
+      values={{ acao: 'comentar', alvo: target, voltar: back }}
       action={REACTIONS_SEND_PATH}
       label={COPY.send}
       className="flex flex-col gap-3 pt-2"
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="comentar" />
-          <input type="hidden" name="alvo" value={target} />
-          <input type="hidden" name="voltar" value={back} />
           <TextField />
           <Button type="submit" className="self-start" disabled={busy}>
             <BusyLabel busy={busy} label={COPY.send} pending={COPY.sending} />
           </Button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -203,7 +203,7 @@ function Comment({
       {(mine || removable || moderation) && !editing && (
         <div className="-ml-2 flex flex-wrap items-start gap-1">
           {mine && (
-            <a
+            <AppLink
               href={reactionsHref(back, {
                 editing: said.id,
                 at: `comentario-${said.id}`,
@@ -212,7 +212,7 @@ function Comment({
               className={ACTION}
             >
               {COPY.edit}
-            </a>
+            </AppLink>
           )}
           {removable && <RemoveComment said={said} back={back} />}
           {moderation}
@@ -226,12 +226,12 @@ function Comment({
 function CommentByline({ said }: { said: PublicCommentJson }) {
   return (
     <p className="flex flex-wrap items-center gap-x-3 text-caption text-fg-2 tabular-nums">
-      <a
+      <AppLink
         href={`/u/${encodeURIComponent(said.author)}`}
         className="inline-flex min-h-11 min-w-11 items-center text-control-s text-fg underline-offset-3 hover:underline"
       >
         {said.name}
-      </a>
+      </AppLink>
       <span>{shortDate(said.written)}</span>
       {said.edited !== null && <span>{COPY.edited}</span>}
     </p>
@@ -246,31 +246,30 @@ function EditComment({
   back: string
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={reactionsSubmit}
+      values={{ acao: 'editar-comentario', id: said.id, voltar: back }}
       action={REACTIONS_SEND_PATH}
       label={COPY.editTitle}
       className="flex flex-col gap-3"
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="editar-comentario" />
-          <input type="hidden" name="id" value={said.id} />
-          <input type="hidden" name="voltar" value={back} />
           <TextField text={said.text} />
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={busy}>
               <BusyLabel busy={busy} label={COPY.save} pending={COPY.saving} />
             </Button>
-            <a
+            <AppLink
               href={reactionsHref(back, { at: `comentario-${said.id}` })}
               className={buttonClass({ variant: 'quiet' })}
             >
               {COPY.cancel}
-            </a>
+            </AppLink>
           </div>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -290,16 +289,15 @@ function RemoveComment({
       >
         {COPY.remove}
       </summary>
-      <PostForm
+      <ValidatedForm
+        submit={reactionsSubmit}
+        values={{ acao: 'apagar-comentario', id: said.id, voltar: back }}
         action={REACTIONS_SEND_PATH}
         label={COPY.removeSure}
         className="flex flex-col gap-2 pt-2 pl-2"
       >
         {(busy) => (
           <>
-            <input type="hidden" name="acao" value="apagar-comentario" />
-            <input type="hidden" name="id" value={said.id} />
-            <input type="hidden" name="voltar" value={back} />
             <p className="text-caption text-fg-2">{COPY.removeWarning}</p>
             <Button
               type="submit"
@@ -315,7 +313,7 @@ function RemoveComment({
             </Button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </details>
   )
 }

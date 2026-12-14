@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
 import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
@@ -5,16 +6,16 @@ import type { FeedCard, FeedScreenPage, WatchedRow } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
-import type { MorePages } from './kit/more-button'
+import type { MorePages } from './more-button'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import { LoadMoreFoot, PagedList } from './kit/paged-list'
+import { LoadMoreFoot, PagedList } from './paged-list'
 import { excerpt } from './excerpt'
 import { Icon } from './ds/icons'
 import { PROFILE } from './profile.copy'
 import { FEED, FEED_WORDS } from './follow.copy'
 import { SocialPage } from './social-page'
-import { SpoilerFold } from './kit/spoiler-fold'
+import { SpoilerFold } from './spoiler-fold'
 import { AlsoWatched } from './watched-films'
 import { WATCHED } from './watched-films.copy'
 
@@ -121,7 +122,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
   return (
     <>
       {/* The title is the link a screen reader hears. */}
-      <a
+      <AppLink
         href={href}
         tabIndex={-1}
         aria-hidden="true"
@@ -133,24 +134,24 @@ export function FeedRow({ item }: { item: FeedCard }) {
           sizes="64px"
           className="rounded-sm"
         />
-      </a>
+      </AppLink>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-caption text-fg-2">
-          <a
+          <AppLink
             href={`/u/${person.handle}`}
             className="tap-target font-semibold text-fg underline-offset-3 hover:underline"
           >
             {headline(item)}
-          </a>{' '}
+          </AppLink>{' '}
           <When item={item} />
         </p>
         <h2 className="text-title-s text-balance font-stretch-semi-condensed">
-          <a
+          <AppLink
             href={href}
             className="tap-target text-fg underline-offset-3 hover:underline"
           >
             {title}
-          </a>
+          </AppLink>
         </h2>
         {item.kind === 'diary' && <Entry item={item} />}
         {item.kind === 'list' && <List item={item} />}
@@ -163,7 +164,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
             {PROFILE.diary.reactions(counts.hearts, counts.comments)}
           </p>
         )}
-        <a
+        <AppLink
           href={href}
           className={buttonClass({
             variant: 'quiet',
@@ -171,7 +172,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
           })}
         >
           {item.kind === 'list' ? FEED.seeList : FEED.seeEntry}
-        </a>
+        </AppLink>
       </div>
     </>
   )

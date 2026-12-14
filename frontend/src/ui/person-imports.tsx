@@ -1,3 +1,4 @@
+import { importActionSubmit } from '#/content/imports-mutations'
 import { useId, useState, type ReactNode, type Ref } from 'react'
 import type { FilmSource, PersonImports, SourceFilms } from '@filmes/engine'
 import {
@@ -11,27 +12,27 @@ import type { CsvPreviewer } from '#/content/csv-map'
 import type { ImportSource } from '#/content/imports-search'
 import { exportPath, personPath, QUEUE_PATH } from '#/content/paths'
 import { TRAKT_PATH } from '#/content/trakt-form'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
-import { FilePicker } from './kit/file-picker'
-import { KitIcon as Icon } from './kit/icon'
-import { FoldRow } from './kit/fold-row'
-import { PostAnswers, PostForm } from './kit/post-form'
-import { usePostedFeedback } from './kit/posted-feedback'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { FilePicker } from './ds/file-picker'
+import { InlineIcon as Icon } from './ds/icons'
+import { FoldRow } from './ds/fold-row'
+import { PostAnswers, ValidatedForm } from './post-form'
+import { usePostedFeedback } from './posted-feedback'
 import { useBack } from './came-from'
 import { CsvMapper } from './csv-mapper'
 import { ServiceGuides } from './service-guides'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './imports.copy'
 import { Notice } from './ds/notice'
-import { Breakable } from './kit/breakable'
+import { Breakable } from './ds/breakable'
 import { Panel } from './ds/panel'
 import { Screen } from './ds/screen'
-import { RowArrow } from './kit/row-arrow'
+import { RowArrow } from './ds/row-arrow'
 import { Alert, Item, Items, Meta, Section, Submit } from './person-parts'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { TraktReadNow, TraktSync, type TraktLinkView } from './trakt-sync'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 import type { ExportList } from './import-export'
 
 const COPY = PERSON_IMPORTS
@@ -199,7 +200,7 @@ function ImportsPage({
       )}
       {sagas}
       {page.imports.length > 0 && <Files slug={slug} page={page} />}
-      <a
+      <AppLink
         href={exportPath(slug, page.own)}
         className={buttonClass({
           variant: 'secondary',
@@ -208,7 +209,7 @@ function ImportsPage({
       >
         {COPY.sources.toExport}
         <RowArrow />
-      </a>
+      </AppLink>
     </>
   )
 }
@@ -237,9 +238,12 @@ function PageFeedback({
           {(done.changed ?? 0) > 0 && (
             <>
               {' '}
-              <a href={notes} className="text-ink underline underline-offset-3">
+              <AppLink
+                href={notes}
+                className="text-ink underline underline-offset-3"
+              >
                 {COPY.changedLink}
-              </a>
+              </AppLink>
             </>
           )}
         </Notice>
@@ -364,6 +368,7 @@ const actionOf = (slug: string, form?: FormName) =>
  * once the JavaScript is in (#240). `form` names it in the action, so a
  * refusal comes back to it. `children` see whether its post is running. */
 function ImportForm({
+  values,
   slug,
   action,
   form,
@@ -371,6 +376,7 @@ function ImportForm({
   upload = false,
   children,
 }: {
+  values?: Record<string, string | undefined>
   slug: string
   action: string
   form?: FormName
@@ -379,19 +385,16 @@ function ImportForm({
   children: (busy: boolean) => ReactNode
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={importActionSubmit}
+      values={{ ...values, acao: action }}
       action={actionOf(slug, form)}
       upload={upload}
       label={label}
       className="flex flex-col gap-xl"
     >
-      {(busy) => (
-        <>
-          <input type="hidden" name="acao" value={action} />
-          {children(busy)}
-        </>
-      )}
-    </PostForm>
+      {(busy) => <>{children(busy)}</>}
+    </ValidatedForm>
   )
 }
 
@@ -424,10 +427,9 @@ function RemoveImport({
       </summary>
       <div className="mt-sm flex max-w-[300px] flex-col gap-sm rounded-field bg-surface-2 p-lg">
         <p className="text-meta">{files.removeWarning(gone)}</p>
-        <ImportForm slug={slug} action="remover">
+        <ImportForm values={{ arquivo: file }} slug={slug} action="remover">
           {(busy) => (
             <>
-              <input type="hidden" name="arquivo" value={file} />
               <Button
                 type="submit"
                 variant="secondary"
@@ -538,7 +540,7 @@ function Waiting({
           </li>
         ))}
       </ul>
-      <a
+      <AppLink
         href={queue}
         className={buttonClass({
           variant: 'secondary',
@@ -547,7 +549,7 @@ function Waiting({
       >
         {results.toQueue}
         <RowArrow />
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -698,7 +700,7 @@ function TraktOff() {
   return (
     <div className="flex flex-wrap items-center justify-between gap-sm">
       <Meta parts={[results.traktOff]} />
-      <a
+      <AppLink
         href={TRAKT_PATH}
         className={buttonClass({
           variant: 'secondary',
@@ -707,16 +709,9 @@ function TraktOff() {
       >
         {results.traktConnect}
         <RowArrow />
-      </a>
+      </AppLink>
     </div>
   )
-}
-
-/** The yes a Pessoa gave when her profile was first read, kept for the
- * reads of the same profile after it (#274): the server took the first
- * one only with it. */
-function KeptConsent({ own }: { own: boolean }) {
-  return own ? null : <input type="hidden" name="consentimento" value="sim" />
 }
 
 /** The Letterboxd profile kept in sync: when it was read and "Ler agora",
@@ -736,6 +731,7 @@ function RssSync({
     <SyncStatus who={user ?? rss.original} how={sync.rss} date={rss.date}>
       {user !== null && (
         <ImportForm
+          values={{ usuario: user, consentimento: own ? undefined : 'sim' }}
           slug={slug}
           action="rss"
           form="perfil"
@@ -743,8 +739,6 @@ function RssSync({
         >
           {(busy) => (
             <>
-              <input type="hidden" name="usuario" value={user} />
-              <KeptConsent own={own} />
               <Submit disabled={busy}>
                 <BusyLabel
                   busy={busy}
@@ -877,7 +871,7 @@ function LetterboxdGuide({
       <ol className="flex flex-col">
         <Step n={1} title={guide.open.title}>
           <p className="text-evidence text-ink-2">{guide.open.text}</p>
-          <a
+          <AppLink
             href={guide.open.href}
             target="_blank"
             rel="noreferrer"
@@ -888,7 +882,7 @@ function LetterboxdGuide({
           >
             {guide.open.link}
             <RowArrow />
-          </a>
+          </AppLink>
         </Step>
         <Step n={2} title={guide.export.title}>
           <p className="text-evidence text-ink-2">{guide.export.text}</p>
@@ -973,14 +967,14 @@ function TraktZip({
         {trakt.steps.map((step, index) => (
           <li key={step}>
             {index === 0 ? (
-              <a
+              <AppLink
                 href={trakt.href}
                 target="_blank"
                 rel="noreferrer"
                 className="underline underline-offset-3"
               >
                 {step}
-              </a>
+              </AppLink>
             ) : (
               step
             )}
@@ -1110,6 +1104,7 @@ function Rss({
   return (
     <div className="flex flex-col gap-md">
       <ImportForm
+        values={{ usuario: last, consentimento: page.own ? undefined : 'sim' }}
         slug={slug}
         action="rss"
         form="perfil"
@@ -1117,8 +1112,6 @@ function Rss({
       >
         {(busy) => (
           <>
-            <input type="hidden" name="usuario" value={last} />
-            <KeptConsent own={page.own} />
             <Submit disabled={busy}>
               <BusyLabel
                 busy={busy}

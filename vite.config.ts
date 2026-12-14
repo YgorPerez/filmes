@@ -115,9 +115,7 @@ export default defineConfig({
       // A `.js` in a relative import does not resolve under the `node` that
       // runs the repo scripts, anywhere.
       'modules/no-js-import': 'error',
-      // A test may assert through a helper that checks the output recorded
-      // for it (`packages/engine/test/expected.ts`): `expectRecorded...`,
-      // besides Vitest's own.
+      // Recommendation cases share their ranking and coverage assertions.
       'vitest/expect-expect': [
         'error',
         {
@@ -126,7 +124,7 @@ export default defineConfig({
             'expectTypeOf',
             'assert',
             'assertType',
-            'expectRecorded*',
+            'expectRanking',
           ],
         },
       ],

@@ -1,3 +1,4 @@
+import { householdCollectionSubmit } from '#/content/household-mutations'
 import {
   householdCollectionPath,
   type CollectionNotice,
@@ -7,12 +8,12 @@ import type { CollectionFilm } from '#/platform/household-collection'
 import { COLLECTION } from './household-collection.copy'
 import { buttonClass } from './ds/button-class'
 import { RemoveFold } from './remove-fold'
-import { FoldSection } from './kit/fold-section'
-import { Option } from './kit/option'
-import { PostForm } from './kit/post-form'
-import { Alert, PlainNotice } from './kit/status'
+import { FoldSection } from './ds/fold-section'
+import { Option } from './ds/option'
+import { ValidatedForm } from './post-form'
+import { Alert, PlainNotice } from './ds/status'
 import { TargetField } from './film-lookup'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // A Casa's Coleção (#656), on its page after the Serviços: the films it
 // has on disc or as a file, which Só o que temos lets through even with no
@@ -41,14 +42,14 @@ function FilmRow({
         </span>
       </span>
       <RemoveFold label={COLLECTION.remove} what={title}>
-        <PostForm
+        <ValidatedForm
+          submit={householdCollectionSubmit}
+          values={{ acao: 'tirar', filme: film.film }}
           action={householdCollectionPath(household)}
           label={COLLECTION.removeLabel(film.title)}
         >
           {(busy) => (
             <>
-              <input type="hidden" name="acao" value="tirar" />
-              <input type="hidden" name="filme" value={film.film} />
               <button
                 type="submit"
                 disabled={busy}
@@ -63,7 +64,7 @@ function FilmRow({
               </button>
             </>
           )}
-        </PostForm>
+        </ValidatedForm>
       </RemoveFold>
     </li>
   )
@@ -72,14 +73,15 @@ function FilmRow({
 /** The Catálogo search and the format: one more film. */
 function AddForm({ household }: { household: string }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={householdCollectionSubmit}
+      values={{ acao: 'por' }}
       action={householdCollectionPath(household)}
       label={COLLECTION.addLabel}
       className="flex flex-col gap-lg border-t border-rule pt-lg"
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="por" />
           <TargetField name="filme" label={COLLECTION.film} scope="films" />
           {/* The format and the button on one row (#1461): they wrap
               only where the row is too narrow for both. */}
@@ -116,7 +118,7 @@ function AddForm({ household }: { household: string }) {
           </div>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

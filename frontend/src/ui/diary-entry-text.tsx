@@ -1,7 +1,7 @@
 import type { DiaryEntryJson } from '@filmes/engine'
 import { shortDate } from './dates'
 import { PROFILE } from './profile.copy'
-import { SpoilerFold } from './kit/spoiler-fold'
+import { SpoilerFold } from './spoiler-fold'
 
 // What an entry of the Diário says to whoever reads it (#594, #602; on the
 // design system in #993): the day she watched it (or that she does not

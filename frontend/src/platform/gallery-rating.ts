@@ -1,3 +1,12 @@
+import type { RateModeCommand } from '#/content/taste-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // The Galeria's rating mode (#569, map #452): whose taste the logged-in
 // Dono rates (herself, or a Pessoa who is no Dono: a guest, a kid; another
 // Dono rates for herself), the films that Pessoa has not seen, and Pronto,
@@ -21,7 +30,6 @@ import {
   type RatingModeSearch,
 } from '#/content/gallery-rating'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { galleryPage, type GalleryPage } from './gallery'
 
 /** The logged-in Dono who rates: her Pessoa, and her name and e-mail for
@@ -125,19 +133,17 @@ const writtenAnswer = (draft: {
  * the Pessoa of `pessoa`, signed by the logged-in Dono, and goes back to
  * the page saying how many (`feito`, `vistos`) or why not (`erro`). */
 export async function rateModeAction(
-  request: Request,
+  request: RateModeCommand,
   owner: Viewer | null,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const search = ratingModeSearch(
-    Object.fromEntries(new URL(request.url).searchParams),
-  )
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const search = ratingModeSearch(Object.fromEntries(request.search))
   const back = (answer: Pick<RatingModeSearch, 'feito' | 'vistos' | 'erro'>) =>
-    seeOther(ratingModeHref({ ...search, ...answer }, RATING_MODE_PATH))
-  const draft = parseRatingMode(await request.formData())
+    destination(ratingModeHref({ ...search, ...answer }, RATING_MODE_PATH))
+  const draft = parseRatingMode(request.data)
   if (draft === null) return back({ erro: 'pedido' })
   const found = await whoseRating(engine, poster, search.pessoa)
   if (found.kind === 'refused') return back({ erro: found.reason })
@@ -164,7 +170,7 @@ export const appRatingMode = (
 ) => ratingModePage(appEngine(), viewer, search, cursor)
 
 /** Pronto for the app, as the logged-in Dono. */
-export const serveRateMode = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveRateMode = async (request: RateModeCommand) => {
+  const { owner, origin } = await identity(request.http)
   return rateModeAction(request, owner, appEngine(), origin)
 }

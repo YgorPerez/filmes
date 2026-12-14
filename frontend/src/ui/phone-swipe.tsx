@@ -10,9 +10,9 @@ import type { DealAsk, PhoneDeal, PhoneFilm } from '#/platform/phone-swipe'
 import type { LinkPerson } from '#/platform/session-link'
 import { sessionPath } from '#/content/session-paths'
 import { buttonVariants } from './session-actions'
-import { Avatar } from './kit/person'
-import { PosterCover, TapeCase } from './kit/tape-case'
-import { Alert } from './kit/status'
+import { Avatar } from './ds/avatar'
+import { PosterCover, TapeCase } from './ds/tape-case'
+import { Alert } from './ds/status'
 import { CardStep, type TutorialProp, type Voter } from './session-votes'
 import { PHONE_SWIPE } from './phone-swipe.copy'
 import { openStorage } from './billboard-marks'
@@ -544,7 +544,6 @@ function PhoneCards({
         })
       }
       status={status}
-      again={null}
       tutorial={tutorial}
       keep={(): KeptPhone => ({ phone: session })}
     />
@@ -775,7 +774,7 @@ function ToCartaz({ close }: { close: () => void }) {
 }
 
 /** While the swipe reads the Session's films, before its first card. */
-export function PhoneLoading({ close }: { close: () => void }) {
+function PhoneLoading({ close }: { close: () => void }) {
   return (
     <Between
       title={PHONE_SWIPE.loading.title}

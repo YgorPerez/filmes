@@ -1,3 +1,12 @@
+import type { GuestJoinCommand } from '#/content/link-input'
+import type { MutationFields } from '#/content/form-fields'
+import {
+  type Mutation,
+  type Result,
+  destination,
+  rejected,
+  failureOf,
+} from './form-post'
 // A guest on the Link da Sessão becomes a Pessoa (#399). Two posts, both
 // from the link's pages, with no login:
 //
@@ -27,7 +36,6 @@ import {
   type ErrorOutput,
 } from '@filmes/engine'
 import type { CsvPreviewAnswer, CsvPreviewRequest } from '#/content/csv-map'
-import { field } from '#/content/form-fields'
 import {
   guestImportPath,
   type GuestImportForm,
@@ -46,13 +54,12 @@ import {
   sessionLinkSearch,
 } from '#/content/session-link-address'
 import { appLinkEngine, logEngineError } from './engine'
-import { failureOf, seeOther } from './form-post'
 import { csvPreview, importsFromEngine } from './imports'
 import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
 import { resolveSessionLink, type LinkPerson } from './session-link'
 
-const refused = () => new Response('Origem recusada', { status: 403 })
+const refused = () => rejected('Origem recusada', 403)
 
 /** Why the engine did not let her in, as the names' page says it. */
 function joinRefusal(outcome: { output: ErrorOutput }): JoinRefusal {
@@ -84,36 +91,36 @@ function presentNamed(attendees: ReadonlyArray<LinkPerson>, name: string) {
  * name was refused. A link that no longer opens goes to its page, which
  * says so. */
 export async function guestJoinAction(
-  request: Request,
+  request: GuestJoinCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<Response> {
+): Promise<Result> {
   if (!fromThisSite(request, origin)) return refused()
-  const form = await request.formData()
+  const form = request.data
   const search = sessionLinkSearch({
-    sessao: field(form, 'sessao'),
-    chave: field(form, 'chave'),
+    sessao: form.session?.trim() || undefined,
+    chave: form.token?.trim() || undefined,
   })
   const link = await resolveSessionLink(search, engine, database, null)
   if (!link || !search.chave)
-    return seeOther(sessionLinkHome(search) ?? '/participar')
+    return destination(sessionLinkHome(search) ?? '/participar')
   const names = sessionLinkPath(link.session, search.chave)
-  const name = field(form, 'nome') ?? ''
+  const name = form.name?.trim() ?? ''
   // A Presente's name (#1099): she is on the list already, by the button
   // above, so the engine is not asked. A guest of this Session goes on:
   // the engine puts her back.
   const present = presentNamed(link.attendees, name)
   if (present)
-    return seeOther(
+    return destination(
       `${names}&entrada=presente&quem=${encodeURIComponent(present.person)}`,
     )
   const joined = await engine.run(joinSession({ session: link.session, name }))
   if (joined.exitCode !== 0)
-    return seeOther(`${names}&entrada=${joinRefusal(joined)}`)
+    return destination(`${names}&entrada=${joinRefusal(joined)}`)
   // Her taste first (#1490): the step before the Escolha de grupo, the
   // par a par and Quem já viu?.
-  return seeOther(
+  return destination(
     guestImportPath(link.session, search.chave, joined.output.person, {
       start: true,
     }),
@@ -149,7 +156,7 @@ function importRefusal(outcome: { output: ErrorOutput }): GuestImportRefusal {
  * profile name, a file of any source the Importar reads (#1490), or a CSV
  * with its mapping. */
 async function guestRun(
-  form: FormData,
+  form: MutationFields,
 ): Promise<ImportRun | GuestImportRefusal> {
   // She answers for herself: no consent box.
   const action = await parseImport(form, true)
@@ -175,8 +182,8 @@ const isImportForm = (value: string | null): value is GuestImportForm =>
 
 /** The guest the post's address names, on a link that still opens; else
  * where to go instead. */
-async function guestLink(request: Request, engine: Engine, database: string) {
-  const query = new URL(request.url).searchParams
+async function guestLink(request: Mutation, engine: Engine, database: string) {
+  const query = request.search
   const search = sessionLinkSearch(Object.fromEntries(query))
   const link = await resolveSessionLink(search, engine, database, null)
   const guest = link?.selected?.guest ? link.selected.person : null
@@ -215,7 +222,7 @@ async function importAsGuest(
 
 /** `page` with `fields` in its query. */
 const withFields = (page: string, fields: Record<string, string | number>) =>
-  seeOther(
+  destination(
     `${page}&${new URLSearchParams(
       Object.entries(fields).map(([k, v]) => [k, String(v)]),
     )}`,
@@ -226,7 +233,7 @@ const withFields = (page: string, fields: Record<string, string | number>) =>
  * when given (the link, #1490); to `gone` when the engine no longer takes
  * her as the Session's guest. */
 export async function importForGuest(
-  request: Request,
+  request: Mutation,
   engine: Engine,
   where: {
     session: string
@@ -235,15 +242,15 @@ export async function importForGuest(
     gone: string
     films?: string
   },
-): Promise<Response> {
+): Promise<Result> {
   const back = (fields: Record<string, string | number>) =>
     withFields(where.page, fields)
   if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES)
     return back({ erro: 'grande' })
-  const run = await guestRun(await request.formData())
+  const run = await guestRun(request.fields)
   if (typeof run === 'string') return back({ erro: run })
   const done = await importAsGuest(engine, where.session, where.guest, run)
-  if (done === null) return seeOther(where.gone)
+  if (done === null) return destination(where.gone)
   if (done.exitCode !== 0) return back({ erro: importRefusal(done) })
   const { notice, ratings = 0, seen = 0 } = done.output
   const brought = NOTICES[notice] ?? 'novo'
@@ -260,14 +267,14 @@ export async function importForGuest(
  * Letterboxd or Trakt, then the Session redone with it; back to the
  * import page with what happened. Only a guest of the open Session. */
 export async function guestImportAction(
-  request: Request,
+  request: Mutation,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<Response> {
+): Promise<Result> {
   if (!fromThisSite(request, origin)) return refused()
   const link = await guestLink(request, engine, database)
-  if (typeof link === 'string') return seeOther(link)
+  if (typeof link === 'string') return destination(link)
   const { session, token, guest, start, from } = link
   const films = sessionLinkPath(session, token, guest)
   return importForGuest(request, engine, {
@@ -298,7 +305,7 @@ async function guestCsvPreview(
 // --- the app's -----------------------------------------------------------------
 
 /** "Não estou na lista"'s route, for the app. */
-export const serveGuestJoin = (request: Request) => {
+export const serveGuestJoin = (request: GuestJoinCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return guestJoinAction(
     request,
@@ -314,7 +321,7 @@ export const appGuestCsvPreview = (
 ) => guestCsvPreview(request, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** A guest's import route, for the app. */
-export const serveGuestImport = (request: Request) => {
+export const serveGuestImport = (request: Mutation) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return guestImportAction(
     request,

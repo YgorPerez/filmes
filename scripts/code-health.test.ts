@@ -7,11 +7,12 @@ import {
   type HealthJson,
   readCodeHealth,
   regressions,
-  REVIEWED_LABEL,
+  renamedFiles,
 } from './code-health.ts'
 
 const emptyHealth = (
   overrides: Partial<{
+    functions: number
     penalties: Record<string, number>
     functions_over_60_loc_per_k: number
     p95_fan_in: number
@@ -19,6 +20,7 @@ const emptyHealth = (
     findings: { path: string; name: string; crap?: number }[]
   }> = {},
 ): HealthJson => ({
+  summary: { functions_analyzed: overrides.functions ?? 1000 },
   health_score: {
     penalties: {
       coupling: 0,
@@ -131,6 +133,30 @@ describe('regressions', () => {
     ])
   })
 
+  it('tracks moves within a package but flags newly high fan-in after a move', () => {
+    const moves = renamedFiles(
+      'R089\0frontend/a.ts\0frontend/b.ts\0R100\0other/c.ts\0frontend/c.ts\0',
+      'frontend',
+    )
+    const file = (path: string, fan_in: number) =>
+      makeHealth(emptyHealth({ file_scores: [{ path, fan_in }] }))
+    const head = file('b.ts', 13)
+    expect(regressions(file('a.ts', 13), head, moves)).toEqual([])
+    expect(regressions(file('a.ts', 12), head, moves)).toHaveLength(1)
+    expect(regressions(file('a.ts', 13), file('b.ts', 14), moves)).toHaveLength(
+      1,
+    )
+    expect(moves.size).toBe(1)
+  })
+
+  it('distinguishes a smaller denominator from possible long-function growth', () => {
+    const from = (functions: number, rate: number) =>
+      makeHealth(emptyHealth({ functions, functions_over_60_loc_per_k: rate }))
+    const base = from(18648, 15.1)
+    expect(regressions(base, from(16729, 16.7))).toEqual([])
+    expect(regressions(base, from(16729, 16.9))).toHaveLength(1)
+  })
+
   it('flags higher functions_over_60_loc_per_k and non-covered penalties', () => {
     const base = makeHealth(
       emptyHealth({
@@ -202,27 +228,10 @@ describe('regressions', () => {
 })
 
 describe('codeHealthReport', () => {
-  it('passes when no regressions are found', () => {
-    const res = codeHealthReport({ found: [], labels: [] })
-    expect(res.passed).toBe(true)
-    expect(res.report).toContain('Nothing got worse')
-  })
-
-  it('fails when regressions are found without the reviewed label', () => {
-    const res = codeHealthReport({
-      found: ['dead code: 1 new finding'],
-      labels: [],
-    })
-    expect(res.passed).toBe(false)
-    expect(res.report).toContain(REVIEWED_LABEL)
-  })
-
-  it('passes when regressions are accepted with the reviewed label', () => {
-    const res = codeHealthReport({
-      found: ['dead code: 1 new finding'],
-      labels: [REVIEWED_LABEL],
-    })
-    expect(res.passed).toBe(true)
-    expect(res.report).toContain('accepted it')
+  it('passes only when there are no regressions', () => {
+    expect(codeHealthReport([]).passed).toBe(true)
+    const result = codeHealthReport(['dead code: 1 new finding'])
+    expect(result.passed).toBe(false)
+    expect(result.report).toContain('dead code: 1 new finding')
   })
 })

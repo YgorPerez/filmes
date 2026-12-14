@@ -1,10 +1,11 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { watchedPath } from '#/content/reaction-form'
 import type { WatchedCard, WatchedRow } from '#/platform/feed'
 import { Icon } from './ds/icons'
 import { PosterCard } from './ds/poster-card'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
-import { MoreButton, type MorePages } from './kit/more-button'
+import { MoreButton, type MorePages } from './more-button'
 import { WATCHED } from './watched-films.copy'
 
 // What she watched outside the Diário (#1681, map #1676): every film of a
@@ -75,7 +76,7 @@ export function AlsoWatched({ rows }: { rows: readonly WatchedRow[] }) {
             ))}
           </ShelfRow>
           {row.total > row.films.length && (
-            <a
+            <AppLink
               href={`/u/${encodeURIComponent(row.person.handle)}#ja-viu`}
               className="tap-target self-start text-body-m text-fg underline underline-offset-3"
             >
@@ -83,7 +84,7 @@ export function AlsoWatched({ rows }: { rows: readonly WatchedRow[] }) {
                 row.person.name,
                 row.total - row.films.length,
               )}
-            </a>
+            </AppLink>
           )}
         </div>
       ))}

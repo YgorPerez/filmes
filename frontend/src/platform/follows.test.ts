@@ -1,3 +1,5 @@
+import { followInput } from '#/content/social-inputs'
+import { command } from '../../test/domain-command'
 import {
   makeEngine,
   setProfilePublic,
@@ -43,17 +45,11 @@ const withEngine = async <A>(
   }
 }
 
-const post = (
-  handle: string,
-  fields: Record<string, string>,
-  origin = ORIGIN,
-) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/u/${handle}/seguir`, {
-    method: 'POST',
+const post = (fields: Record<string, string>, origin = ORIGIN) => {
+  const body = new URLSearchParams(fields)
+  return command(followInput, {
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 
@@ -68,26 +64,26 @@ it('follows and unfollows a Perfil, and says so on the way back', async () => {
     })
 
     const followed = await followAction(
-      post('beto', { acao: 'seguir' }),
+      post({ acao: 'seguir' }),
       ana.owner,
       engine,
       ORIGIN,
       'beto',
     )
-    expect(followed.status).toBe(303)
-    expect(followed.headers.get('Location')).toBe('/u/beto?seguir=seguindo')
+    expect(followed.to).toBeDefined()
+    expect(followed.to).toBe('/u/beto?seguir=seguindo')
     expect(await followState(engine, 'beto', ana.owner)).toEqual({
       following: true,
     })
 
     const left = await followAction(
-      post('beto', { acao: 'deixar' }),
+      post({ acao: 'deixar' }),
       ana.owner,
       engine,
       ORIGIN,
       'beto',
     )
-    expect(left.headers.get('Location')).toBe('/u/beto?seguir=deixou')
+    expect(left.to).toBe('/u/beto?seguir=deixou')
     expect(await followState(engine, 'beto', ana.owner)).toEqual({
       following: false,
     })
@@ -108,15 +104,15 @@ it('sends a visitor to log in, refuses another site, and fails on what the engin
   const ana = await signUp(fixture, 'ana', 'Ana')
   await withEngine(fixture, async (engine) => {
     const anonymous = await followAction(
-      post('ana', { acao: 'seguir' }),
+      post({ acao: 'seguir' }),
       null,
       engine,
       ORIGIN,
       'ana',
     )
-    expect(anonymous.headers.get('Location')).toBe('/entrar')
+    expect(anonymous.to).toBe('/entrar')
     const foreign = await followAction(
-      post('ana', { acao: 'seguir' }, 'https://outro.example'),
+      post({ acao: 'seguir' }, 'https://outro.example'),
       ana.owner,
       engine,
       ORIGIN,
@@ -126,13 +122,13 @@ it('sends a visitor to log in, refuses another site, and fails on what the engin
     // Her own Perfil, and a word the form never sends.
     for (const fields of [{ acao: 'seguir' }, { acao: 'talvez' }]) {
       const refused = await followAction(
-        post('ana', fields),
+        post(fields),
         ana.owner,
         engine,
         ORIGIN,
         'ana',
       )
-      expect(refused.headers.get('Location')).toBe('/u/ana?seguir=falha')
+      expect(refused.to).toBe('/u/ana?seguir=falha')
     }
   })
 })
@@ -146,7 +142,7 @@ describe('the followers and following pages', () => {
     await withEngine(fixture, async (engine) => {
       for (const who of [ana, caio])
         await followAction(
-          post('beto', { acao: 'seguir' }),
+          post({ acao: 'seguir' }),
           who.owner,
           engine,
           ORIGIN,

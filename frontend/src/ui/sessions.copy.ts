@@ -1,6 +1,6 @@
 import { REQUEST_READING_MAX_LENGTH } from '@filmes/engine/reading-limits'
 import type { ReplyRefusal, SessionNotice } from '#/content/billboard-reply'
-import type { SessionRequestRefusal } from '#/content/session-request'
+import type { SessionRequestRefusal } from '#/content/session-edit'
 import { PROGRAMS } from './programs.copy'
 
 const quoted = (words: string) => `“${words}”`

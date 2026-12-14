@@ -1,3 +1,4 @@
+import { AppLink } from './button'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
 
@@ -41,7 +42,7 @@ export function TabBar({
             const here = tab.id === current
             return (
               <li key={tab.id}>
-                <a
+                <AppLink
                   href={hrefs[tab.id]}
                   data-tab={tab.id}
                   aria-current={here ? 'page' : undefined}
@@ -68,7 +69,7 @@ export function TabBar({
                     className="min-[900px]:size-5"
                   />
                   {tab.label}
-                </a>
+                </AppLink>
               </li>
             )
           })}

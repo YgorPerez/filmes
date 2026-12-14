@@ -2,7 +2,7 @@ import type { PredictionBreakdown } from '@filmes/engine'
 import { useId, useState } from 'react'
 import type { LoadPredictionBreakdown } from './prediction-breakdown-loader'
 import { BREAKDOWN } from './prediction-breakdown.copy'
-import { PendingLine } from './kit/pending-line'
+import { PendingLine } from './ds/pending-line'
 import { noteWithConfidence } from './ds/nota'
 
 // "Como chegamos nisso" (#651): how a Presente's Nota prevista came about,
@@ -15,7 +15,7 @@ import { noteWithConfidence } from './ds/nota'
 
 /** The panel's lines, for a breakdown already loaded. `who` is "Você"
  * or her name. */
-export function PredictionBreakdownPanel({
+function PredictionBreakdownPanel({
   breakdown,
   who,
 }: {

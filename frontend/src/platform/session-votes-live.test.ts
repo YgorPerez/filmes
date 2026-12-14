@@ -1,3 +1,5 @@
+import { votesInput } from '#/content/link-input'
+import { command } from '../../test/domain-command'
 // Each não saved the moment she taps it on the Link, its Desfazer, her
 // batch from the list they rebuilt, and her Nada agradou? (#1586).
 import { join } from 'node:path'
@@ -85,23 +87,21 @@ test('her Nada agradou? redoes the list with what she asked for', async () => {
       ['pedir-clima', 'leve'],
     ])
     const answer = await voteAction(
-      new Request(
-        `${ORIGIN}/participar/votos?${new URLSearchParams({ ...link, presente: 'iara' })}`,
-        {
-          method: 'POST',
+      {
+        ...command(votesInput, {
           headers: {
             origin: ORIGIN,
-            'content-type': 'application/x-www-form-urlencoded',
           },
-          body,
-        },
-      ),
+          fields: body,
+        }),
+        search: sessionLinkSearch({ ...link, presente: 'iara' }),
+      },
       engine,
       database,
       ORIGIN,
       null,
     )
-    const to = new URL(answer.headers.get('location') ?? '', ORIGIN)
+    const to = new URL(answer.to ?? '', ORIGIN)
     expect(to.searchParams.get('feito')).toBe('pedido')
     const read = await fixture.ok(readSession(session))
     const context = read.frontmatter.get('context')

@@ -1,4 +1,5 @@
-import { FoldRow } from './kit/fold-row'
+import { AppLink } from './ds/button'
+import { FoldRow } from './ds/fold-row'
 import { PERSON_IMPORTS } from './imports.copy'
 
 // How to get the file of each site the Importar reads (IMDb, Simkl,
@@ -23,14 +24,14 @@ export function ServiceGuides({ open }: { open?: string } = {}) {
               {steps.map((step, index) => (
                 <li key={step}>
                   {index === 0 && href !== null ? (
-                    <a
+                    <AppLink
                       href={href}
                       target="_blank"
                       rel="noreferrer"
                       className="underline underline-offset-3"
                     >
                       {step}
-                    </a>
+                    </AppLink>
                   ) : (
                     step
                   )}

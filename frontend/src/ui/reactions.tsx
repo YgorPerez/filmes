@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import type { PublicCommentJson } from '@filmes/engine'
 import type { ReactionAnswer } from '#/content/reaction-form'
@@ -77,9 +78,9 @@ function HeartRow({ data, back }: { data: ReactionsData; back: string }) {
         back={back}
       />
       {viewer === null && (
-        <a href="/entrar" className={buttonClass({ variant: 'quiet' })}>
+        <AppLink href="/entrar" className={buttonClass({ variant: 'quiet' })}>
           {REACTIONS.signIn}
-        </a>
+        </AppLink>
       )}
     </div>
   )

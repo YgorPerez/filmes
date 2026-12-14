@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RATING_MODE_PATH, ratingModeHref } from '#/content/gallery-rating'
 import {
@@ -35,9 +36,9 @@ import { LoadMore } from './ds/load-more'
 import { PosterCardSkeleton } from './ds/poster-card'
 import { SkeletonText } from './ds/skeleton'
 import { SegmentedLinks } from './ds/segmented-links'
-import { useHydrated } from './kit/fetch-form'
-import type { MorePages } from './kit/more-button'
-import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
+import { useHydrated } from './mutation-submit'
+import type { MorePages } from './more-button'
+import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 
 // Explorar is the Galeria (#556, map #452; #1478): the whole Catálogo as
 // a grid of tapes, each opening the film's sheet (#990), under Explorar's
@@ -213,7 +214,7 @@ function GoLink({
   children: ReactNode
 }) {
   return (
-    <a
+    <AppLink
       href={href}
       onClick={
         go &&
@@ -225,7 +226,7 @@ function GoLink({
       className={className}
     >
       {children}
-    </a>
+    </AppLink>
   )
 }
 
@@ -323,7 +324,7 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
       <ul className="flex gap-2">
         {people.map((person) => (
           <li key={person.id} className="shrink-0">
-            <a
+            <AppLink
               href={`/nome/${person.id}`}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 text-control-s text-fg no-underline hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
@@ -331,7 +332,7 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
               <span className="text-fg-2">
                 {CATALOG_SEARCH.links[person.role]}
               </span>
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>
@@ -343,12 +344,12 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
 function RateLink({ search }: { search: GallerySearch }) {
   const { visto: _v, ...filters } = search
   return (
-    <a
+    <AppLink
       href={ratingModeHref(filters, RATING_MODE_PATH)}
       className="inline-flex min-h-11 shrink-0 items-center text-control-s text-brand-ink underline underline-offset-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       {GALLERY.rate}
-    </a>
+    </AppLink>
   )
 }
 

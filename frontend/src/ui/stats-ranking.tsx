@@ -1,9 +1,10 @@
+import { AppLink } from './ds/button'
 import { galleryHref, type GallerySearch } from '#/content/gallery-search'
 import { titlePath } from '#/content/paths'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { StatsFilm, StatsItem, StatsRanking } from '@filmes/engine'
-import { BarList } from './kit/bar-list'
-import { ties } from './kit/bar-ties'
+import { BarList } from './ds/bar-list'
+import { ties } from './ds/bar-ties'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import { Panel } from './ds/panel'
@@ -112,22 +113,22 @@ export function StatsTitles({
               {film.seen ? STATS.seen : STATS.missing}
             </span>
           )}
-          <a
+          <AppLink
             className="wrap-anywhere py-1 text-body text-ink underline"
             href={titlePath(film.filmId, 'film')}
           >
             {film.title ?? STATS.outsideCatalog}
             {film.year === null ? '' : ` (${film.year})`}
-          </a>
+          </AppLink>
         </div>
       ))}
       {search !== null && (
-        <a
+        <AppLink
           className="self-start py-2 text-control-s text-brand-ink"
           href={galleryHref(search)}
         >
           {STATS.gallery}
-        </a>
+        </AppLink>
       )}
     </div>
   )

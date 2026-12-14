@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type {
   FriendsWatched as FriendsWatchedData,
   FriendWatched,
@@ -6,7 +7,7 @@ import { shortDate } from './dates'
 import { excerpt } from './excerpt'
 import { FEED } from './follow.copy'
 import { FRIENDS_WATCHED } from './friends-watched.copy'
-import { SpoilerFold } from './kit/spoiler-fold'
+import { SpoilerFold } from './spoiler-fold'
 
 // "Amigos que viram" (#600, map #459), on the film page: the latest public
 // Diário entry about the film of each Pessoa she follows (`friendsWatched`),
@@ -53,12 +54,12 @@ function Friend({ friend }: { friend: FriendWatched }) {
   return (
     <li className="flex flex-col gap-1 border-t border-line py-3">
       <p className="text-caption text-fg-2">
-        <a
+        <AppLink
           href={`/u/${person.handle}#diario-${entry.id}`}
           className="inline-flex min-h-11 items-center text-control-m text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
         >
           {who}
-        </a>
+        </AppLink>
         {entry.watched !== null && (
           <span className="tabular-nums"> · {shortDate(entry.watched)}</span>
         )}

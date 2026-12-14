@@ -29,7 +29,7 @@ const readOwner = createServerFn({ method: 'GET' })
  * server reads it for the page it renders and hands it over with the page;
  * in the browser each navigation takes it from there at once instead of
  * waiting for the server, and reads it again behind the page when it is
- * older than `staleTime`. A post drops it (`useFetchForm`), since it may
+ * older than `staleTime`. A post drops it (`useMutationSubmit`), since it may
  * have changed the name; logging in or out loads a whole page. */
 export const ownerQuery = {
   queryKey: ['owner'] as const,

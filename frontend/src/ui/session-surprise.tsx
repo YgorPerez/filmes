@@ -1,9 +1,10 @@
+import { AppLink } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
 import { useId, useRef, type MouseEvent, type ReactNode } from 'react'
 import { Sheet } from './ds/sheet'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { buttonVariants } from './session-actions'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './mutation-submit'
 import { FilmCover } from './session-marks'
 import { ConfirmForm, type Confirm } from './session-tonight'
 import { SURPRISE } from './session-tonight.copy'
@@ -61,9 +62,9 @@ function InPlace({
     void router.navigate({ href, resetScroll: false })
   }
   return (
-    <a href={href} onClick={go} className={className}>
+    <AppLink href={href} onClick={go} className={className}>
       {children}
-    </a>
+    </AppLink>
   )
 }
 

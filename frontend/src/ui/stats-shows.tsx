@@ -1,9 +1,10 @@
+import { AppLink } from './ds/button'
 import { filmPath } from '#/content/releases-address'
 import type { StatsShows } from '@filmes/engine'
-import { BarList } from './kit/bar-list'
-import { Columns } from './kit/columns'
+import { BarList } from './ds/bar-list'
+import { Columns } from './ds/columns'
 import { Panel } from './ds/panel'
-import { StatTile } from './kit/stat-tile'
+import { StatTile } from './ds/stat-tile'
 import { RankingSlip, RankingViewSwitch } from './stats-ranking'
 import { telling } from './stats-telling'
 import { monthName, STATS } from './stats.copy'
@@ -83,12 +84,12 @@ function Finished({ shows }: { shows: ShowsSectionsProps['shows'] }) {
       <ul className="flex flex-col gap-sm">
         {shows.finished.map((show) => (
           <li key={show.showId} className="flex flex-col gap-2xs">
-            <a
+            <AppLink
               href={filmPath(show.showId)}
               className="wrap-anywhere text-body text-ink underline"
             >
               {show.title ?? show.showId}
-            </a>
+            </AppLink>
             <span className="text-meta text-ink-2 tabular-nums">
               {copy.finishedOn(show.date)}
             </span>

@@ -1,3 +1,11 @@
+import type { RateCommand } from '#/content/taste-inputs'
+import {
+  type Result,
+  authorize,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // The rating screen (#144): the Fila de Notas of the logged-in Dono, and
 // "Pronto", which posts the browser's draft to `/notas/enviar` and writes
 // its Notas to her file in one commit (`personRate`). Server only.
@@ -24,7 +32,6 @@ import {
   type RatingRefusal,
 } from '#/content/rating-form'
 import { RATINGS_PATH } from '#/content/paths'
-import { failureOf, formPoster, seeOther } from './form-post'
 import { logEngineError } from './engine'
 
 /** Films the page gets: more than a sitting rates, fewer than a slow page. */
@@ -170,17 +177,17 @@ function refusalOf(outcome: { output: ErrorOutput }): RatingRefusal {
  * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
  * site: the page gate does not cover this route. */
 export async function rateAction(
-  request: Request,
+  request: RateCommand,
   owner: Rater | null,
   ratings: Ratings,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const given = parseRatings(await request.formData())
-  if (given === null) return seeOther(`${RATINGS_PATH}?erro=pedido`)
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const given = parseRatings(request.data)
+  if (given === null) return destination(`${RATINGS_PATH}?erro=pedido`)
   const outcome = await ratings.rate(given, poster)
   if (outcome.exitCode !== 0)
-    return seeOther(`${RATINGS_PATH}?erro=${refusalOf(outcome)}`)
-  return seeOther(`${RATINGS_PATH}?feito=${outcome.output.added}`)
+    return destination(`${RATINGS_PATH}?erro=${refusalOf(outcome)}`)
+  return destination(`${RATINGS_PATH}?feito=${outcome.output.added}`)
 }

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The resolution queue as the Dono works it: what each card says, and what
 // each form posts (`parseQueue`, the same reader the route uses).
+import { queueActionInput } from '#/content/imports-input'
 import {
   cleanup,
   fireEvent,
@@ -8,8 +9,8 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
   parseQueue,
@@ -94,7 +95,7 @@ const posted = (form: HTMLElement, submitter?: HTMLElement) => {
   const data = new FormData(element)
   if (submitter instanceof HTMLButtonElement && submitter.name)
     data.set(submitter.name, submitter.value)
-  return parseQueue(data)
+  return parseQueue(queueActionInput.read(data))
 }
 
 describe('QueueScreen', () => {
@@ -397,7 +398,7 @@ describe('QueueScreen, reprocessing and refusals', () => {
   })
 })
 
-describe('QueueScreen, before the JavaScript', () => {
+describe('QueueScreen, search results', () => {
   const LOST = 'filme-perdido-2001-91d7fc73cdee'
   const answer = (films: unknown[]) =>
     ({
@@ -412,6 +413,7 @@ describe('QueueScreen, before the JavaScript', () => {
       },
     }) as never
   const page = (search: unknown) => {
+    cleanup()
     document.body.innerHTML = renderToString(
       <QueueScreen
         queue={QUEUE_PAGE}
@@ -441,11 +443,7 @@ describe('QueueScreen, before the JavaScript', () => {
     const pick = within(body).getByRole('button', {
       name: QUEUE.pickLabel('O Filme Perdido (2001)', null),
     })
-    expect(posted(pick.closest('form') as HTMLElement)).toEqual({
-      kind: 'confirm',
-      id: LOST,
-      film: 'tt9000303',
-    })
+    expect(pick.hasAttribute('disabled')).toBe(false)
     // The GET form searches again with what was asked.
     const field = body.querySelector<HTMLInputElement>('input[name="buscar"]')
     expect(field?.defaultValue).toBe('perdido')

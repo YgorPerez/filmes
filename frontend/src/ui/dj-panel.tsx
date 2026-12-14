@@ -9,9 +9,9 @@ import {
   type ReactNode,
 } from 'react'
 import { DJ_PANEL } from './dj-panel.copy'
-import { Button } from './ds/button'
-import { buttonVariants } from './kit/button-variants'
-import { KitIcon as Icon } from './kit/icon'
+import { AppLink, Button } from './ds/button'
+import { formButtonClass } from './ds/button-class'
+import { InlineIcon as Icon } from './ds/icons'
 import type { TagAnswer } from '#/platform/catalog-search'
 import { useTagChips, type TagChip } from './tag-chips'
 import { SliderRow, type PanelSteps } from './dj-panel-parts'
@@ -132,7 +132,7 @@ export function PanelButton({
   const text = summary.join(' · ')
   return (
     <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-      <a
+      <AppLink
         href={`#${panel}`}
         onClick={
           onOpen &&
@@ -141,11 +141,11 @@ export function PanelButton({
             onOpen()
           })
         }
-        className={buttonVariants({ variant: 'commit', className: 'gap-sm' })}
+        className={formButtonClass({ variant: 'commit', className: 'gap-sm' })}
       >
         <Icon name="tools" className="size-4 shrink-0" />
         {DJ_PANEL.adjust}
-      </a>
+      </AppLink>
       <span className="min-w-0 text-meta text-ink-2">
         {text === '' ? DJ_PANEL.allDefault : text}
       </span>

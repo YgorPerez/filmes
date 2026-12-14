@@ -1,3 +1,4 @@
+import { moderationActionSubmit } from '#/content/social-mutations'
 import type { BlockedPerson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH, MODERATION_ACTION } from '#/content/moderation-form'
@@ -6,10 +7,10 @@ import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Notice } from './ds/notice'
 import { SkeletonText } from './ds/skeleton'
-import { PostForm } from './kit/post-form'
+import { ValidatedForm } from './post-form'
 import { MODERATION } from './moderation.copy'
 import { SocialPage } from './social-page'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // Bloqueados, under Amigos (#604; its own screen in #993, map #985): whom
 // she blocks, a row each with Desbloquear. Bloquear lands here, since the
@@ -62,12 +63,17 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
           {blocked.since(shortDate(person.since))}
         </span>
       </span>
-      <PostForm action={MODERATION_ACTION}>
+      <ValidatedForm
+        submit={moderationActionSubmit}
+        values={{
+          acao: 'desbloquear',
+          perfil: person.handle,
+          voltar: BLOCKED_PATH,
+        }}
+        action={MODERATION_ACTION}
+      >
         {(busy) => (
           <>
-            <input type="hidden" name="acao" value="desbloquear" />
-            <input type="hidden" name="perfil" value={person.handle} />
-            <input type="hidden" name="voltar" value={BLOCKED_PATH} />
             <button
               type="submit"
               className={buttonClass({ variant: 'secondary' })}
@@ -82,7 +88,7 @@ function BlockedRow({ person }: { person: BlockedPerson }) {
             </button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </li>
   )
 }

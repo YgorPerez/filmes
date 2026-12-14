@@ -1,15 +1,16 @@
+import { diarySubmit } from '#/content/social-mutations'
 import { useId } from 'react'
 import type { CurrentRating } from '@filmes/engine'
 import { brDay } from '#/content/diary-form'
 import { DIARY_SEND_PATH } from '#/content/paths'
 import { DIARY } from './diary.copy'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
-import { Option } from './kit/option'
-import { PostForm } from './kit/post-form'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { Option } from './ds/option'
+import { ValidatedForm } from './post-form'
 import { RatingScale } from './rating-scale'
-import { Button } from './ds/button'
-import { BusyLabel } from './kit/busy-label'
+import { AppLink, Button } from './ds/button'
+import { BusyLabel } from './ds/busy-label'
 
 // The form of one Diário entry (#593): a new one for the film she picked,
 // or an edit of hers. The day she watched it, as dd/mm/aaaa (empty is
@@ -60,25 +61,20 @@ export function DiaryEntryForm({
     : { idle: DIARY.save, busy: DIARY.saving }
   return (
     <div className="flex flex-col gap-xl">
-      <PostForm
+      <ValidatedForm
+        submit={diarySubmit}
+        values={{
+          ...(editing
+            ? { acao: 'editar', id: entry.id }
+            : { acao: 'registrar', filme: film?.id }),
+          pagina: page > 1 ? page : undefined,
+        }}
         action={DIARY_SEND_PATH}
         label={editing ? DIARY.editing(title) : DIARY.register(title)}
         className="flex flex-col gap-xl"
       >
         {(busy) => (
           <>
-            {editing ? (
-              <>
-                <input type="hidden" name="acao" value="editar" />
-                <input type="hidden" name="id" value={entry.id} />
-              </>
-            ) : (
-              <>
-                <input type="hidden" name="acao" value="registrar" />
-                <input type="hidden" name="filme" value={film?.id} />
-              </>
-            )}
-            {page > 1 && <input type="hidden" name="pagina" value={page} />}
             <div className="flex flex-wrap items-end gap-sm">
               <div className="min-w-0 flex-1 basis-[200px]">
                 <FieldLabel
@@ -178,17 +174,17 @@ export function DiaryEntryForm({
                 />
               </Button>
               {cancelTo && (
-                <a
+                <AppLink
                   href={cancelTo}
                   className="text-link text-ink-2 underline underline-offset-3"
                 >
                   {DIARY.cancel}
-                </a>
+                </AppLink>
               )}
             </div>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
       {editing && <RemoveEntry id={entry.id} page={page} />}
     </div>
   )
@@ -202,16 +198,15 @@ function RemoveEntry({ id, page }: { id: string; page: number }) {
       <summary className="flex min-h-touch cursor-pointer list-none items-center text-link text-ink-2 underline underline-offset-3 [&::-webkit-details-marker]:hidden">
         {DIARY.remove}
       </summary>
-      <PostForm
+      <ValidatedForm
+        submit={diarySubmit}
+        values={{ acao: 'apagar', id: id, pagina: page > 1 ? page : undefined }}
         action={DIARY_SEND_PATH}
         label={DIARY.remove}
         className="flex flex-col gap-sm pt-sm"
       >
         {(busy) => (
           <>
-            <input type="hidden" name="acao" value="apagar" />
-            <input type="hidden" name="id" value={id} />
-            {page > 1 && <input type="hidden" name="pagina" value={page} />}
             <p className="text-meta text-ink-2">{DIARY.removeWarning}</p>
             <Button
               type="submit"
@@ -227,7 +222,7 @@ function RemoveEntry({ id, page }: { id: string; page: number }) {
             </Button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </details>
   )
 }

@@ -22,7 +22,7 @@ import { PERSON_NAME } from './person-name.copy'
 
 /** The field and its button; from the guide (`back="inicio"`), the answer
  * comes back home. */
-export function NameForm({
+function NameForm({
   slug,
   name,
   back,
@@ -36,6 +36,7 @@ export function NameForm({
 }) {
   return (
     <ActionForm
+      values={{ voltar: back ? back : undefined }}
       slug={slug}
       action="renomear"
       label={PERSON_NAME.title}
@@ -43,7 +44,6 @@ export function NameForm({
       problem={problem}
       className="flex flex-col gap-md"
     >
-      {back && <input type="hidden" name="voltar" value={back} />}
       <ActionTextField
         name="nome"
         label={PERSON_NAME.label}

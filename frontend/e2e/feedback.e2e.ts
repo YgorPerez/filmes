@@ -137,9 +137,9 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   await page.getByLabel('Outro filme').check()
   await field.fill('fronteira (2012)')
   await page.getByRole('option', { name: /^Fronteira II/ }).click()
-  await expect(page.locator('input[type="hidden"][name="busca"]')).toHaveValue(
-    'tt9001903',
-  )
+  await expect(
+    page.getByText('Fronteira II (2012)', { exact: true }),
+  ).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
 
   // A comment with no reaction is refused on top, in place, and the
@@ -155,9 +155,9 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   )
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
   await expect(page.getByLabel('Comentário: Teo')).toHaveValue('dormiu')
-  await expect(page.locator('input[type="hidden"][name="busca"]')).toHaveValue(
-    'tt9001903',
-  )
+  await expect(
+    page.getByText('Fronteira II (2012)', { exact: true }),
+  ).toBeVisible()
   await snap(page, info, 'feedback-recusa')
   expect(await stillOpen(id)).toBe(true)
 
@@ -271,22 +271,15 @@ test('the home asks how a Session from before today went; "Não vimos nada" remo
   expect(await stillOpen(id)).toBe(false)
 })
 
-test.describe('without the JavaScript', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('the plain post comes back with the refusal', async ({ page }) => {
+test.describe('feedback validation', () => {
+  test('closing needs a film', async ({ page }) => {
     const id = await openSession(['dono'])
     await loginAsBruno(page)
     await page.goto(`/sessoes/${id}/contar`)
 
-    // No dialog before the JavaScript: the button posts (#936).
-    await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
-    await expect(page).toHaveURL(
-      new RegExp(`/sessoes/${id}/contar\\?erro=filme$`),
-    )
-    await expect(page.getByRole('alert')).toContainText(
-      'Escolha o filme que vocês viram',
-    )
+    await expect(
+      page.getByRole('button', { name: 'Gravar e fechar a Sessão' }),
+    ).toBeDisabled()
     expect(await stillOpen(id)).toBe(true)
   })
 })

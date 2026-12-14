@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { filmPath } from '#/content/releases-address'
 import type { ShelfFilm } from '#/platform/shelves'
 import { buttonClass } from './ds/button-class'
@@ -5,8 +6,8 @@ import { EmptyState } from './ds/empty-state'
 import { LoadMore } from './ds/load-more'
 import { PosterCard, PosterCardSkeleton } from './ds/poster-card'
 import { SkeletonText } from './ds/skeleton'
-import type { MorePages } from './kit/more-button'
-import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
+import type { MorePages } from './more-button'
+import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import { SHELF_PAGE } from './shelves.copy'
 import { SocialPage } from './social-page'
 
@@ -109,9 +110,9 @@ export function UnknownShelf() {
         icon="film"
         title={unknown.title}
         action={
-          <a href="/" className={buttonClass({ variant: 'secondary' })}>
+          <AppLink href="/" className={buttonClass({ variant: 'secondary' })}>
             {unknown.home}
-          </a>
+          </AppLink>
         }
       >
         {unknown.lead}

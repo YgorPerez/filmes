@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type {
   BillboardFilm,
   BillboardLine,
@@ -10,20 +11,20 @@ import { AgeRating } from './age-rating'
 import { ratingOrigin } from './ficha-rating'
 import { FilmDetails } from './film-details'
 import { ratedSeen, type FilmMarks } from './billboard-marks'
-import { Chip } from './kit/chip'
-import { FilmTitle } from './kit/film-title'
-import { Avatar } from './kit/person'
+import { Chip } from './ds/chip'
+import { FilmTitle } from './ds/film-title'
+import { Avatar } from './ds/avatar'
 import { NewSticker, PriceSticker, Sticker } from './session-marks'
-import { TapeCase } from './kit/tape-case'
-import { TmdbImage } from './kit/tmdb-image'
-import { TrailerPlayer } from './kit/trailer-player'
+import { TapeCase } from './ds/tape-case'
+import { TmdbImage } from './ds/tmdb-image'
+import { TrailerPlayer } from './trailer-player'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import { BetStamp } from './billboard-bet'
 import { ChosenReactions } from './billboard-chosen'
 import { FilmMarksControls, SheetMarks } from './billboard-card-marks'
-import { useHydrated } from './kit/fetch-form'
-import { usePageBody } from './kit/page-body'
+import { useHydrated } from './mutation-submit'
+import { usePageBody } from './page-body'
 import { SessionFilmSheet } from './session-film-sheet'
 import { CartazIcon } from './billboard-icons'
 import { BillboardEvidence, Predicted } from './billboard-evidence'
@@ -104,7 +105,7 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
         className="w-full"
         cover={
           // The film's page (#1039): the IMDb is the chip beside the title.
-          <a
+          <AppLink
             href={titlePath(film.id, kind)}
             onClick={onOpen}
             // The title is the same link, one stop for the keyboard.
@@ -137,7 +138,7 @@ function Poster({ film, first, stamp, everyone, onOpen }: PosterProps) {
                 {film.title}
               </span>
             )}
-          </a>
+          </AppLink>
         }
       />
       {stamp && <PosterStamp stamp={stamp} everyone={everyone} cover={cover} />}
@@ -270,7 +271,7 @@ function Chips({ film }: { film: BillboardFilm }) {
       ) : (
         film.details.ageRating && <AgeRating rating={film.details.ageRating} />
       )}
-      <a
+      <AppLink
         href={film.imdbUrl}
         target="_blank"
         rel="noopener noreferrer"
@@ -279,7 +280,7 @@ function Chips({ film }: { film: BillboardFilm }) {
         <span className={LINK_CHIP_FACE}>
           {card.imdb(film.imdbRatingText, film.votesText)}
         </span>
-      </a>
+      </AppLink>
     </div>
   )
 }

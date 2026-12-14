@@ -1,3 +1,5 @@
+import { AppLink } from './ds/button'
+import { filmActionSubmit } from '#/content/catalog-mutations'
 import { useId, useState, type ReactNode } from 'react'
 import { declaredOf } from './film-declared'
 import type { FilmPageViewer } from '@filmes/engine'
@@ -17,8 +19,8 @@ import { TextArea, TextField } from './ds/field'
 import { Icon, type IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
 import { CHOSEN_CHECKED } from './ds/chosen'
-import { useHydrated } from './kit/fetch-form'
-import { PostForm } from './kit/post-form'
+import { useHydrated } from './mutation-submit'
+import { ValidatedForm } from './post-form'
 import { RatingScale } from './rating-scale'
 import { FILM_ACTIONS } from './film-actions.copy'
 import { FILM_PAGE } from './film-page.copy'
@@ -32,7 +34,7 @@ import { shortDate } from './dates'
 // in a series' words, without Letterboxd, which has no TV (#930). Each
 // form posts to `/filme/<id>/acao`, which runs the `pessoa` action the
 // engine already has and comes back to the page; with the JavaScript it
-// posts by `fetch` (`PostForm`), and the Galeria's sheet keeps the answer
+// posts by `fetch` (`ValidatedForm`), and the Galeria's sheet keeps the answer
 // in place (#990).
 //
 // The critique (#970): the first button fits where she is with the film
@@ -151,24 +153,25 @@ function TapAction({ tap, action }: { tap: Tap; action: string }) {
   )
   if (tap.href !== undefined)
     return (
-      <a href={tap.href} className={TAP_FACE}>
+      <AppLink href={tap.href} className={TAP_FACE}>
         {face}
-      </a>
+      </AppLink>
     )
   return (
-    <PostForm action={action} className="flex">
+    <ValidatedForm
+      submit={filmActionSubmit}
+      values={{ ...tap.fields, acao: tap.kind }}
+      action={action}
+      className="flex"
+    >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value={tap.kind} />
-          {Object.entries(tap.fields ?? {}).map(([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
           <button type="submit" disabled={busy} className={TAP_FACE}>
             {face}
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -187,27 +190,31 @@ function LeadAction({
   const primary = buttonClass({ className: 'w-full' })
   if (lead === 'want')
     return (
-      <PostForm action={action} className="flex">
+      <ValidatedForm
+        submit={filmActionSubmit}
+        values={{ acao: 'quero-ver' }}
+        action={action}
+        className="flex"
+      >
         {(busy) => (
           <>
-            <input type="hidden" name="acao" value="quero-ver" />
             <button type="submit" disabled={busy} className={primary}>
               <Icon name="bookmark" size={20} />
               {FILM_ACTIONS.want}
             </button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     )
   return lead === 'diary' ? (
-    <a href={diaryPath(film)} className={primary}>
+    <AppLink href={diaryPath(film)} className={primary}>
       <Icon name="plus" size={20} />
       {FILM_ACTIONS.logDiary}
-    </a>
+    </AppLink>
   ) : (
-    <a href={similarPath(film, kind)} className={primary}>
+    <AppLink href={similarPath(film, kind)} className={primary}>
       {FILM_ACTIONS.similar[kind]}
-    </a>
+    </AppLink>
   )
 }
 
@@ -286,11 +293,13 @@ function RatingForm({
   rating: FilmPageViewer['rating']
 }) {
   return (
-    <PostForm action={action}>
+    <ValidatedForm
+      submit={filmActionSubmit}
+      values={{ acao: 'nota', substitui: rating ? rating.id : undefined }}
+      action={action}
+    >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="nota" />
-          {rating && <input type="hidden" name="substitui" value={rating.id} />}
           <RatingScale
             label={
               rating
@@ -304,7 +313,7 @@ function RatingForm({
           />
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -343,9 +352,9 @@ export function FilmActions({
       className="flex flex-col gap-3"
     >
       {vote !== null && (
-        <a href={vote} className={buttonClass({ className: 'w-full' })}>
+        <AppLink href={vote} className={buttonClass({ className: 'w-full' })}>
           {FILM_PAGE.backToVote}
-        </a>
+        </AppLink>
       )}
       {lead && (
         <LeadAction film={film} kind={kind} lead={lead} action={action} />
@@ -562,13 +571,14 @@ function VetoOffer({
   onSkip?: () => void
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={filmActionSubmit}
+      values={{ acao: 'vetar' }}
       action={action}
       className={`flex flex-col gap-3${onSkip ? '' : ' border-t border-line pt-4'}`}
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="vetar" />
           {!onSkip && (
             <p className="text-title-s">{FILM_ACTIONS.vetoAsk[kind]}</p>
           )}
@@ -599,7 +609,7 @@ function VetoOffer({
           </div>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -622,13 +632,14 @@ function StatementForm({
 }) {
   const sideId = useId()
   return (
-    <PostForm action={action} className="flex flex-col gap-3">
+    <ValidatedForm
+      submit={filmActionSubmit}
+      values={{ acao: 'declarar', substitui: replaces ? replaces : undefined }}
+      action={action}
+      className="flex flex-col gap-3"
+    >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="declarar" />
-          {replaces && (
-            <input type="hidden" name="substitui" value={replaces} />
-          )}
           <TextArea
             name="texto"
             required
@@ -671,7 +682,7 @@ function StatementForm({
           </div>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -738,7 +749,7 @@ export function FilmLinks({
     >
       {links.map(([label, href]) => (
         <li key={href}>
-          <a
+          <AppLink
             href={href}
             target="_blank"
             rel="noopener noreferrer"
@@ -746,7 +757,7 @@ export function FilmLinks({
           >
             {label}
             <span className="sr-only"> {FILM_ACTIONS.newTab}</span>
-          </a>
+          </AppLink>
         </li>
       ))}
     </ul>

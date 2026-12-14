@@ -1,7 +1,7 @@
 # The pull request gate, modeled on pesquisa-relacionamentos' `pr.yml`.
 #
-# A PR into a `spec/*` runs only what its diff affects, like the push hook
-# (`scripts/verify-push.ts`): format, lint, types, the suppressions audit,
+# A PR into a `spec/*` runs only what its diff affects, using `scripts/affected.ts`:
+# format, lint, types, the suppressions audit,
 # Vitest `--changed` in the folders `scripts/affected.ts` picks (everything
 # when its plan says so) and the e2e specs of what changed, with the smoke
 # spec always. A PR into `master` (which deploys) and a `workflow_call` (the
@@ -141,13 +141,11 @@ jobs:
         run: node scripts/code-budget.ts
 
       # Diff-based fallow + React Doctor gate on `spec/*` PRs: fails only when
-      # HEAD is worse than the merge base, unless a person adds
-      # `code-health-reviewed`.
+      # HEAD is worse than the merge base.
       - name: Code health
         if: needs.plan.outputs.mode == 'affected' && github.event_name == 'pull_request'
         env:
           BASE: origin/${{ github.base_ref }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
         run: node scripts/check-code-health.ts "$BASE"
 
       # Each package's `tsc`, with the Effect diagnostics.

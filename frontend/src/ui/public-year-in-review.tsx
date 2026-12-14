@@ -6,7 +6,7 @@ import {
 } from '#/content/paths'
 import type { PublicYearInReviewPage } from '#/platform/public-stats'
 import { ImportsFrame } from './imports'
-import { PageHead } from './kit/page-head'
+import { PageHead } from './ds/page-head'
 import { Alert } from './person-parts'
 import { ReviewBody } from './year-in-review'
 import { YEAR_IN_REVIEW } from './year-in-review.copy'

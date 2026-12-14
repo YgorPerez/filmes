@@ -21,7 +21,7 @@ import type {
   ProfileWatchedScreenPage,
 } from '#/platform/profile'
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
-import { cursorListQuery, useListPages } from './kit/infinite-list'
+import { cursorListQuery, useListPages } from './infinite-list'
 
 // The lists of the Diário, the Feed, the Perfil and Seguir as TanStack
 // Query holds them (#895, map #887): one infinite query each, which the

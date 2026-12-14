@@ -1,3 +1,11 @@
+import type { SetupSkipCommand } from '#/content/people-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+} from './form-post'
 // The home (#143, map #140): the Guia de início while a step is pending and
 // not skipped, the latest Sessão the Dono was in, and the MCP connector's
 // address. The engine says which steps are done and keeps the skipped ones
@@ -19,7 +27,6 @@ import {
   type SetupStepState,
 } from '@filmes/engine'
 import { openAuthDatabase } from './auth-database'
-import { appPoster, formPoster, seeOther } from './form-post'
 import { appSetupGuide, type Owner, type SetupGuideSource } from './people'
 import { serverEnv } from './server-env'
 import { appEngine } from './engine'
@@ -181,16 +188,16 @@ const isSetupStep = (value: unknown): value is SetupStep =>
  * logged-in Dono, and goes back home. Only a Dono, and only a form of this
  * site. A step it does not know writes nothing. */
 export async function setupSkipAction(
-  request: Request,
+  request: SetupSkipCommand,
   owner: Owner | null,
   source: SetupGuideSource,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const step = (await request.formData()).get('passo')
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const step = request.data.step
   if (isSetupStep(step)) valueOf(await source.skip(poster, step))
-  return seeOther('/')
+  return destination('/')
 }
 
 // --- the app's -----------------------------------------------------------------
@@ -247,7 +254,7 @@ export const appMyStart = (owner: Owner) =>
   startData(owner, appSetupGuide(appConnected), serverEnv().APP_ORIGIN)
 
 /** The skip form's route for the app. */
-export const serveSetupSkip = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveSetupSkip = async (request: SetupSkipCommand) => {
+  const { owner, origin } = await identity(request.http)
   return setupSkipAction(request, owner, appSetupGuide(appConnected), origin)
 }

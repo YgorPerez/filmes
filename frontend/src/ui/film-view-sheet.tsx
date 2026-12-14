@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { QueryClientContext, useQuery } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import {
@@ -16,7 +17,7 @@ import { FILM_PAGE } from './film-page.copy'
 import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
 import { answerOf, filmViewQuery, type FilmViewData } from './film-view-query'
 import { stampPoster } from './gallery-query'
-import { PostAnswers } from './kit/post-form'
+import { PostAnswers } from './post-form'
 import { nameClicks, takeSheet } from './film-sheet-back'
 
 // The Galeria's film sheet (#990): a tap on a poster opens the film's page
@@ -66,12 +67,12 @@ export function FilmViewSheet({
       size="tall"
       title={FILM_PAGE.sheetTitle[shown]}
       action={
-        <a
+        <AppLink
           href={titlePath(id, shown)}
           className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
         >
           {FILM_PAGE.openPage}
-        </a>
+        </AppLink>
       }
     >
       <div ref={nameClicks(() => ({ film: id }))}>
