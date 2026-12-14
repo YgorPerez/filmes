@@ -1,3 +1,4 @@
+import { withObserver } from '@filmes/engine/sqlite-observer'
 import { createHash, randomBytes } from 'node:crypto'
 import { cpSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -604,4 +605,23 @@ describe('from the environment', () => {
       DATA_REPO_PATH: '/data/filmes-dados',
     })
   })
+})
+
+it('observes auth database opens only during a measurement', async () => {
+  const opens: string[] = []
+  await withObserver(
+    {
+      opened(name) {
+        opens.push(name)
+      },
+      gitFork() {
+        throw new Error('Unexpected git call')
+      },
+    },
+    async () => {
+      openAuthDatabase(':memory:').close()
+    },
+  )
+  openAuthDatabase(':memory:').close()
+  expect(opens).toEqual(['auth'])
 })

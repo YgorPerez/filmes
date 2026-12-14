@@ -153,6 +153,7 @@ export function planForDiff(files: readonly string[]): Plan {
       vitest.add('packages/engine')
       vitest.add('packages/mcp-server')
     }
+    if (file === '.github/query-budget.json') vitest.add('packages/engine')
     if (FROM_ROOT.test(file)) vitest.add('.')
     else if (file.startsWith('frontend/')) vitest.add('frontend')
     else if (file.startsWith('packages/mcp-server/'))

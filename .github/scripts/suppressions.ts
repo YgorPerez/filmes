@@ -101,6 +101,7 @@ const CONFIGURATION: { file: RegExp; line?: RegExp }[] = [
   { file: /^\.github\/suppression-ceiling\.json$/ },
   // The per-file test ceiling (`.github/scripts/test-ceiling.ts`).
   { file: /^\.github\/test-ceiling\.json$/ },
+  { file: /^\.github\/query-budget\.json$/ },
   {
     file: /(?:^|\/)package\.json$/,
     line: /fallow|react-doctor|"check"|"lint"|"doctor"|coverage/,
@@ -174,6 +175,23 @@ export function countInGrep(output: string): Count {
     if (directive) count[directive.name] = (count[directive.name] ?? 0) + 1
   }
   return count
+}
+
+const QUERY_BUDGET = '.github/query-budget.json'
+
+export function raisedQueryCeilings(
+  before: Record<string, Count>,
+  after: Record<string, Count>,
+) {
+  const raises: string[] = []
+  for (const [operation, metrics] of Object.entries(after)) {
+    for (const [metric, value] of Object.entries(metrics)) {
+      const prior = before[operation]?.[metric]
+      if (prior !== undefined && value > prior)
+        raises.push(`${operation}.${metric}: ${prior} → ${value}`)
+    }
+  }
+  return raises
 }
 
 /** The verdict and the report. */
@@ -290,6 +308,20 @@ if (import.meta.main) {
     count: countInGrep(git('grep', '-n', '-E', CANDIDATES, targetSha)),
     ceiling,
   })
+  if (diff.configuration.has(QUERY_BUDGET)) {
+    const from = git('merge-base', baseSha, targetSha).trim()
+    const budget = (ref: string): Record<string, Count> =>
+      run(['cat-file', '-e', `${ref}:${QUERY_BUDGET}`]).status === 0
+        ? JSON.parse(git('show', `${ref}:${QUERY_BUDGET}`))
+        : {}
+    const raises = raisedQueryCeilings(budget(from), budget(targetSha))
+    if (raises.length)
+      lines.push(
+        '### Raised SQLite query ceilings',
+        '',
+        ...raises.map((line) => '- ' + line),
+      )
+  }
   const report = lines.join('\n')
   console.log(report)
   if (process.env.GITHUB_STEP_SUMMARY)
