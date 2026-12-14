@@ -53,7 +53,9 @@ describe('the Presentes and the rating mode (#571)', () => {
         .textContent,
     ).toBe(SESSIONS.form.ratingModeOwnShort)
   })
+})
 
+describe('attendee links in new and edited sessions', () => {
   it('follows the chips: unchecked, her link goes; checked, it comes (#971)', () => {
     render(<AttendeeOptions people={PEOPLE} chips={['iara']} />)
     // Only the Dono is checked to start with.
@@ -197,7 +199,9 @@ describe('the chips and the combobox (#1156)', () => {
     fireEvent.focus(others())
     expect(screen.queryByRole('option', { name: 'Zé' })).toBeNull()
   })
+})
 
+describe('attendee keyboard navigation and empty results', () => {
   it('walks the list with the arrows; Enter takes the option and never sends the form', () => {
     let sent = 0
     render(

@@ -242,7 +242,9 @@ describe('the Casa pages over the engine, more', () => {
     // A Casa she is not in is gone, to her.
     expect(await act([['acao', 'excluir']], VERA)).toBe('/casas?erro=casa')
   })
+})
 
+describe('new Casa validation', () => {
   it('brings the new-Casa form back with why and the name typed', async () => {
     const households = useFixtureHouseholds()
     const create = async (fields: [string, string][]) =>

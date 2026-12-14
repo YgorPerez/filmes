@@ -69,7 +69,9 @@ describe('sessionCountAction', () => {
     )
     expect((response.value as RequestCount).total).toBe(7)
   })
+})
 
+describe('sessionCountAction refusals', () => {
   it('answers no total when the engine refuses', async () => {
     const count = counting({
       exitCode: 2,

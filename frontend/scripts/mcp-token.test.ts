@@ -241,7 +241,9 @@ describe('headers', () => {
     expect(app.out.map((line) => JSON.parse(line))).toEqual([bearer, bearer])
     expect(await app.status(bearer)).toBe(200)
   })
+})
 
+describe('MCP header refresh recovery and missing credentials', () => {
   it('takes over the lock a helper left when it died', async () => {
     const app = new App(useFixture())
     await app.login()

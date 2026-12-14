@@ -98,7 +98,9 @@ describe('db:pull', () => {
 
     expect(textOf(target)).toBe('20261205-120000')
   })
+})
 
+describe('db:pull safety checks and dry run', () => {
   it("refuses a live database of another schema than this engine's, and leaves the local one", () => {
     const vps = vpsWithLive('20261124-090000', 1234)
     const target = join(folder(), 'filmes.sqlite')

@@ -410,7 +410,9 @@ describe('Home, the first visit (#1109)', () => {
     )
     expect(container.querySelectorAll('main > *')).toHaveLength(1)
   })
+})
 
+describe('Home after onboarding steps', () => {
   it('keeps what comes after for once she has a Nota', () => {
     show(guiding({}, 1))
     expect(href('Pedir filme')).toBe('/sessoes/nova')

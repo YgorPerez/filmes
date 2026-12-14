@@ -54,7 +54,9 @@ describe('the forms of Curtidas and comments', () => {
       ),
     ).toEqual({ kind: 'remove', id: '2026-11-20-3', back })
   })
+})
 
+describe('reaction return paths and watched films', () => {
   it('refuses a way back to another site and fields the page never sends', () => {
     for (const voltar of [
       '//evil.example',

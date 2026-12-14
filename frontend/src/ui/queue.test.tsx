@@ -141,7 +141,9 @@ describe('QueueScreen', () => {
     )
     expect(wind.textContent).toContain(QUEUE.noOverview)
   })
+})
 
+describe('QueueScreen search and confirmation', () => {
   it('opens the search on a film with no suggestion, asking which film (#1292)', () => {
     render(<QueueScreen queue={QUEUE_PAGE} />)
     const fold = (title: string) =>

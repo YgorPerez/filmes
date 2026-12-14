@@ -150,7 +150,9 @@ describe('HouseholdServicesSection (2)', () => {
       ['acao', 'servicos'],
     ])
   })
+})
 
+describe('household service selection and keyboard input', () => {
   it('keeps the boxes changed before the page hydrates (#984)', async () => {
     const section = (
       <HouseholdServicesSection

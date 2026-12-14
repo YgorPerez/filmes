@@ -206,7 +206,9 @@ describe('the same-phone swipe’s turns (#1482, #1530), third part', () => {
       again: false,
     })
   })
+})
 
+describe('same-phone swipe recovery', () => {
   it('Nada agradou? passes the turn to whoever waits after her; the last one asks (#1643)', () => {
     const turns = dealt(startTurns(PEOPLE), deal('bruno', [f('tt1')]))
     const batch = dealt(play(turns, ['no']).turns, deal('bruno', [f('tt5')]))

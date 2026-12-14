@@ -242,7 +242,9 @@ describe('the Google login', () => {
     })
     expect(existsSync(join(data, 'people/nina-costa.md'))).toBe(true)
   })
+})
 
+describe('Google account ownership', () => {
   it('leaves her account in the request, which runs the engine as her (#516)', async () => {
     const { login, session, owner, setIdentity } = setup()
     setIdentity({ email: 'nina@example.org', email_verified: true, sub: 'n' })

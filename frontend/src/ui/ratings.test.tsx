@@ -157,7 +157,9 @@ describe('the rating screen', () => {
     ).toEqual(Array.from({ length: 10 }, (_, i) => RATING_SCALE.option(i + 1)))
     expect(card().queryByRole('button', { name: /Não vi/ })).toBeNull()
   })
+})
 
+describe('rating keyboard and submission', () => {
   it('takes a digit key as the Nota, 0 for 10, while the card has the focus', async () => {
     const user = userEvent.setup()
     const { rerender } = render(<Picked />)

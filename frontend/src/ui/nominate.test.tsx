@@ -98,7 +98,9 @@ describe('NominatePage', () => {
     )
     expect(went).toEqual([])
   })
+})
 
+describe('NominatePage network retries', () => {
   it('posts to the server itself, and says to try again when it does not answer', async () => {
     const asked: { url: string; film: FormDataEntryValue | null }[] = []
     const replies = [
@@ -139,7 +141,9 @@ describe('NominatePage', () => {
       }),
     )
   })
+})
 
+describe('NominatePage eligibility', () => {
   it('marks the films the check refused, before anyone taps (#1077)', async () => {
     const checked: (readonly string[])[] = []
     render(
@@ -186,7 +190,9 @@ describe('NominatePage', () => {
     expect(button.hasAttribute('disabled')).toBe(false)
     expect(document.body.textContent).not.toMatch(/tt\d{7}/u)
   })
+})
 
+describe('NominatePage refusals and empty states', () => {
   it('before the JavaScript, marks a refused film and turns its Indicar off', () => {
     plain(
       <NominatePage

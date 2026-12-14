@@ -199,7 +199,9 @@ describe('pnpm cloudflare', () => {
     )
     expect(writes(zone.calls)).toEqual([])
   })
+})
 
+describe('Cloudflare cache policy', () => {
   test("keeps the zone's other cache rules", async () => {
     const other = {
       id: 'theirs',
@@ -244,7 +246,9 @@ describe('pnpm cloudflare', () => {
       'ok      http3: off, which Cloudflare does not let change',
     )
   })
+})
 
+describe('Cloudflare zone and token checks', () => {
   test('refuses a zone without cinema, and never prints the token', async () => {
     const zone = fakeZone({
       records: [

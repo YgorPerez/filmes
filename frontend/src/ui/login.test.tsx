@@ -96,7 +96,9 @@ describe('the Trakt connection screen', () => {
     )
     expect(html).not.toContain('Importar e exportar</a>')
   })
+})
 
+describe('returning from Trakt and managing the connection', () => {
   it('has the way back to Importar e exportar for a Dono, in the app (#348)', () => {
     const html = renderToStaticMarkup(
       <TraktScreen page={{ status: 'connected', name: 'Iara' }} inApp />,

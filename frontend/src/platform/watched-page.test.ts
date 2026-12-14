@@ -112,7 +112,9 @@ describe('the page of a film she watched', () => {
     )
     expect(await page(fixture, 'ana', 'tt9000101', 'beto')).toBe('unknown')
   })
+})
 
+describe('watched film reactions', () => {
   it('takes a Curtida and a comment from its own form', async () => {
     const fixture = useFixture()
     const { beto } = await scene(fixture)

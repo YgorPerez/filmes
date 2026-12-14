@@ -187,7 +187,9 @@ describe('homeData, on the shelf and a failing engine', () => {
     expect(home.covers).toEqual({ tt1: 'https://image.example/tt1.jpg' })
     expect(asked).toEqual([home.latest?.recommendation.map((f) => f.id)])
   })
+})
 
+describe('homeData reactions', () => {
   it('asks for the reactions and the chosen cover of a counted Sessão only (#1459)', async () => {
     const line = {
       person: 'bruno',
@@ -234,7 +236,9 @@ describe('homeData, on the shelf and a failing engine', () => {
     expect(open.reactions).toBeUndefined()
     expect(asked).toEqual(['2026-11-19-1'])
   })
+})
 
+describe('homeData when the engine fails', () => {
   it('shows no guide and no Sessão when the engine cannot run', async () => {
     const home = await homeData(
       BRUNO,

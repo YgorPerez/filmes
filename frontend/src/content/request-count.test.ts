@@ -44,7 +44,9 @@ describe('countRequestOf', () => {
     })
     expect(asked.narrowing).toEqual(['clima', 'parecido', 'tags'])
   })
+})
 
+describe('countRequestOf duration and unsupported filters', () => {
   it('counts the duration, the Tempo step narrowing it', () => {
     const asked = countRequestOf({ minDuration: 90, maxDuration: 120 })
 

@@ -188,7 +188,9 @@ describe('PersonImportsScreen', () => {
       screen.getByLabelText(COPY.trakt.file, { selector: 'input' }),
     ).toBeTruthy()
   })
+})
 
+describe('import source details and unmatched films', () => {
   it('folds the sources under “Importar mais” right after an import (#1421)', () => {
     render(
       <PersonImportsScreen
@@ -487,7 +489,9 @@ describe('PersonImportsScreen', () => {
       within(trakt).queryByRole('form', { name: TRAKT_SYNC.readLabel }),
     ).toBeNull()
   })
+})
 
+describe('TV Time imports', () => {
   it('counts the TV Time backup, whose films share the Letterboxd resolution', () => {
     const tvtime = { ratings: 3, seen: 4, stated: 0, watchlist: 1 }
     const record = {
@@ -525,7 +529,9 @@ describe('PersonImportsScreen', () => {
     expect(alone.textContent).toContain('1 filme a gente não achou sozinho')
     expect(alone.textContent).not.toContain('Letterboxd')
   })
+})
 
+describe('CSV imports', () => {
   it('counts another CSV, whose titles go to the queue too (#645)', () => {
     show({
       ...EMPTY,
@@ -755,7 +761,9 @@ describe('the Trakt section on her own page', () => {
       within(trakt).queryByRole('form', { name: TRAKT_SYNC.readLabel }),
     ).toBeNull()
   })
+})
 
+describe('Trakt connection prompt', () => {
   it('asks her to connect, or to read her public profile, without a yes', () => {
     show({
       ...QUIM,
@@ -799,7 +807,9 @@ describe('the Trakt section on her own page', () => {
       ).search,
     ).toBe('?de=trakt-zip')
   })
+})
 
+describe('Trakt profile and ZIP imports', () => {
   it('reads another Pessoa’s public profile with her yes, with no way to /trakt', () => {
     show({ ...QUIM, traktLink: { available: true, connected: true } })
     const trakt = section(TRAKT_SYNC.title)
@@ -886,7 +896,9 @@ describe('what came in, site by site', () => {
     // On her own page she answers for herself: no yes to ask.
     expect(await posted(rss, true)).toEqual({ kind: 'rss', user: 'quim_lb' })
   })
+})
 
+describe('import history by person', () => {
   it('reads another Pessoa’s profile again with the yes she gave (#274)', async () => {
     show({
       ...QUIM,
@@ -911,7 +923,9 @@ describe('what came in, site by site', () => {
     expect(within(again).queryByRole('checkbox')).toBeNull()
     expect(await posted(again)).toEqual({ kind: 'rss', user: 'quim_lb' })
   })
+})
 
+describe('other import sources', () => {
   it('lists the other sites without Letterboxd, and a profile by its address', () => {
     show({
       ...EMPTY,
@@ -1054,7 +1068,9 @@ describe('pass 4 of the critique (#274)', () => {
     expect(files).toContain('Perfil do Trakt · em 20 nov 2026')
     expect(files).toContain('Conta do Trakt · em 21 nov 2026')
   })
+})
 
+describe('import review and collapsed sources', () => {
   it('names in step 4 the button that is there: "Ler o perfil", then "Ler agora"', () => {
     show(EMPTY)
     const guide = section(COPY.letterboxd.title)
