@@ -1,3 +1,4 @@
+import { restartStoreLayer } from './RestartStore.ts'
 import {
   Context,
   Duration,
@@ -121,6 +122,7 @@ export const engineLayer = (
         ShelfCache.layer,
         ResultCache.layer,
         PredictionStore.layer,
+        restartStoreLayer,
       ),
     ),
     Layer.provideMerge(Environment.layerFrom(vars)),

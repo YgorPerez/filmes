@@ -1,4 +1,6 @@
 import { Effect } from 'effect'
+import { DataStore } from './DataStore.ts'
+import { RestartStore } from '../runtime/RestartStore.ts'
 import { type Connection, Sqlite } from '../sqlite/Sqlite.ts'
 import { reloadEpisodes } from '../episodes/facts.ts'
 import { reloadImdb } from '../imports/ratings.ts'
@@ -149,3 +151,31 @@ export const reloadData = Effect.andThen(
     ),
   ),
 )
+
+/** What the start-up reload did: the reload, or nothing when the derived
+ * database already held users.sqlite as it is (`skipped`). */
+export interface StartReload extends DataReload {
+  readonly skipped: boolean
+}
+
+/** The start-up reload, skipped on a restart of the same code on the same
+ * derived file when that file already holds every change of users.sqlite
+ * (#1800): the mark `RestartStore` keeps says so, and can only lag behind,
+ * so any doubt reloads. The Diário's entries left still move first, and a
+ * move is a change, which reloads. Without a mark (the git store, a
+ * checkout) it always reloads. */
+export const reloadIfBehind: Effect.Effect<
+  StartReload,
+  Effect.Error<typeof reloadData>,
+  Effect.Services<typeof reloadData> | DataStore
+> = Effect.gen(function* () {
+  yield* migrateDiary
+  const store = yield* DataStore
+  const state = store.state === undefined ? undefined : yield* store.state
+  const kept = yield* RestartStore
+  if (state !== undefined && (yield* kept.inSync(state)))
+    return { skipped: true, people: [], sessions: [] }
+  const reloaded = yield* reloadData
+  if (state !== undefined) yield* kept.markReloaded(state)
+  return { ...reloaded, skipped: false }
+})
