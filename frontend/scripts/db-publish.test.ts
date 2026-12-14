@@ -348,9 +348,25 @@ describe.skipIf(NO_BASH)('db:publish on the VPS when the swap fails', () => {
     )
     expect(vps.live()).toEqual(before)
     expect(vps.containers()).not.toContain('filmes-app-next')
-    // Refused on the first answer, not after the 30 tries of an app that is
+    // Refused on the first answer, not after the tries of an app that is
     // not up.
     expect(vps.calls().filter((c) => c.startsWith('curl'))).toHaveLength(1)
+  })
+
+  it('a deploy waits while the new app warms up, and Nginx only moves over after ok', () => {
+    const vps = aVps()
+    vps.publishDatabase(aDatabase('v1'), 'v1')
+    vps.calls()
+    vps.breakWith('app-warming')
+
+    vps.deploy(SHA_2)
+
+    expect(vps.live()).toMatchObject({ image: `filmes-app:sha-${SHA_2}` })
+    const calls = vps.calls()
+    const probes = calls.filter((c) => c.startsWith('curl'))
+    expect(probes).toHaveLength(4)
+    const lastProbe = calls.lastIndexOf(probes.at(-1) ?? '')
+    expect(calls.indexOf('systemctl reload nginx')).toBeGreaterThan(lastProbe)
   })
 
   it('with --sha, the database goes live with the image a refused deploy left', () => {

@@ -17,11 +17,10 @@ import { handleTraktRequest } from '#/platform/imports'
 // (`platform/engine.ts`, #104); each request waits for it.
 const ready = engineReady()
 
-// What the Galeria's live count reads, read once the engine is reloaded
-// (#1085), so the first count after a restart reads warm pages.
-void ready.then(() => {
-  setTimeout(() => void warmEngine(), 1000).unref()
-})
+// What the Galeria's live count reads and the seed grids, read once the
+// engine is reloaded (#1085, #1557), so the first Dono after a restart does
+// not wait. `/saude` says `aquecendo` until it is over (#1798).
+void warmEngine()
 
 // The daily Avisos (#584), once the engine is reloaded: every day at 12:00
 // in São Paulo, and now if today's run is missing.

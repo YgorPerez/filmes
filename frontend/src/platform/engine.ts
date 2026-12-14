@@ -218,10 +218,22 @@ export async function warmOnStart(
   )
 }
 
-/** The warm-up of the process's engine, for the server to start once
+let warm: Promise<void> | undefined
+let warmed = false
+
+/** The warm-up of the process's engine, started on the first call, once
  * `engineReady` is done. */
 export const warmEngine = (): Promise<void> =>
-  warmOnStart(appEngine(), (line) => console.log(line))
+  (warm ??= engineReady()
+    .then(() => warmOnStart(appEngine(), (line) => console.log(line)))
+    .then(() => {
+      warmed = true
+    }))
+
+/** Whether the warm-up is over. Until then `/saude` says `aquecendo`, so
+ * the deploy's swap keeps the old container live while the new one warms
+ * up (#1798): the warm-up holds the event loop for a minute on the VPS. */
+export const engineWarmed = () => warmed
 
 /** Writes an engine error the Dono cannot fix from the page to the server
  * log (`docker logs`), so whoever runs the server sees why. */
