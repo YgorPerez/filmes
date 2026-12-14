@@ -1577,6 +1577,15 @@ export {
   type WatchedMark,
 } from './social/watched.ts'
 export {
+  HISTORY_PAGE_SIZE,
+  history,
+  type HistoryInput,
+  type HistoryItem,
+  type HistoryPage,
+  type HistorySource,
+  type HistorySourceKind,
+} from './social/history.ts'
+export {
   watchedMark,
   type WatchedMarkInput,
   type WatchedMarkPage,

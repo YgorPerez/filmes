@@ -21,6 +21,9 @@ export interface TraktConnection {
     person: string,
     signal: AbortSignal,
   ) => Promise<string | null | typeof TRAKT_REVOKED>
+  /** Whether she has her own account connected, without asking Trakt
+   * (#1741: her Trakt watches are hers to edit). Absent: never. */
+  readonly connected?: (person: string) => Promise<boolean>
 }
 
 export const TraktAccess = Context.Reference<TraktConnection | null>(
