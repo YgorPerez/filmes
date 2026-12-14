@@ -30,6 +30,13 @@ export const APP = {
    * it. */
   include: '/etc/nginx/filmes/filmes-app.conf',
   vhost: '/etc/nginx/sites-available/filmes.conf',
+  /** Where `deploy.yml` pushes the image, tagged `sha-<sha>`, built on
+   * GitHub Actions for `linux/amd64`. A public package: the VPS pulls it
+   * without a credential. */
+  registry: 'ghcr.io/ygorperez/filmes-app',
+  /** The package's settings, where its visibility is changed. */
+  registrySettings:
+    'https://github.com/users/YgorPerez/packages/container/filmes-app/settings',
 } as const
 
 /** The container's memory and the V8 heap inside it, for the 1 vCPU and
@@ -53,13 +60,9 @@ export const HOST_CONFIG = [
   ['logrotate-filmes', '/etc/logrotate.d/filmes'],
 ] as const
 
-/** What goes up to `upload/` on the VPS on each publish: the `.output` in a
- * tar, the `Dockerfile` and the host configuration. */
-const UPLOAD = [
-  'build.tar.gz',
-  'Dockerfile',
-  ...HOST_CONFIG.map(([name]) => name),
-] as const
+/** What goes up to `upload/` on the VPS on each publish: the host
+ * configuration. The app and its static assets come in the image. */
+const UPLOAD = HOST_CONFIG.map(([name]) => name)
 
 /** The app's environment on the VPS, in the app folder, read by
  * `docker run --env-file` on every swap when it exists. Only root reads it.
@@ -191,17 +194,24 @@ const OLDER_IMAGES = String.raw`{ docker images ${APP.container} --format '{{.Ta
 const LOCK = String.raw`exec 9>publish.lock
 flock -w 600 9 || { echo "Another deploy has been running on the VPS for 10 min." >&2; exit 1; }`
 
-/** The image, built on the VPS from the upload. */
-function buildImage(sha: string) {
+/** The image, pulled from the registry and tagged `filmes-app:sha-<sha>`,
+ * the name the swap, the rollback and `db:publish` know; the registry's tag
+ * goes, so `docker images` keeps one name per image. The static assets
+ * Nginx serves come out of it into `upload/public`, for the swap: the image
+ * is the only source of what goes live. */
+function pullImage(sha: string) {
+  const { container, registry, registrySettings } = APP
   return String.raw`${LOCK}
-rm -rf upload/build upload/public
-mkdir -p upload/build
-tar -xzf upload/build.tar.gz -C upload/build
-rm -f upload/build.tar.gz
-if [ -d upload/build/public ]; then cp -a upload/build/public upload/public; fi
-docker build -q -f upload/Dockerfile -t ${APP.container}:sha-${sha} upload/build >/dev/null
-rm -rf upload/build
-echo "Image ${APP.container}:sha-${sha} built."
+ARCH=$(uname -m)
+[ "$ARCH" = x86_64 ] || { echo "The image is built for linux/amd64, and the VPS is $ARCH; what was live stays." >&2; exit 1; }
+rm -rf upload/public
+docker pull -q ${registry}:sha-${sha} >/dev/null || { echo "Could not pull ${registry}:sha-${sha}; what was live stays. If the package is private, make it public: ${registrySettings}" >&2; exit 1; }
+docker tag ${registry}:sha-${sha} ${container}:sha-${sha}
+docker rmi ${registry}:sha-${sha} >/dev/null
+ASSETS=$(docker create ${container}:sha-${sha})
+docker cp "$ASSETS:/app/public" upload/public
+docker rm "$ASSETS" >/dev/null
+echo "Image ${container}:sha-${sha} pulled."
 `
 }
 
@@ -462,9 +472,10 @@ function checkSha(sha: string) {
   if (!SHA.test(sha)) throw new Error(`"${sha}" is not a SHA.`)
 }
 
-/** Publishing a build: the upload, the image, the volume, filmes-dados
- * when its remote and key are given, and the swap, which installs the host
- * configuration along with it. The database stays the live one. */
+/** Publishing the image `deploy.yml` pushed: the upload of the host
+ * configuration, the pull, the volume, filmes-dados when its remote and key
+ * are given, and the swap, which installs the host configuration along with
+ * it. The database stays the live one. */
 export function publishPlan({
   sha,
   dataRepo: data,
@@ -482,7 +493,7 @@ export function publishPlan({
       upload: UPLOAD,
       script: 'rm -rf upload && mkdir -p upload',
     },
-    { name: 'Image', script: buildImage(sha) },
+    { name: 'Pull', script: pullImage(sha) },
     { name: 'Volume', script: volumeStep(paths) },
     ...(data ? [{ name: 'Data repo', script: dataRepo(data, paths) }] : []),
     {

@@ -111,7 +111,7 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     const times = vps.log.filter((l) => /took|Total/.test(l))
     expect(times.map((l) => l.replace(/[\d.]+ s/, 'N s'))).toEqual([
       'Upload took N s.',
-      'Image took N s.',
+      'Pull took N s.',
       'Volume took N s.',
       'Swap took N s.',
       'Total: N s.',
@@ -158,6 +158,55 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
       `filmes-app:sha-${SHA_2}`,
       `filmes-app:sha-${SHA_3}`,
     ])
+  })
+})
+
+describe.skipIf(NO_BASH)('the image from the registry', () => {
+  it('is pulled from the registry and kept under the local name only, with no container left behind', () => {
+    const vps = aVps()
+
+    vps.publish(SHA_1)
+
+    expect(vps.calls()).toContain(
+      `docker pull -q ghcr.io/ygorperez/filmes-app:sha-${SHA_1}`,
+    )
+    expect(vps.images()).toEqual([
+      ...NEIGHBOUR_CONTAINERS.map(([, image]) => image),
+      `filmes-app:sha-${SHA_1}`,
+    ])
+    expect(vps.containers().sort()).toEqual([
+      'filmes-app',
+      'saude-app',
+      'temestudo-app',
+      'temestudo-stats',
+    ])
+  })
+
+  it('an image the VPS cannot pull, like a private package, leaves what is live alone', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    const before = vps.live()
+
+    expect(() => vps.publish(SHA_2, undefined, { pushed: false })).toThrow(
+      'If the package is private, make it public: https://github.com/users/YgorPerez/packages/container/filmes-app/settings',
+    )
+    expect(vps.live()).toEqual(before)
+    expect(
+      vps.read(join(vps.paths.public, 'assets', `index-${SHA_2}.js`)),
+    ).toBeNull()
+  })
+
+  it('a VPS that is not x86_64 stops before the pull', () => {
+    const vps = aVps()
+    vps.arch('aarch64')
+
+    expect(() => vps.publish(SHA_1)).toThrow(
+      'The image is built for linux/amd64, and the VPS is aarch64',
+    )
+    expect(vps.calls().some((call) => call.startsWith('docker pull'))).toBe(
+      false,
+    )
+    expect(vps.live().app).toBeNull()
   })
 })
 

@@ -25,15 +25,17 @@ export function aVps() {
     ...vps,
     log,
     neighbourBefore,
-    publish: (sha: string, dataRepo?: DataRepo) =>
-      publish({
-        output: fakeFrontend(sha),
-        sha,
-        dataRepo,
-        vps: vps.vps,
-        paths: vps.paths,
-        say,
-      }),
+    /** Publishes the SHA's image, which `deploy.yml` pushed to the
+     * registry first, unless `pushed` is false. */
+    publish: (
+      sha: string,
+      dataRepo?: DataRepo,
+      { pushed = true }: { pushed?: boolean } = {},
+    ) => {
+      const frontend = fakeFrontend(sha)
+      if (pushed) vps.push(sha, frontend)
+      publish({ frontend, sha, dataRepo, vps: vps.vps, paths: vps.paths, say })
+    },
     rollback: (sha?: string) =>
       rollback({ sha, vps: vps.vps, paths: vps.paths, say }),
     store: (step: StoreStep) =>

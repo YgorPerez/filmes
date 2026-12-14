@@ -327,6 +327,10 @@ if confirm "Trigger the Deploy workflow on master now?"; then
   fi
 fi
 open_url "https://github.com/$GH_REPO/actions/workflows/deploy.yml"
+note "The first run pushes the image to ghcr.io as a private package, and the VPS"
+note "pulls without a credential: the Pull step fails until the package is public."
+note "In Package settings, Change visibility to Public, then re-run the failed jobs."
+open_url "https://github.com/users/YgorPerez/packages/container/filmes-app/settings"
 pause "Enter when the run finishes green."
 if curl -fsS -o /dev/null "https://$HOST/"; then
   say "✓ https://$HOST answers."

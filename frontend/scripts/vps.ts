@@ -4,19 +4,20 @@
 //
 //   VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=<the key, or its path>] \
 //     [FILMES_DATA_REMOTE=<git URL> FILMES_DATA_DEPLOY_KEY=<the key's text>] \
-//     node scripts/vps.ts --publish .output <sha>
+//     node scripts/vps.ts --publish <sha>
 //   … node scripts/vps.ts --rollback [<sha>]
 //   … node scripts/vps.ts --store <step>
 //   … node scripts/vps.ts --social profiles|follows [--apply]
 //   … node scripts/vps.ts --social keepers --account <slug> [--apply]
 //
-// `--publish` sends the `.output`, the `Dockerfile`, the vhost and the log
-// rotation (`../nginx/`), builds the `filmes-app:sha-<sha>` image on the VPS
-// and swaps the container. With `FILMES_DATA_REMOTE` and
-// `FILMES_DATA_DEPLOY_KEY`, it also sets up the push of filmes-dados (ADR
-// 0005): the key goes to the VPS inside the step's script, through ssh's
-// stdin. `--rollback` swaps to an image the VPS already
-// has: the previous deploy's, without the SHA, or the requested SHA's.
+// `--publish` sends the vhost and the log rotation (`../nginx/`), pulls the
+// image `deploy.yml` built and pushed to the registry, tags it
+// `filmes-app:sha-<sha>` on the VPS and swaps the container. With
+// `FILMES_DATA_REMOTE` and `FILMES_DATA_DEPLOY_KEY`, it also sets up the
+// push of filmes-dados (ADR 0005): the key goes to the VPS inside the step's
+// script, through ssh's stdin. `--rollback` swaps to an image the VPS
+// already has: the previous deploy's, without the SHA, or the requested
+// SHA's.
 // `--store` runs one step of the cutover to users.sqlite, or of its
 // rollback (#483, `storePlan`); `cutover-wizard.sh` calls it step by step.
 //
@@ -29,13 +30,10 @@
 // strips.
 
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { keyFile } from './ssh-key.ts'
 import { stopwatch } from './stopwatch.ts'
 import {
-  HOST_CONFIG,
   type DataRepo,
   type Step,
   type SocialPart,
@@ -47,6 +45,9 @@ import {
   prologue,
   vpsPaths,
 } from './deploy-plan.ts'
+
+/** This script's `frontend/`. */
+const FRONTEND = resolve(import.meta.dirname, '..')
 
 /** The VPS as the deploy sees it: runs a script in the app folder,
  * receives files in `upload/`, and receives one big file at a path, resuming
@@ -173,7 +174,7 @@ export function followThePlan({
       if (output) say(output)
       if (step.upload) {
         if (!upload) throw new Error(`The ${step.name} step needs an upload.`)
-        say('The build goes to the VPS.')
+        say('The host configuration goes to the VPS.')
         vps.upload(upload, step.upload)
       }
       if (step.send) {
@@ -184,33 +185,23 @@ export function followThePlan({
   clock.total()
 }
 
-/** Publishes the build's `.output` with the commit's SHA. */
+/** Publishes the commit's image, already in the registry, with the host
+ * configuration from `frontend/nginx/`. */
 export function publish({
-  output,
+  frontend = FRONTEND,
   vps,
   say,
   now,
   ...plan
 }: {
-  output: string
+  /** The `frontend/` folder the host configuration comes from. */
+  frontend?: string
   vps: Vps
   say: (l: string) => void
   now?: () => number
 } & Parameters<typeof publishPlan>[0]) {
   const steps = publishPlan(plan)
-  const work = mkdtempSync(join(tmpdir(), 'publish-filmes-'))
-  try {
-    // The whole `.output`: Nitro serves `public/` from Node itself, and
-    // Nginx only proxies (`../nginx/filmes.conf`).
-    run('tar', ['-czf', join(work, 'build.tar.gz'), '-C', output, '.'])
-    const frontend = resolve(output, '..')
-    copyFileSync(join(frontend, 'Dockerfile'), join(work, 'Dockerfile'))
-    for (const [name] of HOST_CONFIG)
-      copyFileSync(join(frontend, 'nginx', name), join(work, name))
-    followThePlan({ steps, vps, upload: work, say, now })
-  } finally {
-    rmSync(work, { recursive: true, force: true })
-  }
+  followThePlan({ steps, vps, upload: join(frontend, 'nginx'), say, now })
 }
 
 /** Rolls back to an image the VPS kept: the requested SHA's, or the previous
@@ -315,7 +306,7 @@ export function targetFrom(
 }
 
 if (import.meta.main) {
-  const [mode, a, b] = process.argv.slice(2)
+  const [mode, a] = process.argv.slice(2)
   const socialOptions = socialArgs(process.argv.slice(4))
   const target = targetFrom(process.env)
   const dataRepo = dataRepoFrom(process.env)
@@ -328,15 +319,14 @@ if (import.meta.main) {
   else if (typeof dataRepo === 'string') stop(dataRepo)
   else {
     const vps = overSsh({ ...target, key: keyFile(target.key) })
-    if (mode === '--publish' && a && b)
-      publish({ output: resolve(a), sha: b, dataRepo, vps, say })
+    if (mode === '--publish' && a) publish({ sha: a, dataRepo, vps, say })
     else if (mode === '--rollback') rollback({ sha: a, vps, say })
     else if (mode === '--store' && a) store({ step: a as StoreStep, vps, say })
     else if (mode === '--social' && a && socialOptions)
       social({ part: a as SocialPart, ...socialOptions, vps, say })
     else
       stop(
-        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <.output> <sha> | --rollback [<sha>] | --store <step> | --social profiles|follows|keepers [--account <slug>] [--apply]',
+        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <sha> | --rollback [<sha>] | --store <step> | --social profiles|follows|keepers [--account <slug>] [--apply]',
       )
   }
 }

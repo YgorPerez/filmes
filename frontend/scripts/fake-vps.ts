@@ -1,10 +1,11 @@
 // A fake VPS for `vps.test.ts`, modeled on pesquisa-relacionamentos
 // (`fake-docker.ts` there): the plan's scripts run in a real bash, in a
 // temporary folder that plays `/`, and the `docker`, `curl`, `nginx`,
-// `systemctl`, `pgrep`, `chown` and `sleep` on the `PATH` are fake. The
-// `docker` remembers, in files, the images and the containers (the image,
-// the port, the volume, whether they stopped, their `--env-file` and their
-// `-e`). `df` reports the free bytes the test sets, and `send` copies the
+// `systemctl`, `pgrep`, `chown`, `sleep` and `uname` on the `PATH` are fake.
+// The `docker` remembers, in files, the images and the containers (the
+// image, the port, the volume, whether they stopped, their `--env-file` and
+// their `-e`). It pulls from a fake registry, a folder per pushed image
+// with its `/app/public`, which `push` fills as `deploy.yml` would. `df` reports the free bytes the test sets, and `send` copies the
 // file where rsync would put it. Each call goes to `calls`, in order.
 //
 // The VPS is not empty: like the real one, it already serves temestudo, with
@@ -15,6 +16,7 @@ import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -25,7 +27,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { HOST_CONFIG, vpsPaths, prologue } from './deploy-plan.ts'
+import { APP, HOST_CONFIG, vpsPaths, prologue } from './deploy-plan.ts'
 import type { Vps } from './vps.ts'
 
 const DOCKER = String.raw`#!/usr/bin/env bash
@@ -42,11 +44,23 @@ case "$1" in
   rmi)
     grep -vxF "$2" "$E/images" > "$E/images.new" || true
     mv "$E/images.new" "$E/images" ;;
-  build)
-    while [ $# -gt 0 ]; do
-      if [ "$1" = -t ]; then echo "$2" >> "$E/images"; fi
-      shift
-    done ;;
+  pull)
+    [ -d "$E/registry/$LAST" ] || { echo "Error response from daemon: denied" >&2; exit 1; }
+    echo "$LAST" >> "$E/images" ;;
+  # The tag keeps the registry's folder under the new name too.
+  tag)
+    grep -qxF "$2" "$E/images" || { echo "No such image: $2" >&2; exit 1; }
+    echo "$3" >> "$E/images"
+    if [ -d "$E/registry/$2" ]; then mkdir -p "$E/registry/$(dirname "$3")"; cp -a "$E/registry/$2" "$E/registry/$3"; fi ;;
+  # A created container is a file with its image, named by its id.
+  create)
+    grep -qxF "$LAST" "$E/images" || { echo "Unable to find image $LAST" >&2; exit 125; }
+    ID=created-$RANDOM
+    echo "$LAST" > "$C/$ID"; echo > "$C/$ID.port"
+    echo "$ID" ;;
+  cp)
+    FROM=${'$'}{2%%:*}; IN=${'$'}{2#*:}
+    cp -a "$E/registry/$(cat "$C/$FROM")$IN" "$3" ;;
   run)
     shift; NAME=; PORT=; IMAGE=; ENV_FILE=; VOLUME=; VARS=; RM=
     while [ $# -gt 0 ]; do
@@ -256,6 +270,9 @@ export function fakeVps() {
     df: DF,
     rsync: RECORD,
     node: NODE,
+    uname: String.raw`#!/usr/bin/env bash
+cat "$STATE/arch" 2>/dev/null || echo x86_64
+`,
   }
   for (const [name, text] of Object.entries(programs)) {
     writeFileSync(join(bin, name), text)
@@ -356,6 +373,23 @@ export function fakeVps() {
     heal(fault: Fault) {
       rmSync(join(state, fault), { force: true })
     },
+    /** The image `deploy.yml` pushes for a SHA: in the fake registry, with
+     * the `.output/public` of a `frontend/` from `fakeFrontend`. */
+    push(sha: string, frontend: string) {
+      const image = join(state, 'registry', `${APP.registry}:sha-${sha}`)
+      mkdirSync(join(image, 'app'), { recursive: true })
+      cpSync(
+        join(frontend, '.output', 'public'),
+        join(image, 'app', 'public'),
+        {
+          recursive: true,
+        },
+      )
+    },
+    /** What `uname -m` says from now on. */
+    arch(machine: string) {
+      writeFileSync(join(state, 'arch'), `${machine}\n`)
+    },
     /** What `df` reports free on the disk from now on. */
     freeBytes(bytes: number) {
       writeFileSync(join(state, 'free-bytes'), `${bytes}\n`)
@@ -363,8 +397,9 @@ export function fakeVps() {
   }
 }
 
-/** A `frontend/` with an `.output`, the `Dockerfile` and `nginx/`, as
- * `publish` expects. The version goes inside each configuration file. */
+/** A `frontend/` with an `.output` and `nginx/`: what `deploy.yml` builds
+ * the image from, and the host configuration `publish` sends. The version
+ * goes inside each file. */
 export function fakeFrontend(version: string) {
   const frontend = mkdtempSync(join(tmpdir(), 'fake-frontend-'))
   mkdirSync(join(frontend, '.output', 'server'), { recursive: true })
@@ -375,9 +410,8 @@ export function fakeFrontend(version: string) {
     join(frontend, '.output', 'public', 'assets', `index-${assetTag}.js`),
     `// asset ${version}\n`,
   )
-  writeFileSync(join(frontend, 'Dockerfile'), 'FROM node:24-alpine\n')
   mkdirSync(join(frontend, 'nginx'))
   for (const [name] of HOST_CONFIG)
     writeFileSync(join(frontend, 'nginx', name), `${name} ${version}\n`)
-  return join(frontend, '.output')
+  return frontend
 }
