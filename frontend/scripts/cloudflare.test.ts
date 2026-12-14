@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   CACHE_RULES,
   HOST,
+  PROXIED_HOSTS,
   realIpConf,
   runCommand,
   SETTINGS,
@@ -40,19 +41,42 @@ function fakeZone(
     always_use_https: { value: 'off' },
     brotli: { value: 'on' },
     http3: { value: 'off' },
+    early_hints: { value: 'off' },
     ...overrides.settings,
   }
   const records: Record_[] = overrides.records ?? [
     { id: 'r1', name: ZONE, type: 'A', proxied: false, proxiable: true },
-    { id: 'r2', name: HOST, type: 'A', proxied: false, proxiable: true },
     {
-      id: 'r3',
-      name: `stats.${ZONE}`,
+      id: 'r2',
+      name: `www.${ZONE}`,
+      type: 'CNAME',
+      proxied: false,
+      proxiable: true,
+    },
+    { id: 'r3', name: HOST, type: 'A', proxied: false, proxiable: true },
+    {
+      id: 'r4',
+      name: `saude.${ZONE}`,
       type: 'A',
       proxied: true,
       proxiable: true,
     },
-    { id: 'r4', name: ZONE, type: 'MX', proxied: false, proxiable: false },
+    {
+      id: 'r5',
+      name: `stats.${ZONE}`,
+      type: 'A',
+      proxied: false,
+      proxiable: true,
+    },
+    {
+      id: 'r6',
+      name: `rsend.${ZONE}`,
+      type: 'A',
+      proxied: true,
+      proxiable: true,
+    },
+    { id: 'r7', name: ZONE, type: 'MX', proxied: false, proxiable: false },
+    { id: 'r8', name: ZONE, type: 'TXT', proxied: false, proxiable: false },
   ]
   let rules = 'rules' in overrides ? overrides.rules : undefined
   const calls: string[] = []
@@ -141,8 +165,13 @@ describe('pnpm cloudflare', () => {
     const out = await run(zone)
     expect(out).toContain('would   ssl: full → strict')
     expect(out).toContain('would   http3: off → on')
+    expect(out).toContain('would   early_hints: off → on')
+    expect(out).toContain(`would   A ${ZONE}: DNS only → proxied`)
+    expect(out).toContain(`would   CNAME www.${ZONE}: DNS only → proxied`)
     expect(out).toContain(`would   A ${HOST}: DNS only → proxied`)
-    expect(out).toContain(`would   A stats.${ZONE}: proxied → DNS only`)
+    expect(out).toContain(`ok      A saude.${ZONE}: proxied`)
+    expect(out).toContain(`would   A stats.${ZONE}: DNS only → proxied`)
+    expect(out).toContain(`would   A rsend.${ZONE}: proxied → DNS only`)
     expect(out).toContain('would   cache rules')
     expect(out).toContain('Dry run: nothing changed.')
     expect(writes(zone.calls)).toEqual([])
@@ -153,9 +182,13 @@ describe('pnpm cloudflare', () => {
     await run(zone, ['--apply'])
     for (const [id, value] of SETTINGS)
       expect(zone.settings[id]?.value).toBe(value)
+    expect(SETTINGS).toContainEqual(['early_hints', 'on'])
     expect(zone.records.filter((r) => r.proxied).map((r) => r.name)).toEqual([
-      HOST,
+      ...PROXIED_HOSTS,
     ])
+    expect(zone.records.find((r) => r.name === `rsend.${ZONE}`)?.proxied).toBe(
+      false,
+    )
     expect(zone.rules()?.map((r) => r.ref)).toEqual(
       CACHE_RULES.map((r) => r.ref),
     )

@@ -17,6 +17,7 @@ function fakeCaches() {
   }
   const keyOf = (request: Request | string) =>
     new URL(typeof request === 'string' ? request : request.url, ORIGIN).href
+  const added: (Request | string)[] = []
   const cacheOf = (name: string) => ({
     match: async (request: Request | string) => {
       const body = store(name).get(keyOf(request))
@@ -25,13 +26,20 @@ function fakeCaches() {
     put: async (request: Request, response: Response) => {
       store(name).set(keyOf(request), await response.text())
     },
-    addAll: async (requests: Request[]) => {
-      for (const request of requests)
+    add: async (request: Request | string) => {
+      added.push(request)
+      store(name).set(keyOf(request), `precached ${keyOf(request)}`)
+    },
+    addAll: async (requests: (Request | string)[]) => {
+      for (const request of requests) {
+        added.push(request)
         store(name).set(keyOf(request), `precached ${keyOf(request)}`)
+      }
     },
   })
   return {
     stores,
+    added,
     api: {
       open: async (name: string) => cacheOf(name),
       keys: async () => [...stores.keys()],
@@ -86,10 +94,13 @@ async function startWorker(network: (url: string) => Response) {
     handlers.get(type)!({ waitUntil: (p: Promise<unknown>) => (work = p) })
     await work
   }
-  const get = async (path: string) => {
+  const get = async (path: string, mode?: RequestMode) => {
     let answer: Promise<Response> | null = null
+    const request = new Request(`${ORIGIN}${path}`)
+    if (mode !== undefined)
+      Object.defineProperty(request, 'mode', { value: mode })
     handlers.get('fetch')!({
-      request: new Request(`${ORIGIN}${path}`),
+      request,
       respondWith: (p: Promise<Response>) => (answer = p),
     })
     return answer === null ? null : await (answer as Promise<Response>)
@@ -99,53 +110,58 @@ async function startWorker(network: (url: string) => Response) {
 
 const ok = (url: string) => new Response(`from the network ${url}`)
 
-describe('the service worker, the build’s files', () => {
-  it('keeps a hashed script on its first fetch and answers it from the cache after', async () => {
+describe('the lean service worker (#1736)', () => {
+  it('precaches only the offline fallback on install, without forcing cache reload', async () => {
     const worker = await startWorker(ok)
     await worker.lifecycle('install')
 
-    const first = await worker.get('/assets/index-Ab12Cd34.js')
-    const second = await worker.get('/assets/index-Ab12Cd34.js')
-
-    expect(await first!.text()).toContain('from the network')
-    expect(await second!.text()).toContain('from the network')
-    expect(worker.fetched).toEqual(['/assets/index-Ab12Cd34.js'])
-  })
-
-  it('keeps a font it did not precache, such as its licence', async () => {
-    const worker = await startWorker(ok)
-    await worker.lifecycle('install')
-
-    await worker.get('/fonts/rubik-OFL.txt')
-    await worker.get('/fonts/rubik-OFL.txt')
-
-    expect(worker.fetched).toEqual(['/fonts/rubik-OFL.txt'])
-  })
-
-  it('does not keep a failed answer', async () => {
-    const worker = await startWorker(
-      () => new Response('não achei', { status: 404 }),
-    )
-    await worker.lifecycle('install')
-
-    await worker.get('/assets/gone-Zz99Yy88.js')
-    await worker.get('/assets/gone-Zz99Yy88.js')
-
-    expect(worker.fetched).toEqual([
-      '/assets/gone-Zz99Yy88.js',
-      '/assets/gone-Zz99Yy88.js',
+    expect([...worker.caches.stores.keys()]).toEqual(['filmes-offline'])
+    expect([...worker.caches.stores.get('filmes-offline')!.keys()]).toEqual([
+      `${ORIGIN}/sem-conexao`,
     ])
+    expect(
+      worker.caches.added.map((entry) =>
+        entry instanceof Request ? entry.cache : 'default',
+      ),
+    ).not.toContain('reload')
   })
 
-  it('leaves the pages and the data to the network', async () => {
+  it('serves the cached offline page when a navigation fails', async () => {
+    let online = true
+    const worker = await startWorker((url) => {
+      if (!online) throw new TypeError('offline')
+      return ok(url)
+    })
+    await worker.lifecycle('install')
+
+    const live = await worker.get('/sessoes', 'navigate')
+    expect(await live!.text()).toContain('from the network')
+
+    online = false
+    const fallback = await worker.get('/sessoes', 'navigate')
+    expect(await fallback!.text()).toBe(`precached ${ORIGIN}/sem-conexao`)
+  })
+
+  it('leaves assets, fonts, icons, and non-navigation requests to the browser HTTP cache', async () => {
     const worker = await startWorker(ok)
     await worker.lifecycle('install')
 
-    expect(await worker.get('/sessoes')).toBeNull()
-    expect(await worker.get('/meus-dados.zip')).toBeNull()
+    for (const path of [
+      '/assets/index-Ab12Cd34.js',
+      '/assets/styles-Ab12Cd34.css',
+      '/fonts/archivo-latin-var.woff2',
+      '/fonts/fonts.css',
+      '/icons/app-icon-192.png',
+      '/sessoes',
+      '/meus-dados.zip',
+      '/mcp',
+      '/auth/google',
+    ])
+      expect(await worker.get(path)).toBeNull()
+    expect(worker.fetched).toEqual([])
   })
 
-  it('drops the cache of an older deploy, with the files it kept', async () => {
+  it('drops legacy versioned filmes-* caches on activate while keeping filmes-offline', async () => {
     const worker = await startWorker(ok)
     worker.caches.stores.set(
       'filmes-000000000000',
@@ -154,8 +170,6 @@ describe('the service worker, the build’s files', () => {
     await worker.lifecycle('install')
     await worker.lifecycle('activate')
 
-    const names = [...worker.caches.stores.keys()]
-    expect(names).toHaveLength(1)
-    expect(names[0]).toMatch(/^filmes-[0-9a-f]{12}$/u)
+    expect([...worker.caches.stores.keys()]).toEqual(['filmes-offline'])
   })
 })

@@ -6,26 +6,19 @@ import { useEffect } from 'react'
 // without it), so each one used to load a whole page from the server. Once
 // the JavaScript is in, this hook sends a click on a link to one of the
 // app's pages through the router instead, and starts reading that page's
-// data before the click lands (#995): when the finger or the mouse goes
-// down on it, when the mouse rests on it, and, for a link in a `<nav>` (the
-// tabs, the account menu) or one marked `data-preload`, as soon as it is on
-// the screen. The router keeps what it read for a while, so the page opens
-// with it. A link the router has no page for (a download, `/auth/*`, a
-// server route), one to another site or to a new tab, one to the same page
-// with another query or `#part`, and one marked `data-reload` stay with the
-// browser. A link to the same page that only switches what it shows (a tab
-// of Meu gosto, a year of the Estatísticas, a name on the Link) says so
-// with `data-route`, and the router opens it too (#1041).
+// data on pointer intent (#995, #1736): when the finger or the mouse goes
+// down on it, or when the mouse rests on it. The router keeps what it read
+// for a while, so the page opens with it. A link the router has no page for
+// (a download, `/auth/*`, a server route), one to another site or to a new
+// tab, one to the same page with another query or `#part`, and one marked
+// `data-reload` stay with the browser. A link to the same page that only
+// switches what it shows (a tab of Meu gosto, a year of the Estatísticas, a
+// name on the Link) says so with `data-route`, and the router opens it too
+// (#1041).
 
 /** How long the mouse rests on a link before its page is read: a pass
  * over it on the way somewhere else reads nothing. */
 const HOVER_MS = 60
-
-/** The links that read their page as soon as they are on the screen: a
- * tab of the same page (`data-route`) only when it says `data-preload`
- * too, since some (a year of the Estatísticas) cost the server a page of
- * their own each. */
-const VIEWPORT_LINKS = 'nav a[href]:not([data-route]), a[href][data-preload]'
 
 type AppRouter = ReturnType<typeof useRouter>
 
@@ -79,39 +72,8 @@ const plainClick = (event: MouseEvent) =>
     event.altKey
   )
 
-/** Reads ahead each link once it is on screen. The links on screen are
- * read when the browser is idle, after the page itself; each page change
- * (`onPageChange`) looks for new ones. */
-function preloadOnScreen(
-  read: (anchor: HTMLAnchorElement) => void,
-  onPageChange: (run: () => void) => () => void,
-) {
-  const seen = new WeakSet<Element>()
-  const visible = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue
-      visible.unobserve(entry.target)
-      if (entry.target instanceof HTMLAnchorElement) read(entry.target)
-    }
-  })
-  const watch = () => {
-    for (const anchor of document.querySelectorAll(VIEWPORT_LINKS)) {
-      if (seen.has(anchor)) continue
-      seen.add(anchor)
-      visible.observe(anchor)
-    }
-  }
-  const idle = (run: () => void) =>
-    'requestIdleCallback' in window
-      ? window.requestIdleCallback(run, { timeout: 2000 })
-      : globalThis.setTimeout(run, 200)
-  idle(watch)
-  const stop = onPageChange(() => idle(watch))
-  return { visible, stop }
-}
-
-/** Sends the app's links through the router and reads their pages ahead;
- * once, in the root. */
+/** Sends the app's links through the router and reads their pages ahead on
+ * pointer intent; once, in the root. */
 export function useClientLinks() {
   const router = useRouter()
   useEffect(() => {
@@ -147,18 +109,11 @@ export function useClientLinks() {
     }
     const onPointerOut = () => clearTimeout(resting)
 
-    const { visible, stop } = preloadOnScreen(
-      (anchor) => preload(hrefOf(anchor)),
-      (run) => router.subscribe('onResolved', run),
-    )
-
     document.addEventListener('click', onClick)
     document.addEventListener('pointerdown', onPointerDown)
     document.addEventListener('pointerover', onPointerOver)
     document.addEventListener('pointerout', onPointerOut)
     return () => {
-      stop()
-      visible.disconnect()
       clearTimeout(resting)
       document.removeEventListener('click', onClick)
       document.removeEventListener('pointerdown', onPointerDown)

@@ -7,14 +7,16 @@
 //   pnpm cloudflare --apply    # changes it
 //   pnpm --silent cloudflare ips > frontend/nginx/cloudflare-ips.conf
 //
-// The state: SSL Full (strict), Always Use HTTPS, Brotli and HTTP/3 on;
-// only cinema.temestudo.cloud proxied (orange), every other record DNS-only
-// (grey), since temestudo, saude and stats are not behind Cloudflare; and
-// two cache rules for cinema: the build's hashed files and the font faces
-// cached as the origin says (`immutable`, `../nginx/filmes.conf`), and
-// everything else (the pages, which carry a Pessoa's data) never cached.
-// Each step reads first and changes only what differs, so a second run
-// changes nothing. Other cache rules in the zone stay as they are.
+// The state: SSL Full (strict), Always Use HTTPS, Brotli, HTTP/3 and Early
+// Hints on; all 5 web hosts on temestudo.cloud (`temestudo.cloud`,
+// `www.temestudo.cloud`, `cinema.temestudo.cloud`, `saude.temestudo.cloud`,
+// `stats.temestudo.cloud`) proxied (orange) and email records
+// (`rsend.temestudo.cloud`, MX, TXT) DNS-only (grey); and two cache rules
+// for cinema: the build's hashed files and the font faces cached as the
+// origin says (`immutable`, `../nginx/filmes.conf`), and everything else
+// (the pages, which carry a Pessoa's data) never cached. Each step reads
+// first and changes only what differs, so a second run changes nothing.
+// Other cache rules in the zone stay as they are.
 //
 // `ips` prints `../nginx/cloudflare-ips.conf` from Cloudflare's published
 // ranges, without the token.
@@ -27,6 +29,15 @@ import { parseArgs } from 'node:util'
 const API = 'https://api.cloudflare.com/client/v4'
 export const ZONE = 'temestudo.cloud'
 export const HOST = 'cinema.temestudo.cloud'
+/** The web hosts on `temestudo.cloud` that stay proxied (orange); email
+ * records (`rsend.temestudo.cloud`, MX, TXT) stay DNS-only (grey). */
+export const PROXIED_HOSTS: ReadonlySet<string> = new Set([
+  ZONE,
+  `www.${ZONE}`,
+  HOST,
+  `saude.${ZONE}`,
+  `stats.${ZONE}`,
+])
 export const TOKEN_VARIABLE = 'CLOUDFLARE_API_TOKEN'
 
 const USAGE = `Usage: ${TOKEN_VARIABLE}=… pnpm cloudflare [--apply] | pnpm cloudflare ips`
@@ -37,6 +48,7 @@ export const SETTINGS = [
   ['always_use_https', 'on'],
   ['brotli', 'on'],
   ['http3', 'on'],
+  ['early_hints', 'on'],
 ] as const
 
 const STATIC_PATHS =
@@ -192,7 +204,7 @@ async function dnsPlan(api: Api, zone: string, plan: Plan) {
     )
   for (const record of records) {
     if (!record.proxiable) continue
-    const proxied = record.name === HOST
+    const proxied = PROXIED_HOSTS.has(record.name)
     const label = `${record.type} ${record.name}`
     if (Boolean(record.proxied) === proxied)
       plan.ok.push(`${label}: ${proxied ? 'proxied' : 'DNS only'}`)
