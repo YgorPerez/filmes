@@ -2,13 +2,11 @@
 // Diff-based code-health gate (map #1725, ticket #1755), adapted from
 // `b2c-next`: runs `fallow health`, `fallow dead-code`, and (for `frontend`)
 // `react-doctor --json` on both the merge base and HEAD, failing only when
-// HEAD is worse. A deliberate regression passes with a person's
-// `code-health-reviewed` label; no agent adds it.
+// HEAD is worse.
 //
 //   node scripts/check-code-health.ts [base] [--report <file>]
 //
-// `base` defaults to `origin/master`. PR labels come from the `LABELS` env var
-// (a JSON array of label names). Plain `node` runs this file (erasable TS).
+// `base` defaults to `origin/master`.
 
 import { spawnSync } from 'node:child_process'
 import {
@@ -32,6 +30,7 @@ import {
   type HealthJson,
   readCodeHealth,
   regressions,
+  renamedFiles,
 } from './code-health.ts'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -191,20 +190,31 @@ if (import.meta.main) {
   const head = measureSide('head', mergeBase, targets)
   const base = measureSide('base', mergeBase, targets)
 
+  const moves = git(
+    'diff',
+    '--name-status',
+    '-z',
+    '-M',
+    '--diff-filter=R',
+    mergeBase,
+  )
   const found: string[] = []
   if (base.frontend && head.frontend)
-    for (const msg of regressions(base.frontend, head.frontend))
+    for (const msg of regressions(
+      base.frontend,
+      head.frontend,
+      renamedFiles(moves, 'frontend'),
+    ))
       found.push(`[frontend] ${msg}`)
   if (base.engine && head.engine)
-    for (const msg of regressions(base.engine, head.engine))
+    for (const msg of regressions(
+      base.engine,
+      head.engine,
+      renamedFiles(moves, 'packages/engine'),
+    ))
       found.push(`[packages/engine] ${msg}`)
 
-  const parsedLabels: unknown = JSON.parse(process.env.LABELS ?? '[]')
-  const labels = Array.isArray(parsedLabels)
-    ? parsedLabels.filter((label): label is string => typeof label === 'string')
-    : []
-
-  const { passed, report } = codeHealthReport({ found, labels })
+  const { passed, report } = codeHealthReport(found)
   publish(
     `${report}\n\nMeasured against ${mergeBase.slice(0, 8)}, the merge base with ${baseBranch}.`,
   )
