@@ -4,6 +4,8 @@
 import {
   makeEngine,
   personRate,
+  recommendSession,
+  recordFeedback,
   reloadData,
   setShowHistory,
   signIn,
@@ -20,6 +22,7 @@ import { Route as Send } from '#/routes/historico/enviar'
 import {
   historyAction,
   historyPage,
+  sessionWatchesFromEngine,
   traktWatchesFromEngine,
   type TraktWatches,
 } from './history'
@@ -98,6 +101,7 @@ const send = async (
       owner,
       peopleFromEngine(engine),
       trakt ?? traktWatchesFromEngine(engine),
+      sessionWatchesFromEngine(engine),
       ORIGIN,
     )
     const page = await historyPage(engine, owner.person, owner.person)
@@ -217,6 +221,56 @@ describe('historyAction', () => {
     })
     expect(location).toBe('/historico?feito=apagado')
     expect(page.items.map((i) => i.film)).toEqual(['tt9000401'])
+  })
+
+  it('marks a Sessão watch "só eu" and public again, and never removes it', async () => {
+    const fixture = useFixture()
+    const { beto } = await withBeto(fixture)
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['beto'], count: 3 }),
+      { FILMES_HOJE: '2026-11-16' },
+      beto.as,
+    )
+    await fixture.ok(
+      recordFeedback({
+        session: opened.session.id,
+        film: opened.films[0]!.id,
+        ratings: ['beto=4'],
+      }),
+      { FILMES_HOJE: '2026-11-17' },
+      beto.as,
+    )
+    const night = (await send(fixture, beto.owner, {})).page.items.find(
+      (i) => i.source.kind === 'session',
+    )!
+    expect(night.editable).toBe(true)
+    const hidden = await send(fixture, beto.owner, {
+      acao: 'editar',
+      origem: 'sessao',
+      id: night.id,
+      'so-eu': 'sim',
+    })
+    expect(hidden.location).toBe('/historico?feito=editado')
+    expect(hidden.page.items.find((i) => i.id === night.id)).toMatchObject({
+      visibility: 'private',
+    })
+    const shown = await send(fixture, beto.owner, {
+      acao: 'editar',
+      origem: 'sessao',
+      id: night.id,
+    })
+    expect(shown.page.items.find((i) => i.id === night.id)).toMatchObject({
+      visibility: 'public',
+    })
+    expect(
+      (
+        await send(fixture, beto.owner, {
+          acao: 'apagar',
+          origem: 'sessao',
+          id: night.id,
+        })
+      ).location,
+    ).toBe('/historico?erro=pedido')
   })
 
   it('refuses a day still to come, what is not hers and a form it never sends', async () => {

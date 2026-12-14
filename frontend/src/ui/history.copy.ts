@@ -73,6 +73,9 @@ export const HISTORY = {
     onlyMe: FILM_WATCH.onlyMe,
     onlyMeHint:
       'Marcado, só você vê esta vez; sem marcar, ela aparece no seu Perfil.',
+    /** A Sessão's watch (map #1740). */
+    sessionHint:
+      'Marcado, só você vê esta Sessão no seu Histórico, e seu nome sai do "com quem" dos outros.',
     /** A watch her connected Trakt gave (#1745). */
     traktHint: 'O dia e a nota mudam também no seu Trakt.',
     save: FILM_WATCH.save,

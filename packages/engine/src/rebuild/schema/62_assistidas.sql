@@ -1,3 +1,15 @@
+-- The Fatos only their Pessoa sees: her "só eu" app watches (#1742, a
+-- former Diário entry's among them) and her Fatos of a Sessão she hid
+-- (`hidden_sessions`, map #1740).
+CREATE VIEW private_facts AS
+SELECT fato_id FROM watch_notes WHERE visibility = 'private'
+UNION
+SELECT j.fato_id FROM ja_visto j
+  JOIN hidden_sessions h ON h.person = j.pessoa AND h.session = j.sessao
+UNION
+SELECT n.fato_id FROM notas n
+  JOIN hidden_sessions h ON h.person = n.pessoa AND h.session = n.sessao;
+
 -- Assistidas (#609, map #586): the Já vistos with a real watch date, one per
 -- Pessoa, film and day. A Reprise is one with the Rewatch flag or with an
 -- earlier Assistida of the same film. Stats by year and calendar read here;
@@ -6,18 +18,19 @@
 -- (#1744, a `diario:` Fato) keeps the Diário's rule (#927): without the
 -- Revisão, for a film she already has an earlier Assistida of (an import, the
 -- Cartaz, another entry), it logs that same viewing again and is no
--- Assistida. `privada` is 1 when only "só eu" watches (#1742) give the day:
+-- Assistida. `privada` is 1 when only "só eu" watches (#1742; a hidden
+-- Sessão's, map #1740) give the day:
 -- out of public stats.
 CREATE VIEW assistidas AS
 WITH fatos AS (
     SELECT j.fato_id, j.pessoa, j.filme_id, j.assistida AS data, j.fonte,
            max(j.reprise, coalesce(w.rewatched, 0)) AS reprise,
-           coalesce(w.visibility = 'private', 0) AS privada
+           j.fato_id IN (SELECT fato_id FROM private_facts) AS privada
     FROM ja_visto j LEFT JOIN watch_notes w ON w.fato_id = j.fato_id
     WHERE j.assistida IS NOT NULL
     UNION ALL
     SELECT n.fato_id, n.pessoa, n.filme_id, n.assistida, n.fonte,
-           coalesce(w.rewatched, 0), coalesce(w.visibility = 'private', 0)
+           coalesce(w.rewatched, 0), n.fato_id IN (SELECT fato_id FROM private_facts)
     FROM notas n LEFT JOIN watch_notes w ON w.fato_id = n.fato_id
     WHERE n.assistida IS NOT NULL
 ), outras AS (

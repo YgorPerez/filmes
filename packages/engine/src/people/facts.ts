@@ -374,6 +374,12 @@ export const loadPerson = (
     yield* insertSeen(db, person)
     yield* insertGroupPicks(db, person)
     yield* insertWatchlist(db, person)
+    for (const session of person.hiddenSessions ?? [])
+      yield* db.run(
+        'INSERT OR IGNORE INTO hidden_sessions (person, session) VALUES (?, ?)',
+        person.slug,
+        session,
+      )
   })
 
 /** The Pessoa tables that came after databases already built: a sync
@@ -416,6 +422,7 @@ const deleteRows = (db: Connection, slug: string | null) => {
       `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
       `DELETE FROM ja_visto WHERE ${of}(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
       `DELETE FROM watch_notes WHERE ${slug === null ? '' : 'person = ? AND '}(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
+      `DELETE FROM hidden_sessions${slug === null ? '' : ' WHERE person = ?'}`,
       `DELETE FROM declarados WHERE ${of}fato_id LIKE 'declarados:%'`,
       DELETE_WATCHLIST(slug !== null),
       ...[

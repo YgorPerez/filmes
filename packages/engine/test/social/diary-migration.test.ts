@@ -4,6 +4,7 @@
 // and the document goes. The watch keeps the entry's id: its Fato and its
 // target (`diary:<id>`) stay, so Curtidas and comments still find it.
 
+import { Effect, Logger } from 'effect'
 import { expect, test } from 'vite-plus/test'
 import {
   heart,
@@ -137,4 +138,52 @@ test('the migrated watch keeps its target: a Curtida on the entry still finds it
     hearts: 1,
     hearted: true,
   })
+})
+
+test('an entry that does not read stays, and the others still move', async () => {
+  const fixture = useFixture()
+  withEntries(fixture)
+  const broken = 'diary/bruno/2026-11-19-1.md'
+  fixture.docs.write(broken, entry({ film: 'tt9000401', rating: 'oito' }))
+
+  await fixture.ok(reloadData)
+
+  expect(fixture.docs.exists(broken)).toBe(true)
+  expect(fixture.docs.exists('diary/bruno/2026-11-15-1.md')).toBe(false)
+  expect(
+    (await fixture.ok(history({ person: 'bruno', viewer: 'bruno' }))).items.map(
+      (item) => item.target,
+    ),
+  ).toEqual(
+    expect.arrayContaining(['diary:2026-11-15-1', 'diary:2026-11-18-1']),
+  )
+})
+
+test('an entry of a Pessoa whose file is gone goes, and the log says so', async () => {
+  const fixture = useFixture()
+  const orphan = 'diary/ninguem/2026-11-15-1.md'
+  fixture.docs.write(
+    orphan,
+    entry({
+      film: 'tt9000401',
+      title: 'Cais',
+      watched: null,
+      rewatched: false,
+      spoiler: false,
+      visibility: 'public',
+      created: '2026-11-16',
+    }),
+  )
+  const logged: string[] = []
+
+  const logger = Logger.make(({ message }) => {
+    logged.push(
+      (Array.isArray(message) ? message : [message]).map(String).join(' '),
+    )
+  })
+
+  await fixture.ok(reloadData.pipe(Effect.provide(Logger.layer([logger]))))
+
+  expect(fixture.docs.exists(orphan)).toBe(false)
+  expect(logged.join('\n')).toContain(orphan)
 })

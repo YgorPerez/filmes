@@ -146,3 +146,32 @@ export const TraktWatch: Story = {
 export const TraktRefused: Story = {
   args: { notice: 'editado', warning: 'reconectar' },
 }
+
+/** A Sessão's watch (map #1740): Editar has only "só eu", and no Apagar. */
+export const SessionWatch: Story = {
+  args: {
+    history: {
+      items: [
+        historyCard('ja_visto:4d5e6f1a2b3c', 'tt9000201', 'Cais 2', {
+          day: '2026-11-15',
+          source: { kind: 'session', name: 'Sessão', session: 'sessao' },
+          rating: 8,
+          editable: true,
+        }),
+      ],
+      total: 1,
+      more: false,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.getByText(HISTORY.source('session'))).toBeVisible()
+    await expect(page.queryByText(HISTORY.remove.open)).toBeNull()
+    await userEvent.click(page.getByText(HISTORY.edit.open))
+    await expect(page.getByText(HISTORY.edit.sessionHint)).toBeVisible()
+    await expect(
+      page.getByRole('checkbox', { name: HISTORY.edit.onlyMe }),
+    ).not.toBeChecked()
+    await expect(page.queryByText(HISTORY.edit.day)).toBeNull()
+  },
+}

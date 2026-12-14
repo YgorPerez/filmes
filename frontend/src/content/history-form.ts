@@ -4,7 +4,8 @@
 // reach Trakt. An app watch (`origem=app`) is edited or removed by its
 // fato_id, and so is a watch her connected Trakt gave (`origem=trakt`,
 // #1745: only its day and Nota); a Diário entry became an app watch
-// (#1744). Shared by the page and the
+// (#1744). A Sessão's watch (`origem=sessao`, map #1740) only takes "só
+// eu", and is never removed here. Shared by the page and the
 // server (`platform/history.ts`), so nothing here imports the engine.
 
 import { WATCH_TEXT_MAX } from './film-action'
@@ -15,8 +16,9 @@ export const HISTORY_PATH = '/historico'
 export const HISTORY_SEND_PATH = `${HISTORY_PATH}/enviar`
 
 /** Where an editable watch lives: her file's `## Já vistos` (a Diário
- * entry too, #1744), or her connected Trakt (#1745). */
-export const HISTORY_ORIGINS = ['app', 'trakt'] as const
+ * entry too, #1744), her connected Trakt (#1745), or a Sessão she was in
+ * (only its "só eu"). */
+export const HISTORY_ORIGINS = ['app', 'trakt', 'sessao'] as const
 export type HistoryOrigin = (typeof HISTORY_ORIGINS)[number]
 
 /** What the edit says of the watch; every field is sent, the form coming
@@ -80,7 +82,7 @@ export function parseHistoryForm(form: FormData): HistoryPost | null {
       return fields === null ? null : { kind: 'edit', origin, id, fields }
     }
     case 'apagar':
-      return { kind: 'remove', origin, id }
+      return origin === 'sessao' ? null : { kind: 'remove', origin, id }
     default:
       return null
   }
@@ -115,4 +117,10 @@ export const isHistoryWarning = within(HISTORY_WARNINGS)
 /** The origin of an editable item, by its source; none for an import's
  * other than Trakt's. */
 export const originOf = (kind: string): HistoryOrigin | null =>
-  kind === 'app' ? 'app' : kind === 'trakt' ? 'trakt' : null
+  kind === 'app'
+    ? 'app'
+    : kind === 'trakt'
+      ? 'trakt'
+      : kind === 'session'
+        ? 'sessao'
+        : null

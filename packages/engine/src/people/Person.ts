@@ -229,6 +229,10 @@ export interface Person {
   /** What she changed of the watches her Trakt gave (`trakt_edits:`,
    * #1745), in order; absent when none. */
   readonly traktEdits?: readonly TraktEdit[]
+  /** The Sessões whose watch she marked "só eu" (`hidden_sessions:`, map
+   * #1740), by id: only she sees it, and she leaves the others' "com
+   * quem". Kept here, never in the Sessão's file; absent when none. */
+  readonly hiddenSessions?: readonly string[]
   readonly body: string
 }
 

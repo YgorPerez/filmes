@@ -32,8 +32,7 @@ const SCALE_RATINGS = `SELECT filme_id, nota FROM notas_vigentes
 
 /** The Fatos of her "só eu" watches (#1742; a private Diário entry since
  * #1744). */
-const PRIVATE_DIARY = `SELECT fato_id FROM watch_notes
-  WHERE visibility = 'private'`
+const PRIVATE_DIARY = `SELECT fato_id FROM private_facts`
 
 /** The same without her "só eu" watches: the Nota in force among
  * the others, as `notas_vigentes` picks it. */

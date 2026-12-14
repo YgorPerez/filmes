@@ -12,11 +12,11 @@
 
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
-import { readPersonBySlug } from '../people/people.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 import {
+  showsHistory,
   wholeHistory,
   type HistoryItem,
   type HistorySource,
@@ -70,13 +70,6 @@ const watchesOf = (person: string, viewer: Viewer, id: string) =>
         items.filter((item) => importDayId(item) === id),
       )
     : Effect.succeed([] as HistoryItem[])
-
-/** Whether her Histórico shows on her Perfil. */
-const showsHistory = (person: string) =>
-  readPersonBySlug(person).pipe(
-    Effect.map((p) => p.profile.showHistory),
-    Effect.orElseSucceed(() => false),
-  )
 
 /** The import day as the visibility rule sees it, whoever looks: public
  * while her Histórico shows; `null` for no such day. */

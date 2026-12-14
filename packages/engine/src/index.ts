@@ -1585,6 +1585,11 @@ export {
   type WatchedMark,
 } from './social/watched.ts'
 export {
+  sessionWatchPrivacy,
+  type SessionWatchPrivacyInput,
+  type SessionWatchPrivacyResult,
+} from './social/session-watch.ts'
+export {
   HISTORY_PAGE_SIZE,
   history,
   historyWatch,

@@ -27,8 +27,7 @@ import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import {
-  history,
-  wholeHistory,
+  historyWithFacts,
   type HistoryItem,
   type HistorySource,
 } from './history.ts'
@@ -246,8 +245,6 @@ const followedBy = (viewer: string) =>
     return rows.map((row) => String(row['followed']))
   })
 
-const HISTORY_PAGE = 100
-
 const watchOf = (item: HistoryItem): FeedWatch => ({
   id: item.id,
   film: item.film,
@@ -257,13 +254,20 @@ const watchOf = (item: HistoryItem): FeedWatch => ({
   kind: item.kind,
   day: item.day,
   recorded: item.recorded,
-  // A Sessão's id names its Presentes: the Feed never says it.
-  source: { ...item.source, session: null },
+  source: sourceOf(item.source),
   rating: item.rating,
   text: item.text,
   spoiler: item.spoiler,
   rewatch: item.rewatch,
   target: item.target,
+})
+
+/** The source as the Feed says it: never the Fonte's name nor the Sessão,
+ * which name a Sessão and so its Presentes (`cartaz <id>`). */
+const sourceOf = (source: HistorySource): HistorySource => ({
+  kind: source.kind,
+  name: '',
+  session: null,
 })
 
 /** Where a watch sits on the timeline. */
@@ -295,23 +299,41 @@ const sessionFacts = (people: string) =>
     )
   })
 
-/** Whether a Presente hid her watch of the Sessão ("só eu"), as her own
- * Histórico says: the watch that holds her Fato of it is private. */
-const hidSession = (person: string, fact: string, night: string) =>
+/** Whether a Presente hid her watch of the Sessão ("só eu"): she hid the
+ * Sessão, or marked "só eu" an app watch of hers of the film that night,
+ * which folds the Sessão's into it (`history`). */
+const hidSession = (person: string, at: SessionFact, film: string) =>
   Effect.map(
-    history({
-      person,
-      viewer: person,
-      limit: HISTORY_PAGE,
-      before: `${night}￿`,
-    }),
-    (page) =>
-      page.items.find((item) => item.facts.includes(fact))?.visibility ===
-      'private',
+    Effect.flatMap(Sqlite, (sqlite) =>
+      sqlite.read((db) =>
+        db.get(
+          `SELECT 1 AS hid FROM hidden_sessions WHERE person = ?1 AND session = ?2
+           UNION ALL
+           SELECT 1 FROM watch_notes w
+             JOIN (SELECT fato_id, pessoa, filme_id, assistida FROM ja_visto
+                   UNION ALL
+                   SELECT fato_id, pessoa, filme_id, assistida FROM notas) x
+               ON x.fato_id = w.fato_id
+            WHERE w.visibility = 'private' AND x.pessoa = ?1
+              AND x.filme_id = ?3 AND x.assistida = ?4
+           LIMIT 1`,
+          person,
+          at.session,
+          film,
+          at.night,
+        ),
+      ),
+    ),
+    (row) => row !== undefined,
   )
 
 /** Who watched the Sessão with `person`, as `rule` lets the viewer know. */
-const companyOf = (rule: Visibility, person: string, at: SessionFact) =>
+const companyOf = (
+  rule: Visibility,
+  person: string,
+  at: SessionFact,
+  film: string,
+) =>
   Effect.gen(function* () {
     const rows = yield* (yield* Sqlite).read((db) =>
       db.all(
@@ -330,7 +352,7 @@ const companyOf = (rule: Visibility, person: string, at: SessionFact) =>
     for (const row of rows) {
       const other = String(row['pessoa'])
       const fact = text(row['fato_id'])
-      if (fact !== null && (yield* hidSession(other, fact, at.night))) continue
+      if (fact !== null && (yield* hidSession(other, at, film))) continue
       if (other === rule.viewer) you = true
       else if (rule.canSeeProfile(other)) named.push(yield* personOf(other))
       else others += 1
@@ -368,7 +390,7 @@ const watchRows = (
         key,
         owner,
         build: (person) =>
-          Effect.map(companyOf(rule, owner, session), (company) => ({
+          Effect.map(companyOf(rule, owner, session, item.film), (company) => ({
             kind: 'session' as const,
             at,
             person,
@@ -412,7 +434,7 @@ const watchRows = (
                 person,
                 id,
                 target,
-                source: { ...first.source, session: null },
+                source: sourceOf(first.source),
                 day: first.day,
                 watches: watches.map(watchOf),
               },
@@ -430,7 +452,7 @@ const visibleRows = (rule: Visibility, viewer: string) =>
     const people = JSON.stringify(followed)
     const sessions = yield* sessionFacts(people)
     const watches = yield* Effect.forEach(followed, (owner) =>
-      Effect.map(wholeHistory(owner, viewer), (items) =>
+      Effect.map(historyWithFacts(owner, viewer), (items) =>
         watchRows(rule, owner, items, sessions),
       ),
     )
