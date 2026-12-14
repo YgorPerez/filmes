@@ -152,6 +152,7 @@ import {
   mergeRequestDraft,
   parseRequestDraft,
   restoreControls,
+  requestDraftClears,
   requestDraftRevision,
   saveRequestDraft,
   storedRequestDraft,
@@ -946,23 +947,70 @@ function linesOf(
     : null
 }
 
+/** Keeps the Pedir filme draft (#1690). Reading the whole form is the slow
+ * part, so it is not read on every keystroke: an edit marks the draft, read
+ * when the step changes, the form goes away (the page left in the app) or
+ * the page is hidden or left in the browser. A step change with no edit
+ * only moves the step of the saved draft. */
+function useDraftSaver(props: NewSessionFormProps) {
+  const { owner, initialized, restoring, flow } = props
+  const form = useRef<HTMLFormElement | null>(null)
+  // The clears count when she last edited, or null with no edit to save.
+  const pending = useRef<number | null>(null)
+  const save = useEffectEvent((step?: StepScreenId) => {
+    const edited = pending.current
+    pending.current = null
+    if (!owner) return
+    const at = step ?? flow.screen
+    if (edited === null) {
+      const stored = parseRequestDraft(storedRequestDraft(owner))
+      if (stored) {
+        if (stored.step !== at) saveRequestDraft(owner, { ...stored, step: at })
+        return
+      }
+    } else if (edited !== requestDraftClears()) return
+    if (form.current)
+      saveRequestDraft(owner, { controls: controlsOf(form.current), step: at })
+  })
+  const flush = useEffectEvent(() => {
+    if (pending.current !== null) save()
+  })
+  const step = flow.screen
+  useEffect(() => {
+    if (!owner || !initialized.current || restoring.current) return
+    if (!form.current)
+      form.current = document.querySelector<HTMLFormElement>(
+        'form[action="/sessoes/nova/enviar"]',
+      )
+    save(step)
+  }, [step, initialized, owner, restoring])
+  useEffect(() => {
+    const onLeave = () => flush()
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') flush()
+    }
+    window.addEventListener('pagehide', onLeave)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => {
+      window.removeEventListener('pagehide', onLeave)
+      document.removeEventListener('visibilitychange', onHidden)
+      flush()
+    }
+  }, [])
+  return {
+    edited: (event: FormEvent<HTMLFormElement>) => {
+      if (!owner || !initialized.current || restoring.current) return
+      form.current = event.currentTarget
+      pending.current = requestDraftClears()
+    },
+  }
+}
+
 function NewSessionForm(props: NewSessionFormProps) {
   const { options, note, flow } = props
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, today, choice, live } = state
-  useEffect(() => {
-    if (!props.owner || !props.initialized.current || props.restoring.current)
-      return
-    const form = document.querySelector<HTMLFormElement>(
-      'form[action="/sessoes/nova/enviar"]',
-    )
-    if (form) {
-      saveRequestDraft(props.owner, {
-        controls: controlsOf(form),
-        step: flow.screen,
-      })
-    }
-  }, [flow.screen, props.initialized, props.owner, props.restoring])
+  const saver = useDraftSaver(props)
   useRefusedStep(post.refused, flow)
   usePrepareOnSummary(flow.screen)
   const night =
@@ -995,18 +1043,7 @@ function NewSessionForm(props: NewSessionFormProps) {
         choice.onSubmit(event)
       }}
       onChange={heard.listen}
-      onInput={(event) => {
-        if (
-          props.owner &&
-          props.initialized.current &&
-          !props.restoring.current
-        ) {
-          saveRequestDraft(props.owner, {
-            controls: controlsOf(event.currentTarget),
-            step: flow.screen,
-          })
-        }
-      }}
+      onInput={saver.edited}
       onKeyDown={stepEnter(flow)}
       className={STEP_FORM}
     >
