@@ -1,13 +1,10 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { PROFILE_HEADERS } from '#/content/profile'
+import { PROFILE_HEADERS } from '#/content/owner'
 import { publicYearInReviewImagePath } from '#/content/paths'
-import {
-  readPublicYearInReviewPage,
-  readSiteOrigin,
-} from '#/content/public-stats'
+import { readPublicYearInReviewPage, readSiteOrigin } from '#/content/stats'
 import { kindSearch, searchKind, pathYear } from '#/content/stats'
-import { yearInReviewTitle } from '#/ui/page-title'
-import { PublicYearInReviewScreen } from '#/ui/public-stats'
+import { yearInReviewTitle } from '#/ui/page-pending'
+import { PublicYearInReviewScreen } from '#/ui/stats'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { pendingShape } from '#/ui/page-pending'
 

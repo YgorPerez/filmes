@@ -1,66 +1,183 @@
-// Restaurar de um pacote (#642, map #461): the ZIP of "Baixar meus dados"
-// (#605) brought back into a Conta. It reads the manifest's version and
-// takes only the taste of the package's own Pessoa (`self` in
-// `account.json`): her Vetos, elo weights (#1300), Declarados, Já vistos with their
-// Notas (her Diário's entries of an older package among them, as the
-// Histórico's watches they became, #1744), Escolhas de grupo, her Lista do filmes (#564), her imports, her
-// Programas, her episode history and her Favoritos (#928). They go into
-// the restoring Conta's own Pessoa and nowhere else; Sessions, the
-// Pessoas she kept, the social documents, the Casas and the devices (push
-// subscriptions, the Stremio add-on) stay out, counted in `ignored`.
-//
-// Merge, never replace: an item she already has stays as it is. A Veto is
-// the same by its target, an elo weight by its elo, a Lista do filmes entry by
-// its film (it comes in as hers), an import by its kind and
-// hash, a Programa by its name (folded), an episode by its tconst (the
-// line comes as it was), a Favorito by its film while she has room for
-// one (`FAVORITES_MAX`); the other items by their fato_id
-// as her file would give it. Everything is one change (`dryRun` writes
-// nothing and gives the same counts).
-
-import { basename } from 'node:path'
 import { Effect } from 'effect'
-import { accountById, readAccounts } from '../data/accounts.ts'
-import { DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
+import { pyReprStr } from '../compat/text.ts'
+import { DataStore, type Author, accountById, readAccounts, ENGINE_AUTHOR } from '../data/DataStore.ts'
+import type { GitError } from '../data/git.ts'
+import { isMapping, pyStrValue, pyTruthy, yamlToJson, type YamlMapping, type YamlValue } from '../data/yaml.ts'
 import {
-  isMapping,
-  pyStrValue,
-  type YamlMapping,
-  type YamlValue,
-} from '../data/yaml.ts'
-import { syncEpisodes } from '../episodes/facts.ts'
-import {
-  episodesFile,
-  parseHistory,
-  readHistory,
-  writeHistory,
-  type WatchedEpisode,
-} from '../episodes/history.ts'
-import { MY_DATA_VERSION } from '../export/my-data.ts'
-import { savePersonAndSync } from '../people/actions.ts'
-import { groupPickId, seenId, statementId } from '../people/facts.ts'
-import { decodeDiaryEntry, diaryPathParts } from '../social/diary-file.ts'
-import { entrySeen } from '../social/diary-migration.ts'
-import {
+  readPeople,
+  resolvePerson,
+  savePerson,
   favoritesPath,
   mergedFavorites,
   syncFavorites,
-} from '../people/favorites.ts'
-import { decodePerson, personFile, readPersonBySlug } from '../people/people.ts'
-import { addItem, items, type Person } from '../people/Person.ts'
-import {
-  defaultValues,
-  foldAdjustments,
-  isEmpty,
-} from '../recommendation/choice-settings.ts'
+  decodePerson,
+  personFile,
+  readPersonBySlug,
+} from '../people/people.ts'
+import { type Person, addItem, items } from '../people/Person.ts'
+import { engineError, type EngineError, Environment } from '../runtime/EngineError.ts'
+import type { Run } from '../runtime/Run.ts'
+import type { Connection, Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
+import { reloadPersonImdb, reloadImdb } from './ratings.ts'
+import { loadLetterboxd, type FactCounts, reloadLetterboxd } from './letterboxd.ts'
+import { reloadPersonSimkl, reloadSimkl } from './backups.ts'
+import { posixName, reloadPersonTrakt, requireImportTables, reloadTrakt } from './trakt.ts'
+import { basename } from 'node:path'
+import { syncEpisodes, episodesFile, parseHistory, readHistory, writeHistory, type WatchedEpisode } from '../episodes/facts.ts'
+import { MY_DATA_VERSION } from '../export/kinds/index.ts'
+import { savePersonAndSync } from '../people/actions.ts'
+import { groupPickId, seenId, statementId } from '../people/facts.ts'
+import { decodeDiaryEntry, diaryPathParts, entrySeen } from '../social/diary-migration.ts'
+import { defaultValues, foldAdjustments, isEmpty } from '../recommendation/choice-settings.ts'
 import { mergedPrograms } from '../recommendation/programs.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { reloadImdb } from './imdb.ts'
-import { reloadLetterboxd } from './letterboxd.ts'
-import { reloadSimkl } from './simkl.ts'
-import { reloadTrakt } from './trakt.ts'
 import { Zip } from './zip.ts'
+
+// Removing an import (`importar/remover.py`): its record in the Pessoa's file, the stored file and its Fatos. The
+// file is named by the path `pessoa ver` shows in `imports` (`imports/<slug>/...`) or by its name alone. The Fatos
+// go by reloading the Pessoa's imports that are left, so a Fato another import also has stays, with that import's
+// Fonte. The queue's decisions (imports/letterboxd.md) stay: they hold for every Pessoa.
+
+const FACT_TABLES = [
+  ['notas', 'ratings'],
+  ['ja_visto', 'seen'],
+  ['declarados', 'stated'],
+  ['watchlist', 'watchlist'],
+] as const
+
+/** The names an import answers to: its path and the path's last part. */
+const namesOf = (record: YamlMapping): Set<string> => {
+  const file = record.get('file')
+  const path = pyTruthy(file) && file !== undefined ? pyStrValue(file) : ''
+  return new Set([path, posixName(path)].filter((name) => name !== ''))
+}
+
+const countFacts = (db: Connection, slug: string): Effect.Effect<FactCounts, SqliteError> =>
+  Effect.gen(function* () {
+    const counts: Record<string, number> = {}
+    for (const [table, name] of FACT_TABLES) {
+      const row = yield* db.get(
+        `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND (fato_id LIKE 'letterboxd:%' OR fato_id LIKE 'trakt:%' OR fato_id LIKE 'imdb:%' OR fato_id LIKE 'simkl:%' OR fato_id LIKE 'tvtime:%' OR fato_id LIKE 'csv:%' OR fato_id LIKE 'netflix:%')`,
+        slug,
+      )
+      counts[name] = Number(row?.n ?? 0)
+    }
+    return counts as FactCounts
+  })
+
+export interface ImportRemoval {
+  readonly person: string
+  /** The record removed, as the Pessoa's file had it. */
+  readonly removed: unknown
+  readonly facts: FactCounts
+  readonly removedFacts: FactCounts
+}
+
+export interface ImportRemovalInput {
+  /** The stored file's path, or only its name. */
+  readonly file: string
+  /** Slug, name or alias, to look only at her imports. */
+  readonly person?: string | undefined
+  /** Who asked: the commit's author. */
+  readonly author: Author
+}
+
+/** The one import of the candidates that answers to the file; none is
+ * `unknown_import`, more than one `ambiguous_import`. */
+const findImport = (input: ImportRemovalInput) =>
+  Effect.gen(function* () {
+    const candidates: readonly Person[] = input.person ? [yield* resolvePerson(input.person)] : yield* readPeople
+    const found = candidates.flatMap((person) =>
+      person.imports.flatMap((record, index) =>
+        isMapping(record) && namesOf(record).has(input.file) ? [{ person, record, index }] : [],
+      ),
+    )
+    const [match] = found
+    if (match === undefined) {
+      const whose = input.person ? ` de ${candidates[0]?.slug ?? ''}` : ''
+      return yield* engineError(
+        'unknown_import',
+        `nenhum import${whose} tem o arquivo ${pyReprStr(input.file)}; veja \`imports\` em \`pessoa ver\``,
+      )
+    }
+    if (found.length > 1)
+      return yield* engineError(
+        'ambiguous_import',
+        `${pyReprStr(input.file)} pode ser mais de um import: ${found
+          .map(({ record }) => pyStrValue(record.get('file') ?? null))
+          .join(', ')}`,
+      )
+    return match
+  })
+
+/** Saves the Pessoa without the import, reloads her Fatos and deletes the
+ * stored file, counting the Fatos before and after. */
+const dropImport = (
+  db: Connection,
+  removal: {
+    readonly person: Person
+    readonly record: YamlMapping
+    readonly file: string
+  },
+) =>
+  Effect.gen(function* () {
+    const { person, record, file } = removal
+    yield* requireImportTables(db)
+    const before = yield* countFacts(db, person.slug)
+    yield* savePerson(person)
+    yield* loadLetterboxd(db)
+    yield* reloadPersonTrakt(db, person)
+    yield* reloadPersonImdb(db, person)
+    yield* reloadPersonSimkl(db, person)
+    const after = yield* countFacts(db, person.slug)
+    yield* (yield* DataStore).remove(file)
+    return {
+      person: person.slug,
+      removed: yamlToJson(record),
+      facts: after,
+      removedFacts: {
+        ratings: before.ratings - after.ratings,
+        seen: before.seen - after.seen,
+        stated: before.stated - after.stated,
+        watchlist: before.watchlist - after.watchlist,
+      },
+    }
+  })
+
+/** Removes an import (`importar --remover`). */
+export const removeImport = (
+  input: ImportRemovalInput,
+): Effect.Effect<ImportRemoval, EngineError | SqliteError | GitError, Environment | Sqlite | Run | DataStore> =>
+  Effect.gen(function* () {
+    const match = yield* findImport(input)
+    const { record, index } = match
+    const file = pyStrValue(record.get('file') ?? null)
+    const person: Person = {
+      ...match.person,
+      imports: match.person.imports.filter((_, at) => at !== index),
+    }
+    const writer = yield* DataStore
+    return yield* writer.transaction(
+      {
+        author: input.author,
+        message: `remove import ${person.slug}: ${file}`,
+      },
+      (db) => dropImport(db, { person, record, file }),
+    )
+  })
+
+// Restaurar de um pacote (#642, map #461): the ZIP of "Baixar meus dados" (#605) brought back into a Conta. It reads the
+// manifest's version and takes only the taste of the package's own Pessoa (`self` in `account.json`): her Vetos, elo weights
+// (#1300), Declarados, Já vistos with their Notas (her Diário's entries of an older package among them, as the Histórico's
+// watches they became, #1744), Escolhas de grupo, her Lista do filmes (#564), her imports, her Programas, her episode
+// history and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
+// she kept, the social documents, the Casas and the devices (push subscriptions, the Stremio add-on) stay out, counted in
+// `ignored`.
+//
+// Merge, never replace: an item she already has stays as it is. A Veto is the same by its target, an elo weight by
+// its elo, a Lista do filmes entry by its film (it comes in as hers), an import by its kind and hash, a Programa by
+// its name (folded), an episode by its tconst (the line comes as it was), a Favorito by its film while she has room
+// for one (`FAVORITES_MAX`); the other items by their fato_id as her file would give it. Everything is one change
+// (`dryRun` writes nothing and gives the same counts).
 
 export interface RestoreInput {
   /** The logged-in Conta's id: her own Pessoa receives the taste. */
@@ -119,12 +236,7 @@ export interface RestoreReport {
   }
 }
 
-const notPackage = (why: string) =>
-  engineError(
-    'invalid_usage',
-    `não é um pacote de "Baixar meus dados": ${why}`,
-    'not_my_data',
-  )
+const notPackage = (why: string) => engineError('invalid_usage', `não é um pacote de "Baixar meus dados": ${why}`, 'not_my_data')
 
 interface Package {
   readonly zip: Zip
@@ -157,8 +269,7 @@ const readPackage = (bytes: Uint8Array): Effect.Effect<Package, EngineError> =>
     })
     const manifest = jsonOf(zip, 'manifest.json')
     const account = jsonOf(zip, 'account.json')
-    if (!isObject(manifest) || !isObject(account))
-      return yield* notPackage('faltam manifest.json e account.json')
+    if (!isObject(manifest) || !isObject(account)) return yield* notPackage('faltam manifest.json e account.json')
     if (manifest['version'] !== MY_DATA_VERSION)
       return yield* engineError(
         'invalid_usage',
@@ -167,23 +278,13 @@ const readPackage = (bytes: Uint8Array): Effect.Effect<Package, EngineError> =>
       )
     const access = Array.isArray(account['access']) ? account['access'] : []
     const self = access.find(
-      (a): a is { person: string } =>
-        isObject(a) && a['role'] === 'self' && typeof a['person'] === 'string',
+      (a): a is { person: string } => isObject(a) && a['role'] === 'self' && typeof a['person'] === 'string',
     )?.person
-    const files = (
-      Array.isArray(manifest['files']) ? manifest['files'] : []
-    ).filter(
+    const files = (Array.isArray(manifest['files']) ? manifest['files'] : []).filter(
       (f): f is { path: string; kind: string } =>
-        isObject(f) &&
-        typeof f['path'] === 'string' &&
-        typeof f['kind'] === 'string' &&
-        zip.names().includes(f['path']),
+        isObject(f) && typeof f['path'] === 'string' && typeof f['kind'] === 'string' && zip.names().includes(f['path']),
     )
-    if (
-      self === undefined ||
-      typeof account['id'] !== 'string' ||
-      !files.some((f) => f.path === personFile(self))
-    )
+    if (self === undefined || typeof account['id'] !== 'string' || !files.some((f) => f.path === personFile(self)))
       return yield* notPackage('falta a Pessoa da conta')
     return { zip, account: account['id'], self, files }
   })
@@ -206,13 +307,10 @@ const NOT_SOCIAL = new Set([
 
 /** Documents of the package the restore leaves out, by what they are. */
 const ignoredOf = (pack: Package) => {
-  const count = (keep: (f: Package['files'][number]) => boolean) =>
-    pack.files.filter(keep).length
+  const count = (keep: (f: Package['files'][number]) => boolean) => pack.files.filter(keep).length
   return {
     sessions: count((f) => f.kind === 'sessions'),
-    people: count(
-      (f) => f.kind === 'people' && f.path !== personFile(pack.self),
-    ),
+    people: count((f) => f.kind === 'people' && f.path !== personFile(pack.self)),
     lists: count((f) => f.kind === 'lists'),
     social: count((f) => !NOT_SOCIAL.has(f.kind)),
     households: count((f) => HOUSEHOLDS.has(f.kind)),
@@ -257,42 +355,31 @@ const mergeBody = (merge: Merge, from: Person) =>
       ['stated', 'stated', (i) => statementId('declarados', slug, i)],
       ['seen', 'seen', (i) => seenId(slug, i)],
       ['group_picks', 'groupPicks', (i) => groupPickId(slug, i)],
-    ] as const satisfies ReadonlyArray<
-      readonly [string, keyof RestoreCounts, (item: never) => string]
-    >
+    ] as const satisfies ReadonlyArray<readonly [string, keyof RestoreCounts, (item: never) => string]>
     for (const [section, kind, id] of sections) {
       const idOf = id as (item: unknown) => string
       const hers = new Set((yield* items(merge.person, section)).map(idOf))
       for (const item of yield* items(from, section)) {
         if (!tally(merge, kind, !hers.has(idOf(item)))) continue
         hers.add(idOf(item))
-        merge.person = (yield* addItem(
-          merge.person,
-          section,
-          item as never,
-        )).person
+        merge.person = (yield* addItem(merge.person, section, item as never)).person
       }
     }
   })
 
-/** Her Diário's entries in an older package (#1744), as the watches of her
- * Histórico they became: each one a Já visto, the same by its fato_id. Into
- * another Pessoa than the package's, the watch leaves the entry's id
- * behind: its Curtidas and comments stayed with the other one. */
+/** Her Diário's entries in an older package (#1744), as the watches of her Histórico they became: each one a Já visto, the
+ * same by its fato_id. Into another Pessoa than the package's, the watch leaves the entry's id behind: its Curtidas and
+ * comments stayed with the other one. */
 const mergeDiary = (merge: Merge, pack: Package) =>
   Effect.gen(function* () {
     const slug = merge.person.slug
-    const hers = new Set(
-      (yield* items(merge.person, 'seen')).map((i) => seenId(slug, i)),
-    )
+    const hers = new Set((yield* items(merge.person, 'seen')).map((i) => seenId(slug, i)))
     for (const file of pack.files) {
       const parts = diaryPathParts(file.path)
       if (parts === null || parts.author !== pack.self) continue
-      const entry = yield* decodeDiaryEntry(
-        parts.author,
-        parts.id,
-        pack.zip.read(file.path).toString('utf8'),
-      ).pipe(Effect.mapError(() => notPackage(`${file.path} não se lê`)))
+      const entry = yield* decodeDiaryEntry(parts.author, parts.id, pack.zip.read(file.path).toString('utf8')).pipe(
+        Effect.mapError(() => notPackage(`${file.path} não se lê`)),
+      )
       const { entry: id, ...rest } = entrySeen(entry)
       const seen = slug === pack.self ? { ...rest, entry: id } : rest
       if (!tally(merge, 'seen', !hers.has(seenId(slug, seen)))) continue
@@ -305,8 +392,7 @@ const mergeDiary = (merge: Merge, pack: Package) =>
  * copied under her folder, the records in date order. */
 const mergeImports = (merge: Merge, from: Person, zip: Zip) => {
   const records = from.imports.filter(isMapping)
-  const key = (r: YamlMapping) =>
-    `${pyStrValue(r.get('kind') ?? null)} ${pyStrValue(r.get('sha256') ?? null)}`
+  const key = (r: YamlMapping) => `${pyStrValue(r.get('kind') ?? null)} ${pyStrValue(r.get('sha256') ?? null)}`
   const hers = new Set(merge.person.imports.filter(isMapping).map(key))
   const added: YamlMapping[] = []
   for (const record of records) {
@@ -319,23 +405,19 @@ const mergeImports = (merge: Merge, from: Person, zip: Zip) => {
     added.push(new Map([...record, ['file', path]]))
   }
   if (added.length === 0) return
-  const dateOf = (r: YamlValue) =>
-    isMapping(r) ? pyStrValue(r.get('date') ?? null) : ''
+  const dateOf = (r: YamlValue) => (isMapping(r) ? pyStrValue(r.get('date') ?? null) : '')
   merge.person = {
     ...merge.person,
-    imports: [...merge.person.imports, ...added].toSorted((a, b) =>
-      dateOf(a).localeCompare(dateOf(b)),
-    ),
+    imports: [...merge.person.imports, ...added].toSorted((a, b) => dateOf(a).localeCompare(dateOf(b))),
   }
 }
 
 /** Her Pessoa with the package's taste merged in, and what it took. */
 const merged = (pack: Package, hers: Person) =>
   Effect.gen(function* () {
-    const from = yield* decodePerson(
-      personFile(pack.self),
-      pack.zip.read(personFile(pack.self)).toString('utf8'),
-    ).pipe(Effect.mapError(() => notPackage('a Pessoa da conta não se lê')))
+    const from = yield* decodePerson(personFile(pack.self), pack.zip.read(personFile(pack.self)).toString('utf8')).pipe(
+      Effect.mapError(() => notPackage('a Pessoa da conta não se lê')),
+    )
     const merge: Merge = {
       person: hers,
       added: zero(),
@@ -343,15 +425,11 @@ const merged = (pack: Package, hers: Person) =>
       files: [],
     }
     const targets = new Set(hers.vetoes.map((v) => v.target))
-    const vetoes = from.vetoes.filter((v) =>
-      tally(merge, 'vetoes', !targets.has(v.target)),
-    )
+    const vetoes = from.vetoes.filter((v) => tally(merge, 'vetoes', !targets.has(v.target)))
     const defaults = defaultValues((yield* Environment).weights)
     const mine = foldAdjustments(defaults, hers.settings, hers.adjustments)
     const theirs = foldAdjustments(defaults, from.settings, from.adjustments)
-    const links = Object.entries(theirs.links ?? {}).filter(([link]) =>
-      tally(merge, 'links', mine.links?.[link] === undefined),
-    )
+    const links = Object.entries(theirs.links ?? {}).filter(([link]) => tally(merge, 'links', mine.links?.[link] === undefined))
     const settings = {
       ...mine,
       ...(links.length > 0 && {
@@ -375,21 +453,15 @@ const merged = (pack: Package, hers: Person) =>
     mergeImports(merge, from, pack.zip)
     const programsFile = `programs/${pack.self}.json`
     const programs = pack.zip.names().includes(programsFile)
-      ? yield* mergedPrograms(
-          hers.slug,
-          pack.self,
-          pack.zip.read(programsFile).toString('utf8'),
-        )
+      ? yield* mergedPrograms(hers.slug, pack.self, pack.zip.read(programsFile).toString('utf8'))
       : null
     merge.added.programs = programs?.added ?? 0
     merge.kept.programs = programs?.kept ?? 0
     const favoritesFile = favoritesPath(pack.self)
     const favorites = pack.zip.names().includes(favoritesFile)
-      ? yield* mergedFavorites(
-          hers.slug,
-          pack.self,
-          pack.zip.read(favoritesFile).toString('utf8'),
-        ).pipe(Effect.mapError(() => notPackage(`${favoritesFile} não se lê`)))
+      ? yield* mergedFavorites(hers.slug, pack.self, pack.zip.read(favoritesFile).toString('utf8')).pipe(
+          Effect.mapError(() => notPackage(`${favoritesFile} não se lê`)),
+        )
       : null
     merge.added.favorites = favorites?.added ?? 0
     merge.kept.favorites = favorites?.kept ?? 0
@@ -403,10 +475,9 @@ const mergedEpisodes = (merge: Merge, pack: Package) =>
   Effect.gen(function* () {
     const file = episodesFile(pack.self)
     if (!pack.zip.names().includes(file)) return null
-    const incoming = yield* parseHistory(
-      file,
-      pack.zip.read(file).toString('utf8'),
-    ).pipe(Effect.mapError(() => notPackage(`${file} não se lê`)))
+    const incoming = yield* parseHistory(file, pack.zip.read(file).toString('utf8')).pipe(
+      Effect.mapError(() => notPackage(`${file} não se lê`)),
+    )
     const lines: WatchedEpisode[] = [...(yield* readHistory(merge.person.slug))]
     const hers = new Set(lines.map((line) => line.episode))
     for (const line of incoming) {
@@ -417,8 +488,7 @@ const mergedEpisodes = (merge: Merge, pack: Package) =>
     return merge.added.episodes > 0 ? lines : null
   })
 
-const someAdded = (counts: RestoreCounts) =>
-  Object.values(counts).some((n) => n > 0)
+const someAdded = (counts: RestoreCounts) => Object.values(counts).some((n) => n > 0)
 
 /** Brings the taste of a "Baixar meus dados" package into the Conta's own
  * Pessoa (#642), in one change. */
@@ -426,8 +496,7 @@ export const restoreMyData = (input: RestoreInput) =>
   Effect.gen(function* () {
     const pack = yield* readPackage(input.zip)
     const account = yield* readAccounts((db) => accountById(db, input.account))
-    if (account === null)
-      return yield* engineError('invalid_usage', 'Conta desconhecida')
+    if (account === null) return yield* engineError('invalid_usage', 'Conta desconhecida')
     const slug = account.person
     const report = (merge: Merge): RestoreReport => ({
       person: slug,
@@ -438,8 +507,7 @@ export const restoreMyData = (input: RestoreInput) =>
       kept: merge.kept,
       ignored: ignoredOf(pack),
     })
-    if (input.dryRun === true)
-      return report((yield* merged(pack, yield* readPersonBySlug(slug))).merge)
+    if (input.dryRun === true) return report((yield* merged(pack, yield* readPersonBySlug(slug))).merge)
     const store = yield* DataStore
     const merge = yield* store.transactionFiles(
       {
@@ -448,13 +516,9 @@ export const restoreMyData = (input: RestoreInput) =>
       },
       (db) =>
         Effect.gen(function* () {
-          const { merge, programs, favorites, episodes } = yield* merged(
-            pack,
-            yield* readPersonBySlug(slug),
-          )
+          const { merge, programs, favorites, episodes } = yield* merged(pack, yield* readPersonBySlug(slug))
           if (!someAdded(merge.added)) return merge
-          for (const { path, content } of merge.files)
-            yield* store.write(path, content)
+          for (const { path, content } of merge.files) yield* store.write(path, content)
           if (programs?.file) yield* store.write(programs.path, programs.file)
           if (favorites?.file) {
             yield* store.write(favorites.path, favorites.file)

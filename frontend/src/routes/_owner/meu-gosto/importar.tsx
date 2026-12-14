@@ -1,9 +1,9 @@
-import { SagaPicker } from '#/ui/saga-picker'
-import { useOwnerSagas } from '#/ui/owner-sagas-query'
+import { SagaPicker } from '#/ui/film-lookup'
+import { useOwnerSagas } from '#/ui/my-taste-queries'
 import { createFileRoute } from '@tanstack/react-router'
-import { previewCsv, readImportsPage } from '#/content/imports'
-import { doneOf, importsSearch } from '#/content/imports-search'
-import { PersonImportsScreen } from '#/ui/person-imports'
+import { previewCsv, readImportsPage } from '#/content/people'
+import { doneOf, importsSearch } from '#/content/gallery-search'
+import { PersonImportsScreen } from '#/ui/people'
 
 // The Dono's own imports, under Meu gosto.
 export const Route = createFileRoute('/_owner/meu-gosto/importar')({

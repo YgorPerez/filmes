@@ -1,18 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { profileQueryText } from '#/content/profile-search'
-import { FeedList } from '#/ui/feed'
+import { profileQueryText } from '#/content/owner'
+import { FeedList, FriendsTabs, WriteupsList, type FriendsTab } from '#/ui/feed'
 import { pendingShape } from '#/ui/page-pending'
-import { ProfileSearch } from '#/ui/social-page'
-import { FriendsTabs, WriteupsList, type FriendsTab } from '#/ui/writeups'
+import { ProfileSearch } from '#/ui/feed'
 import { WRITEUPS } from '#/ui/social-labels'
-import {
-  loadFeed,
-  loadWriteups,
-  useFeedPages,
-  useWriteupsPages,
-} from '#/ui/social-queries'
-import { FriendsLanding } from '#/ui/tab-landings'
+import { loadFeed, useFeedPages, useWriteupsPages } from '#/ui/social-queries'
+import { FriendsLanding } from '#/ui/feed'
 
 // Amigos' landing (#987): the Feed on the screen (#1456), the same pages
 // as `/feed`, under the search for a Perfil to follow (`?pessoa=`, #929)
@@ -35,15 +29,8 @@ export const Route = createFileRoute('/_owner/amigos/')({
     pessoa: search.pessoa ?? '',
     tab: (search.aba ?? 'feed') satisfies FriendsTab,
   }),
-  loader: async ({ context, deps }) => {
-    const [feed] = await Promise.all([
-      loadFeed(context.queryClient, deps.pessoa),
-      deps.tab === 'resenhas'
-        ? loadWriteups(context.queryClient)
-        : Promise.resolve(),
-    ])
-    return feed
-  },
+  loader: ({ context, deps }) =>
+    loadFeed(context.queryClient, deps.pessoa, deps.tab === 'resenhas'),
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   component: FriendsRoute,
   pendingComponent: pendingShape('list'),

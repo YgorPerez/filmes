@@ -1,40 +1,38 @@
-// The Casa operations at the `makeEngine` edge (#485): create, read, list,
-// rename, add and remove a member, delete. The request's Dono (`Owner`, or
-// the first Dono without a login) must be a Dono and a member of the Casa:
-// to anyone else the Casa does not exist (`unknown_household`). The last
-// Dono member cannot leave. Deleting a Casa leaves its Sessions alone.
-//
-// Each write is one `DataStore` transaction, signed by the Dono who asked,
-// that reads the Casa again inside the lock. Joining a Casa follows its
-// members with a Conta both ways, in the same commit (#1153); leaving does
-// not unfollow. No derived table: the
-// recommendation reads only the Lista da Casa (`list.ts`, #502), from the
-// document.
-
-import { Effect } from 'effect'
+import { Effect, Result } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { casefold, personSlug, pyStrip } from '../compat/text.ts'
 import { readPeople, resolvePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
-import {
-  checkPresetFields,
-  type PresetFields,
-} from '../recommendation/presets.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { checkPresetFields, type PresetFields } from '../recommendation/programs.ts'
+import { type Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import { claimedSet, followAcross } from '../social/follows.ts'
-import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { householdOffersFile } from './offers-file.ts'
-import { collectionFile } from './collection-file.ts'
+import { claimedSet, followAcross } from '../social/profile.ts'
+import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import {
-  householdFile,
-  readHouseholdFile,
-  readHouseholds,
-  writeHousehold,
-  type Household,
-} from './Household.ts'
+  householdOffersFile,
+  collectionFile,
+  readHouseholdOffers,
+  COLLECTION_FORMATS,
+  readCollection,
+  type CollectionFormat,
+  type StoredCollection,
+} from './collection-file.ts'
+import { householdFile, readHouseholdFile, readHouseholds, writeHousehold, type Household } from './Household.ts'
+import { text } from '../sqlite/row.ts'
+import { displayTitleSql } from '../catalog/title.ts'
+import { WANTED } from '../recommendation/signals/index.ts'
+import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
+import { serviceIds, serviceWithId, type StreamingService, JUSTWATCH_ATTRIBUTION } from '../sources/Source.ts'
+
+// The Casa operations at the `makeEngine` edge (#485): create, read, list, rename, add and remove a member, delete.
+// The request's Dono (`Owner`, or the first Dono without a login) must be a Dono and a member of the Casa: to
+// anyone else the Casa does not exist (`unknown_household`). The last Dono member cannot leave. Deleting a Casa
+// leaves its Sessions alone.
+//
+// Each write is one `DataStore` transaction, signed by the Dono who asked, that reads the Casa again inside the
+// lock. Joining a Casa follows its members with a Conta both ways, in the same commit (#1153); leaving does not
+// unfollow. No derived table: the recommendation reads only the Lista da Casa (`list.ts`, #502), from the document.
 
 /** A Casa as the edges show it. */
 export interface HouseholdJson {
@@ -55,7 +53,7 @@ type WriteError = EngineError | SqliteError | GitError
 /** The longest name a Casa takes. */
 const NAME_MAX = 60
 
-export const toJson = (h: Household): HouseholdJson => ({
+const toJson = (h: Household): HouseholdJson => ({
   household: h.slug,
   name: h.name,
   members: h.members,
@@ -68,17 +66,11 @@ export const toJson = (h: Household): HouseholdJson => ({
 /** The request's Dono; a Pessoa who is not one manages no Casa. */
 export const requester = Effect.gen(function* () {
   const person = yield* resolvePerson('dono')
-  if (!person.owner)
-    return yield* engineError(
-      'invalid_usage',
-      'só um Dono cuida de uma Casa',
-      'not_owner',
-    )
+  if (!person.owner) return yield* engineError('invalid_usage', 'só um Dono cuida de uma Casa', 'not_owner')
   return person
 })
 
-const unknown = (slug: string) =>
-  engineError('unknown_household', `nenhuma Casa '${slug}'`)
+const unknown = (slug: string) => engineError('unknown_household', `nenhuma Casa '${slug}'`)
 
 /** The Casa, if the Dono is in it. */
 export const visible = (slug: string, dono: Person) =>
@@ -91,41 +83,23 @@ export const visible = (slug: string, dono: Person) =>
 
 const nameOf = (raw: string) => {
   const name = pyStrip(raw).replace(/\s+/g, ' ')
-  if (name === '')
-    return Effect.fail(
-      engineError(
-        'invalid_usage',
-        'a Casa precisa de um nome',
-        'name_required',
-      ),
-    )
+  if (name === '') return Effect.fail(engineError('invalid_usage', 'a Casa precisa de um nome', 'name_required'))
   if (name.length > NAME_MAX)
-    return Effect.fail(
-      engineError(
-        'invalid_usage',
-        `o nome da Casa vai até ${NAME_MAX} letras`,
-        'name_too_long',
-      ),
-    )
+    return Effect.fail(engineError('invalid_usage', `o nome da Casa vai até ${NAME_MAX} letras`, 'name_too_long'))
   return Effect.succeed(name)
 }
 
 /** One commit, by the Dono, that changes the Casa she can see. */
-export const change = <A>(
+const change = <A>(
   slug: string,
   message: string,
-  use: (
-    h: Household,
-    dono: Person,
-    db: Connection | null,
-  ) => Effect.Effect<A, EngineError | SqliteError, DataStore>,
+  use: (h: Household, dono: Person, db: Connection | null) => Effect.Effect<A, EngineError | SqliteError, DataStore>,
 ): Effect.Effect<A, WriteError, DataStore | Run> =>
   Effect.gen(function* () {
     const dono = yield* requester
     const store = yield* DataStore
-    return yield* store.transactionFiles(
-      { author: authorOf(dono), message: `casa ${message} ${slug}` },
-      (db) => Effect.flatMap(visible(slug, dono), (h) => use(h, dono, db)),
+    return yield* store.transactionFiles({ author: authorOf(dono), message: `casa ${message} ${slug}` }, (db) =>
+      Effect.flatMap(visible(slug, dono), (h) => use(h, dono, db)),
     )
   })
 
@@ -162,27 +136,25 @@ export const createHousehold = (
     const today = (yield* Run).today
     const claimed = yield* claimedSet
     const store = yield* DataStore
-    return yield* store.transactionFiles(
-      { author: authorOf(dono), message: `casa criar ${name}` },
-      (db) =>
-        Effect.gen(function* () {
-          const household: Household = {
-            slug: yield* freeSlug(name),
-            name,
-            members,
-            createdBy: dono.slug,
-            createdOn: today,
-            defaults: {},
-            services: [],
-            list: [],
-            episodes: [],
-            arrivals: new Map(),
-            rest: new Map(),
-          }
-          yield* writeHousehold(household)
-          yield* followAcross(db, claimed, members, members, today)
-          return toJson(household)
-        }),
+    return yield* store.transactionFiles({ author: authorOf(dono), message: `casa criar ${name}` }, (db) =>
+      Effect.gen(function* () {
+        const household: Household = {
+          slug: yield* freeSlug(name),
+          name,
+          members,
+          createdBy: dono.slug,
+          createdOn: today,
+          defaults: {},
+          services: [],
+          list: [],
+          episodes: [],
+          arrivals: new Map(),
+          rest: new Map(),
+        }
+        yield* writeHousehold(household)
+        yield* followAcross(db, claimed, members, members, today)
+        return toJson(household)
+      }),
     )
   })
 
@@ -190,32 +162,19 @@ export const createHousehold = (
 export const readHousehold = (input: {
   readonly household: string
 }): Effect.Effect<HouseholdJson, EngineError, DataStore | Run> =>
-  Effect.flatMap(requester, (dono) =>
-    Effect.map(visible(input.household, dono), toJson),
-  )
+  Effect.flatMap(requester, (dono) => Effect.map(visible(input.household, dono), toJson))
 
 /** The Casas the Pessoa (the Dono when none) is in that the Dono is in
  * too, by name. */
 export const listHouseholds = (input: {
   readonly person?: string
-}): Effect.Effect<
-  { readonly households: readonly HouseholdJson[] },
-  EngineError,
-  DataStore | Run
-> =>
+}): Effect.Effect<{ readonly households: readonly HouseholdJson[] }, EngineError, DataStore | Run> =>
   Effect.gen(function* () {
     const dono = yield* requester
-    const person =
-      input.person === undefined ? dono : yield* resolvePerson(input.person)
+    const person = input.person === undefined ? dono : yield* resolvePerson(input.person)
     const households = (yield* readHouseholds)
-      .filter(
-        (h) => h.members.includes(dono.slug) && h.members.includes(person.slug),
-      )
-      .sort(
-        (a, b) =>
-          casefold(a.name).localeCompare(casefold(b.name)) ||
-          a.slug.localeCompare(b.slug),
-      )
+      .filter((h) => h.members.includes(dono.slug) && h.members.includes(person.slug))
+      .sort((a, b) => casefold(a.name).localeCompare(casefold(b.name)) || a.slug.localeCompare(b.slug))
     return { households: households.map(toJson) }
   })
 
@@ -239,44 +198,31 @@ export interface MemberInput {
 
 /** Puts the Pessoa in the Casa; one already in it changes nothing. She
  * and every other member with a Conta follow each other (#1153). */
-export const addHouseholdMember = (
-  input: MemberInput,
-): Effect.Effect<HouseholdJson, WriteError, DataStore | Run | Environment> =>
+export const addHouseholdMember = (input: MemberInput): Effect.Effect<HouseholdJson, WriteError, DataStore | Run | Environment> =>
   Effect.gen(function* () {
     const today = (yield* Run).today
     const claimed = yield* claimedSet
-    return yield* change(
-      input.household,
-      `pôr ${input.person} em`,
-      (h, _, db) =>
-        Effect.gen(function* () {
-          const person = yield* resolvePerson(input.person)
-          if (h.members.includes(person.slug)) return toJson(h)
-          const added = { ...h, members: [...h.members, person.slug] }
-          yield* writeHousehold(added)
-          yield* followAcross(db, claimed, [person.slug], added.members, today)
-          return toJson(added)
-        }),
+    return yield* change(input.household, `pôr ${input.person} em`, (h, _, db) =>
+      Effect.gen(function* () {
+        const person = yield* resolvePerson(input.person)
+        if (h.members.includes(person.slug)) return toJson(h)
+        const added = { ...h, members: [...h.members, person.slug] }
+        yield* writeHousehold(added)
+        yield* followAcross(db, claimed, [person.slug], added.members, today)
+        return toJson(added)
+      }),
     )
   })
 
 /** Takes the Pessoa out of the Casa; the last Dono member stays. */
-export const removeHouseholdMember = (
-  input: MemberInput,
-): Effect.Effect<HouseholdJson, WriteError, DataStore | Run> =>
+export const removeHouseholdMember = (input: MemberInput): Effect.Effect<HouseholdJson, WriteError, DataStore | Run> =>
   change(input.household, `tirar ${input.person} de`, (h) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
       if (!h.members.includes(person.slug))
-        return yield* engineError(
-          'invalid_usage',
-          `${person.name} não está em "${h.name}"`,
-          'not_member',
-        )
+        return yield* engineError('invalid_usage', `${person.name} não está em "${h.name}"`, 'not_member')
       const members = h.members.filter((m) => m !== person.slug)
-      const owners = new Set(
-        (yield* readPeople).filter((p) => p.owner).map((p) => p.slug),
-      )
+      const owners = new Set((yield* readPeople).filter((p) => p.owner).map((p) => p.slug))
       if (!members.some((m) => owners.has(m)))
         return yield* engineError(
           'invalid_usage',
@@ -296,9 +242,7 @@ export const setHouseholdDefaults = (input: {
   readonly defaults: PresetFields
 }): Effect.Effect<HouseholdJson, WriteError, DataStore | Run | Environment> =>
   Effect.gen(function* () {
-    const defaults = yield* checkPresetFields(input.defaults, (why) =>
-      engineError('invalid_usage', `padrões da Casa: ${why}`),
-    )
+    const defaults = yield* checkPresetFields(input.defaults, (why) => engineError('invalid_usage', `padrões da Casa: ${why}`))
     return yield* change(input.household, 'padrões de', (h) =>
       Effect.gen(function* () {
         const changed = { ...h, defaults }
@@ -310,17 +254,13 @@ export const setHouseholdDefaults = (input: {
 
 /** The Casa a request names, by slug or by name, as the request's Dono
  * sees it: one she is not in does not exist to her. */
-export const requestedHousehold = (
-  named: string,
-): Effect.Effect<Household, EngineError, DataStore | Run> =>
+export const requestedHousehold = (named: string): Effect.Effect<Household, EngineError, DataStore | Run> =>
   Effect.gen(function* () {
     const dono = yield* requester
     const bySlug = yield* readHouseholdFile(named)
     if (bySlug !== null && bySlug.members.includes(dono.slug)) return bySlug
     const wanted = casefold(pyStrip(named))
-    const byName = (yield* readHouseholds).find(
-      (h) => h.members.includes(dono.slug) && casefold(h.name) === wanted,
-    )
+    const byName = (yield* readHouseholds).find((h) => h.members.includes(dono.slug) && casefold(h.name) === wanted)
     return byName ?? (yield* unknown(named))
   })
 
@@ -332,16 +272,10 @@ export interface SessionHousehold {
   readonly deleted: boolean
 }
 
-export const sessionHousehold = (
-  slug: string,
-  viewer: string | null,
-): Effect.Effect<SessionHousehold, EngineError, DataStore> =>
+export const sessionHousehold = (slug: string, viewer: string | null): Effect.Effect<SessionHousehold, EngineError, DataStore> =>
   Effect.map(readHouseholdFile(slug), (h) => ({
     household: slug,
-    name:
-      h !== null && viewer !== null && h.members.includes(viewer)
-        ? h.name
-        : null,
+    name: h !== null && viewer !== null && h.members.includes(viewer) ? h.name : null,
     deleted: h === null,
   }))
 
@@ -349,11 +283,7 @@ export const sessionHousehold = (
  * that no longer finds one. */
 export const deleteHousehold = (input: {
   readonly household: string
-}): Effect.Effect<
-  { readonly household: string },
-  WriteError,
-  DataStore | Run
-> =>
+}): Effect.Effect<{ readonly household: string }, WriteError, DataStore | Run> =>
   change(input.household, 'excluir', (h) =>
     Effect.gen(function* () {
       const store = yield* DataStore
@@ -363,3 +293,597 @@ export const deleteHousehold = (input: {
       return { household: h.slug }
     }),
   )
+
+// The Lista da Casa [household list] (#502): the films a Casa wants to see ("queremos ver"). Any member puts a film
+// on it or takes one off: a Dono as herself, a Presente through the Link da Sessão with the Session's Dono signing
+// (`person` names her). Each entry keeps who put it and when; a film already on the list stays as it was. Written
+// in the Casa's own document (`list`, `Household.ts`), through `DataStore`.
+//
+// In a Session of the Casa, each film on the list gets a bonus in the Regra's score and the line "na lista da Casa
+// (Iara pôs)" (`recommendation/signals/household-list.ts`), and Só das listas keeps it.
+
+/** A film on the Lista da Casa, as the edges show it. */
+export interface HouseholdListFilm {
+  /** The IMDb id. */
+  readonly film: string
+  /** The Catálogo's title, or the id when the film left it. */
+  readonly title: string
+  readonly year: number | null
+  /** Who put it there: her slug and her name. */
+  readonly addedBy: string
+  readonly addedByName: string
+  /** `YYYY-MM-DD`. */
+  readonly addedOn: string
+}
+
+/** The Lista da Casa, the latest first. */
+export interface HouseholdList {
+  readonly household: string
+  readonly films: ReadonlyArray<HouseholdListFilm>
+}
+
+export interface HouseholdListInput {
+  readonly household: string
+  /** The film's IMDb id. */
+  readonly film: string
+  /** The member who puts or takes it (slug, name or alias); the request's
+   * Dono when absent. A Presente on the Link da Sessão names herself. */
+  readonly person?: string
+}
+
+type ListWriteError = EngineError | SqliteError | GitError
+
+/** The member the change is by: `person`, or the Dono. */
+const memberOf = (h: Household, dono: Person, person: string | undefined) =>
+  Effect.gen(function* () {
+    if (person === undefined) return dono
+    const found = yield* resolvePerson(person)
+    if (!h.members.includes(found.slug))
+      return yield* engineError('invalid_usage', `${found.name} não está em "${h.name}"`, 'not_member')
+    return found
+  })
+
+const listOf = (h: Household): Effect.Effect<HouseholdList, EngineError | SqliteError, DataStore | Sqlite> =>
+  Effect.gen(function* () {
+    const names = new Map((yield* readPeople).map((p) => [p.slug, p.name] as const))
+    const rows = yield* (yield* Sqlite).read((db) =>
+      db.all(
+        `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
+          WHERE id IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(h.list.map((e) => e.film)),
+      ),
+    )
+    const films = new Map(rows.map((row) => [text(row, 'id'), row]))
+    return {
+      household: h.slug,
+      films: h.list.toReversed().map((e) => {
+        const row = films.get(e.film)
+        const year = row?.['ano']
+        return {
+          film: e.film,
+          title: row === undefined ? e.film : text(row, 'titulo'),
+          year: typeof year === 'number' ? year : null,
+          addedBy: e.addedBy,
+          addedByName: names.get(e.addedBy) ?? e.addedBy,
+          addedOn: e.addedOn,
+        }
+      }),
+    }
+  })
+
+/** The Lista da Casa, to a Dono in the Casa. */
+export const readHouseholdList = (input: {
+  readonly household: string
+}): Effect.Effect<HouseholdList, EngineError | SqliteError, DataStore | Sqlite | Run> =>
+  Effect.gen(function* () {
+    const dono = yield* requester
+    return yield* listOf(yield* visible(input.household, dono))
+  })
+
+/** The film must be in the Catálogo. */
+const knownFilm = (film: string) =>
+  Effect.gen(function* () {
+    const row = yield* (yield* Sqlite).read((db) => db.get('SELECT id FROM filmes WHERE id = ?', film))
+    if (row === undefined) return yield* engineError('unknown_film', `nenhum filme '${film}' no Catálogo`)
+  })
+
+/** Puts the film on the Lista da Casa, by `person` or the Dono; a film
+ * already on it stays as it was. */
+export const addToHouseholdList = (
+  input: HouseholdListInput,
+): Effect.Effect<HouseholdList, ListWriteError, DataStore | Sqlite | Run> =>
+  Effect.gen(function* () {
+    yield* knownFilm(input.film)
+    const today = (yield* Run).today
+    const h = yield* change(input.household, `listar ${input.film} em`, (h, dono) =>
+      Effect.gen(function* () {
+        const by = yield* memberOf(h, dono, input.person)
+        if (h.list.some((e) => e.film === input.film)) return h
+        const added: Household = {
+          ...h,
+          list: [...h.list, { film: input.film, addedBy: by.slug, addedOn: today }],
+        }
+        yield* writeHousehold(added)
+        return added
+      }),
+    )
+    return yield* listOf(h)
+  })
+
+/** Takes the film off the Lista da Casa, by `person` or the Dono; a film
+ * not on it changes nothing. */
+export const removeFromHouseholdList = (
+  input: HouseholdListInput,
+): Effect.Effect<HouseholdList, ListWriteError, DataStore | Sqlite | Run> =>
+  Effect.gen(function* () {
+    const h = yield* change(input.household, `deslistar ${input.film} de`, (h, dono) =>
+      Effect.gen(function* () {
+        yield* memberOf(h, dono, input.person)
+        if (!h.list.some((e) => e.film === input.film)) return h
+        const removed = {
+          ...h,
+          list: h.list.filter((e) => e.film !== input.film),
+        }
+        yield* writeHousehold(removed)
+        return removed
+      }),
+    )
+    return yield* listOf(h)
+  })
+
+/** The Lista of a Session's Casa, film → who put it there (her name), for
+ * the recommendation; empty when the Casa is gone. No member check: the
+ * Session already belongs to the Casa. */
+export const householdListFilms = (household: string): Effect.Effect<ReadonlyMap<string, string>, EngineError, DataStore> =>
+  Effect.gen(function* () {
+    const h = yield* readHouseholdFile(household)
+    if (h === null || h.list.length === 0) return new Map()
+    const names = new Map((yield* readPeople).map((p) => [p.slug, p.name] as const))
+    return new Map(h.list.map((e) => [e.film, names.get(e.addedBy) ?? e.addedBy] as const))
+  })
+
+/** A member who saw a film, and the day of her latest Já visto of it. */
+export interface HouseholdSeenBy {
+  readonly person: string
+  readonly name: string
+  /** `YYYY-MM-DD`. */
+  readonly date: string
+}
+
+/** Most films the search asks about at once. */
+const SEEN_FILMS_MAX = 50
+
+/** Which members of the Casa saw some films. */
+export interface HouseholdSeen {
+  /** The Casa's members, in its order. */
+  readonly members: ReadonlyArray<string>
+  /** Film → the members with a Já visto of it, in the Casa's order; a
+   * film nobody saw is not there. */
+  readonly films: Readonly<Record<string, ReadonlyArray<HouseholdSeenBy>>>
+}
+
+/** Which members of the Casa saw each of `films` (#1104), for the
+ * Queremos ver search to say so before a film goes on the list. To a Dono
+ * outside the Casa, it does not exist. */
+export const householdSeen = (input: {
+  readonly household: string
+  readonly films: ReadonlyArray<string>
+}): Effect.Effect<HouseholdSeen, EngineError | SqliteError, DataStore | Sqlite | Run> =>
+  Effect.gen(function* () {
+    const h = yield* visible(input.household, yield* requester)
+    const films = [...new Set(input.films)].slice(0, SEEN_FILMS_MAX)
+    if (films.length === 0) return { members: h.members, films: {} }
+    const names = new Map((yield* readPeople).map((p) => [p.slug, p.name] as const))
+    const rows = yield* (yield* Sqlite).read((db) =>
+      db.all(
+        `SELECT filme_id, pessoa, max(data) AS data FROM ja_vistos
+          WHERE filme_id IN (SELECT value FROM json_each(?1))
+            AND pessoa IN (SELECT value FROM json_each(?2))
+          GROUP BY filme_id, pessoa`,
+        JSON.stringify(films),
+        JSON.stringify(h.members),
+      ),
+    )
+    const seen: Record<string, HouseholdSeenBy[]> = {}
+    for (const row of rows) {
+      const film = text(row, 'filme_id')
+      const person = text(row, 'pessoa')
+      ;(seen[film] ??= []).push({
+        person,
+        name: names.get(person) ?? person,
+        date: text(row, 'data'),
+      })
+    }
+    const order = (p: HouseholdSeenBy) => h.members.indexOf(p.person)
+    for (const film of Object.keys(seen)) seen[film]!.sort((a, b) => order(a) - order(b))
+    return { members: h.members, films: seen }
+  })
+
+// What a Casa wants to see, as the Chegou reads it (#657, #1176): the films on its members' current Watchlists,
+// less what each has seen (as Só das listas reads them), and the films on the Lista da Casa (#502), which stay
+// until someone takes them off. Read by the daily check (`notifications/kinds/arrival.ts`) and by the Chegou page
+// (`arrivals.ts`), so both name the same lists.
+
+/** A film the Casa wants: its title and whose list it is on. */
+interface WantedFilm {
+  readonly title: string
+  readonly year: number | null
+  /** The members with it on their Watchlist, by slug. */
+  readonly by: ReadonlyArray<string>
+  /** It is on the Lista da Casa. */
+  readonly household: boolean
+}
+
+/** The films the Casa wants, by id, in id order; a film that left the
+ * Catálogo is not there. */
+export const wantedFilms = (household: Household) =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) =>
+      Effect.map(
+        db.all(
+          `SELECT x.pessoa, f.id AS filme_id, f.ano,
+                  ${displayTitleSql('f')} AS titulo
+             FROM (
+               SELECT DISTINCT w.pessoa, w.filme_id
+               ${WANTED}
+                 AND w.pessoa IN (SELECT value FROM json_each(?1))
+               UNION ALL
+               SELECT NULL, value FROM json_each(?2)
+             ) x JOIN filmes f ON f.id = x.filme_id
+            ORDER BY f.id, x.pessoa`,
+          JSON.stringify(household.members),
+          JSON.stringify(household.list.map((e) => e.film)),
+        ),
+        (rows) => {
+          const films = new Map<string, WantedFilm>()
+          for (const row of rows) {
+            const id = text(row, 'filme_id')
+            const person = row['pessoa']
+            const year = row['ano']
+            const before = films.get(id)
+            films.set(id, {
+              title: text(row, 'titulo'),
+              year: typeof year === 'number' ? year : null,
+              by: typeof person === 'string' ? [...(before?.by ?? []), person] : (before?.by ?? []),
+              household: (before?.household ?? false) || person === null,
+            })
+          }
+          return films
+        },
+      ),
+    ),
+  )
+
+const and = (parts: ReadonlyArray<string>) =>
+  parts.length <= 1 ? parts.join('') : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
+
+/** "Está na sua lista e na de Iara", as `person` reads it; the Lista da
+ * Casa comes last ("Está na lista de Iara e na da Casa"). */
+export const whoseList = (
+  person: string,
+  wanted: Pick<WantedFilm, 'by' | 'household'>,
+  names: ReadonlyMap<string, string>,
+): string => {
+  const others = wanted.by.filter((p) => p !== person).map((p) => names.get(p) ?? p)
+  const tails = [...(others.length === 0 ? [] : [`de ${and(others)}`]), ...(wanted.household ? ['da Casa'] : [])]
+  const parts = wanted.by.includes(person)
+    ? ['na sua lista', ...tails.map((tail) => `na ${tail}`)]
+    : tails.map((tail, i) => (i === 0 ? `na lista ${tail}` : `na ${tail}`))
+  return `Está ${and(parts)}`
+}
+
+// The Chegou page's read (#1176, map #1173): what arrived on the Serviços of the Dono's Casas, the newest day
+// first. It reads only what the daily check (#657, `notifications/kinds/arrival.ts`) already wrote: `arrivals:` of
+// each Casa (film and day) and `household-offers/<slug>.json` (the services the film was on at that check); no film
+// is asked of TMDB here. The service's name and logo come from the list of Brazil's services the Casa picks from
+// (#494, 7 days in the cache); without it the service goes out by its id alone.
+//
+// A film shows while the Casa still wants it (a member's Watchlist, less what she has seen, or the Lista da Casa)
+// and one of the Casa's Serviços of today had it at that check, under any of its TMDB ids (#1696): the first of
+// them, in the Casa's order. A Casa the Dono is not in is not read. Pages by a cursor over the total order (day,
+// newest first; then the Casa's slug and the film's id).
+
+export const ARRIVALS_PAGE_SIZE = 20
+const ARRIVALS_PAGE_MAX = 60
+
+/** A film that arrived on a Serviço of a Casa. */
+export interface ArrivalItem {
+  /** The Casa's slug and name. */
+  readonly household: string
+  readonly householdName: string
+  /** The IMDb id. */
+  readonly film: string
+  readonly title: string
+  readonly year: number | null
+  /** The day the check found it: `YYYY-MM-DD`. */
+  readonly day: string
+  /** The Casa's service it arrived on; `name` and `logo` are null when
+   * the list of services could not be read. */
+  readonly service: {
+    readonly id: number
+    readonly name: string | null
+    readonly logo: string | null
+  }
+  /** "Está na sua lista e na de Iara", as the Dono reads it. */
+  readonly whose: string
+}
+
+export interface ArrivalsPage {
+  readonly items: ReadonlyArray<ArrivalItem>
+  /** The `before` of the next page; null on the last. */
+  readonly next: string | null
+  /** The Dono's Casas, and how many of them have Serviços: what an empty
+   * page says is missing. */
+  readonly households: number
+  readonly withServices: number
+}
+
+export interface ArrivalsInput {
+  /** One Casa's slug; all the Dono's Casas without it. */
+  readonly household?: string
+  /** The `next` of the page before. */
+  readonly before?: string
+  readonly limit?: number
+}
+
+const cursorOf = (item: ArrivalItem) => `${item.day}|${item.household}|${item.film}`
+
+/** Newest day first; then the Casa and the film, so no page repeats. */
+const inOrder = (a: ArrivalItem, b: ArrivalItem) =>
+  b.day.localeCompare(a.day) || a.household.localeCompare(b.household) || a.film.localeCompare(b.film)
+
+/** Whether `item` comes after the cursor `before` in the page order. */
+const after = (item: ArrivalItem, before: string) => {
+  const [day = '', household = '', film = ''] = before.split('|')
+  return inOrder(item, { ...item, day, household, film }) > 0
+}
+
+/** The first of the Casa's services, in its order, that had the film at
+ * its check, under any of the service's TMDB ids (#1696). */
+const firstServiceWith = (h: Household, had: ReadonlyArray<number>, services: ReadonlyArray<StreamingService> | null) =>
+  h.services.find((service) => had.some((offered) => serviceIds(services, service).has(offered)))
+
+/** One Casa's arrivals that still show, in no order. */
+const arrivalsOf = (
+  h: Household,
+  viewer: string,
+  names: ReadonlyMap<string, string>,
+  services: ReadonlyArray<StreamingService> | null,
+) =>
+  Effect.gen(function* () {
+    if (h.arrivals.size === 0 || h.services.length === 0) return []
+    const wanted = yield* wantedFilms(h)
+    const offers = yield* readHouseholdOffers(h.slug)
+    return [...h.arrivals].flatMap(([film, day]): ArrivalItem[] => {
+      const want = wanted.get(film)
+      const had = offers[film]?.services ?? []
+      const id = firstServiceWith(h, had, services)
+      if (want === undefined || id === undefined) return []
+      const service = services === null ? undefined : serviceWithId(services, id)
+      return [
+        {
+          household: h.slug,
+          householdName: h.name,
+          film,
+          title: want.title,
+          year: want.year,
+          day,
+          service: {
+            id,
+            name: service?.name ?? null,
+            logo: service?.logo ?? null,
+          },
+          whose: whoseList(viewer, want, names),
+        },
+      ]
+    })
+  })
+
+/** A page of what arrived on the Serviços of the Dono's Casas. */
+export const householdArrivals = (
+  input: ArrivalsInput = {},
+): Effect.Effect<ArrivalsPage, EngineError | SqliteError, DataStore | Sqlite | Run | Tmdb> =>
+  Effect.gen(function* () {
+    const dono = yield* requester
+    const mine = (yield* readHouseholds).filter((h) => h.members.includes(dono.slug))
+    const read = mine.filter((h) => input.household === undefined || h.slug === input.household)
+    if (input.household !== undefined && read.length === 0)
+      return yield* engineError('unknown_household', `nenhuma Casa '${input.household}'`)
+    const names = new Map((yield* readPeople).map((p) => [p.slug, p.name] as const))
+    const listed = read.some((h) => h.arrivals.size > 0) ? yield* Effect.result((yield* Tmdb).streamingServices) : null
+    const services = listed !== null && Result.isSuccess(listed) ? listed.success : null
+    const all = (yield* Effect.forEach(read, (h) => arrivalsOf(h, dono.slug, names, services)))
+      .flat()
+      .filter((i) => input.before === undefined || after(i, input.before))
+      .toSorted(inOrder)
+    const limit = Math.min(Math.max(1, Math.trunc(input.limit ?? ARRIVALS_PAGE_SIZE)), ARRIVALS_PAGE_MAX)
+    const items = all.slice(0, limit)
+    return {
+      items,
+      next: all.length > limit ? cursorOf(items.at(-1)!) : null,
+      households: mine.length,
+      withServices: mine.filter((h) => h.services.length > 0).length,
+    }
+  })
+
+// Coleção da Casa [collection] (#656): the films a Casa owns, each on disc (`disc`: DVD, Blu-ray) or as a file
+// (`file`), in filmes-dados as `household-collections/<slug>.json`, a list of `{ film, format }` in the order they
+// came in. Any Dono member reads and edits it; to anyone else the Casa does not exist (`unknown_household`). Só o
+// que temos passes a film in the Coleção even with no offer in Brazil (`only_ours`, the line "na coleção da Casa");
+// it is no Fato and adds no utility.
+
+/** A film of the Coleção as the Casa page shows it. */
+export interface CollectionFilmJson {
+  readonly film: string
+  readonly title: string
+  readonly year: number | null
+  readonly format: CollectionFormat
+}
+
+export interface CollectionJson {
+  readonly household: string
+  /** In the order they came in; one that left the Catálogo is not shown. */
+  readonly films: ReadonlyArray<CollectionFilmJson>
+}
+
+/** The films with their title and year; one the Catálogo lacks is left
+ * out. */
+const collectionJson = (
+  db: Connection,
+  household: string,
+  stored: StoredCollection,
+): Effect.Effect<CollectionJson, SqliteError> =>
+  Effect.map(
+    Effect.forEach(stored, ({ film, format }) =>
+      Effect.map(
+        db.get(`SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`, film),
+        (row): CollectionFilmJson | null =>
+          row === undefined
+            ? null
+            : {
+                film,
+                title: String(row.titulo),
+                year: row.ano === null ? null : Number(row.ano),
+                format,
+              },
+      ),
+    ),
+    (films) => ({
+      household,
+      films: films.filter((f): f is CollectionFilmJson => f !== null),
+    }),
+  )
+
+/** The Coleção of a Casa the Dono is in. */
+export const householdCollection = (input: {
+  readonly household: string
+}): Effect.Effect<CollectionJson, EngineError | SqliteError, DataStore | Sqlite | Run> =>
+  Effect.gen(function* () {
+    const { household } = yield* readHousehold(input)
+    const stored = yield* readCollection(household)
+    return yield* (yield* Sqlite).read((db) => collectionJson(db, household, stored))
+  })
+
+const refused = (message: string) => Effect.fail(engineError('invalid_usage', message))
+
+/** Writes the Coleção, or takes the file out when it is empty. */
+const writeCollection = (slug: string, films: StoredCollection) =>
+  Effect.flatMap(DataStore, (store) =>
+    films.length === 0
+      ? store.remove(collectionFile(slug))
+      : store.write(collectionFile(slug), `${JSON.stringify(films, null, 2)}\n`),
+  )
+
+/** One commit that changes the Coleção of a Casa the Dono is in, and
+ * returns it. */
+const changeCollection = (
+  household: string,
+  message: string,
+  edit: (films: StoredCollection, db: Connection) => Effect.Effect<StoredCollection, EngineError | SqliteError>,
+): Effect.Effect<CollectionJson, EngineError | SqliteError | GitError, DataStore | Run> =>
+  change(household, message, (h, _, db) =>
+    Effect.gen(function* () {
+      if (db === null) return yield* engineError('missing_database', 'a Coleção precisa do banco para achar os filmes')
+      const films = yield* edit(yield* readCollection(h.slug), db)
+      yield* writeCollection(h.slug, films)
+      return yield* collectionJson(db, h.slug, films)
+    }),
+  )
+
+export interface AddToCollectionInput {
+  /** The Casa's slug. */
+  readonly household: string
+  /** A tconst of the Catálogo. */
+  readonly film: string
+  readonly format: CollectionFormat
+}
+
+/** Puts a film in the Coleção at the end, or changes the format of one it
+ * has, in place. */
+export const addToCollection = (input: AddToCollectionInput) =>
+  Effect.gen(function* () {
+    if (!/^tt\d+$/.test(input.film)) return yield* refused(`'${input.film}' não é um filme (tt...)`)
+    if (!COLLECTION_FORMATS.includes(input.format))
+      return yield* refused(`formato '${String(input.format)}': disc (disco) ou file (arquivo)`)
+    return yield* changeCollection(input.household, `coleção +${input.film} de`, (films, db) =>
+      Effect.gen(function* () {
+        const row = yield* db.get('SELECT 1 FROM filmes WHERE id = ?', input.film)
+        if (row === undefined) return yield* engineError('unknown_target', `'${input.film}' não está no Catálogo`)
+        const entry = { film: input.film, format: input.format }
+        return films.some((f) => f.film === input.film)
+          ? films.map((f) => (f.film === input.film ? entry : f))
+          : [...films, entry]
+      }),
+    )
+  })
+
+/** Takes a film out of the Coleção; one it does not have changes
+ * nothing. */
+export const removeFromCollection = (input: { readonly household: string; readonly film: string }) =>
+  changeCollection(input.household, `coleção -${input.film} de`, (films) =>
+    Effect.succeed(films.filter((f) => f.film !== input.film)),
+  )
+
+// A Casa's Serviços (#494): the streaming services of Brazil it has, TMDB provider ids, which Só o que temos reads
+// (#496). The list to pick from is TMDB's `/watch/providers/movie` for Brazil (JustWatch's data), the most common
+// first, cached 7 days like where to watch a film.
+//
+// Setting them replaces the Casa's list. A new id must be on TMDB's list (`unknown_service` otherwise); without the
+// list (no key, TMDB down) the Casa keeps or drops what it has but gains nothing (`source_unavailable`), so a Dono
+// can still take a service out.
+
+export interface StreamingServicesJson {
+  /** The services of Brazil, the most common first; null when TMDB did not
+   * answer. */
+  readonly services: ReadonlyArray<StreamingService> | null
+  /** TMDB's and JustWatch's notices, when the list came. */
+  readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION | typeof JUSTWATCH_ATTRIBUTION>
+  readonly warnings: ReadonlyArray<string>
+}
+
+/** The streaming services of Brazil a Casa picks from. */
+export const streamingServices: Effect.Effect<StreamingServicesJson, EngineError | SqliteError, Tmdb | Run> = Effect.gen(
+  function* () {
+    const run = yield* Run
+    const before = (yield* run.warnings).length
+    const services = yield* (yield* Tmdb).streamingServices
+    return {
+      services,
+      attributions: services === null ? [] : [TMDB_ATTRIBUTION, JUSTWATCH_ATTRIBUTION],
+      warnings: (yield* run.warnings).slice(before),
+    }
+  },
+)
+
+export interface HouseholdServicesInput {
+  readonly household: string
+  /** TMDB provider ids; the Casa's whole list, which replaces the one it
+   * had. */
+  readonly services: readonly number[]
+}
+
+/** Sets the Casa's Serviços, in the order given, each once. */
+export const setHouseholdServices = (
+  input: HouseholdServicesInput,
+): Effect.Effect<HouseholdJson, EngineError | SqliteError | GitError, DataStore | Tmdb | Run> =>
+  Effect.gen(function* () {
+    const wanted = [...new Set(input.services)]
+    // TMDB is asked before the write lock, and only when the Casa gains a
+    // service; inside it, the Casa is read again.
+    const before = yield* readHouseholdFile(input.household)
+    const gains = wanted.some((id) => !before?.services.includes(id))
+    const known = gains ? yield* (yield* Tmdb).streamingServices : null
+    return yield* change(input.household, 'serviços de', (h) =>
+      Effect.gen(function* () {
+        const added = wanted.filter((id) => !h.services.includes(id))
+        if (added.length > 0 && known === null)
+          return yield* engineError('source_unavailable', 'sem a lista de Serviços do TMDB, a Casa não ganha Serviço novo agora')
+        const unknown = added.find((id) => known === null || serviceWithId(known, id) === undefined)
+        if (unknown !== undefined)
+          return yield* engineError('invalid_usage', `nenhum Serviço ${unknown} no Brasil`, 'unknown_service')
+        const updated = { ...h, services: wanted }
+        yield* writeHousehold(updated)
+        return toJson(updated)
+      }),
+    )
+  })

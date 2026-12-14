@@ -1,164 +1,26 @@
 import { AppLink } from './ds/button'
-import { filmPath } from '#/content/releases-address'
-import type { ShelfFilm } from '#/platform/shelves'
+import { filmPath, listOf, RELEASE_MINIMUMS, releasesHref, type ReleasesSearch, RELEASES_PATH, tmdbFilmUrl } from '#/content/paths'
+import type { ShelfFilm } from '#/platform/sessions'
 import { buttonClass } from './ds/button-class'
-import { EmptyState } from './ds/empty-state'
-import { LoadMore } from './ds/load-more'
-import { PosterCard, PosterCardSkeleton } from './ds/poster-card'
+import { EmptyState } from './ds/notice'
+import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
+import { PosterCard, PosterCardSkeleton } from './ds/poster'
 import { SkeletonText } from './ds/skeleton'
-import type { MorePages } from './more-button'
-import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
-import { SHELF_PAGE } from './setup-steps'
-import { SocialPage } from './social-page'
+import { type MorePages, SocialPage } from './feed'
+import { SHELF_PAGE } from './session-actions'
+import type { ReleasesPage } from '#/platform/operations'
+import { cx } from './ds/cx'
+import { Icon } from './ds/icons'
+import { QuickMenu, type Choice } from './gallery'
+import { TriToggle } from './list-filters'
+import type { Release } from '@filmes/engine'
+import { shortDate } from './dates'
+import { ExploreTabs } from './explore-tabs'
 
-// The shelf label, DESIGN.md's signature: the black rail with the light
-// label inside, the night's request as one line of items split by coloured
-// dots (orange, green, pink, repeating), and the Dono's words in marker on
-// the yellow paper beside it. A screen reader gets the whole request from
-// the `aria-label`; the items and the dots are hidden from it (The Shelf
-// Label Rule). What she added later (an acrescentar of the Cartaz) goes on
-// papers of its own under the first, tilted the other way (#272).
-
-const DOTS = ['bg-sticker-orange', 'bg-sticker-green', 'bg-sticker-pink']
-
-/** An item of the label, after its dot. On the wrapping label, each dot
- * goes with the item after it, so a line never ends on a dot. */
-function LabelItem({
-  item,
-  index,
-  single,
-}: {
-  item: string
-  index: number
-  single: boolean
-}) {
-  const dot = single
-    ? 'mx-sm mb-0.5 inline-block size-2 align-middle'
-    : 'size-2 shrink-0'
-  const mark = index > 0 && (
-    <span
-      aria-hidden="true"
-      className={`${dot} rounded-round ${DOTS[(index - 1) % DOTS.length]}`}
-    />
-  )
-  if (single)
-    return (
-      <>
-        {mark}
-        <span aria-hidden="true">{item}</span>
-      </>
-    )
-  return (
-    <span aria-hidden="true" className="flex min-w-0 items-center gap-x-sm">
-      {mark}
-      <span>{item}</span>
-    </span>
-  )
-}
-
-/** The night's request on the shelf label. `label` is what a screen reader
- * hears, with the words spelled out, when not the items in a row. */
-export function ShelfLabel({
-  items,
-  label,
-  note,
-  added = [],
-  compact = false,
-  single = false,
-  tag,
-}: {
-  items: readonly string[]
-  label?: string
-  /** What the Dono said, on the yellow paper; none without it. */
-  note?: string | null
-  /** What she added since, each on its own paper, after `note`. */
-  added?: readonly string[]
-  /** 15px on the label and 16px on the paper: Claude's inline card and
-   * the top of its fullscreen. `narrow`: the full label, and the paper
-   * compact on a phone, as the fullscreen's: the host without one (#351). */
-  compact?: boolean | 'narrow'
-  /** One line, cut with an ellipsis: the top of Claude's fullscreen on a
-   * phone, where the label is all that stays fixed (#277). */
-  single?: boolean
-  /** A short word beside the label, in meta: the version ("v2"). */
-  tag?: string
-}) {
-  return (
-    <div className="flex flex-col items-start gap-xs">
-      <div className="flex max-w-full items-center gap-sm">
-        <div
-          role="img"
-          aria-label={label ?? items.join(' · ')}
-          className="min-w-0 rounded-rail bg-case p-1.25"
-        >
-          {/* `text-shelf`, not `text-shelf-label`: the colour of the same name
-           * would paint the text in the label's own colour. */}
-          <p
-            className={`rounded-plate bg-shelf-label px-md pt-1.75 pb-xs font-display text-on-sticker uppercase ${
-              compact === true ? 'text-shelf-compact' : 'text-shelf'
-            } ${single ? 'truncate' : 'flex flex-wrap items-center gap-x-sm gap-y-2xs'}`}
-          >
-            {items.map((item, index) => (
-              <LabelItem key={item} item={item} index={index} single={single} />
-            ))}
-          </p>
-        </div>
-        {tag && (
-          <span className="shrink-0 font-display text-meta text-ink-2">
-            {tag}
-          </span>
-        )}
-      </div>
-      {note && <HandNote compact={compact}>{note}</HandNote>}
-      {added.map((words) => (
-        <HandNote key={words} compact={compact} tilt="right">
-          {`+ ${words}`}
-        </HandNote>
-      ))}
-    </div>
-  )
-}
-
-/** The hand's size: 16px when compact, 18px when not, and 16px below
- * 560px only when narrow. */
-const HAND = {
-  compact: 'text-hand-compact',
-  narrow: 'text-hand-compact min-[560px]:text-hand',
-  full: 'text-hand',
-} as const
-
-/** The yellow paper with a short phrase in marker, stuck at -2° (The Hand
- * Is Short Rule: one sentence, never a number to check). It keeps 2px off
- * each side, so the turned corners of a paper as wide as its row stay
- * inside it, and a frame never scrolls sideways (#351). */
-export function HandNote({
-  children,
-  compact = false,
-  tilt = 'left',
-}: {
-  children: string
-  /** `narrow`: compact on a phone only. */
-  compact?: boolean | 'narrow'
-  /** -2°, or 1.5° the other way for a paper added under another. */
-  tilt?: 'left' | 'right'
-}) {
-  const hand =
-    compact === 'narrow' ? HAND.narrow : compact ? HAND.compact : HAND.full
-  return (
-    <p
-      className={`${tilt === 'left' ? '-rotate-2' : 'rotate-[1.5deg]'} mx-0.5 max-w-[calc(100%-4px)] rounded-note bg-sticker-yellow px-xl pt-1.25 pb-2xs font-hand text-on-sticker ${hand}`}
-    >
-      {children}
-    </p>
-  )
-}
-
-// A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of
-// a Hoje row leads. Every film the shelf keeps (up to 100), in her taste
-// order (the Recomendação's), as a grid of posters that grows as it
-// scrolls, as the Galeria's (#894): the next page comes when its end nears
-// the screen, and "Mais filmes" at the foot asks for it by hand. The way
-// back is Hoje, and the bar marks Hoje's tab.
+// A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
+// keeps (up to 100), in her taste order (the Recomendação's), as a grid of posters that grows as it scrolls, as the
+// Galeria's (#894): the next page comes when its end nears the screen, and "Mais filmes" at the foot asks for it by
+// hand. The way back is Hoje, and the bar marks Hoje's tab.
 
 /** The grid's columns, as its classes lay them out. */
 const COLUMNS: GridColumns = [
@@ -190,11 +52,7 @@ export function ShelfScreen({
   const hasMore = page.next !== null && more !== undefined
   const auto = hasMore && !more.failed ? more.more : undefined
   return (
-    <SocialPage
-      title={page.title}
-      lead={SHELF_PAGE.lead(page.total)}
-      back={BACK}
-    >
+    <SocialPage title={page.title} lead={SHELF_PAGE.lead(page.total)} back={BACK}>
       <VirtualGrid
         items={page.films}
         keyOf={(film) => film.id}
@@ -218,14 +76,7 @@ export function ShelfScreen({
           />
         )}
       />
-      {hasMore && (
-        <LoadMore
-          loading={more.loading}
-          failed={more.failed}
-          words={SHELF_PAGE.pages}
-          onMore={more.more}
-        />
-      )}
+      {hasMore && <LoadMore loading={more.loading} failed={more.failed} words={SHELF_PAGE.pages} onMore={more.more} />}
     </SocialPage>
   )
 }
@@ -260,5 +111,370 @@ export function UnknownShelf() {
         {unknown.lead}
       </EmptyState>
     </SocialPage>
+  )
+}
+
+const RELEASES = {
+  title: 'Lançamentos',
+  lead: 'Nos cinemas do Brasil e estreando nos próximos três meses.',
+  sections: { now: 'Nos cinemas', coming: 'Chegando' },
+  empty: {
+    now: 'Nada nos cinemas agora.',
+    coming: 'Nada estreando nos próximos meses.',
+  },
+  /** The Ordenar button (#1543). */
+  sort: {
+    label: 'Ordenar',
+    by: (order: string) => `Ordenar: ${order}`,
+    data: 'Data',
+    nota: 'Nota prevista',
+  },
+  /** The filter row (#1543). */
+  filters: {
+    genre: 'Gênero',
+    where: 'Onde assistir',
+    cinema: 'Cinema',
+    justWatch: 'dados: JustWatch',
+    predicted: 'Nota prevista',
+    any: 'Tanto faz',
+    atLeast: (n: number) => `${n} ou mais`,
+    predictedChip: (n: number) => `Prevista ${n}+`,
+    list: 'Na minha lista',
+    seenAny: 'Tanto faz',
+    seenYes: 'Já vi',
+    seenNo: 'Não vi',
+  },
+  /** With Na minha lista, Já vi or Nota prevista mínima on (#1543). */
+  outside: (n: number) =>
+    n === 1
+      ? '1 filme fora do Catálogo ficou de fora: não sabemos se você o viu nem a sua Nota prevista.'
+      : `${n} filmes fora do Catálogo ficaram de fora: não sabemos se você os viu nem a sua Nota prevista.`,
+  /** The filters left nothing. */
+  filteredEmpty: 'Nenhum lançamento com esses filtros',
+  filteredEmptyHint: 'Tire um filtro ou troque os outros.',
+  clearFilters: 'Tirar os filtros',
+  count: (n: number) => (n === 1 ? '1 filme' : `${n} filmes`),
+  tmdb: 'no TMDB',
+  tmdbLabel: (title: string) => `${title} no TMDB`,
+  noSourceTitle: 'O TMDB não respondeu',
+  noSource: 'Os lançamentos vêm do TMDB, que não respondeu agora. Tente de novo daqui a pouco.',
+  failed: 'Não deu para carregar os lançamentos agora',
+  failedHint: 'Tente de novo daqui a pouco.',
+} as const
+
+// The Lançamentos' filter row (#1543): Gênero (TMDB's genres of the window's releases), Onde assistir (Cinema, or one
+// of the services of the Galeria's row), Nota prevista mínima, Na minha lista, Já vi as the toggle triplo, and
+// Ordenar (Data, Nota prevista). The same chips and menus as Explorar's Catálogo; every choice is a link to the page
+// with it, so the row works before the JavaScript, and with it (`go`) a tap stays on the page.
+
+type Go = (next: ReleasesSearch) => void
+
+/** The query with one value set, or dropped when it is `undefined`. */
+function withValue<K extends keyof ReleasesSearch>(search: ReleasesSearch, key: K, value: ReleasesSearch[K] | undefined): ReleasesSearch {
+  const { [key]: _gone, ...rest } = search
+  return value === undefined ? rest : { ...rest, [key]: value }
+}
+
+/** The query with `value` turned on or off in a comma list field. */
+function toggled(search: ReleasesSearch, key: 'genero' | 'onde', value: string): ReleasesSearch {
+  const now = listOf(search[key])
+  const next = now.includes(value) ? now.filter((v) => v !== value) : [...now, value]
+  return withValue(search, key, next.length === 0 ? undefined : next.join(','))
+}
+
+const listChoices = (
+  search: ReleasesSearch,
+  key: 'genero' | 'onde',
+  values: ReadonlyArray<{ value: string; label: string }>,
+): Choice<ReleasesSearch>[] => {
+  const on = new Set(listOf(search[key]))
+  return values.map(({ value, label }) => ({
+    key: value,
+    label,
+    on: on.has(value),
+    next: toggled(search, key, value),
+  }))
+}
+
+/** Na minha lista: a chip that is a link, on or off. */
+function ListChip({ search, go }: { search: ReleasesSearch; go?: Go }) {
+  const on = search.lista === 'sim'
+  const next = withValue(search, 'lista', on ? undefined : 'sim')
+  return (
+    <AppLink
+      href={releasesHref(next)}
+      aria-current={on ? 'true' : undefined}
+      onClick={
+        go &&
+        ((event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return
+          event.preventDefault()
+          go(next)
+        })
+      }
+      className={cx(
+        'inline-flex min-h-11 items-center gap-1 rounded-sm border-(length:--border-width-stroke) px-3 font-ui text-control-s no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
+        on ? 'border-brand-ink bg-brand-tint text-brand-ink' : 'border-line-strong bg-raised text-fg hover:border-fg',
+      )}
+    >
+      {on && <Icon name="check" size={16} />}
+      {RELEASES.filters.list}
+    </AppLink>
+  )
+}
+
+function ReleasesFilters({ page, search, go }: { page: Pick<ReleasesPage, 'genres' | 'services'>; search: ReleasesSearch; go?: Go }) {
+  const where = [{ value: 'cinema', label: RELEASES.filters.cinema }, ...page.services.map((s) => ({ value: String(s.id), label: s.name }))]
+  const servicesOf = new Map(page.services.map((s) => [String(s.id), s]))
+  const seen = (
+    [
+      [undefined, RELEASES.filters.seenAny],
+      ['sim', RELEASES.filters.seenYes],
+      ['nao', RELEASES.filters.seenNo],
+    ] as const
+  ).map(([value, label]) => ({
+    key: value ?? 'tanto-faz',
+    label,
+    current: search.visto === value,
+    next: withValue(search, 'visto', value),
+  }))
+  const order = search.ordem === 'nota' ? 'nota' : 'data'
+  return (
+    <div className="relative flex flex-wrap items-start gap-2 py-2">
+      <QuickMenu
+        name={RELEASES.filters.genre}
+        single={false}
+        choices={listChoices(
+          search,
+          'genero',
+          page.genres.map((genre) => ({ value: genre, label: genre })),
+        )}
+        go={go}
+        hrefOf={releasesHref}
+      />
+      <QuickMenu
+        name={RELEASES.filters.where}
+        single={false}
+        choices={listChoices(search, 'onde', where).map((choice) => {
+          const service = servicesOf.get(choice.key)
+          return service === undefined ? choice : { ...choice, logo: { name: service.name, logo: service.logo } }
+        })}
+        go={go}
+        hrefOf={releasesHref}
+        foot={RELEASES.filters.justWatch}
+      />
+      <QuickMenu
+        name={RELEASES.filters.predicted}
+        single
+        choices={[
+          {
+            key: 'todas',
+            label: RELEASES.filters.any,
+            on: search.prevista === undefined,
+            next: withValue(search, 'prevista', undefined),
+          },
+          ...RELEASE_MINIMUMS.map((n) => ({
+            key: String(n),
+            label: RELEASES.filters.atLeast(n),
+            chip: RELEASES.filters.predictedChip(n),
+            on: search.prevista === n,
+            next: withValue(search, 'prevista', n),
+          })),
+        ]}
+        go={go}
+        hrefOf={releasesHref}
+      />
+      <ListChip search={search} go={go} />
+      <TriToggle
+        label={RELEASES.filters.seenYes}
+        options={seen.map(({ next, ...option }) => ({
+          ...option,
+          href: releasesHref(next),
+        }))}
+        go={
+          go &&
+          ((key) => {
+            const choice = seen.find((s) => s.key === key)
+            if (choice) go(choice.next)
+          })
+        }
+      />
+      <QuickMenu
+        name={RELEASES.sort.label}
+        single
+        words={RELEASES.sort.by(RELEASES.sort[order])}
+        choices={(['data', 'nota'] as const).map((value) => ({
+          key: value,
+          label: RELEASES.sort[value],
+          on: value === order,
+          next: withValue(search, 'ordem', value === 'nota' ? ('nota' as const) : undefined),
+        }))}
+        go={go}
+        hrefOf={releasesHref}
+      />
+    </div>
+  )
+}
+
+// The Lançamentos page (#641): what is in Brazil's cinemas (released on Today or before) and what is coming, each one
+// grid of posters in the order of the dates, the oldest first (#931: the cinemas' weeks ran backwards while the
+// coming ones ran forwards, and a week of one film was a row of one poster in the wide column). Each card says its
+// date where the year goes. By Nota prevista (`?ordem=nota`), each section keeps the engine's order. A film the
+// Catálogo has leads to its page (#472) and carries the Dono's Nota prevista in the aisle light; one it does not is a
+// card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
+// sections, the filter row of #1543 with the order in its Ordenar button; a line says how many films outside the
+// Catálogo a filter about her left out.
+
+type Section = 'now' | 'coming'
+
+/** The same width as the Galeria's cards, for the `srcset`. */
+const GRID = 'grid grid-cols-3 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
+
+function ReleaseItem({ item, year, first }: { item: Release; year: number; first: boolean }) {
+  const card = (
+    <PosterCard
+      film={{
+        title: item.title,
+        posterUrl: item.poster,
+        predicted: item.predicted,
+        confidence: item.confidence,
+      }}
+      facts={shortDate(item.date, year)}
+      href={item.filmId === null ? undefined : filmPath(item.filmId)}
+      priority={first}
+    />
+  )
+  if (item.filmId !== null) return <li>{card}</li>
+  return (
+    <li className="flex flex-col">
+      {card}
+      <AppLink
+        href={tmdbFilmUrl(item.tmdbId)}
+        aria-label={RELEASES.tmdbLabel(item.title)}
+        className="inline-flex min-h-11 items-center self-start font-ui text-caption text-brand-ink underline underline-offset-4"
+      >
+        {RELEASES.tmdb}
+      </AppLink>
+    </li>
+  )
+}
+
+function ReleaseSection({ section, items, year }: { section: Section; items: readonly Release[]; year: number }) {
+  const id = `lancamentos-${section}`
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3 font-ui">
+      <div className="flex items-baseline gap-2">
+        <h2 id={id} className="text-title-m text-fg">
+          {RELEASES.sections[section]}
+        </h2>
+        {items.length > 0 && <span className="text-caption text-fg-2 tabular-nums">{RELEASES.count(items.length)}</span>}
+      </div>
+      {items.length === 0 ? (
+        <p className="text-body-m text-fg-2">{RELEASES.empty[section]}</p>
+      ) : (
+        <ul className={GRID}>
+          {items.map((item, i) => (
+            <ReleaseItem key={item.tmdbId} item={item} year={year} first={section === 'now' && i < 3} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** Whether the query turns a filter on; the order is none. */
+const filtered = (search: ReleasesSearch) => Object.keys(search).some((key) => key !== 'ordem')
+
+function ReleasesBody({ page, search, go }: { page: ReleasesPage; search: ReleasesSearch; go?: (next: ReleasesSearch) => void }) {
+  if (page.items.length === 0 && page.warnings.length > 0)
+    return (
+      <div role="alert">
+        <EmptyState icon="alert" title={RELEASES.noSourceTitle}>
+          {RELEASES.noSource}
+        </EmptyState>
+      </div>
+    )
+  const year = Number(page.today.slice(0, 4))
+  const now = page.items.filter((item) => item.date <= page.today)
+  const coming = page.items.filter((item) => item.date > page.today)
+  return (
+    <>
+      <ReleasesFilters page={page} search={search} go={go} />
+      {page.outside !== undefined && page.outside > 0 && (
+        <p role="status" className="text-caption text-fg-2">
+          {RELEASES.outside(page.outside)}
+        </p>
+      )}
+      {page.items.length === 0 && filtered(search) ? (
+        <FilteredEmpty search={search} go={go} />
+      ) : (
+        <>
+          <ReleaseSection section="now" items={now} year={year} />
+          <ReleaseSection section="coming" items={coming} year={year} />
+        </>
+      )}
+    </>
+  )
+}
+
+/** No film passed the filters: "Tirar os filtros" keeps the order. */
+function FilteredEmpty({ search, go }: { search: ReleasesSearch; go?: (next: ReleasesSearch) => void }) {
+  return (
+    <EmptyState
+      icon="filter"
+      title={RELEASES.filteredEmpty}
+      action={
+        <AppLink
+          href={search.ordem === undefined ? RELEASES_PATH : `${RELEASES_PATH}?ordem=nota`}
+          onClick={
+            go &&
+            ((event) => {
+              event.preventDefault()
+              go(search.ordem === undefined ? {} : { ordem: search.ordem })
+            })
+          }
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {RELEASES.clearFilters}
+        </AppLink>
+      }
+    >
+      {RELEASES.filteredEmptyHint}
+    </EmptyState>
+  )
+}
+
+export function Releases({
+  page,
+  search = {},
+  onSearch,
+  arrivals = false,
+}: {
+  page: ReleasesPage | null
+  /** The order and the filters of the address (#1543). */
+  search?: ReleasesSearch
+  /** With the JavaScript, goes to the page of `next` in place. */
+  onSearch?: (next: ReleasesSearch) => void
+  /** Explorar's Chegou tab: one of her Casas has Serviços (#1478). */
+  arrivals?: boolean
+}) {
+  return (
+    <div className="bg-canvas font-ui text-fg">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+        <div className="flex flex-col gap-3">
+          <ExploreTabs current="releases" arrivals={arrivals} />
+          <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">{RELEASES.lead}</p>
+        </div>
+        {page === null ? (
+          <div role="alert">
+            <EmptyState icon="alert" title={RELEASES.failed}>
+              {RELEASES.failedHint}
+            </EmptyState>
+          </div>
+        ) : (
+          <ReleasesBody page={page} search={search} go={onSearch} />
+        )}
+      </main>
+    </div>
   )
 }

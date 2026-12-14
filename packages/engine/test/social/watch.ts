@@ -1,6 +1,5 @@
-// A watch given in the app (#1742), as the tests write one where they used
-// to write a Diário entry (#1744): a Nota or a Já vi on the film page, of
-// today unless the test names the day (`null`: "não lembro").
+// A watch given in the app (#1742), as the tests write one where they used to write a Diário entry (#1744): a Nota or a Já
+// vi on the film page, of today unless the test names the day (`null`: "não lembro").
 
 import { Effect } from 'effect'
 import { personSeen } from '../../src/index.ts'
@@ -53,8 +52,7 @@ export interface LegacyEntry {
   readonly created?: string
 }
 
-/** A Diário entry as the Diário (#592) left it in the store, for the
- * start-up reload to move into the Histórico (#1744). */
+/** A Diário entry as the Diário (#592) left it in the store, for the start-up reload to move into the Histórico (#1744). */
 export const legacyEntry = (
   docs: { readonly write: (path: string, content: string) => void },
   author: string,

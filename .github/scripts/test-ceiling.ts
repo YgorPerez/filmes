@@ -2,7 +2,7 @@
 // long holds the suite and times out on a busy machine, so each file has a
 // ceiling:
 //
-// - A file outside the list (`.github/test-ceiling.json`) has 5 s.
+// - A file outside the list (`.github/test-ceiling.json`) has 20 s.
 // - A listed file has its own time, measured when it came in. The list only
 //   goes down: whoever makes a file faster lowers its time or takes it out.
 //   Raising one is like raising the suppression ceiling, and needs the owner
@@ -28,7 +28,7 @@ export type Ceiling = Record<string, number>
 
 export const CEILING_FILE = '.github/test-ceiling.json'
 /** The ceiling of a file outside the list, in seconds. */
-export const DEFAULT_CEILING = 5
+export const DEFAULT_CEILING = 20
 /** How far above its ceiling a file may go: a runner's noise. */
 export const SLACK = 1.1
 

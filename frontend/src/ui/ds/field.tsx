@@ -1,26 +1,17 @@
-import { FIELD_BOX } from './field-class'
-import {
-  useId,
-  type InputHTMLAttributes,
-  type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
-} from 'react'
+import { FIELD_BOX } from './button-class'
+import { useId, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
 
-// Fields (#986): a label always above, never a placeholder in its place;
-// the hint under it, then the error, which says what is wrong and how to
-// fix it, with the alert mark (never by colour alone). The box is 48px tall
-// on the sunken tone, so a field is told from a button at a glance; the
-// focus is one 2px ring of ink against the box, which a border alone did
-// not make plain (#1044); not the velvet's border and ring, a double ring
-// that read as the screen's action (#1458).
+// Fields (#986): a label always above, never a placeholder in its place; the hint under it, then the error, which
+// says what is wrong and how to fix it, with the alert mark (never by colour alone). The box is 48px tall on the
+// sunken tone, so a field is told from a button at a glance; the focus is one 2px ring of ink against the box, which
+// a border alone did not make plain (#1044); not the velvet's border and ring, a double ring that read as the
+// screen's action (#1458).
 //
-// The select is the browser's own `<select>`, dressed: on a phone it opens
-// the system's picker, which every first-time visitor already knows how
-// to use, scrolls a long list well and reads aloud right. A list of many
-// values that can be several at once is not a select: it is a group of
-// chips in the filter sheet.
+// The select is the browser's own `<select>`, dressed: on a phone it opens the system's picker, which every
+// first-time visitor already knows how to use, scrolls a long list well and reads aloud right. A list of many values
+// that can be several at once is not a select: it is a group of chips in the filter sheet.
 
 const BOX = `block min-h-12 w-full ${FIELD_BOX}`
 
@@ -41,10 +32,7 @@ function Frame({
 }) {
   return (
     <div className="font-ui text-fg">
-      <label
-        htmlFor={id}
-        className={hideLabel ? 'sr-only' : 'mb-1.5 block text-control-s'}
-      >
+      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'mb-1.5 block text-control-s'}>
         {label}
       </label>
       {children}
@@ -54,10 +42,7 @@ function Frame({
         </p>
       )}
       {error && (
-        <p
-          id={`${id}-error`}
-          className="mt-1.5 flex items-start gap-1 text-caption text-error"
-        >
+        <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1 text-caption text-error">
           <Icon name="alert" size={16} className="shrink-0" />
           {error}
         </p>
@@ -66,8 +51,7 @@ function Frame({
   )
 }
 
-const describedBy = (id: string, hint?: string, error?: string) =>
-  error ? `${id}-error` : hint ? `${id}-hint` : undefined
+const describedBy = (id: string, hint?: string, error?: string) => (error ? `${id}-error` : hint ? `${id}-hint` : undefined)
 
 export function TextField({
   label,
@@ -89,21 +73,9 @@ export function TextField({
 }) {
   const id = useId()
   return (
-    <Frame
-      id={id}
-      label={label}
-      hint={hint}
-      error={error}
-      hideLabel={hideLabel}
-    >
+    <Frame id={id} label={label} hint={hint} error={error} hideLabel={hideLabel}>
       <div className="relative">
-        {icon && (
-          <Icon
-            name={icon}
-            size={20}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-2"
-          />
-        )}
+        {icon && <Icon name={icon} size={20} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-2" />}
         <input
           id={id}
           aria-invalid={error ? true : undefined}
@@ -134,13 +106,7 @@ export function TextArea({
 }) {
   const id = useId()
   return (
-    <Frame
-      id={id}
-      label={label}
-      hint={hint}
-      error={error}
-      hideLabel={hideLabel}
-    >
+    <Frame id={id} label={label} hint={hint} error={error} hideLabel={hideLabel}>
       <textarea
         id={id}
         rows={rows}
@@ -183,11 +149,7 @@ export function Select({
             </option>
           ))}
         </select>
-        <Icon
-          name="chevronDown"
-          size={20}
-          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-2"
-        />
+        <Icon name="chevronDown" size={20} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-2" />
       </div>
     </Frame>
   )
@@ -214,10 +176,7 @@ export function Choices({
       <legend className="mb-1.5 text-control-s">{legend}</legend>
       <div className="flex flex-col">
         {options.map((option) => (
-          <label
-            key={option.value}
-            className="flex min-h-11 cursor-pointer items-center gap-3 text-body-m"
-          >
+          <label key={option.value} className="flex min-h-11 cursor-pointer items-center gap-3 text-body-m">
             <input
               type="radio"
               name={name}

@@ -4,17 +4,17 @@ import {
   guestImportPostPath,
   guestImportSearch,
   guestSagaPostPath,
-} from '#/content/guest-link'
+} from '#/content/paths'
 import {
   previewGuestCsv,
   readGuestSagaFilms,
   readGuestSagas,
-} from '#/content/guest-taste'
-import { pairwisePath } from '#/content/pairwise-address'
-import type { SagaReaders } from '#/content/sagas'
+} from '#/content/session-link'
+import { pairwisePath } from '#/content/paths'
+import type { SagaReaders } from '#/content/gallery-search'
 import { GuestImport, GuestMoreSources } from '#/ui/guest-link'
-import { moreRefusal } from '#/ui/guest-import-refusals'
-import { SagaPicker } from '#/ui/saga-picker'
+import { moreRefusal } from '#/ui/import-status'
+import { SagaPicker } from '#/ui/film-lookup'
 
 // A guest's own taste on the Link da Sessão (#399): her Letterboxd or
 // Trakt, every other source of the Importar and the Sagas (#1490). Right

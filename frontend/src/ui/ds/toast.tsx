@@ -1,28 +1,15 @@
-import {
-  createContext,
-  use,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  type FocusEvent,
-  type ReactNode,
-} from 'react'
+import { createContext, use, useEffect, useEffectEvent, useRef, useState, type FocusEvent, type ReactNode } from 'react'
 import { cx } from './cx'
 import { Icon } from './icons'
 
-// The toast (#986): what just happened, in one line, over the tab bar, with
-// at most one action (Desfazer). It is a polite status, so the screen reader
-// says it without taking the focus. It never carries an error the person
-// must act on: that stays on the screen, next to what failed. Who shows it
-// decides when it goes; the region keeps one at a time. With `closeAfter`,
-// it closes by itself after that many milliseconds, held while the
-// pointer is over it or the focus is in it (#1043); a new toast keyed
-// apart starts its own time. The focus anywhere in its region holds it
-// too, the region itself included, where `focusOnMount` parks a screen
-// reader (#1286): the time runs once the focus leaves. `neutral` is the
-// inverted bar; `ok` says something went through in the page's ok Notice
-// (`notice.tsx`): raised, the 1px line and the check (#1351).
+// The toast (#986): what just happened, in one line, over the tab bar, with at most one action (Desfazer). It is a
+// polite status, so the screen reader says it without taking the focus. It never carries an error the person must act
+// on: that stays on the screen, next to what failed. Who shows it decides when it goes; the region keeps one at a
+// time. With `closeAfter`, it closes by itself after that many milliseconds, held while the pointer is over it or the
+// focus is in it (#1043); a new toast keyed apart starts its own time. The focus anywhere in its region holds it too,
+// the region itself included, where `focusOnMount` parks a screen reader (#1286): the time runs once the focus
+// leaves. `neutral` is the inverted bar; `ok` says something went through in the page's ok Notice (`notice.tsx`):
+// raised, the 1px line and the check (#1351).
 
 /** Whether the focus is in the toast's region (#1286). */
 const RegionFocus = createContext(false)
@@ -56,8 +43,7 @@ export function ToastRegion({
       tabIndex={focusOnMount ? -1 : undefined}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-          setFocused(false)
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
       }}
       className={
         docked
@@ -104,9 +90,7 @@ export function Toast({
         look.box,
       )}
     >
-      {tone === 'ok' && (
-        <Icon name="check" size={18} className="shrink-0 text-ok" />
-      )}
+      {tone === 'ok' && <Icon name="check" size={18} className="shrink-0 text-ok" />}
       <p className="flex-1 text-body-m">{message}</p>
       {action && (
         <button
@@ -125,10 +109,7 @@ export function Toast({
           type="button"
           aria-label="Fechar aviso"
           onClick={onClose}
-          className={cx(
-            'inline-flex size-11 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2',
-            look.outline,
-          )}
+          className={cx('inline-flex size-11 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2', look.outline)}
         >
           <Icon name="close" size={18} />
         </button>
@@ -160,8 +141,7 @@ function useHeld() {
       onPointerLeave: () => setOver(false),
       onFocus: () => setFocused(true),
       onBlur: (event: FocusEvent<HTMLDivElement>) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-          setFocused(false)
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
       },
     },
   }

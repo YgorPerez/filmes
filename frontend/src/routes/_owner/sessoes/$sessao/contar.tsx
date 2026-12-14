@@ -1,15 +1,18 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { isNoteToken } from '#/content/billboard-reply'
+import { isNoteToken } from '#/content/owner'
 import { filmParam, searchFor, searchParam } from '#/content/catalog-search'
-import { correctionAttendees, isFeedbackRefusal } from '#/content/feedback-form'
+import {
+  correctionAttendees,
+  isFeedbackRefusal,
+} from '#/content/session-request'
 import {
   feedbackDraftFor,
   readFeedbackCorrection,
   readFeedbackPage,
   withCorrection,
-} from '#/content/feedback'
+} from '#/content/sessions'
 import { readSessions, toldSession } from '#/content/sessions'
-import { FeedbackScreen } from '#/ui/feedback'
+import { FeedbackScreen } from '#/ui/operations'
 
 export const Route = createFileRoute('/_owner/sessoes/$sessao/contar')({
   validateSearch: (search) => ({

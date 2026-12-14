@@ -1,13 +1,169 @@
-import type { ReactNode } from 'react'
-import { SHELL } from './tab-of'
-import { AppLink } from './app-link'
+import type { ReactNode, ComponentProps, MouseEvent } from 'react'
+import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
+import { SHELL, goesBack } from './came-from'
+import { Link, useRouter } from '@tanstack/react-router'
 
-// "Pular para o conteúdo" (#1060): the first stop of the Tab key on every
-// page, hidden until it has the focus, so the keyboard skips the tab bar
-// and lands on the page. The shells (`shell.tsx`, `outside-shell.tsx`)
-// draw it first and wrap the page in `SkipTarget`. Small on purpose: the
-// entry chunk carries it (AGENTS.md, "Peso do JavaScript").
+type Props = ComponentProps<'a'> & {
+  'data-route'?: boolean | string
+  'data-back'?: boolean | string
+  'data-reload'?: boolean | string
+}
+
+const plainClick = (event: MouseEvent<HTMLAnchorElement>) =>
+  !event.defaultPrevented && event.button === 0 && ![event.metaKey, event.ctrlKey, event.altKey, event.shiftKey].some(Boolean)
+
+/** Use the browser for downloads, external links, and pages that reset their
+ * local state on a new query. Standalone pieces also render outside a router. */
+export function AppLink(props: Props) {
+  const router = useRouter({ warn: false })
+  const { href, onClick, ...rest } = props
+  if (
+    !router ||
+    !href?.startsWith('/') ||
+    href.startsWith('//') ||
+    props.target ||
+    props.download !== undefined ||
+    props['data-reload'] !== undefined
+  )
+    return <a {...props} />
+  const url = new URL(href, 'https://app.invalid')
+  const [, params, route] = router.getMatchedRoutes(url.pathname)
+  const search = router.options.parseSearch(url.search)
+  if (
+    !route?.options.component ||
+    params['**'] !== undefined ||
+    (url.pathname === router.state.location.pathname && !props['data-route']) ||
+    router.options.stringifySearch(search) !== url.search
+  )
+    return <a {...props} />
+  return (
+    <Link
+      {...rest}
+      to={url.pathname}
+      search={search}
+      hash={url.hash.slice(1)}
+      activeProps={{}}
+      onClick={(event) => {
+        onClick?.(event)
+        if (props['data-back'] !== undefined && plainClick(event) && goesBack(href)) {
+          event.preventDefault()
+          router.history.back()
+        }
+      }}
+    />
+  )
+}
+
+const LOST = {
+  brand: 'filmes',
+  home: 'filmes, início',
+  notFound: {
+    title: 'Não achamos esta página',
+    lead: 'O endereço pode ter mudado, ou o link veio cortado.',
+    home: 'Ir para o início',
+    sessions: 'Ver Sessões',
+  },
+  /** Logged out: no Sessão to have lost, and Entrar is the way in. */
+  notFoundAlone: {
+    lead: 'O endereço pode ter mudado, ou veio cortado.',
+    signIn: 'Entrar',
+    /** The guest who came for a Sessão (#1037). */
+    joinCode: 'Tenho um código de Sessão',
+  },
+  sessionNotFound: {
+    title: 'Não achamos esta Sessão',
+    lead: 'Ela pode ter sido excluída, ou o endereço veio cortado. As outras continuam em Sessões.',
+    home: 'Ir para o início',
+    sessions: 'Ver todas as Sessões',
+  },
+  /** A Casa the Dono is not in looks the same as one that does not exist
+   * (#485): the page never says which. */
+  householdNotFound: {
+    title: 'Não achamos esta Casa',
+    lead: 'Ela pode ter sido excluída, você pode não estar nela, ou o endereço veio cortado.',
+    home: 'Ir para o início',
+    sessions: 'Ver as Casas',
+  },
+  error: {
+    title: 'Esta página não abriu',
+    lead: 'Algo deu errado do nosso lado, e o erro ficou registrado. Tente de novo, ou volte ao início.',
+    retry: 'Tentar de novo',
+    home: 'Ir para o início',
+  },
+} as const
+
+// The pages for an address that leads nowhere (DESIGN.md, Página perdida, #268): a 404 and the error of a page that
+// failed to open, in the shop's voice, with the way back. Inside the app shell they are only the page; outside it (no
+// Dono, or the guest pages) `OutsideShell` (`outside-shell.tsx`) adds the raised bar with "filmes" and the footer,
+// and the way in is Entrar. Neither says why the address leads nowhere (a page only an admin opens is a 404 like any
+// other).
+
+function Page({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
+  return (
+    <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-display text-balance font-stretch-condensed">{title}</h1>
+        <p className="max-w-[60ch] text-pretty text-body-m text-fg-2">{lead}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-3">{children}</div>
+    </main>
+  )
+}
+
+/** The 404: the one orange "Ir para o início", and Ver Sessões for a Dono.
+ * A Sessão that does not exist (`what="session"`) says so; a Casa she is
+ * not in (`what="household"`) too, with Ver as Casas. Logged out
+ * (`owner={false}`), the way in is Entrar, or a Sessão's code for a guest
+ * (#1037), and the lead names no Sessão. */
+export function NotFound({ owner = true, what = 'page' }: { owner?: boolean; what?: 'page' | 'session' | 'household' }) {
+  if (!owner)
+    return (
+      <Page title={LOST.notFound.title} lead={LOST.notFoundAlone.lead}>
+        <AppLink href="/entrar" className={buttonClass()}>
+          {LOST.notFoundAlone.signIn}
+        </AppLink>
+        <AppLink href={JOIN_PATH} className={buttonClass({ variant: 'secondary' })}>
+          {LOST.notFoundAlone.joinCode}
+        </AppLink>
+      </Page>
+    )
+  const copy = {
+    page: LOST.notFound,
+    session: LOST.sessionNotFound,
+    household: LOST.householdNotFound,
+  }[what]
+  return (
+    <Page title={copy.title} lead={copy.lead}>
+      <AppLink href="/" className={buttonClass()}>
+        {copy.home}
+      </AppLink>
+      <AppLink href={what === 'household' ? '/casas' : '/sessoes'} className={buttonClass({ variant: 'secondary' })}>
+        {copy.sessions}
+      </AppLink>
+    </Page>
+  )
+}
+
+/** A page that failed to open: Tentar de novo loads it again (`onRetry`),
+ * and the way home. */
+export function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  const copy = LOST.error
+  return (
+    <Page title={copy.title} lead={copy.lead}>
+      <button type="button" onClick={onRetry} className={buttonClass()}>
+        {copy.retry}
+      </button>
+      <AppLink href="/" className={buttonClass({ variant: 'secondary' })}>
+        {copy.home}
+      </AppLink>
+    </Page>
+  )
+}
+
+// "Pular para o conteúdo" (#1060): the first stop of the Tab key on every page, hidden until it has the focus, so the
+// keyboard skips the tab bar and lands on the page. The shells (`shell.tsx`, `outside-shell.tsx`) draw it first and
+// wrap the page in `SkipTarget`. Small on purpose: the entry chunk carries it (AGENTS.md, "Peso do JavaScript").
 
 const TARGET = 'conteudo'
 
@@ -39,9 +195,8 @@ export function SkipTarget({ children }: { children: ReactNode }) {
   )
 }
 
-// The frame of a page with no Dono, apart from the app shell (`shell.tsx`)
-// so `/entrar`, the 404 and the error outside the shell do not load the
-// Dono's tabs (#898).
+// The frame of a page with no Dono, apart from the app shell (`shell.tsx`) so `/entrar`, the 404 and the error
+// outside the shell do not load the Dono's tabs (#898).
 
 /** "filmes", leading home, in the 44px link of the bar: the design
  * system's word mark (#993), as the tab bar writes it from 900px. */
@@ -66,11 +221,7 @@ function Brand() {
 export function BrandBar({ column }: { column: string }) {
   return (
     <header className="border-b border-line bg-raised font-ui">
-      <p
-        className={`mx-auto flex min-h-14 items-center px-4 text-title-m text-brand-ink font-stretch-condensed ${column}`}
-      >
-        {SHELL.brand}
-      </p>
+      <p className={`mx-auto flex min-h-14 items-center px-4 text-title-m text-brand-ink font-stretch-condensed ${column}`}>{SHELL.brand}</p>
     </header>
   )
 }
@@ -98,10 +249,7 @@ export function OutsideShell({
         <div className="mx-auto flex min-h-14 max-w-page items-center justify-between px-4">
           <Brand />
           {signIn && (
-            <AppLink
-              href={typeof signIn === 'string' ? signIn : '/entrar'}
-              className={buttonClass({ variant: 'secondary' })}
-            >
+            <AppLink href={typeof signIn === 'string' ? signIn : '/entrar'} className={buttonClass({ variant: 'secondary' })}>
               {SHELL.signIn}
             </AppLink>
           )}

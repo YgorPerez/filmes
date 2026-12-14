@@ -1,10 +1,9 @@
-import { SPOILER } from './reaction-text'
+import { SPOILER } from './dates'
 import { ratingText } from './ds/nota'
-import { FOLLOWER_VIEW } from './tab-of'
+import { FOLLOWER_VIEW } from './came-from'
 
 /** "1 pessoa", "3 pessoas". */
-const people = (n: number) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'pessoa' : 'pessoas'}`
+const people = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'pessoa' : 'pessoas'}`
 
 export const FOLLOW = {
   follow: 'Seguir',
@@ -12,8 +11,7 @@ export const FOLLOW = {
   youFollow: (name: string) => `Você segue ${name}.`,
   label: (name: string) => `Seguir ${name}`,
   notices: {
-    seguindo: (name: string) =>
-      `Você segue ${name}. O que ${name} viu e as Listas públicas de ${name} aparecem no seu Feed.`,
+    seguindo: (name: string) => `Você segue ${name}. O que ${name} viu e as Listas públicas de ${name} aparecem no seu Feed.`,
     deixou: (name: string) => `Você deixou de seguir ${name}.`,
     falha: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
   },
@@ -35,14 +33,12 @@ export const FOLLOW_LIST = {
     followers: {
       title: 'Quem segue você',
       empty: 'Ninguém segue você ainda.',
-      emptyHint:
-        'Quem seguir seu Perfil aparece aqui. Um Histórico à mostra no Perfil ajuda a ser encontrado.',
+      emptyHint: 'Quem seguir seu Perfil aparece aqui. Um Histórico à mostra no Perfil ajuda a ser encontrado.',
     },
     following: {
       title: 'Quem você segue',
       empty: 'Você ainda não segue ninguém.',
-      emptyHint:
-        'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',
+      emptyHint: 'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',
     },
   },
   total: people,
@@ -70,8 +66,7 @@ export const FEED = {
   on: (date: string) => `em ${date}`,
   forgot: 'não lembra quando',
   /** An import day (#1746): "Ana viu 3 filmes". */
-  watchedMany: (name: string, n: number) =>
-    `${name} viu ${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
+  watchedMany: (name: string, n: number) => `${name} viu ${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
   /** Where an import day came from, after its day. */
   via: (source: string) => `pelo ${source}`,
   sources: {
@@ -86,20 +81,11 @@ export const FEED = {
   otherSource: 'import',
   /** The title of an import day: its first films. */
   importTitle: (titles: readonly string[]) =>
-    titles.length <= 2
-      ? titles.join(' e ')
-      : `${titles.slice(0, 2).join(', ')} e mais ${titles.length - 2}`,
+    titles.length <= 2 ? titles.join(' e ') : `${titles.slice(0, 2).join(', ')} e mais ${titles.length - 2}`,
   seeFilms: (n: number) => `Ver os ${n.toLocaleString('pt-BR')} filmes`,
-  /** Who watched a Sessão's film with her (#1746): "com você, Caio e mais
-   * 2 pessoas". */
+  /** Who watched a Sessão's film with her (#1746): "com você, Caio e mais 2 pessoas". */
   with: (names: readonly string[], you: boolean, others: number) => {
-    const all = [
-      ...(you ? ['você'] : []),
-      ...names,
-      ...(others > 0
-        ? [`mais ${others} ${others === 1 ? 'pessoa' : 'pessoas'}`]
-        : []),
-    ]
+    const all = [...(you ? ['você'] : []), ...names, ...(others > 0 ? [`mais ${others} ${others === 1 ? 'pessoa' : 'pessoas'}`] : [])]
     if (all.length === 0) return null
     const last = all.at(-1)!
     return `com ${all.length === 1 ? last : `${all.slice(0, -1).join(', ')} e ${last}`}`
@@ -109,8 +95,7 @@ export const FEED = {
   rating: ratingText,
   ratingLabel: (n: number) => `nota ${ratingText(n)}`,
   spoiler: SPOILER.show,
-  films: (n: number) =>
-    `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
+  films: (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
   ranked: 'numerada',
   seeEntry: 'Curtir e comentar',
   seeList: 'Ver a Lista',
@@ -133,8 +118,7 @@ export const PROFILE_SEARCH = {
   suggestions: {
     title: 'Das suas Sessões e Casas',
     lead: 'Quem viu filmes com você e tem Perfil público.',
-    sessions: (n: number) =>
-      `${n.toLocaleString('pt-BR')} ${n === 1 ? 'Sessão' : 'Sessões'} juntos`,
+    sessions: (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'Sessão' : 'Sessões'} juntos`,
     household: 'da sua Casa',
   },
 } as const
@@ -148,8 +132,7 @@ export const FEED_WORDS = {
 }
 
 /** "1 entrada", "3 entradas". */
-const count = (n: number, one: string, many: string) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
+const count = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
 export const PROFILE = {
   memberSince: (date: string) => `No filmes desde ${date}`,
@@ -180,8 +163,7 @@ export const PROFILE = {
   /** Her Favoritos (#1174): "O Farol de Areia (2012)". */
   favorites: {
     title: 'Favoritos',
-    titled: (title: string, year: number | null) =>
-      year === null ? title : `${title} (${year})`,
+    titled: (title: string, year: number | null) => (year === null ? title : `${title} (${year})`),
   },
   /** No Lista and nothing in the Histórico to show (#929). */
   nothingYet: 'Nada público no Histórico nem nas Listas ainda.',
@@ -194,8 +176,7 @@ export const PROFILE = {
     /** Her "só eu" watch, on her own page (#1044). */
     onlyYou: 'só você',
     spoiler: SPOILER.show,
-    reactions: (hearts: number, comments: number) =>
-      `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
+    reactions: (hearts: number, comments: number) => `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
   },
   entry: {
     of: 'Histórico de',
@@ -203,8 +184,7 @@ export const PROFILE = {
   },
   /** An import day's page (#1747). */
   importDay: {
-    private:
-      'Só você vê este dia: seu Histórico não aparece no Perfil, e ninguém curte nem comenta.',
+    private: 'Só você vê este dia: seu Histórico não aparece no Perfil, e ninguém curte nem comenta.',
     /** The ones without a day, by the day they entered. */
     entered: (date: string) => `sem dia, entraram em ${date}`,
   },
@@ -242,8 +222,7 @@ export const WATCHED = {
   reactions: (hearts: number, comments: number) =>
     [
       hearts > 0 && `${hearts} ${hearts === 1 ? 'curtida' : 'curtidas'}`,
-      comments > 0 &&
-        `${comments} ${comments === 1 ? 'comentário' : 'comentários'}`,
+      comments > 0 && `${comments} ${comments === 1 ? 'comentário' : 'comentários'}`,
     ]
       .filter(Boolean)
       .join(' e '),
@@ -265,9 +244,8 @@ export const WRITEUPS = {
   end: 'Isso é tudo por enquanto.',
 } as const
 
-/** "Mostrar meu Histórico no Perfil" (#1743; the "Já viu" switch of #1681):
- * off, no one else sees her Histórico, imports and Sessões included; the
- * Perfil stays open with her Listas. */
+/** "Mostrar meu Histórico no Perfil" (#1743; the "Já viu" switch of #1681): off, no one else sees her Histórico, imports and
+ * Sessões included; the Perfil stays open with her Listas. */
 export const SHOW_HISTORY = {
   label: 'Mostrar meu Histórico no Perfil',
   lead: 'Ligado, seu Perfil e o Feed de quem segue você mostram cada filme que você viu, com a sua nota: as notas daqui, as Sessões e o que você importou (menos o que você marcar como "só eu"). Desligado, só você vê seu Histórico; o Perfil continua aberto, com as Listas.',
@@ -290,17 +268,14 @@ export const FILM_WATCH = {
   textHint: 'opcional, até 20.000 letras',
   spoiler: 'Tem spoiler',
   onlyMe: 'Só eu',
-  onlyMeHint:
-    'Marcado, só você vê esta vez no seu Histórico; sem marcar, ela aparece no seu Perfil.',
+  onlyMeHint: 'Marcado, só você vê esta vez no seu Histórico; sem marcar, ela aparece no seu Perfil.',
   save: 'Salvar',
   saving: 'Salvando…',
 } as const
 
-// The words of the Histórico (#1743, map #1740): `/historico` and the
-// Perfil's section.
+// The words of the Histórico (#1743, map #1740): `/historico` and the Perfil's section.
 
-const watches = (n: number) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'vez' : 'vezes'}`
+const watches = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'vez' : 'vezes'}`
 
 /** Where each import comes from, by its source kind. */
 const IMPORTS: Readonly<Record<string, string>> = {
@@ -313,7 +288,7 @@ const IMPORTS: Readonly<Record<string, string>> = {
   netflix: 'Netflix',
 }
 
-export const HISTORY = {
+export const WATCH_HISTORY = {
   title: 'Histórico',
   lead: 'Cada vez que você viu um filme, de onde quer que tenha vindo: as notas daqui, as Sessões e o que você importou.',
   /** How to add one: a Nota on the film's page. */
@@ -347,9 +322,7 @@ export const HISTORY = {
   /** An import's watch, on her own Histórico. */
   readOnly: (kind: string) => {
     const name = IMPORTS[kind]
-    return name === undefined
-      ? 'Veio de um import: mude lá.'
-      : `Veio do ${name}: mude lá.`
+    return name === undefined ? 'Veio de um import: mude lá.' : `Veio do ${name}: mude lá.`
   },
   edit: {
     open: 'Editar',
@@ -365,11 +338,9 @@ export const HISTORY = {
     textHint: FILM_WATCH.textHint,
     spoiler: FILM_WATCH.spoiler,
     onlyMe: FILM_WATCH.onlyMe,
-    onlyMeHint:
-      'Marcado, só você vê esta vez; sem marcar, ela aparece no seu Perfil.',
+    onlyMeHint: 'Marcado, só você vê esta vez; sem marcar, ela aparece no seu Perfil.',
     /** A Sessão's watch (map #1740). */
-    sessionHint:
-      'Marcado, só você vê esta Sessão no seu Histórico, e seu nome sai do "com quem" dos outros.',
+    sessionHint: 'Marcado, só você vê esta Sessão no seu Histórico, e seu nome sai do "com quem" dos outros.',
     /** A watch her connected Trakt gave (#1745). */
     traktHint: 'O dia e a nota mudam também no seu Trakt.',
     save: FILM_WATCH.save,
@@ -378,8 +349,7 @@ export const HISTORY = {
   remove: {
     open: 'Apagar',
     confirm: 'Apagar esta vez do Histórico? A nota dela sai junto.',
-    confirmTrakt:
-      'Apagar esta vez do Histórico e do seu Trakt? A nota dela sai junto.',
+    confirmTrakt: 'Apagar esta vez do Histórico e do seu Trakt? A nota dela sai junto.',
     button: 'Sim, apagar',
     pending: 'Apagando…',
   },
@@ -389,10 +359,8 @@ export const HISTORY = {
   },
   /** The change stayed here but did not reach Trakt (#1745). */
   warnings: {
-    trakt:
-      'A mudança ficou no filmes, mas não chegou ao Trakt. Ela continua valendo aqui.',
-    reconectar:
-      'A mudança ficou no filmes, mas o Trakt recusou a conexão. Reconecte o Trakt em Importar para voltar a enviar.',
+    trakt: 'A mudança ficou no filmes, mas não chegou ao Trakt. Ela continua valendo aqui.',
+    reconectar: 'A mudança ficou no filmes, mas o Trakt recusou a conexão. Reconecte o Trakt em Importar para voltar a enviar.',
   },
   refusals: {
     pedido: 'Confira o dia: ele precisa existir e não pode ser depois de hoje.',

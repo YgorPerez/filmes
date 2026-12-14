@@ -1,95 +1,110 @@
-import {
-  sessionDeletionSubmit,
-  reopenSubmit,
-} from '#/content/session-mutations'
-import { MutationForm, PostAnswers } from '#/ui/post-form'
-import {
-  useId,
-  useRef,
-  type MouseEvent,
-  type ReactNode,
-  Fragment,
-  lazy,
-  Suspense,
-  useEffect,
-  useState,
-} from 'react'
-import {
-  buttonVariants,
-  SURPRISE,
-  SESSION_EDIT,
-  SESSIONS,
-  spoken,
-} from './session-actions'
-import { useMutationSubmit, useHydrated } from './mutation-submit'
-import { Icon, InlineIcon } from './ds/icons'
-import { cx } from './ds/cx'
-import { COMPACT_MENU_ROW as MENU_ROW } from './ds/menu-row'
-import { PostFailed, Alert } from './ds/status'
 import { AppLink } from './ds/button'
+import { lazy, Suspense, useId, useRef, type MouseEvent, type ReactNode, Fragment, useEffect, useState } from 'react'
+import { useHydrated, MutationForm, PostAnswers } from './post-form'
+import { useMutationSubmit } from './mutation-submit'
+import { Icon, InlineIcon } from './ds/icons'
+import { buttonVariants } from './session-actions'
+import { SURPRISE, SESSION_EDIT, SESSIONS, spoken } from './billboard-lines'
+import { SESSION_QR } from './billboard-lines'
+import type { QueryClient } from '@tanstack/react-query'
+import { sessionDeletionSubmit, reopenSubmit } from '#/content/session-mutations'
+import { cx } from './ds/cx'
+import { COMPACT_MENU_ROW as MENU_ROW } from './ds/button-class'
+import { PostFailed, Alert } from './ds/notice'
 import { useRouter } from '@tanstack/react-router'
 import { Sheet } from './ds/sheet'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import { FilmCover, AddedNotes } from './session-marks'
-import { ConfirmForm, type Confirm, SessionTonight } from './session-tonight'
+import { SessionCover, AddedNotes } from './session-frame'
+import { ConfirmForm, type Confirm, SessionTonight, type HeadPerson, SessionPeople, SessionAllYes } from './session-link'
 import { createPortal } from 'react-dom'
-import type { QueryClient } from '@tanstack/react-query'
-import {
-  isReplyRefusal,
-  type ReplyRefusal,
-  type SessionNotice,
-} from '#/content/billboard-reply'
-import {
-  feedbackPath,
-  sessionPath,
-  SESSIONS_PATH,
-  PENDING_FEEDBACK_PATH,
-  sessionDeletePath,
-} from '#/content/session-paths'
-import { groupStatsPath, titlePath } from '#/content/paths'
-import { sessionEditPath } from '#/content/session-edit'
+import { isReplyRefusal, type ReplyRefusal, type SessionNotice } from '#/content/owner'
+import { feedbackPath, sessionPath, SESSIONS_PATH, PENDING_FEEDBACK_PATH, sessionDeletePath, groupStatsPath, titlePath } from '#/content/paths'
+import { sessionEditPath } from '#/content/session-request'
 import { ownerPredictionBreakdown } from '#/content/film-page'
-import type { CartazPage } from '#/platform/billboard'
-import type { PageReading } from '#/platform/reading'
-import type { SessionItem } from '#/platform/sessions'
-import {
-  Billboard,
-  BillboardRequest,
-  Dropped,
-  LegendKey,
-  ChosenReactions,
-} from './billboard'
+import type { CartazPage } from '#/platform/film-page'
+import type { PageReading, SessionItem } from '#/platform/sessions'
+import { Billboard, BillboardRequest, Dropped, LegendKey, ChosenReactions } from './billboard'
 import { BILLBOARD, titleKind, type TitleKind } from './billboard-lines'
 import { forgetMarks, openStorage, panelWords } from './billboard-marks'
-import { closeOnOutside, HEAD_POPOVERS } from './ds/dismiss'
-import { usePageBody } from './page-body'
-import { RowArrow } from './ds/row-arrow'
-import { Slip } from './ds/slip'
+import { closeOnOutside, HEAD_POPOVERS } from './ds/sheet-behaviour'
+import { usePageBody } from './page-pending'
+import { RowArrow } from './ds/avatar'
+import { Slip } from './ds/page-head'
 import { Notice } from './ds/notice'
-import {
-  Avatars,
-  SessionDate,
-  NewSessionLink,
-  SessionFrame,
-} from './session-frame'
-import { type HeadPerson, SessionPeople } from './session-link'
-import { CallTrigger, QrLayer } from './session-qr'
-import { DJ_PANEL } from './dj-panel-moods'
-import { CHOSEN_CURRENT } from './ds/chosen'
-import {
-  childLimitOf,
-  isKeptLeft,
-  keptLeftLine,
-  plainWarnings,
-} from '#/content/plain-warning'
-import { PairwiseAnswers } from './pairwise-answers'
-import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
-import { NOMINATE } from './seen-check-tiles'
+import { Avatars, SessionDate, NewSessionLink, SessionFrame } from './session-frame'
+import { DJ_PANEL } from './household-settings'
+import { CHOSEN_CURRENT } from './ds/button-class'
+import { childLimitOf, isKeptLeft, keptLeftLine, plainWarnings } from '#/content/form-fields'
+import { PairwiseAnswers } from './session-frame'
+import { PredictionBreakdownLoader } from './film-declared'
+import { NOMINATE } from './gallery-query'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
-import { SessionAllYes } from './session-all-yes'
-import { sessionNoteQuery } from './session-queries'
-import { openVoting, useVotingKept } from './phone-turns'
-import { FilmTitle } from './ds/film-title'
+import { openVoting, useVotingKept } from './vote-sides'
+import { FilmTitle } from './ds/film-cover'
+import { sessionNoteQuery } from './my-taste-queries'
+
+// The way in to an open Session from the Cartaz's head (#396, #1037): one "Chamar" (#1509), in the Session's ⋯ since #1533,
+// that opens the Link da Sessão as a QR code, full screen, so the Presentes in the TV room join from their phones, with the
+// six-character code (#646) and Compartilhar for whoever is not in the room. The code is drawn in the page
+// (`session-qr-dialog.tsx`), from the link alone, so nothing leaves it.
+//
+// Before the JavaScript (#1090), the dialog cannot open: "Chamar" is a link to the Link da Sessão itself, to open or
+// long-press and copy.
+
+/** The dialog and its QR encoder, loaded on the first "Chamar". */
+const QrDialog = lazy(async () => ({
+  default: (await import('./session-qr-dialog')).QrDialog,
+}))
+
+/** "Chamar" (#1509), a quiet link or, in the Session's ⋯, a row (`className`, #1533). With the JavaScript it opens the
+ * dialog through `onOpen`; before it, it is the Link da Sessão itself. */
+function CallTrigger({
+  url,
+  onOpen,
+  className = buttonVariants({ variant: 'link', className: 'px-xs' }),
+}: {
+  url: string
+  onOpen: () => void
+  className?: string
+}) {
+  const hydrated = useHydrated()
+  const label = (
+    <>
+      <InlineIcon name="invite" />
+      {SESSION_QR.call}
+    </>
+  )
+  if (!hydrated)
+    return (
+      <AppLink href={url} className={className}>
+        {label}
+      </AppLink>
+    )
+  return (
+    <button type="button" aria-haspopup="dialog" className={className} onClick={onOpen}>
+      {label}
+    </button>
+  )
+}
+
+/** The full-screen dialog, loaded on the first "Chamar". Its owner keeps
+ * whether it is open, so it outlives the menu that opened it (#1533). */
+function QrLayer({
+  url,
+  code = null,
+  onClose,
+}: {
+  url: string
+  /** The join code (#646), typed on `/participar` instead of the link. */
+  code?: string | null
+  onClose: () => void
+}) {
+  return (
+    <Suspense fallback={null}>
+      <QrDialog url={url} code={code} onClose={onClose} />
+    </Suspense>
+  )
+}
 
 type SessionDeleteProps = {
   action: string
@@ -110,10 +125,7 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
       <button
         type="button"
         // Destructive: danger's red, last in the menu (#934).
-        className={cx(
-          MENU_ROW,
-          'text-error disabled:cursor-default disabled:opacity-60',
-        )}
+        className={cx(MENU_ROW, 'text-error disabled:cursor-default disabled:opacity-60')}
         onClick={() => dialog.current?.showModal()}
         disabled={!live}
       >
@@ -127,47 +139,32 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
         aria-describedby={description}
         className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
       >
-        <MutationForm
-          submit={sessionDeletionSubmit}
-          action={action}
-          onSubmit={onSubmit}
-          className="flex flex-col gap-lg"
-        >
+        <MutationForm submit={sessionDeletionSubmit} action={action} onSubmit={onSubmit} className="flex flex-col gap-lg">
           <h2 id={heading} className="text-title-m">
             Excluir Sessão?
           </h2>
           <p id={description} className="text-fg-2">
-            A Sessão sai da lista, da Satisfação e do Histórico de apostas. O
-            link para de aceitar respostas, e as respostas par a par que
-            esperavam decisão saem. O que já foi para o Trakt fica lá.
+            A Sessão sai da lista, da Satisfação e do Histórico de apostas. O link para de aceitar respostas, e as respostas par a par que esperavam
+            decisão saem. O que já foi para o Trakt fica lá.
           </p>
           {hasFacts && <FactsChoice />}
           <p className="text-caption text-fg-2">O app não desfaz a exclusão.</p>
           <PostFailed failed={failed} />
-          <DeleteActions
-            busy={busy !== null}
-            onCancel={() => dialog.current?.close()}
-          />
+          <DeleteActions busy={busy !== null} onCancel={() => dialog.current?.close()} />
         </MutationForm>
       </dialog>
     </>
   )
 }
 
-/** What happens to the Fatos the Sessão recorded, asked only when it has
- * some. */
+/** What happens to the Fatos the Sessão recorded, asked only when it has some. */
 function FactsChoice() {
   return (
     <fieldset className="flex flex-col gap-sm">
-      <legend className="mb-xs font-semibold">
-        O que fazer com os Fatos da Sessão?
-      </legend>
+      <legend className="mb-xs font-semibold">O que fazer com os Fatos da Sessão?</legend>
       <label className="flex items-start gap-sm">
         <input type="radio" name="modo" value="keep_taste" required />
-        <span>
-          Manter o gosto. As Notas, os Já vistos e os Declarados continuam
-          valendo.
-        </span>
+        <span>Manter o gosto. As Notas, os Já vistos e os Declarados continuam valendo.</span>
       </label>
       <label className="flex items-start gap-sm">
         <input type="radio" name="modo" value="erase" required />
@@ -177,48 +174,29 @@ function FactsChoice() {
   )
 }
 
-/** Cancel, which only closes the dialog, and the delete itself; both off
- * while the post runs. */
-function DeleteActions({
-  busy,
-  onCancel,
-}: {
-  busy: boolean
-  onCancel: () => void
-}) {
+/** Cancel, which only closes the dialog, and the delete itself; both off while the post runs. */
+function DeleteActions({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
   return (
     <div className="flex flex-wrap justify-end gap-sm">
-      <button
-        type="button"
-        className={buttonVariants({ variant: 'option' })}
-        onClick={onCancel}
-        disabled={busy}
-      >
+      <button type="button" className={buttonVariants({ variant: 'option' })} onClick={onCancel} disabled={busy}>
         Cancelar
       </button>
-      <button
-        type="submit"
-        className={buttonVariants({ variant: 'commit' })}
-        disabled={busy}
-      >
+      <button type="submit" className={buttonVariants({ variant: 'commit' })} disabled={busy}>
         Excluir Sessão
       </button>
     </div>
   )
 }
 
-/** A draw as the page has it (`SurpriseState`): the films drawn before
- * and the drawn film, null once "Outro" drew them all. `drawing`: the
- * next draw is on its way (#1041): the sheet keeps the last one, or its
- * skeleton on the first. */
+/** A draw as the page has it (`SurpriseState`): the films drawn before and the drawn film, null once "Outro" drew them all.
+ * `drawing`: the next draw is on its way (#1041): the sheet keeps the last one, or its skeleton on the first. */
 export type Surprise = {
   after: readonly string[]
   draw: { film: string; title: string; left: number } | null
   drawing?: boolean
 }
 
-/** The first draw while it comes: the poster and the lines where they
- * will land. */
+/** The first draw while it comes: the poster and the lines where they will land. */
 function DrawingSkeleton() {
   return (
     <div className="grid grid-cols-[96px_1fr] items-start gap-md">
@@ -239,20 +217,10 @@ type SurpriseLook = { poster: string | null; reason: string | null }
 
 /** A link of the draw that, with the JavaScript, changes only the
  * address: the page draws in place, without reloading (#935). */
-function InPlace({
-  href,
-  className,
-  children,
-}: {
-  href: string
-  className: string
-  children: ReactNode
-}) {
+function InPlace({ href, className, children }: { href: string; className: string; children: ReactNode }) {
   const router = useRouter({ warn: false })
-  // A tap while the page still hydrates is the browser's: the router
-  // listens to the address only once its effects ran, and a navigate
-  // before that changes the address and nothing else (the draw that never
-  // opened, #1041).
+  // A tap while the page still hydrates is the browser's: the router listens to the address only once its effects ran, and a
+  // navigate before that changes the address and nothing else (the draw that never opened, #1041).
   const hydrated = useHydrated()
   const go = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!router || !hydrated) return
@@ -272,13 +240,11 @@ type DrawnProps = {
   look: SurpriseLook | null
   confirm: Confirm
   heading: string
-  /** In the sheet, whose header row says "Surpresa" next to the X
-   * (#1423): no heading of its own. */
+  /** In the sheet, whose header row says "Surpresa" next to the X (#1423): no heading of its own. */
   inSheet: boolean
 }
 
-/** "Surpresa" over the draw on the page, before the JavaScript; in the
- * sheet, its header says it. */
+/** "Surpresa" over the draw on the page, before the JavaScript; in the sheet, its header says it. */
 function DrawnHeading({ id, hidden }: { id: string; hidden: boolean }) {
   if (hidden) return null
   return (
@@ -288,19 +254,10 @@ function DrawnHeading({ id, hidden }: { id: string; hidden: boolean }) {
   )
 }
 
-/** The draw itself: the poster, the title, its Motivo, how the draw
- * weighs, "Hoje é este" (Hoje é este's Confirmar) with "Outro" beside it
- * (#1457); once "Outro" drew them all, "Sortear de novo". On the page,
- * "Deixa pra lá" too; in the sheet, its X is that way out, with Esc, so
- * the two never stand side by side (#1457). */
-function Drawn({
-  page,
-  surprise: { draw, after, drawing = false },
-  look,
-  confirm,
-  heading,
-  inSheet,
-}: DrawnProps) {
+/** The draw itself: the poster, the title, its Motivo, how the draw weighs, "Hoje é este" (Hoje é este's Confirmar) with
+ * "Outro" beside it (#1457); once "Outro" drew them all, "Sortear de novo". On the page, "Deixa pra lá" too; in the sheet,
+ * its X is that way out, with Esc, so the two never stand side by side (#1457). */
+function Drawn({ page, surprise: { draw, after, drawing = false }, look, confirm, heading, inSheet }: DrawnProps) {
   const drop = inSheet ? null : (
     <InPlace href={page} className="underline">
       {SURPRISE.drop}
@@ -320,10 +277,7 @@ function Drawn({
         <DrawnHeading id={heading} hidden={inSheet} />
         <p className="text-fg-2">{SURPRISE.done}</p>
         <p className="flex flex-wrap items-center gap-sm">
-          <InPlace
-            href={`${page}?surpresa=sim`}
-            className={buttonVariants({ variant: 'option' })}
-          >
+          <InPlace href={`${page}?surpresa=sim`} className={buttonVariants({ variant: 'option' })}>
             {SURPRISE.again}
           </InPlace>
           {drop}
@@ -341,10 +295,7 @@ function Drawn({
         button={SURPRISE.accept}
         beside={
           draw.left > 0 && (
-            <InPlace
-              href={`${page}?surpresa=${[...after, draw.film].join(',')}`}
-              className={buttonVariants({ variant: 'option' })}
-            >
+            <InPlace href={`${page}?surpresa=${[...after, draw.film].join(',')}`} className={buttonVariants({ variant: 'option' })}>
               {SURPRISE.other}
             </InPlace>
           )
@@ -355,29 +306,14 @@ function Drawn({
   )
 }
 
-/** The drawn film: its poster, its title, its Motivo and how the draw
- * weighs; faded while "Outro" brings the next. */
-function DrawnFilm({
-  draw,
-  look,
-  drawing,
-}: {
-  draw: NonNullable<Surprise['draw']>
-  look: SurpriseLook | null
-  drawing: boolean
-}) {
+/** The drawn film: its poster, its title, its Motivo and how the draw weighs; faded while "Outro" brings the next. */
+function DrawnFilm({ draw, look, drawing }: { draw: NonNullable<Surprise['draw']>; look: SurpriseLook | null; drawing: boolean }) {
   return (
     <div
       aria-busy={drawing || undefined}
       className={`grid grid-cols-[96px_1fr] items-start gap-md transition-opacity duration-(--duration-state) ${drawing ? 'opacity-50' : ''}`}
     >
-      <FilmCover
-        poster={look?.poster ?? null}
-        title={draw.title}
-        sizes="96px"
-        load="priority"
-        className="w-full"
-      />
+      <SessionCover poster={look?.poster ?? null} title={draw.title} sizes="96px" load="priority" className="w-full" />
       <div className="flex min-w-0 flex-col gap-xs">
         <p className="text-title-m text-balance">{draw.title}</p>
         {look?.reason && <p className="text-fg">{look.reason}</p>}
@@ -387,17 +323,10 @@ function DrawnFilm({
   )
 }
 
-/** The drawn film in a sheet over the Cartaz once the JavaScript is in
- * (#935), the design system's (#1342), "Surpresa" in its header row next
- * to the X (#1423): Esc, Fechar, a tap outside and a drag down are "Deixa
- * pra lá", which the sheet no longer repeats as a link (#1457). */
-function SurpriseSheet({
-  page,
-  children,
-}: {
-  page: string
-  children: ReactNode
-}) {
+/** The drawn film in a sheet over the Cartaz once the JavaScript is in (#935), the design system's (#1342), "Surpresa" in
+ * its header row next to the X (#1423): Esc, Fechar, a tap outside and a drag down are "Deixa pra lá", which the sheet no
+ * longer repeats as a link (#1457). */
+function SurpriseSheet({ page, children }: { page: string; children: ReactNode }) {
   const router = useRouter({ warn: false })
   const dropped = useRef(false)
   const drop = () => {
@@ -412,14 +341,11 @@ function SurpriseSheet({
   )
 }
 
-/** Surpreenda-me (#652), for a Dono among the Presentes: the link that
- * draws a film from the Session's list; drawn, the film with its poster
- * and Motivo, "Hoje é este" (Hoje é este's Confirmar, posted with
- * `filme`), "Outro" (the address carries every film drawn so far, so none
- * repeats) and "Deixa pra lá", which records nothing. With the JavaScript
- * the draw opens in a sheet without reloading the page (#935); before
- * it, in place on the page. `page` is the Session's page. */
-export function SessionSurprise({
+/** Surpreenda-me (#652), for a Dono among the Presentes: the link that draws a film from the Session's list; drawn, the film
+ * with its poster and Motivo, "Hoje é este" (Hoje é este's Confirmar, posted with `filme`), "Outro" (the address carries
+ * every film drawn so far, so none repeats) and "Deixa pra lá", which records nothing. With the JavaScript the draw opens in
+ * a sheet without reloading the page (#935); before it, in place on the page. `page` is the Session's page. */
+function SessionSurprise({
   page,
   surprise,
   look = null,
@@ -437,30 +363,15 @@ export function SessionSurprise({
     return (
       // A link, below Votar and Sugerir in weight (#934).
       <p>
-        <InPlace
-          href={`${page}?surpresa=sim`}
-          className={buttonVariants({ variant: 'link' })}
-        >
+        <InPlace href={`${page}?surpresa=sim`} className={buttonVariants({ variant: 'link' })}>
           {SURPRISE.ask}
         </InPlace>
       </p>
     )
-  const drawn = (
-    <Drawn
-      page={page}
-      surprise={surprise}
-      look={look}
-      confirm={confirm}
-      heading={heading}
-      inSheet={hydrated}
-    />
-  )
+  const drawn = <Drawn page={page} surprise={surprise} look={look} confirm={confirm} heading={heading} inSheet={hydrated} />
   if (hydrated) return <SurpriseSheet page={page}>{drawn}</SurpriseSheet>
   return (
-    <section
-      aria-labelledby={heading}
-      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
-    >
+    <section aria-labelledby={heading} className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl">
       {drawn}
     </section>
   )
@@ -469,17 +380,13 @@ export function SessionSurprise({
 /** "Contar como foi": the Session's Feedback form. */
 function FeedbackLink({ session }: { session: string }) {
   return (
-    <AppLink
-      href={feedbackPath(session)}
-      className={buttonVariants({ variant: 'option', className: 'self-start' })}
-    >
+    <AppLink href={feedbackPath(session)} className={buttonVariants({ variant: 'option', className: 'self-start' })}>
       {SESSIONS.list.feedback}
     </AppLink>
   )
 }
 
-/** What a closed Session ended with; the title in italic, so "50%"
- * reads as a film (#1427). */
+/** What a closed Session ended with; the title in italic, so "50%" reads as a film (#1427). */
 function outcome(s: SessionItem): ReactNode {
   const { list } = SESSIONS
   if (!s.chosen) return list.nothing
@@ -491,9 +398,8 @@ function outcome(s: SessionItem): ReactNode {
   )
 }
 
-/** An open Session's shelf by title (#272): what the night was, at a
- * glance; the first three, in italic as the Evidence sets a title (#1427),
- * and how many more. */
+/** An open Session's shelf by title (#272): what the night was, at a glance; the first three, in italic as the Evidence sets
+ * a title (#1427), and how many more. */
 function shelfOf(s: SessionItem): ReactNode {
   const titles = s.recommendation.map((film) => film.title)
   if (titles.length === 0) return SESSIONS.films(0)
@@ -510,72 +416,44 @@ function shelfOf(s: SessionItem): ReactNode {
   )
 }
 
-/** Who watched, as the row's caption: "Você" for the Dono looking, first
- * (#1427). */
+/** Who watched, as the row's caption: "Você" for the Dono looking, first (#1427). */
 const whoOf = (s: SessionItem, viewer: string | undefined) =>
   SESSIONS.list.who(
     s.attendees.some((a) => a.person === viewer),
     s.attendees.filter((a) => a.person !== viewer).map((a) => a.name),
   )
 
-/** What was asked, in one quiet line (#272): the Dono's words and what
- * she added later; the Climas and Restrições only when she typed no words,
- * as they say the same thing. */
+/** What was asked, in one quiet line (#272): the Dono's words and what she added later; the Climas and Restrições only when
+ * she typed no words, as they say the same thing. */
 const askedOf = (s: SessionItem) => {
-  const said = [s.request, ...s.additions.map((a) => `+ ${a}`)].filter(
-    (text): text is string => Boolean(text),
-  )
+  const said = [s.request, ...s.additions.map((a) => `+ ${a}`)].filter((text): text is string => Boolean(text))
   if (said.length > 0) return said.join(' ')
   return [...s.moods, ...s.constraints].join(', ')
 }
 
-/** Who watched, then "aberta", "para contar" from the day after its
- * current version, or "contada" (#272, #936); no version number, which is
- * the engine's. */
-function RowState({
-  session: s,
-  viewer,
-}: {
-  session: SessionItem
-  viewer: string | undefined
-}) {
+/** Who watched, then "aberta", "para contar" from the day after its current version, or "contada" (#272, #936); no version
+ * number, which is the engine's. */
+function RowState({ session: s, viewer }: { session: SessionItem; viewer: string | undefined }) {
   const { list } = SESSIONS
   return (
     <span className="flex flex-wrap items-center gap-x-sm gap-y-2xs text-caption text-fg-2">
       <span>{whoOf(s, viewer)}</span>
-      {s.household && (
-        <span>
-          · {s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}
-        </span>
-      )}
-      <span
-        className={`rounded-full border px-sm text-control-s uppercase ${
-          s.open ? 'border-fg text-fg' : 'border-line text-fg-2'
-        }`}
-      >
+      {s.household && <span>· {s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}</span>}
+      <span className={`rounded-full border px-sm text-control-s uppercase ${s.open ? 'border-fg text-fg' : 'border-line text-fg-2'}`}>
         {s.toTell ? list.toTell : s.open ? list.open : list.told}
       </span>
     </span>
   )
 }
 
-function SessionRow({
-  session: s,
-  viewer,
-}: {
-  session: SessionItem
-  viewer: string | undefined
-}) {
+function SessionRow({ session: s, viewer }: { session: SessionItem; viewer: string | undefined }) {
   const asked = askedOf(s)
   return (
     <li>
       <Slip
         as="article"
         head={
-          <AppLink
-            href={sessionPath(s.id)}
-            className="flex min-h-touch items-center gap-lg text-fg no-underline hover:underline"
-          >
+          <AppLink href={sessionPath(s.id)} className="flex min-h-touch items-center gap-lg text-fg no-underline hover:underline">
             <Avatars
               people={s.attendees.map((a) => ({
                 slug: a.person,
@@ -594,14 +472,8 @@ function SessionRow({
       >
         <div className="flex flex-col gap-sm">
           <div className="min-w-0">
-            <p className="font-medium text-pretty">
-              {s.open ? shelfOf(s) : outcome(s)}
-            </p>
-            {asked && (
-              <p className="mt-2xs text-caption text-fg-2 wrap-anywhere">
-                {asked}
-              </p>
-            )}
+            <p className="font-medium text-pretty">{s.open ? shelfOf(s) : outcome(s)}</p>
+            {asked && <p className="mt-2xs text-caption text-fg-2 wrap-anywhere">{asked}</p>}
           </div>
           {s.open && (
             <div className="flex justify-end">
@@ -614,29 +486,20 @@ function SessionRow({
   )
 }
 
-/** No Session, or none to tell (#272): what a Session is and the way to
- * one, or what goes here once a film was seen. */
+/** No Session, or none to tell (#272): what a Session is and the way to one, or what goes here once a film was seen. */
 function EmptyList({ pendingOnly }: { pendingOnly: boolean }) {
   const { list } = SESSIONS
   return (
     <section className="flex flex-col items-start gap-md">
-      <h2 className="text-title-m">
-        {pendingOnly ? list.pendingEmpty : list.empty}
-      </h2>
-      <p className="max-w-[60ch] text-fg-2">
-        {pendingOnly ? list.pendingEmptyLead : list.emptyLead}
-      </p>
+      <h2 className="text-title-m">{pendingOnly ? list.pendingEmpty : list.empty}</h2>
+      <p className="max-w-[60ch] text-fg-2">{pendingOnly ? list.pendingEmptyLead : list.emptyLead}</p>
       {!pendingOnly && <NewSessionLink>{list.emptyAction}</NewSessionLink>}
     </section>
   )
 }
 
-/** The open Sessions first, then the told ones, each the latest first
- * (#272). */
-const openFirst = (sessions: readonly SessionItem[]) => [
-  ...sessions.filter((s) => s.open),
-  ...sessions.filter((s) => !s.open),
-]
+/** The open Sessions first, then the told ones, each the latest first (#272). */
+const openFirst = (sessions: readonly SessionItem[]) => [...sessions.filter((s) => s.open), ...sessions.filter((s) => !s.open)]
 
 /** The history or the Sessions still waiting for Feedback. */
 export function SessionList({
@@ -649,8 +512,7 @@ export function SessionList({
   pendingOnly?: boolean
   /** A Session was just deleted (#936). */
   deleted?: boolean
-  /** The Dono looking: the list links to the Estatísticas of her Sessions
-   * (#623). */
+  /** The Dono looking: the list links to the Estatísticas of her Sessions (#623). */
   viewer?: string
 }) {
   const { list } = SESSIONS
@@ -664,23 +526,15 @@ export function SessionList({
         <h1 className="text-display font-stretch-condensed">{list.title}</h1>
         <div className="flex flex-wrap items-center gap-sm">
           {viewer !== undefined && (sessions?.length ?? 0) > 0 && (
-            <AppLink
-              href={groupStatsPath([viewer])}
-              className={buttonVariants({ variant: 'option' })}
-            >
+            <AppLink href={groupStatsPath([viewer])} className={buttonVariants({ variant: 'option' })}>
               {list.stats}
             </AppLink>
           )}
           {/* One orange button (#272): the empty list has its own. */}
-          {(pendingOnly || (sessions?.length ?? 0) > 0) && (
-            <NewSessionLink>{list.create}</NewSessionLink>
-          )}
+          {(pendingOnly || (sessions?.length ?? 0) > 0) && <NewSessionLink>{list.create}</NewSessionLink>}
         </div>
       </header>
-      <nav
-        aria-label={list.filters}
-        className="flex flex-wrap gap-sm border-b border-line pb-xl"
-      >
+      <nav aria-label={list.filters} className="flex flex-wrap gap-sm border-b border-line pb-xl">
         {filters.map(({ href, label, current }) => (
           <AppLink
             key={href}
@@ -714,15 +568,12 @@ export function SessionList({
   )
 }
 
-/** `/sessoes/<id>`: the Session and its Cartaz (Já vi, Trocar, stars,
- * comments, acrescentar; Enviar posts to `/sessoes/<id>/responder`). `page`
- * is `'unknown'` when there is no Session by that id, null when the engine
- * cannot run on this server; `notice` and `refusal` are what the form or
- * the last reply said, and `words` the acrescentar's words the reading did
- * not take, `filters` the ones it read as a list filter (#1221) and
- * `excluded` what they take out, when they only exclude (#1411); `suggest`, that the Dono asked for Hoje é este from the Votos
- * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). The
- * way back leads to Hoje, where the Sessões live (#991). */
+/** `/sessoes/<id>`: the Session and its Cartaz (Já vi, Trocar, stars, comments, acrescentar; Enviar posts to
+ * `/sessoes/<id>/responder`). `page` is `'unknown'` when there is no Session by that id, null when the engine cannot run on
+ * this server; `notice` and `refusal` are what the form or the last reply said, and `words` the acrescentar's words the
+ * reading did not take, `filters` the ones it read as a list filter (#1221) and `excluded` what they take out, when they
+ * only exclude (#1411); `suggest`, that the Dono asked for Hoje é este from the Votos so far (#398), and `surprise`, the
+ * film Surpreenda-me drew (#652). The way back leads to Hoje, where the Sessões live (#991). */
 export function SessionScreen({
   page,
   notice,
@@ -773,10 +624,7 @@ function UnknownSession() {
       <h1 className="text-display font-stretch-condensed">{session.unknown}</h1>
       <p className="text-fg-2">{session.unknownLead}</p>
       <div className="flex flex-wrap gap-sm">
-        <AppLink
-          href={SESSIONS_PATH}
-          className={buttonVariants({ variant: 'option' })}
-        >
+        <AppLink href={SESSIONS_PATH} className={buttonVariants({ variant: 'option' })}>
           {session.toList}
         </AppLink>
         <NewSessionLink>{session.toNew}</NewSessionLink>
@@ -786,35 +634,22 @@ function UnknownSession() {
 }
 
 /** Hoje é este was confirmed: the Votos closed (#398). */
-const isConfirmed = (billboard: CartazPage['billboard']) =>
-  billboard?.tonight?.confirmed === true
+const isConfirmed = (billboard: CartazPage['billboard']) => billboard?.tonight?.confirmed === true
 
 /** One Presente: no Votos, no QR, and the words in the singular (#966). */
-const isSolo = (billboard: { attendees: readonly unknown[] }) =>
-  billboard.attendees.length === 1
+const isSolo = (billboard: { attendees: readonly unknown[] }) => billboard.attendees.length === 1
 
-/** The Votos still matter: a group whose Hoje é este is not confirmed
- * (#966). */
-const voting = (page: CartazPage) =>
-  page.session.attendees.length > 1 && !isConfirmed(page.billboard)
+/** The Votos still matter: a group whose Hoje é este is not confirmed (#966). */
+const voting = (page: CartazPage) => page.session.attendees.length > 1 && !isConfirmed(page.billboard)
 
-/** What the head's ⋯ opens over the page: the menu itself, or a layer
- * one of its rows opened (#1533). The head keeps it, so the layer outlives
- * the menu that closed. */
+/** What the head's ⋯ opens over the page: the menu itself, or a layer one of its rows opened (#1533). The head keeps it, so
+ * the layer outlives the menu that closed. */
 type HeadLayer = 'menu' | 'call' | 'nominate' | null
 
-/** The page's head (#272): one row on top, the day, Votar (#376: the
- * group swipe, as her; "Voltar à votação" while turns are kept, #1530),
- * the screen's one primary (#1453), and the ⋯, which holds everything
- * else (#1533); under it, who was there, each name a link to her page
- * (#1090). */
-function SessionHead({
-  page,
-  onNominated,
-}: {
-  page: CartazPage
-  onNominated: (reply: string) => void
-}) {
+/** The page's head (#272): one row on top, the day, Votar (#376: the group swipe, as her; "Voltar à votação" while turns are
+ * kept, #1530), the screen's one primary (#1453), and the ⋯, which holds everything else (#1533); under it, who was there,
+ * each name a link to her page (#1090). */
+function SessionHead({ page, onNominated }: { page: CartazPage; onNominated: (reply: string) => void }) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
   const body = usePageBody()
@@ -827,9 +662,7 @@ function SessionHead({
           <SessionDate date={s.date} />
         </h1>
         <div className="flex shrink-0 items-center gap-sm">
-          {page.voteLink && voting(page) && (
-            <VoteButton session={s.id} href={page.voteLink} />
-          )}
+          {page.voteLink && voting(page) && <VoteButton session={s.id} href={page.voteLink} />}
           <SessionMenu
             page={page}
             open={layer === 'menu'}
@@ -841,13 +674,7 @@ function SessionHead({
         </div>
       </div>
       <SessionPeople people={headPeople(page)} pages={page.personPages} />
-      {layer === 'call' && page.sessionLink && (
-        <QrLayer
-          url={page.sessionLink}
-          code={page.joinCode ?? null}
-          onClose={close}
-        />
-      )}
+      {layer === 'call' && page.sessionLink && <QrLayer url={page.sessionLink} code={page.joinCode ?? null} onClose={close} />}
       {layer === 'nominate' &&
         body !== null &&
         createPortal(
@@ -867,11 +694,9 @@ function SessionHead({
   )
 }
 
-/** Votar (#1530): with the JavaScript, the same-phone turns over the
- * Cartaz, and "Voltar à votação" while this browser keeps unfinished
- * ones, which it reopens where they stopped; before it, her swipe on the
- * link. "Voltar à votação" is an outline, not the velvet (#1589): the
- * films are what the page leads with. */
+/** Votar (#1530): with the JavaScript, the same-phone turns over the Cartaz, and "Voltar à votação" while this browser keeps
+ * unfinished ones, which it reopens where they stopped; before it, her swipe on the link. "Voltar à votação" is an outline,
+ * not the velvet (#1589): the films are what the page leads with. */
 function VoteButton({ session, href }: { session: string; href: string }) {
   const kept = useVotingKept(session)
   return (
@@ -892,9 +717,7 @@ function VoteButton({ session, href }: { session: string; href: string }) {
  * Dono who looks as "Você", when there is a Cartaz; else their names. */
 const headPeople = (page: CartazPage): HeadPerson[] =>
   page.session.attendees.map((attendee) => {
-    const shown = page.billboard?.attendees.find(
-      (p) => p.slug === attendee.person,
-    )
+    const shown = page.billboard?.attendees.find((p) => p.slug === attendee.person)
     return {
       slug: attendee.person,
       name: attendee.name,
@@ -903,13 +726,8 @@ const headPeople = (page: CartazPage): HeadPerson[] =>
     }
   })
 
-/** Chamar opens the way in to an open Session (#1037, #1509) until Hoje
- * é este is confirmed (#966). */
-const invitable = (page: CartazPage) =>
-  Boolean(page.sessionLink) &&
-  page.session.open &&
-  page.billboard !== null &&
-  !isConfirmed(page.billboard)
+/** Chamar opens the way in to an open Session (#1037, #1509) until Hoje é este is confirmed (#966). */
+const invitable = (page: CartazPage) => Boolean(page.sessionLink) && page.session.open && page.billboard !== null && !isConfirmed(page.billboard)
 
 type MenuProps = {
   page: CartazPage
@@ -920,10 +738,8 @@ type MenuProps = {
   onNominate: () => void
 }
 
-/** The head's ⋯ (#1509, #1533): everything the head no longer shows.
- * Too many rows for a menu, so with the JavaScript it is a sheet (the
- * drawer, `ds/sheet.tsx`); before it, a menu under the ⋯, whose rows are
- * links. */
+/** The head's ⋯ (#1509, #1533): everything the head no longer shows. Too many rows for a menu, so with the JavaScript it is
+ * a sheet (the drawer, `ds/sheet.tsx`); before it, a menu under the ⋯, whose rows are links. */
 function SessionMenu(props: MenuProps) {
   const hydrated = useHydrated()
   const face = <span aria-hidden="true">⋯</span>
@@ -931,11 +747,7 @@ function SessionMenu(props: MenuProps) {
     'grid size-touch cursor-pointer list-none place-items-center rounded-full border border-line bg-raised text-title-m leading-none text-fg [&::-webkit-details-marker]:hidden'
   if (!hydrated)
     return (
-      <details
-        ref={closeOnOutside}
-        name={HEAD_POPOVERS}
-        className="relative shrink-0"
-      >
+      <details ref={closeOnOutside} name={HEAD_POPOVERS} className="relative shrink-0">
         <summary aria-label={SESSIONS.session.menu} className={button}>
           {face}
         </summary>
@@ -965,8 +777,7 @@ function SessionMenu(props: MenuProps) {
   )
 }
 
-/** The ⋯'s rows: the actions, the key of the Forças and, last past a
- * rule in danger's red, Excluir (#934). */
+/** The ⋯'s rows: the actions, the key of the Forças and, last past a rule in danger's red, Excluir (#934). */
 function MenuRows(props: MenuProps) {
   const { page } = props
   return (
@@ -975,10 +786,7 @@ function MenuRows(props: MenuProps) {
       {page.billboard && <LegendRow kind={titleKind(page.billboard)} />}
       {page.deletion && (
         <div className="mt-xs border-t border-line pt-xs">
-          <SessionDelete
-            action={sessionDeletePath(page.session.id)}
-            hasFacts={page.deletion.hasFacts}
-          />
+          <SessionDelete action={sessionDeletePath(page.session.id)} hasFacts={page.deletion.hasFacts} />
         </div>
       )}
     </div>
@@ -986,7 +794,7 @@ function MenuRows(props: MenuProps) {
 }
 
 const NominateSheet = lazy(async () => ({
-  default: (await import('./session-nominate')).NominateSheet,
+  default: (await import('./nominate')).NominateSheet,
 }))
 
 /** A row that, with the JavaScript, opens a layer of the head's instead
@@ -1038,15 +846,8 @@ function SurpriseRow({ page, onClose }: { page: string; onClose: () => void }) {
   )
 }
 
-/** The Painel's steps off the default (#495), in the ⋯ since #1533:
- * "Painel: Até 1999", which Editar o pedido changes. */
-function PanelRow({
-  billboard,
-  edit,
-}: {
-  billboard: NonNullable<CartazPage['billboard']>
-  edit: string | null
-}) {
+/** The Painel's steps off the default (#495), in the ⋯ since #1533: "Painel: Até 1999", which Editar o pedido changes. */
+function PanelRow({ billboard, edit }: { billboard: NonNullable<CartazPage['billboard']>; edit: string | null }) {
   const words = panelWords(billboard, billboard.panel)
   if (words.length === 0) return null
   const text = DJ_PANEL.summary(words.join(' · '))
@@ -1067,14 +868,11 @@ function PanelRow({
   )
 }
 
-/** "O que querem dizer os pontos" in the ⋯ menu (#1509): a row that
- * opens the key in place, under it. */
+/** "O que querem dizer os pontos" in the ⋯ menu (#1509): a row that opens the key in place, under it. */
 function LegendRow({ kind }: { kind: TitleKind }) {
   return (
     <details className="group/key">
-      <summary
-        className={`${MENU_ROW} list-none [&::-webkit-details-marker]:hidden`}
-      >
+      <summary className={`${MENU_ROW} list-none [&::-webkit-details-marker]:hidden`}>
         <InlineIcon name="info" />
         {BILLBOARD.legend}
       </summary>
@@ -1085,8 +883,7 @@ function LegendRow({ kind }: { kind: TitleKind }) {
   )
 }
 
-/** Surpreenda-me draws for a Dono among the Presentes while the Votos
- * are open (#652). */
+/** Surpreenda-me draws for a Dono among the Presentes while the Votos are open (#652). */
 const drawable = (page: CartazPage) =>
   page.session.open &&
   page.billboard?.tonight !== undefined &&
@@ -1094,23 +891,16 @@ const drawable = (page: CartazPage) =>
   !isConfirmed(page.billboard) &&
   page.billboard.attendees.some((person) => person.owner)
 
-/** The ⋯'s actions (#1533): Chamar (#1037), "Contar como foi" while
- * open; for a Dono who was there, "Editar Presentes" (#371) and, while
- * open, "Editar o pedido" (#548) with the Painel's line under it;
- * "Desfazer o filme de hoje" (#1511), "Indicar", Surpreenda-me (#652)
- * and "Estatísticas deste grupo" (#623). "Excluir" (#370) comes after the
- * key, last. */
+/** The ⋯'s actions (#1533): Chamar (#1037), "Contar como foi" while open; for a Dono who was there, "Editar Presentes"
+ * (#371) and, while open, "Editar o pedido" (#548) with the Painel's line under it; "Desfazer o filme de hoje" (#1511),
+ * "Indicar", Surpreenda-me (#652) and "Estatísticas deste grupo" (#623). "Excluir" (#370) comes after the key, last. */
 function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
   const s = page.session
   return (
     <ul className="flex flex-col">
       {invitable(page) && page.sessionLink && (
         <li>
-          <CallTrigger
-            url={page.sessionLink}
-            onOpen={onCall}
-            className={MENU_ROW}
-          />
+          <CallTrigger url={page.sessionLink} onOpen={onCall} className={MENU_ROW} />
         </li>
       )}
       {s.open && (
@@ -1124,10 +914,7 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
       <EditRows page={page} onClose={onClose} />
       <NightRows page={page} onClose={onClose} onNominate={onNominate} />
       <li>
-        <AppLink
-          href={groupStatsPath(s.attendees.map((attendee) => attendee.person))}
-          className={MENU_ROW}
-        >
+        <AppLink href={groupStatsPath(s.attendees.map((attendee) => attendee.person))} className={MENU_ROW}>
           <InlineIcon name="chart" />
           {SESSIONS.session.groupStats}
         </AppLink>
@@ -1146,10 +933,7 @@ function EditRows({ page, onClose }: Pick<MenuProps, 'page' | 'onClose'>) {
     <>
       {canEditAttendees && (
         <li>
-          <AppLink
-            href={`${sessionPath(s.id)}?editar=presentes`}
-            className={MENU_ROW}
-          >
+          <AppLink href={`${sessionPath(s.id)}?editar=presentes`} className={MENU_ROW}>
             <InlineIcon name="people" />
             {SESSIONS.editAttendees.title}
           </AppLink>
@@ -1163,9 +947,7 @@ function EditRows({ page, onClose }: Pick<MenuProps, 'page' | 'onClose'>) {
           </AppLink>
         </li>
       )}
-      {page.billboard && s.open && (
-        <PanelRow billboard={page.billboard} edit={edit} />
-      )}
+      {page.billboard && s.open && <PanelRow billboard={page.billboard} edit={edit} />}
       {canEditAttendees && s.open && isConfirmed(page.billboard) && (
         <li>
           {/* Undoes tonight's film, the match too (#1511): the Votos
@@ -1176,10 +958,7 @@ function EditRows({ page, onClose }: Pick<MenuProps, 'page' | 'onClose'>) {
               return false
             }}
           >
-            <MutationForm
-              submit={reopenSubmit}
-              action={`${sessionPath(s.id)}/reabrir`}
-            >
+            <MutationForm submit={reopenSubmit} action={`${sessionPath(s.id)}/reabrir`}>
               <button type="submit" className={MENU_ROW}>
                 <InlineIcon name="undo" />
                 {SESSIONS.session.reopen}
@@ -1193,11 +972,7 @@ function EditRows({ page, onClose }: Pick<MenuProps, 'page' | 'onClose'>) {
 }
 
 /** The ⋯'s rows for the night still open: Indicar and Surpreenda-me. */
-function NightRows({
-  page,
-  onClose,
-  onNominate,
-}: Pick<MenuProps, 'page' | 'onClose' | 'onNominate'>) {
+function NightRows({ page, onClose, onNominate }: Pick<MenuProps, 'page' | 'onClose' | 'onNominate'>) {
   return (
     <>
       {page.nominateLink && !isConfirmed(page.billboard) && (
@@ -1217,23 +992,13 @@ function NightRows({
   )
 }
 
-/** What the acrescentar became, in plain sentences (#272): who came in,
- * what else went into the request, what stayed only as a note, and what
- * to say next time. `taste`: some words went unread, so the page says
- * where a gosto is kept. */
-function readingText(
-  addition: string,
-  reading: PageReading,
-  owner?: string,
-): { text: string; taste: boolean } {
+/** What the acrescentar became, in plain sentences (#272): who came in, what else went into the request, what stayed only as
+ * a note, and what to say next time. `taste`: some words went unread, so the page says where a gosto is kept. */
+function readingText(addition: string, reading: PageReading, owner?: string): { text: string; taste: boolean } {
   const { session } = SESSIONS
   const isPerson = (label: string) => label.startsWith('Presente: ')
-  const people = reading.understood
-    .filter(isPerson)
-    .map((label) => spoken(label, owner))
-  const rest = reading.understood
-    .filter((label) => !isPerson(label))
-    .map((label) => spoken(label))
+  const people = reading.understood.filter(isPerson).map((label) => spoken(label, owner))
+  const rest = reading.understood.filter((label) => !isPerson(label)).map((label) => spoken(label))
   const taste = reading.notUnderstood.length > 0
   const text = [
     people.length > 0 && session.additionPeople(people),
@@ -1253,17 +1018,8 @@ function readingText(
   return { text, taste }
 }
 
-/** The acrescentar's line: as the reading read it, with the way to keep a
- * gosto only when some words went unread (#272). */
-function AdditionSaid({
-  addition,
-  reading,
-  owner,
-}: {
-  addition: string
-  reading: PageReading | undefined
-  owner: string | undefined
-}) {
+/** The acrescentar's line: as the reading read it, with the way to keep a gosto only when some words went unread (#272). */
+function AdditionSaid({ addition, reading, owner }: { addition: string; reading: PageReading | undefined; owner: string | undefined }) {
   const { session } = SESSIONS
   const read = reading ? readingText(addition, reading, owner) : null
   return (
@@ -1281,24 +1037,12 @@ function AdditionSaid({
   )
 }
 
-/** The sentence Recomendar read on a new Session (#1071): what it put in
- * the request, and the words it left out. */
-function SentenceSaid({
-  reading,
-  owner,
-}: {
-  reading: PageReading
-  owner: string | undefined
-}) {
+/** The sentence Recomendar read on a new Session (#1071): what it put in the request, and the words it left out. */
+function SentenceSaid({ reading, owner }: { reading: PageReading; owner: string | undefined }) {
   const { session } = SESSIONS
   const text = [
-    reading.understood.length > 0
-      ? session.sentenceRead(
-          reading.understood.map((label) => spoken(label, owner)),
-        )
-      : session.sentenceNothing,
-    reading.notUnderstood.length > 0 &&
-      session.sentenceLeftOut(reading.notUnderstood),
+    reading.understood.length > 0 ? session.sentenceRead(reading.understood.map((label) => spoken(label, owner))) : session.sentenceNothing,
+    reading.notUnderstood.length > 0 && session.sentenceLeftOut(reading.notUnderstood),
   ]
     .filter(Boolean)
     .join(' ')
@@ -1309,19 +1053,14 @@ function SentenceSaid({
   )
 }
 
-/** The page's warnings the Cartaz's strip does not say already (#550):
- * in plain words, each once (#1036). */
+/** The page's warnings the Cartaz's strip does not say already (#550): in plain words, each once (#1036). */
 function pageWarnings(page: CartazPage): string[] {
   const childMax = childLimitOf(page.billboard?.request)
-  const strip =
-    page.billboard?.open === true
-      ? new Set(plainWarnings(page.billboard.warnings ?? [], childMax))
-      : new Set<string>()
+  const strip = page.billboard?.open === true ? new Set(plainWarnings(page.billboard.warnings ?? [], childMax)) : new Set<string>()
   return plainWarnings(page.warnings, childMax).filter((w) => !strip.has(w))
 }
 
-/** The warnings of the last reply the page says, in plain words: a kept
- * film that left goes in the redo's notice (#1407). */
+/** The warnings of the last reply the page says, in plain words: a kept film that left goes in the redo's notice (#1407). */
 function replyWarnings(page: CartazPage) {
   const warnings = pageWarnings(page)
   return {
@@ -1330,51 +1069,28 @@ function replyWarnings(page: CartazPage) {
   }
 }
 
-/** One redo, one message (#1407): the page says the redo in one notice
- * (the kept films that left, and who and what the acrescentar brought
- * in) whenever it has either, and the Cartaz then shows no Refeito of
- * its own. "Enviar assim" redid nothing: its line is its own. */
-const saysRedo = (page: CartazPage, noted: boolean) =>
-  replyWarnings(page).left.length > 0 || (Boolean(page.addition) && !noted)
+/** One redo, one message (#1407): the page says the redo in one notice (the kept films that left, and who and what the
+ * acrescentar brought in) whenever it has either, and the Cartaz then shows no Refeito of its own. "Enviar assim" redid
+ * nothing: its line is its own. */
+const saysRedo = (page: CartazPage, noted: boolean) => replyWarnings(page).left.length > 0 || (Boolean(page.addition) && !noted)
 
-/** What the last reply or the form left to say: the redo in one notice,
- * the other warnings, one per line in one notice (#1293), and the
- * acrescentar only noted. `noted`: "Enviar assim" redid nothing, and the
- * acrescentar's line is the one thing said (#1293). */
-function Said({
-  page,
-  noted,
-  since,
-}: {
-  page: CartazPage
-  noted: boolean
-  since: number | undefined
-}) {
+/** What the last reply or the form left to say: the redo in one notice, the other warnings, one per line in one notice
+ * (#1293), and the acrescentar only noted. `noted`: "Enviar assim" redid nothing, and the acrescentar's line is the one
+ * thing said (#1293). */
+function Said({ page, noted, since }: { page: CartazPage; noted: boolean; since: number | undefined }) {
   const { left, rest } = replyWarnings(page)
   return (
     <>
-      {saysRedo(page, noted) && (
-        <RedoSaid page={page} left={left} since={since} />
-      )}
+      {saysRedo(page, noted) && <RedoSaid page={page} left={left} since={since} />}
       {rest.length > 0 && <PageWarnings warnings={rest} />}
-      {page.addition && noted && (
-        <Notice tone="ok">
-          {SESSIONS.session.additionNoted(page.addition)}
-        </Notice>
-      )}
-      {!page.addition && page.reading && (
-        <SentenceSaid
-          reading={page.reading}
-          owner={page.billboard?.attendees.find((p) => p.owner)?.name}
-        />
-      )}
+      {page.addition && noted && <Notice tone="ok">{SESSIONS.session.additionNoted(page.addition)}</Notice>}
+      {!page.addition && page.reading && <SentenceSaid reading={page.reading} owner={page.billboard?.attendees.find((p) => p.owner)?.name} />}
     </>
   )
 }
 
-/** The Avisos as a list, each on its own line (#1293), with no heading:
- * each line says what it is about (#1332). One alone is a line, not a
- * one-item list (#1358). */
+/** The Avisos as a list, each on its own line (#1293), with no heading: each line says what it is about (#1332). One alone
+ * is a line, not a one-item list (#1358). */
 function PageWarnings({ warnings }: { warnings: readonly string[] }) {
   if (warnings.length === 1)
     return (
@@ -1393,26 +1109,13 @@ function PageWarnings({ warnings }: { warnings: readonly string[] }) {
   )
 }
 
-/** The redo in one notice (#1352, #1407): the kept films it took out,
- * under their heading, each as "Cais 3 · passa de 1h40" (the heading
- * says they left); what the acrescentar did, who came in first; and the
- * Refeito, how many left and came in, with why each left behind "por
- * quê" (`since`: the version her reply answered, #1092). Under it, the
- * earlier acrescentares fold behind "pedido anterior", not on the
- * Cartaz's label: once a redo used them, they are not said again. */
-function RedoSaid({
-  page,
-  left,
-  since,
-}: {
-  page: CartazPage
-  left: readonly string[]
-  since: number | undefined
-}) {
+/** The redo in one notice (#1352, #1407): the kept films it took out, under their heading, each as "Cais 3 · passa de 1h40"
+ * (the heading says they left); what the acrescentar did, who came in first; and the Refeito, how many left and came in,
+ * with why each left behind "por quê" (`since`: the version her reply answered, #1092). Under it, the earlier acrescentares
+ * fold behind "pedido anterior", not on the Cartaz's label: once a redo used them, they are not said again. */
+function RedoSaid({ page, left, since }: { page: CartazPage; left: readonly string[]; since: number | undefined }) {
   const owner = page.billboard?.attendees.find((p) => p.owner)?.name
-  const earlier = (page.billboard?.request.additions ?? []).filter(
-    (words) => words !== page.addition,
-  )
+  const earlier = (page.billboard?.request.additions ?? []).filter((words) => words !== page.addition)
   return (
     <div className="flex flex-col items-start gap-xs">
       <Notice as="div" className="self-stretch">
@@ -1428,24 +1131,17 @@ function RedoSaid({
         )}
         {page.addition && (
           <div className={left.length > 0 ? 'mt-xs' : undefined}>
-            <AdditionSaid
-              addition={page.addition}
-              reading={page.reading}
-              owner={owner}
-            />
+            <AdditionSaid addition={page.addition} reading={page.reading} owner={owner} />
           </div>
         )}
-        {page.billboard?.open && (
-          <Dropped billboard={page.billboard} since={since} />
-        )}
+        {page.billboard?.open && <Dropped billboard={page.billboard} since={since} />}
       </Notice>
       <AddedNotes added={earlier} folded />
     </div>
   )
 }
 
-/** The notices the page still says in words: the rest show on the
- * Cartaz itself (a new Session, a redo). */
+/** The notices the page still says in words: the rest show on the Cartaz itself (a new Session, a redo). */
 const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'anotada',
   // Right after Contar, the film told and each Nota in (#1358).
@@ -1458,9 +1154,8 @@ const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'ja-contada',
 ])
 
-/** A told Session opens with the tape given back (#272): the film they
- * saw and how each one took it, who the group weighs more next time, and
- * the same group again. */
+/** A told Session opens with the tape given back (#272): the film they saw and how each one took it, who the group weighs
+ * more next time, and the same group again. */
 function TapeReturned({ page }: { page: CartazPage }) {
   // The night's label and the Dono's note open it, as on Contar (#346).
   return (
@@ -1478,10 +1173,7 @@ function returnedFilm(page: CartazPage) {
   if (!chosen) return { title: undefined, filmPage: undefined, diary: null }
   const show = page.billboard?.kind === 'show'
   const title = chosen.title ?? SESSIONS.session.outsideCatalog
-  const filmPage =
-    chosen.title == null
-      ? undefined
-      : titlePath(chosen.id, show ? 'show' : 'film')
+  const filmPage = chosen.title == null ? undefined : titlePath(chosen.id, show ? 'show' : 'film')
   // Her Nota with its day, on the film's page (the Diário went into the
   // Histórico, #1744); a show Session's episodes are told already.
   const diary = show ? null : `${titlePath(chosen.id, 'film')}#sua-nota`
@@ -1506,30 +1198,16 @@ function Tape({ page }: TapeProps) {
     presentes: s.attendees.map((a) => a.person).join(','),
   }).toString()}`
   return (
-    <section
-      aria-labelledby="fita-devolvida"
-      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl"
-    >
+    <section aria-labelledby="fita-devolvida" className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl">
       <h2 id="fita-devolvida" className="text-control-s text-fg-2 uppercase">
         {session.returned}
       </h2>
       {title ? (
-        <FilmTitle
-          as="p"
-          title={title}
-          href={filmPage}
-          titleClassName="text-title-m"
-        />
+        <FilmTitle as="p" title={title} href={filmPage} titleClassName="text-title-m" />
       ) : (
         <p className="text-title-m">{session.returnedNothing}</p>
       )}
-      {billboard && reactions.length > 0 && (
-        <ChosenReactions
-          reactions={reactions}
-          people={billboard.attendees}
-          bare
-        />
-      )}
+      {billboard && reactions.length > 0 && <ChosenReactions reactions={reactions} people={billboard.attendees} bare />}
       <CartazNotes notes={card?.notes} />
       <div className="flex flex-wrap items-center gap-lg">
         <AppLink href={again} className={buttonVariants({ variant: 'option' })}>
@@ -1543,10 +1221,7 @@ function Tape({ page }: TapeProps) {
         {/* A Dono who was there corrects what was told (#344); what only
             Como foi wrote she has yet to tell (#1074, #1076). */}
         {s.attendees.some((a) => a.owner) && (
-          <AppLink
-            href={`${feedbackPath(s.id)}?corrigir=sim`}
-            className={buttonVariants({ variant: 'link' })}
-          >
+          <AppLink href={`${feedbackPath(s.id)}?corrigir=sim`} className={buttonVariants({ variant: 'link' })}>
             {s.partial ? SESSIONS.list.feedback : session.correct}
           </AppLink>
         )}
@@ -1555,16 +1230,12 @@ function Tape({ page }: TapeProps) {
   )
 }
 
-type Notes = NonNullable<
-  NonNullable<CartazPage['billboard']>['films'][number]['notes']
->
+type Notes = NonNullable<NonNullable<CartazPage['billboard']>['films'][number]['notes']>
 
-/** What the Cartaz kept of the film they saw (#272): its stars and the
- * comments, in the clerk's hand. */
+/** What the Cartaz kept of the film they saw (#272): its stars and the comments, in the clerk's hand. */
 function CartazNotes({ notes }: { notes: Notes | undefined }) {
   const { session } = SESSIONS
-  if (!notes || (notes.stars === null && notes.comments.length === 0))
-    return null
+  if (!notes || (notes.stars === null && notes.comments.length === 0)) return null
   return (
     <p className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs text-caption text-fg-2">
       <span>{session.onCartaz}</span>
@@ -1580,8 +1251,7 @@ function CartazNotes({ notes }: { notes: Notes | undefined }) {
 
 type BillboardOf = NonNullable<CartazPage['billboard']>
 
-/** Told, the shelf folds without the film they saw: the tape above has
- * it. */
+/** Told, the shelf folds without the film they saw: the tape above has it. */
 function foldedShelf(billboard: BillboardOf): BillboardOf {
   const chosenId = billboard.films.find((film) => film.reactions)?.id
   return {
@@ -1610,29 +1280,17 @@ type Rejection = {
 
 /** The reply's post: a refusal comes back in place (`rejection`), and a
  * reply that went counts in `sentReplies` once the new Cartaz is in. */
-function useReplyPost(
-  id: string,
-  billboard: CartazPage['billboard'],
-  queried: Rejection | null,
-) {
+function useReplyPost(id: string, billboard: CartazPage['billboard'], queried: Rejection | null) {
   const [sentReplies, setSentReplies] = useState(0)
   // The version her last reply answered (`?desde=`, #1092).
   const [since, setSince] = useState<number | undefined>(undefined)
   const [editing, setEditing] = useState(false)
   const { rejection, setRejection } = useQueriedReading(queried)
   // The app's client, through the router (none in a piece's test).
-  const queryClient = (
-    useRouter({ warn: false })?.options.context as
-      | { queryClient?: QueryClient }
-      | undefined
-  )?.queryClient
+  const queryClient = (useRouter({ warn: false })?.options.context as { queryClient?: QueryClient } | undefined)?.queryClient
   const post = useMutationSubmit((to, form) => {
     const url = new URL(to, window.location.origin)
-    if (
-      url.origin !== window.location.origin ||
-      url.pathname !== sessionPath(id)
-    )
-      return false
+    if (url.origin !== window.location.origin || url.pathname !== sessionPath(id)) return false
     const reason = url.searchParams.get('erro')
     if (isReplyRefusal(reason)) {
       setEditing(false)
@@ -1646,8 +1304,7 @@ function useReplyPost(
       return true
     }
     setRejection(null)
-    // The note the reply left (`?nota=`) is read beside the new Cartaz,
-    // not after it (#1041).
+    // The note the reply left (`?nota=`) is read beside the new Cartaz, not after it (#1041).
     const note = url.searchParams.get('nota')
     if (note) void queryClient?.prefetchQuery(sessionNoteQuery(note))
     const done = url.searchParams.get('feito')
@@ -1663,17 +1320,14 @@ function useReplyPost(
   return { ...post, sentReplies, since, editing, setEditing, rejection }
 }
 
-/** The address's question about the acrescentar (a post sent before the
- * script, #272): kept in place with the text it read, and taken off the
- * address, so a reload does not ask it again nor apply its exclusion
- * (#1449). */
+/** The address's question about the acrescentar (a post sent before the script, #272): kept in place with the text it read,
+ * and taken off the address, so a reload does not ask it again nor apply its exclusion (#1449). */
 function useQueriedReading(queried: Rejection | null) {
   const [rejection, setRejection] = useState(() => queried)
   useEffect(() => {
     if (!queried) return
     const url = new URL(window.location.href)
-    for (const name of ['erro', 'palavra', 'filtro', 'tirar'])
-      url.searchParams.delete(name)
+    for (const name of ['erro', 'palavra', 'filtro', 'tirar']) url.searchParams.delete(name)
     window.history.replaceState(window.history.state, '', url)
   }, [queried])
   return { rejection, setRejection }
@@ -1685,28 +1339,17 @@ function sentAddition(form: HTMLFormElement): string | undefined {
   return typeof sent === 'string' ? sent : undefined
 }
 
-/** The version her reply answered, "Refeito" counts from it (`?desde=`,
- * #1092). "Enviar assim" (`anotada`) made no version: it answered the
- * one on screen, so nothing is said redone, not the last redo again
- * (#1351). */
-function repliedTo(
-  done: SessionNotice,
-  desde: string | null,
-  billboard: { version: number } | null,
-): number | undefined {
+/** The version her reply answered, "Refeito" counts from it (`?desde=`, #1092). "Enviar assim" (`anotada`) made no version:
+ * it answered the one on screen, so nothing is said redone, not the last redo again (#1351). */
+function repliedTo(done: SessionNotice, desde: string | null, billboard: { version: number } | null): number | undefined {
   if (done === 'anotada') return billboard?.version
   const answered = Number(desde)
   return Number.isSafeInteger(answered) && answered > 0 ? answered : undefined
 }
 
-/** The refusal the page says, the one in place over the query's, and the
- * words the reading did not take, or took as a list filter: those are
- * asked in the bar (`asking`), not alerted. */
-function refusalOf(
-  rejection: Rejection | null,
-  refusal: ReplyRefusal | undefined,
-  queried: Partial<Omit<Rejection, 'reason'>>,
-) {
+/** The refusal the page says, the one in place over the query's, and the words the reading did not take, or took as a list
+ * filter: those are asked in the bar (`asking`), not alerted. */
+function refusalOf(rejection: Rejection | null, refusal: ReplyRefusal | undefined, queried: Partial<Omit<Rejection, 'reason'>>) {
   const refused = rejection?.reason ?? refusal
   const unread = {
     words: rejection ? rejection.words : (queried.words ?? []),
@@ -1714,14 +1357,11 @@ function refusalOf(
     excluded: rejection ? rejection.excluded : (queried.excluded ?? []),
     read: rejection?.read,
   }
-  const asking =
-    refused === 'leitura' &&
-    (unread.words.length > 0 || unread.filters.length > 0)
+  const asking = refused === 'leitura' && (unread.words.length > 0 || unread.filters.length > 0)
   return { refused, unread, asking }
 }
 
-/** The refusal and the post that failed, scrolled into sight when they
- * come. */
+/** The refusal and the post that failed, scrolled into sight when they come. */
 function ReplyAlerts({
   refused,
   rejection,
@@ -1735,8 +1375,7 @@ function ReplyAlerts({
 }) {
   const alert = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if ((rejection && refused) || failed)
-      alert.current?.scrollIntoView({ block: 'nearest' })
+    if ((rejection && refused) || failed) alert.current?.scrollIntoView({ block: 'nearest' })
   }, [rejection, refused, failed])
   if (!refused && !failed) return null
   return (
@@ -1747,19 +1386,8 @@ function ReplyAlerts({
   )
 }
 
-/** A closed Session's shelf, folded under the tape; an open Session's
- * Cartaz as it is. */
-function ClosedShelf({
-  closed,
-  chosen,
-  shelf,
-  children,
-}: {
-  closed: boolean
-  chosen: boolean
-  shelf: BillboardOf | null
-  children: ReactNode
-}) {
+/** A closed Session's shelf, folded under the tape; an open Session's Cartaz as it is. */
+function ClosedShelf({ closed, chosen, shelf, children }: { closed: boolean; chosen: boolean; shelf: BillboardOf | null; children: ReactNode }) {
   if (!closed || shelf === null) return children
   const others = shelf.films.length
   const { session } = SESSIONS
@@ -1767,23 +1395,17 @@ function ClosedShelf({
     <details className="group/shelf flex flex-col">
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-title-s [&::-webkit-details-marker]:hidden">
         {chosen ? session.others(others) : session.shelf}
-        <InlineIcon
-          name="chevron"
-          className="size-[18px] text-fg-2 transition-transform group-open/shelf:rotate-180 motion-reduce:transition-none"
-        />
+        <InlineIcon name="chevron" className="size-[18px] text-fg-2 transition-transform group-open/shelf:rotate-180 motion-reduce:transition-none" />
       </summary>
       <div className="pt-lg">{children}</div>
     </details>
   )
 }
 
-/** The words of the acrescentar the reading did not take, asked in the
- * bar until the Dono goes back to edit them; a list filter it read leads
- * to Editar o pedido, filled with it (#1221), when a Dono who looks may
- * edit it (`editable`: she is among the Presentes). An exclusion that is
- * all the bar asks about applies in one tap instead (#1411). The text it
- * read goes along: once the acrescentar differs, the bar is Enviar again,
- * as after Corrigir (#1449). */
+/** The words of the acrescentar the reading did not take, asked in the bar until the Dono goes back to edit them; a list
+ * filter it read leads to Editar o pedido, filled with it (#1221), when a Dono who looks may edit it (`editable`: she is
+ * among the Presentes). An exclusion that is all the bar asks about applies in one tap instead (#1411). The text it read
+ * goes along: once the acrescentar differs, the bar is Enviar again, as after Corrigir (#1449). */
 function unreadOf(
   { id, editable }: { id: string; editable: boolean },
   asking: boolean,
@@ -1805,57 +1427,36 @@ function unreadOf(
   const change = read === undefined ? () => setEditing(true) : undefined
   if (filters.length === 0) return { words, onEdit, read, change }
   if (!editable) return { words: [...filters, ...words], onEdit, read, change }
-  if (words.length === 0 && excluded.length > 0)
-    return { words, filters, excluded, onEdit, read, change }
+  if (words.length === 0 && excluded.length > 0) return { words, filters, excluded, onEdit, read, change }
   const query = new URLSearchParams(filters.map((f) => ['filtro', f]))
   const editRequest = `${sessionEditPath(id)}?${query.toString()}`
   return { words, filters, editRequest, onEdit, read, change }
 }
 
 /** The notice of what the last post did, when it is one to say. */
-function SpokenNotice({
-  notice,
-  page,
-}: {
-  notice: SessionNotice | undefined
-  page: CartazPage
-}) {
+function SpokenNotice({ notice, page }: { notice: SessionNotice | undefined; page: CartazPage }) {
   if (!notice || !SPOKEN_NOTICES.has(notice)) return null
   // The acrescentar's own line says what "Enviar assim" did (#1293).
   if (notice === 'anotada' && page.addition) return null
   // Not her post that went through: who told the Session first (#1287).
   if (notice === 'ja-contada') return <ToldFirst page={page} />
-  if (notice === 'contada')
-    return (
-      <Notice tone="ok">
-        {SESSIONS.session.toldNotice(
-          page.session.chosen,
-          page.session.attendees.length === 1,
-        )}
-      </Notice>
-    )
+  if (notice === 'contada') return <Notice tone="ok">{SESSIONS.session.toldNotice(page.session.chosen, page.session.attendees.length === 1)}</Notice>
   // The one look of a post that went through on the Cartaz (#1238).
   return <Notice tone="ok">{SESSIONS.session.notices[notice]}</Notice>
 }
 
-/** Her Contar came after another Dono's (#1287): who told it, by the
- * head's label, and the way to change it; the plain line when the file
- * does not say who. */
+/** Her Contar came after another Dono's (#1287): who told it, by the head's label, and the way to change it; the plain line
+ * when the file does not say who. */
 function ToldFirst({ page }: { page: CartazPage }) {
   const { session } = SESSIONS
   const teller = headPeople(page).find((p) => p.slug === page.session.opener)
-  return (
-    <Notice>
-      {teller ? session.toldBy(teller.label) : session.notices['ja-contada']}
-    </Notice>
-  )
+  return <Notice>{teller ? session.toldBy(teller.label) : session.notices['ja-contada']}</Notice>
 }
 
 type SessionBillboardProps = {
   id: string
   open: boolean
-  /** The page came back from Enviar: the Cartaz says what changed where
-   * it is seen (#934). */
+  /** The page came back from Enviar: the Cartaz says what changed where it is seen (#934). */
   justSent: boolean
   /** The version her reply answered (#1092). */
   since: number | undefined
@@ -1868,24 +1469,12 @@ type SessionBillboardProps = {
   unread: ReturnType<typeof unreadOf>
   /** The Votos' row, right under the list (#1359). */
   votes: ReactNode
-  /** The page said the redo in its notice: the Cartaz says no Refeito
-   * (#1407). */
+  /** The page said the redo in its notice: the Cartaz says no Refeito (#1407). */
   redoSaid: boolean
 }
 
 /** The Cartaz of the Session, or why it cannot show. */
-function SessionBillboard({
-  id,
-  open,
-  shelf,
-  post,
-  sent,
-  unread,
-  justSent,
-  since,
-  votes,
-  redoSaid,
-}: SessionBillboardProps) {
+function SessionBillboard({ id, open, shelf, post, sent, unread, justSent, since, votes, redoSaid }: SessionBillboardProps) {
   if (shelf === null) return <Alert>{SESSIONS.unavailable}</Alert>
   return (
     <PredictionBreakdownLoader value={ownerPredictionBreakdown}>
@@ -1925,8 +1514,7 @@ type TonightProps = {
   }
 }
 
-/** Who still owes Votos (the Dono who looks apart, #966), whether a Dono
- * is among the Presentes, and her Confirmar. */
+/** Who still owes Votos (the Dono who looks apart, #966), whether a Dono is among the Presentes, and her Confirmar. */
 function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
   const attends = billboard.attendees.some((person) => person.owner)
   const waits = new Set(tonight.waiting)
@@ -1936,52 +1524,33 @@ function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
     others: missing.filter((p) => !p.owner).map((person) => person.name),
   }
   const confirm = attends ? { action: `${sessionPath(id)}/hoje`, post } : null
-  const shown =
-    tonight.confirmed || missing.length === 0 || (attends && suggest)
+  const shown = tonight.confirmed || missing.length === 0 || (attends && suggest)
   const voted = missing.length < billboard.attendees.length
   return { attends, waiting, confirm, shown, voted }
 }
 
-/** The drawn film's poster and Motivo, as its card and section have them
- * (#935); null with nothing drawn. */
-function surpriseLook(
-  billboard: TonightProps['billboard'],
-  { draw }: Surprise,
-): SurpriseLook | null {
+/** The drawn film's poster and Motivo, as its card and section have them (#935); null with nothing drawn. */
+function surpriseLook(billboard: TonightProps['billboard'], { draw }: Surprise): SurpriseLook | null {
   if (draw === null) return null
   const section = billboard.sections.find((s) => s.films.includes(draw.film))
   return {
     poster: billboard.films.find((f) => f.id === draw.film)?.poster ?? null,
-    // The Aposta's section is titled just "Aposta": the draw says why it
-    // is one, as the Aposta's card does (#1457).
-    reason:
-      section === undefined || section.kind === 'other'
-        ? null
-        : section.kind === 'bet'
-          ? BILLBOARD.card.betHint
-          : section.title,
+    // The Aposta's section is titled just "Aposta": the draw says why it is one, as the Aposta's card does (#1457).
+    reason: section === undefined || section.kind === 'other' ? null : section.kind === 'bet' ? BILLBOARD.card.betHint : section.title,
   }
 }
 
-/** What the Votos decided, over the Cartaz (#934: only when there is a
- * film to say): Todos toparam (#647), Hoje é este once shown (#398) and
- * the film Surpreenda-me drew (#652). */
+/** What the Votos decided, over the Cartaz (#934: only when there is a film to say): Todos toparam (#647), Hoje é este once
+ * shown (#398) and the film Surpreenda-me drew (#652). */
 function TonightTop(props: TonightProps) {
   const { id, billboard, tonight, surprise } = props
   const { waiting, confirm, shown } = tonightOf(props)
   const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
-  // Todos toparam the film Hoje é este suggests: one card, one Confirmar
-  // (#1036).
+  // Todos toparam the film Hoje é este suggests: one card, one Confirmar (#1036).
   const same = shown && !tonight.confirmed && allYes?.id === tonight.film
   return (
     <>
-      {allYes && !same && (
-        <SessionAllYes
-          film={allYes.id}
-          title={allYes.title}
-          confirm={confirm}
-        />
-      )}
+      {allYes && !same && <SessionAllYes film={allYes.id} title={allYes.title} confirm={confirm} />}
       {shown && (
         <SessionTonight
           tonight={tonight}
@@ -1992,83 +1561,39 @@ function TonightTop(props: TonightProps) {
           feedback={feedbackPath(id)}
           allYes={same}
           first={billboard.films[0]?.id === tonight.film}
-          details={
-            billboard.films.find((f) => f.id === tonight.film)?.details ?? null
-          }
+          details={billboard.films.find((f) => f.id === tonight.film)?.details ?? null}
         />
       )}
       {confirm && !tonight.confirmed && surprise !== null && (
-        <SessionSurprise
-          page={sessionPath(id)}
-          surprise={surprise}
-          look={surpriseLook(billboard, surprise)}
-          confirm={confirm}
-        />
+        <SessionSurprise page={sessionPath(id)} surprise={surprise} look={surpriseLook(billboard, surprise)} confirm={confirm} />
       )}
     </>
   )
 }
 
-/** After the list, only "Faltam os Votos de …" (#1533): Sugerir and
- * Surpreenda-me left the page, the draw for the ⋯. A Sessão of one has no
- * Votos to wait for (#966). */
+/** After the list, only "Faltam os Votos de …" (#1533): Sugerir and Surpreenda-me left the page, the draw for the ⋯. A
+ * Sessão of one has no Votos to wait for (#966). */
 function TonightAfter(props: TonightProps) {
   const { id, billboard, tonight } = props
   const { waiting, confirm, shown, voted } = tonightOf(props)
   if (shown || isSolo(billboard)) return null
-  return (
-    <SessionTonight
-      tonight={tonight}
-      waiting={waiting}
-      shown={false}
-      confirm={confirm}
-      ask={null}
-      feedback={feedbackPath(id)}
-      voted={voted}
-    />
-  )
+  return <SessionTonight tonight={tonight} waiting={waiting} shown={false} confirm={confirm} ask={null} feedback={feedbackPath(id)} voted={voted} />
 }
 
-/** After the list, while the Session is open, the answers from the link
- * (#182); the Votos' row is under the films, in the Cartaz (#1359).
- * Counted, nothing waits (#966). */
-function LinkAnswers({
-  page,
-  post,
-}: {
-  page: CartazPage
-  post: TonightProps['post']
-}) {
+/** After the list, while the Session is open, the answers from the link (#182); the Votos' row is under the films, in the
+ * Cartaz (#1359). Counted, nothing waits (#966). */
+function LinkAnswers({ page, post }: { page: CartazPage; post: TonightProps['post'] }) {
   if (!page.session.open) return null
-  return (
-    <PairwiseAnswers
-      action={`${sessionPath(page.session.id)}/perguntas`}
-      waiting={page.pairwise ?? []}
-      post={post}
-    />
-  )
+  return <PairwiseAnswers action={`${sessionPath(page.session.id)}/perguntas`} waiting={page.pairwise ?? []} post={post} />
 }
 
-/** Whether the Cartaz shows the version her own Enviar made (#934): the
- * one in when the send came back, or the page loaded with its notice. A
- * later version an unrelated action made (Quem já viu?, a Indicação, a
- * vote) is not hers, and says no Refeito (#1217). */
-function useJustSent(
-  sentReplies: number,
-  notice: SessionNotice | undefined,
-  version: number | undefined,
-) {
-  const send =
-    sentReplies > 0
-      ? `reply-${sentReplies}`
-      : notice === 'regerada' || notice === 'anotada'
-        ? `notice-${notice}`
-        : null
-  const [made, setMade] = useState<{ send: string; version: number } | null>(
-    null,
-  )
-  if (send !== null && version !== undefined && made?.send !== send)
-    setMade({ send, version })
+/** Whether the Cartaz shows the version her own Enviar made (#934): the one in when the send came back, or the page loaded
+ * with its notice. A later version an unrelated action made (Quem já viu?, a Indicação, a vote) is not hers, and says no
+ * Refeito (#1217). */
+function useJustSent(sentReplies: number, notice: SessionNotice | undefined, version: number | undefined) {
+  const send = sentReplies > 0 ? `reply-${sentReplies}` : notice === 'regerada' || notice === 'anotada' ? `notice-${notice}` : null
+  const [made, setMade] = useState<{ send: string; version: number } | null>(null)
+  if (send !== null && version !== undefined && made?.send !== send) setMade({ send, version })
   return send !== null && made?.send === send && made.version === version
 }
 
@@ -2084,21 +1609,12 @@ function queryRejection(
     excluded?: readonly string[]
   },
 ): Rejection | null {
-  return refusal === 'leitura' && (words.length > 0 || filters.length > 0)
-    ? { reason: refusal, words, filters, excluded }
-    : null
+  return refusal === 'leitura' && (words.length > 0 || filters.length > 0) ? { reason: refusal, words, filters, excluded } : null
 }
 
-function replyVersion(
-  sent: number,
-  since: number | undefined,
-  page: CartazPage,
-  notice: SessionNotice | undefined,
-) {
+function replyVersion(sent: number, since: number | undefined, page: CartazPage, notice: SessionNotice | undefined) {
   if (sent > 0) return since
-  return (
-    page.since ?? (notice === 'anotada' ? page.billboard?.version : undefined)
-  )
+  return page.since ?? (notice === 'anotada' ? page.billboard?.version : undefined)
 }
 
 function availableTonight(
@@ -2139,16 +1655,7 @@ function SessionView({
 }) {
   const s = page.session
   const billboard = page.billboard
-  const {
-    onSubmit,
-    busy,
-    failed,
-    sentReplies,
-    since,
-    editing,
-    setEditing,
-    rejection,
-  } = useReplyPost(
+  const { onSubmit, busy, failed, sentReplies, since, editing, setEditing, rejection } = useReplyPost(
     s.id,
     billboard,
     queryRejection(refusal, { words, filters, excluded }),
@@ -2163,19 +1670,14 @@ function SessionView({
   // What the Indicar sheet's last film said (#935).
   const [nominated, setNominated] = useState<string | null>(null)
   const closed = !s.open
-  const shelf =
-    closed && billboard !== null ? foldedShelf(billboard) : billboard
+  const shelf = closed && billboard !== null ? foldedShelf(billboard) : billboard
   const tonight = availableTonight(page, suggest, surprise, { onSubmit, busy })
   return (
     <>
       <SessionHead page={page} onNominated={setNominated} />
       {nominated !== null && <Notice tone="ok">{nominated}</Notice>}
       <SpokenNotice notice={notice} page={page} />
-      <ReplyAlerts
-        refused={asking ? undefined : refused}
-        rejection={rejection}
-        failed={failed}
-      />
+      <ReplyAlerts refused={asking ? undefined : refused} rejection={rejection} failed={failed} />
       <Said page={page} noted={notice === 'anotada'} since={redoneSince} />
       {tonight && <TonightTop {...tonight} />}
       {closed && <TapeReturned page={page} />}
@@ -2186,16 +1688,8 @@ function SessionView({
           open={s.open}
           shelf={shelf}
           post={{ onSubmit, busy }}
-          sent={
-            sentReplies === 0 && (notice === 'regerada' || notice === 'anotada')
-          }
-          unread={unreadOf(
-            { id: s.id, editable: s.attendees.some((a) => a.owner) },
-            asking,
-            editing,
-            unread,
-            setEditing,
-          )}
+          sent={sentReplies === 0 && (notice === 'regerada' || notice === 'anotada')}
+          unread={unreadOf({ id: s.id, editable: s.attendees.some((a) => a.owner) }, asking, editing, unread, setEditing)}
           justSent={justSent}
           redoSaid={saysRedo(page, notice === 'anotada')}
           votes={tonight && <TonightAfter {...tonight} />}

@@ -1,5 +1,5 @@
 // The device-flow client of Claude Code's `headersHelper` against the app's
-// own login and connector: the OAuth server of `auth.ts` with a stand-in
+// own login and connector: the OAuth server of `owners.ts` with a stand-in
 // Google, and `/mcp` on the real engine over a copy of the fixture. The
 // poll's wait and the clock are the test's, so nothing sleeps.
 
@@ -16,9 +16,8 @@ import { join } from 'node:path'
 import { makeEngine } from '@filmes/engine'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
-import { Auth } from '../src/platform/auth'
 import { mcpHandler, mcpRequest } from '../src/platform/mcp-endpoint'
-import { accountsFromEngine } from '../src/platform/owners'
+import { accountsFromEngine, Auth } from '../src/platform/owners'
 import { headers, login, main, type TokenFile } from './mcp-token.ts'
 
 const ORIGIN = 'http://localhost:3000'

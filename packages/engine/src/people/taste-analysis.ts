@@ -1,14 +1,14 @@
-// The Análise do gosto [taste analysis] on the Pessoa page (#404): the genres, directors,
-// actors and decades she rates above her own median, each with the films
-// and Notas behind it. A picture for her, as Meu gosto's `tasteSummary`:
-// nothing here has a Força nor reaches a Motivo.
-
 import { Effect } from 'effect'
-import { genreInPortuguese } from '../catalog/genres.ts'
-import type { Weights } from '../runtime/Weights.ts'
-import type { Connection, Row, SqliteError } from '../sqlite/Sqlite.ts'
+import { genreInPortuguese, displayTitleSql } from '../catalog/title.ts'
+import type { Weights, EngineError, Environment } from '../runtime/EngineError.ts'
+import { type Connection, type Row, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+import { resolvePerson } from './people.ts'
+import type { DataStore } from '../data/DataStore.ts'
+
+// The Análise do gosto [taste analysis] on the Pessoa page (#404): the genres, directors, actors and decades she
+// rates above her own median, each with the films and Notas behind it. A picture for her, as Meu gosto's
+// `tasteSummary`: nothing here has a Força nor reaches a Motivo.
 
 /** The Notas of her Escala (#172): Tipo nota, in force, not pairwise. */
 const RATED = `SELECT filme_id, nota FROM notas_vigentes
@@ -87,13 +87,10 @@ export interface TasteAnalysis {
 
 const median = (sorted: ReadonlyArray<number>): number => {
   const middle = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1
-    ? sorted[middle]!
-    : (sorted[middle - 1]! + sorted[middle]!) / 2
+  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
 }
 
-const byRating = (a: TasteFilm, b: TasteFilm) =>
-  b.rating - a.rating || a.filmId.localeCompare(b.filmId)
+const byRating = (a: TasteFilm, b: TasteFilm) => b.rating - a.rating || a.filmId.localeCompare(b.filmId)
 
 /** The items of `links` (film, key, label) above `middle`, the furthest
  * above first. */
@@ -128,20 +125,13 @@ const above = (
       }
     })
     .filter(({ excess }) => excess > 0)
-    .toSorted(
-      (a, b) => b.excess - a.excess || a.item.label.localeCompare(b.item.label),
-    )
+    .toSorted((a, b) => b.excess - a.excess || a.item.label.localeCompare(b.item.label))
     .slice(0, tuning.top)
     .map(({ item }) => item)
 }
 
-const links = (
-  rows: ReadonlyArray<Row>,
-  label: (row: Row) => string = (row) => text(row, 'rotulo'),
-) =>
-  rows.map(
-    (row) => [text(row, 'filme_id'), text(row, 'chave'), label(row)] as const,
-  )
+const links = (rows: ReadonlyArray<Row>, label: (row: Row) => string = (row) => text(row, 'rotulo')) =>
+  rows.map((row) => [text(row, 'filme_id'), text(row, 'chave'), label(row)] as const)
 
 /** Her taste analysis, or null below `[rating_percentile] min_ratings`
  * Notas: under her own Escala, her median says little. */
@@ -152,11 +142,7 @@ export const personTasteAnalysis = (
 ): Effect.Effect<TasteAnalysis | null, SqliteError> =>
   Effect.gen(function* () {
     const rows = yield* db.all(FILMS, person)
-    if (
-      rows.length === 0 ||
-      rows.length < weights.rating_percentile.min_ratings
-    )
-      return null
+    if (rows.length === 0 || rows.length < weights.rating_percentile.min_ratings) return null
     const films = new Map(
       rows.map((row): [string, TasteFilm] => {
         const filmId = text(row, 'filme_id')
@@ -171,27 +157,81 @@ export const personTasteAnalysis = (
         ]
       }),
     )
-    const middle = median(
-      [...films.values()].map((f) => f.rating).toSorted((a, b) => a - b),
-    )
+    const middle = median([...films.values()].map((f) => f.rating).toSorted((a, b) => a - b))
     const decades = [...films.values()].flatMap((f) => {
       if (f.year === null) return []
       const decade = String(Math.floor(f.year / 10) * 10)
       return [[f.filmId, decade, decade] as const]
     })
-    const aboveMedian = (
-      items: ReadonlyArray<readonly [string, string, string]>,
-    ) => above(items, films, middle, weights.taste_analysis)
+    const aboveMedian = (items: ReadonlyArray<readonly [string, string, string]>) =>
+      above(items, films, middle, weights.taste_analysis)
     return {
       ratings: films.size,
       median: middle,
-      genres: aboveMedian(
-        links(yield* db.all(GENRES, person), (row) =>
-          genreInPortuguese(text(row, 'rotulo')),
-        ),
-      ),
+      genres: aboveMedian(links(yield* db.all(GENRES, person), (row) => genreInPortuguese(text(row, 'rotulo')))),
       directors: aboveMedian(links(yield* db.all(DIRECTORS, person))),
       actors: aboveMedian(links(yield* db.all(ACTORS, person))),
       decades: aboveMedian(decades),
     }
+  })
+
+// Meu gosto's opening ficha (#274): what the filmes reads in a Pessoa's Notas, in one look. The genres and the
+// directors of the films she gave a high Nota (8 or more of 10), the three she has most of each. A picture for her,
+// not Evidence: nothing here has a Força nor reaches a Motivo.
+
+/** A Nota from 4 of 5 (8 of 10) on counts as liked. */
+const LIKED = 4
+
+/** How many of each the summary names. */
+const TOP = 3
+
+export interface TasteSummaryRequest {
+  /** Slug, name or alias; "dono" is the Dono. */
+  readonly person: string
+}
+
+export interface TasteSummary {
+  readonly person: string
+  /** How many films she gave a high Nota. */
+  readonly liked: number
+  /** The IMDb genres of those films, in Portuguese, most first. */
+  readonly genres: ReadonlyArray<string>
+  /** Their directors, most first; only one with two films or more. */
+  readonly directors: ReadonlyArray<string>
+}
+
+/** The Pessoa's taste in one look. Fails `unknown_person` on a name of no
+ * one. */
+export const tasteSummary = (
+  request: TasteSummaryRequest,
+): Effect.Effect<TasteSummary, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const sqlite = yield* Sqlite
+    return yield* sqlite.read((db) =>
+      Effect.gen(function* () {
+        const liked = `SELECT DISTINCT filme_id FROM notas
+                       WHERE pessoa = ? AND tipo = 'nota' AND nota >= ${LIKED}`
+        const count = yield* db.get(`SELECT COUNT(*) AS n FROM (${liked})`, person.slug)
+        const genres = yield* db.all(
+          `SELECT genero, COUNT(*) AS n FROM generos_imdb
+           WHERE filme_id IN (${liked})
+           GROUP BY genero ORDER BY n DESC, genero LIMIT ${TOP}`,
+          person.slug,
+        )
+        const directors = yield* db.all(
+          `SELECT e.rotulo, COUNT(DISTINCT a.filme_id) AS n
+           FROM arestas a JOIN entidades e ON e.id = a.entidade_id
+           WHERE a.predicado = 'diretor' AND a.filme_id IN (${liked})
+           GROUP BY e.id HAVING n >= 2 ORDER BY n DESC, e.rotulo LIMIT ${TOP}`,
+          person.slug,
+        )
+        return {
+          person: person.slug,
+          liked: Number(count?.n ?? 0),
+          genres: genres.map((row) => genreInPortuguese(text(row, 'genero'))),
+          directors: directors.map((row) => text(row, 'rotulo')),
+        }
+      }),
+    )
   })

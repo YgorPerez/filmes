@@ -3,6 +3,8 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
   householdCollectionSearch,
   householdDefaultsSearch,
+} from '#/content/session-request'
+import {
   householdListSearch,
   readHouseholdListSection,
   readHouseholdSeen,
@@ -13,11 +15,11 @@ import {
   readHouseholdCollection,
   readDefaultsChoices,
   readHouseholdPage,
-} from '#/content/households'
-import { householdSearch } from '#/content/household-form'
-import { readShowDone, showSearch } from '#/content/show-progress'
+} from '#/content/household-collection'
+import { householdSearch } from '#/content/session-request'
+import { readShowDone, showSearch } from '#/content/person-action'
 import { HouseholdScreen } from '#/ui/household'
-import { NotFound } from '#/ui/lost'
+import { NotFound } from '#/ui/outside-shell'
 import { pendingShape } from '#/ui/page-pending'
 
 // A Casa's page (#487). One the Dono is not in is the 404, the same as one

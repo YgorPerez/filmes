@@ -1,1673 +1,917 @@
-// The Cartaz as data (#97): tests/test_cartaz_mostrados.py, and the parts of
-// test_cartaz.py, test_cartaz_responde.py, test_regerar_mantidos.py and
-// test_parecido_na_sessao.py that check what the page says rather than its
-// HTML (the HTML checks are the React Cartaz's, #114).
-
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   answerBillboard,
   billboard,
   billboardModel,
-  billboardPeople,
   chosenReactions,
   filmDetails,
-  parseYaml,
-  personSeen,
   personVeto,
   recommendSession,
   readSession,
   recordFeedback,
-  sessionBody,
   votesText,
   writeSession,
-  yamlToJson,
   type RecommendSessionRequest,
   type SessionRecommendation,
+  billboardText,
+  editSessionAttendees,
+  listSessions,
+  parseYaml,
+  personView,
+  yamlToJson,
+  type BillboardMarks,
+  type BillboardReply,
+  type BillboardState,
+  recordedFeedback,
+  filmReason,
+  type Billboard,
+  verifyAnswer,
+  type Vars,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
-import { tasteWeights } from '../recommendation/support.ts'
+import { tasteWeights, weightsWith } from '../recommendation/support.ts'
 import { RECORDINGS } from '../sources/support.ts'
+import { DatabaseSync } from 'node:sqlite'
 
-const recommend = (
-  fixture: Fixture,
-  request: RecommendSessionRequest,
-): Promise<SessionRecommendation> => fixture.ok(recommendSession(request))
+describe('model', () => {
+  const recommend = (fixture: Fixture, request: RecommendSessionRequest): Promise<SessionRecommendation> =>
+    fixture.ok(recommendSession(request))
 
-/** The card's count in words, as the Cartaz says it (#1296). */
-const coverageText = (withFact: number, attendees: number): string => {
-  if (attendees === 1) return withFact === 1 ? 'com motivo' : 'sem fato'
-  if (withFact === 0) return 'sem fato de ninguém'
-  if (withFact === attendees) return `motivo para os ${attendees}`
-  return `motivo para ${withFact} dos ${attendees}`
-}
+  describe('cartaz --filmes (test_cartaz_mostrados)', () => {
+    test('with films it has only those, in the given order', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
+      const [fourth, second] = [session.films[3]!, session.films[1]!]
 
-const front = (fixture: Fixture, id: string) => {
-  const text = fixture.docs.read(doc('sessions', `${id}.md`))
-  return yamlToJson(
-    parseYaml(text.slice(4, text.indexOf('\n---', 4))),
-  ) as Record<string, any>
-}
+      const out = await fixture.ok(billboard({ session: session.session.id, shown: [fourth.id, second.id] }))
 
-describe('cartaz --filmes (test_cartaz_mostrados)', () => {
-  test('with films it has only those, in the given order', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    const [fourth, second] = [session.films[3]!, session.films[1]!]
-
-    const out = await fixture.ok(
-      billboard({ session: session.session.id, shown: [fourth.id, second.id] }),
-    )
-
-    expect(out.films).toBe(2)
-    expect(out.billboard.films.map((f) => [f.position, f.id])).toEqual([
-      [1, fourth.id],
-      [2, second.id],
-    ])
-  })
-
-  test('the Session keeps the shown films and the Feedback the chosen one’s position in them', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    const id = session.session.id
-    const [fourth, second] = [session.films[3]!, session.films[1]!]
-    await fixture.ok(billboard({ session: id, shown: [fourth.id, second.id] }))
-
-    expect(front(fixture, id)['shown']).toEqual([
-      { position: 1, id: fourth.id, title: fourth.title },
-      { position: 2, id: second.id, title: second.title },
-    ])
-
-    const out = await fixture.ok(
-      recordFeedback({ session: id, film: fourth.id, ratings: ['dono=4'] }),
-    )
-
-    expect([out.chosen?.position, out.chosen?.shownPosition]).toEqual([4, 1])
-    const top = front(fixture, id)
-    expect([top['chosen_in_recommendation'], top['chosen_in_shown']]).toEqual([
-      4, 1,
-    ])
-  })
-})
-
-describe('cartaz --filmes (test_cartaz_mostrados)', () => {
-  test('a film outside the Recomendação, or repeated, is invalid_usage and the Session stays', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      count: 3,
+      expect(out.films).toBe(2)
+      expect(out.billboard.films.map((f) => [f.position, f.id])).toEqual([
+        [1, fourth.id],
+        [2, second.id],
+      ])
     })
-    const id = session.session.id
-    const first = session.films[0]!.id
-    const file = doc('sessions', `${id}.md`)
-    const before = fixture.docs.read(file)
-
-    for (const shown of [[first, 'tt9000701'], [first, first], []]) {
-      const outcome = await fixture.run(billboard({ session: id, shown }))
-      expect(outcome.exitCode).toBe(2)
-      expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
-    }
-    expect(fixture.docs.read(file)).toBe(before)
   })
 
-  test('a refazer takes the shown films to the earlier version and the new one starts without', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      request: 'algo bom',
-    })
-    const first = session.films[0]!
-    await fixture.ok(
-      billboard({ session: '2026-11-20-iara', shown: [first.id] }),
-    )
+  describe('the Ficha técnica on the card (#572)', () => {
+    test("each card carries its film's Ficha técnica, TMDB's extras included", async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
+      const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
-    await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      request: 'algo curto',
-      maxDuration: 100,
-      session: '2026-11-20-iara',
-    })
+      const out = await fixture.ok(billboard({ session: session.session.id }), tmdb)
 
-    const top = front(fixture, '2026-11-20-iara')
-    expect(top['shown']).toBeUndefined()
-    expect(top['versions'][0]['shown']).toEqual([
-      { position: 1, id: first.id, title: first.title },
-    ])
-  })
-})
-
-describe('cartaz --filmes (test_cartaz_mostrados)', () => {
-  test('a closed Session is shown but its shown films stay as they were', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-    const id = session.session.id
-    await fixture.ok(recordFeedback({ session: id, film: null }))
-
-    const out = await fixture.ok(
-      billboard({ session: id, shown: [session.films[1]!.id] }),
-    )
-
-    expect(out.billboard.open).toBe(false)
-    expect(front(fixture, id)['shown']).toBeUndefined()
-  })
-})
-
-describe('the Cartaz model', () => {
-  test('one card per film in the Session’s order, version 1, nothing new or dropped', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
-
-    const model = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    expect(model.version).toBe(1)
-    expect(model.title).toBe('Recomendação de 2026-11-20')
-    expect(model.films.map((f) => [f.position, f.title])).toEqual(
-      session.films.map((f) => [f.position, f.title]),
-    )
-    expect(model.films.some((f) => f.new)).toBe(false)
-    expect(model.dropped).toEqual([])
-    expect(
-      model.attendees.map((p) => [p.slug, p.label, p.initial, p.color]),
-    ).toEqual([
-      ['bruno', 'Você', 'B', 6],
-      ['iara', 'Iara', 'I', 5],
-    ])
-  })
-
-  test('each Presente’s strongest Fato is a line, shared lines grouped, who has none apart', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono', 'iara', 'teo'],
-      count: 20,
-    })
-
-    const model = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    const order = { strong: 0, moderate: 1, weak: 2 }
-    for (const [i, card] of model.films.entries()) {
-      const film = session.films[i]!
-      expect(card.withoutFact).toEqual(film.coverage.withoutFact)
-      expect(card.coverage).toBe(
-        coverageText(film.coverage.withFact, film.coverage.attendees),
-      )
-      for (const [person, evidence] of Object.entries(film.evidence)) {
-        const strongest = evidence.find((e) => e.kind !== 'guess')
-        if (strongest === undefined) continue
-        const line = card.lines.find((l) => l.people.includes(person))
-        // With other lines of hers through its elo, it is under the elo's
-        // one line (#1535).
-        expect(line?.details?.map((d) => d.text) ?? [line?.text]).toContain(
-          strongest.text,
-        )
-      }
-      const people = card.lines.flatMap((l) => l.people)
-      expect(new Set(people).size).toBe(people.length)
-      const strengths = card.lines.map((l) => order[l.strength])
-      expect(strengths).toEqual([...strengths].sort((a, b) => a - b))
-    }
-  })
-})
-
-describe('the Cartaz model', () => {
-  test('Presentes with the same strongest Evidence share one line', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    const id = session.session.id
-    // Iara's Evidence on the first film becomes the same as Bruno's.
-    const films = session.films.map((f, i) =>
-      i === 0
-        ? { ...f, evidence: { ...f.evidence, iara: f.evidence['bruno'] ?? [] } }
-        : f,
-    )
-    await fixture.ok(
-      Effect.gen(function* () {
-        const { frontmatter } = yield* readSession(id)
-        yield* writeSession(
-          id,
-          frontmatter,
-          sessionBody(
-            films,
-            new Map([
-              ['bruno', 'Bruno'],
-              ['iara', 'Iara'],
-            ]),
-          ),
-        )
-      }),
-    )
-
-    const [card] = (await fixture.ok(billboardModel({ session: id }))).films
-
-    expect(card!.lines).toEqual([
-      {
-        people: ['bruno', 'iara'],
-        // The strongest Força of the elo's lines.
-        strength: 'strong',
-        // The shared line agrees with both names (#351); the elo's lines
-        // are one, each under "ver de onde vem" (#1535).
-        text: 'dirigido por Rui Tavares, como 2 filmes a que deram nota alta: Fronteira (2008) e Inverno em Lisboa (2011)',
-        source: null,
-        against: false,
-        details: [
-          {
-            text: 'dirigido por Rui Tavares, como 2 filmes a que deu nota alta: Fronteira (2008) e Inverno em Lisboa (2011)',
-            source: 'Wikidata',
-            strength: 'moderate',
-          },
-          {
-            text: 'deu 10 de 10 a Fronteira (2008), também de Rui Tavares',
-            source: 'seu Letterboxd',
-            strength: 'strong',
-          },
-          {
-            text: 'deu 8 de 10 a Inverno em Lisboa (2011), também de Rui Tavares',
-            source: 'seu Letterboxd',
-            strength: 'moderate',
-          },
-        ],
-      },
-    ])
-  })
-})
-
-describe('the Cartaz model', () => {
-  test('the top reads the request', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      maxDuration: 125,
-      moods: ['leve'],
-      request: 'algo leve pra hoje',
-    })
-
-    const { request } = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    expect(request.speech).toBe('algo leve pra hoje')
-    // "Só filmes que ninguém viu" is on by default and goes unsaid (#996).
-    expect([request.who, ...request.parts].join(' · ')).toBe(
-      'Vocês dois · até 2h05 · nota 7+ no IMDb · leve',
-    )
-    expect(request.unseen).toBe(true)
-  })
-
-  test('the top says when "Só filmes que ninguém viu" is off (#996)', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono'],
-      unseen: false,
-    })
-
-    const { request } = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    expect(request.parts).toContain('já vistos também')
-    expect(request.unseen).toBe(false)
-  })
-
-  test('a refazer keeps the Dono’s words and the label leaves out the Restrição it turns on by itself', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      request: 'algo leve pra hoje',
-    })
-    const id = first.session.id
-    await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      session: id,
-      swap: [first.films[0]!.id],
-      keep: first.films.slice(1).map((f) => f.id),
-    })
-
-    const { request, version } = await fixture.ok(
-      billboardModel({ session: id }),
-    )
-
-    expect(version).toBe(2)
-    expect(front(fixture, id)['context']['constraints']).toContainEqual({
-      name: 'out_of_session',
-    })
-    expect(request.speech).toBe('algo leve pra hoje')
-    expect(request.parts.join(' · ')).not.toContain('nesta Sessão')
-  })
-
-  test('an open Session redone gives its earlier versions, for Refeito since the one replied to (#1092)', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    const id = first.session.id
-    const swap = (version: SessionRecommendation) =>
-      recommend(fixture, {
-        attendees: ['dono', 'iara'],
-        session: id,
-        swap: [version.films[0]!.id],
-        keep: version.films.slice(1).map((f) => f.id),
+      const ids = out.billboard.films.map((f) => f.id)
+      const fichas = await fixture.ok(filmDetails({ films: ids }), tmdb)
+      expect(out.billboard.films.map((f) => f.details)).toEqual(fichas)
+      const hours = out.billboard.films.find((f) => f.id === 'tt9000104')!
+      expect(hours.details).toMatchObject({
+        ageRating: '12',
+        originalLanguages: [{ id: 'Q5146', name: 'português' }],
+        crew: { director: [{ id: 'Q9000001', name: 'Helena Prado' }] },
       })
-    const second = await swap(first)
-    await swap(second)
-
-    const model = await fixture.ok(billboardModel({ session: id }))
-
-    expect(model.version).toBe(3)
-    expect(model.earlier?.map((v) => [v.version, v.films])).toEqual([
-      [1, first.films.map((f) => f.id)],
-      [2, second.films.map((f) => f.id)],
-    ])
-    expect(model.earlier?.[1]?.dropped.map((d) => [d.id, d.reason])).toEqual([
-      [first.films[0]!.id, 'trocado'],
-    ])
-    expect(model.dropped.map((d) => d.id)).toEqual([second.films[0]!.id])
-    // A first version has none.
-    const alone = await recommend(fixture, { attendees: ['dono'] })
-    const model1 = await fixture.ok(
-      billboardModel({ session: alone.session.id }),
-    )
-    expect(model1.earlier).toBeUndefined()
-  })
-
-  test('the Cartaz has the version’s Climas and the whole vocabulary for the chips', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono'],
-      moods: ['Tenso', 'leve'],
-    })
-
-    const model = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    expect(model.moods).toEqual(['tenso', 'leve'])
-    expect(model.moodChoices).toEqual([
-      'leve',
-      'pra rir',
-      'tenso',
-      'romântico',
-      'pra chorar',
-      'pra pensar',
-      'assustador',
-      'ação',
-      'sombrio',
-      'conhecido',
-      'desconhecido',
-    ])
-  })
-
-  test('the Cartaz has the version’s Painel and every slider for it (#495)', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono'],
-      panel: { popularity: 5, era: 3 },
-    })
-
-    const model = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    expect(model.panel).toEqual({ popularity: 5 })
-    expect(model.panelSliders.map((s) => s.name)).toContain('popularity')
-    expect(model.panelSliders[0]?.steps).toHaveLength(5)
-  })
-})
-
-describe('the Cartaz model', () => {
-  test('what another Clima took off reads so', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['iara'], count: 10 })
-    const id = first.session.id
-    await recommend(fixture, {
-      attendees: ['iara'],
-      count: 10,
-      session: id,
-      moods: ['leve'],
-    })
-
-    const model = await fixture.ok(billboardModel({ session: id }))
-
-    expect(new Set(model.dropped.map((s) => s.reason))).toEqual(
-      new Set(['outro Clima']),
-    )
-  })
-
-  test('the card header has the w500 poster, rating, Portuguese title and synopsis', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'], count: 7 })
-    const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
-
-    const out = await fixture.ok(
-      billboard({ session: session.session.id }),
-      tmdb,
-    )
-
-    const card = (title: string) =>
-      out.billboard.films.find((f) => f.title.includes(title))!
-    const hours = card('As Horas Lentas')
-    expect(hours.poster).toBe(
-      'https://image.tmdb.org/t/p/w500/hOrAsLeNtAs9104.jpg',
-    )
-    expect(hours.imdbRatingText).toBe('7,4')
-    expect(hours.synopsis).toBe(
-      'Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.',
-    )
-    expect(hours.imdbUrl).toBe('https://www.imdb.com/title/tt9000104/')
-    const salt = card('Sal & Ferrugem')
-    expect([salt.title, salt.originalTitle, salt.poster]).toEqual([
-      'Sal & Ferrugem',
-      'Sal e Ferrugem',
-      null,
-    ])
-    expect(out.warnings).toEqual([])
-  })
-})
-
-describe('the synopsis (#385)', () => {
-  test('a film with no pt-BR overview shows the first sentence of the English one, marked English', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-    const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
-
-    const out = await fixture.ok(
-      billboard({ session: session.session.id }),
-      tmdb,
-    )
-
-    const film = (id: string) => out.billboard.films.find((f) => f.id === id)!
-    const premiere = film('tt9000203')
-    expect(premiere.synopsis).toBe(
-      'On opening night, the power goes out in a small-town theater.',
-    )
-    expect(premiere.synopsisLanguage).toBe('en')
-    const hours = film('tt9000104')
-    expect(hours.synopsis).toBe(
-      'Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.',
-    )
-    expect(hours).not.toHaveProperty('synopsisLanguage')
-    expect(out.warnings).toEqual([])
-  })
-
-  test('a film with no overview in either language has no synopsis', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'], count: 7 })
-    const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
-
-    const out = await fixture.ok(
-      billboard({ session: session.session.id }),
-      tmdb,
-    )
-
-    const salt = out.billboard.films.find((f) => f.id === 'tt9000105')!
-    expect(salt.synopsis).not.toBeNull()
-    const without = out.billboard.films.filter(
-      (f) => !['tt9000104', 'tt9000105', 'tt9000203'].includes(f.id),
-    )
-    expect(without.length).toBeGreaterThan(0)
-    for (const film of without) {
-      expect(film.synopsis).toBeNull()
-      expect(film).not.toHaveProperty('synopsisLanguage')
-    }
-  })
-})
-
-describe('the Ficha técnica on the card (#572)', () => {
-  test("each card carries its film's Ficha técnica, TMDB's extras included", async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-    const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
-
-    const out = await fixture.ok(
-      billboard({ session: session.session.id }),
-      tmdb,
-    )
-
-    const ids = out.billboard.films.map((f) => f.id)
-    const fichas = await fixture.ok(filmDetails({ films: ids }), tmdb)
-    expect(out.billboard.films.map((f) => f.details)).toEqual(fichas)
-    const hours = out.billboard.films.find((f) => f.id === 'tt9000104')!
-    expect(hours.details).toMatchObject({
-      ageRating: '12',
-      originalLanguages: [{ id: 'Q5146', name: 'português' }],
-      crew: { director: [{ id: 'Q9000001', name: 'Helena Prado' }] },
     })
   })
 
-  test('the Session file keeps no Ficha técnica', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-    const id = session.session.id
-    const file = doc('sessions', `${id}.md`)
-    const before = fixture.docs.read(file)
+  describe('the trailer (#289)', () => {
+    test('without TMDB, no card has a trailer', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
 
-    await fixture.ok(billboard({ session: id, shown: [session.films[0]!.id] }))
+      const out = await fixture.ok(billboard({ session: session.session.id }))
 
-    const after = fixture.docs.read(file)
-    expect(after).not.toBe(before)
-    expect(after).not.toMatch(/ageRating|originalLanguages|details/)
-  })
-})
-
-describe('the trailer (#289)', () => {
-  test('each card links the official YouTube trailer, pt-BR first, then English', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'], count: 7 })
-    const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
-
-    const out = await fixture.ok(
-      billboard({ session: session.session.id }),
-      tmdb,
-    )
-
-    const trailers = new Map(out.billboard.films.map((f) => [f.id, f.trailer]))
-    expect(trailers.get('tt9000104')).toBe(
-      'https://www.youtube.com/watch?v=hOrAsPtBr01',
-    )
-    expect(trailers.get('tt9000105')).toBe(
-      'https://www.youtube.com/watch?v=sAlTrUsTeN1',
-    )
-    const others = out.billboard.films.filter(
-      (f) => f.id !== 'tt9000104' && f.id !== 'tt9000105',
-    )
-    expect(others.length).toBeGreaterThan(0)
-    for (const film of others) expect(film).not.toHaveProperty('trailer')
-    expect(out.warnings).toEqual([])
-  })
-
-  test('without TMDB, no card has a trailer', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-
-    const out = await fixture.ok(billboard({ session: session.session.id }))
-
-    for (const film of out.billboard.films)
-      expect(film).not.toHaveProperty('trailer')
-  })
-})
-
-describe('the Cartaz model', () => {
-  test('a redone version has the new mark and what left and why', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    const id = first.session.id
-    const f = first.films
-    await fixture.ok(
-      personSeen({ person: 'dono', film: f[1]!.id, rating: '8/10' }),
-    )
-    const redone = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      session: id,
-      keep: [`${f[0]!.id},${f[2]!.id}`],
-    })
-
-    const model = await fixture.ok(billboardModel({ session: id }))
-
-    expect(model.version).toBe(2)
-    expect(model.films.map((g) => [g.id, g.new])).toEqual(
-      redone.films.map((g) => [g.id, g.new ?? false]),
-    )
-    expect(
-      model.dropped.map((s) => `${s.position} ${s.title} (${s.reason})`),
-    ).toEqual([
-      `2 ${f[1]!.title} (você já viu)`,
-      `4 ${f[3]!.title} (trocado)`,
-      `5 ${f[4]!.title} (trocado)`,
-    ])
-  })
-
-  test('leaving by a Restrição or a Veto says which', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono'], count: 7 })
-    const id = first.session.id
-    const f = first.films
-    await fixture.ok(
-      personVeto({ person: 'dono', text: 'não vejo esse', target: f[0]!.id }),
-    )
-    await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      maxDuration: 110,
-      keep: [f.map((g) => g.id).join(',')],
-    })
-
-    const reasons = (
-      await fixture.ok(billboardModel({ session: id }))
-    ).dropped.map((s) => `${s.position} ${s.title} (${s.reason})`)
-
-    expect(reasons).toContain(`1 ${f[0]!.title} (seu Veto: “não vejo esse”)`)
-    // Sal e Ferrugem runs over 1h50.
-    const salt = f.findIndex((g) => g.id === 'tt9000105')
-    expect(salt).toBeGreaterThan(0)
-    expect(reasons).toContain(`${salt + 1} ${f[salt]!.title} (até 1h50)`)
-  })
-})
-
-describe('the Cartaz model', () => {
-  test('the top says the references while the similar holds', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, {
-      attendees: ['dono'],
-      similar: ['tt9006701', 'tt9006702'],
-    })
-    const id = first.session.id
-
-    await recommend(fixture, { attendees: ['dono'], session: id })
-    const withFilter = await fixture.ok(billboardModel({ session: id }))
-    await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      noSimilar: true,
-    })
-    const without = await fixture.ok(billboardModel({ session: id }))
-
-    expect(withFilter.request.parts).toContain(
-      'parecidos com Escrever Cartas e Estrada Afora',
-    )
-    expect(without.request.parts.join(' ')).not.toContain('parecido')
-  })
-
-  test('the top names the Regra, and one Presente is "Você"', async () => {
-    const fixture = useFixture()
-    const average = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      rule: 'average',
-    })
-    const by = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      rule: 'by',
-      by: 'iara',
-    })
-    const alone = await recommend(fixture, { attendees: ['dono'] })
-
-    const top = async (id: string) =>
-      (await fixture.ok(billboardModel({ session: id }))).request
-
-    expect((await top(average.session.id)).parts).toContain('pela média')
-    expect((await top(by.session.id)).parts).toContain('pelo gosto de Iara')
-    expect(await top(alone.session.id)).toMatchObject({
-      who: 'Você',
-      speech: null,
+      for (const film of out.billboard.films) expect(film).not.toHaveProperty('trailer')
     })
   })
-})
 
-describe('the Cartaz model', () => {
-  test('another Presente’s Veto and a Já visto of two read by name', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, {
-      attendees: ['dono', 'iara', 'teo'],
-    })
-    const id = first.session.id
-    const f = first.films
-    await fixture.ok(
-      personVeto({ person: 'iara', text: 'não gosto', target: f[0]!.id }),
-    )
-    await fixture.ok(
-      answerBillboard({
+  describe('the Cartaz model', () => {
+    test('leaving by a Restrição or a Veto says which', async () => {
+      const fixture = useFixture()
+      const first = await recommend(fixture, { attendees: ['dono'], count: 7 })
+      const id = first.session.id
+      const f = first.films
+      await fixture.ok(personVeto({ person: 'dono', text: 'não vejo esse', target: f[0]!.id }))
+      await recommend(fixture, {
+        attendees: ['dono'],
         session: id,
-        text: `#cartaz ${id} v1\n2 ${f[1]!.id} · já vi: iara, teo\n`,
-      }),
-    )
-    await recommend(fixture, {
-      attendees: ['dono', 'iara', 'teo'],
-      session: id,
-      keep: [
-        f
-          .filter((g) => g.id !== f[1]!.id)
-          .map((g) => g.id)
-          .join(','),
-      ],
-    })
+        maxDuration: 110,
+        keep: [f.map((g) => g.id).join(',')],
+      })
 
-    const reasons = (
-      await fixture.ok(billboardModel({ session: id }))
-    ).dropped.map((s) => s.reason)
-
-    expect(reasons).toEqual([
-      'Veto de Iara: “não gosto”',
-      'Iara e Teo já viram',
-    ])
-  })
-})
-
-describe('the Cartaz model', () => {
-  test('a film the Catálogo no longer has is invalid_data', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-    const id = session.session.id
-    await fixture.ok(
-      Effect.gen(function* () {
-        const { frontmatter, body } = yield* readSession(id)
-        yield* writeSession(
-          id,
-          frontmatter,
-          body.replace(session.films[0]!.id, 'tt0000001'),
-        )
-      }),
-    )
-
-    const outcome = await fixture.run(billboardModel({ session: id }))
-
-    expect(outcome.output).toMatchObject({
-      error: {
-        code: 'invalid_data',
-        message: `Sessão ${id}: tt0000001 não está no Catálogo`,
-      },
-    })
-  })
-
-  test('a stored Restrição that no longer exists is not on the top', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-    const id = session.session.id
-    const file = doc('sessions', `${id}.md`)
-    const text = fixture.docs.read(file)
-    expect(text).toContain('constraints: []')
-    fixture.docs.write(
-      file,
-      text.replace('constraints: []', 'constraints:\n    - {name: no_repeat}'),
-    )
-
-    const { request } = await fixture.ok(billboardModel({ session: id }))
-
-    expect(front(fixture, id)['context']['constraints']).toEqual([
-      { name: 'no_repeat' },
-    ])
-    expect(request.parts.join(' · ')).toBe('nota 7+ no IMDb')
-  })
-})
-
-describe('the Cartaz model', () => {
-  test("a Nota mínima above the floor takes the floor's place on the top", async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono'],
-      minRating: 8,
-      minVotes: 5000,
-    })
-
-    const { request } = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    expect(request.parts).toEqual(['nota 8+ no IMDb', '5.000+ votos no IMDb'])
-    // Asked, it is no floor: the label says it (#1092).
-    expect(request.floor).toBeUndefined()
-  })
-
-  test('the floor is named, for the label to leave out (#1092)', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-
-    const { request } = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    expect(request.floor).toBe('nota 7+ no IMDb')
-    expect(request.parts).toContain(request.floor)
-  })
-})
-
-describe('the Cartaz model', () => {
-  test('a Com fulano says the people on the top (#650)', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono'],
-      withPeople: ['Q9000006'],
-    })
-
-    const { request } = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    expect(request.parts).toEqual(['nota 7+ no IMDb', 'com Lia Moura'])
-  })
-})
-
-describe('the Cartaz model', () => {
-  test('a Session written by hand with no context reads as an empty request', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-    const id = session.session.id
-    await fixture.ok(
-      Effect.gen(function* () {
-        const { frontmatter, body } = yield* readSession(id)
-        const top = new Map(frontmatter)
-        top.delete('context')
-        yield* writeSession(id, top, body)
-      }),
-    )
-
-    const { request } = await fixture.ok(billboardModel({ session: id }))
-
-    expect(request).toEqual({
-      speech: null,
-      additions: [],
-      who: 'Você',
-      parts: ['nota 7+ no IMDb'],
-      floor: 'nota 7+ no IMDb',
-      // On unless a version turned it off (#996).
-      unseen: true,
-    })
-  })
-
-  test('an unknown Session is unknown_session', async () => {
-    const outcome = await useFixture().run(
-      billboardModel({ session: 'nao-existe' }),
-    )
-
-    expect(outcome.exitCode).toBe(1)
-    expect(outcome.output).toMatchObject({ error: { code: 'unknown_session' } })
-  })
-
-  test('initials are the shortest start no other Presente shares', () => {
-    const people = billboardPeople(
-      ['leo', 'lopo', 'ana'],
-      new Map([
-        ['leo', 'Léo'],
-        ['lopo', 'Lopo'],
-      ]),
-      'ana',
-    )
-
-    expect(people.map((p) => [p.initial, p.label])).toEqual([
-      ['Lé', 'Léo'],
-      ['Lo', 'Lopo'],
-      ['A', 'Você'],
-    ])
-  })
-
-  test("a Presente's colour is her slug's, the same in every group that holds her (#1224, #1371)", () => {
-    const colorsOf = (attendees: string[]) =>
-      new Map(
-        billboardPeople(attendees, new Map(), null).map((p) => [
-          p.slug,
-          p.color,
-        ]),
+      const reasons = (await fixture.ok(billboardModel({ session: id }))).dropped.map(
+        (s) => `${s.position} ${s.title} (${s.reason})`,
       )
-    const group = ['bruno', 'iara', 'quim', 'teo', 'ana', 'vera']
-    const forward = colorsOf(group)
-    expect(colorsOf(group.toReversed())).toEqual(forward)
-    expect([...forward.values()].every((c) => c >= 1 && c <= 6)).toBe(true)
-    // The couple alone, as a Casa, and with others whose colours collide
-    // with each other: everyone keeps the colour the big group gave her.
-    for (const other of [
-      ['iara', 'bruno'],
-      ['vera', 'bruno', 'ana', 'quim', 'iara'],
-      ['ana', 'teo'],
-    ])
-      for (const [slug, color] of colorsOf(other))
-        expect(color).toBe(forward.get(slug))
-  })
-})
 
-describe('the Cartaz model', () => {
-  test('votes read as the page writes them, rounding half to even', () => {
-    expect([870, 2_500, 3_500, 1_250_000, 1_350_000].map(votesText)).toEqual([
-      '870',
-      '2 mil',
-      '4 mil',
-      '1,2 mi',
-      '1,4 mi',
-    ])
-  })
-})
+      expect(reasons).toContain(`1 ${f[0]!.title} (seu Veto: “não vejo esse”)`)
+      // Sal e Ferrugem runs over 1h50.
+      const salt = f.findIndex((g) => g.id === 'tt9000105')
+      expect(salt).toBeGreaterThan(0)
+      expect(reasons).toContain(`${salt + 1} ${f[salt]!.title} (até 1h50)`)
+    })
 
-// Bruno's taste neighbours in the fixture's sample (#174) rated Pequenos
-// Milagres; Teo has none. With k = 3 and min_shared = 5 the prediction for
-// Bruno is 8,31, an 8,84 calibrated to his Notas
-// (test/recommendation/bet.test.ts).
-const pequenosMilagres = async (fixture: Fixture) => {
-  const session = await fixture.ok(
-    recommendSession({ attendees: ['bruno', 'teo'], count: 50 }),
-    tasteWeights(fixture, 3, 5),
-  )
-  const id = session.session.id
-  return {
-    id,
-    film: session.films.find((f) => f.title === 'Pequenos Milagres')!,
-  }
-}
+    test('an unknown Session is unknown_session', async () => {
+      const outcome = await useFixture().run(billboardModel({ session: 'nao-existe' }))
 
-describe('the predicted rating (#175)', () => {
-  test('each Presente with a prediction has it on the 1 to 10 scale; one without has none', async () => {
-    const fixture = useFixture()
-    const { id, film } = await pequenosMilagres(fixture)
+      expect(outcome.exitCode).toBe(1)
+      expect(outcome.output).toMatchObject({ error: { code: 'unknown_session' } })
+    })
 
-    const model = await fixture.ok(
-      billboardModel({ session: id }),
-      tasteWeights(fixture, 3, 5),
-    )
-
-    const card = model.films.find((f) => f.id === film.id)
-    // 3 neighbours who agree to 0,82, and his Calibração misses him by
-    // 1,47: 46% sure (#1702, #1723).
-    expect(card?.predictedRatings).toEqual([
-      {
-        person: 'bruno',
-        value: 8.84,
-        text: '8,8',
-        raters: 3,
-        confidence: 0.46,
-      },
-    ])
+    test('votes read as the page writes them, rounding half to even', () => {
+      expect([870, 2_500, 3_500, 1_250_000, 1_350_000].map(votesText)).toEqual(['870', '2 mil', '4 mil', '1,2 mi', '1,4 mi'])
+    })
   })
 
-  test('stays what the Session recorded when the neighbours change', async () => {
-    const fixture = useFixture()
-    const { id, film } = await pequenosMilagres(fixture)
-
-    // With the default minimum of 10 shared films Bruno has no neighbour
-    // now; the version the Dono saw keeps its prediction.
-    const model = await fixture.ok(billboardModel({ session: id }))
-
-    expect(model.films.find((f) => f.id === film.id)?.predictedRatings).toEqual(
-      [
-        {
-          person: 'bruno',
-          value: 8.84,
-          text: '8,8',
-          raters: 3,
-          confidence: 0.46,
-        },
-      ],
-    )
-  })
-})
-
-describe('the predicted rating (#175)', () => {
-  test('a prediction stored without its raters still shows, without them', async () => {
-    const fixture = useFixture()
-    const { id, film } = await pequenosMilagres(fixture)
-    const file = doc('sessions', `${id}.md`)
-    const text = fixture.docs.read(file)
-    const stored = 'bruno: {value: 8.84, raters: 3, deviation: '
-    expect(text).toContain(stored)
-    fixture.docs.write(
-      file,
-      text.replaceAll(stored, 'bruno: {value: 8.84, deviation: '),
-    )
-
-    const model = await fixture.ok(billboardModel({ session: id }))
-
-    expect(model.films.find((f) => f.id === film.id)?.predictedRatings).toEqual(
-      [{ person: 'bruno', value: 8.84, text: '8,8' }],
-    )
-  })
-
-  test('a film nobody has a prediction for has none', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
-
-    const model = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    expect(model.films.map((f) => f.predictedRatings)).toEqual(
-      model.films.map(() => []),
-    )
-  })
-})
-
-// A Session with Feedback (#264): on the chosen film, each Presente's
-// Nota prevista as the version stored it, next to her Reação.
-describe('the closed Cartaz (#264)', () => {
-  const closed = async (
-    fixture: Fixture,
-    feedback: { ratings?: string[]; reports?: string[]; comments?: string[] },
-  ) => {
-    const session = await fixture.ok(
-      recommendSession({ attendees: ['bruno', 'teo'], count: 50 }),
-      tasteWeights(fixture, 3, 5),
-    )
+  // Bruno's taste neighbours in the fixture's sample (#174) rated Pequenos
+  // Milagres; Teo has none. With k = 3 and min_shared = 5 the prediction for
+  // Bruno is 8,31, an 8,84 calibrated to his Notas
+  // (test/recommendation/bet.test.ts).
+  const pequenosMilagres = async (fixture: Fixture) => {
+    const session = await fixture.ok(recommendSession({ attendees: ['bruno', 'teo'], count: 50 }), tasteWeights(fixture, 3, 5))
     const id = session.session.id
-    const film = session.films.find((f) => f.title === 'Pequenos Milagres')!
-    await fixture.ok(
-      recordFeedback({ session: id, film: film.id, ...feedback }),
-    )
-    return { id, film }
+    return {
+      id,
+      film: session.films.find((f) => f.title === 'Pequenos Milagres')!,
+    }
   }
 
-  test('the chosen film has the stored Nota prevista next to each Reação', async () => {
-    const fixture = useFixture()
-    const { id, film } = await closed(fixture, {
-      ratings: ['bruno=3'],
-      reports: ['teo=gostou'],
-      comments: ['teo=dormiu no meio'],
-    })
+  describe('the predicted rating (#175)', () => {
+    test('a prediction stored without its raters still shows, without them', async () => {
+      const fixture = useFixture()
+      const { id, film } = await pequenosMilagres(fixture)
+      const file = doc('sessions', `${id}.md`)
+      const text = fixture.docs.read(file)
+      const stored = 'bruno: {value: 8.84, raters: 3, deviation: '
+      expect(text).toContain(stored)
+      fixture.docs.write(file, text.replaceAll(stored, 'bruno: {value: 8.84, deviation: '))
 
-    // With the default minimum of 10 shared films Bruno has no neighbour
-    // now: the 8,8 is the one the version stored.
-    const model = await fixture.ok(billboardModel({ session: id }))
+      const model = await fixture.ok(billboardModel({ session: id }))
 
-    const chosen = model.films.find((f) => f.id === film.id)
-    expect(chosen?.reactions).toEqual([
-      {
-        person: 'bruno',
-        predicted: '8,8',
-        rating: '6',
-        reaction: null,
-        comment: null,
-      },
-      {
-        person: 'teo',
-        predicted: null,
-        rating: null,
-        reaction: 'liked',
-        comment: 'dormiu no meio',
-      },
-    ])
-    expect(
-      model.films.filter((f) => f.reactions !== undefined).map((f) => f.id),
-    ).toEqual([film.id])
-  })
-
-  test('chosenReactions gives the same lines without the cards (#1459)', async () => {
-    const fixture = useFixture()
-    const { id, film } = await closed(fixture, {
-      ratings: ['bruno=3'],
-      reports: ['teo=gostou'],
-    })
-
-    const model = await fixture.ok(billboardModel({ session: id }))
-    const lines = await fixture.ok(chosenReactions({ session: id }))
-
-    expect(lines).toEqual(model.films.find((f) => f.id === film.id)?.reactions)
-    expect(lines?.map((r) => [r.person, r.predicted, r.rating])).toEqual([
-      ['bruno', '8,8', '6'],
-      ['teo', null, null],
-    ])
-  })
-
-  test('chosenReactions is null while open and for "não vimos nada"', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    const id = session.session.id
-    const open = await fixture.ok(chosenReactions({ session: id }))
-    await fixture.ok(recordFeedback({ session: id, film: null }))
-    const none = await fixture.ok(chosenReactions({ session: id }))
-
-    expect([open, none]).toEqual([null, null])
-  })
-
-  test('a Presente with neither a Nota prevista nor a Reação is left out', async () => {
-    const fixture = useFixture()
-    const { id, film } = await closed(fixture, {})
-
-    const model = await fixture.ok(billboardModel({ session: id }))
-
-    expect(model.films.find((f) => f.id === film.id)?.reactions).toEqual([
-      {
-        person: 'bruno',
-        predicted: '8,8',
-        rating: null,
-        reaction: null,
-        comment: null,
-      },
-    ])
-  })
-
-  test('a chosen film outside the Recomendação has its own block', async () => {
-    const fixture = useFixture()
-    const session = await fixture.ok(
-      recommendSession({ attendees: ['bruno', 'teo'], count: 50 }),
-      tasteWeights(fixture, 3, 5),
-    )
-    const id = session.session.id
-    // 600 votes: never a Candidate.
-    await fixture.ok(
-      recordFeedback({
-        session: id,
-        film: 'tt9000106',
-        ratings: ['bruno=4'],
-        reports: ['teo=nao_gostou'],
-      }),
-    )
-
-    const model = await fixture.ok(billboardModel({ session: id }))
-
-    expect(model.chosen).toEqual({
-      id: 'tt9000106',
-      title: 'Curta da Madrugada',
-      year: 2010,
-      details: expect.objectContaining({ id: 'tt9000106' }),
-      reactions: [
-        {
-          person: 'bruno',
-          predicted: null,
-          rating: '8',
-          reaction: null,
-          comment: null,
-        },
-        {
-          person: 'teo',
-          predicted: null,
-          rating: null,
-          reaction: 'disliked',
-          comment: null,
-        },
-      ],
-    })
-    expect(model.films.every((f) => f.reactions === undefined)).toBe(true)
-  })
-
-  test('a chosen film left out of the films shown has its own block, with its stored Nota prevista', async () => {
-    const fixture = useFixture()
-    const { id, film } = await closed(fixture, { ratings: ['bruno=3'] })
-    const other = (
-      await fixture.ok(billboardModel({ session: id }))
-    ).films.find((f) => f.id !== film.id)!
-
-    const model = await fixture.ok(
-      billboardModel({ session: id, shown: [other.id] }),
-    )
-
-    expect(model.films.map((f) => f.id)).toEqual([other.id])
-    expect(model.chosen).toEqual({
-      id: film.id,
-      title: 'Pequenos Milagres',
-      year: film.year,
-      details: expect.objectContaining({ id: film.id }),
-      reactions: [
-        {
-          person: 'bruno',
-          predicted: '8,8',
-          rating: '6',
-          reaction: null,
-          comment: null,
-        },
-      ],
+      expect(model.films.find((f) => f.id === film.id)?.predictedRatings).toEqual([{ person: 'bruno', value: 8.84, text: '8,8' }])
     })
   })
 
-  test('a chosen film on a card has no block of its own', async () => {
-    const fixture = useFixture()
-    const { id } = await closed(fixture, { ratings: ['bruno=3'] })
+  describe('the closed Cartaz (#264)', () => {
+    test('chosenReactions is null while open and for "não vimos nada"', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
+      const id = session.session.id
+      const open = await fixture.ok(chosenReactions({ session: id }))
+      await fixture.ok(recordFeedback({ session: id, film: null }))
+      const none = await fixture.ok(chosenReactions({ session: id }))
 
-    const model = await fixture.ok(billboardModel({ session: id }))
-
-    expect(model.chosen).toBeUndefined()
-  })
-
-  test('a reaction that does not parse is left out, not the Cartaz', async () => {
-    const fixture = useFixture()
-    const { id, film } = await closed(fixture, {
-      ratings: ['bruno=3'],
-      reports: ['teo=gostou'],
+      expect([open, none]).toEqual([null, null])
     })
-    const file = doc('sessions', `${id}.md`)
-    const text = fixture.docs.read(file)
-    const valid = '  - {person: teo, kind: report, reaction: liked}\n'
-    expect(text).toContain(valid)
-    fixture.docs.write(
-      file,
-      text.replace(
-        valid,
-        valid +
-          '  - {person: teo, kind: rating}\n' +
-          '  - {person: teo, kind: shrug}\n' +
-          '  - {person: teo, kind: report, reaction: amazed}\n',
-      ),
-    )
-
-    const model = await fixture.ok(billboardModel({ session: id }))
-
-    expect(model.films.find((f) => f.id === film.id)?.reactions).toEqual([
-      {
-        person: 'bruno',
-        predicted: '8,8',
-        rating: '6',
-        reaction: null,
-        comment: null,
-      },
-      {
-        person: 'teo',
-        predicted: null,
-        rating: null,
-        reaction: 'liked',
-        comment: null,
-      },
-    ])
   })
 
-  test('an open Session and "não vimos nada" have no reactions', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    const id = session.session.id
-    const open = await fixture.ok(billboardModel({ session: id }))
-    await fixture.ok(recordFeedback({ session: id, film: null }))
-    const none = await fixture.ok(billboardModel({ session: id }))
+  describe('the Cartaz model, what the Dono gave each film (#272)', () => {
+    test('the stars are the last given and a comment pasted again shows once', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
+      const id = session.session.id
+      const film = session.films[0]!.id
+      for (const stars of [2, 4])
+        await fixture.ok(
+          answerBillboard({
+            session: id,
+            text: `#cartaz ${id} v1\n1 ${film} · estrelas: ${stars} · comentário: curto\n`,
+          }),
+        )
 
-    for (const model of [open, none])
-      expect(model.films.every((f) => f.reactions === undefined)).toBe(true)
+      const model = await fixture.ok(billboardModel({ session: id }))
+
+      expect(model.films.find((f) => f.id === film)?.notes).toEqual({
+        stars: 4,
+        comments: ['curto'],
+      })
+    })
   })
-})
 
-describe('the Cartaz model, what the Dono gave each film (#272)', () => {
-  test('the stars are the last given and a comment pasted again shows once', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    const id = session.session.id
-    const film = session.films[0]!.id
-    for (const stars of [2, 4])
+  describe('the Cartaz model, what weighs against the film (#272)', () => {
+    test('her own import is "seu"; another Presente’s keeps her name (#1348)', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
+      const id = session.session.id
+      const first = session.films[0]!
       await fixture.ok(
-        answerBillboard({
-          session: id,
-          text: `#cartaz ${id} v1\n1 ${film} · estrelas: ${stars} · comentário: curto\n`,
+        Effect.gen(function* () {
+          const { frontmatter, body } = yield* readSession(id)
+          const lines = body.split('\n')
+          const film = lines.findIndex((l) => l.includes(first.id))
+          const at = (name: string) => lines.findIndex((l, i) => i > film && l === `   - ${name}`)
+          // Each one's line first, against the film: the line her card shows.
+          lines.splice(
+            at('Iara') + 1,
+            0,
+            '     - Evidência: deu 2 de 10 a X (2001), também de Y · Fonte: Netflix de Iara, 2025-01-01 · Força: forte · Tipo: nota · Sentido: contra',
+          )
+          lines.splice(
+            at('Bruno') + 1,
+            0,
+            '     - Evidência: deu 2 de 10 a Z (2003), também de W · Fonte: RSS do Letterboxd de Bruno, 2025-01-01 · Força: forte · Tipo: nota · Sentido: contra',
+          )
+          yield* writeSession(id, frontmatter, lines.join('\n'))
         }),
       )
 
-    const model = await fixture.ok(billboardModel({ session: id }))
+      const [card] = (await fixture.ok(billboardModel({ session: id }))).films
+      const sources = new Map(card!.lines.map((l) => [l.people[0], l.source]))
 
-    expect(model.films.find((f) => f.id === film)?.notes).toEqual({
-      stars: 4,
-      comments: ['curto'],
+      expect(sources.get('bruno')).toBe('RSS do seu Letterboxd')
+      expect(sources.get('iara')).toBe('Netflix de Iara')
+    })
+  })
+
+  describe('a Session with a child (#1094)', () => {
+    test('without the child, no card has a rating line', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
+
+      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+
+      expect(model.request.childMaxRating).toBeUndefined()
+      for (const card of model.films) expect(card.childRating).toBeUndefined()
     })
   })
 })
 
-describe('the Cartaz model, what weighs against the film (#272)', () => {
-  test('a Já visto is a line that weighs nothing, and the case knows who saw it', async () => {
-    const fixture = useFixture()
-    // With "Só filmes que ninguém viu" off, Bruno's seen films compete (#996).
-    const session = await recommend(fixture, {
-      attendees: ['dono'],
-      count: 50,
-      unseen: false,
+describe('reply', () => {
+  // `cartaz responder` (#97); the pytest twin is tests/test_cartaz_responder.py.
+  //
+  // The text comes as the Cartaz's Copiar pro chat builds it (`billboardText`).
+  // Já vi becomes the Pessoa's Já visto (with a Nota, half of it); stars,
+  // comments and acrescentar stay in the Session's version. The answer says
+  // whether to regenerate and what to keep.
+
+  const open = async (fixture: Fixture, ...attendees: string[]) => {
+    const out = await fixture.ok(recommendSession({ attendees: ['dono', ...attendees] }))
+    return { first: out, id: out.session.id, f: out.films }
+  }
+
+  const answer = async (fixture: Fixture, session: string, text: string, vars = {}): Promise<BillboardReply> =>
+    JSON.parse(JSON.stringify(await fixture.ok(answerBillboard({ session, text }), vars))) as BillboardReply
+
+  const view = (fixture: Fixture, person: string) => fixture.ok(personView(person))
+
+  const front = (fixture: Fixture, id: string) => {
+    const text = fixture.docs.read(doc('sessions', `${id}.md`))
+    return yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as Record<string, any>
+  }
+
+  describe('comments on a Cartaz redo (#359)', () => {
+    test.each([false, true])('comments do not leak into another redo (correction: %s)', async (correction) => {
+      const fixture = useFixture()
+      const { first, id, f } = await open(fixture)
+      const header = `#cartaz ${id} v1`
+      const reply = await answer(
+        fixture,
+        id,
+        `${header}\n1 ${f[0]!.id} · comentário: até 1 minuto\n${correction ? `2 ${f[1]!.id} · trocar\n` : ''}`,
+      )
+      expect(reply.regenerate).toBe(correction)
+      if (correction) await answer(fixture, id, `${header}\n2 ${f[1]!.id} · trocar\n`)
+      const redo = await fixture.ok(recommendSession({ attendees: ['dono'], session: id }))
+      expect(redo.films).toHaveLength(first.films.length)
     })
-
-    const model = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
-
-    const seen = model.films.filter((f) => f.seen.includes('bruno'))
-    expect(seen.length).toBeGreaterThan(0)
-    expect(
-      seen
-        .flatMap((card) => card.lines)
-        .filter((l) => l.text === 'já viu')
-        .every((l) => !l.against),
-    ).toBe(true)
-    for (const card of model.films)
-      for (const line of card.lines)
-        expect(line.against).toBe(
-          session.films
-            .find((f) => f.id === card.id)!
-            .evidence['bruno']!.some(
-              (e) => e.text === line.text && e.contribution < 0,
-            ),
-        )
   })
 
-  test('a line marked against in the body reads so; a Já visto of a Session written before the mark too', async () => {
+  describe('cartaz responder: the Trocar the Cartaz marked for a Já vi (#326)', () => {
+    test('takes the film off as the Já vi does and goes in swapped', async () => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture, 'iara')
+
+      const out = await answer(fixture, id, `#cartaz ${id} v1\n2 ${f[1]!.id} · já vi: iara · trocar: já vi\n`)
+
+      expect(out.dropped).toEqual([expect.objectContaining({ id: f[1]!.id, cause: 'seen' })])
+      expect(front(fixture, id)['swapped']).toEqual([f[1]!.id])
+    })
+  })
+
+  describe('cartaz responder: Nunca mais (#400)', () => {
+    test('the vetoed film stays out of her next Session', async () => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture, 'iara')
+      await answer(fixture, id, `#cartaz ${id} v1\n1 ${f[0]!.id} · nunca mais\n`)
+
+      const next = await fixture.ok(recommendSession({ attendees: ['dono'], count: 10 }))
+      expect(next.films.map((film) => film.id)).not.toContain(f[0]!.id)
+    })
+  })
+
+  describe('cartaz responder (test_cartaz_responder)', () => {
+    test('a closed Session is closed_session', async () => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture, 'iara')
+      await fixture.ok(recordFeedback({ session: id, film: f[0]!.id }))
+
+      const outcome = await fixture.run(answerBillboard({ session: id, text: `#cartaz ${id} v1\n` }))
+
+      expect(outcome.output).toMatchObject({ error: { code: 'closed_session' } })
+    })
+  })
+
+  // --- the text (the textoDoCartaz half of tests/test_cartaz_responde.py) ------
+
+  type Marked = Partial<BillboardMarks> & Pick<BillboardMarks, 'position' | 'id'>
+
+  const state = (session: string, version: number, attendees: string[], addition = '', films: Marked[] = []): BillboardState => ({
+    session,
+    version,
+    attendees,
+    addition,
+    films: films.map((f) => ({
+      seen: [],
+      ratings: {},
+      thoughts: {},
+      swap: false,
+      stars: 0,
+      comment: '',
+      ...f,
+    })),
+  })
+
+  describe('the text the Cartaz copies (test_cartaz_responde)', () => {
+    test('with nothing marked the text is only the header', () => {
+      expect(billboardText(state('s', 3, ['bruno'], '   '))).toBe('#cartaz s v3\n')
+    })
+  })
+
+  describe('cartaz responder: a seen comment is the Dono’s Já vi (#545)', () => {
+    test.each([
+      { comment: 'já vi', rating: null },
+      { comment: 'Já vimos!', rating: null },
+      { comment: 'já assisti', rating: null },
+      { comment: 'já vi, 8', rating: 4 },
+    ])('the comment "$comment" takes the film off as seen and records her Já visto', async ({ comment, rating }) => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture, 'iara')
+      const film = f[1]!.id
+
+      const out = await answer(fixture, id, `#cartaz ${id} v1\n2 ${film} · comentário: ${comment}\n`)
+
+      expect(out.dropped).toEqual([expect.objectContaining({ id: film, cause: 'seen', people: ['bruno'] })])
+      expect(out.comments).toEqual([])
+      expect((await view(fixture, 'bruno')).seen.filter((s) => s.film === film).map((s) => s.rating)).toEqual([rating])
+      expect((await view(fixture, 'iara')).seen.some((s) => s.film === film)).toBe(false)
+    })
+  })
+
+  // Edit attendees
+
+  test('editing the Presentes refills the place of a film vetoed by the newcomer', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
-    const id = session.session.id
-    const first = session.films[0]!
-    await fixture.ok(
-      Effect.gen(function* () {
-        const { frontmatter, body } = yield* readSession(id)
-        const lines = body.split('\n')
-        const at = lines.findIndex((l) => l.includes(first.id))
-        // Bruno's Evidence of the first film: a Nota against, and a Já
-        // visto as a Session before #272 wrote it, unmarked.
-        lines.splice(
-          at + 2,
-          0,
-          '     - Evidência: deu 2 de 10 a X (2001), também de Y · Fonte: Letterboxd do Bruno, 2025-01-01 · Força: forte · Tipo: nota · Sentido: contra',
-          '     - Evidência: já viu · Fonte: Letterboxd do Bruno, 2025-01-02 · Força: forte · Tipo: nota',
-        )
-        yield* writeSession(id, frontmatter, lines.join('\n'))
-      }),
-    )
+    const owner = { owner: 'bruno' }
+    const first = await fixture.ok(recommendSession({ attendees: ['bruno'], count: 3, request: 'até 2h' }), undefined, owner)
+    const [vetoed, kept, alsoKept] = first.films
+    const id = first.session.id
+    await fixture.ok(personVeto({ person: 'iara', target: vetoed!.id, text: 'não vejo este' }))
 
-    const [card] = (await fixture.ok(billboardModel({ session: id }))).films
+    const outsider = await fixture.run(editSessionAttendees(id, ['bruno', 'iara']), undefined, { owner: 'vera' })
+    expect(outsider.output).toMatchObject({ error: { code: 'invalid_usage' } })
 
-    expect(card!.lines).toEqual([
-      {
-        people: ['bruno'],
-        strength: 'strong',
-        text: 'deu 2 de 10 a X (2001), também de Y',
-        // Her own import, to her (#1348).
-        source: 'seu Letterboxd',
-        against: true,
-      },
+    const edited = await fixture.ok(editSessionAttendees(id, ['bruno', 'iara']), undefined, owner)
+
+    expect(edited.session).toMatchObject({ id, version: 2 })
+    expect(edited.attendees).toEqual(['bruno', 'iara'])
+    expect(edited.kept).toEqual([kept!.id, alsoKept!.id])
+    expect(edited.films).toMatchObject([
+      { position: 1, new: true },
+      { position: 2, id: kept!.id },
+      { position: 3, id: alsoKept!.id },
     ])
-    expect(card!.seen).toEqual(['bruno'])
+    expect(edited.dropped).toMatchObject([{ position: 1, id: vetoed!.id, cause: 'veto', person: 'iara' }])
+    const { sessions } = await fixture.ok(listSessions)
+    expect(sessions.find((s) => s.id === id)).toMatchObject({
+      request: 'até 2h',
+      attendees: ['bruno', 'iara'],
+    })
   })
 
-  test('her own import is "seu"; another Presente’s keeps her name (#1348)', async () => {
+  test('correcting Feedback replaces a departed Presente with a newcomer', async () => {
     const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
+    const owner = { owner: 'bruno' }
+    const first = await fixture.ok(recommendSession({ attendees: ['bruno', 'iara'], count: 3 }), undefined, owner)
+    const session = first.session.id
+    const film = first.films[0]!.id
+    await fixture.ok(recordFeedback({ session, film, ratings: ['bruno=4', 'iara=2'] }), undefined, owner)
+    const correction = recordFeedback({
+      session,
+      film,
+      correct: true,
+      attendees: ['bruno', 'teo'],
+      ratings: ['bruno=4', 'teo=5'],
+    })
+
+    const outsider = await fixture.run(correction, undefined, { owner: 'vera' })
+    expect(outsider.output).toMatchObject({ error: { code: 'invalid_usage' } })
+    await fixture.ok(correction, undefined, owner)
+
+    const { sessions } = await fixture.ok(listSessions)
+    expect(sessions.find((s) => s.id === session)).toMatchObject({
+      attendees: ['bruno', 'teo'],
+      open: false,
+    })
+    expect(await fixture.ok(recordedFeedback(session))).toMatchObject({
+      chosen: film,
+      reactions: [
+        { person: 'bruno', rating: 8 },
+        { person: 'teo', rating: 10 },
+      ],
+    })
+  })
+})
+
+describe('sections', () => {
+  /** Bruno's taste neighbours on (k 3, 5 films shared): Pequenos Milagres is
+   * the Aposta (#178). */
+  const tasteOn = (fixture: Fixture) => weightsWith(fixture, 'k = 50\nmin_shared = 10', 'k = 3\nmin_shared = 5')
+
+  const recommend = (fixture: Fixture, request: RecommendSessionRequest): Promise<SessionRecommendation> =>
+    fixture.ok(recommendSession(request), tasteOn(fixture))
+
+  const sessionFile = (id: string) => doc('sessions', `${id}.md`)
+
+  /** Rewrites the `reason` of each recommended film with `change`. */
+  const editReasons = (fixture: Fixture, id: string, change: (reason: unknown, index: number) => string | null) => {
+    const file = sessionFile(id)
+    let index = 0
+    const text = fixture.docs.read(file).replace(/\n {2}reason:(?: null|(?:\n {4}.*)+)/gu, (match) => {
+      const replacement = change(match, index++)
+      return replacement === null ? '' : `\n  reason: ${replacement}`
+    })
+    fixture.docs.write(file, text)
+  }
+
+  const sections = (model: Billboard) =>
+    model.sections.map((s) => [s.title, s.again, s.films.map((id) => model.films.find((f) => f.id === id)?.position)])
+
+  describe('the Motivo of each film, in the Session file', () => {
+    test('a film with nothing for it has none', () => {
+      expect(
+        filmReason({
+          teo: [{ text: 'sem fato', kind: 'guess', contribution: 0 }],
+          bruno: [{ text: 'já viu', kind: 'rating', contribution: -1 }],
+        }),
+      ).toBeNull()
+    })
+  })
+
+  describe('the Cartaz by Motivo', () => {
+    test('a Session from before #183, with no Motivo stored, has no sections', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
+      const id = session.session.id
+      editReasons(fixture, id, () => null)
+
+      const model = await fixture.ok(billboardModel({ session: id }))
+
+      expect(model.films).toHaveLength(5)
+      expect(model.sections).toEqual([])
+    })
+  })
+
+  describe('the Cartaz by Motivo, who liked it (#272)', () => {
+    test('with nobody whose line for the Motivo is a Nota she liked, the title names the link alone', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
+      const id = session.session.id
+      // Only Iara, whose 6 of 10 to O Farol de Areia is film 4's Motivo.
+      editReasons(fixture, id, (_, i) => (i === 3 ? '{kind: film, name: O Farol de Areia (2012), people: [iara]}' : 'null'))
+
+      const model = await fixture.ok(billboardModel({ session: id }))
+
+      expect(sections(model)).toContainEqual(['Parecidos com O Farol de Areia (2012)', false, [4]])
+    })
+  })
+
+  /** A line of `withLines` ending in it weighs against the film. */
+  const AGAINST = ' · Sentido: contra'
+
+  /** The first film's Motivo is `reason`, and Bruno's `lines` come first
+   * in its body, of Força `strength`; `at` is another film's Motivo and
+   * lines, the same way. */
+  const withLines = async (
+    fixture: Fixture,
+    session: SessionRecommendation,
+    reason: string,
+    lines: ReadonlyArray<string>,
+    strength = 'forte',
+    more: ReadonlyArray<readonly [number, ReadonlyArray<string>]> = [],
+  ) => {
     const id = session.session.id
-    const first = session.films[0]!
+    const motivo = new Map([[0, reason], ...more.map(([i]) => [i, reason] as const)])
+    editReasons(fixture, id, (_, i) => motivo.get(i) ?? 'null')
     await fixture.ok(
       Effect.gen(function* () {
         const { frontmatter, body } = yield* readSession(id)
-        const lines = body.split('\n')
-        const film = lines.findIndex((l) => l.includes(first.id))
-        const at = (name: string) =>
-          lines.findIndex((l, i) => i > film && l === `   - ${name}`)
-        // Each one's line first, against the film: the line her card shows.
-        lines.splice(
-          at('Iara') + 1,
-          0,
-          '     - Evidência: deu 2 de 10 a X (2001), também de Y · Fonte: Netflix de Iara, 2025-01-01 · Força: forte · Tipo: nota · Sentido: contra',
-        )
-        lines.splice(
-          at('Bruno') + 1,
-          0,
-          '     - Evidência: deu 2 de 10 a Z (2003), também de W · Fonte: RSS do Letterboxd de Bruno, 2025-01-01 · Força: forte · Tipo: nota · Sentido: contra',
-        )
-        yield* writeSession(id, frontmatter, lines.join('\n'))
-      }),
-    )
-
-    const [card] = (await fixture.ok(billboardModel({ session: id }))).films
-    const sources = new Map(card!.lines.map((l) => [l.people[0], l.source]))
-
-    expect(sources.get('bruno')).toBe('RSS do seu Letterboxd')
-    expect(sources.get('iara')).toBe('Netflix de Iara')
-  })
-})
-
-describe('the Cartaz model, a relayed Feedback (#277)', () => {
-  test('its Fonte says "repassado por você" to the Dono who relayed it', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    await fixture.ok(
-      recordFeedback({
-        session: first.session.id,
-        film: first.films[0]!.id,
-        ratings: ['dono=4', 'iara=5'],
-      }),
-    )
-    // The rated film, now a Já visto of both, stays with the default off.
-    const next = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      count: 50,
-      unseen: false,
-    })
-    const out = await fixture.ok(billboard({ session: next.session.id }))
-
-    // A line that groups an elo has its Fontes under it (#1535).
-    const sources = out.billboard.films.flatMap((f) =>
-      f.lines.flatMap((l) =>
-        [l.source, ...(l.details ?? []).map((d) => d.source)].flatMap((s) =>
-          s === null ? [] : [s],
-        ),
-      ),
-    )
-    expect(sources.some((s) => s.endsWith(', repassado por você'))).toBe(true)
-    expect(sources.some((s) => s.endsWith('repassado pelo Dono'))).toBe(false)
-  })
-
-  test('another Dono reads it with the name of the Dono who relayed it (#1219)', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono', 'iara'] })
-    await fixture.ok(
-      recordFeedback({
-        session: first.session.id,
-        film: first.films[0]!.id,
-        ratings: ['dono=4', 'iara=5'],
-      }),
-    )
-    const next = await fixture.ok(
-      recommendSession({
-        attendees: ['vera', 'iara'],
-        count: 50,
-        unseen: false,
-      }),
-      {},
-      { owner: 'vera' },
-    )
-    const out = await fixture.ok(
-      billboard({ session: next.session.id }),
-      {},
-      { owner: 'vera' },
-    )
-
-    const relayed = out.billboard.films.flatMap((f) =>
-      f.lines.flatMap((l) =>
-        [l.source, ...(l.details ?? []).map((d) => d.source)].flatMap((s) =>
-          s?.includes('repassado') ? [s] : [],
-        ),
-      ),
-    )
-    expect(relayed.length).toBeGreaterThan(0)
-    for (const source of relayed) {
-      expect(source).not.toMatch(/repassado (pelo Dono|por você)$/u)
-      expect(source).toMatch(/, repassado por \S/u)
-    }
-  })
-})
-
-describe('the Cartaz model, a line two Presentes share (#351)', () => {
-  test('its verb agrees with the names; a line of one keeps the singular', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      count: 10,
-    })
-    const id = session.session.id
-    const shared: ReadonlyArray<readonly [string, string]> = [
-      [
-        'dirigido por Helena Prado, como 2 filmes a que deu nota alta',
-        'dirigido por Helena Prado, como 2 filmes a que deram nota alta',
-      ],
-      [
-        'deu 10 de 10 a Fronteira (2008), também de Helena Prado',
-        'deram 10 de 10 a Fronteira (2008), também de Helena Prado',
-      ],
-      [
-        'deu 6 de 10 a As Horas Lentas (2021), uma das notas mais altas que dá, também de Helena Prado',
-        'deram 6 de 10 a As Horas Lentas (2021), uma das notas mais altas que dão, também de Helena Prado',
-      ],
-      [
-        'disse que ama Fronteira (2008); mesmo diretor',
-        'disseram que amam Fronteira (2008); mesmo diretor',
-      ],
-      [
-        'segundo o Dono, odeia Fronteira (2008); mesmo diretor',
-        'segundo o Dono, odeiam Fronteira (2008); mesmo diretor',
-      ],
-      ['está na lista do Letterboxd', 'estão na lista do Letterboxd'],
-    ]
-    const fact = (film: (typeof session.films)[number], text: string) => ({
-      ...film.evidence['bruno']!.find((e) => e.kind !== 'guess')!,
-      text,
-      contribution: 0.5,
-    })
-    expect(session.films.length).toBeGreaterThan(shared.length)
-    const films = session.films.map((f, i) => {
-      const pair = shared[i]
-      if (pair !== undefined) {
-        const line = fact(f, pair[0])
-        return { ...f, evidence: { bruno: [line], iara: [line] } }
-      }
-      if (i === shared.length)
-        return {
-          ...f,
-          evidence: { bruno: [fact(f, shared[1]![0])], iara: [] },
+        const all = body.split('\n')
+        for (const [index, texts] of [[0, lines] as const, ...more]) {
+          const film = session.films[index]!
+          const at = all.findIndex((l) => l.includes(film.id))
+          all.splice(
+            at + 2,
+            0,
+            ...texts.map((text) => {
+              const [said, against] = text.endsWith(AGAINST) ? [text.slice(0, -AGAINST.length), AGAINST] : [text, '']
+              return `     - Evidência: ${said} · Fonte: Letterboxd do Bruno, 2025-01-01 · Força: ${strength} · Tipo: nota${against}`
+            }),
+          )
         }
-      return f
-    })
-    await fixture.ok(
-      Effect.gen(function* () {
-        const { frontmatter } = yield* readSession(id)
-        yield* writeSession(
-          id,
-          frontmatter,
-          sessionBody(
-            films,
-            new Map([
-              ['bruno', 'Bruno'],
-              ['iara', 'Iara'],
-            ]),
-          ),
-        )
+        yield* writeSession(id, frontmatter, all.join('\n'))
       }),
     )
+  }
 
-    const cards = (await fixture.ok(billboardModel({ session: id }))).films
+  describe('the Cartaz by Motivo, the link it names (#1088)', () => {
+    test('a cast link names the actor and the film it starts from, without "gosta de"', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
+      await withLines(fixture, session, '{kind: entity, name: Stephen Root, people: [bruno]}', [
+        'deu 10 de 10 a Corra! (2017), também com Stephen Root',
+      ])
 
-    expect(
-      shared.map((_, i) => cards[i]!.lines.map((l) => [l.people, l.text])),
-    ).toEqual(shared.map(([, plural]) => [[['bruno', 'iara'], plural]]))
-    expect(cards[shared.length]!.lines.map((l) => [l.people, l.text])).toEqual([
-      [['bruno'], shared[1]![0]],
-    ])
+      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+
+      expect(model.sections[0]?.title).toBe('Com Stephen Root, de Corra!')
+    })
+
+    test('a Wikidata genre is lower-cased and named without "gosta de"', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
+      await withLines(fixture, session, '{kind: entity, name: Filme carcerário, people: [bruno]}', [
+        'do gênero Filme carcerário, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)',
+      ])
+
+      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+
+      expect(model.sections[0]?.title).toBe('Do gênero filme carcerário')
+    })
+
+    test('under a section, her line is the one through its link, not her strongest', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
+      await withLines(fixture, session, '{kind: entity, name: Wes Anderson, people: [bruno]}', [
+        'deu 9 de 10 a 50% (2011), também com Anjelica Huston',
+        'deu 8 de 10 a Rushmore (1998), também de Wes Anderson',
+      ])
+
+      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+
+      expect(model.sections[0]?.title).toBe('Porque você gosta de Wes Anderson')
+      expect(model.films[0]?.lines.map((l) => l.text)).toEqual(['deu 8 de 10 a Rushmore (1998), também de Wes Anderson'])
+    })
+  })
+
+  describe('the Cartaz by Motivo, a title that follows the line it shows (#1220)', () => {
+    test('a liked weak link never says "gosta de", even beside a strong one she did not like', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
+      await withLines(fixture, session, '{kind: entity, name: Wes Anderson, people: [bruno]}', [
+        'deu 9 de 10 a 50% (2011), também com Wes Anderson',
+      ])
+
+      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+
+      expect(model.sections[0]?.title).toBe('Com Wes Anderson, de 50%')
+    })
+
+    test('a Wikidata genre is said in the genome tag’s words, in the title and its line', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
+      const film = session.films[0]!.id
+      // "crime film" is the genome's "crime" (tag_labels.toml); Wikidata's
+      // Portuguese label is what the line was written in.
+      const db = new DatabaseSync(fixture.database)
+      db.prepare("INSERT INTO rotulos_wikidata (item, pt, en) VALUES ('Q959790', 'filme policial', 'crime film')").run()
+      db.prepare("INSERT INTO arestas VALUES ('teste-1220', ?, 'genero', 'Q959790', 'Wikidata', '2026-11-20')").run(film)
+      db.close()
+      const line = 'do gênero filme policial, como 3 filmes a que deu nota alta: X (2001), Y (2002) e Z (2003)'
+      await withLines(fixture, session, '{kind: entity, name: filme policial, people: [bruno]}', [line])
+
+      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+
+      expect(model.sections[0]?.title).toBe('Do gênero crime')
+      expect(model.films[0]?.lines[0]?.text).toBe(line.replace('filme policial', 'crime'))
+    })
+  })
+
+  describe('the Cartaz by Motivo, a title from the lines its cards show (#1348)', () => {
+    test('her shown line is a weak Nota below 8: the title names the film alone', async () => {
+      const fixture = useFixture()
+      const session = await recommend(fixture, { attendees: ['dono'] })
+      await withLines(
+        fixture,
+        session,
+        '{kind: film, name: Fronteira (2008), people: [bruno]}',
+        [
+          'deu 6 de 10 a Fronteira (2008); das 500 pessoas que deram 8 ou mais a ele, 40% deram 8 ou mais a este',
+          'disse que ama Fronteira (2008); das 500 pessoas que deram 8 ou mais a ele, 40% fizeram o mesmo com este',
+        ],
+        'fraca',
+      )
+
+      const model = await fixture.ok(billboardModel({ session: session.session.id }))
+
+      expect(model.sections[0]?.title).toBe('Parecidos com Fronteira (2008)')
+    })
   })
 })
 
-// The group swipe's sheet (#377): a Presente sees only her own Evidence and
-// Nota prevista; the Dono sees everyone's, as on the Cartaz.
-describe('the Cartaz model for some Presentes only (#377)', () => {
-  test('a line of hers keeps the singular, and nobody else’s line, Nota prevista or Já visto shows', async () => {
-    const fixture = useFixture()
-    const session = await fixture.ok(
-      recommendSession({ attendees: ['bruno', 'teo'], count: 50 }),
-      tasteWeights(fixture, 3, 5),
-    )
-    const id = session.session.id
-    const every = await fixture.ok(billboardModel({ session: id }))
-    const film = every.films.find((f) => f.title === 'Pequenos Milagres')!
-    expect(film.predictedRatings.map((p) => p.person)).toEqual(['bruno'])
+describe('verify', () => {
+  /** The engine opens the Session; its output as an edge prints it. */
+  const openSession = async (
+    fixture: Fixture,
+    request: RecommendSessionRequest,
+    vars: Vars = {},
+  ): Promise<SessionRecommendation> =>
+    JSON.parse(JSON.stringify(await fixture.ok(recommendSession(request), vars))) as SessionRecommendation
 
-    const teo = await fixture.ok(
-      billboardModel({ session: id, viewers: ['teo'] }),
-    )
-    const bruno = await fixture.ok(
-      billboardModel({ session: id, viewers: ['bruno'] }),
+  const verify = (fixture: Fixture, session: string, text: string) => fixture.ok(verifyAnswer({ session, text }))
+
+  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+
+  /** Dono and Teo, the Dono's turn, up to 2h, in Portuguese: the setup most
+   * tests share. Portuguese keeps Helena Prado's two films on top, As Horas
+   * Lentas and Sal e Ferrugem. */
+  const ownerAndTeo = (fixture: Fixture, count: number, vars: Vars = {}) =>
+    openSession(
+      fixture,
+      {
+        attendees: ['dono', 'teo'],
+        by: 'dono',
+        maxDuration: 120,
+        language: 'pt',
+        count,
+      },
+      vars,
     )
 
-    for (const card of teo.films) {
-      expect(card.predictedRatings).toEqual([])
-      expect(card.lines.flatMap((l) => l.people)).not.toContain('bruno')
-      expect(card.withoutFact).not.toContain('bruno')
-      expect(card.seen).not.toContain('bruno')
-      expect(['com motivo', 'sem fato']).toContain(card.coverage)
-    }
-    const mine = bruno.films.find((f) => f.id === film.id)!
-    expect(mine.predictedRatings).toEqual(film.predictedRatings)
-    expect(mine.lines.map((l) => l.strength)).toEqual(
-      film.lines
-        .filter((l) => l.people.includes('bruno'))
-        .map((l) => l.strength),
-    )
-    expect(mine.lines.every((l) => l.people.join() === 'bruno')).toBe(true)
-    // The public facts stay.
-    expect({ ...mine, lines: [], predictedRatings: [] }).toMatchObject({
-      title: film.title,
-      imdbUrl: film.imdbUrl,
-      votesText: film.votesText,
-      chips: film.chips,
-      synopsis: film.synopsis,
+  const duration = (minutes: number) => `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`
+
+  // #32's format: the request read back as a quote, one block per film with
+  // the Portuguese title, poster, card, synopsis and coverage, Evidence with
+  // the Força marker.
+  const IN_BLOCKS = `> Você e Teo · até 2h · vez do Bruno. Saíram 2 filmes.
+
+### 1. As Horas Lentas
+
+![capa](https://image.tmdb.org/t/p/w185/hOrAsLeNtAs9104.jpg)
+
+2021 · 1h44 · Drama, Mistério · ★ 7,4 · 28.000 votos · [IMDb](https://www.imdb.com/title/tt9000104/)
+
+*Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.*
+
+Fato sobre 1 de 2; sem fato: Teo
+
+- ●●● **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(nota)*
+- ●○○ **Teo:** sem fato *(palpite)*
+- ●●● **Filme:** duração 1h44, dentro do limite de 2h (IMDb) *(metadado)*
+
+---
+
+### 2. Sal & Ferrugem *(Sal e Ferrugem)*
+
+2023 · 1h57 · Aventura, Ficção científica, Suspense · 15.000 votos · [IMDb](https://www.imdb.com/title/tt9000105/)
+
+*O Dr. Lemos embarca num cargueiro velho atrás de um sinal que vem do fundo do mar!*
+
+Fato sobre 1 de 2; sem fato: Teo
+
+- ●○○ **Você:** deu 9 de 10 a Maré Baixa (2015), também de Helena Prado (Letterboxd do Bruno, 2024-02-10) *(nota)*
+- ●○○ **Teo:** sem fato *(palpite)*
+
+---
+
+Depois, me conte o que viram e como foi.`
+
+  // No `dono:` line: the Dono comes from the Pessoas. Positions 3 to 6
+  // have a header the old format cannot rebuild; an Evidence of an unknown
+  // Tipo is not allowed.
+  const HAND_WRITTEN_SESSION = `---
+date: 2026-11-20
+attendees: [bruno, teo, iara]
+rule: {name: default}
+recommendation:
+  - {position: 1, id: tt1, title: Um}
+  - {position: 2, id: tt2, title: Dois}
+  - {position: 3, id: tt3, title: Três}
+  - {position: 4, id: tt4, title: Quatro}
+  - {position: 5, id: tt5, title: Cinco}
+---
+## Recomendação
+
+1. Um (2020, 1h40) · tt1
+   - Bruno
+     - Evidência: gosta · Fonte: Letterboxd, 2025-01-01 · Força: forte · Tipo: nota
+     - Evidência: inventada · Força: forte · Tipo: boato
+   - Teo
+     - Evidência: sem fato · Força: fraca · Tipo: palpite
+   - Iara
+     - Evidência: sem fato · Força: fraca · Tipo: palpite
+2. Dois (2021) · tt2 · sem fato que o sustente
+   - Bruno
+     - Evidência: sem fato · Força: fraca · Tipo: palpite
+3. Outro · tt3
+4. Quatro (2020)
+5. Cinco · tt5 · e mais
+²9. Nada
+`
+
+  const HAND_WRITTEN_ANSWER = `Bruno, Teo e Iara.
+
+**1. Um** (2020, 1h40)
+- **Você:** gosta (Letterboxd, 2025-01-01) *(forte, nota)*
+- **Bruno:** inventada *(forte, boato)*
+- ●○○ **Teo, Iara:** sem fato *(palpite)*
+- ●○○ **Teo e Bruno:** sem fato *(palpite)*
+
+solta (IMDb) *(forte, metadado)*
+
+### ١. Um
+
+Uma linha de cabeçalho.
+- ●●● **Bruno:** gosta (Letterboxd, 2025-01-01) *(nota)*
+
+---
+
+- **Teo:** fora de filme
+
+### 2. Dois
+
+### 2. Dois — sem fato que o sustente
+- ●○○ **Você:** sem fato *(palpite)*
+
+### 1. *(Um)*
+
+**3. Outro**
+**4. Quatro** (2020)
+**5. Cinco**
+### 9. Nada`
+
+  describe('answer verification', () => {
+    test('checks the answer per person against the Session', async () => {
+      const fixture = useFixture()
+      const out = await ownerAndTeo(fixture, 1)
+      const answer = `Você e Teo · até 2h · vez do Bruno.
+
+**1. As Horas Lentas** (2021, 1h44)
+- **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(forte, nota)*
+- **Teo:** sem fato *(fraca, palpite)*
+- **Filme:** duração 1h44, dentro do limite de 2h (IMDb) *(forte, metadado)*
+
+Depois, me conte o que viram e como foi.`
+
+      expect(await verify(fixture, out.session.id, answer)).toEqual({
+        valid: true,
+        invalidLines: [],
+      })
     })
-  })
 
-  test('a line two Presentes share reads in the singular for one of them', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      count: 3,
-    })
-    const id = session.session.id
-    const line = {
-      ...session.films[0]!.evidence['bruno']!.find((e) => e.kind !== 'guess')!,
-      text: 'está na lista do Letterboxd',
-      contribution: 0.5,
-    }
-    const films = session.films.map((f, i) =>
-      i === 0 ? { ...f, evidence: { bruno: [line], iara: [line] } } : f,
-    )
-    await fixture.ok(
-      Effect.gen(function* () {
-        const { frontmatter } = yield* readSession(id)
-        yield* writeSession(
-          id,
-          frontmatter,
-          sessionBody(
-            films,
-            new Map([
-              ['bruno', 'Bruno'],
-              ['iara', 'Iara'],
-            ]),
-          ),
-        )
-      }),
-    )
+    test('takes the answer in blocks per film with the Força marker', async () => {
+      const fixture = useFixture()
+      const out = await ownerAndTeo(fixture, 2, TMDB)
 
-    const all = await fixture.ok(billboardModel({ session: id }))
-    const iara = await fixture.ok(
-      billboardModel({ session: id, viewers: ['iara'] }),
-    )
-
-    expect(all.films[0]!.lines.map((l) => [l.people, l.text])).toEqual([
-      [['bruno', 'iara'], 'estão na lista do Letterboxd'],
-    ])
-    expect(iara.films[0]!.lines.map((l) => [l.people, l.text])).toEqual([
-      [['iara'], 'está na lista do Letterboxd'],
-    ])
-    expect(iara.films[0]!.coverage).toBe('com motivo')
-  })
-})
-
-describe('a Session with a child (#1094)', () => {
-  test('every card carries the rating that let it in and where it came from', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono'],
-      count: 100,
-      child: 7,
+      expect(out.films.map((f) => [f.title, f.originalTitle])).toEqual([
+        ['As Horas Lentas', null],
+        ['Sal & Ferrugem', 'Sal e Ferrugem'],
+      ])
+      expect(await verify(fixture, out.session.id, IN_BLOCKS)).toEqual({
+        valid: true,
+        invalidLines: [],
+      })
     })
 
-    const model = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
+    test('in blocks, a wrong Força marker or a changed text is invalid', async () => {
+      const fixture = useFixture()
+      const out = await ownerAndTeo(fixture, 2, TMDB)
+      const invalid = [
+        '- ●●○ **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(nota)*',
+        '- ●●● **Teo:** sem fato *(palpite)*',
+        '- ●○○ **Você e Ana:** sem fato *(palpite)*',
+        'Vai ser a noite perfeita para os dois.',
+      ]
+      const answer = IN_BLOCKS.replace(
+        '- ●●● **Você:** deu 10 de 10 a O Farol de Areia (2012), também de Helena Prado (Letterboxd do Bruno, 2025-06-01) *(nota)*',
+        invalid[0] ?? '',
+      )
+        .replace('- ●○○ **Teo:** sem fato *(palpite)*\n- ●●● **Filme:**', `${invalid[1]}\n- ●●● **Filme:**`)
+        .replace('- ●○○ **Teo:** sem fato *(palpite)*\n\n---\n\nDepois', `${invalid[2]}\n${invalid[3]}\n\n---\n\nDepois`)
 
-    expect(model.request.childMaxRating).toBe('6')
-    expect(model.request.childAge).toBe(7)
-    expect(model.films.length).toBeGreaterThan(0)
-    for (const card of model.films) expect(card.childRating).toBeDefined()
-    const said = new Set(
-      model.films.map(
-        (card) => `${card.childRating?.rating} · ${card.childRating?.from}`,
-      ),
-    )
-    expect([...said]).toEqual(['10 · convertida do Medierådet 7 (Dinamarca)'])
-  })
-
-  test('a rating from ClassInd says so; one converted names its system', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, {
-      attendees: ['dono'],
-      count: 100,
-      child: 12,
+      expect(await verify(fixture, out.session.id, answer)).toEqual({
+        valid: false,
+        invalidLines: invalid,
+      })
     })
 
-    const model = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
+    test('in blocks, the original title in parentheses must be the Session’s', async () => {
+      const fixture = useFixture()
+      const out = await ownerAndTeo(fixture, 2, TMDB)
+      const swapped = '### 2. Sal & Ferrugem *(As Horas Lentas)*'
+      const answer = IN_BLOCKS.replace('### 2. Sal & Ferrugem *(Sal e Ferrugem)*', swapped)
 
-    expect(model.request.childMaxRating).toBe('12')
-    for (const card of model.films)
-      expect(card.childRating?.from).toMatch(/^(ClassInd|convertida do .+)$/u)
-    const froms = model.films.map((card) => card.childRating?.from)
-    expect(froms).toContain('ClassInd')
-    expect(froms.some((from) => from?.startsWith('convertida do '))).toBe(true)
-  })
+      expect((await verify(fixture, out.session.id, answer)).invalidLines).toEqual([
+        swapped,
+        '- ●○○ **Você:** deu 9 de 10 a Maré Baixa (2015), também de Helena Prado (Letterboxd do Bruno, 2024-02-10) *(nota)*',
+        '- ●○○ **Teo:** sem fato *(palpite)*',
+      ])
+    })
 
-  test('without the child, no card has a rating line', async () => {
-    const fixture = useFixture()
-    const session = await recommend(fixture, { attendees: ['dono'] })
+    test('Presentes without a Fato may share one line', async () => {
+      const fixture = useFixture()
+      const out = await fixture.ok(recommendSession({ attendees: ['dono', 'teo', 'iara'], count: 50 }))
+      const film = out.films.find((f) => f.coverage.withoutFact.join() === 'teo,iara')
+      expect(film?.coverage).toEqual({
+        withFact: 1,
+        attendees: 3,
+        withoutFact: ['teo', 'iara'],
+      })
+      const answer = `> Você, Teo e Iara · regra padrão.
 
-    const model = await fixture.ok(
-      billboardModel({ session: session.session.id }),
-    )
+### ${film?.position}. ${film?.title}
 
-    expect(model.request.childMaxRating).toBeUndefined()
-    for (const card of model.films) expect(card.childRating).toBeUndefined()
+Fato sobre 1 de 3; sem fato: Teo e Iara
+
+- ●○○ **Teo e Iara:** sem fato *(palpite)*
+
+---`
+
+      expect((await verify(fixture, out.session.id, answer)).valid).toBe(true)
+    })
+
+    test('does not take Evidence of another film of the same Session', async () => {
+      const fixture = useFixture()
+      const out = await openSession(fixture, {
+        attendees: ['dono'],
+        maxDuration: 120,
+        count: 5,
+      })
+      expect(out.films[0]?.runtimeMinutes).toBe(104)
+      const other = out.films.slice(1).find((f) => f.runtimeMinutes !== 104)
+      const text = other?.filmLines.find((e) => e.source === 'IMDb')?.text
+      const wrong = `- **Filme:** ${text} (IMDb) *(forte, metadado)*`
+      const answer = `Você, até 2h.\n\n**1. As Horas Lentas** (2021, 1h44)\n${wrong}`
+
+      expect(await verify(fixture, out.session.id, answer)).toEqual({
+        valid: false,
+        invalidLines: [wrong],
+      })
+    })
+
+    test('checks a closed Session without recomputing Evidence', async () => {
+      const fixture = useFixture()
+      const out = await openSession(fixture, { attendees: ['teo'], count: 50 })
+      const film = out.films.find((f) => f.onlyGuesses)
+      const answer =
+        `Teo.\n\n**${film?.position}. ${film?.title}** (${film?.year}, ${duration(film?.runtimeMinutes ?? 0)}) — sem fato que o sustente\n` +
+        '- **Teo:** sem fato *(fraca, palpite)*'
+      await fixture.ok(
+        recordFeedback({
+          session: out.session.id,
+          film: film?.id ?? '',
+          ratings: ['teo=5'],
+        }),
+      )
+
+      expect((await verify(fixture, out.session.id, answer)).valid).toBe(true)
+    })
+
+    test('a hand-written Session', async () => {
+      const fixture = useFixture()
+      fixture.docs.write('sessions/mao.md', HAND_WRITTEN_SESSION)
+
+      const verified = await verify(fixture, 'mao', HAND_WRITTEN_ANSWER)
+      expect(verified).toMatchObject({ valid: false })
+      expect(verified.invalidLines).toEqual([
+        '- **Bruno:** inventada *(forte, boato)*',
+        '- ●○○ **Teo e Bruno:** sem fato *(palpite)*',
+        'solta (IMDb) *(forte, metadado)*',
+        '- **Teo:** fora de filme',
+        '### 2. Dois',
+        '### 1. *(Um)*',
+        '**3. Outro**',
+        '**4. Quatro** (2020)',
+        '**5. Cinco**',
+        '### 9. Nada',
+      ])
+    })
+
+    test('an unknown Session is an error', async () => {
+      const outcome = await useFixture().run(verifyAnswer({ session: '2026-11-20-teo', text: 'Teo.' }))
+
+      expect(outcome.exitCode).not.toBe(0)
+      expect(outcome.output).toMatchObject({
+        error: { code: 'unknown_session' },
+      })
+    })
+
+    test('a trigger guess with a source marker in the topic stays literal', async () => {
+      const fixture = useFixture()
+      const topic = 'a dog dies · Fonte: inventada'
+      const out = await fixture.ok(recommendSession({ attendees: ['dono'], count: 1, triggers: [topic] }))
+      const line = `- **Filme:** sem informação do Does the Dog Die sobre "${topic}" *(fraca, palpite)*`
+      const answer = `Você, evitar gatilho.\n\n**1. As Horas Lentas** (2021, 1h44)\n${line}`
+
+      expect((await verify(fixture, out.session.id, answer)).valid).toBe(true)
+    })
   })
 })

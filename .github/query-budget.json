@@ -1,14 +1,14 @@
 {
   "home": {
-    "filmesQueries": 314,
-    "rowsReturned": 722,
+    "filmesQueries": 17,
+    "rowsReturned": 309,
     "usersOpens": 0,
-    "usersQueries": 48,
+    "usersQueries": 6,
     "gitForks": 0
   },
   "billboard": {
-    "filmesQueries": 60,
-    "rowsReturned": 25,
+    "filmesQueries": 14,
+    "rowsReturned": 24,
     "usersOpens": 0,
     "usersQueries": 5,
     "gitForks": 0
@@ -35,10 +35,10 @@
     "gitForks": 0
   },
   "personStats": {
-    "filmesQueries": 47,
-    "rowsReturned": 87,
+    "filmesQueries": 10,
+    "rowsReturned": 76,
     "usersOpens": 0,
-    "usersQueries": 14,
+    "usersQueries": 4,
     "gitForks": 0
   },
   "sessionPage": {

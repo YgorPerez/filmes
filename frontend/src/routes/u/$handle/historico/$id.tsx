@@ -1,31 +1,26 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { moderationSearch } from '#/content/moderation-form'
-import { PROFILE_HEADERS, readHistoryWatchPage } from '#/content/profile'
 import {
+  moderationSearch,
   commentParam,
   historyWatchPath,
   watchPagePath,
   isReactionAnswer,
-} from '#/content/reaction-form'
-import { readReactions } from '#/content/reactions'
-import { CommentModeration } from '#/ui/comment-thread'
+} from '#/content/person-action'
+import { PROFILE_HEADERS, readHistoryWatchPage } from '#/content/owner'
+import { readReactions } from '#/content/household-collection'
+import { CommentModeration, ModerationNotice } from '#/ui/profile'
 import { HistoryDayScreen } from '#/ui/history-day-page'
 import {
   HistoryWatchScreen,
   HistoryWatchSkeleton,
 } from '#/ui/history-watch-page'
-import { ModerationNotice } from '#/ui/moderation-notice'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 
-// One watch of a Pessoa's Histórico (#1743, map #1740), with its Curtidas
-// and comments (#602, map #459), by its id or by the id of the Diário entry
-// it was (#1744; the old `/u/<h>/diario/<id>` comes here), or one import day
-// of it, `<kind>.<day>` (#1747): open to whoever
-// sees her Perfil, outside `_owner` as the Perfil is. A watch he cannot see
-// ("só eu", closed Perfil, a Bloqueio either way, Oculto, her Histórico
-// off), of someone else or gone, is the 404. Never indexed.
-// Denunciar and an admin's Ocultar on a comment post to `/moderacao/acao`
-// (#604), which comes back here with `?moderacao=`.
+// One watch of a Pessoa's Histórico (#1743, map #1740), with its Curtidas and comments (#602, map #459), by its id or by the
+// id of the Diário entry it was (#1744; the old `/u/<h>/diario/<id>` comes here), or one import day of it, `<kind>.<day>`
+// (#1747): open to whoever sees her Perfil, outside `_owner` as the Perfil is. A watch he cannot see ("só eu", closed
+// Perfil, a Bloqueio either way, Oculto, her Histórico off), of someone else or gone, is the 404. Never indexed. Denunciar
+// and an admin's Ocultar on a comment post to `/moderacao/acao` (#604), which comes back here with `?moderacao=`.
 export const Route = createFileRoute('/u/$handle/historico/$id')({
   validateSearch: (search: Record<string, unknown>) => ({
     reacao: isReactionAnswer(search.reacao) ? search.reacao : undefined,

@@ -1,21 +1,18 @@
-// Finding Perfis to follow (#929, map #919). The Feed searches the public
-// Perfis by name or handle and, when it is empty, suggests the Pessoas she
-// shared a Sessão or a Casa with. Both read every Pessoa with her own Conta
-// through `visibilityFor`, so a closed Perfil, a Bloqueio either way, an
-// Oculto Perfil (for anyone but the admins) and a Pessoa without a Conta
-// (a guest, a kid) never come out; nor her own Perfil, nor an e-mail.
-
 import { Effect } from 'effect'
-import { searchKey } from '../catalog/search-key.ts'
+import { searchKey } from '../catalog/title.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { readHouseholds } from '../households/Household.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import type { EngineError } from '../runtime/EngineError.ts'
-import { listSessions } from '../sessions/open.ts'
+import type { Environment, EngineError } from '../runtime/EngineError.ts'
+import { listSessions } from '../sessions/directory.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { claimedPeople, visibilityFor, type Viewer } from './visibility.ts'
+
+// Finding Perfis to follow (#929, map #919). The Feed searches the public Perfis by name or handle and, when it is
+// empty, suggests the Pessoas she shared a Sessão or a Casa with. Both read every Pessoa with her own Conta through
+// `visibilityFor`, so a closed Perfil, a Bloqueio either way, an Oculto Perfil (for anyone but the admins) and a
+// Pessoa without a Conta (a guest, a kid) never come out; nor her own Perfil, nor an e-mail.
 
 /** How many Perfis a search gives. */
 export const PROFILE_SEARCH_LIMIT = 20
@@ -52,25 +49,13 @@ interface Named {
 const visibleProfiles = (viewer: Viewer) =>
   Effect.gen(function* () {
     const rule = yield* visibilityFor(viewer)
-    const slugs = (yield* claimedPeople).filter(
-      (slug) => slug !== viewer && rule.canSeeProfile(slug),
-    )
-    const people = yield* Effect.forEach(slugs, (slug) =>
-      readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)),
-    )
-    return people.flatMap((p): Named[] =>
-      p === null ? [] : [{ handle: p.slug, name: p.name }],
-    )
+    const slugs = (yield* claimedPeople).filter((slug) => slug !== viewer && rule.canSeeProfile(slug))
+    const people = yield* Effect.forEach(slugs, (slug) => readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)))
+    return people.flatMap((p): Named[] => (p === null ? [] : [{ handle: p.slug, name: p.name }]))
   })
 
 /** Whom `viewer` follows now. */
-const followedBy = (
-  viewer: Viewer,
-): Effect.Effect<
-  ReadonlySet<string>,
-  EngineError | SqliteError,
-  Environment | Sqlite
-> =>
+const followedBy = (viewer: Viewer): Effect.Effect<ReadonlySet<string>, EngineError | SqliteError, Environment | Sqlite> =>
   viewer === null
     ? Effect.succeed(new Set())
     : Effect.flatMap(Sqlite, (sqlite) =>
@@ -94,24 +79,16 @@ const matchOf = (text: string, key: string): number => {
 
 /** How well a Perfil matches, by her name or her handle. */
 const rank = (person: Named, key: string): number =>
-  Math.min(
-    matchOf(searchKey(person.name), key),
-    matchOf(searchKey(person.handle), key),
-  )
+  Math.min(matchOf(searchKey(person.name), key), matchOf(searchKey(person.handle), key))
 
-const byName = (a: Named, b: Named) =>
-  a.name.localeCompare(b.name, 'pt-BR') || a.handle.localeCompare(b.handle)
+const byName = (a: Named, b: Named) => a.name.localeCompare(b.name, 'pt-BR') || a.handle.localeCompare(b.handle)
 
 /** The public Perfis whose name or handle has `query`, the closest first,
  * then by name; up to `PROFILE_SEARCH_LIMIT`. Fewer than
  * `PROFILE_SEARCH_MIN` letters find none. */
 export const searchProfiles = (
   input: SearchProfilesInput,
-): Effect.Effect<
-  readonly ProfileMatch[],
-  EngineError | SqliteError,
-  DataStore | Environment | Sqlite
-> =>
+): Effect.Effect<readonly ProfileMatch[], EngineError | SqliteError, DataStore | Environment | Sqlite> =>
   Effect.gen(function* () {
     const key = searchKey(input.query)
     if (key.replace(/ /g, '').length < PROFILE_SEARCH_MIN) return []
@@ -148,43 +125,25 @@ export interface FollowSuggestion extends Named {
  * the Sessões her Conta sees and the Casas she is in count. */
 export const followSuggestions = (
   input: FollowSuggestionsInput,
-): Effect.Effect<
-  readonly FollowSuggestion[],
-  EngineError | SqliteError,
-  EngineServices
-> =>
+): Effect.Effect<readonly FollowSuggestion[], EngineError | SqliteError, EngineServices> =>
   Effect.gen(function* () {
     const shared = new Map<string, number>()
     for (const session of (yield* listSessions).sessions) {
-      const attendees = Array.isArray(session.attendees)
-        ? session.attendees.map(String)
-        : []
+      const attendees = Array.isArray(session.attendees) ? session.attendees.map(String) : []
       if (!attendees.includes(input.viewer)) continue
-      for (const other of new Set(attendees))
-        shared.set(other, (shared.get(other) ?? 0) + 1)
+      for (const other of new Set(attendees)) shared.set(other, (shared.get(other) ?? 0) + 1)
     }
     const housemates = new Set(
-      (yield* readHouseholds)
-        .filter((casa) => casa.members.includes(input.viewer))
-        .flatMap((casa) => casa.members),
+      (yield* readHouseholds).filter((casa) => casa.members.includes(input.viewer)).flatMap((casa) => casa.members),
     )
     const followed = yield* followedBy(input.viewer)
     return (yield* visibleProfiles(input.viewer))
-      .filter(
-        (p) =>
-          !followed.has(p.handle) &&
-          (shared.has(p.handle) || housemates.has(p.handle)),
-      )
+      .filter((p) => !followed.has(p.handle) && (shared.has(p.handle) || housemates.has(p.handle)))
       .map((p) => ({
         ...p,
         sessions: shared.get(p.handle) ?? 0,
         household: housemates.has(p.handle),
       }))
-      .toSorted(
-        (a, b) =>
-          b.sessions - a.sessions ||
-          Number(b.household) - Number(a.household) ||
-          byName(a, b),
-      )
+      .toSorted((a, b) => b.sessions - a.sessions || Number(b.household) - Number(a.household) || byName(a, b))
       .slice(0, FOLLOW_SUGGESTION_LIMIT)
   })

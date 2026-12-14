@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { MyTastePage } from '#/ui/my-taste-page'
-import { loadMyTaste, myTasteSearch } from '#/ui/my-taste-queries'
+import { loadMyTaste } from '#/ui/my-taste-queries'
+import { myTasteSearch } from '#/content/owner'
 import { pendingShape } from '#/ui/page-pending'
 
 // Dados e apps (#1419): the connector and the setup guide's leftovers,

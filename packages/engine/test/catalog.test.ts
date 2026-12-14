@@ -1,0 +1,1232 @@
+import { describe, expect, test, onTestFinished } from 'vite-plus/test'
+import {
+  browseCatalog,
+  browseCount,
+  type BrowseRequest,
+  personView,
+  type BrowseFilm,
+  browseOptions,
+  billboard,
+  billboardModel,
+  confirmTonight,
+  recommendSession,
+  watchProviders,
+  computePredictions,
+  makeEngine,
+  personRate,
+  type Engine,
+  type Outcome,
+  releases,
+  shelves,
+  consult,
+  mergeEmbeddings,
+  rebuild,
+  update,
+  searchCatalog,
+  addToHouseholdList,
+  listCreate,
+  listGet,
+  readHouseholdList,
+  filmCovers,
+  recordSeenBatch,
+  sagaFilms,
+  sagas,
+  seedGrid,
+  warmSeedGrids,
+  filmPage,
+  importLetterboxd,
+  personCreate,
+  personSeen,
+  type Vars,
+  filmDetails,
+  namePage,
+  contentNotes,
+  watchlistAdd,
+  recordFeedback,
+  choiceSettingsSet,
+  filmReason,
+  recommend,
+  TMDB_ATTRIBUTION,
+  tagLabels,
+  type Recommendation,
+} from '../src/index.ts'
+import { useFixture, type Fixture, ROOT } from './fixture.ts'
+import { RECORDINGS, cacheRows, RECORDED, OFFLINE } from './sources/support.ts'
+import { join } from 'node:path'
+import { tasteWeights, engineRecommendation, film } from './recommendation/support.ts'
+import { cpSync, readFileSync, writeFileSync } from 'node:fs'
+import { titledCatalog } from './titled-catalog.ts'
+import { DatabaseSync } from 'node:sqlite'
+import { zipOf } from './imports/zip.ts'
+
+describe('catalog browse', () => {
+  const errorOf = (outcome: { exitCode: number; output: unknown }) =>
+    (outcome.output as { error: { code: string; message: string } }).error
+
+  // Catalog browse
+
+  // The Galeria (#554): the whole Catálogo, filtered and paged, on the
+  // fixture's 120 films. The nota-7 floor of the Candidatos does not apply.
+
+  const ids = async (fixture: Fixture, request: BrowseRequest) =>
+    (await fixture.ok(browseCatalog(request))).films.map((f) => f.id)
+
+  /** Every page of `request`, followed by its cursor. */
+  async function walk(fixture: Fixture, request: BrowseRequest) {
+    const seen: string[] = []
+    let cursor: string | undefined
+    for (;;) {
+      const page = await fixture.ok(browseCatalog({ ...request, cursor }))
+      seen.push(...page.films.map((f) => f.id))
+      if (page.next === null) return { ids: seen, total: page.total }
+      cursor = page.next
+    }
+  }
+
+  describe('each filter alone', () => {
+    test('a minimum IMDb rating leaves out the films without one', async () => {
+      const fixture = useFixture()
+
+      expect(await ids(fixture, { minRating: 7 })).toEqual(['tt9000104', 'tt9005605'])
+    })
+  })
+
+  describe('kind (#531)', () => {
+    test('a kind that is neither fails', async () => {
+      const fixture = useFixture()
+
+      const outcome = await fixture.run(browseCatalog({ kind: 'episode' as 'show' }))
+
+      expect(errorOf(outcome).code).toBe('invalid_usage')
+    })
+  })
+
+  describe('Clima (#557)', () => {
+    test('two Climas keep the films of either, and names match without accents', async () => {
+      const fixture = useFixture()
+
+      const either = await walk(fixture, { moods: ['Assustador', 'tenso'] })
+
+      expect(either.ids).toContain('tt9055701')
+      expect(either.ids).toContain('tt9055702')
+    })
+  })
+
+  describe('filtering by viewing history', () => {
+    test('with no Pessoa named, it is the logged-in Dono', async () => {
+      const fixture = useFixture()
+
+      const bruno = await ids(fixture, { language: 'Q5146', seen: 'seen' })
+      const vera = await fixture.run(browseCatalog({ language: 'Q5146', seen: 'seen' }), {}, { owner: 'vera' })
+
+      expect(bruno).toHaveLength(4)
+      expect(vera.output).toMatchObject({ films: [], total: 0 })
+    })
+  })
+
+  describe('Watchlist and unknown people', () => {
+    test('a name of no one fails', async () => {
+      const fixture = useFixture()
+
+      const outcome = await fixture.run(browseCatalog({ person: 'ninguém', seen: 'unseen' }))
+
+      expect(errorOf(outcome).code).toBe('unknown_person')
+    })
+  })
+
+  describe('sort by year, by title and the cursor', () => {
+    test('the cursor of a filtered result walks only the filter', async () => {
+      const fixture = useFixture()
+
+      const walked = await walk(fixture, { genres: ['Drama'], limit: 4 })
+
+      expect(walked.total).toBe(18)
+      expect(new Set(walked.ids).size).toBe(18)
+    })
+  })
+
+  describe('invalid requests', () => {
+    test.each([0, 61, 2.5])('a limit of %s fails', async (limit) => {
+      const fixture = useFixture()
+
+      const outcome = await fixture.run(browseCatalog({ limit }))
+
+      expect(outcome.exitCode).toBe(2)
+      expect(errorOf(outcome).code).toBe('invalid_usage')
+    })
+  })
+
+  // Catalog browse sorts
+
+  // The Galeria's orders of #1543, on the fixture's 120 films: Mais antigos
+  // (by year here; in a year, by the release date of #1701),
+  // Mais curtos and Mais longos (a film with no runtime last: Ficha Vazia and
+  // Rolo Perdido have none), and the Pessoa's Nota prevista on every film
+  // that passes the filters and she has not rated, from her stored set
+  // (#1703), a film with none last.
+
+  type Vars = Parameters<Fixture['ok']>[1]
+
+  /** Every page of `request`, followed by its cursor. */
+  async function all(fixture: Fixture, request: BrowseRequest, vars?: Vars) {
+    const films: BrowseFilm[] = []
+    let cursor: string | undefined
+    for (;;) {
+      const page = await fixture.ok(browseCatalog({ ...request, limit: 60, cursor }), vars)
+      films.push(...page.films)
+      if (page.next === null) return films
+      cursor = page.next
+    }
+  }
+
+  /** The films the Pessoa has a Nota on. */
+  async function ratedBy(fixture: Fixture, person: string) {
+    const view = await fixture.ok(personView(person))
+    return new Set((view?.ratings ?? []).map((r) => r.filmId))
+  }
+
+  describe('the SQL orders of #1543', () => {
+    test('Mais antigos goes from the oldest year', async () => {
+      const fixture = useFixture()
+
+      const films = await all(fixture, { sort: 'oldest' })
+
+      expect(films).toHaveLength(120)
+      // In a year, the release date orders (#1701, in its own test).
+      const years = films.map((f) => f.year ?? 99999)
+      expect(years).toEqual(years.toSorted((a, b) => a - b))
+      expect(films[0]?.year).toBeLessThan(films.at(-1)?.year ?? 0)
+    })
+  })
+
+  describe('Nota prevista, its reach', () => {
+    test('without a person, the logged-in Dono', async () => {
+      const fixture = useFixture()
+
+      const page = await fixture.ok(browseCatalog({ sort: 'predicted' }))
+      const rated = (await ratedBy(fixture, 'bruno')).size
+
+      expect(page.total).toBe(120 - rated)
+      expect(page.films).toHaveLength(24)
+    })
+  })
+
+  describe('a title query', () => {
+    test('under 2 letters is ignored', async () => {
+      const fixture = useFixture()
+
+      const page = await fixture.ok(browseCatalog({ q: ' é ' }))
+
+      expect(page.total).toBe(120)
+      expect(page.people).toBeUndefined()
+    })
+  })
+
+  // Catalog browse duration
+
+  // The Galeria's duration (#1639): the maximum keeps a title with no
+  // duration out, as the Duração máxima does; the minimum keeps it in, as
+  // the Duração mínima does; a Série de TV's is its episodes' (#512).
+
+  const durationError = (outcome: { exitCode: number; output: unknown }) => (outcome.output as { error: { code: string } }).error
+
+  const durationIds = async (fixture: ReturnType<typeof useFixture>, request: BrowseRequest) =>
+    (await fixture.ok(browseCatalog({ ...request, sort: 'title', limit: 60 }))).films.map((film) => film.id).sort()
+
+  test('the count reads the same duration, and a duration under a minute is refused', async () => {
+    const fixture = useFixture()
+
+    const all = await fixture.ok(browseCount({}))
+    const short = await fixture.ok(browseCount({ maxDuration: 95 }))
+    expect(short.total).toBe((await durationIds(fixture, { maxDuration: 95 })).length)
+    expect(short.total).toBeLessThan(all.total)
+    expect(durationError(await fixture.run(browseCount({ minDuration: 0 }))).code).toBe('invalid_usage')
+  })
+
+  describe('a curated list', () => {
+    test('outside curated_lists.toml is invalid_usage', async () => {
+      const fixture = useFixture()
+
+      const outcome = await fixture.run(browseCatalog({ curatedList: 'Q9041100' }))
+
+      expect(errorOf(outcome).code).toBe('invalid_usage')
+    })
+  })
+
+  describe('an award', () => {
+    test('outside awards.toml is invalid_usage', async () => {
+      const fixture = useFixture()
+
+      const outcome = await fixture.run(browseCatalog({ award: 'Q9000281' }))
+
+      expect(errorOf(outcome).code).toBe('invalid_usage')
+    })
+  })
+})
+
+describe('catalog filters', () => {
+  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS } as const
+
+  const NETFLIX = 8
+
+  const HOURS = 'tt9000104'
+
+  /** Every film of `request`, all pages, sorted. */
+  async function all(fixture: Fixture, request: BrowseRequest = {}, vars = {}): Promise<string[]> {
+    const seen: string[] = []
+    let cursor: string | undefined
+    for (;;) {
+      const page = await fixture.ok(browseCatalog({ ...request, limit: 60, cursor }), vars)
+      seen.push(...page.films.map((f) => f.id))
+      if (page.next === null) return seen.sort()
+      cursor = page.next
+    }
+  }
+
+  const without = (from: ReadonlyArray<string>, out: ReadonlyArray<string>) => from.filter((id) => !out.includes(id))
+
+  describe('exclude', () => {
+    test('a streaming service takes out the film on it and keeps the ones TMDB knows nothing of', async () => {
+      const fixture = useFixture()
+      const everything = await all(fixture)
+
+      const rest = await all(fixture, { exclude: { services: [NETFLIX] } }, TMDB)
+
+      expect(rest).toEqual(without(everything, [HOURS]))
+    })
+  })
+
+  describe('include', () => {
+    test('with the same value included and excluded, nothing passes', async () => {
+      const fixture = useFixture()
+
+      expect(
+        await all(fixture, {
+          include: { genres: ['Drama'] },
+          exclude: { genres: ['Drama'] },
+        }),
+      ).toEqual([])
+    })
+  })
+
+  describe('the count', () => {
+    test("is the page's total, with the same filters", async () => {
+      const fixture = useFixture()
+      const request: BrowseRequest = {
+        include: { decades: [2010, 2020] },
+        exclude: { genres: ['Drama'] },
+      }
+
+      const page = await fixture.ok(browseCatalog(request))
+      const count = await fixture.ok(browseCount(request))
+
+      expect(count).toEqual({ total: page.total })
+      expect(count.total).toBeGreaterThan(0)
+    })
+  })
+
+  describe('the offer types of a service filter', () => {
+    test('a type outside the list fails', async () => {
+      const outcome = await useFixture().run(browseCatalog({ services: [NETFLIX], offerTypes: ['pirate' as 'buy'] }), TMDB)
+
+      expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
+    })
+  })
+
+  describe('the year shortcuts', () => {
+    test('a shortcut outside the list fails', async () => {
+      const outcome = await useFixture().run(browseCatalog({ releaseYear: 'next' as 'this' }))
+
+      expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
+    })
+  })
+
+  describe('a service filter', () => {
+    test('a service that is not a TMDB provider id fails', async () => {
+      const fixture = useFixture()
+
+      const outcome = await fixture.run(browseCatalog({ services: [0] }), TMDB)
+
+      expect(outcome.exitCode).not.toBe(0)
+      expect(outcome.output).toMatchObject({
+        error: { code: 'invalid_usage' },
+      })
+    })
+  })
+
+  test('browseOptions lists the streaming services by TMDB provider id, each once', async () => {
+    const options = await useFixture().ok(browseOptions)
+
+    expect(options.services.slice(0, 3)).toEqual([
+      { id: 8, name: 'Netflix' },
+      { id: 119, name: 'Prime Video' },
+      { id: 337, name: 'Disney+' },
+    ])
+    expect(new Set(options.services.map((s) => s.id)).size).toBe(options.services.length)
+  })
+
+  // Watch providers
+
+  // Where to watch a film in Brazil (#478): TMDB's watch providers, from
+  // JustWatch, grouped by kind of offer, with the TMDB watch page as the link.
+
+  const WATCH_PROVIDERS_TMDB = {
+    FILMES_TMDB_CHAVE: 'x',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
+
+  const NO_TMDB = { FILMES_TMDB_CHAVE: undefined }
+
+  /** The day TMDB answered: the tests' Hoje, since nothing was cached. */
+  const CHECKED = { checkedOn: '2026-11-20' }
+
+  const WATCH_PROVIDERS_HOURS = {
+    ...CHECKED,
+    link: 'https://www.themoviedb.org/movie/9104-as-horas-lentas/watch?locale=BR',
+    flatrate: [
+      {
+        id: 8,
+        name: 'Netflix',
+        logo: 'https://image.tmdb.org/t/p/w92/nEtFlIx9104.jpg',
+      },
+      {
+        id: 167,
+        name: 'Claro video',
+        logo: 'https://image.tmdb.org/t/p/w92/mUbIpLaY9104.jpg',
+      },
+    ],
+    free: [
+      {
+        id: 300,
+        name: 'Pluto TV',
+        logo: 'https://image.tmdb.org/t/p/w92/pLuTo9104.jpg',
+      },
+    ],
+    ads: [],
+    rent: [
+      { id: 3, name: 'Google Play Filmes', logo: null },
+      {
+        id: 2,
+        name: 'Apple TV',
+        logo: 'https://image.tmdb.org/t/p/w92/aPpLe9104.jpg',
+      },
+    ],
+    buy: [
+      {
+        id: 2,
+        name: 'Apple TV',
+        logo: 'https://image.tmdb.org/t/p/w92/aPpLe9104.jpg',
+      },
+    ],
+  }
+
+  describe('watchProviders, when TMDB has no answer', () => {
+    test('the answer is cached for 7 days, the card’s lookup for 6 months', async () => {
+      const fixture = useFixture()
+
+      await fixture.ok(watchProviders({ film: 'tt9000104' }), WATCH_PROVIDERS_TMDB)
+
+      const expiry = Object.fromEntries(
+        cacheRows(join(fixture.root, 'filmes-cache.sqlite')).map((row) => [row['chave'], row['expira_em']]),
+      )
+      expect(expiry).toEqual({
+        'find-tt9000104-pt-BR': '2027-05-21',
+        'provedores-9104-BR': '2026-11-27',
+      })
+    })
+  })
+
+  describe('on the Cartaz', () => {
+    test('without the TMDB key, no card has it, and the Cartaz warns', async () => {
+      const fixture = useFixture()
+      const session = await fixture.ok(recommendSession({ attendees: ['dono'] }))
+
+      const out = await fixture.ok(billboard({ session: session.session.id }), NO_TMDB)
+
+      for (const film of out.billboard.films) expect(film).not.toHaveProperty('watchProviders')
+      expect(out.warnings.some((w) => w.includes('FILMES_TMDB_CHAVE'))).toBe(true)
+    })
+
+    test('Hoje é este carries its card’s (#482)', async () => {
+      const fixture = useFixture()
+      const session = await fixture.ok(recommendSession({ attendees: ['dono'] }))
+      const id = session.session.id
+      const { attendees } = await fixture.ok(billboardModel({ session: id }))
+      await fixture.ok(confirmTonight({ session: id, film: 'tt9000104' }), undefined, { owner: attendees[0]!.slug })
+
+      const known = await fixture.ok(billboardModel({ session: id }), WATCH_PROVIDERS_TMDB)
+      expect(known.tonight?.watchProviders).toEqual(WATCH_PROVIDERS_HOURS)
+    })
+  })
+})
+
+describe('catalog predictions', () => {
+  const ok = async <A>(running: Promise<Outcome<A>>): Promise<A> => {
+    const outcome = await running
+    if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
+    return outcome.output
+  }
+
+  // Catalog predicted paging
+
+  // Paging the Galeria's Nota prevista order (#1723): the cursor is the place
+  // in a total order (the safe score, then the votes, then the id), so the
+  // pages never repeat nor skip a film, also when the ranking moved between
+  // two pages.
+
+  const engineOf = (fixture: Fixture) => {
+    const vars = {
+      ...fixture.vars,
+      ...RECORDED,
+      ...tasteWeights(fixture, 3, 5),
+    }
+    const engine = makeEngine(vars, { predictions: () => {} })
+    onTestFinished(() => engine.dispose())
+    return engine
+  }
+
+  const page = (engine: Engine, request: BrowseRequest) => ok(engine.run(browseCatalog(request)))
+
+  /** Every page of `request`, `limit` films at a time. */
+  async function walk(engine: Engine, request: BrowseRequest, limit: number) {
+    const films: BrowseFilm[] = []
+    let cursor: string | undefined
+    for (;;) {
+      const read = await page(engine, { ...request, limit, cursor })
+      films.push(...read.films)
+      if (read.next === null) return films
+      cursor = read.next
+    }
+  }
+
+  const ids = (films: ReadonlyArray<BrowseFilm>) => films.map((f) => f.id)
+
+  const request: BrowseRequest = {
+    sort: 'predicted',
+    person: 'bruno',
+    seen: 'unseen',
+  }
+
+  describe('paging in Nota prevista order', () => {
+    test('small pages give every film once, as one big page does', async () => {
+      const engine = engineOf(useFixture())
+      await ok(engine.run(computePredictions({ person: 'bruno' })))
+
+      const whole = await walk(engine, request, 60)
+      const paged = await walk(engine, request, 2)
+      const { total } = await page(engine, request)
+
+      expect(new Set(ids(paged)).size).toBe(paged.length)
+      expect(ids(paged)).toEqual(ids(whole))
+      expect(paged).toHaveLength(total)
+    })
+  })
+
+  describe('prediction changes between pages', () => {
+    test('a run that ends between two pages repeats no film', async () => {
+      const engine = engineOf(useFixture())
+      const computing = await page(engine, { ...request, limit: 3 })
+      expect(computing.predicted).toEqual({ computing: true })
+
+      await ok(engine.run(computePredictions({ person: 'bruno' })))
+      const rest: BrowseFilm[] = []
+      let cursor = computing.next ?? undefined
+      while (cursor !== undefined) {
+        const read = await page(engine, { ...request, limit: 3, cursor })
+        rest.push(...read.films)
+        cursor = read.next ?? undefined
+      }
+      const all = [...ids(computing.films), ...ids(rest)]
+
+      expect(new Set(all).size).toBe(all.length)
+      expect(all).toHaveLength(computing.total)
+    })
+  })
+
+  // Catalog stored predictions
+
+  // The Notas previstas stored in the cache database (#1703): computed all at
+  // once for every film, kept per Pessoa by the Catálogo and a hash of her
+  // Notas, and read by the Galeria's Nota prevista order, the Lançamentos and
+  // the Aposta shelf. The app computes them in the admin worker; an engine
+  // with no one to hand the job to computes them in the call.
+
+  /** An engine whose stored predictions are asked of a worker that only
+   * writes down who asked. */
+  const withJobs = (fixture: Fixture) => {
+    const asked: string[] = []
+    const vars = {
+      ...fixture.vars,
+      ...RECORDED,
+      ...tasteWeights(fixture, 3, 5),
+    }
+    const engine = makeEngine(vars, {
+      predictions: (person) => asked.push(person),
+    })
+    onTestFinished(() => engine.dispose())
+    return { engine, asked }
+  }
+
+  /** Every page of `request` on `engine`. */
+  async function all(engine: Engine, request: BrowseRequest) {
+    const films: BrowseFilm[] = []
+    let cursor: string | undefined
+    for (;;) {
+      const page = await ok(engine.run(browseCatalog({ ...request, limit: 60, cursor })))
+      films.push(...page.films)
+      if (page.next === null) return films
+      cursor = page.next
+    }
+  }
+
+  describe('the Nota prevista order before the first run ends', () => {
+    test('shows the most voted, says it is computing and asks for the run', async () => {
+      const fixture = useFixture()
+      const { engine, asked } = withJobs(fixture)
+
+      const page = await ok(engine.run(browseCatalog({ sort: 'predicted', person: 'bruno' })))
+      const votes = await fixture.ok(browseCatalog({}))
+
+      expect(page.predicted).toEqual({ computing: true })
+      expect(page.films.map((f) => f.id)).toEqual(votes.films.map((f) => f.id))
+      expect(page.films.every((f) => f.predicted === undefined)).toBe(true)
+      expect(asked).toEqual(['bruno'])
+    })
+  })
+
+  describe('the stored set', () => {
+    test('a new Nota of hers asks for another run and keeps the set in use', async () => {
+      const fixture = useFixture()
+      const { engine, asked } = withJobs(fixture)
+      await ok(engine.run(computePredictions({ person: 'bruno' })))
+      const before = await all(engine, { sort: 'predicted', person: 'bruno' })
+      const rated = before.find((f) => f.predicted != null)!
+
+      await ok(
+        engine.run(
+          personRate({
+            person: 'bruno',
+            ratings: [{ film: rated.id, rating: 8 }],
+          }),
+        ),
+      )
+      const after = await ok(engine.run(browseCatalog({ sort: 'predicted', person: 'bruno' })))
+
+      expect(asked).toEqual(['bruno'])
+      expect(after.predicted).toEqual({ computing: false })
+      // A Nota of hers is no prediction: the film she just rated is out.
+      expect(after.films.some((f) => f.id === rated.id)).toBe(false)
+      expect(after.films[0]?.predicted).not.toBeNull()
+    })
+  })
+
+  describe('the Lançamentos and the Aposta shelf', () => {
+    test('read a fresh set, and ask for no run', async () => {
+      const fixture = useFixture()
+      const { engine, asked } = withJobs(fixture)
+      await ok(engine.run(computePredictions({ person: 'bruno' })))
+
+      const out = await ok(engine.run(releases({ viewer: 'bruno', sort: 'predicted' })))
+      const shelf = await ok(engine.run(shelves({ person: 'bruno' })))
+
+      expect(asked).toEqual([])
+      // The order of releases.test.ts: Pequenos Milagres, Deserto Branco,
+      // then Ventania, outside the Catálogo.
+      expect(out.items.map((item) => item.tmdbId)).toEqual([64001, 64004, 64002])
+      expect(out.items[0]?.predicted).toBeGreaterThan(8)
+      // The Aposta of shelves.test.ts: Pequenos Milagres.
+      expect(shelf.shelves.find((s) => s.key === 'bet')?.films.map((f) => f.id)).toEqual(['tt9000601'])
+    })
+  })
+
+  // Embeddings
+
+  // The plot embeddings (#1412, ADR 0009): a local model writes one vector
+  // per film outside the engine, `mergeEmbeddings` quantizes them to int8 per
+  // dimension and pins the dump in the catalog, `update` keeps the pin and the
+  // rebuild loads the `vetores_do_enredo` table. The vectors are the fixture's tiny
+  // fake file (`tests/fixture/embeddings/vectors.jsonl`, 4 dimensions): no
+  // model runs in the tests.
+
+  const EMBEDDINGS_RECORDED = join(ROOT, 'tests/fixture/gravacoes')
+
+  const VECTORS = join(ROOT, 'tests/fixture/embeddings/vectors.jsonl')
+
+  const MODEL = 'fake/tiny-embedder'
+
+  interface Line {
+    readonly tconst: string
+    readonly text_hash: string
+    readonly vector: ReadonlyArray<number>
+  }
+
+  /** The fixture's fake vectors, as `embeddings run` writes them. */
+  const fakeVectors = (): ReadonlyArray<Line> =>
+    readFileSync(VECTORS, 'utf8')
+      .split('\n')
+      .filter((line) => line !== '')
+      .map((line) => JSON.parse(line) as Line)
+
+  const vectorsOf = (lines: ReadonlyArray<Line>) =>
+    lines.map((line) => ({
+      tconst: line.tconst,
+      textHash: line.text_hash,
+      vector: line.vector,
+    }))
+
+  /** A real catalog from the recordings, in a copy, with its own manifest. */
+  function useEmbeddings() {
+    const fixture = useFixture()
+    const recordings = join(fixture.root, 'recordings')
+    cpSync(join(EMBEDDINGS_RECORDED, 'catalogo'), join(recordings, 'catalogo'), {
+      recursive: true,
+    })
+    const vars = {
+      FILMES_CATALOGO: join(fixture.root, 'dumps'),
+      FILMES_VERSOES: join(fixture.root, 'versions.json'),
+      FILMES_GRAVACOES: recordings,
+    }
+    const merge = (model: string, lines: ReadonlyArray<Line>) =>
+      fixture.ok(mergeEmbeddings({ model, vectors: vectorsOf(lines) }), vars)
+    const query = async (sql: string) => (await fixture.ok(consult(sql), vars)).rows
+    const pins = () =>
+      (
+        JSON.parse(readFileSync(vars.FILMES_VERSOES, 'utf8')) as {
+          dumps: Record<string, { source: string; url: string }>
+        }
+      ).dumps
+    return { fixture, vars, merge, query, pins }
+  }
+
+  test('vectors of another size than the dump’s, for the same model, are refused', async () => {
+    const run = useEmbeddings()
+    await run.fixture.ok(update(), run.vars)
+    const [twoDays, , matrix] = fakeVectors()
+    await run.merge(MODEL, [twoDays!])
+
+    const refused = await run.fixture.run(
+      mergeEmbeddings({
+        model: MODEL,
+        vectors: vectorsOf([{ ...matrix!, vector: [1, 0, 0] }]),
+      }),
+      run.vars,
+    )
+
+    expect(refused.exitCode).toBe(2)
+    expect(JSON.stringify(refused.output)).toContain('invalid_usage')
+  })
+
+  test('without the dump, the rebuild goes on with no embeddings', async () => {
+    const run = useEmbeddings()
+    await run.fixture.ok(update(), run.vars)
+
+    await run.fixture.ok(rebuild, run.vars)
+
+    expect(await run.query('SELECT count(*) FROM vetores_do_enredo')).toEqual([[0]])
+  })
+})
+
+describe('catalog search', () => {
+  // Catalog search
+
+  // Catálogo search (#128): a name to the IDs the other operations take, for
+  // any Dono, on the fixture's Catálogo.
+
+  const errorOf = (outcome: { exitCode: number; output: unknown }) =>
+    (outcome.output as { error: { code: string; message: string } }).error
+
+  describe('a refused search', () => {
+    test.each([
+      [{ query: 'a' }, 'buscar precisa de pelo menos 2 letras ou números'],
+      [{ query: ' é ' }, 'buscar precisa de pelo menos 2 letras ou números'],
+      [{ query: '!!' }, 'buscar precisa de pelo menos 2 letras ou números'],
+      [{ query: 'mar', limit: 0 }, 'o limite da busca vai de 1 a 30'],
+      [{ query: 'mar', limit: 31 }, 'o limite da busca vai de 1 a 30'],
+      [{ query: 'mar', limit: 2.5 }, 'o limite da busca vai de 1 a 30'],
+    ])('%j', async (request, message) => {
+      const fixture = useFixture()
+
+      const outcome = await fixture.run(searchCatalog(request))
+
+      expect(outcome.exitCode).toBe(2)
+      expect(errorOf(outcome)).toEqual({ code: 'invalid_usage', message })
+    })
+  })
+
+  describe('every title of a film (#469)', () => {
+    /** Maré Baixa with a Brazilian and an original title. */
+    const titled = (fixture: Fixture) =>
+      titledCatalog(fixture, {
+        originals: { tt9000102: 'Low Tide' },
+        titles: [['tt9000102', 'O Poderoso Chefão', 'IMDb BR']],
+      })
+
+    /** The films a search finds on a fixture with those titles. */
+    const useTitledSearch = () => {
+      const fixture = useFixture()
+      const vars = titled(fixture)
+      return async (query: string) => (await fixture.ok(searchCatalog({ query, kinds: ['film'] }), await vars)).films
+    }
+
+    test('two letters match the start of a title', async () => {
+      const films = useTitledSearch()
+
+      expect((await films('lo')).map((f) => f.title)).toEqual(['Maré Baixa'])
+      expect((await films('ch')).map((f) => f.id)).not.toContain('tt9000102')
+    })
+  })
+
+  // Br titles
+
+  // The Brazilian title first in every output that names a film (#470, map
+  // #451): `title` is `titulo_br`, else TMDB's pt-BR title, else the
+  // original; `originalTitle` is the original when it differs, else null.
+
+  /** O Farol de Areia with an original title and an IMDb BR title. */
+  const FAROL = {
+    originals: { tt9000101: 'The Sand Lighthouse' },
+    titles: [['tt9000101', 'O Farol', 'IMDb BR']] as const,
+  }
+
+  // #1034: the screens the personas found with the Catálogo's title.
+
+  test('a Lista and the Casa’s Queremos ver show the Brazilian title', async () => {
+    const fixture = useFixture()
+    const vars = await titledCatalog(fixture, FAROL)
+    const as = { owner: 'bruno' }
+
+    const created = await fixture.ok(listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }), vars, as)
+    await fixture.ok(addToHouseholdList({ household: 'casa-do-bruno', film: 'tt9000101' }), vars, as)
+    const list = await fixture.ok(listGet({ id: created.id, viewer: 'bruno' }), vars, as)
+    const household = await fixture.ok(readHouseholdList({ household: 'casa-do-bruno' }), vars, as)
+
+    expect(list.items.map((i) => i.title)).toEqual(['O Farol'])
+    expect(household.films.map((f) => f.title)).toEqual(['O Farol'])
+  })
+
+  describe('filmCovers', () => {
+    test('without the TMDB key every film has no cover, and nothing fails', async () => {
+      const covers = await useFixture().ok(filmCovers({ films: ['tt9000104'] }), {
+        FILMES_GRAVACOES: RECORDINGS,
+      })
+
+      expect(covers).toEqual({ tt9000104: null })
+    })
+  })
+
+  describe('the names and the parts of a saga (#1559)', () => {
+    test('a saga that is a part of another ("X: Phase One", all its films in X) is offered once, as the whole', async () => {
+      const fixture = useFixture()
+      const all = await fixture.ok(sagas({ limit: 100 }))
+      expect(all.sagas.map((s) => s.id)).not.toContain('Q9016506')
+      // Still a saga by its id, for a link made before.
+      const part = await fixture.ok(sagaFilms({ saga: 'Q9016506' }))
+      expect(part.films.map((f) => f.id)).toEqual(['tt9053901', 'tt9053902'])
+    })
+  })
+
+  describe('sagaFilms', () => {
+    test('a QID that is no saga is unknown_target', async () => {
+      const fixture = useFixture()
+      const outcome = await fixture.run(sagaFilms({ saga: 'Q9004901' }))
+      if (outcome.exitCode === 0) throw new Error('expected an error')
+      expect(outcome.output.error.code).toBe('unknown_target')
+    })
+  })
+
+  describe('recordSeenBatch from a saga', () => {
+    test('the Já vistos take the saga as the Fonte, and the saga shows them seen', async () => {
+      const fixture = useFixture()
+      const result = await fixture.ok(
+        recordSeenBatch({
+          person: 'teo',
+          films: [{ film: 'tt9016501', rating: 8 }, { film: 'tt9016503' }],
+          saga: 'Q9016501',
+        }),
+      )
+      expect(result).toEqual({ person: 'teo', added: 2 })
+      const view = await fixture.ok(personView('teo'))
+      expect(view.seen.filter((s) => s.film.startsWith('tt90165')).map((s) => [s.film, s.source])).toEqual([
+        ['tt9016501', 'saga Trilogia do Cais'],
+        ['tt9016503', 'saga Trilogia do Cais'],
+      ])
+      const saga = await fixture.ok(sagaFilms({ saga: 'Q9016501', person: 'teo' }))
+      expect(saga.films.map((f) => f.seen)).toEqual([true, false, true, false])
+    })
+  })
+
+  // Catalog memo
+
+  // What the engine computes from the Catálogo alone is kept for as long as
+  // the database file is the same (#888): the Tags populares, the tag
+  // vocabulary and the Grade de sementes' Parecença ranking, and the counts
+  // of the Galeria's options and the Estatísticas' top rated (#1085). A file swapped
+  // in (a `db:publish`) computes them again.
+
+  /** Runs `task` on one engine over the fixture, for its whole life. */
+  async function withEngine<A>(fixture: Fixture, task: (engine: ReturnType<typeof makeEngine>) => Promise<A>): Promise<A> {
+    const engine = makeEngine(fixture.vars)
+    try {
+      return await task(engine)
+    } finally {
+      await engine.dispose()
+    }
+  }
+
+  /** Takes every source of the Parecença but the director out of the file,
+   * in place. */
+  const dropSimilarity = (path: string) => {
+    const db = new DatabaseSync(path)
+    db.exec('DELETE FROM genoma_relevancias; DELETE FROM tags_do_modelo; DELETE FROM tags_movielens; DELETE FROM vizinhos')
+    db.close()
+  }
+
+  describe('warmSeedGrids', () => {
+    test('measures the seeds once after the start, and a group’s grid reads them (#1557)', async () => {
+      const fixture = useFixture()
+      const group = { attendees: ['bruno', 'iara'] }
+      const fresh = await fixture.ok(seedGrid(group))
+      await withEngine(fixture, async (engine) => {
+        const warmed = await engine.run(warmSeedGrids)
+        expect(warmed).toMatchObject({ exitCode: 0 })
+        expect(warmed.exitCode === 0 && warmed.output).toBeGreaterThan(1)
+
+        // The same file without the Parecença: the group was never asked,
+        // and its grid still has the similar films of its members' seeds.
+        dropSimilarity(fixture.database)
+        expect(await engine.run(seedGrid(group))).toEqual({
+          exitCode: 0,
+          output: fresh,
+        })
+      })
+      // A fresh engine measures again, and finds other films.
+      expect(await fixture.ok(seedGrid(group))).not.toEqual(fresh)
+    })
+  })
+})
+
+describe('film page', () => {
+  // #473: a Nota from her file carries the fato_id that edits it in place.
+  test('a Nota written on the site, with the fato_id that edits it', async () => {
+    const fixture = useFixture()
+    const seen = await fixture.ok(personSeen({ person: 'bruno', film: 'tt9001801', rating: '6/10' }))
+
+    const page = await fixture.ok(filmPage({ id: 'tt9001801', viewer: 'bruno' }))
+
+    expect(page.viewer?.rating).toMatchObject({
+      id: seen.seen.factId,
+      value: 6,
+    })
+  })
+
+  test('an id out of the Catálogo fails unknown_target', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(filmDetails({ films: ['tt9055801', 'tt0000000'] }))
+
+    expect(outcome.exitCode).toBe(1)
+    expect(outcome.output).toEqual({
+      error: {
+        code: 'unknown_target',
+        message: 'tt0000000 não está no Catálogo',
+      },
+    })
+  })
+
+  // #1536: the person's photo and short summary from TMDB.
+  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+
+  test('no person when TMDB does not know the name, nor without its key', async () => {
+    const fixture = useFixture()
+
+    const unknown = await fixture.ok(namePage({ id: 'Q9005501' }), TMDB)
+    const offline = await fixture.ok(namePage({ id: 'Q9000001' }))
+
+    expect(unknown.person).toBeNull()
+    expect(unknown.attributions).toEqual([])
+    expect(offline.person).toBeNull()
+  })
+
+  test('without the key, no source and a warning', async () => {
+    const fixture = useFixture()
+
+    const notes = await fixture.ok(contentNotes({ film: 'tt9000104' }), OFFLINE)
+
+    expect(notes.source).toBeNull()
+    expect(notes.line).toBeNull()
+    expect(notes.warnings).toEqual([
+      'Does the Dog Die sem chave de API (defina FILMES_DDD_CHAVE); as notas de conteúdo ficam sem informação',
+    ])
+    for (const note of notes.notes) expect(note.state).toBe('unclear')
+  })
+
+  describe('releases by Nota prevista', () => {
+    test('an unknown viewer is the engine refusal', async () => {
+      const outcome = await useFixture().run(releases({ viewer: 'ninguem' }), RECORDED)
+
+      expect(outcome.exitCode).toBe(1)
+    })
+  })
+
+  describe('releases filters', () => {
+    const ids = (out: { items: ReadonlyArray<{ tmdbId: number }> }) => out.items.map((item) => item.tmdbId)
+
+    test('Já vi, Na minha lista and Nota prevista mínima drop the films outside the Catálogo and count them', async () => {
+      const fixture = useFixture()
+      const vars = { ...RECORDED, ...tasteWeights(fixture, 3, 5) }
+      await fixture.ok(recordSeenBatch({ person: 'bruno', films: [{ film: 'tt9000701' }] }))
+      await fixture.ok(watchlistAdd({ person: 'bruno', film: 'tt9000601', addedBy: 'bruno' }))
+      const asked = (request: Parameters<typeof releases>[0]) => fixture.ok(releases({ viewer: 'bruno', ...request }), vars)
+
+      const seen = await asked({ seen: 'seen' })
+      expect([ids(seen), seen.outside]).toEqual([[64004], 1])
+      expect(ids(await asked({ seen: 'unseen' }))).toEqual([64001])
+      expect(ids(await asked({ onWatchlist: true }))).toEqual([64001])
+      const high = await asked({ minPredicted: 8 })
+      expect([ids(high), high.outside]).toEqual([[64001], 1])
+    })
+  })
+
+  // Viewings
+
+  // Assistidas and Reprises (ticket #609, map #586): the Já vistos with a
+  // real watch date, one per Pessoa, film and day, read through `consult`
+  // from the `assistidas` view.
+
+  const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
+
+  const TMDB_ON: Vars = {
+    FILMES_TMDB_CHAVE: 'chave-de-teste',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
+
+  const viewings = async (fixture: Fixture, person: string) =>
+    (
+      await fixture.ok(
+        consult(
+          `SELECT coalesce(f.titulo, a.filme_id), a.data, a.reprise
+         FROM assistidas a LEFT JOIN filmes f ON f.id = a.filme_id
+         WHERE a.pessoa = '${person}' ORDER BY a.data, a.filme_id`,
+        ),
+      )
+    ).rows
+
+  const DIARY_HEADER = 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n'
+
+  /** Olga's export: a diary with Watched Dates, a Rewatch=Yes line, the same
+   * film twice on a day, and films only in watched.csv. */
+  const olgaExport = () =>
+    zipOf([
+      [
+        'watched.csv',
+        'Date,Name,Year,Letterboxd URI\n' +
+          '2024-01-10,O Farol de Areia,2012,https://boxd.it/w1\n' +
+          '2024-03-12,Cidade de Vidro,2019,https://boxd.it/w2\n',
+      ],
+      [
+        'diary.csv',
+        DIARY_HEADER +
+          '2024-01-11,O Farol de Areia,2012,https://boxd.it/d1,4.5,,,2024-01-10\n' +
+          '2024-03-06,O Farol de Areia,2012,https://boxd.it/d2,,,,2024-03-05\n' +
+          '2024-02-12,Maré Baixa,2015,https://boxd.it/d3,2,Yes,,2024-02-11\n' +
+          '2024-04-13,Rio Abaixo,2014,https://boxd.it/d4,,,,2024-04-13\n' +
+          '2024-04-14,Rio Abaixo,2014,https://boxd.it/d5,4,,,2024-04-13\n',
+      ],
+    ])
+
+  describe('assistidas', () => {
+    test('the Letterboxd diary gives one Assistida per film and day; watched.csv gives none', async () => {
+      const fixture = useFixture()
+      await fixture.ok(personCreate({ name: 'Olga' }))
+      await fixture.ok(
+        importLetterboxd({
+          person: 'olga',
+          original: 'letterboxd-olga.zip',
+          content: olgaExport(),
+          author: AUTHOR,
+        }),
+        TMDB_ON,
+      )
+
+      expect(await viewings(fixture, 'olga')).toEqual([
+        ['O Farol de Areia', '2024-01-10', 0],
+        // Rewatch=Yes, the first viewing she logged of it.
+        ['Maré Baixa', '2024-02-11', 1],
+        // An earlier Assistida of the same film.
+        ['O Farol de Areia', '2024-03-05', 1],
+        // Two diary lines on the same day.
+        ['Rio Abaixo', '2024-04-13', 0],
+      ])
+    })
+
+    test("a Session's Filme escolhido is an Assistida on the Session's date", async () => {
+      const fixture = useFixture()
+      const { session } = await fixture.ok(recommendSession({ attendees: ['dono', 'teo'] }), { FILMES_HOJE: '2026-11-20' })
+      await fixture.ok(recordFeedback({ session: session.id, film: 'tt9000302' }), { FILMES_HOJE: '2026-11-21' })
+
+      for (const person of ['bruno', 'teo'])
+        expect(await viewings(fixture, person)).toContainEqual(['Vento Norte', '2026-11-20', 0])
+    })
+  })
+})
+
+describe('tmdb', () => {
+  // Tmdb collection
+
+  const FIRST = 'tt9055801'
+
+  const SECOND = 'tt9055802'
+
+  const NAME = 'Fichas - Coleção'
+
+  const COLLECTION =
+    'filme_id,colecao_id,nome,fonte,data\n' +
+    `${SECOND},9055700,${NAME},TMDB,2026-11-20\n` +
+    `${FIRST},9055700,${NAME},TMDB,2026-11-20\n`
+
+  const CATALOG = join(ROOT, 'tests/fixture/catalogo')
+
+  const catalogFile = (file: string) => readFileSync(join(CATALOG, file), 'utf8')
+
+  test('the TMDB collection lists the other films in release order', async () => {
+    const fixture = useFixture()
+    const vars = await titledCatalog(fixture, {
+      files: {
+        'filmes.csv': catalogFile('filmes.csv') + 'tt9055803,Ficha Nova,2020,90,500,,film,\n',
+        'estreias.csv': catalogFile('estreias.csv') + 'tt9055801,2020-12-01\ntt9055803,2020-05-01\n',
+        'colecoes_tmdb.csv': COLLECTION + 'tt9055803,9055700,Fichas - Coleção,TMDB,2026-11-20\n',
+      },
+    })
+
+    const page = await fixture.ok(filmPage({ id: 'tt9055802' }), vars)
+
+    expect(page).toMatchObject({
+      series: [],
+      tmdbCollection: {
+        name: 'Fichas - Coleção',
+        films: [
+          { id: 'tt9055803', title: 'Ficha Nova', year: 2020 },
+          { id: 'tt9055801', title: 'Ficha Completa', year: 2019 },
+        ],
+      },
+      attributions: [TMDB_ATTRIBUTION],
+    })
+  })
+
+  const recommendSecond = async (fixture: Fixture, vars: Vars, seriesOrder?: 'off') => {
+    const out = await fixture.ok(recommend({ attendees: ['bruno'], since: 2020, count: 100, seriesOrder }), vars)
+    return out.films.find((film) => film.id === SECOND)
+  }
+
+  const setChoices = (fixture: Fixture, vars: Vars, series?: number) =>
+    fixture.ok(
+      choiceSettingsSet({
+        person: 'bruno',
+        settings: {
+          film: { min_votes: 500 },
+          ...(series === undefined ? {} : { links: { series } }),
+        },
+      }),
+      vars,
+    )
+
+  test('a Nota lends strong Evidence to another film of the TMDB collection', async () => {
+    const fixture = useFixture()
+    const vars = await titledCatalog(fixture, {
+      files: { 'colecoes_tmdb.csv': COLLECTION },
+    })
+    await setChoices(fixture, vars)
+    await fixture.ok(personSeen({ person: 'bruno', film: FIRST, rating: '9/10' }), vars)
+
+    const sequel = await recommendSecond(fixture, vars)
+
+    expect(sequel?.evidence.bruno ?? []).toContainEqual(
+      expect.objectContaining({
+        text: `deu 9 de 10 a Ficha Completa (2019), da mesma coleção ${NAME}`,
+        strength: 'strong',
+        kind: 'rating',
+      }),
+    )
+    expect(sequel?.evidence.bruno ?? []).toContainEqual(
+      expect.objectContaining({
+        text: `da coleção ${NAME}, como 1 filme a que deu nota alta: Ficha Completa (2019)`,
+        source: 'TMDB',
+        kind: 'metadata',
+      }),
+    )
+    expect(filmReason(sequel?.evidence ?? {})).toEqual({
+      kind: 'entity',
+      name: NAME,
+      people: ['bruno'],
+    })
+
+    await setChoices(fixture, vars, 0)
+    const after = await recommendSecond(fixture, vars)
+    expect(after).toMatchObject({ id: SECOND })
+    expect(after?.evidence.bruno?.filter((line) => line.text.includes('coleção')) ?? []).toEqual([])
+  })
+
+  // Tag labels
+
+  // `config/tag_labels.toml` (#560): the pt-BR label of each Tag Genome tag a
+  // screen may show, or `hidden` for a tag that says nothing about the film.
+
+  const errorOf = async (fixture: Fixture) => {
+    const outcome = await fixture.run(tagLabels)
+    if (outcome.exitCode === 0) throw new Error('expected an error')
+    return outcome.output.error
+  }
+
+  describe('tag labels', () => {
+    test('the committed file has lower-case keys and one of label or hidden', async () => {
+      const { labels, hidden } = await useFixture().ok(tagLabels)
+
+      for (const tag of [...labels.keys(), ...hidden]) expect(tag).toBe(tag.toLowerCase())
+      for (const tag of hidden) expect(labels.has(tag)).toBe(false)
+    })
+
+    test.each([
+      ['both', 'label = "bom"\nhidden = true'],
+      ['neither', ''],
+      ['hidden = false', 'hidden = false'],
+    ])('an entry with %s is invalid_config', async (_, body) => {
+      const fixture = useFixture()
+      writeFileSync(join(fixture.config, 'tag_labels.toml'), `[good]\n${body}\n`)
+
+      expect(await errorOf(fixture)).toEqual({
+        code: 'invalid_config',
+        message: expect.stringContaining('"good"'),
+      })
+    })
+  })
+
+  const tmdbRecommendationsReviews = (out: Recommendation, title: string) =>
+    (film(out, title).evidence.bruno ?? []).filter((e) => e.kind === 'review')
+
+  describe('TMDB recommendation fallback', () => {
+    test('a recent film without MovieLens neighbours gives a weak Evidence', async () => {
+      const fixture = useFixture()
+      await fixture.ok(
+        personRate({
+          person: 'bruno',
+          ratings: [{ film: 'tt9000104', rating: 9 }],
+        }),
+      )
+
+      const out = await engineRecommendation(fixture, {
+        attendees: ['bruno'],
+        count: 50,
+      })
+      const [e] = tmdbRecommendationsReviews(out, 'Obra-Prima')
+
+      expect([e?.text, e?.strength, e?.kind, e?.source, e?.date]).toEqual([
+        'deu 9 de 10 a As Horas Lentas (2021); o TMDB recomenda este a quem viu As Horas Lentas (2021)',
+        'weak',
+        'review',
+        'TMDB',
+        '2026-12-10',
+      ])
+      expect(e?.contribution).toBe(0.3)
+    })
+  })
+})

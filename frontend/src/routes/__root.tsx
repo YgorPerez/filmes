@@ -14,11 +14,10 @@ import css from '../styles.css?url'
 // Barra do topo), so no request for `/favicon.ico` goes unanswered.
 import icon from '#/ui/favicon.svg?url'
 import { ownerQuery } from '#/content/owner'
-import { NotFound } from '#/ui/lost'
+import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
-import { useServiceWorker } from '#/ui/service-worker'
-import { OutsideShell } from '#/ui/outside-shell'
-import { titleOf } from '#/ui/page-title'
+import { useServiceWorker } from '#/ui/page-pending'
+import { titleOf } from '#/ui/page-pending'
 
 // The root route is never split: what it imports loads on every hydrated
 // page. The app shell (its search, menu and tabs) loads only when a
@@ -49,7 +48,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: titleOf(matches) },
     ],
-    // The self-hosted fonts (`platform/fonts.ts`), the same file the MCP
+    // The self-hosted fonts (`platform/pwa.ts`), the same file the MCP
     // Apps view links from the app's origin.
     links: [
       { rel: 'stylesheet', href: '/fonts/fonts.css' },

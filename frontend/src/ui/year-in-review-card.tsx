@@ -1,30 +1,20 @@
 import type { PublicYearInReview, StatsFilm } from '@filmes/engine'
-import { formatNumber } from './ds/format-number'
-import {
-  YEAR_IN_REVIEW_CARD,
-  cardFilms,
-  type CardFormat,
-} from './year-in-review-card-films'
+import { formatNumber } from './ds/nota'
+import { YEAR_IN_REVIEW_CARD, cardFilms, type CardFormat } from './film-declared'
 
-// The Retrospectiva's share image (#628, map #586): her year as one SVG the
-// server turns into a PNG (`platform/year-in-review-image.ts`) and the
-// stories draw as it is. Two formats: `story` (1080×1920, a phone's story)
-// and `og` (1200×630, the link's preview in WhatsApp). Only what her Perfil
-// shows of the year: the numbers, her highest Notas (or the first and the
-// last film, without Notas), the posters from TMDB with its name under
-// them, once one came.
+// The Retrospectiva's share image (#628, map #586): her year as one SVG the server turns into a PNG
+// (`platform/year-in-review-image.ts`) and the stories draw as it is. Two formats: `story` (1080×1920, a phone's
+// story) and `og` (1200×630, the link's preview in WhatsApp). Only what her Perfil shows of the year: the numbers,
+// her highest Notas (or the first and the last film, without Notas), the posters from TMDB with its name under them,
+// once one came.
 //
-// It is the app's room (DESIGN.md, "Sala de cinema", #1370): ink on the
-// paper canvas, the velvet for the one accent, Archivo condensed for the
-// year, the numbers and the titles, Archivo for the words, in the app's
-// type scale grown to the card. The colours are the tokens as
-// `var(--color-*)`: the browser reads them from `ds/tokens.css`, the server
-// writes the same light values in before rendering. Text never wraps in an SVG,
-// so each line is cut to its width by an estimate of Archivo's letters.
+// It is the app's room (DESIGN.md, "Sala de cinema", #1370): ink on the paper canvas, the velvet for the one accent,
+// Archivo condensed for the year, the numbers and the titles, Archivo for the words, in the app's type scale grown to
+// the card. The colours are the tokens as `var(--color-*)`: the browser reads them from `ds/tokens.css`, the server
+// writes the same light values in before rendering. Text never wraps in an SVG, so each line is cut to its width by
+// an estimate of Archivo's letters.
 
-const CARD_SIZE: Readonly<
-  Record<CardFormat, { readonly width: number; readonly height: number }>
-> = {
+const CARD_SIZE: Readonly<Record<CardFormat, { readonly width: number; readonly height: number }>> = {
   story: { width: 1080, height: 1920 },
   og: { width: 1200, height: 630 },
 }
@@ -43,16 +33,10 @@ const GRAPHEMES = new Intl.Segmenter('pt-BR', { granularity: 'grapheme' })
 
 /** The letters of `text` as a reader sees them (an accent with its
  * letter). */
-const lettersOf = (text: string) =>
-  Array.from(GRAPHEMES.segment(text), (part) => part.segment)
+const lettersOf = (text: string) => Array.from(GRAPHEMES.segment(text), (part) => part.segment)
 
 /** `text` cut with "…" to fit `width` pixels at `size`. */
-const fitText = (
-  text: string,
-  width: number,
-  size: number,
-  family: Family = ARCHIVO,
-): string => {
+const fitText = (text: string, width: number, size: number, family: Family = ARCHIVO): string => {
   const letters = Math.floor(width / (size * EM[family]))
   const chars = lettersOf(text)
   return chars.length <= letters
@@ -65,19 +49,14 @@ const fitText = (
 
 /** Whether a poster came for one of the films: "Pôsteres: TMDB" credits
  * only what it shows, never a row of spines (#1106). */
-const withPoster = (
-  films: ReadonlyArray<StatsFilm>,
-  posters: Readonly<Record<string, string | null>>,
-) => films.some((film) => (posters[film.filmId] ?? null) !== null)
+const withPoster = (films: ReadonlyArray<StatsFilm>, posters: Readonly<Record<string, string | null>>) =>
+  films.some((film) => (posters[film.filmId] ?? null) !== null)
 
 const titleOf = (film: StatsFilm) => film.title ?? film.filmId
 
 /** The film's year and her Nota, the line under its title. */
 const detailOf = (film: StatsFilm) =>
-  [
-    film.year === null ? null : `${film.year}`,
-    film.rating === null ? null : YEAR_IN_REVIEW_CARD.rating(film.rating),
-  ]
+  [film.year === null ? null : `${film.year}`, film.rating === null ? null : YEAR_IN_REVIEW_CARD.rating(film.rating)]
     .filter((part) => part !== null)
     .join(' · ')
 
@@ -99,16 +78,7 @@ function Poster({
   // The spine under the poster: what shows when it has none or it fails.
   return (
     <g>
-      <rect
-        x={x}
-        y={y}
-        width={width}
-        height={height}
-        rx={6}
-        fill="var(--color-sunken)"
-        stroke="var(--color-line)"
-        strokeWidth={2}
-      />
+      <rect x={x} y={y} width={width} height={height} rx={6} fill="var(--color-sunken)" stroke="var(--color-line)" strokeWidth={2} />
       <text
         x={x + width / 2}
         y={y + height / 2 + width / 9}
@@ -120,16 +90,7 @@ function Poster({
       >
         {lettersOf(titleOf(film))[0]?.toLocaleUpperCase('pt-BR')}
       </text>
-      {poster !== null && (
-        <image
-          href={poster}
-          x={x}
-          y={y}
-          width={width}
-          height={height}
-          preserveAspectRatio="xMidYMid slice"
-        />
-      )}
+      {poster !== null && <image href={poster} x={x} y={y} width={width} height={height} preserveAspectRatio="xMidYMid slice" />}
     </g>
   )
 }
@@ -152,15 +113,7 @@ function Line({
 }) {
   const type = ROLES[role]
   return (
-    <text
-      x={x}
-      y={y}
-      fontFamily={type.family}
-      fontWeight={type.weight}
-      fontSize={size}
-      letterSpacing={type.tracking * size}
-      fill={fill}
-    >
+    <text x={x} y={y} fontFamily={type.family} fontWeight={type.weight} fontSize={size} letterSpacing={type.tracking * size} fill={fill}>
       {children}
     </text>
   )
@@ -205,11 +158,7 @@ export function YearInReviewCard({
     >
       <rect width={width} height={height} fill="var(--color-canvas)" />
       {/* The velvet seat's edge, the card's one accent. */}
-      <rect
-        width={width}
-        height={format === 'story' ? 24 : 16}
-        fill="var(--color-brand)"
-      />
+      <rect width={width} height={format === 'story' ? 24 : 16} fill="var(--color-brand)" />
       <g aria-hidden="true">
         {format === 'story' ? (
           <Story review={review} posters={posters} address={address} />
@@ -227,8 +176,7 @@ type Part = {
   address: string
 }
 
-const hoursOf = (review: PublicYearInReview) =>
-  Math.round(review.totals.minutes / 60)
+const hoursOf = (review: PublicYearInReview) => Math.round(review.totals.minutes / 60)
 
 /** 1080×1920: the header, three numbers, then the films down the card. */
 function Story({ review, posters, address }: Part) {
@@ -245,13 +193,7 @@ function Story({ review, posters, address }: Part) {
   ]
   return (
     <>
-      <Line
-        x={80}
-        y={170}
-        role="overline"
-        size={40}
-        fill="var(--color-brand-ink)"
-      >
+      <Line x={80} y={170} role="overline" size={40} fill="var(--color-brand-ink)">
         {copy.heading}
       </Line>
       <Line x={72} y={410} role="display" size={260}>
@@ -266,54 +208,26 @@ function Story({ review, posters, address }: Part) {
           <Line x={80 + i * 320} y={730} role="display" size={120}>
             {formatNumber(number.value)}
           </Line>
-          <Line
-            x={80 + i * 320}
-            y={786}
-            role="body"
-            size={34}
-            fill="var(--color-fg-2)"
-          >
+          <Line x={80 + i * 320} y={786} role="body" size={34} fill="var(--color-fg-2)">
             {number.label}
           </Line>
         </g>
       ))}
       <rect x={80} y={850} width={920} height={2} fill="var(--color-line)" />
       {films.length > 0 && (
-        <Line
-          x={80}
-          y={950}
-          role="overline"
-          size={34}
-          fill="var(--color-brand-ink)"
-        >
-          {(review.top.length > 0
-            ? copy.top
-            : copy.firstAndLast
-          ).toLocaleUpperCase('pt-BR')}
+        <Line x={80} y={950} role="overline" size={34} fill="var(--color-brand-ink)">
+          {(review.top.length > 0 ? copy.top : copy.firstAndLast).toLocaleUpperCase('pt-BR')}
         </Line>
       )}
       {films.map((film, i) => {
         const y = 1000 + i * 160
         return (
           <g key={film.filmId}>
-            <Poster
-              film={film}
-              poster={posters[film.filmId] ?? null}
-              x={80}
-              y={y}
-              width={96}
-              height={144}
-            />
+            <Poster film={film} poster={posters[film.filmId] ?? null} x={80} y={y} width={96} height={144} />
             <Line x={208} y={y + 62} role="display" size={52}>
               {fitText(titleOf(film), 792, 52, CONDENSED)}
             </Line>
-            <Line
-              x={208}
-              y={y + 116}
-              role="body"
-              size={34}
-              fill="var(--color-fg-2)"
-            >
+            <Line x={208} y={y + 116} role="body" size={34} fill="var(--color-fg-2)">
               {detailOf(film)}
             </Line>
           </g>
@@ -340,13 +254,7 @@ function Preview({ review, posters, address }: Part) {
   const right = 1140
   return (
     <>
-      <Line
-        x={60}
-        y={110}
-        role="overline"
-        size={28}
-        fill="var(--color-brand-ink)"
-      >
+      <Line x={60} y={110} role="overline" size={28} fill="var(--color-brand-ink)">
         {copy.heading}
       </Line>
       <Line x={54} y={290} role="display" size={180}>
@@ -356,11 +264,7 @@ function Preview({ review, posters, address }: Part) {
         {fitText(review.name, 480, 60, CONDENSED)}
       </Line>
       <Line x={60} y={450} role="title" size={36}>
-        {fitText(
-          copy.summary(review.totals.films, hours),
-          films.length > 0 ? 480 : 1080,
-          36,
-        )}
+        {fitText(copy.summary(review.totals.films, hours), films.length > 0 ? 480 : 1080, 36)}
       </Line>
       <Line x={60} y={556} role="title" size={26}>
         {fitText(address.split('/')[0] ?? address, 480, 26)}
@@ -374,14 +278,7 @@ function Preview({ review, posters, address }: Part) {
         const x = right - (films.length - i) * 200 + 20
         return (
           <g key={film.filmId}>
-            <Poster
-              film={film}
-              poster={posters[film.filmId] ?? null}
-              x={x}
-              y={150}
-              width={180}
-              height={270}
-            />
+            <Poster film={film} poster={posters[film.filmId] ?? null} x={x} y={150} width={180} height={270} />
             <Line x={x} y={462} role="display" size={26}>
               {fitText(titleOf(film), 180, 26, CONDENSED)}
             </Line>

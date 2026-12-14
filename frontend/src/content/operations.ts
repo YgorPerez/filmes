@@ -1,6 +1,19 @@
-import { within } from './form-fields'
 import { createServerFn } from '@tanstack/react-start'
-import { ownerMiddleware, requireAdmin, requireOwner } from './owner'
+import { within, input, type Command, submit, segment, upload } from './form-fields'
+import { ownerMiddleware, requireOwner, requireAdmin, pathSlug } from './owner'
+import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
+import { requestContext, context, parameter, multipart } from '#/platform/form-post'
+
+/** What the package uploaded under `token` would bring, for her Conta;
+ * null once it is gone. */
+export const readRestorePreview = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((token: unknown) => (typeof token === 'string' ? token : ''))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appRestorePreview } = await import('#/platform/push')
+    return appRestorePreview(data)
+  })
 
 /** What a form did. */
 const OPERATIONS_NOTICES = ['avaliando', 'repetindo', 'enviado'] as const
@@ -8,7 +21,7 @@ export type OperationsNotice = (typeof OPERATIONS_NOTICES)[number]
 export const isOperationsNotice = within(OPERATIONS_NOTICES)
 
 /** Why a form did nothing. */
-export const OPERATIONS_REFUSALS = [
+const OPERATIONS_REFUSALS = [
   'em-andamento',
   'sem-pasta',
   'pedido',
@@ -21,8 +34,7 @@ export const isOperationsRefusal = within(OPERATIONS_REFUSALS)
 
 /** The SQL a query asks the console for: the text, or undefined when there
  * is none. */
-export const consultSql = (value: unknown): string | undefined =>
-  typeof value === 'string' && value.trim() !== '' ? value : undefined
+export const consultSql = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() !== '' ? value : undefined)
 
 /** What `/operacoes` shows (`operationsPage`), with the console's answer
  * when the query has `sql`. Only an admin: the page gate does not protect
@@ -76,3 +88,98 @@ export const pushAlertQuery = {
   staleTime: 60_000,
   revalidateIfStale: true,
 }
+
+/** Where Meu gosto's "Avisos neste aparelho" posts its changes (#582). */
+export const PUSH_PATH = '/avisos/inscricao'
+
+/** Where the Session link's "Quer um lembrete" posts (#583). */
+export const LINK_PUSH_PATH = '/participar/avisos'
+
+/** Where the browser reads the VAPID public key (#577). */
+export const PUSH_KEY_PATH = '/avisos/chave'
+
+/** Meu gosto's "Avisos neste aparelho" (#582): the logged-in Dono's
+ * browsers. Null when the engine cannot run. */
+export const readPushSettings = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireOwner(context.owner)
+    const { appPushSettings } = await import('#/platform/push')
+    return appPushSettings(context.owner.person)
+  })
+
+// The Stremio add-on's parts of the pages (#698), read on the server: her ficha on her page, and her questions on the
+// home. Apart from `stremio.ts`, which the server's add-on imports too.
+
+/** Her Stremio ficha (`appStremioPanel`), as the logged-in Dono sees it. */
+export const readStremioPanel = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appStremioPanel } = await import('#/platform/push')
+    return appStremioPanel(data, context.owner.person)
+  })
+
+export const readTraktPage = createServerFn({ method: 'GET' }).handler(async () => {
+  const { traktPage } = await import('#/platform/imports')
+  setResponseHeader('Cache-Control', 'private, no-store')
+  return traktPage(getRequest())
+})
+
+export const queueActionInput = input({
+  action: 'acao',
+  file: 'arquivo',
+  film: 'filme',
+  id: 'id',
+  reason: 'motivo',
+  from: 'de',
+})
+export type QueueActionCommand = Command<ReturnType<typeof queueActionInput.read>>
+
+const quickReactionImportMutation = createServerFn({ method: 'POST' })
+  .validator(multipart)
+  .handler(async ({ data }) => {
+    const { serveQuickReactionImport } = await import('#/platform/imports')
+    return serveQuickReactionImport(context(data.fields, data.search), parameter(data.fields.get('_session')), parameter(data.fields.get('_person')))
+  })
+export const quickReactionImportSubmit = submit(quickReactionImportMutation, (form, url) => {
+  form.set('_session', segment(url, 2))
+  form.set('_person', segment(url, 3))
+  return upload(form, url)
+})
+
+const queueActionMutation = createServerFn({ method: 'POST' })
+  .validator(queueActionInput.decode)
+  .handler(async ({ data }) => {
+    const { serveQueueAction } = await import('#/platform/imports')
+    return serveQueueAction({ ...requestContext(), data })
+  })
+export const queueActionSubmit = submit(queueActionMutation, queueActionInput.read)
+
+const importActionMutation = createServerFn({ method: 'POST' })
+  .validator(multipart)
+  .handler(async ({ data }) => {
+    const { serveImportAction } = await import('#/platform/imports')
+    return serveImportAction(context(data.fields, data.search), parameter(data.fields.get('_person')))
+  })
+export const importActionSubmit = submit(importActionMutation, (form, url) => {
+  form.set('_person', segment(url, 2))
+  return upload(form, url)
+})
+
+const restoreMutation = createServerFn({ method: 'POST' })
+  .validator(multipart)
+  .handler(async ({ data }) => {
+    const { serveRestore } = await import('#/platform/push')
+    return serveRestore(context(data.fields, data.search))
+  })
+export const restoreSubmit = submit(restoreMutation, upload)
+
+const guestImportMutation = createServerFn({ method: 'POST' })
+  .validator(multipart)
+  .handler(async ({ data }) => {
+    const { serveGuestImport } = await import('#/platform/imports')
+    return serveGuestImport(context(data.fields, data.search))
+  })
+export const guestImportSubmit = submit(guestImportMutation, upload)

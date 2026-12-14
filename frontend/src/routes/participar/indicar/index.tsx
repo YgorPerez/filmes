@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { nominateSearch } from '#/content/nominate-address'
-import { readNominateCheck } from '#/content/nominate-check'
+import { nominateSearch } from '#/content/catalog-search'
+import { readNominateCheck } from '#/content/sessions'
 import { readNominateSearch } from '#/content/session-link'
 import { NominatePage } from '#/ui/nominate'
 

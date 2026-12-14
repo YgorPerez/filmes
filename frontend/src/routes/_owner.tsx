@@ -7,8 +7,8 @@ import {
 import { readSearchCovers } from '#/content/film-page'
 import { pushAlertQuery, readPushAlert } from '#/content/operations'
 import { tabPath } from '#/content/paths'
-import { NotFound } from '#/ui/lost'
-import { SearchCoversProvider } from '#/ui/search-items'
+import { NotFound } from '#/ui/outside-shell'
+import { SearchCoversProvider } from '#/ui/film-search'
 import { AppShell } from '#/ui/shell'
 
 // The Dono gate for the pages: every route under `_owner/` needs a Dono

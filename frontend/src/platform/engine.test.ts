@@ -1,188 +1,1832 @@
-import { writeFileSync } from 'node:fs'
+import { describe, expect, it, vi, test } from 'vite-plus/test'
+import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, it } from 'vite-plus/test'
-import { readPeople, makeEngine, type Engine } from '@filmes/engine'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
-  appEngine,
-  asRequestAccount,
-  asSessionLink,
-  engineReady,
-  engineVars,
-  reloadOnStart,
-  warmOnStart,
-} from './engine'
-import { setRequestAccount, withRequestScope } from './request-scope'
+  readPeople,
+  makeEngine,
+  type Engine,
+  signIn,
+  type ErrorCode,
+  type Outcome,
+  recommendSession,
+  recordFeedback,
+  type SetupGuide,
+  castVotes,
+  type ErrorReason,
+  type CsvPreview,
+  stremioConnect,
+  type Vars,
+} from '@filmes/engine'
+import { useFixture, type Fixture, ROOT } from '../../../packages/engine/test/fixture.ts'
+import { appEngine, asRequestAccount, asSessionLink, engineReady, engineVars, reloadOnStart, warmOnStart, peopleDirectory } from './engine'
+import { setRequestAccount, withRequestScope } from './server-env'
+import { personActionInput, stremioFormInput } from '#/content/people-mutations'
+import { command, submitted } from '../../test/domain-command'
+import { execFileSync } from 'node:child_process'
+import { parseAction, type PersonAction, type NewPersonForm } from '#/content/person-action'
+import type { Owner } from './owners'
+import { ownerAuthor, peopleFromEngine, peopleList, personAction, personPage, type People, galleryPage, type GalleryPage } from './people'
+import {
+  type GallerySearch,
+  MAX_UPLOAD_BYTES,
+  parseImport,
+  parseQueue,
+  type ImportAction,
+  type ImportRun,
+  type QueueAction,
+} from '#/content/gallery-search'
+import { requestInput } from '#/content/session-mutations'
+import { Notes } from './operations'
+import { sessionEditPage, sessionEditsFromEngine, type SessionEdits } from './households'
+import { sessionEditAction, homeData, type LatestSession } from './sessions'
+import { linkSeenCheckInput } from '#/content/form-fields'
+import { useFixture as SeenCheckuseFixture, type Fixture as SeenCheckFixture } from '../../../packages/engine/test/fixture'
+import { sessionLinkPath, sessionLinkSearch } from '#/content/paths'
+import { linkSeenCheck, linkSeenCheckAction, sessionSeenCheck } from './session-votes'
+import { issueSessionLink } from './session-link'
+import { queueActionInput } from '#/content/operations'
+import { mutation } from '../../test/mutation'
+import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
+import { importAction, type ImportDone, type Imports, type QueueDone } from './imports'
+import { RECORDED } from '../../../packages/engine/test/sources/support'
+import { stremioAddon, stremioFormAction, stremioPanel, stremioPreflight } from './push'
 
-describe('engineVars', () => {
-  it('points the engine at the login folder and the live database', () => {
-    const vars = engineVars({
-      FILMES_CONFIG: '/app/config',
-      DATA_REPO_PATH: '/data/filmes-dados',
-      FILMES_DATABASE: '/data/db/20261124-120000.sqlite',
-      FILMES_DADOS: '/somewhere/else',
-    })
-    expect(vars).toMatchObject({
-      FILMES_CONFIG: '/app/config',
-      FILMES_DADOS: '/data/filmes-dados',
-      FILMES_BANCO: '/data/db/20261124-120000.sqlite',
-    })
-  })
-
-  it('leaves the database unset before the first publish', () => {
-    const vars = engineVars({})
-    expect(vars.FILMES_DADOS).toBe('/data/filmes-dados')
-    expect(vars.FILMES_BANCO).toBeUndefined()
-  })
-})
-
-describe('appEngine', () => {
-  it('is one engine per process, which answers even when misconfigured', async () => {
-    const engine = appEngine()
-    expect(appEngine()).toBe(engine)
-    const outcome = await engine.run(readPeople)
-    // Its result depends on the shell's FILMES_*; it answers, never throws.
-    expect(outcome).toHaveProperty('exitCode')
-  })
-})
-
-describe('reloadOnStart', () => {
-  it('reloads filmes-dados into the database before the app serves', async () => {
-    const fixture = useFixture()
-    // A Pessoa the VPS wrote after the database was built.
-    writeFileSync(
-      join(fixture.data, 'people', 'olga.md'),
-      '---\nname: Olga\n---\n',
-    )
-    const engine = makeEngine(fixture.vars)
-    const lines: string[] = []
-    try {
-      await reloadOnStart(engine, fixture.database, (line) => lines.push(line))
-    } finally {
-      await engine.dispose()
-    }
-    const db = new DatabaseSync(fixture.database, { readOnly: true })
-    const olga = db
-      .prepare("SELECT nome FROM pessoas WHERE slug = 'olga'")
-      .get()
-    db.close()
-    expect(olga).toEqual({ nome: 'Olga' })
-    expect(lines).toEqual([
-      expect.stringMatching(
-        /^engine: reloaded 7 Pessoas and 0 Sessions in \d+ms$/,
-      ),
-    ])
-  })
-
-  it('logs the engine error and still lets the app serve', async () => {
-    const fixture = useFixture()
-    const missing = join(fixture.root, 'none.sqlite')
-    const engine = makeEngine({ ...fixture.vars, FILMES_BANCO: missing })
-    const lines: string[] = []
-    try {
-      await reloadOnStart(engine, missing, (line) => lines.push(line))
-    } finally {
-      await engine.dispose()
-    }
-    expect(lines).toEqual([
-      expect.stringMatching(/^engine: reload: missing_database: /),
-    ])
-  })
-
-  it('has nothing to reload before the first db:publish', async () => {
-    const lines: string[] = []
-    await reloadOnStart(appEngine(), undefined, (line) => lines.push(line))
-    expect(lines).toEqual(['engine: no FILMES_DATABASE yet, nothing to reload'])
-  })
-})
-
-describe('warmOnStart', () => {
-  it('reads what the Galeria’s count reads and the seed grids, and logs how long each took', async () => {
-    const fixture = useFixture()
-    const engine = makeEngine(fixture.vars)
-    const lines: string[] = []
-    try {
-      await warmOnStart(engine, (line) => lines.push(line))
-    } finally {
-      await engine.dispose()
-    }
-    expect(lines).toEqual([
-      expect.stringMatching(/^engine: warmed the Galeria in \d+ms$/),
-      expect.stringMatching(/^engine: warmed \d+ seed grids in \d+ms$/),
-    ])
-  })
-
-  it('logs the engine error and never rejects', async () => {
-    const fixture = useFixture()
-    const missing = join(fixture.root, 'none.sqlite')
-    const engine = makeEngine({ ...fixture.vars, FILMES_BANCO: missing })
-    const lines: string[] = []
-    try {
-      await warmOnStart(engine, (line) => lines.push(line))
-    } finally {
-      await engine.dispose()
-    }
-    expect(lines).toEqual([
-      expect.stringMatching(/^engine: warm: missing_database: /),
-      expect.stringMatching(/^engine: warm: missing_database: /),
-    ])
-  })
-})
-
-describe('engineReady', () => {
-  it('reloads once per process', async () => {
-    const ready = engineReady()
-    expect(engineReady()).toBe(ready)
-    await expect(ready).resolves.toBeUndefined()
-  })
-})
-
-describe("the request's Conta (#516)", () => {
-  /** An engine that answers with the options it was run with. */
-  const echo: Engine = {
-    run: async (_effect, options) =>
-      ({ exitCode: 0, output: options }) as never,
-    dispose: async () => {},
-  }
-  const optionsOf = async (engine: Engine) =>
-    (await engine.run(readPeople)).output
-
-  it('runs every operation of a request as the Conta its login found', async () => {
-    const engine = asRequestAccount(echo)
-
-    const seen = await withRequestScope(async () => {
-      const before = await optionsOf(engine)
-      setRequestAccount('conta-a')
-      return [before, await optionsOf(engine)]
+describe('engine', () => {
+  describe('engineVars', () => {
+    it('points the engine at the login folder and the live database', () => {
+      const vars = engineVars({
+        FILMES_CONFIG: '/app/config',
+        DATA_REPO_PATH: '/data/filmes-dados',
+        FILMES_DATABASE: '/data/db/20261124-120000.sqlite',
+        FILMES_DADOS: '/somewhere/else',
+      })
+      expect(vars).toMatchObject({
+        FILMES_CONFIG: '/app/config',
+        FILMES_DADOS: '/data/filmes-dados',
+        FILMES_BANCO: '/data/db/20261124-120000.sqlite',
+      })
     })
 
-    expect(seen).toEqual([undefined, { account: 'conta-a' }])
-    expect(await optionsOf(engine)).toBeUndefined()
+    it('leaves the database unset before the first publish', () => {
+      const vars = engineVars({})
+      expect(vars.FILMES_DADOS).toBe('/data/filmes-dados')
+      expect(vars.FILMES_BANCO).toBeUndefined()
+    })
   })
 
-  it('keeps one request’s Conta from another running at the same time', async () => {
-    const engine = asRequestAccount(echo)
-    const request = (account: string) =>
-      withRequestScope(async () => {
-        setRequestAccount(account)
-        await Promise.resolve()
+  describe('appEngine', () => {
+    it('is one engine per process, which answers even when misconfigured', async () => {
+      const engine = appEngine()
+      expect(appEngine()).toBe(engine)
+      const outcome = await engine.run(readPeople)
+      // Its result depends on the shell's FILMES_*; it answers, never throws.
+      expect(outcome).toHaveProperty('exitCode')
+    })
+  })
+
+  describe('reloadOnStart', () => {
+    it('reloads filmes-dados into the database before the app serves', async () => {
+      const fixture = useFixture()
+      // A Pessoa the VPS wrote after the database was built.
+      writeFileSync(join(fixture.data, 'people', 'olga.md'), '---\nname: Olga\n---\n')
+      const engine = makeEngine(fixture.vars)
+      const lines: string[] = []
+      try {
+        await reloadOnStart(engine, fixture.database, (line) => lines.push(line))
+      } finally {
+        await engine.dispose()
+      }
+      const db = new DatabaseSync(fixture.database, { readOnly: true })
+      const olga = db.prepare("SELECT nome FROM pessoas WHERE slug = 'olga'").get()
+      db.close()
+      expect(olga).toEqual({ nome: 'Olga' })
+      expect(lines).toEqual([expect.stringMatching(/^engine: reloaded 7 Pessoas and 0 Sessions in \d+ms$/)])
+    })
+
+    it('logs the engine error and still lets the app serve', async () => {
+      const fixture = useFixture()
+      const missing = join(fixture.root, 'none.sqlite')
+      const engine = makeEngine({ ...fixture.vars, FILMES_BANCO: missing })
+      const lines: string[] = []
+      try {
+        await reloadOnStart(engine, missing, (line) => lines.push(line))
+      } finally {
+        await engine.dispose()
+      }
+      expect(lines).toEqual([expect.stringMatching(/^engine: reload: missing_database: /)])
+    })
+
+    it('has nothing to reload before the first db:publish', async () => {
+      const lines: string[] = []
+      await reloadOnStart(appEngine(), undefined, (line) => lines.push(line))
+      expect(lines).toEqual(['engine: no FILMES_DATABASE yet, nothing to reload'])
+    })
+  })
+
+  describe('warmOnStart', () => {
+    it('reads what the Galeria’s count reads and the seed grids, and logs how long each took', async () => {
+      const fixture = useFixture()
+      const engine = makeEngine(fixture.vars)
+      const lines: string[] = []
+      try {
+        await warmOnStart(engine, (line) => lines.push(line))
+      } finally {
+        await engine.dispose()
+      }
+      expect(lines).toEqual([
+        expect.stringMatching(/^engine: warmed the Galeria in \d+ms$/),
+        expect.stringMatching(/^engine: warmed \d+ seed grids in \d+ms$/),
+      ])
+    })
+
+    it('logs the engine error and never rejects', async () => {
+      const fixture = useFixture()
+      const missing = join(fixture.root, 'none.sqlite')
+      const engine = makeEngine({ ...fixture.vars, FILMES_BANCO: missing })
+      const lines: string[] = []
+      try {
+        await warmOnStart(engine, (line) => lines.push(line))
+      } finally {
+        await engine.dispose()
+      }
+      expect(lines).toEqual([expect.stringMatching(/^engine: warm: missing_database: /), expect.stringMatching(/^engine: warm: missing_database: /)])
+    })
+  })
+
+  describe('engineReady', () => {
+    it('reloads once per process', async () => {
+      const ready = engineReady()
+      expect(engineReady()).toBe(ready)
+      await expect(ready).resolves.toBeUndefined()
+    })
+  })
+
+  describe("the request's Conta (#516)", () => {
+    /** An engine that answers with the options it was run with. */
+    const echo: Engine = {
+      run: async (_effect, options) => ({ exitCode: 0, output: options }) as never,
+      dispose: async () => {},
+    }
+    const optionsOf = async (engine: Engine) => (await engine.run(readPeople)).output
+
+    it('runs every operation of a request as the Conta its login found', async () => {
+      const engine = asRequestAccount(echo)
+
+      const seen = await withRequestScope(async () => {
+        const before = await optionsOf(engine)
+        setRequestAccount('conta-a')
+        return [before, await optionsOf(engine)]
+      })
+
+      expect(seen).toEqual([undefined, { account: 'conta-a' }])
+      expect(await optionsOf(engine)).toBeUndefined()
+    })
+
+    it('keeps one request’s Conta from another running at the same time', async () => {
+      const engine = asRequestAccount(echo)
+      const request = (account: string) =>
+        withRequestScope(async () => {
+          setRequestAccount(account)
+          await Promise.resolve()
+          return optionsOf(engine)
+        })
+
+      const [a, b] = await Promise.all([request('conta-a'), request('conta-b')])
+
+      expect([a, b]).toEqual([{ account: 'conta-a' }, { account: 'conta-b' }])
+    })
+
+    it('runs the links seeing their Session, whoever is logged in', async () => {
+      const engine = asSessionLink(echo)
+
+      const seen = await withRequestScope(async () => {
+        setRequestAccount('conta-a')
         return optionsOf(engine)
       })
 
-    const [a, b] = await Promise.all([request('conta-a'), request('conta-b')])
+      expect(seen).toEqual({ account: null })
+    })
+  })
+})
 
-    expect([a, b]).toEqual([{ account: 'conta-a' }, { account: 'conta-b' }])
+describe('people', () => {
+  const BRUNO: Owner = {
+    person: 'bruno',
+    name: 'Bruno',
+    email: 'bruno@example.org',
+    admin: false,
+  }
+
+  const ORIGIN = 'http://localhost'
+
+  const failure = (code: ErrorCode): Outcome<never> => ({
+    exitCode: 1,
+    output: { error: { code, message: `mensagem de ${code}` } },
   })
 
-  it('runs the links seeing their Session, whoever is logged in', async () => {
-    const engine = asSessionLink(echo)
+  const form = (fields: Record<string, string>) => {
+    const data = new URLSearchParams(fields)
+    return data
+  }
 
-    const seen = await withRequestScope(async () => {
-      setRequestAccount('conta-a')
-      return optionsOf(engine)
+  /** Each form of a Pessoa page and the action it asks. */
+  const ACTION_FORMS: [Record<string, string>, PersonAction][] = [
+    [
+      { acao: 'declarar', texto: ' adora suspense ' },
+      {
+        kind: 'state',
+        text: 'adora suspense',
+        target: undefined,
+        reaction: undefined,
+        source: undefined,
+      },
+    ],
+    [
+      {
+        acao: 'relatar',
+        texto: 'odeia',
+        alvo: 'Q9001801',
+        reacao: 'hate',
+        fonte: 'jantar',
+      },
+      {
+        kind: 'report',
+        text: 'odeia',
+        target: 'Q9001801',
+        reaction: 'hate',
+        source: 'jantar',
+      },
+    ],
+    [
+      { acao: 'visto', filme: 'tt9000602', nota: '4,5', fonte: '' },
+      { kind: 'seen', film: 'tt9000602', rating: '4,5', source: undefined },
+    ],
+    [
+      { acao: 'visto', filme: 'tt9000602', nota: '' },
+      { kind: 'seen', film: 'tt9000602', rating: undefined, source: undefined },
+    ],
+    [
+      { acao: 'vetar', texto: 'nunca terror', alvo: 'Q9001801', grupo: '' },
+      { kind: 'veto', text: 'nunca terror', target: 'Q9001801', group: false },
+    ],
+    [
+      { acao: 'vetar', texto: 'nada bobo', alvo: '', grupo: 'silly_comedy' },
+      { kind: 'veto', text: 'nada bobo', target: 'silly_comedy', group: true },
+    ],
+    // Without the phrase, the Veto says "nunca mais", as on the film's page
+    // (#1275).
+    [
+      { acao: 'vetar', texto: '', alvo: 'Q9001801' },
+      { kind: 'veto', text: 'nunca mais', target: 'Q9001801', group: false },
+    ],
+    [
+      { acao: 'pular', texto: 'curte terror?', assunto: 'Q9001801' },
+      { kind: 'skip', text: 'curte terror?', subject: 'Q9001801' },
+    ],
+    [
+      { acao: 'pular', texto: 'curte terror?' },
+      { kind: 'skip', text: 'curte terror?', subject: undefined },
+    ],
+    [
+      {
+        acao: 'responder',
+        pergunta: 'perguntas_abertas:1',
+        texto: 'sim',
+        reacao: 'like',
+      },
+      {
+        kind: 'answer',
+        question: 'perguntas_abertas:1',
+        text: 'sim',
+        reaction: 'like',
+      },
+    ],
+    [
+      { acao: 'remover', tipo: 'veto', id: 'vetos:abc' },
+      { kind: 'remove', what: 'veto', id: 'vetos:abc' },
+    ],
+    [
+      {
+        acao: 'editar',
+        tipo: 'stated',
+        id: 'declarados:abc',
+        texto: 'adoro terror',
+        alvo: '',
+        reacao: '',
+        fonte: 'questionário',
+      },
+      {
+        kind: 'edit',
+        what: 'stated',
+        id: 'declarados:abc',
+        text: 'adoro terror',
+        target: null,
+        reaction: null,
+        source: 'questionário',
+      },
+    ],
+    [
+      {
+        acao: 'editar',
+        tipo: 'veto',
+        id: 'vetos:abc',
+        texto: 'x',
+        grupo: 'slow',
+      },
+      { kind: 'edit', what: 'veto', id: 'vetos:abc', text: 'x', target: 'slow' },
+    ],
+    [
+      {
+        acao: 'editar',
+        tipo: 'seen',
+        id: 'vistos:abc',
+        nota: '',
+        fonte: 'cinema',
+      },
+      {
+        kind: 'edit',
+        what: 'seen',
+        id: 'vistos:abc',
+        rating: null,
+        source: 'cinema',
+      },
+    ],
+    [
+      { acao: 'dar-acesso', email: ' iara@example.org ' },
+      { kind: 'grant', email: 'iara@example.org' },
+    ],
+    [
+      { acao: 'tirar-cuidador', cuidador: 'bruno' },
+      { kind: 'dropKeeper', keeper: 'bruno' },
+    ],
+    [{ acao: 'tirar-acesso' }, { kind: 'revoke' }],
+    [
+      { acao: 'renomear', nome: ' Iara Melo ' },
+      { kind: 'rename', name: 'Iara Melo' },
+    ],
+  ]
+
+  describe('parseAction', () => {
+    it.each(ACTION_FORMS)('reads the form %j', (fields, action) => {
+      expect(parseAction(submitted(personActionInput, form(fields)))).toEqual(action)
+    })
+  })
+
+  describe('parseAction', () => {
+    it.each<Record<string, string>>([
+      {},
+      { acao: 'apagar-tudo' },
+      { acao: 'declarar', texto: '   ' },
+      { acao: 'declarar', texto: 'x', alvo: 'terror' },
+      { acao: 'declarar', texto: 'x', reacao: 'love' },
+      { acao: 'visto', filme: 'Q9001801' },
+      { acao: 'visto', filme: 'tt1', nota: '7' },
+      { acao: 'vetar', texto: 'x', alvo: '' },
+      { acao: 'vetar', texto: 'x', alvo: 'Q1', grupo: 'slow' },
+      { acao: 'pular' },
+      { acao: 'responder', texto: 'sim' },
+      { acao: 'remover', tipo: 'open_question', id: 'x' },
+      { acao: 'editar', tipo: 'stated', texto: 'x' },
+      { acao: 'editar', tipo: 'veto', id: 'vetos:1', texto: '' },
+      { acao: 'editar', tipo: 'seen', id: 'vistos:1', nota: '7' },
+      { acao: 'dar-acesso', email: '  ' },
+      { acao: 'tirar-cuidador' },
+      { acao: 'tirar-cuidador', cuidador: '../bruno' },
+      { acao: 'renomear', nome: '  ' },
+    ])('refuses the form %j', (fields) => {
+      expect(parseAction(submitted(personActionInput, form(fields)))).toBeNull()
+    })
+  })
+
+  /** A `People` whose every action answers `outcome`. */
+  function fakePeople(outcome: Outcome<'gravado' | 'removida'> = { exitCode: 0, output: 'gravado' }) {
+    const acted: { person: string; action: PersonAction; owner: Owner }[] = []
+    const created: { input: NewPersonForm; owner: Owner }[] = []
+    const people: People = {
+      list: async () => ({
+        exitCode: 0,
+        output: [
+          {
+            person: 'bruno',
+            name: 'Bruno',
+            aliases: [],
+            owner: true,
+            ratings: 11,
+            vetoes: 0,
+          },
+        ],
+      }),
+      view: async () => failure('unknown_person'),
+      sessions: async () => ({
+        exitCode: 0,
+        output: { total: 0, recent: [], satisfaction: null },
+      }),
+      taste: async () => failure('unknown_person'),
+      compatibility: async () => failure('unknown_person'),
+      progress: async () => failure('unknown_person'),
+      tagGroups: async () => ({ exitCode: 0, output: [] }),
+      email: async () => ({ exitCode: 0, output: null }),
+      keepers: async () => ({ exitCode: 0, output: [] }),
+      act: async (person, action, owner) => {
+        acted.push({ person, action, owner })
+        return outcome
+      },
+      create: async (input, owner) => {
+        created.push({ input, owner })
+        return outcome.exitCode === 0 ? { exitCode: 0, output: 'luana-reis' } : outcome
+      },
+    }
+    return { people, acted, created }
+  }
+
+  const post = (fields: Record<string, string>, origin: string | null = ORIGIN) =>
+    command(personActionInput, {
+      headers: origin ? { Origin: origin } : {},
+      fields: form(fields),
     })
 
-    expect(seen).toEqual({ account: null })
+  const VETO = { acao: 'vetar', texto: 'nunca terror', alvo: 'Q9001801' }
+
+  describe('personAction', () => {
+    it('runs the action as the logged-in Dono and goes back saying so', async () => {
+      const { people, acted } = fakePeople()
+      const response = await personAction(post(VETO), 'iara', BRUNO, people, ORIGIN)
+      expect(response.to).toBeDefined()
+      // Back to the ficha that posted (#273): the query and the fragment.
+      expect(response.to).toBe('/pessoas/iara?feito=gravado&em=vetos#vetos')
+      expect(acted).toEqual([
+        {
+          person: 'iara',
+          action: {
+            kind: 'veto',
+            text: 'nunca terror',
+            target: 'Q9001801',
+            group: false,
+          },
+          owner: BRUNO,
+        },
+      ])
+    })
+
+    it('sends whoever is not a Dono to the login, without acting', async () => {
+      const { people, acted } = fakePeople()
+      const response = await personAction(post(VETO), 'iara', null, people, ORIGIN)
+      expect(response.to).toBe('/entrar')
+      expect(acted).toEqual([])
+    })
+
+    it.each([null, 'https://elsewhere.example'])('refuses a form from another origin (%s)', async (origin) => {
+      const { people, acted } = fakePeople()
+      const response = await personAction(post(VETO, origin), 'iara', BRUNO, people, ORIGIN)
+      expect(response.status).toBe(403)
+      expect(acted).toEqual([])
+    })
+  })
+
+  describe('personAction', () => {
+    it('goes back with the reason when the form is incomplete', async () => {
+      const { people, acted } = fakePeople()
+      const response = await personAction(post({ acao: 'vetar', texto: 'x' }), 'iara', BRUNO, people, ORIGIN)
+      // The field it lacks, for the page to mark without the JavaScript.
+      expect(response.to).toBe('/pessoas/iara?erro=pedido&campo=alvo%3Atarget&em=vetos#vetos')
+      expect(acted).toEqual([])
+    })
+
+    it('names the field a form without the JavaScript lacked', async () => {
+      const { people, acted } = fakePeople()
+      const response = await personAction(post({ acao: 'vetar', texto: 'x', alvo: '', grupo: '' }), 'iara', BRUNO, people, ORIGIN)
+      expect(response.to).toBe('/pessoas/iara?erro=pedido&campo=alvo%3Atarget&em=vetos#vetos')
+      expect(acted).toEqual([])
+    })
+
+    it('goes to the list once she was taken out', async () => {
+      const { people, acted } = fakePeople({ exitCode: 0, output: 'removida' })
+      const response = await personAction(post({ acao: 'remover-pessoa' }), 'iara', BRUNO, people, ORIGIN)
+      expect(response.to).toBe('/pessoas?feito=removida')
+      expect(acted.map((a) => a.action)).toEqual([{ kind: 'delete' }])
+    })
+  })
+
+  describe('personAction', () => {
+    it.each<[ErrorCode, string]>([
+      ['unknown_target', '/pessoas/iara?erro=alvo&em=vetos#vetos'],
+      ['invalid_usage', '/pessoas/iara?erro=pedido&em=vetos#vetos'],
+      ['unknown_veto', '/pessoas/iara?erro=item&em=vetos#vetos'],
+      ['ambiguous_stated', '/pessoas/iara?erro=item&em=vetos#vetos'],
+      ['unknown_person', '/pessoas?erro=pessoa'],
+      ['missing_database', '/pessoas/iara?erro=falha&em=vetos#vetos'],
+    ])('says why the engine refused: %s', async (code, location) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { people } = fakePeople(failure(code))
+      const response = await personAction(post(VETO), 'iara', BRUNO, people, ORIGIN)
+      expect(response.to).toBe(location)
+      // Only what the Dono cannot fix goes to the server log.
+      expect(log.mock.calls).toEqual(code === 'missing_database' ? [['engine: missing_database: mensagem de missing_database']] : [])
+      log.mockRestore()
+    })
+  })
+
+  describe('the pages', () => {
+    it('lists the Pessoas, or null when the engine cannot run', async () => {
+      const { people } = fakePeople()
+      expect(await peopleList(people)).toEqual([
+        {
+          person: 'bruno',
+          name: 'Bruno',
+          aliases: [],
+          owner: true,
+          ratings: 11,
+          vetoes: 0,
+        },
+      ])
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      expect(
+        await peopleList({
+          ...people,
+          list: async () => failure('missing_config'),
+        }),
+      ).toBeNull()
+      expect(await personPage('bruno', { ...people, view: async () => failure('missing_config') }, BRUNO)).toBeNull()
+      log.mockRestore()
+      expect(await personPage('ninguem', people, BRUNO)).toBe('unknown')
+    })
+
+    it('takes the author from the Dono', () => {
+      expect(ownerAuthor(BRUNO)).toEqual({
+        name: 'Bruno',
+        email: 'bruno@example.org',
+      })
+    })
+  })
+
+  // --- the real engine -----------------------------------------------------------
+
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
+
+  /** The fixture's data folder as a git repo with one commit, as the engine's
+   * writes need: each one commits on top. */
+  const commitFixture = (data: string) => {
+    git(data, 'init', '--quiet', '-b', 'master')
+    git(data, 'add', '--all')
+    git(data, '-c', 'user.name=fixture', '-c', 'user.email=fixture@example.org', 'commit', '--quiet', '-m', 'initial')
+  }
+
+  const ADMIN: Owner = { ...BRUNO, admin: true }
+
+  /** The fixture as a git repo and the page's form, posted as `owner`. */
+  const useAccessForm = () => {
+    const fixture = useFixture()
+    commitFixture(fixture.data)
+    const engine = makeEngine(fixture.vars)
+    const people = peopleFromEngine(engine)
+    const send = async (owner: Owner, person: string, fields: Record<string, string>) => {
+      const request = command(personActionInput, {
+        headers: { Origin: ORIGIN },
+        fields: form(fields),
+      })
+      const response = await personAction(request, person, owner, people, ORIGIN)
+      return response.to ?? response.status
+    }
+    const directory = peopleDirectory(engine)
+    const owners = {
+      ownerByEmail: (email: string) => directory.byEmail(email, true),
+    }
+    return { fixture, engine, people, send, owners }
+  }
+
+  describe('access (#166)', () => {
+    it('lets an admin make a Pessoa a Dono, who is not admin', async () => {
+      const { fixture, engine, send, owners } = useAccessForm()
+      try {
+        expect(await owners.ownerByEmail('quim@example.org')).toBeNull()
+        expect(
+          await send(ADMIN, 'quim', {
+            acao: 'dar-acesso',
+            email: 'Quim@Example.org',
+          }),
+        ).toBe('/pessoas/quim?feito=acesso-dado&em=acesso#acesso')
+        expect(await owners.ownerByEmail('quim@example.org')).toEqual({
+          person: 'quim',
+          name: 'Quim',
+          email: 'quim@example.org',
+          admin: false,
+        })
+      } finally {
+        await engine.dispose()
+      }
+      expect(git(fixture.data, 'log', '-1', '--format=%an <%ae>|%s').trim()).toBe('Bruno <bruno@example.org>|pessoa dar acesso quim')
+    }, 60_000)
+
+    it('refuses an e-mail another Pessoa has, a bad one and a Dono already', async () => {
+      const { engine, send, owners } = useAccessForm()
+      try {
+        const grant = (person: string, email: string) => send(ADMIN, person, { acao: 'dar-acesso', email })
+        expect(await grant('quim', 'VERA@example.org')).toBe('/pessoas/quim?erro=email-usado&em=acesso#acesso')
+        expect(await grant('quim', 'quim@x')).toBe('/pessoas/quim?erro=email&em=acesso#acesso')
+        expect(await grant('vera', 'v@example.org')).toBe('/pessoas/vera?erro=ja-dono&em=acesso#acesso')
+        expect(await owners.ownerByEmail('quim@x')).toBeNull()
+        expect(await owners.ownerByEmail('v@example.org')).toBeNull()
+      } finally {
+        await engine.dispose()
+      }
+    }, 60_000)
+  })
+
+  describe('access (#166)', () => {
+    it('refuses a Dono who is not admin', async () => {
+      const { engine, send, owners } = useAccessForm()
+      try {
+        expect(
+          await send(BRUNO, 'quim', {
+            acao: 'dar-acesso',
+            email: 'quim@example.org',
+          }),
+        ).toBe(403)
+        expect(await send(BRUNO, 'vera', { acao: 'tirar-acesso' })).toBe(403)
+        expect(await owners.ownerByEmail('quim@example.org')).toBeNull()
+        expect((await owners.ownerByEmail('vera@example.org'))?.person).toBe('vera')
+      } finally {
+        await engine.dispose()
+      }
+    }, 60_000)
+
+    it('takes it away and keeps her, but never the admin her own', async () => {
+      const { engine, people, send, owners } = useAccessForm()
+      try {
+        expect(await send(ADMIN, 'bruno', { acao: 'tirar-acesso' })).toBe('/meu-gosto?erro=proprio-acesso&em=acesso#acesso')
+        expect((await owners.ownerByEmail('bruno@example.org'))?.person).toBe('bruno')
+        expect(await send(ADMIN, 'vera', { acao: 'tirar-acesso' })).toBe('/pessoas/vera?feito=acesso-tirado&em=acesso#acesso')
+        expect(await owners.ownerByEmail('vera@example.org')).toBeNull()
+        const page = await personPage('vera', people, ADMIN)
+        expect(page).toMatchObject({ owner: false, access: { email: null } })
+      } finally {
+        await engine.dispose()
+      }
+    }, 60_000)
+
+    it('shows her e-mail only to an admin', async () => {
+      const { engine, people } = useAccessForm()
+      try {
+        expect(await personPage('vera', people, ADMIN)).toMatchObject({
+          access: { email: 'vera@example.org' },
+        })
+        expect(await personPage('vera', people, BRUNO)).not.toHaveProperty('access')
+      } finally {
+        await engine.dispose()
+      }
+    }, 60_000)
+  })
+
+  const IARA_OWNER: Owner = {
+    person: 'iara',
+    name: 'Iara',
+    email: 'iara@example.org',
+    admin: false,
+  }
+
+  describe('her keepers (#518)', () => {
+    it('shows them on her own page only, and takes one away', async () => {
+      const { engine, people, send } = useAccessForm()
+      try {
+        const signUp = (sub: string, email: string) => engine.run(signIn({ sub, email, name: null }))
+        await signUp('g-bruno', 'bruno@example.org')
+        expect((await signUp('g-iara', 'iara@example.org')).output).toMatchObject({ kind: 'account', login: { person: 'iara' } })
+
+        expect(await personPage('iara', people, IARA_OWNER)).toMatchObject({
+          keepers: [{ person: 'bruno', name: 'Bruno' }],
+        })
+        expect(await personPage('iara', people, BRUNO)).not.toHaveProperty('keepers')
+        expect(
+          await send(IARA_OWNER, 'iara', {
+            acao: 'tirar-cuidador',
+            cuidador: 'bruno',
+          }),
+        ).toBe('/meu-gosto/conta?feito=cuidador-tirado&em=cuidam#cuidam')
+        expect(
+          await send(IARA_OWNER, 'iara', {
+            acao: 'tirar-cuidador',
+            cuidador: 'bruno',
+          }),
+        ).toBe('/meu-gosto/conta?feito=igual&em=cuidam#cuidam')
+        expect(await personPage('iara', people, IARA_OWNER)).toMatchObject({
+          keepers: [],
+        })
+      } finally {
+        await engine.dispose()
+      }
+    }, 60_000)
+
+    it('leaves them out when the engine cannot say', async () => {
+      const engine = makeEngine(useFixture().vars)
+      const people = peopleFromEngine(engine)
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const page = await personPage('iara', { ...people, keepers: async () => failure('missing_config') }, IARA_OWNER)
+        expect(page).not.toBeNull()
+        expect(page).not.toHaveProperty('keepers')
+        expect(log).toHaveBeenCalledTimes(1)
+      } finally {
+        log.mockRestore()
+        await engine.dispose()
+      }
+    })
+  })
+
+  describe('the pages, when part of the engine fails', () => {
+    it('gives no page when the tag groups or her Sessões cannot be read', async () => {
+      const engine = makeEngine(useFixture().vars)
+      const people = peopleFromEngine(engine)
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        for (const broken of [{ tagGroups: async () => failure('missing_config') }, { sessions: async () => failure('missing_config') }])
+          expect(await personPage('iara', { ...people, ...broken }, BRUNO)).toBeNull()
+        expect(log).toHaveBeenCalledTimes(2)
+      } finally {
+        log.mockRestore()
+        await engine.dispose()
+      }
+    })
+
+    it('goes back to the top of her page for an action it does not know', async () => {
+      const { people, acted } = fakePeople()
+      const response = await personAction(post({ acao: 'nada' }), 'iara', BRUNO, people, ORIGIN)
+      expect(response.to).toBe('/pessoas/iara?erro=pedido')
+      expect(acted).toEqual([])
+    })
+  })
+})
+
+describe('setup-guide', () => {
+  const RECORDINGS = new URL('../../../tests/fixture/gravacoes', import.meta.url).pathname
+
+  async function withEngine<A>(vars: Record<string, string | undefined>, task: (engine: Engine) => Promise<A>) {
+    const engine = makeEngine(vars)
+    try {
+      return await task(engine)
+    } finally {
+      await engine.dispose()
+    }
+  }
+
+  const tmdb = (vars: Record<string, string | undefined>) => ({
+    ...vars,
+    FILMES_GRAVACOES: RECORDINGS,
+    FILMES_TMDB_CHAVE: 'chave-de-teste',
+  })
+
+  /** The first `count` pages, each from the cursor the one before gave, as
+   * the app's infinite query asks for them. */
+  async function pagesOf(engine: Engine, search: GallerySearch, count = Number.POSITIVE_INFINITY): Promise<GalleryPage[]> {
+    const pages: GalleryPage[] = []
+    let cursor: string | undefined
+    while (pages.length < count) {
+      const page = await galleryPage(engine, 'bruno', search, { cursor })
+      if (page === null) throw new Error('no page')
+      pages.push(page)
+      if (page.next === null) break
+      cursor = page.next
+    }
+    return pages
+  }
+
+  const filmsOf = (pages: ReadonlyArray<GalleryPage>) => pages.flatMap((page) => page.films)
+
+  // galleryPage:
+  it('shows the first 24 of the whole Catálogo, and each cursor the next page', async () => {
+    const fixture = useFixture()
+    await withEngine(fixture.vars, async (engine) => {
+      const first = await galleryPage(engine, 'bruno', {})
+      const all = await pagesOf(engine, {})
+
+      expect(first?.total).toBe(120)
+      expect(first?.films).toHaveLength(24)
+      expect(first?.next).not.toBeNull()
+      expect(first?.options).toBeDefined()
+      expect(all[0]?.films).toEqual(first?.films)
+      // The filters' choices come on the first page only.
+      expect(all[1]?.options).toBeUndefined()
+      expect(all[1]?.total).toBe(120)
+      expect(all).toHaveLength(5)
+      expect(filmsOf(all)).toHaveLength(120)
+      expect(new Set(filmsOf(all).map((f) => f.id)).size).toBe(120)
+      expect(all.at(-1)?.next).toBeNull()
+    })
+  })
+
+  it('under a service, says how far it looked and that it may look further (#559)', async () => {
+    const fixture = useFixture()
+    const reach = fixture.root + '/weights-reach.toml'
+    writeFileSync(reach, readFileSync(new URL('../../../config/weights.toml', import.meta.url), 'utf8').replace('reach = 200', 'reach = 10'))
+    await withEngine(tmdb({ ...fixture.vars, FILMES_PESOS: reach }), async (engine) => {
+      const [first, second] = await pagesOf(engine, { servico: '8' }, 2)
+
+      expect(first?.films).toEqual([])
+      expect(first?.streaming).toEqual({ looked: 10, stopped: true })
+      expect(first?.next).not.toBeNull()
+      // The cursor carries how far the pages looked.
+      expect(second?.films.map((f) => f.id)).toEqual(['tt9000104'])
+      expect(second?.streaming).toEqual({ looked: 20, stopped: true })
+    })
+  })
+
+  it('is null when the engine cannot run here, and says why in the log', async () => {
+    const fixture = useFixture()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const page = await withEngine({ ...fixture.vars, FILMES_BANCO: `${fixture.root}/none.sqlite` }, (engine) => galleryPage(engine, 'bruno', {}))
+
+      expect(page).toBeNull()
+      expect(log).toHaveBeenCalledWith(expect.stringMatching(/^engine: missing_database: /))
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  const ORIGIN = 'http://localhost'
+  const BRUNO = {
+    person: 'bruno',
+    name: 'Bruno',
+    email: 'bruno@example.org',
+    admin: false,
+  }
+
+  const open = async (fixture: Fixture, attendees: string[]) =>
+    (
+      await fixture.ok(
+        recommendSession({
+          attendees,
+          count: 3,
+          request: 'algo bom',
+          maxDuration: 150,
+        }),
+        {},
+        { owner: 'bruno' },
+      )
+    ).session.id
+
+  const post = (fields: [string, string][], origin = ORIGIN) => {
+    const body = new URLSearchParams()
+    for (const [name, value] of fields) body.append(name, value)
+    return command(requestInput, {
+      fields: body,
+      headers: { origin },
+    })
+  }
+
+  /** Runs `task` with the edits over the fixture's engine. */
+  async function withEdits<A>(fixture: Fixture, task: (edits: ReturnType<typeof sessionEditsFromEngine>) => Promise<A>) {
+    const engine = makeEngine(fixture.vars)
+    try {
+      return await task(sessionEditsFromEngine(engine))
+    } finally {
+      await engine.dispose()
+    }
+  }
+
+  /** A Session of Bruno and Iara, open, and one of Bruno and Quim, told. */
+  async function openAndTold(fixture: Fixture) {
+    const id = await open(fixture, ['bruno', 'iara'])
+    const told = await open(fixture, ['bruno', 'quim'])
+    await fixture.ok(recordFeedback({ session: told, film: null }))
+    return { id, told }
+  }
+
+  describe('sessionEditPage when editing is unavailable', () => {
+    it('says why there is no form', async () => {
+      const fixture = useFixture()
+      const { id, told } = await openAndTold(fixture)
+      const pages = await withEdits(fixture, async (edits) => [
+        await sessionEditPage(id, 'vera', edits),
+        await sessionEditPage(told, 'bruno', edits),
+        await sessionEditPage('2026-01-01-ninguem', 'bruno', edits),
+      ])
+      expect(pages).toEqual(['absent', 'closed', 'unknown'])
+    })
+  })
+
+  /** Posts `fields` to Session `id`'s edit as `person`; gives where it went. */
+  const sendEdit = (edits: ReturnType<typeof sessionEditsFromEngine>, id: string, fields: [string, string][], person = 'bruno') =>
+    sessionEditAction(post(fields), id, { person, name: person, email: `${person}@example.org`, admin: false }, edits, new Notes(), ORIGIN)
+
+  describe('sessionEditAction refusals', () => {
+    it('goes back to the form saying why not', async () => {
+      const fixture = useFixture()
+      const { id, told } = await openAndTold(fixture)
+      const where = (response: import('./form-post').Result) => response.to
+      const locations = await withEdits(fixture, async (edits) => [
+        where(await sendEdit(edits, id, [['duracao', 'muito']])),
+        where(await sendEdit(edits, id, [['parecido', 'tt0000001']])),
+        where(await sendEdit(edits, id, [['duracao', '90']], 'vera')),
+        where(await sendEdit(edits, told, [['duracao', '90']])),
+        where(await sendEdit(edits, id, [['presentes-campo', 'sim']])),
+      ])
+      expect(locations).toEqual([
+        `/sessoes/${id}/pedido?erro=duracao`,
+        `/sessoes/${id}/pedido?erro=parecido`,
+        `/sessoes/${id}/pedido?erro=ausente`,
+        `/sessoes/${told}/pedido?erro=fechada`,
+        `/sessoes/${id}/pedido?erro=presentes`,
+      ])
+    })
+  })
+
+  describe('sessionEditPage, when the engine fails', () => {
+    const failed = async (): Promise<Outcome<never>> => ({
+      exitCode: 1,
+      output: { error: { code: 'internal', message: 'falhou' } },
+    })
+    const draft: SessionEdits['draft'] = async () => ({
+      exitCode: 0,
+      output: { moods: [], attendees: ['bruno'] },
+    })
+    const stub = (over: Partial<SessionEdits>): SessionEdits => ({
+      draft,
+      moods: async () => ({
+        exitCode: 0,
+        output: { moods: [], noMoods: [], moodGenres: {} },
+      }),
+      people: async () => ({ exitCode: 0, output: [] }),
+      ours: async () => ({ household: null, offered: null }),
+      panel: async () => ({
+        exitCode: 0,
+        output: { sliders: [], popularTags: [] },
+      }),
+      filters: async () => ({}),
+      edit: failed,
+      ...over,
+    })
+
+    it('gives null when the draft, the Climas, the Pessoas or the Painel fail', async () => {
+      const pages = [
+        await sessionEditPage('s', 'bruno', stub({ draft: failed })),
+        await sessionEditPage('s', 'bruno', stub({ moods: failed })),
+        await sessionEditPage('s', 'bruno', stub({ people: failed })),
+        await sessionEditPage('s', 'bruno', stub({ panel: failed })),
+      ]
+      expect(pages).toEqual([null, null, null, null])
+    })
+  })
+
+  describe('sessionEditAction, who may post', () => {
+    it('takes a form only from a Dono of this site', async () => {
+      const fixture = useFixture()
+      const id = await open(fixture, ['bruno', 'iara'])
+      const [anyone, elsewhere] = await withEdits(fixture, async (edits) => [
+        await sessionEditAction(post([]), id, null, edits, new Notes(), ORIGIN),
+        await sessionEditAction(post([], 'https://outro.example'), id, BRUNO, edits, new Notes(), ORIGIN),
+      ])
+      expect(anyone?.to).toBe('/entrar')
+      expect(elsewhere?.status).toBe(403)
+    })
+  })
+
+  type Source = Parameters<typeof homeData>[1]
+
+  const DOWN: Outcome<never> = {
+    exitCode: 1,
+    output: { error: { code: 'missing_data', message: 'sem dados' } },
+  }
+
+  const STEPS: SetupGuide['steps'] = [
+    { step: 'taste', done: true, skipped: false },
+    { step: 'import', done: false, skipped: true },
+    { step: 'connector', done: false, skipped: false },
+  ]
+
+  /** A guide that answers `guide` and records the steps it is asked to
+   * skip. */
+  function fakeSource(complete = false, outcome?: Outcome<never>) {
+    const skipped: string[] = []
+    const source: Source = {
+      guide: async () =>
+        outcome ?? {
+          exitCode: 0,
+          output: {
+            person: 'bruno',
+            steps: STEPS,
+            ratings: 4,
+            needed: 20,
+            fewRatings: true,
+            complete,
+          },
+        },
+      skip: async (_owner, step) => {
+        skipped.push(step)
+        return { exitCode: 0, output: { person: 'bruno', step, new: true } }
+      },
+    }
+    return { source, skipped }
+  }
+
+  const session = (id: string, attendees: string[]): LatestSession => ({
+    id,
+    date: id.slice(0, 10),
+    request: null,
+    attendees: attendees.map((person) => ({
+      person,
+      name: person,
+      owner: false,
+    })),
+    recommendation: [],
+    open: true,
+    chosen: null,
+    moods: [],
+    constraints: [],
+    version: 1,
+    toTell: false,
+    additions: [],
+  })
+
+  describe('homeData, on the shelf and a failing engine', () => {
+    it('asks the shelf for her stale Sessões (#546)', async () => {
+      const stale = [
+        {
+          id: '2026-11-18-1',
+          date: '2026-11-18',
+          attendees: ['bruno'],
+          tonight: null,
+        },
+      ]
+      const people: string[] = []
+      const home = await homeData(BRUNO, fakeSource().source, [], ORIGIN, {
+        today: async () => '2026-11-20',
+        covers: async () => ({}),
+        stale: async (person) => {
+          people.push(person)
+          return stale
+        },
+      })
+      expect(people).toEqual(['bruno'])
+      expect(home.stale).toEqual(stale)
+    })
+
+    it('asks the shelf for today and for the covers of the latest Sessão only', async () => {
+      const asked: string[][] = []
+      const home = await homeData(BRUNO, fakeSource().source, [session('2026-11-19-1', ['bruno'])], ORIGIN, {
+        today: async () => '2026-11-20',
+        covers: async (films) => {
+          asked.push([...films])
+          return { tt1: 'https://image.example/tt1.jpg' }
+        },
+        stale: async () => [],
+      })
+      expect(home.today).toBe('2026-11-20')
+      expect(home.covers).toEqual({ tt1: 'https://image.example/tt1.jpg' })
+      expect(asked).toEqual([home.latest?.recommendation.map((f) => f.id)])
+    })
+  })
+
+  describe('homeData when the engine fails', () => {
+    it('shows no guide and no Sessão when the engine cannot run', async () => {
+      const home = await homeData(BRUNO, fakeSource(false, DOWN).source, null, undefined)
+      expect(home).toEqual({
+        person: 'bruno',
+        setup: null,
+        latest: null,
+        mcpUrl: null,
+        today: null,
+        covers: {},
+        stale: [],
+      })
+    })
+  })
+})
+
+describe('seen-check', () => {
+  const ORIGIN = 'https://cinema.example'
+
+  const post = (path: string, fields: ReadonlyArray<[string, string]>, headers: Record<string, string> = { origin: ORIGIN }) =>
+    command(linkSeenCheckInput, {
+      search: new URL(path, ORIGIN).searchParams,
+      headers,
+      fields: new URLSearchParams([...fields]),
+    })
+
+  async function openSession(fixture: SeenCheckFixture) {
+    const engine = makeEngine(fixture.vars)
+    const opened = await fixture.ok(recommendSession({ attendees: ['dono', 'teo'], count: 3 }), {}, { owner: 'bruno' })
+    return {
+      engine,
+      session: opened.session.id,
+      shown: opened.films.map((f) => f.id),
+    }
+  }
+
+  test('the Quem já viu? of an open Session, by Presente, and none once told', async () => {
+    const fixture = SeenCheckuseFixture()
+    const { engine, session } = await openSession(fixture)
+    try {
+      const before = await sessionSeenCheck(session, engine)
+      const teo = before.find((p) => p.person === 'teo')!
+      expect(teo.name).toBe('Teo')
+      expect(teo.films[0]).toHaveProperty('poster')
+      await fixture.ok(recordFeedback({ session, film: null }), {}, { owner: 'bruno' })
+      expect(await sessionSeenCheck(session, engine)).toEqual([])
+    } finally {
+      await engine.dispose()
+    }
+  })
+
+  test('on the Session link, Teo marks his own and only his own', async () => {
+    const fixture = SeenCheckuseFixture()
+    const { engine, session, shown } = await openSession(fixture)
+    const database = join(fixture.root, 'auth.sqlite')
+    try {
+      const url = await issueSessionLink(session, 'bruno', engine, database, ORIGIN)
+      const link = Object.fromEntries(new URL(url!).searchParams) as {
+        sessao: string
+        chave: string
+      }
+      const search = (presente?: string) => sessionLinkSearch({ ...link, ...(presente && { presente }) })
+      expect(await linkSeenCheck(search(), engine, database)).toBeNull()
+      expect(await linkSeenCheck({ ...search('teo'), chave: 'x' }, engine, database)).toBeNull()
+      const mine = await linkSeenCheck(search('teo'), engine, database)
+      expect(mine?.person).toBe('teo')
+      expect(mine!.films.map((f) => f.id)).toContain(shown[0])
+
+      const home = sessionLinkPath(session, link.chave, 'teo')
+      const send = (fields: ReadonlyArray<[string, string]>, headers?: Record<string, string>) =>
+        linkSeenCheckAction(post('/participar/vistos', fields, headers), engine, database, ORIGIN)
+      const fields: Array<[string, string]> = [
+        ['sessao', link.sessao],
+        ['chave', link.chave],
+        ['presente', 'teo'],
+        ['filme', shown[0]!],
+        [`nota-${shown[0]!}`, '7'],
+      ]
+      expect((await send(fields, { origin: 'https://elsewhere.example' })).status).toBe(403)
+      expect((await send([...fields.slice(0, 1), ['chave', 'x'.repeat(43)], ...fields.slice(2)])).to).toBe('/participar')
+      expect((await send([['filme', 'nope'], ['nota-nope', '7'], ...fields.slice(0, 3)])).to).toBe(`${home}&vistos=erro`)
+      // A film marked without its Nota is not recorded (#1542).
+      expect((await send(fields.slice(0, 4))).to).toBe(`${home}&vistos=feito`)
+      expect((await linkSeenCheck(search('teo'), engine, database))!.films.map((f) => f.id)).toContain(shown[0])
+
+      const done = await send(fields)
+      // The marked film was on her list: one left it (#1226).
+      expect(done.to).toBe(`${home}&vistos=feito&saiu=1`)
+      const left = await linkSeenCheck(search('teo'), engine, database)
+      expect(left!.films.map((f) => f.id)).not.toContain(shown[0])
+    } finally {
+      await engine.dispose()
+    }
+  })
+
+  test('on the Session link, the films Teo voted on are not asked again', async () => {
+    const fixture = SeenCheckuseFixture()
+    const { engine, session, shown } = await openSession(fixture)
+    const database = join(fixture.root, 'auth.sqlite')
+    try {
+      const url = await issueSessionLink(session, 'bruno', engine, database, ORIGIN)
+      const search = sessionLinkSearch({
+        ...Object.fromEntries(new URL(url!).searchParams),
+        presente: 'teo',
+      })
+      const before = await linkSeenCheck(search, engine, database)
+      expect(before!.films.map((f) => f.id)).toContain(shown[0])
+      // His sim says what he thinks of it: Quem já viu? asks the rest.
+      await fixture.ok(
+        castVotes({
+          session,
+          person: 'teo',
+          version: 1,
+          votes: [{ film: shown[0]!, vote: 'yes' }],
+        }),
+      )
+      const after = await linkSeenCheck(search, engine, database)
+      const ids = after!.films.map((f) => f.id)
+      expect(ids).not.toContain(shown[0])
+      expect(ids.length).toBe(before!.films.length - 1)
+    } finally {
+      await engine.dispose()
+    }
+  })
+})
+
+describe('imports', () => {
+  const BRUNO = {
+    person: 'bruno',
+    name: 'Bruno',
+    email: 'bruno@example.org',
+    admin: false,
+  }
+  const ORIGIN = 'http://localhost'
+
+  const failure = (code: ErrorCode): Outcome<never> => ({
+    exitCode: 1,
+    output: { error: { code, message: `mensagem de ${code}` } },
+  })
+
+  const form = (fields: Record<string, string | Blob>) => {
+    const data = new FormData()
+    for (const [name, value] of Object.entries(fields)) data.set(name, value)
+    return data
+  }
+
+  const zipFile = (name = 'export.zip', bytes = [80, 75, 3, 4]) => new File([new Uint8Array(bytes)], name, { type: 'application/zip' })
+
+  const csvFile = new File(['a\n'], 'notas.csv', { type: 'text/csv' })
+
+  const letterboxdZip = new File([new Uint8Array(zipOf([['letterboxd/ratings.csv', 'Date,Name,Year\n']]))], 'letterboxd.zip')
+  const traktZip = new File([new Uint8Array(zipOf([['trakt/ratings-movies.json', '[]']]))], 'trakt.zip')
+  const tvtimeZip = new File([new Uint8Array(zipOf([['gdpr-data/tracking-prod-records.csv', 'uuid,type\n']]))], 'gdpr-data.zip')
+  const netflixCsv = new File([readFileSync(join(ROOT, 'tests/fixture/netflix/NetflixViewingHistory.csv'))], 'NetflixViewingHistory.csv', {
+    type: 'text/csv',
+  })
+  const imdbCsv = new File([readFileSync(join(ROOT, 'tests/fixture/imdb/vera.csv'))], 'ratings.csv', { type: 'text/csv' })
+  const imdbWatchlist = new File([readFileSync(join(ROOT, 'tests/fixture/imdb/teo-watchlist.csv'))], 'WATCHLIST.csv', {
+    type: 'text/csv',
+  })
+  const simklJson = new File([readFileSync(join(ROOT, 'tests/fixture/simkl/SimklBackup.json'))], 'SimklBackup.json', {
+    type: 'application/json',
+  })
+  const simklZip = new File(
+    [new Uint8Array(zipOf([['SimklBackup.json', readFileSync(join(ROOT, 'tests/fixture/simkl/SimklBackup.json'))]]))],
+    'SimklBackup.zip',
+  )
+
+  describe('parseImport', () => {
+    it('reads an upload with its name and bytes, of either service', async () => {
+      expect(await parseImport(form({ acao: 'arquivo', arquivo: zipFile() }))).toEqual({
+        kind: 'upload',
+        original: 'export.zip',
+        content: new Uint8Array([80, 75, 3, 4]),
+      })
+    })
+
+    it.each([
+      'ygorperez',
+      '@ygorperez',
+      'https://letterboxd.com/ygorperez/',
+      'http://www.letterboxd.com/ygorperez',
+      'letterboxd.com/ygorperez/films/',
+      ' https://Letterboxd.com/ygorperez/rss/ ',
+    ])('reads the Letterboxd user out of %o', async (typed) => {
+      expect(await parseImport(form({ acao: 'rss', usuario: typed, consentimento: 'sim' }))).toEqual({
+        kind: 'rss',
+        user: 'ygorperez',
+      })
+    })
+
+    it('asks no consent on the Dono’s own page', async () => {
+      expect(await parseImport(form({ acao: 'rss', usuario: 'ygorperez' }), true)).toEqual({ kind: 'rss', user: 'ygorperez' })
+    })
+  })
+
+  describe('parseImport', () => {
+    it.each<[Record<string, string | Blob>, ImportAction | string]>([
+      [{ acao: 'arquivo' }, 'arquivo'],
+      [{ acao: 'arquivo', arquivo: zipFile('vazio.zip', []) }, 'arquivo'],
+      [
+        { acao: 'rss', usuario: 'olga_farol', consentimento: 'sim' },
+        { kind: 'rss', user: 'olga_farol' },
+      ],
+      [{ acao: 'rss', usuario: 'olga_farol' }, 'consentimento'],
+      [{ acao: 'rss', usuario: 'olga farol', consentimento: 'sim' }, 'usuario'],
+      [{ acao: 'rss', usuario: '@', consentimento: 'sim' }, 'usuario'],
+      [
+        {
+          acao: 'rss',
+          usuario: 'https://trakt.tv/users/olga_farol',
+          consentimento: 'sim',
+        },
+        'usuario',
+      ],
+      [{ acao: 'rss', consentimento: 'sim' }, 'usuario'],
+      [
+        { acao: 'remover', arquivo: ' imports/teo/trakt-1.zip ' },
+        { kind: 'remove', file: 'imports/teo/trakt-1.zip' },
+      ],
+      [{ acao: 'remover' }, 'pedido'],
+      [{ acao: 'outra' }, 'pedido'],
+      // Another CSV, with its mapping (#645).
+      [
+        {
+          acao: 'csv',
+          arquivo: csvFile,
+          tipo: 'notas',
+          'col-titulo': 'Título',
+          'col-ano': 'Ano',
+          'col-nota': 'Nota',
+          escala: '10',
+        },
+        {
+          kind: 'csv',
+          original: 'notas.csv',
+          content: new Uint8Array([97, 10]),
+          mapping: {
+            kind: 'ratings',
+            title: 'Título',
+            year: 'Ano',
+            rating: 'Nota',
+            scale: 10,
+          },
+        },
+      ],
+      [{ acao: 'csv', tipo: 'notas' }, 'arquivo'],
+      [{ acao: 'csv', arquivo: csvFile, tipo: 'outro' }, 'pedido'],
+      [{ acao: 'csv', arquivo: csvFile, tipo: 'vistos', escala: '7' }, 'pedido'],
+      // Her Trakt (#269): her connection or the username of before, a public
+      // profile by its name, @name or address, and another Pessoa's yes.
+      [{ acao: 'trakt' }, { kind: 'trakt-sync', user: null }],
+      [
+        {
+          acao: 'trakt',
+          usuario: 'https://trakt.tv/users/olga-f',
+          consentimento: 'sim',
+        },
+        { kind: 'trakt-sync', user: 'olga-f' },
+      ],
+      [
+        { acao: 'trakt', usuario: '@olga', consentimento: 'sim' },
+        { kind: 'trakt-sync', user: 'olga' },
+      ],
+      [{ acao: 'trakt', usuario: 'olga' }, 'consentimento'],
+      [{ acao: 'trakt', usuario: 'olga f', consentimento: 'sim' }, 'trakt-usuario'],
+    ])('%o → %o', async (fields, expected) => {
+      expect(await parseImport(form(fields))).toEqual(expected)
+    })
+  })
+
+  describe('parseQueue', () => {
+    it.each<[Record<string, string>, QueueAction | null]>([
+      [
+        { acao: 'confirmar', id: 'x-1', filme: ' tt9000303 ' },
+        { kind: 'confirm', id: 'x-1', film: 'tt9000303' },
+      ],
+      [{ acao: 'confirmar', id: 'x-1', filme: '' }, null],
+      [
+        { acao: 'descartar', id: 'x-1', motivo: 'não é filme' },
+        { kind: 'discard', id: 'x-1', reason: 'não é filme' },
+      ],
+      [
+        { acao: 'descartar', id: 'x-1', motivo: '  ' },
+        { kind: 'discard', id: 'x-1', reason: 'ignorar' },
+      ],
+      [{ acao: 'descartar' }, null],
+      [{ acao: 'reprocessar' }, { kind: 'reprocess' }],
+      [{ acao: 'outra', id: 'x' }, null],
+    ])('%o → %o', (fields, expected) => {
+      expect(parseQueue(queueActionInput.read(form(fields)))).toEqual(expected)
+    })
+  })
+
+  // --- the routes' logic, on a stand-in engine ------------------------------------
+
+  function fakeImports(
+    result: Outcome<ImportDone> = {
+      exitCode: 0,
+      output: { notice: 'letterboxd', facts: 12 },
+    },
+    decided: Outcome<QueueDone> = {
+      exitCode: 0,
+      output: { notice: 'confirmado' },
+    },
+    preview: Outcome<CsvPreview> = failure('invalid_usage'),
+  ) {
+    const calls: unknown[] = []
+    const imports: Imports = {
+      page: async (person) => (person === 'teo' ? failure('missing_database') : failure('unknown_person')),
+      queue: async () => failure('outdated_database'),
+      run: async (person, action, author) => {
+        calls.push({ person, action, author })
+        return result
+      },
+      decide: async (action, author) => {
+        calls.push({ action, author })
+        return decided
+      },
+      preview: async (request) => {
+        calls.push(request)
+        return preview
+      },
+    }
+    return { imports, calls }
+  }
+
+  const post = (path: string, fields: Record<string, string | Blob>, headers: Record<string, string> = { Origin: ORIGIN }) =>
+    mutation({
+      search: new URL(path, ORIGIN).searchParams,
+      headers,
+      fields: form(fields),
+    })
+
+  const RSS = { acao: 'rss', usuario: 'olga_farol', consentimento: 'sim' }
+
+  describe('importAction', () => {
+    it('runs the import as the logged-in Dono and says what came in', async () => {
+      const { imports, calls } = fakeImports()
+      const response = await importAction(post('/importar/teo/acao', RSS), 'teo', BRUNO, imports, ORIGIN)
+      expect(response.to).toBeDefined()
+      expect(response.to).toBe('/pessoas/teo/importar?feito=letterboxd')
+      expect(calls).toEqual([
+        {
+          person: 'teo',
+          action: { kind: 'rss', user: 'olga_farol' },
+          author: { name: 'Bruno', email: 'bruno@example.org' },
+        },
+      ])
+    })
+  })
+
+  describe('importAction', () => {
+    it('tells Letterboxd, Trakt and Simkl by what the ZIP holds, IMDb by its ratings or Watchlist CSV, Netflix by its history CSV and Simkl by its JSON', async () => {
+      const { imports, calls } = fakeImports()
+      const upload = (file: File) => importAction(post('/importar/teo/acao', { acao: 'arquivo', arquivo: file }), 'teo', BRUNO, imports, ORIGIN)
+      await upload(letterboxdZip)
+      await upload(traktZip)
+      await upload(imdbCsv)
+      await upload(imdbWatchlist)
+      await upload(simklJson)
+      await upload(simklZip)
+      await upload(tvtimeZip)
+      await upload(netflixCsv)
+      expect(
+        calls.map((call) => {
+          const { action } = call as { action: ImportRun }
+          return action.kind
+        }),
+      ).toEqual(['letterboxd', 'trakt', 'imdb', 'imdb', 'simkl', 'simkl', 'tvtime', 'netflix'])
+      const neither = await upload(new File([new Uint8Array(zipOf([['notas.csv', 'x']]))], 'outro.zip'))
+      expect(neither.to).toBe('/pessoas/teo/importar?erro=origem')
+      const notZip = await upload(zipFile())
+      expect(notZip.to).toBe('/pessoas/teo/importar?erro=origem')
+      const otherCsv = await upload(new File(['Date,Name,Year\n'], 'ratings.csv', { type: 'text/csv' }))
+      expect(otherCsv.to).toBe('/pessoas/teo/importar?erro=origem')
+      expect(calls).toHaveLength(8)
+    })
+  })
+
+  describe('importAction', () => {
+    it('names the form a refusal came from, so the page shows it there', async () => {
+      const { imports } = fakeImports()
+      const refused = await importAction(
+        post('/importar/teo/acao?de=outro', {
+          acao: 'arquivo',
+          arquivo: new File(['x'], 'nada.txt'),
+        }),
+        'teo',
+        BRUNO,
+        imports,
+        ORIGIN,
+      )
+      expect(refused.to).toBe('/pessoas/teo/importar?erro=origem&de=outro')
+      const profile = await importAction(post('/importar/teo/acao?de=perfil', { acao: 'rss', usuario: 'a b' }), 'teo', BRUNO, imports, ORIGIN)
+      expect(profile.to).toBe('/pessoas/teo/importar?erro=usuario&de=perfil')
+    })
+
+    it('brings “Enviar tudo ao Trakt” back to Levar daqui (#1421)', async () => {
+      const { imports, calls } = fakeImports()
+      const response = await importAction(post('/importar/bruno/acao?de=trakt', { acao: 'trakt-enviar' }), 'bruno', BRUNO, imports, ORIGIN)
+      expect(response.to).toMatch(/^\/meu-gosto\/levar\?/)
+      expect(calls).toMatchObject([{ action: { kind: 'trakt-send' } }])
+    })
+
+    it('takes the RSS without the consent box on the Dono’s own page', async () => {
+      const { imports, calls } = fakeImports()
+      const response = await importAction(post('/importar/bruno/acao', { acao: 'rss', usuario: '@olga_farol' }), 'bruno', BRUNO, imports, ORIGIN)
+      expect(response.to).toBe('/meu-gosto/importar?feito=letterboxd')
+      expect(calls).toMatchObject([{ action: { kind: 'rss', user: 'olga_farol' } }])
+    })
+  })
+
+  describe('importAction', () => {
+    it('sends whoever is not a Dono to the login, and refuses another site', async () => {
+      const { imports, calls } = fakeImports()
+      const anonymous = await importAction(post('/importar/teo/acao', RSS), 'teo', null, imports, ORIGIN)
+      expect(anonymous.to).toBe('/entrar')
+      const elsewhere = await importAction(post('/importar/teo/acao', RSS, { Origin: 'https://elsewhere.example' }), 'teo', BRUNO, imports, ORIGIN)
+      expect(elsewhere.status).toBe(403)
+      expect(calls).toEqual([])
+    })
+
+    it('refuses the RSS without her consent, and a file too big, before the engine', async () => {
+      const { imports, calls } = fakeImports()
+      const noConsent = await importAction(post('/importar/teo/acao', { acao: 'rss', usuario: 'olga_farol' }), 'teo', BRUNO, imports, ORIGIN)
+      expect(noConsent.to).toBe('/pessoas/teo/importar?erro=consentimento')
+      const big = await importAction(
+        post('/importar/teo/acao', RSS, {
+          Origin: ORIGIN,
+          'Content-Length': String(MAX_UPLOAD_BYTES + 1),
+        }),
+        'teo',
+        BRUNO,
+        imports,
+        ORIGIN,
+      )
+      expect(big.to).toBe('/pessoas/teo/importar?erro=grande')
+      expect(calls).toEqual([])
+    })
+  })
+
+  describe('importAction', () => {
+    it.each<[ErrorCode, ErrorReason | undefined, string]>([
+      ['invalid_usage', 'trakt_user_missing', 'trakt-usuario'],
+      ['source_unavailable', 'trakt_private', 'trakt-privado'],
+      ['invalid_usage', 'trakt_not_linked', 'trakt-sem'],
+      ['source_unavailable', 'trakt_off', 'trakt-off'],
+      ['source_unavailable', undefined, 'trakt-fonte'],
+    ])('says why her Trakt was not read: %s %s', async (code, reason, erro) => {
+      const { imports, calls } = fakeImports({
+        exitCode: 1,
+        output: {
+          error: {
+            code,
+            message: 'x',
+            ...(reason !== undefined && { reason }),
+          },
+        },
+      })
+      const response = await importAction(post('/importar/teo/acao', { acao: 'trakt' }), 'teo', BRUNO, imports, ORIGIN)
+      expect(response.to).toBe(`/pessoas/teo/importar?erro=${erro}`)
+      expect(calls).toHaveLength(1)
+    })
+
+    it.each<[ErrorCode, string]>([
+      ['invalid_file', '/pessoas/teo/importar?erro=arquivo'],
+      ['invalid_usage', '/pessoas/teo/importar?erro=pedido'],
+      ['missing_rss', '/pessoas/teo/importar?erro=rss'],
+      ['source_unavailable', '/pessoas/teo/importar?erro=fonte'],
+      ['unknown_import', '/pessoas/teo/importar?erro=item'],
+      ['quota_exceeded', '/pessoas/teo/importar?erro=limite-imports'],
+      ['unknown_person', '/pessoas?erro=pessoa'],
+      ['outdated_database', '/pessoas/teo/importar?erro=falha'],
+    ])('says why the engine refused: %s', async (code, location) => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { imports } = fakeImports(failure(code))
+      const response = await importAction(post('/importar/teo/acao', RSS), 'teo', BRUNO, imports, ORIGIN)
+      expect(response.to).toBe(location)
+      expect(log.mock.calls.length).toBe(code === 'outdated_database' ? 1 : 0)
+      log.mockRestore()
+    })
+  })
+})
+
+describe('stremio', () => {
+  // The Stremio add-on on the server (#698): the manifest, the catalogs and
+  // the `subtitles` request that marks a film as opened, by the token in the
+  // path; and the Pessoa's ficha that connects, disconnects and answers the
+  // next-day question. The real engine over the fixture.
+
+  const ORIGIN = 'http://localhost'
+  const BRUNO = {
+    person: 'bruno',
+    name: 'Bruno',
+    email: 'bruno@example.org',
+    admin: false,
+  }
+  const MILAGRES = 'tt9000601'
+  const TOMORROW = { FILMES_HOJE: '2026-11-21' }
+
+  const post = (path: string, fields: [string, string][], origin = ORIGIN) => {
+    const body = new URLSearchParams()
+    for (const [name, value] of fields) body.append(name, value)
+    return command(stremioFormInput, {
+      search: new URL(path, ORIGIN).searchParams,
+      fields: body,
+      headers: { origin },
+    })
+  }
+
+  async function withEngine<A>(fixture: Fixture, task: (engine: ReturnType<typeof makeEngine>) => Promise<A>, vars: Vars = {}) {
+    const engine = makeEngine({ ...fixture.vars, ...RECORDED, ...vars })
+    try {
+      return await task(engine)
+    } finally {
+      await engine.dispose()
+    }
+  }
+
+  const tokenFor = async (fixture: Fixture, person: string) => (await fixture.ok(stremioConnect({ person }))).token
+
+  const body = async (response: Response) => (await response.json()) as Record<string, unknown>
+
+  // the add-on:
+  it('answers her manifest with her catalogs and no stream', async () => {
+    const fixture = useFixture()
+    const token = await tokenFor(fixture, 'teo')
+
+    const response = await withEngine(fixture, (engine) => stremioAddon(engine, token, 'manifest.json'))
+
+    expect(response.status).toBe(200)
+    expect(response.headers.get('access-control-allow-origin')).toBe('*')
+    const manifest = await body(response)
+    const catalogs = manifest.catalogs as Array<Record<string, unknown>>
+    expect(catalogs.at(0)).toEqual({
+      type: 'movie',
+      id: 'recommended',
+      name: 'Recomendados pra você',
+    })
+    expect(catalogs.at(1)).toEqual({
+      type: 'movie',
+      id: 'session',
+      name: 'Sessão de hoje',
+    })
+    // Her Prateleiras by Clima, named by the Clima.
+    expect(catalogs.find((c) => c.id === 'mood-1')).toEqual({
+      type: 'movie',
+      id: 'mood-1',
+      name: expect.stringMatching(/^\p{Lu}/u),
+    })
+    expect(catalogs.at(-1)).toEqual({
+      type: 'movie',
+      id: 'watchlist',
+      name: 'Minha lista',
+    })
+    expect(JSON.stringify(manifest.resources)).not.toContain('stream')
+  })
+
+  it('answers a catalog as Stremio metas, with the extra or without', async () => {
+    const fixture = useFixture()
+    const token = await tokenFor(fixture, 'teo')
+
+    const [plain, extra] = await withEngine(fixture, async (engine) => [
+      await body(await stremioAddon(engine, token, 'catalog/movie/recommended.json')),
+      await body(await stremioAddon(engine, token, 'catalog/movie/recommended/skip=0.json')),
+    ])
+
+    const metas = plain.metas as Array<Record<string, unknown>>
+    expect(metas.length).toBeGreaterThan(0)
+    expect(metas.find((m) => m.id === MILAGRES)).toEqual({
+      id: MILAGRES,
+      type: 'movie',
+      name: 'Pequenos Milagres',
+      poster: expect.stringContaining('image.tmdb.org'),
+      releaseInfo: expect.stringMatching(/^\d{4}$/),
+    })
+    expect(extra).toEqual(plain)
+  })
+
+  it('answers a Clima catalog by its place', async () => {
+    const fixture = useFixture()
+    const token = await tokenFor(fixture, 'teo')
+
+    const response = await withEngine(fixture, (engine) => stremioAddon(engine, token, 'catalog/movie/mood-1.json'))
+
+    expect(response.status).toBe(200)
+    expect(((await body(response)).metas as unknown[]).length).toBeGreaterThan(0)
+  })
+
+  it('a subtitles request marks the film, which is a question the next day', async () => {
+    const fixture = useFixture()
+    const token = await tokenFor(fixture, 'teo')
+
+    const response = await withEngine(fixture, (engine) =>
+      stremioAddon(engine, token, `subtitles/movie/${MILAGRES}/videoHash=abc&videoSize=123.json`),
+    )
+    const panel = await withEngine(fixture, (engine) => stremioPanel(engine, 'teo', 'bruno'), TOMORROW)
+
+    expect(await body(response)).toEqual({ subtitles: [] })
+    expect(panel?.questions).toEqual({
+      today: '2026-11-21',
+      list: [expect.objectContaining({ film: MILAGRES })],
+    })
+  })
+
+  it('an unknown token, catalog or resource is 404', async () => {
+    const fixture = useFixture()
+    const token = await tokenFor(fixture, 'teo')
+
+    const statuses = await withEngine(fixture, async (engine) =>
+      Promise.all(
+        [
+          ['nope', 'manifest.json'],
+          ['nope', 'catalog/movie/recommended.json'],
+          ['nope', `subtitles/movie/${MILAGRES}.json`],
+          [token, 'catalog/movie/other.json'],
+          [token, 'catalog/movie/mood-9.json'],
+          [token, `stream/movie/${MILAGRES}.json`],
+        ].map(async ([t, rest]) => (await stremioAddon(engine, t!, rest!)).status),
+      ),
+    )
+
+    expect(statuses).toEqual([404, 404, 404, 404, 404, 404])
+    expect(stremioPreflight().status).toBe(204)
+  })
+
+  // her Stremio ficha:
+  it('connecting gives the link in the fragment only', async () => {
+    const fixture = useFixture()
+
+    const response = await withEngine(fixture, (engine) =>
+      stremioFormAction(post('/pessoas/bruno/stremio', [['acao', 'conectar']]), 'bruno', BRUNO, engine, ORIGIN),
+    )
+    const location = response.to!
+    const panel = await withEngine(fixture, (engine) => stremioPanel(engine, 'bruno', 'bruno'))
+
+    expect(response.to).toBeDefined()
+    expect(location).toMatch(/^\/meu-gosto\?stremio=conectado#stremio-link=[\w-]{43}$/)
+    expect(panel).toMatchObject({ connected: true, editable: true })
+  })
+
+  it('a Dono connects a Pessoa who is no Dono, never another Dono', async () => {
+    const fixture = useFixture()
+
+    const [teo, vera] = await withEngine(fixture, async (engine) => [
+      await stremioFormAction(post('/pessoas/teo/stremio', [['acao', 'conectar']]), 'teo', BRUNO, engine, ORIGIN),
+      await stremioFormAction(post('/pessoas/vera/stremio', [['acao', 'conectar']]), 'vera', BRUNO, engine, ORIGIN),
+    ])
+    const veraPanel = await withEngine(fixture, (engine) => stremioPanel(engine, 'vera', 'bruno'))
+
+    expect(teo.to).toMatch(/^\/pessoas\/teo\?stremio=conectado#/)
+    expect(vera.to).toBe('/pessoas/vera?stremio=outra-dona#stremio')
+    expect(veraPanel).toEqual({
+      connected: false,
+      since: null,
+      editable: false,
+      questions: { today: '', list: [] },
+    })
+  })
+
+  it('disconnecting stops the link', async () => {
+    const fixture = useFixture()
+    const token = await tokenFor(fixture, 'bruno')
+
+    const response = await withEngine(fixture, (engine) =>
+      stremioFormAction(post('/pessoas/bruno/stremio', [['acao', 'desconectar']]), 'bruno', BRUNO, engine, ORIGIN),
+    )
+    const manifest = await withEngine(fixture, (engine) => stremioAddon(engine, token, 'manifest.json'))
+
+    expect(response.to).toBe('/meu-gosto?stremio=desconectado#stremio')
+    expect(manifest.status).toBe(404)
+  })
+
+  it('a Nota from the home answers the question; "Não vi" from her page too', async () => {
+    const fixture = useFixture()
+    const token = await tokenFor(fixture, 'teo')
+    await withEngine(fixture, async (engine) => {
+      await stremioAddon(engine, token, `subtitles/movie/${MILAGRES}.json`)
+      await stremioAddon(engine, token, 'subtitles/movie/tt9000602.json')
+    })
+
+    const [rated, notSeen, again] = await withEngine(
+      fixture,
+      async (engine) => [
+        await stremioFormAction(
+          post('/pessoas/teo/stremio', [
+            ['acao', 'responder'],
+            ['filme', MILAGRES],
+            ['nota', '8'],
+            ['voltar', 'inicio'],
+          ]),
+          'teo',
+          BRUNO,
+          engine,
+          ORIGIN,
+        ),
+        await stremioFormAction(
+          post('/pessoas/teo/stremio', [
+            ['acao', 'responder'],
+            ['filme', 'tt9000602'],
+            ['nao-vi', 'sim'],
+          ]),
+          'teo',
+          BRUNO,
+          engine,
+          ORIGIN,
+        ),
+        await stremioFormAction(
+          post('/pessoas/teo/stremio', [
+            ['acao', 'responder'],
+            ['filme', MILAGRES],
+            ['nota', '8'],
+          ]),
+          'teo',
+          BRUNO,
+          engine,
+          ORIGIN,
+        ),
+      ],
+      TOMORROW,
+    )
+
+    expect(rated.to).toBe('/?stremio=respondido#stremio')
+    expect(notSeen.to).toBe('/pessoas/teo?stremio=nao-viu#stremio')
+    expect(again.to).toBe('/pessoas/teo?stremio=sem-pergunta#stremio')
+  })
+
+  it('refuses a bad form, another site, no login and an unknown Pessoa', async () => {
+    const fixture = useFixture()
+
+    const statuses = await withEngine(fixture, async (engine) => [
+      (
+        await stremioFormAction(
+          post('/pessoas/teo/stremio', [
+            ['acao', 'responder'],
+            ['filme', MILAGRES],
+            ['nota', '11'],
+          ]),
+          'teo',
+          BRUNO,
+          engine,
+          ORIGIN,
+        )
+      ).status,
+      (await stremioFormAction(post('/pessoas/teo/stremio', [['acao', 'conectar']], 'https://evil.example'), 'teo', BRUNO, engine, ORIGIN)).status,
+      (await stremioFormAction(post('/pessoas/teo/stremio', [['acao', 'conectar']]), 'teo', null, engine, ORIGIN)).to,
+      (await stremioFormAction(post('/pessoas/ninguem/stremio', [['acao', 'conectar']]), 'ninguem', BRUNO, engine, ORIGIN)).status,
+    ])
+
+    expect(statuses).toEqual([400, 403, '/entrar', 404])
   })
 })

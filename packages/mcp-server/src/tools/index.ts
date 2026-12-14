@@ -1,75 +1,65 @@
-// The served tools, in the order `tools/list` shows them. A new tool is a
-// file in this folder and a line here.
-
 import type { Tool } from '../tool.ts'
-import answerBillboard from './answer-billboard.ts'
-import billboard from './billboard.ts'
-import browseCatalog from './browse-catalog.ts'
-import confirmTonight from './confirm-tonight.ts'
-import consult from './consult.ts'
-import contentNotes from './content-notes.ts'
-import deleteSession from './delete-session.ts'
-import editAttendees from './edit-attendees.ts'
-import editSessionRequest from './edit-session-request.ts'
-import evaluate from './evaluate.ts'
-import exportTool from './export.ts'
-import history from './history.ts'
-import household from './household.ts'
-import importQueue from './import-queue.ts'
-import importTool from './import.ts'
-import listAddFilm from './list-add-film.ts'
-import listCreate from './list-create.ts'
-import lists from './lists.ts'
-import openSessions from './open-sessions.ts'
-import person from './person.ts'
-import recommend from './recommend.ts'
-import recordFeedback from './record-feedback.ts'
-import filmDetails from './film-details.ts'
-import recordSeen from './record-seen.ts'
-import releases from './releases.ts'
-import sagaFilms from './saga-films.ts'
-import searchCatalog from './search-catalog.ts'
-import searchSagas from './search-sagas.ts'
-import stats from './stats.ts'
-import searchTags from './search-tags.ts'
-import shelves from './shelves.ts'
-import surprise from './surprise.ts'
-import tip from './tip.ts'
-import verifyAnswer from './verify-answer.ts'
+import {
+  answerBillboardTool,
+  billboardTool,
+  confirmTonightTool,
+  deleteSessionTool,
+  editAttendeesTool,
+  editSessionRequestTool,
+  openSessionsTool,
+  recordFeedbackTool,
+  recordSeenTool,
+  verifyAnswerTool,
+} from './sessions.ts'
+import {
+  browseCatalogTool,
+  contentNotesTool,
+  filmDetailsTool,
+  releasesTool,
+  sagaFilmsTool,
+  searchCatalogTool,
+  searchSagasTool,
+  searchTagsTool,
+} from './catalog.ts'
+import { consultTool, evaluateTool, exportTool, importQueueTool, importTool } from './admin.ts'
+import { historyTool, householdTool, listAddFilmTool, listCreateTool, listsTool, personTool, statsTool } from './people.ts'
+import { recommendTool, shelvesTool, surpriseTool, tipTool } from './recommendation.ts'
+
+// The served tools, in the order `tools/list` shows them.
 
 export const TOOLS: ReadonlyArray<Tool> = [
-  openSessions,
-  recommend,
-  billboard,
-  answerBillboard,
-  verifyAnswer,
-  confirmTonight,
-  surprise,
-  recordFeedback,
-  editAttendees,
-  editSessionRequest,
-  deleteSession,
-  searchCatalog,
-  contentNotes,
-  releases,
-  shelves,
-  tip,
-  filmDetails,
-  browseCatalog,
-  searchTags,
-  person,
-  stats,
-  household,
-  history,
-  listCreate,
-  listAddFilm,
-  lists,
-  searchSagas,
-  sagaFilms,
-  recordSeen,
+  openSessionsTool,
+  recommendTool,
+  billboardTool,
+  answerBillboardTool,
+  verifyAnswerTool,
+  confirmTonightTool,
+  surpriseTool,
+  recordFeedbackTool,
+  editAttendeesTool,
+  editSessionRequestTool,
+  deleteSessionTool,
+  searchCatalogTool,
+  contentNotesTool,
+  releasesTool,
+  shelvesTool,
+  tipTool,
+  filmDetailsTool,
+  browseCatalogTool,
+  searchTagsTool,
+  personTool,
+  statsTool,
+  householdTool,
+  historyTool,
+  listCreateTool,
+  listAddFilmTool,
+  listsTool,
+  searchSagasTool,
+  sagaFilmsTool,
+  recordSeenTool,
   importTool,
-  importQueue,
+  importQueueTool,
   exportTool,
-  consult,
-  evaluate,
+  consultTool,
+  evaluateTool,
 ] as ReadonlyArray<Tool>

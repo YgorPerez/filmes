@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { previewCsv, readImportsPage } from '#/content/imports'
-import { moved, MOVED_TO } from '#/content/moved'
-import { doneOf, importsSearch } from '#/content/imports-search'
-import { PersonImportsScreen } from '#/ui/person-imports'
+import { previewCsv, readImportsPage } from '#/content/people'
+import { moved, MOVED_TO } from '#/content/paths'
+import { doneOf, importsSearch } from '#/content/gallery-search'
+import { PersonImportsScreen } from '#/ui/people'
 
 // A Pessoa's imports, under her page. The Dono's own are under Meu gosto.
 export const Route = createFileRoute('/_owner/pessoas/$pessoa/importar')({

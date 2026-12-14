@@ -1,6 +1,10 @@
-// Python's UTF-8 decoding of bytes: the same text as `TextDecoder`, and on a
-// malformed sequence the message of Python's `UnicodeDecodeError`, which
-// the import shows (`'utf-8' codec can't decode byte 0xff in position 2:
+// Python's whitespace (`str.isspace()`, and `\s` in a `str` pattern) as a RegExp class for the `u` flag.
+// JavaScript's `\s` adds U+FEFF and leaves out U+001C to U+001F and U+0085.
+export const PY_WHITESPACE_CLASS =
+  '[\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u{1680}\\u{2000}-\\u{200a}\\u{2028}\\u{2029}\\u{202f}\\u{205f}\\u{3000}]'
+
+// Python's UTF-8 decoding of bytes: the same text as `TextDecoder`, and on a malformed sequence the message of
+// Python's `UnicodeDecodeError`, which the import shows (`'utf-8' codec can't decode byte 0xff in position 2:
 // invalid start byte`).
 
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -63,17 +67,12 @@ const firstError = (bytes: Uint8Array): string => {
   return "'utf-8' codec can't decode"
 }
 
-export type Decoded =
-  | { readonly text: string; readonly error?: undefined }
-  | { readonly error: string }
+export type Decoded = { readonly text: string; readonly error?: undefined } | { readonly error: string }
 
 /** `bytes.decode('utf-8')`, or with `sig` `bytes.decode('utf-8-sig')`
  * (a leading BOM is dropped, and positions count after it). */
 export const pyDecodeUtf8 = (bytes: Uint8Array, sig = false): Decoded => {
-  const body =
-    sig && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
-      ? bytes.subarray(3)
-      : bytes
+  const body = sig && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.subarray(3) : bytes
   try {
     return { text: decoder.decode(body) }
   } catch {

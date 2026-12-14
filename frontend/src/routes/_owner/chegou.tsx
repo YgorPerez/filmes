@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { ArrivalsScreen, ArrivalsSkeleton } from '#/ui/arrivals'
-import { useListPages } from '#/ui/infinite-list'
+import { ArrivalsScreen, ArrivalsSkeleton } from '#/ui/explore-tabs'
+import { useListPages } from '#/ui/social-queries'
 import { arrivalsQuery } from '#/ui/social-queries'
 
 // The Chegou page (#1176, map #1173): what arrived on the Serviços of the

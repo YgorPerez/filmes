@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 import { APP, HOST_CONFIG, vpsPaths } from '../scripts/deploy-plan.ts'
-import { MAX_UPLOAD_BYTES } from '../src/content/import-action.ts'
+import { MAX_UPLOAD_BYTES } from '../src/content/gallery-search.ts'
 
 const folder = new URL('./', import.meta.url)
 const read = (name: string) => readFileSync(new URL(name, folder), 'utf8')

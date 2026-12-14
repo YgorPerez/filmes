@@ -15,8 +15,7 @@ const calls = vi.hoisted(() => ({
 vi.mock('#/content/sessions', async (original) => ({
   ...(await original<object>()),
   readRequestOptions: () => Promise.resolve(calls.options),
-  draftFor: (note?: string, repeat?: string, household?: string) =>
-    Promise.resolve(note ?? repeat ?? household ?? null),
+  draftFor: (note?: string, repeat?: string, household?: string) => Promise.resolve(note ?? repeat ?? household ?? null),
   readStaleSessions: () => Promise.resolve([]),
   readSessionPage: () =>
     Promise.resolve({
@@ -31,14 +30,13 @@ vi.mock('#/content/catalog-search', async (original) => ({
     return Promise.resolve(query === undefined ? null : { query })
   },
 }))
-vi.mock('#/content/imports', async (original) => ({
+vi.mock('#/content/people', async (original) => ({
   ...(await original<object>()),
   readQueue: () => Promise.resolve({ items: [] }),
 }))
 
 type Fn = (context: object) => unknown
-const option = (route: { options: object }, name: string) =>
-  (route.options as Record<string, unknown>)[name] as Fn
+const option = (route: { options: object }, name: string) => (route.options as Record<string, unknown>)[name] as Fn
 
 beforeEach(() => {
   calls.list = []
@@ -46,30 +44,27 @@ beforeEach(() => {
 })
 
 describe('Nova Sessão', () => {
-  const search = (query: object) =>
-    option(NewSession, 'validateSearch')(query) as Record<string, unknown>
+  const search = (query: object) => option(NewSession, 'validateSearch')(query) as Record<string, unknown>
 
   it('keeps the group to start with as the text it came in', () => {
     expect(search({ presentes: 'bruno,iara' }).presentes).toBe('bruno,iara')
-    expect(search({ presentes: ['bruno', 'iara'] }).presentes).toBe(
-      'bruno,iara',
-    )
+    expect(search({ presentes: ['bruno', 'iara'] }).presentes).toBe('bruno,iara')
     expect(search({ presentes: 'bruno,<b>,iara' }).presentes).toBe('bruno,iara')
     expect(search({ presentes: '<b>' }).presentes).toBeUndefined()
     expect(search({ presentes: 3 }).presentes).toBeUndefined()
   })
 
   it('keeps only the kind, the repeat and the answer it knows', () => {
-    expect(
-      search({ tipo: 'serie', repetir: 's1', programa: 'salvo' }),
-    ).toMatchObject({ tipo: 'serie', repetir: 's1', programa: 'salvo' })
-    expect(search({ tipo: 'filme', repetir: '', programa: 'x' })).toMatchObject(
-      {
-        tipo: undefined,
-        repetir: undefined,
-        programa: undefined,
-      },
-    )
+    expect(search({ tipo: 'serie', repetir: 's1', programa: 'salvo' })).toMatchObject({
+      tipo: 'serie',
+      repetir: 's1',
+      programa: 'salvo',
+    })
+    expect(search({ tipo: 'filme', repetir: '', programa: 'x' })).toMatchObject({
+      tipo: undefined,
+      repetir: undefined,
+      programa: undefined,
+    })
   })
 
   it('reads the options, the search and the draft the address asks', async () => {
@@ -97,10 +92,7 @@ describe('Nova Sessão', () => {
     calls.options = { moods: [], lastHousehold: 'casa-do-bruno' }
     const load = async (search: object) =>
       (
-        (await option(
-          NewSession,
-          'loader',
-        )({ deps: option(NewSession, 'loaderDeps')({ search }) })) as {
+        (await option(NewSession, 'loader')({ deps: option(NewSession, 'loaderDeps')({ search }) })) as {
           draft: unknown
         }
       ).draft
@@ -151,8 +143,6 @@ describe('the Fila', () => {
       queue: { items: [] },
       search: { query: 'perdido' },
     })
-    expect(
-      option(Queue, 'loaderDeps')({ search: { buscar: 'x', para: 'y' } }),
-    ).toEqual({ buscar: 'x', para: 'y' })
+    expect(option(Queue, 'loaderDeps')({ search: { buscar: 'x', para: 'y' } })).toEqual({ buscar: 'x', para: 'y' })
   })
 })

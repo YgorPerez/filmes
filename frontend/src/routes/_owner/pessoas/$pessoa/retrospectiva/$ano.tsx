@@ -5,8 +5,8 @@ import {
   pathYear,
   readYearInReviewPage,
 } from '#/content/stats'
-import { UnknownPerson } from '#/ui/person'
-import { YearInReviewScreen } from '#/ui/year-in-review'
+import { UnknownPerson } from '#/ui/people'
+import { YearInReviewScreen } from '#/ui/stats'
 import { pendingShape } from '#/ui/page-pending'
 
 // A Pessoa's Retrospectiva of a year (#624), from her Estatísticas. No

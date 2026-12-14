@@ -1,8 +1,6 @@
-// The Retrospectiva's loaders (#624, #625) and the Dono gate (`_owner`):
-// a year that is not one, a group with nobody and a Pessoa or a Casa the
-// engine does not know are the 404; the gate sends whoever is not a Dono
-// to the login and reads the push strip only for an admin. The server
-// functions are faked: their own tests run the engine.
+// The Retrospectiva's loaders (#624, #625) and the Dono gate (`_owner`): a year that is not one, a group with nobody
+// and a Pessoa or a Casa the engine does not know are the 404; the gate sends whoever is not a Dono to the login and
+// reads the push strip only for an admin. The server functions are faked: their own tests run the engine.
 import { isNotFound, isRedirect } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Route as Owner } from '#/routes/_owner'
@@ -21,9 +19,7 @@ vi.mock('#/content/stats', async (original) => ({
     answers.asked.push(input.data)
     return Promise.resolve(answers.page)
   },
-}))
-vi.mock('#/content/group-stats', async (original) => ({
-  ...(await original<object>()),
+
   readGroupYearInReviewPage: (input: { data: unknown }) => {
     answers.asked.push(input.data)
     return Promise.resolve(answers.page)
@@ -35,8 +31,7 @@ vi.mock('#/content/operations', async (original) => ({
 }))
 
 type Fn = (context: object) => unknown
-const option = (route: { options: object }, name: string) =>
-  (route.options as Record<string, unknown>)[name] as Fn
+const option = (route: { options: object }, name: string) => (route.options as Record<string, unknown>)[name] as Fn
 
 /** What a call threw, or `undefined` when it returned. */
 async function thrown(run: () => unknown) {
@@ -54,8 +49,7 @@ beforeEach(() => {
 })
 
 describe('a Pessoa’s Retrospectiva', () => {
-  const load = (ano: string) =>
-    option(PersonReview, 'loader')({ params: { pessoa: 'ana', ano } })
+  const load = (ano: string) => option(PersonReview, 'loader')({ params: { pessoa: 'ana', ano } })
 
   it('reads the year of the address', async () => {
     answers.page = { review: {} }
@@ -71,8 +65,7 @@ describe('a Pessoa’s Retrospectiva', () => {
 })
 
 describe('a Casa’s Retrospectiva', () => {
-  const load = (ano: string) =>
-    option(HouseholdReview, 'loader')({ params: { casa: 'casa-1', ano } })
+  const load = (ano: string) => option(HouseholdReview, 'loader')({ params: { casa: 'casa-1', ano } })
 
   it('reads the Casa’s year, and is the 404 otherwise', async () => {
     expect(isNotFound(await thrown(() => load('x')))).toBe(true)
@@ -84,8 +77,7 @@ describe('a Casa’s Retrospectiva', () => {
 })
 
 describe('a group’s Retrospectiva', () => {
-  const load = (ano: string, people: string[]) =>
-    option(GroupReview, 'loader')({ params: { ano }, deps: { people } })
+  const load = (ano: string, people: string[]) => option(GroupReview, 'loader')({ params: { ano }, deps: { people } })
 
   it('needs a year and somebody', async () => {
     expect(isNotFound(await thrown(() => load('2025', [])))).toBe(true)

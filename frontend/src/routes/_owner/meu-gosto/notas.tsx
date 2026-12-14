@@ -1,8 +1,8 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { ratingModeHref } from '#/content/gallery-search'
 import { filmParam, searchFor, searchParam } from '#/content/catalog-search'
-import { isRatingRefusal, writtenCount } from '#/content/rating-form'
-import { readFilmCard, readMyRatings, readRatingQueue } from '#/content/ratings'
+import { isRatingRefusal, writtenCount } from '#/content/gallery-search'
+import { readFilmCard, readMyRatings, readRatingQueue } from '#/content/people'
 import { RatingScreen } from '#/ui/ratings'
 import { pendingShape } from '#/ui/page-pending'
 

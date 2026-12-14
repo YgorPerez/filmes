@@ -1,10 +1,10 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { searchFor, searchParam } from '#/content/catalog-search'
-import { listDone, listRefusal } from '#/content/list-form'
+import { listDone, listRefusal } from '#/content/session-request'
 import { readListEditor } from '#/content/lists'
 import { FilmListEditor } from '#/ui/film-list'
 import { LIST_EDITOR } from '#/ui/film-declared'
-import { useLeaveSheet } from '#/ui/leave-sheet'
+import { useLeaveSheet } from '#/ui/my-data'
 import { pendingShape } from '#/ui/page-pending'
 
 // Her Lista's editor (#596, map #459). Someone else's Lista, or one that

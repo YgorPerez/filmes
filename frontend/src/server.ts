@@ -1,14 +1,17 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-import { handleAuthRequest } from '#/platform/auth'
+import { handleAuthRequest } from '#/platform/owners'
 import { engineReady, warmEngine } from '#/platform/engine'
-import { fontRequest } from '#/platform/fonts'
+import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
-import { startNotificationSender } from '#/platform/notifications'
-import { pwaRequest } from '#/platform/pwa'
-import { requestTimings, withRequestScope } from '#/platform/request-scope'
-import { withServerTiming } from '#/platform/server-timing'
-import { handleTraktRequest } from '#/platform/trakt-page'
-import { loggedPath, withRequestLog } from '#/platform/request-log'
+import { startNotificationSender } from '#/platform/operations'
+import {
+  requestTimings,
+  withRequestScope,
+  withServerTiming,
+  loggedPath,
+  withRequestLog,
+} from '#/platform/server-env'
+import { handleTraktRequest } from '#/platform/imports'
 
 // Filmes-dados reloaded into the live database as the server starts
 // (`platform/engine.ts`, #104); each request waits for it.
@@ -25,15 +28,15 @@ void ready.then(() => {
 void ready.then(() => startNotificationSender())
 
 // The TanStack Start server, with each request logged without the query
-// (`platform/request-log.ts`). The login's `/auth/*` answers before the app
+// (`platform/server-env.ts`). The login's `/auth/*` answers before the app
 // (`platform/auth.ts`), and so do the MCP connector's `/mcp`, `/oauth/*` and
 // their `/.well-known/` metadata (`platform/mcp-endpoint.ts`), and the
-// fonts' `/fonts/*` (`platform/fonts.ts`) and the installable app's
+// fonts' `/fonts/*` (`platform/pwa.ts`) and the installable app's
 // manifest, icons, `/sw.js` and offline page (`platform/pwa.ts`), which
 // need no database. Each request
 // runs in its own scope, where the login leaves the Conta it found
-// (`platform/request-scope.ts`, #516) and the engine its calls' times,
-// which go back as `Server-Timing` (`platform/server-timing.ts`, #888).
+// (`platform/server-env.ts`, #516) and the engine its calls' times,
+// which go back as `Server-Timing` (`platform/server-env.ts`, #888).
 export default createServerEntry({
   fetch: withRequestLog(
     async (

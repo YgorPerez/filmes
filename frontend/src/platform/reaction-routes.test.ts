@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
-// What the pages of a watch of the Histórico and of a Lista read from the address
-// and their loaders (#602): the answers of the reaction and Moderação
-// forms, the 404, and no Curtidas nor comments on a private item.
+// What the pages of a watch of the Histórico and of a Lista read from the address and their loaders (#602): the answers of
+// the reaction and Moderação forms, the 404, and no Curtidas nor comments on a private item.
 
 type Read = (input: { data: object }) => Promise<unknown>
 const reads = vi.hoisted(() => ({
@@ -11,12 +10,12 @@ const reads = vi.hoisted(() => ({
   reactions: vi.fn<Read>(),
 }))
 
-vi.mock('#/content/profile', async (actual) => ({
-  ...(await actual<typeof import('#/content/profile')>()),
+vi.mock('#/content/owner', async (actual) => ({
+  ...(await actual<typeof import('#/content/owner')>()),
   readHistoryWatchPage: reads.entry,
 }))
 vi.mock('#/content/lists', () => ({ readPublicList: reads.list }))
-vi.mock('#/content/reactions', () => ({ readReactions: reads.reactions }))
+vi.mock('#/content/household-collection', async (original) => ({ ...(await original<object>()), readReactions: reads.reactions }))
 
 const { Route: Entry } = await import('#/routes/u/$handle/historico/$id')
 const { Route: List } = await import('#/routes/u/$handle/lista/$id')

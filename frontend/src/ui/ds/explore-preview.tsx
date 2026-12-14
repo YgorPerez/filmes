@@ -1,23 +1,21 @@
 import { useState } from 'react'
 import { Button } from './button'
-import { EmptyState } from './empty-state'
+import { EmptyState } from './notice'
 import { TextField } from './field'
-import { FilterBand } from './filter-band'
+import { FilterBand } from './filter-sheet'
 import { FilterSheet } from './filter-sheet'
 import { activeCount, EMPTY_FILTERS, type FilterState } from './filter-state'
-import { PosterCard, PosterCardSkeleton } from './poster-card'
-import { filterSample, SAMPLE_GROUPS, sampleLabel } from './sample-films'
+import { PosterCard, PosterCardSkeleton } from './poster'
+import { filterSample, SAMPLE_GROUPS, sampleLabel } from './theme-decorators'
 import { Segmented } from './segmented'
 import { SkeletonText } from './skeleton'
-import { TabBar, type Tab } from './tab-bar'
+import { TabBar, type Tab } from './segmented'
 import { Toast, ToastRegion } from './toast'
 
-// The design system at work (#986): a sketch of Explorar at 390px, for the
-// owner's approval before any screen ticket starts. The search, Filmes ·
-// Séries, the band of active filters, the grid of poster cards (or their
-// skeletons, or the empty state), the full-screen filter sheet with its live
-// count, a toast with Desfazer, and the four tabs. Its data is the sample
-// films; it is not a screen of the app.
+// The design system at work (#986): a sketch of Explorar at 390px, for the owner's approval before any screen ticket
+// starts. The search, Filmes · Séries, the band of active filters, the grid of poster cards (or their skeletons, or
+// the empty state), the full-screen filter sheet with its live count, a toast with Desfazer, and the four tabs. Its
+// data is the sample films; it is not a screen of the app.
 
 const HREFS: Record<Tab, string> = {
   today: '#hoje',
@@ -57,13 +55,7 @@ export function ExplorePreview({
       <main className="mx-auto max-w-[1040px] px-4 pt-4 min-[900px]:px-6">
         <h1 className="text-title-l font-stretch-condensed">Explorar</h1>
         <div className="mt-3 grid gap-3">
-          <TextField
-            label="Buscar"
-            hideLabel
-            icon="search"
-            type="search"
-            placeholder="Filme, pessoa ou tag"
-          />
+          <TextField label="Buscar" hideLabel icon="search" type="search" placeholder="Filme, pessoa ou tag" />
           <Segmented
             label="Tipo"
             value={kind}
@@ -75,18 +67,9 @@ export function ExplorePreview({
           />
         </div>
         <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4 min-[900px]:top-16">
-          <FilterBand
-            filters={filters}
-            labelOf={sampleLabel}
-            onChange={change}
-            onOpen={open}
-          />
+          <FilterBand filters={filters} labelOf={sampleLabel} onChange={change} onOpen={open} />
         </div>
-        <PreviewResults
-          loading={loading}
-          films={films}
-          onClear={() => change(EMPTY_FILTERS)}
-        />
+        <PreviewResults loading={loading} films={films} onClear={() => change(EMPTY_FILTERS)} />
       </main>
       <FilterSheet
         open={sheet}
@@ -118,15 +101,7 @@ export function ExplorePreview({
 }
 
 /** The count, then the grid: its skeletons, the empty state or the cards. */
-function PreviewResults({
-  loading,
-  films,
-  onClear,
-}: {
-  loading: boolean
-  films: ReturnType<typeof filterSample>
-  onClear: () => void
-}) {
+function PreviewResults({ loading, films, onClear }: { loading: boolean; films: ReturnType<typeof filterSample>; onClear: () => void }) {
   return (
     <>
       <p className="mt-1 mb-3 text-caption text-fg-2" aria-live="polite">
@@ -140,10 +115,7 @@ function PreviewResults({
         )}
       </p>
       {loading ? (
-        <div
-          aria-busy="true"
-          className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[900px]:grid-cols-6"
-        >
+        <div aria-busy="true" className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[900px]:grid-cols-6">
           {Array.from({ length: 9 }, (_, i) => (
             <PosterCardSkeleton key={i} />
           ))}
@@ -164,12 +136,7 @@ function PreviewResults({
         <ul className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[900px]:grid-cols-6">
           {films.map((film, i) => (
             <li key={film.id}>
-              <PosterCard
-                href={`#${film.id}`}
-                priority={i < 3}
-                seal={i === 0 ? 'Escolha do app' : undefined}
-                film={film}
-              />
+              <PosterCard href={`#${film.id}`} priority={i < 3} seal={i === 0 ? 'Escolha do app' : undefined} film={film} />
             </li>
           ))}
         </ul>

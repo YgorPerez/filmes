@@ -1,11 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readMyModeration } from '#/content/moderation'
-import { moderationSearch } from '#/content/moderation-form'
-import {
-  BlockedScreen,
-  BlockedSkeleton,
-  ModerationNotice,
-} from '#/ui/moderation-notice'
+import { readMyModeration } from '#/content/owner'
+import { moderationSearch } from '#/content/person-action'
+import { BlockedScreen, BlockedSkeleton, ModerationNotice } from '#/ui/profile'
 
 // Bloqueados, under Amigos (#604; its own screen in #993, map #985): whom
 // she blocks, each with Desbloquear. Bloquear and Desbloquear post to

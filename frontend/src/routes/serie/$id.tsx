@@ -4,10 +4,9 @@ import {
   readTitleFrame,
   TITLE_HEADERS,
 } from '#/content/film-page'
-import { signInPath } from '#/content/login-back'
-import { titlePath } from '#/content/paths'
-import { readShowDone, showSearch } from '#/content/show-progress'
-import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-page'
+import { signInPath, titlePath } from '#/content/paths'
+import { readShowDone, showSearch } from '#/content/person-action'
+import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-view'
 import { OpenShell } from '#/ui/shell'
 
 // A Série de TV's page (#529), by its IMDb id: the film page with the

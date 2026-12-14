@@ -7,20 +7,20 @@ import {
   guestImportPath,
   guestJoinSearch,
   type GuestBrought,
-} from '#/content/guest-link'
+  type SessionLinkSearch,
+  votePath,
+} from '#/content/paths'
 import { readLinkSeenCheck } from '#/content/session-link'
-import type { SessionLinkSearch } from '#/content/session-link-address'
-import { nominatePath } from '#/content/nominate-address'
-import { pairwisePath } from '#/content/pairwise-address'
-import { votePath } from '#/content/session-votes-address'
-import { GUEST_IMPORT } from '#/ui/guest-import-refusals'
+import { nominatePath } from '#/content/catalog-search'
+import { pairwisePath } from '#/content/paths'
+import { GUEST_IMPORT } from '#/ui/import-status'
 import { Notice } from '#/ui/ds/notice'
 import { NominateInvite } from '#/ui/nominate'
-import { NOMINATE } from '#/ui/seen-check-tiles'
-import { LinkSeenCheck } from '#/ui/seen-check'
-import { reminderLink } from '#/ui/push-client'
-import { PushOffer } from '#/ui/push-offer'
-import { hasVoted } from '#/ui/link-votes'
+import { NOMINATE } from '#/ui/gallery-query'
+import { LinkSeenCheck } from '#/ui/nominate'
+import { reminderLink } from '#/ui/my-taste-queries'
+import { PushOffer } from '#/ui/my-data'
+import { hasVoted } from '#/ui/request-summary'
 import { LinkFilms, type LinkInvites } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)

@@ -10,39 +10,30 @@ const answers = vi.hoisted(() => ({
 }))
 
 /** A server function that notes its call and answers `value`. */
-const fake = vi.hoisted(
-  () => (name: string, value: () => unknown) => (input?: unknown) => {
-    answers.asked.push(
-      input === undefined ? name : `${name} ${JSON.stringify(input)}`,
-    )
-    return Promise.resolve(value())
-  },
-)
+const fake = vi.hoisted(() => (name: string, value: () => unknown) => (input?: unknown) => {
+  answers.asked.push(input === undefined ? name : `${name} ${JSON.stringify(input)}`)
+  return Promise.resolve(value())
+})
 
-vi.mock('#/content/households', async (original) => ({
+vi.mock('#/content/household-collection', async (original) => ({
   ...(await original<object>()),
   readHouseholdPage: fake('page', () => answers.household),
   readDefaultsChoices: fake('choices', () => ({ moods: [] })),
   readHouseholdCollection: fake('collection', () => []),
-}))
-vi.mock('#/content/household-collection', async (original) => ({
-  ...(await original<object>()),
   readHouseholdListSection: fake('list', () => null),
   readHouseholdStats: fake('stats', () => null),
   readHouseholdShows: fake('shows', () => []),
 }))
-vi.mock('#/content/ratings', () => ({
+vi.mock('#/content/people', () => ({
   readFilmCard: fake('card', () => ({ id: 'tt9000601' })),
 }))
 vi.mock('#/content/catalog-search', async (original) => ({
   ...(await original<object>()),
-  searchFor: (query: string | undefined) =>
-    Promise.resolve(query === undefined ? null : { query }),
+  searchFor: (query: string | undefined) => Promise.resolve(query === undefined ? null : { query }),
 }))
 
 type Fn = (context: object) => unknown
-const option = (route: { options: object }, name: string) =>
-  (route.options as Record<string, unknown>)[name] as Fn
+const option = (route: { options: object }, name: string) => (route.options as Record<string, unknown>)[name] as Fn
 
 beforeEach(() => {
   answers.household = 'unknown'
@@ -50,10 +41,7 @@ beforeEach(() => {
 })
 
 describe('a Casa’s page', () => {
-  const load = () =>
-    option(Household, 'loader')({ params: { casa: 'casa-1' } }) as Promise<
-      Record<string, unknown>
-    >
+  const load = () => option(Household, 'loader')({ params: { casa: 'casa-1' } }) as Promise<Record<string, unknown>>
 
   it('is the 404 for a Casa she is not in', async () => {
     const error = await load().then(

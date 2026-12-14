@@ -1,8 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { TITLE_HEADERS } from '#/content/film-page'
-import { signInPath } from '#/content/login-back'
-import { readNamePage } from '#/content/name-page'
-import { NameScreen, UnknownName } from '#/ui/name-page'
+import { TITLE_HEADERS, readNamePage } from '#/content/film-page'
+import { signInPath } from '#/content/paths'
+import { NameScreen, UnknownName } from '#/ui/film-view'
 import { pendingShape } from '#/ui/page-pending'
 import { OpenShell } from '#/ui/shell'
 

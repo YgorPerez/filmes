@@ -1,6 +1,126 @@
-// The app server's environment variables, each one named here and nowhere
-// else. Read on each call, so a variable set while the server runs counts.
-// On the VPS they come from `/opt/filmes/app.env` (ADR 0006).
+import { AsyncLocalStorage } from 'node:async_hooks'
+import type { Engine } from '@filmes/engine'
+import { createHash } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
+import { DatabasePool, connectionCache } from '@filmes/engine/sqlite-pool'
+import { observer } from '@filmes/engine/sqlite-observer'
+
+// The log of each request on the server, modeled on pesquisa-relacionamentos
+// (`frontend/src/platform/request-log.ts`): one stdout line per request, `GET /sessoes 200 12ms`, which `docker logs`
+// shows. The query and the fragment stay out (an OAuth `code`, a search), as does a Stremio add-on token (#698), and
+// the body, the cookies, the e-mail and the IP never enter the line (map #72, "Observability").
+
+type Fetch<Rest extends unknown[]> = (request: Request, ...rest: Rest) => Response | Promise<Response>
+
+type Options = {
+  /** Where the line goes. On the server, the stdout `docker logs` reads. */
+  write?: (line: string) => void
+  /** Milliseconds from a clock that only moves forward. */
+  now?: () => number
+}
+
+/** The path as the log writes it: a Stremio add-on path (#698) carries its
+ * token in the second segment, which becomes `-`. */
+export const loggedPath = (url: string) => new URL(url).pathname.replace(/^\/stremio\/[^/]*/, '/stremio/-')
+
+/** Wraps the server's `fetch`. `rest` are the options Start passes after the
+ * request, which go on as they came. */
+export function withRequestLog<Rest extends unknown[]>(
+  fetch: Fetch<Rest>,
+  { write = console.log, now = () => performance.now() }: Options = {},
+): (request: Request, ...rest: Rest) => Promise<Response> {
+  return async (request, ...rest) => {
+    const start = now()
+    const line = (status: number) => `${request.method} ${loggedPath(request.url)} ${status} ${Math.round(now() - start)}ms`
+    let response: Response
+    try {
+      response = await fetch(request, ...rest)
+    } catch (error) {
+      write(line(500))
+      throw error
+    }
+    write(line(response.status))
+    return response
+  }
+}
+
+// The Conta of the web request (#516, map #458): the login sets it as it finds the Dono (`auth.ts`), and the app's
+// engine runs every operation of the request with it (`engine.ts`), so each Conta sees only its own Pessoas and
+// Sessions. One scope per request, opened by the server (`server.ts`); outside one (a test, the start-up reload)
+// there is no Conta. Server only.
+//
+// The scope also keeps how long each engine call of the request took (#888), which the server sends back as
+// `Server-Timing`, and what the request worked out once for all its server functions (`requestMemo`, #995).
+
+/** One engine call of the request: who called it and how long it took. */
+export type EngineTiming = {
+  readonly name: string
+  readonly ms: number
+  /** A part of a call (`timedPart`, #1085), inside its call's time. */
+  readonly part?: true
+}
+
+type Scope = {
+  account: string | null
+  readonly timings: EngineTiming[]
+  /** `GET /sessoes/nova`: the method and the path, never the query. */
+  readonly label: string
+  /** What `requestMemo` worked out, by key. */
+  readonly memo: Map<string, unknown>
+}
+
+const scope = new AsyncLocalStorage<Scope>()
+
+/** Runs one request in a scope of its own, with no Conta yet. `label` names
+ * the request in the slow-call log line. */
+export const withRequestScope = <A>(run: () => A, label = ''): A => scope.run({ account: null, timings: [], label, memo: new Map() }, run)
+
+/** The request's Conta, found by the login. */
+export function setRequestAccount(account: string): void {
+  const current = scope.getStore()
+  if (current) current.account = account
+}
+
+/** The request's Conta, if the login found one. */
+export const requestAccount = (): string | undefined => scope.getStore()?.account ?? undefined
+
+/** Keeps one engine call's time in the request's scope; none outside. */
+function recordEngineTiming(timing: EngineTiming): void {
+  scope.getStore()?.timings.push(timing)
+}
+
+/** The engine calls of the request so far, in the order they ended. */
+export const requestTimings = (): readonly EngineTiming[] => scope.getStore()?.timings ?? []
+
+/** The request's label (`GET /sessoes/nova`), empty outside a scope. */
+const requestLabel = (): string => scope.getStore()?.label ?? ''
+
+/** `compute()` once per request under `key`: a page rendered on the server
+ * calls a dozen server functions, and each would look the Dono up again
+ * (#995). Outside a scope it computes every time. */
+export function requestMemo<A>(key: string, compute: () => A): A {
+  const memo = scope.getStore()?.memo
+  if (!memo) return compute()
+  if (!memo.has(key)) memo.set(key, compute())
+  return memo.get(key) as A
+}
+
+// Whether a form post came from this site, for the Link da Sessão's
+// routes: the group swipe's Votos (#182) and the Perguntas par a par
+// (#181). Server only.
+
+/** A form of this site. The link's pages send no referrer
+ * (`no-referrer`), so a browser posts their forms with `Origin: null`;
+ * then `Sec-Fetch-Site`, which a page cannot forge, says where the form
+ * was. Without it, the `Origin` must be this site's. */
+export function fromThisSite(request: Pick<Request, 'headers'>, origin: string | undefined): boolean {
+  const site = request.headers.get('sec-fetch-site')
+  if (site !== null) return site === 'same-origin'
+  return origin !== undefined && request.headers.get('origin') === origin
+}
+
+// The app server's environment variables, each one named here and nowhere else. Read on each call, so a variable set
+// while the server runs counts. On the VPS they come from `/opt/filmes/app.env` (ADR 0006).
 
 const optional = (value: string | undefined) => value?.trim() || undefined
 
@@ -27,3 +147,254 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
   /** The e2e's stand-in for Google; ignored unless APP_ORIGIN is local. */
   GOOGLE_STUB_ORIGIN: optional(env.GOOGLE_STUB_ORIGIN),
 })
+
+// How long each engine call of a request took (#888, map #887): the app's engine (`engine.ts`) times every `run`,
+// keeps it in the request's scope (`server-env.ts`) and writes a log line for a call over `SLOW_ENGINE_MS`; the
+// server (`server.ts`) sends the request's calls back as `Server-Timing`, which the browser's network panel shows,
+// with the parts a call names (the Estatísticas' sections, #1085). A call is named by the function that called the
+// engine (`options`, `seedTiles`), read from the stack: no Pessoa, no slug, no query ever enters the name. Server
+// only.
+
+/** An engine call slower than this gets a log line. */
+const SLOW_ENGINE_MS = 500
+
+/** At most this many calls go in the header; the total always does. */
+const MAX_ENTRIES = 40
+
+/** The name of the timing wrapper's own frame, which the stack skips. */
+const WRAPPER = 'timedEngineRun'
+
+/** The name of the function that called the engine, from a stack trace:
+ * the first frame after the wrapper's, `options` of `Object.options`, the
+ * file's name for an anonymous one; `engine` when there is none. */
+export function callerOf(stack: string | undefined): string {
+  const lines = (stack ?? '').split('\n')
+  const after = lines.findIndex((line) => line.includes(WRAPPER))
+  for (const line of lines.slice(after + 1)) {
+    const frame = /^\s*at (?:async )?(?:(.+?) \()?(.+?)(?::\d+)*\)?$/.exec(line)
+    if (!frame) continue
+    const [, fn, file = ''] = frame
+    const name = fn?.split('.').at(-1)
+    const base = file
+      .split(/[/\\]/)
+      .at(-1)
+      ?.replace(/[-.][^-.]*$/, '')
+    const chosen = name && name !== '<anonymous>' ? name : base
+    const clean = (chosen ?? '').replace(/[^\w-]/g, '')
+    return clean === '' ? 'engine' : clean
+  }
+  return 'engine'
+}
+
+/** `base`, each call timed into the request's scope, and a log line for a
+ * call over `SLOW_ENGINE_MS`. `now` and `write` are for the tests. */
+export function timedEngine(
+  base: Engine,
+  { now = () => performance.now(), write = (line: string) => console.log(line) }: { now?: () => number; write?: (line: string) => void } = {},
+): Engine {
+  const run: Engine['run'] = async function timedEngineRun(effect, options) {
+    const site = new Error('engine call')
+    const name = callerOf(site.stack)
+    // The parts the call names (`timedPart`, #1085), as `statsPage.crew`.
+    const onTiming = (part: string, partMs: number) => {
+      options?.onTiming?.(part, partMs)
+      recordEngineTiming({ name: `${name}.${part}`, ms: partMs, part: true })
+    }
+    const start = now()
+    try {
+      return await base.run(effect, { ...options, onTiming })
+    } finally {
+      const ms = now() - start
+      recordEngineTiming({ name, ms })
+      if (ms > SLOW_ENGINE_MS) {
+        const label = requestLabel()
+        write(`engine: slow ${name} ${Math.round(ms)}ms${label ? ` (${label})` : ''}`)
+      }
+    }
+  }
+  return { run, dispose: base.dispose }
+}
+
+/** `Server-Timing` for the request's engine calls: one entry per call and
+ * per part a call named, in the order they ended
+ * (`e1;desc="options";dur=12.3`), and the calls' sum as `engine`, without
+ * the parts, which are inside their calls. Undefined when the request ran
+ * none. */
+export function serverTimingHeader(timings: readonly EngineTiming[]): string | undefined {
+  if (timings.length === 0) return undefined
+  const dur = (ms: number) => Math.round(ms * 10) / 10
+  const calls = timings.filter((t) => t.part !== true)
+  const total = calls.reduce((sum, t) => sum + t.ms, 0)
+  return [
+    `engine;desc="${calls.length} engine calls";dur=${dur(total)}`,
+    ...timings.slice(0, MAX_ENTRIES).map((t, i) => `e${i + 1};desc="${t.name}";dur=${dur(t.ms)}`),
+  ].join(', ')
+}
+
+/** `response` with the request's `Server-Timing`; a response whose headers
+ * cannot change (a fetched one) is copied first. */
+export function withServerTiming(response: Response, timings: readonly EngineTiming[]): Response {
+  const header = serverTimingHeader(timings)
+  if (header === undefined) return response
+  try {
+    response.headers.append('Server-Timing', header)
+    return response
+  } catch {
+    const copy = new Response(response.body, response)
+    copy.headers.append('Server-Timing', header)
+    return copy
+  }
+}
+
+// `auth.sqlite`: web sessions, Google login attempts, the MCP OAuth clients, codes and tokens (#120), and the Session
+// link signing key (#180). Losing the database forces a new login and invalidates links already shared (ADR 0005).
+// Append migrations here and never edit an applied one. Both images open the same file during a deploy, so changes
+// must be additive.
+const migrations: readonly string[] = [
+  // `email` and not the Pessoa: the Dono gate runs again on every request
+  // (`auth.ts`), so a Pessoa who stops being Dono is out at once.
+  `CREATE TABLE web_sessions (token_hash TEXT PRIMARY KEY, email TEXT NOT NULL,
+    expires_at INTEGER NOT NULL) STRICT;
+  CREATE TABLE google_attempts (state_hash TEXT PRIMARY KEY,
+    browser_hash TEXT NOT NULL, verifier TEXT NOT NULL, purpose TEXT NOT NULL,
+    payload TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT;`,
+  // The MCP connector's OAuth (#120, `oauth-server.ts`). Clients come from
+  // dynamic registration and are public (no secret). A grant is one
+  // connection of one client for one email; its codes and tokens are stored
+  // by their hash and go when the grant goes. `email`, as in `web_sessions`:
+  // the Dono gate runs again on every token use.
+  `CREATE TABLE oauth_clients (client_id TEXT PRIMARY KEY, name TEXT NOT NULL,
+    redirect_uris TEXT NOT NULL, created_at INTEGER NOT NULL) STRICT;
+  CREATE TABLE oauth_codes (code_hash TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES oauth_clients ON DELETE CASCADE,
+    redirect_uri TEXT NOT NULL, code_challenge TEXT NOT NULL,
+    scope TEXT NOT NULL, resource TEXT NOT NULL, email TEXT NOT NULL,
+    expires_at INTEGER NOT NULL) STRICT;
+  CREATE TABLE oauth_grants (grant_id TEXT PRIMARY KEY,
+    client_id TEXT NOT NULL REFERENCES oauth_clients ON DELETE CASCADE,
+    email TEXT NOT NULL, scope TEXT NOT NULL, resource TEXT NOT NULL,
+    created_at INTEGER NOT NULL) STRICT;
+  CREATE TABLE oauth_tokens (token_hash TEXT PRIMARY KEY,
+    grant_id TEXT NOT NULL REFERENCES oauth_grants ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('access', 'refresh')),
+    expires_at INTEGER NOT NULL) STRICT;
+  CREATE INDEX oauth_tokens_grant ON oauth_tokens (grant_id);`,
+  // Stable signing key shared by both images. A Session link expires
+  // against the live Session file, independently of this database.
+  `CREATE TABLE session_link_key (id INTEGER PRIMARY KEY CHECK (id = 1),
+    secret BLOB NOT NULL CHECK (length(secret) = 32)) STRICT;`,
+  // A grant row exists only with consent. Tokens are encrypted with the VPS
+  // key, separately from the data repository and the derived database.
+  `CREATE TABLE trakt_grants (person TEXT PRIMARY KEY, identity_hash TEXT NOT NULL,
+    tokens BLOB NOT NULL, expires_at INTEGER NOT NULL, refresh_until INTEGER NOT NULL DEFAULT 0) STRICT;
+  CREATE TABLE trakt_attempts (person TEXT PRIMARY KEY, state_hash TEXT NOT NULL,
+    session_hash TEXT NOT NULL REFERENCES web_sessions(token_hash) ON DELETE CASCADE,
+    verifier TEXT NOT NULL, expires_at INTEGER NOT NULL, claimed INTEGER NOT NULL DEFAULT 0) STRICT;`,
+  // The MCP connector's device flow (#433, RFC 8628). Both codes are stored
+  // by their hash; `email` is set when a Dono approves on the page, and the
+  // row goes when the client trades it or it expires.
+  `CREATE TABLE oauth_device_codes (device_hash TEXT PRIMARY KEY,
+    user_hash TEXT NOT NULL UNIQUE,
+    client_id TEXT NOT NULL REFERENCES oauth_clients ON DELETE CASCADE,
+    scope TEXT NOT NULL, resource TEXT NOT NULL, email TEXT,
+    denied INTEGER NOT NULL DEFAULT 0, polled_at INTEGER NOT NULL DEFAULT 0,
+    expires_at INTEGER NOT NULL) STRICT;`,
+  // The account of a web session (#497): the gate is the account, which
+  // Google's `sub` names, and no longer the e-mail. A session from before
+  // has none and finds it by its e-mail.
+  `ALTER TABLE web_sessions ADD COLUMN account TEXT;`,
+  // The sign-ups of the last hour (#527), by the hash of the client's IP:
+  // the login callback refuses a new account past `[sign_ups]
+  // per_hour_per_ip` of `config/limits.toml`, and drops each row an hour
+  // after it was written.
+  `CREATE TABLE sign_ups (ip_hash TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+  CREATE INDEX sign_ups_ip ON sign_ups (ip_hash, at);`,
+  // The MCP connector on accounts (#524): a grant keeps its account, and so
+  // do the code and the device code that lead to one. `email` stays, NOT
+  // NULL, for the image of before during a deploy. A grant from before has
+  // none: its e-mail finds the account once, and the grant keeps it.
+  `ALTER TABLE oauth_codes ADD COLUMN account TEXT;
+  ALTER TABLE oauth_grants ADD COLUMN account TEXT;
+  ALTER TABLE oauth_device_codes ADD COLUMN account TEXT;`,
+]
+
+export const tokenHash = (token: string) => createHash('sha256').update(token).digest('base64url')
+
+function migrateAuth(path: string, changes: readonly string[] = migrations) {
+  const db = new DatabaseSync(path)
+  try {
+    observer?.opened('auth', db)
+    db.exec(
+      // `secure_delete`: a deleted row's bytes are zeroed, not left in a
+      // free page (#606).
+      'PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;',
+    )
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL) STRICT')
+      for (const [index, sql] of changes.entries()) {
+        const version = index + 1
+        const checksum = tokenHash(sql)
+        const applied = db.prepare('SELECT checksum FROM schema_migrations WHERE version = ?').get(version)
+        if (applied && applied.checksum !== checksum) throw new Error(`Migration ${version} changed after being applied.`)
+        if (!applied) {
+          db.exec(sql)
+          db.prepare('INSERT INTO schema_migrations VALUES (?, ?)').run(version, checksum)
+        }
+      }
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+    return db
+  } catch (error) {
+    db.close()
+    throw error
+  }
+}
+
+const pool = new DatabasePool()
+process.once('exit', () => pool.close())
+
+type Session = { email: string; account: string | null; expires: number }
+const sessions = connectionCache<Session>()
+
+function session(db: DatabaseSync, hash: string, now: number) {
+  const { cache, version } = sessions(db)
+  const hit = cache.get(hash, version)
+  if (hit) return hit.expires > now ? hit : null
+  const row = db.prepare('SELECT email, account, expires_at FROM web_sessions WHERE token_hash = ? AND expires_at > ?').get(hash, now)
+  if (typeof row?.email !== 'string') return null
+  const value = {
+    email: row.email,
+    account: typeof row.account === 'string' ? row.account : null,
+    expires: Number(row.expires_at),
+  }
+  cache.set(hash, version, value)
+  return value
+}
+
+/** The caller closes the lease. Migration probes and in-memory databases
+ * have independent lifetimes. */
+export function openAuthDatabase(path: string, changes?: readonly string[]) {
+  const db = changes || path === ':memory:' ? migrateAuth(path, changes) : pool.take(path, migrateAuth)
+  let closed = false
+  const close = () => {
+    if (closed) return
+    closed = true
+    pool.release(db)
+  }
+  return {
+    prepare: db.prepare.bind(db),
+    exec: db.exec.bind(db),
+    get isTransaction() {
+      return db.isTransaction
+    },
+    session: (hash: string, now: number) => session(db, hash, now),
+    close,
+    [Symbol.dispose]: close,
+  }
+}
+
+export type AuthDatabase = ReturnType<typeof openAuthDatabase>

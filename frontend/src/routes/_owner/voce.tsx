@@ -1,6 +1,6 @@
 import { createFileRoute, getRouteApi } from '@tanstack/react-router'
 import { statsPath } from '#/content/paths'
-import { YouLanding } from '#/ui/tab-landings'
+import { YouLanding } from '#/ui/feed'
 import { pendingShape } from '#/ui/page-pending'
 
 // Você's landing (#987): who is logged in, her taste, her record, her

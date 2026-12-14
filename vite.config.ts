@@ -34,16 +34,26 @@ export default defineConfig({
   test: {
     include: ['scripts/**/*.test.ts', '.github/scripts/**/*.test.ts'],
     environment: 'node',
-    coverage: {
-      provider: 'v8',
-      reporter: ['text-summary', 'json'],
-      include: ['scripts/**/*.ts', '.github/scripts/**/*.ts'],
-    },
   },
   fmt: {
     // The pesquisa-relacionamentos style: single quotes, no semicolons, 80
     // columns.
     printWidth: 80,
+    overrides: [
+      {
+        files: ['frontend/src/{content,platform,ui}/**/*.{ts,tsx}'],
+        options: { printWidth: 150 },
+      },
+      {
+        files: [
+          'packages/engine/src/**/*.ts',
+          'packages/engine/test/*/*.test.ts',
+          'packages/engine/test/{catalog,runtime,rebuild,data-store-git}.test.ts',
+          'packages/mcp-server/**/*.ts',
+        ],
+        options: { printWidth: 130 },
+      },
+    ],
     singleQuote: true,
     semi: false,
     trailingComma: 'all',

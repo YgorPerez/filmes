@@ -1,8 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { searchFor } from '#/content/catalog-search'
-import { readQueue } from '#/content/imports'
-import { queueSearch } from '#/content/queue-search'
-import { QueueScreen } from '#/ui/queue'
+import { readQueue } from '#/content/people'
+import { queueSearch } from '#/content/catalog-search'
+import { QueueScreen } from '#/ui/film-list'
 import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/meu-gosto/fila')({

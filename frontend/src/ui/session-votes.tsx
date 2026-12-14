@@ -1,72 +1,110 @@
-import { buttonVariants, REWATCH } from './session-actions'
-import { FIELD } from './ds/field-class'
-import { Option } from './ds/option'
-import { VOTE_ASK, VOTES, SIDE } from './vote-sides'
-import { AppLink } from './ds/button'
-import { votesSubmit } from '#/content/link-mutations'
-import { MutationForm } from '#/ui/post-form'
+import { buttonVariants } from './session-actions'
+import { REWATCH } from './billboard-lines'
+import { ActionHint, PressedPill } from './ds/segmented'
+import { formButtonClass, FIELD, CHOSEN_PRESSED } from './ds/button-class'
+import { NEVER_AGAIN } from './account-labels'
+import type { VoteDeck, DealAsk, PhoneDeal, PhoneFilm } from '#/platform/session-votes'
+import { useEffect, useState, useEffectEvent, useRef, type FormEventHandler, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import {
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  type FormEventHandler,
-  type MouseEvent,
-  type ReactNode,
-  type RefObject,
-} from 'react'
-import {
-  votePath,
-  type VoteNotice,
-  type VoteRefusal,
-} from '#/content/session-votes-address'
-import type { VoteDeck } from '#/platform/session-votes'
-import { useMutationSubmit, useHydrated } from './mutation-submit'
-import { InlineIcon } from './ds/icons'
-import { Avatar } from './ds/avatar'
-import { Alert, PostFailed } from './ds/status'
-import { CHOSEN_PRESSED } from './ds/chosen'
-import { linkContentNotes, linkPredictionBreakdown } from '#/content/film-page'
-import { ContentNotesLoader } from './content-notes-loader'
-import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
-import { SessionFilmSheet } from './session-film-sheet'
-import { takeSheet } from './film-sheet-back'
-import { SheetWantedToggle } from './household-list-toggle'
-import { RewatchToggle } from './film-sheet-rewatch'
-import { LinkFilmList, VotedOptions } from './session-link'
-import { NeverAgainButton } from './never-again'
-import { NEVER_AGAIN } from './taste-labels'
-import { VoteCard } from './vote-card'
-import { draftKey, useDraft, writeDraft, refillDeck } from './vote-refill'
-import {
+  type Vote,
   cueOf,
   placed,
   resting,
   useSwipe,
   useThrow,
   type Cue,
-  type Vote,
-} from './vote-swipe'
-import { SwipeTint } from './vote-cue'
-import { SwipeTutorial } from './vote-tutorial'
-import { useTutorial } from './vote-tutorial-pose'
-import {
-  markSwipeTutorial,
-  readVoteBatch,
-  readVoteDeck,
-  saveVoteNo,
-} from '#/content/session-link'
-import { useLiveVotes, type LiveVotes } from './vote-live'
-import { BusyLabel } from './ds/busy-label'
+  VOTE_ASK,
+  VOTES,
+  SIDE,
+  refillDeck,
+  draftKey,
+  writeDraft,
+  useDraft,
+  type LiveVotes,
+  useLiveVotes,
+  saveVoting,
+  answer,
+  asked,
+  asking,
+  begin,
+  dealt,
+  skip,
+  startTurns,
+  together,
+  undo,
+  undoneNo,
+  unfinished,
+  loading,
+  pass,
+  waitingAfter,
+  type TurnPost,
+  type Turns,
+  type KeptPhone,
+  type SavedTurns,
+} from './vote-sides'
+import { SwipeTint, SwipeTutorial, useTutorial } from './session-frame'
+import { votePath, type VoteNotice, type VoteRefusal, sessionPath } from '#/content/paths'
+import { Option } from './ds/option'
+import { AppLink, BusyLabel } from './ds/button'
+import { votesSubmit, markSwipeTutorial, readVoteBatch, readVoteDeck, saveVoteNo } from '#/content/session-link'
+import { MutationForm, useHydrated } from './post-form'
+import { useMutationSubmit } from './mutation-submit'
+import { InlineIcon } from './ds/icons'
+import { Avatar } from './ds/avatar'
+import { Alert, PostFailed } from './ds/notice'
+import { linkContentNotes, linkPredictionBreakdown } from '#/content/film-page'
+import { ContentNotesLoader, PredictionBreakdownLoader } from './film-declared'
+import { SessionFilmSheet } from './film-view'
+import { takeSheet } from './came-from'
+import { SheetWantedToggle } from './guest-link'
+import { LinkFilmList, VotedOptions } from './session-link'
+import { VoteCard } from './vote-card'
+import type { LinkPerson } from '#/platform/session-link'
+import { PosterCover, TapeCase } from './ds/film-cover'
+import { openStorage } from './billboard-marks'
+import { WatchProvidersBlock } from './explore-tabs'
 
-// Nada agradou? on the swipe (#1586): her deck and then her batch of 5
-// ended with no sim, so the vote asks what she wants tonight instead of a
-// third batch, as the Cartaz does after two lists with nothing kept
-// (#549): the Clima chips and the request box. It sits in the deck's form,
-// above the recap: "Pedir outra lista" sends her answers with what she
-// asked for (`pedir-clima`, `pedido`), and the Session is redone with it.
+// Já vi, mas reveria in the swipe's film sheet (#401): a pill that stays pressed. It is no answer of the deck: it
+// goes with her Voto on the film, the film stays on the list, and her Já visto of it weighs nothing against it. A Vi
+// e gostei / Vi e não gostei on the film wins over it.
 
-export function VoteAsk({
+function RewatchToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <ActionHint hint={on ? REWATCH.sheetOn : null}>
+      <PressedPill pressed={on} onChange={onChange}>
+        {REWATCH.sheet}
+      </PressedPill>
+    </ActionHint>
+  )
+}
+
+// Nunca mais (#400): a film Veto in one tap, each person for herself. The film leaves the list as a Trocado of hers,
+// and the Veto is recorded on her at once. Buttons, never a swipe gesture.
+//
+// - On the Cartaz, the first item of a card's ⋯ (#1409,
+//   `billboard-card-marks.tsx`): pressed, it turns the Trocar on
+//   (`withSwap`), and the text says `nunca mais`.
+// - In a film's sheet on the Link da Sessão (#377), a Presente's answer
+//   for that film, sent with her Votos.
+
+/** The film sheet's button, with what it does under it, on the sheet's
+ * dark foot. */
+function NeverAgainButton({ onPress }: { onPress: () => void }) {
+  return (
+    <ActionHint hint={NEVER_AGAIN.hint}>
+      <button type="button" onClick={onPress} className={formButtonClass({ variant: 'option' })}>
+        {NEVER_AGAIN.label}
+      </button>
+    </ActionHint>
+  )
+}
+
+// Nada agradou? on the swipe (#1586): her deck and then her batch of 5 ended with no sim, so the vote asks what she
+// wants tonight instead of a third batch, as the Cartaz does after two lists with nothing kept (#549): the Clima
+// chips and the request box. It sits in the deck's form, above the recap: "Pedir outra lista" sends her answers with
+// what she asked for (`pedir-clima`, `pedido`), and the Session is redone with it.
+
+function VoteAsk({
   moods,
   sending = false,
 }: {
@@ -75,22 +113,15 @@ export function VoteAsk({
   sending?: boolean
 }) {
   return (
-    <section
-      aria-labelledby="pedir-votos"
-      className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
-    >
-      <h2
-        id="pedir-votos"
-        className="text-title-m font-stretch-condensed text-balance"
-      >
+    <section aria-labelledby="pedir-votos" className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl">
+      <h2 id="pedir-votos" className="text-title-m font-stretch-condensed text-balance">
         {VOTE_ASK.title}
       </h2>
       <p className="text-caption text-pretty text-fg-2">{VOTE_ASK.lead}</p>
       {moods.length > 0 && (
         <fieldset className="flex flex-col gap-xs">
           <legend className="mb-xs text-control-s">
-            {VOTE_ASK.moods}{' '}
-            <span className="font-normal text-fg-2">{VOTE_ASK.moodsHint}</span>
+            {VOTE_ASK.moods} <span className="font-normal text-fg-2">{VOTE_ASK.moodsHint}</span>
           </legend>
           <div className="flex flex-wrap gap-sm">
             {moods.map((mood) => (
@@ -103,8 +134,7 @@ export function VoteAsk({
       )}
       <label className="flex flex-col gap-xs">
         <span className="text-control-s">
-          {VOTE_ASK.request}{' '}
-          <span className="font-normal text-fg-2">{VOTE_ASK.requestHint}</span>
+          {VOTE_ASK.request} <span className="font-normal text-fg-2">{VOTE_ASK.requestHint}</span>
         </span>
         <textarea name="pedido" rows={2} className={FIELD} />
       </label>
@@ -171,12 +201,7 @@ type Film = VoteDeck['films'][number]
 /** The Votos cast so far, a film each in order, and what the live region
  * says. After each Voto, the next card's title takes the focus; after the
  * last, the recap's title, and the live region says the count. */
-function useVotes(
-  films: readonly Film[],
-  kept: readonly Vote[],
-  draft: string | null,
-  rewatch: ReturnType<typeof useRewatch>,
-) {
+function useVotes(films: readonly Film[], kept: readonly Vote[], draft: string | null, rewatch: ReturnType<typeof useRewatch>) {
   const [votes, setVotes] = useState<Vote[]>([...kept])
   useDraft(
     draft,
@@ -203,9 +228,7 @@ function useVotes(
   const cast = (vote: Vote) => {
     moved.current = true
     const next = films[votes.length + 1]
-    setSaid(
-      next ? VOTES.now(votes.length + 2, films.length, next.title) : VOTES.end,
-    )
+    setSaid(next ? VOTES.now(votes.length + 2, films.length, next.title) : VOTES.end)
     setVotes((v) => [...v, vote].slice(0, films.length))
   }
   const back = () => {
@@ -214,8 +237,7 @@ function useVotes(
     if (previous) setSaid(VOTES.wentBack(previous.title))
     setVotes((v) => v.slice(0, -1))
   }
-  const change = (i: number, to: Vote) =>
-    setVotes((v) => v.map((vote, j) => (j === i ? to : vote)))
+  const change = (i: number, to: Vote) => setVotes((v) => v.map((vote, j) => (j === i ? to : vote)))
   const restart = () => {
     moved.current = true
     const first = films[0]
@@ -267,11 +289,7 @@ const INFO_KEY = 'i'
 
 /** The arrow keys answer while a card is up, outside the fields; "i"
  * opens the sheet. */
-function useArrowKeys(
-  active: boolean,
-  cast: (vote: Vote) => void,
-  open: () => void,
-) {
+function useArrowKeys(active: boolean, cast: (vote: Vote) => void, open: () => void) {
   useEffect(() => {
     if (!active) return
     const onKey = (event: KeyboardEvent) => {
@@ -316,8 +334,7 @@ function deckValues({
     values.push([SESSION_VOTES_FIELD[vote], id])
   })
   films.forEach((film, i) => {
-    if (rewatch.has(film.id) && !isSeen(votes[i]))
-      values.push(['reveria', film.id])
+    if (rewatch.has(film.id) && !isSeen(votes[i])) values.push(['reveria', film.id])
   })
   return values
 }
@@ -391,7 +408,7 @@ function useDeckState(tutorial: TutorialProp) {
 
 /** The tutorial a deck gets: whether it is still due for her, and what
  * keeps that she finished or skipped it. */
-export type TutorialProp = { due: boolean; done: () => void }
+type TutorialProp = { due: boolean; done: () => void }
 
 const NO_TUTORIAL: TutorialProp = { due: false, done: () => {} }
 
@@ -405,10 +422,10 @@ function deckTop({
   busy,
   state: { quitting, setQuitting, showGuide },
   ...bar
-}: Pick<
-  CardStepProps,
-  'place' | 'total' | 'voter' | 'back' | 'exit' | 'close' | 'voted' | 'heading'
-> & { busy: boolean; state: ReturnType<typeof useDeckState> }) {
+}: Pick<CardStepProps, 'place' | 'total' | 'voter' | 'back' | 'exit' | 'close' | 'voted' | 'heading'> & {
+  busy: boolean
+  state: ReturnType<typeof useDeckState>
+}) {
   return {
     bar: {
       ...bar,
@@ -458,8 +475,7 @@ function useDeckMotion({
   const toss = useThrow(cast)
   // Vi e gostei goes at once, as no rewatch: "Já vi, mas reveria" lives
   // only in the sheet (#1510).
-  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) =>
-    toss.fling(vote, from)
+  const answer = (vote: Vote, from?: Parameters<typeof toss.fling>[1]) => toss.fling(vote, from)
   const swipe = useSwipe({
     card: film,
     answer,
@@ -472,12 +488,7 @@ function useDeckMotion({
 
 /** The deck's state and the top card's motion. Nothing votes while the
  * tutorial shows (#1341): it covers the card. */
-function useCardStep(
-  film: Film,
-  cast: (vote: Vote) => void,
-  tutorial: TutorialProp,
-  heading: RefObject<HTMLHeadingElement | null>,
-) {
+function useCardStep(film: Film, cast: (vote: Vote) => void, tutorial: TutorialProp, heading: RefObject<HTMLHeadingElement | null>) {
   const state = useDeckState({
     due: tutorial.due,
     // The card is back under it: its title takes the focus.
@@ -510,26 +521,8 @@ function useCardStep(
  * The arrow keys vote while the sheet is closed and no card flies; so
  * does Desfazer wait, or it would undo the card before the one flying. */
 
-export function CardStep({
-  film,
-  next,
-  people,
-  heading,
-  cast,
-  said,
-  rewatch,
-  onRewatch,
-  status,
-  tutorial,
-  keep,
-  ...top
-}: CardStepProps) {
-  const { state, toss, swipe, answer } = useCardStep(
-    film,
-    cast,
-    tutorial,
-    heading,
-  )
+function CardStep({ film, next, people, heading, cast, said, rewatch, onRewatch, status, tutorial, keep, ...top }: CardStepProps) {
+  const { state, toss, swipe, answer } = useCardStep(film, cast, tutorial, heading)
   const { sheet, setSheet, quitting, guide } = state
   // The tutorial lights the button of the move its card plays (#1341).
   const cue = guide ? guide.pose.cue : cueOf(swipe, toss)
@@ -566,14 +559,7 @@ export function CardStep({
             />
           </>
         )}
-        <DeckButtons
-          cast={answer}
-          cue={cue}
-          held={guide !== null || swipe.held}
-          busy={toss.leaving}
-          quitting={quitting}
-          shown={guide !== null}
-        />
+        <DeckButtons cast={answer} cue={cue} held={guide !== null || swipe.held} busy={toss.leaving} quitting={quitting} shown={guide !== null} />
       </DeckDialog>
       {sheet && (
         <CardSheet
@@ -593,11 +579,7 @@ export function CardStep({
 
 /** What the last post did, on the deck. */
 function DeckStatus({ status }: { status: ReactNode }) {
-  return (
-    <div className="mx-auto flex w-full max-w-page flex-col gap-sm px-4">
-      {status}
-    </div>
-  )
+  return <div className="mx-auto flex w-full max-w-page flex-col gap-sm px-4">{status}</div>
 }
 
 /** The card's sheet: closing it gives the focus back to the deck's
@@ -658,18 +640,8 @@ function DeckButtons({
   shown: boolean
 }) {
   return (
-    <div
-      inert={shown}
-      className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe"
-    >
-      <VoteButtons
-        labelled
-        cast={cast}
-        cue={cue}
-        held={held}
-        busy={busy || quitting}
-        dim={quitting}
-      />
+    <div inert={shown} className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe">
+      <VoteButtons labelled cast={cast} cue={cue} held={held} busy={busy || quitting} dim={quitting} />
     </div>
   )
 }
@@ -700,17 +672,8 @@ function DeckStage({
   open: () => void
 }) {
   return (
-    <div
-      className={`grid min-h-0 flex-1 place-items-center px-sm py-xs [container-type:size] ${dim ? 'opacity-50' : ''}`}
-    >
-      {next && (
-        <VoteCard
-          key={next.id}
-          film={next}
-          viewer={viewer}
-          behind={{ progress: toss.leaving ? 1 : swipe.progress }}
-        />
-      )}
+    <div className={`grid min-h-0 flex-1 place-items-center px-sm py-xs [container-type:size] ${dim ? 'opacity-50' : ''}`}>
+      {next && <VoteCard key={next.id} film={next} viewer={viewer} behind={{ progress: toss.leaving ? 1 : swipe.progress }} />}
       <VoteCard
         key={film.id}
         film={film}
@@ -735,15 +698,7 @@ function DeckStage({
 /** The deck's modal dialog, open from the start, with the title focused
  * and its own live region: the dialog makes the page under it inert, its
  * live region too (round 3 of #420). */
-function DeckDialog({
-  heading,
-  said,
-  children,
-}: {
-  heading: RefObject<HTMLHeadingElement | null>
-  said: string
-  children: ReactNode
-}) {
+function DeckDialog({ heading, said, children }: { heading: RefObject<HTMLHeadingElement | null>; said: string; children: ReactNode }) {
   return (
     <dialog
       ref={(dialog) => {
@@ -819,13 +774,7 @@ function DeckSheet({
 
 /** The deck's top: the bar, and under it Sair's question while it asks.
  * No text explains the gestures: the tutorial does (#1341). */
-function DeckTop({
-  bar,
-  leave,
-}: {
-  bar: Parameters<typeof DeckBar>[0]
-  leave: Parameters<typeof DeckLeave>[0] | null
-}) {
+function DeckTop({ bar, leave }: { bar: Parameters<typeof DeckBar>[0]; leave: Parameters<typeof DeckLeave>[0] | null }) {
   return (
     <>
       <DeckBar {...bar} />
@@ -886,35 +835,14 @@ function DeckBar({
 
 /** The way out to the link's list: a link while nothing is lost, else
  * a button that asks first (round 2 of #420). */
-function DeckExit({
-  href,
-  voted,
-  ask,
-  close,
-}: {
-  href: string
-  voted: boolean
-  ask: () => void
-  close?: () => void
-}) {
-  const look =
-    '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-full text-fg'
+function DeckExit({ href, voted, ask, close }: { href: string; voted: boolean; ask: () => void; close?: () => void }) {
+  const look = '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-full text-fg'
   return voted ? (
-    <button
-      type="button"
-      onClick={ask}
-      aria-label={VOTES.leaveUnsent}
-      className={look}
-    >
+    <button type="button" onClick={ask} aria-label={VOTES.leaveUnsent} className={look}>
       <InlineIcon name="home" className="size-6" />
     </button>
   ) : (
-    <AppLink
-      href={href}
-      onClick={inPlace(close)}
-      aria-label={VOTES.leave}
-      className={look}
-    >
+    <AppLink href={href} onClick={inPlace(close)} aria-label={VOTES.leave} className={look}>
       <InlineIcon name="home" className="size-6" />
     </AppLink>
   )
@@ -930,15 +858,7 @@ const inPlace = (close: (() => void) | undefined) =>
 
 /** Who votes and where she is: on a phone the bar has room for her
  * colour and initial only, and the name is still read. */
-function DeckPlace({
-  place,
-  total,
-  voter,
-}: {
-  place: number
-  total: number
-  voter: Voter | null
-}) {
+function DeckPlace({ place, total, voter }: { place: number; total: number; voter: Voter | null }) {
   return (
     <p className="flex min-w-0 flex-1 items-center gap-xs text-caption text-fg-2 tabular-nums">
       {voter && (
@@ -946,9 +866,7 @@ function DeckPlace({
           <span aria-hidden="true">
             <Avatar person={voter} />
           </span>
-          <strong className="truncate text-fg max-[480px]:sr-only">
-            {voter.name}
-          </strong>
+          <strong className="truncate text-fg max-[480px]:sr-only">{voter.name}</strong>
           <span aria-hidden="true" className="max-[480px]:hidden">
             ·
           </span>
@@ -968,10 +886,7 @@ function HelpButton({ show }: { show: () => void }) {
       aria-label={VOTES.help}
       className="grid size-touch cursor-pointer place-items-center rounded-full text-control-m text-fg"
     >
-      <span
-        aria-hidden="true"
-        className="grid size-7 place-items-center rounded-full border border-line-strong"
-      >
+      <span aria-hidden="true" className="grid size-7 place-items-center rounded-full border border-line-strong">
         ?
       </span>
     </button>
@@ -981,7 +896,7 @@ function HelpButton({ show }: { show: () => void }) {
 /** Who votes on the deck: her name, initial and colour. */
 /** `dono`: she is a Dona, who decides herself whether her answers
  * become taste (#1214). */
-export type Voter = {
+type Voter = {
   name: string
   initial: string
   color: number
@@ -990,44 +905,18 @@ export type Voter = {
 
 /** Sair with answers on the screen: they are not sent yet, so it asks
  * first, where the rule shows (round 2 of #420). */
-function DeckLeave({
-  href,
-  voted,
-  stay,
-  close,
-}: {
-  href: string
-  voted: number
-  stay: () => void
-  close?: () => void
-}) {
+function DeckLeave({ href, voted, stay, close }: { href: string; voted: number; stay: () => void; close?: () => void }) {
   return (
     <div className="mx-auto w-full max-w-[492px] px-4 pb-xs">
-      <div
-        role="group"
-        aria-label={VOTES.leaveAsk(voted)}
-        className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg text-fg"
-      >
-        <p
-          ref={(question) => question?.focus()}
-          tabIndex={-1}
-          className="font-bold outline-none"
-        >
+      <div role="group" aria-label={VOTES.leaveAsk(voted)} className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg text-fg">
+        <p ref={(question) => question?.focus()} tabIndex={-1} className="font-bold outline-none">
           {VOTES.leaveAsk(voted)}
         </p>
         <div className="flex flex-wrap items-center gap-md">
-          <button
-            type="button"
-            onClick={stay}
-            className={buttonVariants({ variant: 'option' })}
-          >
+          <button type="button" onClick={stay} className={buttonVariants({ variant: 'option' })}>
             {VOTES.leaveNo}
           </button>
-          <AppLink
-            href={href}
-            onClick={inPlace(close)}
-            className={buttonVariants({ variant: 'link' })}
-          >
+          <AppLink href={href} onClick={inPlace(close)} className={buttonVariants({ variant: 'link' })}>
             {VOTES.leaveYes}
           </AppLink>
         </div>
@@ -1112,18 +1001,13 @@ function useDeckFollow({
 
 /** Her yes on a film every other Presente said yes to is the match
  * (#1511): the deck sends at once, and the voting ends. */
-function useMatchSend(
-  form: RefObject<HTMLFormElement | null>,
-  films: readonly Film[],
-  votes: readonly Vote[],
-) {
+function useMatchSend(form: RefObject<HTMLFormElement | null>, films: readonly Film[], votes: readonly Vote[]) {
   const cast = useRef(votes.length)
   const check = useEffectEvent((count: number) => {
     const grew = count > cast.current
     cast.current = count
     const last = count - 1
-    if (grew && votes[last] === 'yes' && films[last]?.match)
-      form.current?.requestSubmit()
+    if (grew && votes[last] === 'yes' && films[last]?.match) form.current?.requestSubmit()
   })
   const count = votes.length
   useEffect(() => {
@@ -1133,10 +1017,7 @@ function useMatchSend(
 
 /** Her answers the deck's address came with (#1038), from the first card
  * on, up to the first card without one. */
-function answeredSoFar(
-  films: readonly Film[],
-  answered: ReadonlyMap<string, Vote>,
-): Vote[] {
+function answeredSoFar(films: readonly Film[], answered: ReadonlyMap<string, Vote>): Vote[] {
   const votes: Vote[] = []
   for (const film of films) {
     const vote = answered.get(film.id)
@@ -1147,29 +1028,19 @@ function answeredSoFar(
 }
 
 /** The deck's state: her votes, her reveria and the step she is on. */
-function useDeck(
-  deck: VoteDeck,
-  revote: boolean,
-  draft: string | null,
-  answered: ReadonlyMap<string, Vote>,
-) {
+function useDeck(deck: VoteDeck, revote: boolean, draft: string | null, answered: ReadonlyMap<string, Vote>) {
   const parts = deckParts(deck, revote)
   // The cards follow the screen (#1511): `setFilms`.
   const [films, setFilms] = useState<readonly Film[]>(parts.films)
   const rewatch = useRewatch()
-  const voting = useVotes(
-    films,
-    answered.size > 0 ? answeredSoFar(films, answered) : parts.kept,
-    draft,
-    rewatch,
-  )
+  const voting = useVotes(films, answered.size > 0 ? answeredSoFar(films, answered) : parts.kept, draft, rewatch)
   const step: Step = voting.film ? 'cards' : 'recap'
   return { films, setFilms, voting, step, rewatch }
 }
 
 const NONE_ANSWERED: ReadonlyMap<string, Vote> = new Map()
 
-export function VoteCards({
+function VoteCards({
   deck,
   revote = false,
   action,
@@ -1185,12 +1056,7 @@ export function VoteCards({
   follow = null,
   live = null,
 }: VoteCardsProps) {
-  const { films, setFilms, voting, step, rewatch } = useDeck(
-    deck,
-    revote,
-    draft,
-    answered,
-  )
+  const { films, setFilms, voting, step, rewatch } = useDeck(deck, revote, draft, answered)
   const { votes, film } = voting
   const form = useRef<HTMLFormElement>(null)
   useDeckFollow({
@@ -1242,16 +1108,8 @@ export function VoteCards({
           </p>
         ) : (
           <>
-            {now.asking && (
-              <VoteAsk moods={deck.moods ?? []} sending={sending} />
-            )}
-            <AfterCards
-              films={films}
-              voting={voting}
-              sending={sending}
-              revote={revote}
-              rewatch={rewatch.films}
-            />
+            {now.asking && <VoteAsk moods={deck.moods ?? []} sending={sending} />}
+            <AfterCards films={films} voting={voting} sending={sending} revote={revote} rewatch={rewatch.films} />
           </>
         )}
       </MutationForm>
@@ -1430,15 +1288,8 @@ function ButtonFace({
       style={{ scale: String(1 + BUTTON_GROW * lit) }}
       className={`relative grid size-16 place-items-center rounded-full border border-fg/15 bg-fg/8 motion-reduce:scale-none! ${held ? '' : 'transition-[scale] duration-(--duration-sheet) ease-house'} ${off ? 'opacity-60' : ''}`}
     >
-      <span
-        aria-hidden="true"
-        style={{ opacity: lit }}
-        className={`absolute inset-0 rounded-full ${side.fill}`}
-      />
-      <InlineIcon
-        name={icon}
-        className={`relative size-8 ${lit >= 0.5 ? side.on : ink}`}
-      />
+      <span aria-hidden="true" style={{ opacity: lit }} className={`absolute inset-0 rounded-full ${side.fill}`} />
+      <InlineIcon name={icon} className={`relative size-8 ${lit >= 0.5 ? side.on : ink}`} />
     </span>
   )
 }
@@ -1459,22 +1310,11 @@ type VoteRecapProps = {
 /** After the last film: the recap, where each film's switch shows her
  * answer and changes it, and Enviar votos. Recomeçar asks first: it
  * erases every answer. */
-function VoteRecap({
-  films,
-  votes,
-  sending,
-  heading,
-  change,
-  restart,
-  revote,
-  rewatch,
-}: VoteRecapProps) {
+function VoteRecap({ films, votes, sending, heading, change, restart, revote, rewatch }: VoteRecapProps) {
   const [asking, setAsking] = useState(false)
   // Manter gives the focus back to Recomeçar, which the question replaced.
   const kept = useRef(false)
-  const leaving = films
-    .filter((_, i) => isNo(votes[i]) || isSeen(votes[i]))
-    .map((f) => f.title)
+  const leaving = films.filter((_, i) => isNo(votes[i]) || isSeen(votes[i])).map((f) => f.title)
   return (
     <>
       <div className="flex flex-col gap-xs">
@@ -1483,9 +1323,7 @@ function VoteRecap({
         </h2>
         {/* The page's title already says "Revise": the line says only
             how (#939). */}
-        <p className="text-caption text-fg-2">
-          {revote ? VOTES.kept : VOTES.recap}
-        </p>
+        <p className="text-caption text-fg-2">{revote ? VOTES.kept : VOTES.recap}</p>
       </div>
       <ul className="flex flex-col">
         {films.map((f, i) => (
@@ -1499,9 +1337,7 @@ function VoteRecap({
           />
         ))}
       </ul>
-      {leaving.length > 0 && (
-        <p className="font-bold">{VOTES.leaving(leaving)}</p>
-      )}
+      {leaving.length > 0 && <p className="font-bold">{VOTES.leaving(leaving)}</p>}
       {asking ? (
         <RestartAsk
           answers={votes.length}
@@ -1531,15 +1367,7 @@ function VoteRecap({
 
 /** The recap's foot: Enviar votos, and Recomeçar, which takes the focus
  * back after Manter (`restartRef`). */
-function RecapActions({
-  sending,
-  ask,
-  restartRef,
-}: {
-  sending: boolean
-  ask: () => void
-  restartRef: (button: HTMLButtonElement | null) => void
-}) {
+function RecapActions({ sending, ask, restartRef }: { sending: boolean; ask: () => void; restartRef: (button: HTMLButtonElement | null) => void }) {
   return (
     // Sticks to the screen's foot: on a phone, five rows push Enviar votos
     // out of sight (#939).
@@ -1547,13 +1375,7 @@ function RecapActions({
       <button type="submit" className={buttonVariants()} disabled={sending}>
         <BusyLabel busy={sending} label={VOTES.send} pending={VOTES.sending} />
       </button>
-      <button
-        ref={restartRef}
-        type="button"
-        onClick={ask}
-        disabled={sending}
-        className={buttonVariants({ variant: 'link' })}
-      >
+      <button ref={restartRef} type="button" onClick={ask} disabled={sending} className={buttonVariants({ variant: 'link' })}>
         {VOTES.restart}
       </button>
     </div>
@@ -1562,41 +1384,17 @@ function RecapActions({
 
 /** Recomeçar's question, which takes the focus: the safe answer first
  * and as the button, as Sair's question has it (round 4 of #420). */
-function RestartAsk({
-  answers,
-  keep,
-  erase,
-}: {
-  answers: number
-  keep: () => void
-  erase: () => void
-}) {
+function RestartAsk({ answers, keep, erase }: { answers: number; keep: () => void; erase: () => void }) {
   return (
-    <div
-      role="group"
-      aria-label={VOTES.restartAsk(answers)}
-      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg"
-    >
-      <p
-        ref={(question) => question?.focus()}
-        tabIndex={-1}
-        className="font-bold outline-none"
-      >
+    <div role="group" aria-label={VOTES.restartAsk(answers)} className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg">
+      <p ref={(question) => question?.focus()} tabIndex={-1} className="font-bold outline-none">
         {VOTES.restartAsk(answers)}
       </p>
       <div className="flex flex-wrap items-center gap-md">
-        <button
-          type="button"
-          onClick={keep}
-          className={buttonVariants({ variant: 'option' })}
-        >
+        <button type="button" onClick={keep} className={buttonVariants({ variant: 'option' })}>
           {VOTES.restartNo}
         </button>
-        <button
-          type="button"
-          onClick={erase}
-          className={buttonVariants({ variant: 'link' })}
-        >
+        <button type="button" onClick={erase} className={buttonVariants({ variant: 'link' })}>
           {VOTES.restartYes}
         </button>
       </div>
@@ -1631,8 +1429,7 @@ const CHOICES = [
   },
 ] as const
 
-const SWITCH_OPEN =
-  'grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1'
+const SWITCH_OPEN = 'grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1'
 
 /** A recap row's switch, open or closed, and where the focus goes once
  * she opened or closed it: open, the chosen side; closed, "mudar". */
@@ -1673,17 +1470,11 @@ function RecapRow({
   onChange: (to: Vote) => void
 }) {
   const { open, group, turn } = useRecapSwitch()
-  const chosen = (choice: (typeof CHOICES)[number]) =>
-    choice.vote === vote || (choice.vote === 'no' && vote === 'never')
+  const chosen = (choice: (typeof CHOICES)[number]) => choice.vote === vote || (choice.vote === 'no' && vote === 'never')
   return (
     <li className="flex flex-col gap-xs border-b border-line py-md last:border-b-0">
       <RecapTitle title={title} never={vote === 'never'} rewatch={rewatch} />
-      <div
-        ref={group}
-        role="group"
-        aria-label={VOTES.voteOn(title)}
-        className={open ? SWITCH_OPEN : 'flex flex-wrap items-center gap-sm'}
-      >
+      <div ref={group} role="group" aria-label={VOTES.voteOn(title)} className={open ? SWITCH_OPEN : 'flex flex-wrap items-center gap-sm'}>
         {open ? (
           CHOICES.map((choice) => (
             <RecapChoice
@@ -1698,12 +1489,7 @@ function RecapRow({
             />
           ))
         ) : (
-          <RecapAnswer
-            answer={CHOICES.find(chosen) ?? CHOICES[3]}
-            title={title}
-            sending={sending}
-            change={() => turn(true)}
-          />
+          <RecapAnswer answer={CHOICES.find(chosen) ?? CHOICES[3]} title={title} sending={sending} change={() => turn(true)} />
         )}
       </div>
     </li>
@@ -1711,41 +1497,19 @@ function RecapRow({
 }
 
 /** A recap row's title, and under it her Nunca mais or her reveria. */
-function RecapTitle({
-  title,
-  never,
-  rewatch,
-}: {
-  title: string
-  never: boolean
-  rewatch: boolean
-}) {
+function RecapTitle({ title, never, rewatch }: { title: string; never: boolean; rewatch: boolean }) {
   return (
     <span className="flex min-w-0 flex-col">
       <span className="text-pretty">{title}</span>
-      {never && (
-        <span className="text-caption text-fg-2">{NEVER_AGAIN.label}</span>
-      )}
-      {rewatch && (
-        <span className="text-caption text-fg-2">{REWATCH.label}</span>
-      )}
+      {never && <span className="text-caption text-fg-2">{NEVER_AGAIN.label}</span>}
+      {rewatch && <span className="text-caption text-fg-2">{REWATCH.label}</span>}
     </span>
   )
 }
 
 /** A closed recap row: her answer, its glyph beside its word in the
  * chosen look, and "mudar". */
-function RecapAnswer({
-  answer,
-  title,
-  sending,
-  change,
-}: {
-  answer: (typeof CHOICES)[number]
-  title: string
-  sending: boolean
-  change: () => void
-}) {
+function RecapAnswer({ answer, title, sending, change }: { answer: (typeof CHOICES)[number]; title: string; sending: boolean; change: () => void }) {
   return (
     <>
       <span className="inline-flex min-h-touch items-center gap-2xs rounded-md border-2 border-brand bg-brand-tint px-sm font-bold text-fg">
@@ -1828,9 +1592,7 @@ function VoteResults({
         // Tonight's film is set: nothing on the list is "novo" (#1587).
         arrived={unvoted < deck.films.length && !deck.closed}
       />
-      {sent && deck.stale && deck.stale.length > 0 && (
-        <p className="text-caption text-fg-2">{VOTES.stale(deck.stale)}</p>
-      )}
+      {sent && deck.stale && deck.stale.length > 0 && <p className="text-caption text-fg-2">{VOTES.stale(deck.stale)}</p>}
       {deck.films.length > 0 && (
         <VotedOptions
           owner={owner}
@@ -1876,9 +1638,7 @@ function useVotePost() {
     failed: lost,
   } = useMutationSubmit((to) => {
     const url = new URL(to, window.location.origin)
-    const retry =
-      url.pathname === '/participar/votar' &&
-      url.searchParams.get('erro') === 'indisponivel'
+    const retry = url.pathname === '/participar/votar' && url.searchParams.get('erro') === 'indisponivel'
     setFailed(retry)
     return retry
   })
@@ -1888,11 +1648,7 @@ function useVotePost() {
 /** What the screen shows: the way back alone after a failure the guest
  * cannot fix, the deck, the night's list, or the way back without a
  * deck. */
-function screenOf(
-  deck: VoteDeck | null,
-  search: VoteSearch,
-  failed: boolean,
-): 'stuck' | 'vote' | 'results' | 'none' {
+function screenOf(deck: VoteDeck | null, search: VoteSearch, failed: boolean): 'stuck' | 'vote' | 'results' | 'none' {
   const { erro, mudar = false } = search
   if (!failed && (erro === 'falha' || erro === 'regerar')) return 'stuck'
   if (!deck) return 'none'
@@ -1903,13 +1659,8 @@ function screenOf(
 
 /** The screen's title: a failure she cannot fix says what became of her
  * Votos, as the alert under it does. */
-function screenTitle(
-  screen: ReturnType<typeof screenOf>,
-  deck: VoteDeck | null,
-  erro: VoteRefusal | undefined,
-) {
-  if (screen === 'stuck' && (erro === 'falha' || erro === 'regerar'))
-    return VOTES.stuck[erro]
+function screenTitle(screen: ReturnType<typeof screenOf>, deck: VoteDeck | null, erro: VoteRefusal | undefined) {
+  if (screen === 'stuck' && (erro === 'falha' || erro === 'regerar')) return VOTES.stuck[erro]
   if (screen === 'vote' || !deck) return VOTES.title
   // One heading once her Votos are in, just sent or not (#1355).
   return VOTES.sent
@@ -1919,14 +1670,7 @@ function screenTitle(
 function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
   if (!home) return null
   return (
-    <AppLink
-      href={home}
-      className={buttonVariants(
-        plain
-          ? { className: 'self-start' }
-          : { variant: 'option', className: 'self-start' },
-      )}
-    >
+    <AppLink href={home} className={buttonVariants(plain ? { className: 'self-start' } : { variant: 'option', className: 'self-start' })}>
       {VOTES.list}
     </AppLink>
   )
@@ -1949,19 +1693,12 @@ function useHeldDeck(deck: VoteDeck | null, voting: boolean, mudar: boolean) {
 }
 
 /** Her Votos on the deck, as one key: only her own send changes it. */
-const votedOf = (deck: VoteDeck | null) =>
-  (deck?.films ?? [])
-    .flatMap((f) => (f.mine ? [`${f.id}:${String(f.mine)}`] : []))
-    .join(',')
+const votedOf = (deck: VoteDeck | null) => (deck?.films ?? []).flatMap((f) => (f.mine ? [`${f.id}:${String(f.mine)}`] : [])).join(',')
 
 /** Her answers so far in the deck's query, by film (#1038). */
 function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
   return new Map(
-    (Object.keys(SESSION_VOTES_FIELD) as Vote[]).flatMap((vote) =>
-      (search[SESSION_VOTES_FIELD[vote]] ?? []).map(
-        (film) => [film, vote] as const,
-      ),
-    ),
+    (Object.keys(SESSION_VOTES_FIELD) as Vote[]).flatMap((vote) => (search[SESSION_VOTES_FIELD[vote]] ?? []).map((film) => [film, vote] as const)),
   )
 }
 
@@ -1980,12 +1717,7 @@ type VoteScreenProps = {
 
 /** What the last post did, if anything: sent (`done`), refused, or
  * lost on the way. */
-function statusOf(
-  done: VoteScreenProps['search']['feito'],
-  refusal: VoteRefusal | undefined,
-  lost: boolean,
-  owner: string | null,
-): ReactNode {
+function statusOf(done: VoteScreenProps['search']['feito'], refusal: VoteRefusal | undefined, lost: boolean, owner: string | null): ReactNode {
   if (!done && !refusal && !lost) return null
   return (
     <>
@@ -2008,22 +1740,13 @@ const stepTitle = (step: Step) => (step === 'recap' ? VOTES.review : null)
 
 /** Where the deck keeps her answers in this browser, once the link names
  * the Session and the Presente. */
-const draftOf = (
-  link: { sessao?: string; presente?: string },
-  revote: boolean,
-) =>
-  link.sessao && link.presente
-    ? draftKey(link.sessao, link.presente, revote)
-    : null
+const draftOf = (link: { sessao?: string; presente?: string }, revote: boolean) =>
+  link.sessao && link.presente ? draftKey(link.sessao, link.presente, revote) : null
 
 /** Keeps, once, that the link's Presente finished or skipped the
  * tutorial (#1341): no device nor Session shows it to her again. A failed
  * write only shows it again next time. */
-function useTutorialDone(link: {
-  sessao?: string
-  chave?: string
-  presente?: string
-}) {
+function useTutorialDone(link: { sessao?: string; chave?: string; presente?: string }) {
   const [kept, setKept] = useState(false)
   return {
     kept,
@@ -2049,24 +1772,14 @@ function linkLive(link: LinkSearch): LiveVotes<Film> {
         (answer) => (answer.ok ? answer.replacements : null),
         () => null,
       ),
-    round: () =>
-      readVoteBatch({ data: link }).then((fresh) =>
-        fresh && !fresh.closed ? fresh.round : [],
-      ),
+    round: () => readVoteBatch({ data: link }).then((fresh) => (fresh && !fresh.closed ? fresh.round : [])),
   }
 }
 
 /** The swipe's page under the chosen Presente's name: what the last post
  * did, and the deck, or the night's list once she voted on every film or
  * just sent her Votos. */
-export function VoteScreen({
-  deck,
-  search,
-  home,
-  owner = null,
-  questions = null,
-  voter = null,
-}: VoteScreenProps) {
+export function VoteScreen({ deck, search, home, owner = null, questions = null, voter = null }: VoteScreenProps) {
   const { feito, erro, mudar = false } = search
   const { retry: failed, onSubmit, busy, lost } = useVotePost()
   const refusal = failed ? 'indisponivel' : erro
@@ -2083,24 +1796,17 @@ export function VoteScreen({
   const header = (step: Step) => (
     <>
       <div className="flex flex-col gap-xs">
-        <h1
-          id="votar"
-          className="text-display font-stretch-condensed text-balance"
-        >
+        <h1 id="votar" className="text-display font-stretch-condensed text-balance">
           {stepTitle(step) ?? screenTitle(screen, deck, erro)}
         </h1>
         {/* Under "Votos enviados", the same one line the link's list
             opens with on her return (#1355, #1457). */}
         {/* Tonight's film closed the Votos: the list no longer moves
             (#1587). */}
-        {screen === 'results' && !deck?.closed && (
-          <p className="max-w-[60ch] text-pretty text-fg-2">{VOTES.after}</p>
-        )}
+        {screen === 'results' && !deck?.closed && <p className="max-w-[60ch] text-pretty text-fg-2">{VOTES.after}</p>}
         {/* Her next round, right after the one she sent (#1530). */}
         {screen === 'vote' && sent && !mudar && step === 'cards' && (
-          <p className="max-w-[60ch] text-pretty text-fg-2">
-            {feito === 'mais' ? VOTES.moreFilms : VOTES.nextRound}
-          </p>
+          <p className="max-w-[60ch] text-pretty text-fg-2">{feito === 'mais' ? VOTES.moreFilms : VOTES.nextRound}</p>
         )}
       </div>
       {/* On the deck, its card says it (DeckStatus): not twice. */}
@@ -2153,5 +1859,686 @@ export function VoteScreen({
         </section>
       </PredictionBreakdownLoader>
     </ContentNotesLoader>
+  )
+}
+
+// The same-phone swipe's words (#1482, #1530). The hand-off says whose turn it is, how many films she votes on and
+// that she gives at least one sim, and nothing of what the others voted.
+
+/** "Bruno, Iara e Teo". */
+const and = (names: readonly string[]) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`)
+
+const PHONE_SWIPE = {
+  /** The dialogs' name for a screen reader. */
+  title: 'Escolher no celular',
+  handoff: {
+    title: (name: string) => `Passe o celular para ${name}`,
+    /** Her turn (#1529): the list's size, and at least one sim. */
+    task: (films: number) => (films === 1 ? 'Vote em 1 filme e dê um sim.' : `Vote em ${films} filmes e dê pelo menos um sim.`),
+    lead: 'Os votos de quem já passou ficam escondidos.',
+    start: (name: string) => `Sou ${name}, começar`,
+    away: (name: string) => `${name} não está aqui`,
+    awayNote: (name: string) => `${name} fica fora do match de hoje e pode votar depois pelo link da Sessão, no Cartaz.`,
+  },
+  match: {
+    title: 'Deu match!',
+    alone: 'Hoje é este!',
+    who: (names: readonly string[]) => `${and(names)} toparam.`,
+    /** The films ran out with no match (#1529): the most sins win. */
+    most: 'O mais votado',
+    mostLead: 'Nenhum filme teve o sim de todos. Fica o que teve mais sins.',
+    /** The match ends the voting (#1511). */
+    closed: 'É o filme de hoje: os Votos fecharam. No Cartaz, um Dono desfaz pelo ⋯.',
+  },
+  loading: {
+    title: 'Sim ou não, um de cada vez',
+    lead: 'Trazendo os filmes da Sessão…',
+    /** "Começar" tapped before her deck came (#1584): the hand-off never
+     * waits, her cards do. */
+    cards: {
+      title: (name: string) => `Vez de ${name}`,
+      lead: 'Trazendo os seus filmes…',
+    },
+  },
+  /** Her turn had no sim (#1529): more films, in the same turn. */
+  again: (films: number) => `Nenhum sim ainda: mais ${films === 1 ? '1 filme' : `${films} filmes`}. Dê pelo menos um sim.`,
+  /** Nobody here has a film left, and nobody said sim to any. */
+  out: {
+    title: 'Nenhum filme teve sim',
+    lead: 'No Cartaz, mude o pedido para trazer outros filmes.',
+  },
+  /** Tonight's film is no longer open on this phone: the Votos closed. */
+  closed: {
+    title: 'A votação acabou',
+    lead: 'O filme de hoje já foi escolhido. Veja no Cartaz.',
+  },
+  /** Nada agradou? while someone still waits for her turn (#1643): the
+   * turn goes on, and the last one here asks for another list. */
+  pass: {
+    title: 'Nada agradou?',
+    lead: (name: string) => `Nenhum sim nos filmes que vieram. ${name} ainda vai votar: quem votar por último pode pedir outra lista.`,
+    button: (name: string) => `Passar a vez para ${name}`,
+  },
+  cartaz: 'Ver o Cartaz',
+  failed: 'Não deu para guardar os votos. Tente de novo pelo Cartaz.',
+  /** What a screen reader hears on a card: her name and where she is. */
+  card: (name: string, title: string, n: number, total: number) => `${name}: ${title}, filme ${n} de ${total}`,
+} as const
+
+// The same-phone swipe (#1482, #1530): the Session's Votar opens it over
+// the Cartaz, and the Dono's phone goes around the sofa, one Presente at a
+// time (`phone-turns.ts`), turn after turn until a match (#1529). Each
+// turn is the engine's deck for her: the others' sins first, the list's
+// size, and at least one sim. Each card is the Link da Sessão's
+// (`CardStep`: the drag, the four buttons, the sheet and the first-time
+// tutorial), named for whoever holds the phone. Between turns, a hand-off
+// says how many films and hides the votes; the first film everyone here
+// said sim to is the match, a full screen with the poster, the names,
+// where to watch it, a short rise (none under `prefers-reduced-motion`)
+// and a vibration. The match is tonight's film at once (Hoje é este), and
+// the voting ends; a Dono undoes it from the Cartaz's ⋯. Alone, the light
+// version: "Hoje é este!" with no names. With no film left and no match,
+// the film with the most sins here wins. Leaving keeps the turns in this
+// browser: "Voltar à votação" reopens them where they stopped. A name in
+// a film's sheet leads to `/nome/<QID>`, and Back comes to the same card
+// with its sheet open (#1534).
+
+/** What the phone posts: a turn's answers, a não the moment she taps it
+ * (#1586), its Desfazer (`undo`), or her Nada agradou? (`moods`,
+ * `request`). */
+export type PhonePost = TurnPost & {
+  rewatch: string[]
+  undo?: string
+  moods?: string[]
+  request?: string
+}
+
+/** A post with nothing but `extra`, for `person`. */
+const bare = (person: string, extra: Partial<PhonePost>): PhonePost => ({
+  person,
+  deck: [],
+  yes: [],
+  no: [],
+  like: [],
+  dislike: [],
+  never: [],
+  rewatch: [],
+  ...extra,
+})
+
+type PhoneSwipeProps = {
+  session: string
+  /** The turns kept when the flow was left: it opens on them. */
+  resume: SavedTurns | null
+  /** The next turn, after whose turn came before. */
+  deal: (ask: DealAsk) => Promise<PhoneDeal | null>
+  /** Sends one Presente's answers; false when they were not kept. */
+  send: (post: PhonePost) => Promise<boolean>
+  /** Makes the match tonight's film, when the turns' Votos did not (one
+   * Presente away holds the engine's match back), or the film with the
+   * most sins once the films ran out. */
+  confirm: (film: string) => Promise<unknown>
+  /** Back to the Cartaz under it. */
+  close: () => void
+}
+
+/** The tutorial shows once on this device (#1341 asks the engine per
+ * Presente; a phone that goes around asks the device). */
+const TUTORIAL_KEY = 'filmes-swipe-tutorial'
+
+function useDeviceTutorial(): TutorialProp {
+  const [due, setDue] = useState(() => openStorage()?.getItem(TUTORIAL_KEY) === null)
+  return {
+    due,
+    done: () => {
+      setDue(false)
+      // A private window keeps nothing: the tutorial shows again.
+      openStorage()?.setItem(TUTORIAL_KEY, 'visto')
+    },
+  }
+}
+
+/** The posts, one after another, and whether one failed. `settled` waits
+ * for every post sent so far. */
+function usePosts(send: PhoneSwipeProps['send']) {
+  const chain = useRef<Promise<unknown> | null>(null)
+  const [failed, setFailed] = useState(false)
+  return {
+    failed,
+    post: (post: Parameters<PhoneSwipeProps['send']>[0]) => {
+      chain.current = (chain.current ?? Promise.resolve()).then(async () => {
+        if (!(await send(post))) setFailed(true)
+      })
+    },
+    settled: () => chain.current ?? Promise.resolve(),
+  }
+}
+
+/** Asks for the next turn whenever the turns wait for one, once the posts
+ * before it are kept: the deck is the list after their redo. */
+function useDeal(turns: Turns<PhoneFilm>, settled: () => Promise<unknown>, deal: PhoneSwipeProps['deal'], take: (deal: PhoneDeal | null) => void) {
+  // The turn asked for: a new one asks again; null while none is asked.
+  // The hand-off shows meanwhile: nobody waits for it (#1584).
+  const key = asking(turns) ? `${turns.ask.after}:${turns.ask.again}:${turns.away.join(',')}` : null
+  const ask = useEffectEvent((on: () => boolean) => {
+    void settled()
+      .then(() =>
+        deal({
+          after: turns.ask.after,
+          again: turns.ask.again,
+          away: turns.away,
+          ...(turns.ask.batch && { batch: true }),
+        }),
+      )
+      .catch(() => null)
+      .then((next) => {
+        if (on()) take(next)
+      })
+  })
+  useEffect(() => {
+    if (key === null) return
+    let on = true
+    ask(() => on)
+    return () => {
+      on = false
+    }
+  }, [key])
+}
+
+/** Keeps the turns in this browser while the voting goes on, and forgets
+ * them once it ended (#1530). */
+function useKeepTurns(session: string, turns: Turns<PhoneFilm>, rewatch: ReadonlySet<string>, meta: Pick<SavedTurns, 'people' | 'voters'>) {
+  useEffect(() => {
+    saveVoting(session, unfinished(turns) ? ({ turns, rewatch: [...rewatch], ...meta } satisfies SavedTurns) : null)
+  }, [session, turns, rewatch, meta])
+}
+
+/** The turns, the films they name and her reveria (#401) per turn. */
+function usePhoneTurns({ session, resume, deal, send }: PhoneSwipeProps) {
+  const [turns, setTurns] = useState<Turns<PhoneFilm>>(() => resume?.turns ?? startTurns<PhoneFilm>([]))
+  const [meta, setMeta] = useState(() => ({
+    people: resume?.people ?? [],
+    voters: resume?.voters ?? [],
+  }))
+  const [rewatch, setRewatch] = useState<ReadonlySet<string>>(() => new Set(resume?.rewatch))
+  const [moods, setMoods] = useState<readonly string[]>([])
+  const posts = usePosts(send)
+  const apply = (step: ReturnType<typeof answer<PhoneFilm>>) => {
+    setTurns(step.turns)
+    // Her não, saved at once (#1586), before the turn's post.
+    if (step.no && step.turns.person) posts.post(bare(step.turns.person, { no: [step.no] }))
+    if (step.post) {
+      const { person, yes } = step.post
+      posts.post({
+        ...step.post,
+        rewatch: yes.filter((f) => rewatch.has(`${person} ${f}`)),
+      })
+    }
+  }
+  useDeal(turns, posts.settled, deal, (next) => {
+    if (next) setMeta({ people: next.people, voters: next.turns })
+    if (next?.moods) setMoods(next.moods)
+    setTurns((t) => dealt(t.people.length === 0 && next ? { ...t, people: next.turns.map((p) => p.person) } : t, next))
+  })
+  useKeepTurns(session, turns, rewatch, meta)
+  return { turns, setTurns, meta, rewatch, setRewatch, posts, apply, moods }
+}
+
+type PhoneState = ReturnType<typeof usePhoneTurns>
+
+export function PhoneSwipe(props: PhoneSwipeProps) {
+  const state = usePhoneTurns(props)
+  return <PhoneScreen {...props} state={state} />
+}
+
+/** The screen the turns are on. */
+function PhoneScreen({ session, state, close, confirm }: PhoneSwipeProps & { state: PhoneState }) {
+  const { turns, setTurns, posts, meta } = state
+  const status = posts.failed ? <Alert>{PHONE_SWIPE.failed}</Alert> : null
+  switch (turns.screen) {
+    case 'cards':
+      return <TurnCards session={session} state={state} close={close} status={status} />
+    case 'handoff':
+      return <TurnHandOff state={state} close={close} />
+    case 'match':
+    case 'most':
+      return (
+        <Match
+          film={turns.film}
+          most={turns.screen === 'most'}
+          names={together(turns) ? hereNames(meta.voters, turns) : null}
+          settled={posts.settled}
+          confirm={turns.confirmed ? null : confirm}
+          close={close}
+          status={status}
+        />
+      )
+    case 'ask':
+      return (
+        <Ask
+          moods={state.moods}
+          next={nameOf(meta.voters, waitingAfter(turns))}
+          pass={() => setTurns(pass)}
+          send={(request) => {
+            if (turns.person) posts.post(bare(turns.person, request))
+            setTurns(asked)
+          }}
+          close={close}
+        />
+      )
+    case 'deal':
+      return <PhoneLoading close={close} />
+    case 'out':
+    case 'closed':
+      return <Ended screen={turns.screen} close={close} />
+  }
+}
+
+/** The name of `person` among the voters; null for nobody. */
+const nameOf = (voters: readonly LinkPerson[], person: string | null) =>
+  person === null ? null : (voters.find((p) => p.person === person)?.name ?? person)
+
+/** Whose turn it is: the Presente the phone is with. */
+const voterOf = ({ meta, turns }: PhoneState) => meta.voters.find((p) => p.person === turns.person)
+
+/** Her cards, or the wait for them: "Começar" before her deck came
+ * (#1584). */
+function TurnCards({ session, state, close, status }: { session: string; state: PhoneState; close: () => void; status: ReactNode }) {
+  const person = voterOf(state)
+  if (loading(state.turns)) return <CardsLoading name={person?.name ?? null} close={close} />
+  if (!person) return null
+  return (
+    <PhoneCards
+      session={session}
+      state={state}
+      voter={person}
+      cartaz={sessionPath(session)}
+      close={close}
+      status={status ?? <Again turns={state.turns} />}
+    />
+  )
+}
+
+/** The phone handed to the next Presente. */
+function TurnHandOff({ state, close }: { state: PhoneState; close: () => void }) {
+  const { turns, setTurns } = state
+  const person = voterOf(state)
+  if (!person) return null
+  return (
+    <HandOff
+      name={person.name}
+      films={turns.waiting === true ? null : turns.deck.length}
+      voter={person}
+      start={() => setTurns(begin)}
+      away={together(turns) ? () => setTurns(skip) : null}
+      out={<ToCartaz close={close} />}
+    />
+  )
+}
+
+/** Her cards, asked and not here yet: she tapped "Começar" before they
+ * came (#1584). */
+function CardsLoading({ name, close }: { name: string | null; close: () => void }) {
+  const { cards } = PHONE_SWIPE.loading
+  return (
+    <Between title={name ? cards.title(name) : PHONE_SWIPE.title} lead={cards.lead} busy>
+      <ToCartaz close={close} />
+    </Between>
+  )
+}
+
+/** Nada agradou? (#1586): her deck and her batch had no sim. While
+ * someone here waits for her turn (`next`), she passes it on (#1643);
+ * the last one asks for another list. */
+function Ask({
+  moods,
+  next,
+  pass,
+  send,
+  close,
+}: {
+  moods: readonly string[]
+  next: string | null
+  pass: () => void
+  send: (request: { moods: string[]; request: string }) => void
+  close: () => void
+}) {
+  if (next !== null) return <PassTurn name={next} pass={pass} close={close} />
+  return (
+    <PhoneDialog>
+      <form
+        className="flex w-full flex-col gap-lg text-left"
+        action={(form) => {
+          const words = form.get('pedido')
+          send({
+            moods: form.getAll('pedir-clima').filter((v): v is string => typeof v === 'string'),
+            request: typeof words === 'string' ? words : '',
+          })
+        }}
+      >
+        <VoteAsk moods={moods} />
+      </form>
+      <ToCartaz close={close} />
+    </PhoneDialog>
+  )
+}
+
+/** Nada agradou? with someone still to vote: the turn goes on to her. */
+function PassTurn({ name, pass, close }: { name: string; pass: () => void; close: () => void }) {
+  const copy = PHONE_SWIPE.pass
+  return (
+    <PhoneDialog>
+      <h2 tabIndex={-1} className={HEADING}>
+        {copy.title}
+      </h2>
+      <p className="text-body-l text-balance text-fg-2">{copy.lead(name)}</p>
+      <button type="button" onClick={pass} className={buttonVariants({ variant: 'big' })}>
+        {copy.button(name)}
+      </button>
+      <ToCartaz close={close} />
+    </PhoneDialog>
+  )
+}
+
+/** The line of a deck dealt again, on more films (`again`). */
+function Again({ turns }: { turns: Turns<PhoneFilm> }) {
+  if (!turns.again) return null
+  return (
+    <p role="status" className="text-caption">
+      {PHONE_SWIPE.again(turns.deck.length)}
+    </p>
+  )
+}
+
+/** The voting is over, or closed under her: back to the Cartaz. */
+function Ended({ screen, close }: { screen: 'out' | 'closed'; close: () => void }) {
+  return (
+    <Between title={PHONE_SWIPE[screen].title} lead={PHONE_SWIPE[screen].lead}>
+      <button type="button" onClick={close} className={buttonVariants({ variant: 'big' })}>
+        {PHONE_SWIPE.cartaz}
+      </button>
+    </Between>
+  )
+}
+
+/** The names of who takes turns tonight. */
+const hereNames = (voters: readonly LinkPerson[], turns: Turns<PhoneFilm>) => {
+  const people = new Set(turns.people)
+  const away = new Set(turns.away)
+  return voters.filter((p) => people.has(p.person) && !away.has(p.person)).map((p) => p.name)
+}
+
+type PhoneCardsProps = {
+  session: string
+  state: PhoneState
+  voter: Voter & { person: string }
+  cartaz: string
+  close: () => void
+  status: ReactNode
+}
+
+/** Her deck: the Link's card, named for her. */
+function PhoneCards({ session, state, voter, cartaz, close, status }: PhoneCardsProps) {
+  const { turns, meta, rewatch, setRewatch, apply, setTurns } = state
+  const heading = useRef<HTMLHeadingElement>(null)
+  const tutorial = useDeviceTutorial()
+  const at = turns.answers.length
+  const film = turns.deck[at]
+  useFocusOnCard(heading, at)
+  if (!film) return null
+  const key = `${voter.person} ${film.id}`
+  return (
+    <CardStep
+      film={film}
+      next={turns.deck[at + 1]}
+      place={at + 1}
+      total={turns.deck.length}
+      people={meta.people}
+      heading={heading}
+      cast={(vote: Vote) => apply(answer(turns, vote))}
+      back={
+        at > 0
+          ? () => {
+              // Desfazer on a saved não takes it back (#1586).
+              const film = undoneNo(turns)
+              setTurns(undo)
+              if (film) state.posts.post(bare(voter.person, { undo: film }))
+            }
+          : null
+      }
+      exit={cartaz}
+      close={close}
+      // The phone keeps her answers until the match ("Voltar à votação"),
+      // so Sair never asks whether to lose them.
+      voted={0}
+      voter={voter}
+      said={PHONE_SWIPE.card(voter.name, film.title, at + 1, turns.deck.length)}
+      rewatch={rewatch.has(key)}
+      onRewatch={(on) =>
+        setRewatch((films) => {
+          const next = new Set(films)
+          if (on) next.add(key)
+          else next.delete(key)
+          return next
+        })
+      }
+      status={status}
+      tutorial={tutorial}
+      keep={(): KeptPhone => ({ phone: session })}
+    />
+  )
+}
+
+/** After each answer, the next card's title takes the focus. */
+function useFocusOnCard(heading: RefObject<HTMLHeadingElement | null>, at: number) {
+  const shown = useRef(at)
+  useEffect(() => {
+    if (shown.current === at) return
+    shown.current = at
+    heading.current?.focus()
+  }, [at, heading])
+}
+
+/** A full screen over the Cartaz, dark in both themes like the deck, open
+ * from the start, with its heading focused. */
+function PhoneDialog({ children }: { children: ReactNode }) {
+  return (
+    <dialog
+      ref={(dialog) => {
+        if (!dialog || dialog.open) return
+        if (typeof dialog.showModal === 'function') dialog.showModal()
+        else dialog.open = true
+        dialog.querySelector<HTMLElement>('h2')?.focus()
+      }}
+      aria-label={PHONE_SWIPE.title}
+      // Esc never drops the turns: the way out is the Cartaz's link.
+      onCancel={(event) => event.preventDefault()}
+      data-theme="dark"
+      className="fixed inset-0 z-40 m-0 flex h-dvh max-h-none w-full max-w-none flex-col overflow-y-auto border-0 bg-raised p-0 text-fg"
+    >
+      <div className="mx-auto flex w-full max-w-page flex-1 flex-col items-center justify-center gap-xl px-4 pt-top-safe pb-tab-safe text-center">
+        {children}
+      </div>
+    </dialog>
+  )
+}
+
+const HEADING = 'text-display text-balance outline-none'
+
+type HandOffProps = {
+  name: string
+  /** How many films her turn has; null while her deck is on the way. */
+  films: number | null
+  voter: Voter
+  start: () => void
+  /** "Iara não está aqui", while someone else is here. */
+  away: (() => void) | null
+  /** The way back to the Cartaz. */
+  out: ReactNode
+}
+
+/** Between turns: whose turn it is, and nothing of the votes so far. */
+function HandOff({ name, films, voter, start, away, out }: HandOffProps) {
+  const { handoff } = PHONE_SWIPE
+  return (
+    <PhoneDialog>
+      <span aria-hidden="true" className="grid size-16 place-items-center">
+        <span className="scale-[2.5]">
+          <Avatar person={voter} />
+        </span>
+      </span>
+      <h2 tabIndex={-1} className={HEADING}>
+        {handoff.title(name)}
+      </h2>
+      {films !== null && <p className="text-body-l text-balance">{handoff.task(films)}</p>}
+      <p className="text-body-l text-fg-2">{handoff.lead}</p>
+      <div className="flex w-full flex-col gap-sm">
+        <button type="button" onClick={start} className={buttonVariants({ variant: 'big' })}>
+          {handoff.start(name)}
+        </button>
+        {away && (
+          <>
+            <button type="button" onClick={away} className={buttonVariants({ variant: 'option' })}>
+              {handoff.away(name)}
+            </button>
+            <p className="text-caption text-fg-2">{handoff.awayNote(name)}</p>
+          </>
+        )}
+      </div>
+      {out}
+    </PhoneDialog>
+  )
+}
+
+/** The poster rises once into place; under `prefers-reduced-motion` it
+ * stands. It is visible from the first frame either way. */
+function rise(element: HTMLElement | null) {
+  if (!element || typeof element.animate !== 'function') return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  element.animate([{ transform: 'translateY(24px) scale(0.92) rotate(-3deg)' }, { transform: 'none' }], {
+    duration: 520,
+    easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+  })
+}
+
+/** The phone says it too, where it can. */
+function buzz() {
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate([40, 60, 120])
+}
+
+/** A promise already settled: nothing waits yet. */
+const SETTLED: Promise<unknown> = Promise.resolve()
+
+/** The match is tonight's film (#1511): once every turn's Votos are
+ * kept, the phone confirms it too, for the night one Presente was away and
+ * the engine's match waited for her, and the film with the most sins once
+ * the films ran out (#1529). A failure leaves the Votos as they are; the
+ * Cartaz still has Hoje é este. Gives the way back to the Cartaz, which
+ * waits for both. `confirm` null: the engine made it tonight's film. */
+function useConfirmMatch(
+  film: string | undefined,
+  settled: () => Promise<unknown>,
+  confirm: ((film: string) => Promise<unknown>) | null,
+  close: () => void,
+) {
+  const done = useRef<Promise<unknown>>(SETTLED)
+  const send = useEffectEvent((id: string) => {
+    done.current = settled()
+      .then(() => confirm?.(id))
+      .catch(() => undefined)
+  })
+  useEffect(() => {
+    if (film) send(film)
+  }, [film])
+  // The Cartaz is read again on the way back: only after the Votos and
+  // the confirmation are kept, or it would show the list before the match.
+  return () => void done.current.then(close)
+}
+
+/** The match: "Deu match!", the poster, who said sim (none alone), where
+ * to watch it and the way to the Cartaz. `most`: no film had every sim,
+ * and the one with the most is tonight's. */
+function Match({
+  film,
+  most,
+  names,
+  settled,
+  confirm,
+  close,
+  status,
+}: {
+  film: PhoneFilm | null
+  most: boolean
+  /** Who said sim; null alone, the light version. */
+  names: readonly string[] | null
+  settled: () => Promise<unknown>
+  confirm: ((film: string) => Promise<unknown>) | null
+  close: () => void
+  status: ReactNode
+}) {
+  const { match } = PHONE_SWIPE
+  useEffect(buzz, [film?.id])
+  const leave = useConfirmMatch(film?.id, settled, confirm, close)
+  if (!film) return null
+  return (
+    <PhoneDialog>
+      <h2 tabIndex={-1} className={HEADING}>
+        {most ? match.most : names ? match.title : match.alone}
+      </h2>
+      {most && <p className="text-body-l text-fg-2">{match.mostLead}</p>}
+      <div ref={rise} className="w-[min(56vw,240px)]">
+        <TapeCase cover={<PosterCover src={film.card?.poster ?? null} title={film.title} alt="" sizes="240px" load="priority" />} />
+      </div>
+      <p className="text-title-l text-balance">{film.title}</p>
+      {names && !most && <p className="text-body-l text-fg-2">{match.who(names)}</p>}
+      <div className="w-full text-left">
+        <WatchProvidersBlock providers={film.sheet?.watchProviders} />
+      </div>
+      {status}
+      <p className="text-caption text-fg-2">{match.closed}</p>
+      <button type="button" onClick={leave} className={buttonVariants({ variant: 'big' })}>
+        {PHONE_SWIPE.cartaz}
+      </button>
+    </PhoneDialog>
+  )
+}
+
+/** The quiet way back to the Cartaz under the swipe. */
+function ToCartaz({ close }: { close: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={close}
+      className={buttonVariants({
+        variant: 'link',
+        className: 'justify-center',
+      })}
+    >
+      {PHONE_SWIPE.cartaz}
+    </button>
+  )
+}
+
+/** While the swipe reads the Session's films, before its first card. */
+function PhoneLoading({ close }: { close: () => void }) {
+  return (
+    <Between title={PHONE_SWIPE.loading.title} lead={PHONE_SWIPE.loading.lead} busy>
+      <ToCartaz close={close} />
+    </Between>
+  )
+}
+
+/** Between rounds, or at the end of the list. */
+function Between({ title, lead, busy = false, children }: { title: string; lead: string; busy?: boolean; children?: ReactNode }) {
+  return (
+    <PhoneDialog>
+      <h2 tabIndex={-1} className={HEADING}>
+        {title}
+      </h2>
+      <p role="status" aria-busy={busy} className="text-body-l text-fg-2">
+        {lead}
+      </p>
+      {children}
+    </PhoneDialog>
   )
 }

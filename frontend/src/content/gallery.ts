@@ -1,7 +1,11 @@
 import { createServerFn } from '@tanstack/react-start'
 import { searchParam } from './catalog-search'
-import { ratingModeSearch, gallerySearch } from './gallery-search'
+import { ratingModeSearch, gallerySearch, isSagaId } from './gallery-search'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
+import type { TagAnswer } from '#/platform/people'
+import { GRID_PAGE, ROW_PAGE, releasesSearch } from './paths'
+import { input, type Command, submit, segment } from './form-fields'
+import { requestContext, parameter } from '#/platform/form-post'
 
 /** What a page of a list asks for: the query and the cursor the last
  * page gave (none for the first, #894). */
@@ -13,8 +17,7 @@ function pageQuery<S>(read: (search: Record<string, unknown>) => S) {
     }
     return {
       search: read((search ?? {}) as Record<string, unknown>),
-      ...(typeof cursor === 'string' &&
-        cursor !== '' && { cursor: cursor.slice(0, 2000) }),
+      ...(typeof cursor === 'string' && cursor !== '' && { cursor: cursor.slice(0, 2000) }),
     }
   }
 }
@@ -27,8 +30,28 @@ export const readGallery = createServerFn({ method: 'GET' })
   .validator(pageQuery(gallerySearch))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appGallery } = await import('#/platform/gallery')
+    const { appGallery } = await import('#/platform/people')
     return appGallery(context.owner.person, data.search, data.cursor)
+  })
+
+// The grid and its two menus share a request on entry. Filter changes and later pages still read the grid alone.
+export const readExploreLanding = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => gallerySearch((value ?? {}) as Record<string, unknown>))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const viewer = context.owner.person
+    const [{ appGallery }, { appArrivalsPage }, { appNominationSessions }] = await Promise.all([
+      import('#/platform/people'),
+      import('#/platform/people'),
+      import('#/platform/session-votes'),
+    ])
+    const [gallery, arrivals, sessions] = await Promise.all([
+      appGallery(viewer, data),
+      appArrivalsPage(viewer).catch(() => null),
+      appNominationSessions(viewer).catch(() => []),
+    ])
+    return { gallery, arrivals, sessions }
   })
 
 /** What film `id`'s poster says now for the logged-in Dono (#1695): her
@@ -38,7 +61,7 @@ export const readPosterMark = createServerFn({ method: 'GET' })
   .validator(pathSlug)
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appPosterMark } = await import('#/platform/gallery')
+    const { appPosterMark } = await import('#/platform/people')
     return appPosterMark(context.owner.person, data)
   })
 
@@ -54,13 +77,12 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
     }
     return {
       search: gallerySearch((search ?? {}) as Record<string, unknown>),
-      ...(typeof pessoa === 'string' &&
-        /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
+      ...(typeof pessoa === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
     }
   })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appGalleryCount } = await import('#/platform/gallery')
+    const { appGalleryCount } = await import('#/platform/people')
     return appGalleryCount(context.owner.person, data.search, data.pessoa)
   })
 
@@ -70,8 +92,7 @@ export const readNominationSessions = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
-    const { appNominationSessions } =
-      await import('#/platform/gallery-nominate')
+    const { appNominationSessions } = await import('#/platform/session-votes')
     return appNominationSessions(context.owner.person)
   })
 
@@ -83,7 +104,7 @@ export const readRatingMode = createServerFn({ method: 'GET' })
   .validator(pageQuery(ratingModeSearch))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appRatingMode } = await import('#/platform/gallery-rating')
+    const { appRatingMode } = await import('#/platform/people')
     return appRatingMode(context.owner, data.search, data.cursor)
   })
 
@@ -93,15 +114,198 @@ export const readFilterItems = createServerFn({ method: 'GET' })
   .validator((value: unknown) => {
     const { field, query } = (value ?? {}) as Record<string, unknown>
     const text = searchParam(query)
-    if (
-      text === undefined ||
-      (field !== 'sagas' && field !== 'composers' && field !== 'studios')
-    )
-      throw new Error('invalid filter search')
+    if (text === undefined || (field !== 'sagas' && field !== 'composers' && field !== 'studios')) throw new Error('invalid filter search')
     return { field, query: text } as const
   })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appFilterItems } = await import('#/platform/gallery')
+    const { appFilterItems } = await import('#/platform/people')
     return appFilterItems(data.field, data.query)
   })
+
+// The tag picker's search as the Dono types (#588): a server function over the engine's `searchTags`.
+
+const readTagSearch = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const text = searchParam(value)
+    if (text === undefined) throw new Error('query required')
+    return text
+  })
+  .handler(async ({ context, data }): Promise<TagAnswer> => {
+    requireOwner(context.owner)
+    const { appTagSearch } = await import('#/platform/people')
+    return appTagSearch(data)
+  })
+
+/** The tags whose name or pt-BR label has `text`. */
+export const searchTagsFor = (text: string): Promise<TagAnswer> => readTagSearch({ data: text })
+
+// The home's Prateleiras (#654) and a page of one of them (#1479), for the row that loads more as it scrolls and the
+// shelf's own page. Shared by the page and the server, so nothing here imports the engine outside a handler.
+
+/** The home's Prateleiras (`appHomeShelves`), for the logged-in Dono. A
+ * request with no Dono is refused: the page gate does not protect a
+ * server function. */
+export const readHomeShelves = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireOwner(context.owner)
+    const { appHomeShelves } = await import('#/platform/sessions')
+    return appHomeShelves(context.owner.person)
+  })
+
+const shelfRequest = (data: unknown) => {
+  const given = (data ?? {}) as {
+    slug?: unknown
+    cursor?: unknown
+    size?: unknown
+  }
+  const slug = typeof given.slug === 'string' && given.slug.length <= 80 ? given.slug : ''
+  const cursor = Number(given.cursor ?? 0)
+  return {
+    slug,
+    cursor: Number.isInteger(cursor) && cursor >= 0 ? cursor : 0,
+    size: given.size === GRID_PAGE ? GRID_PAGE : ROW_PAGE,
+  }
+}
+
+/** A page of the logged-in Dono's shelf `slug` from `cursor`: 'unknown'
+ * for a shelf she has none of today, null when the engine refused. */
+export const readShelfPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(shelfRequest)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appShelfPage } = await import('#/platform/sessions')
+    return appShelfPage(context.owner.person, data)
+  })
+
+export const readOwnerSagaCards = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: { query: string | null }) => {
+    const { query } = data
+    if (query !== null && typeof query !== 'string') throw new Error('saga search required')
+    return { query }
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const [{ appEngine }, { sagaCards }] = await Promise.all([import('#/platform/engine'), import('#/platform/people')])
+    return sagaCards(appEngine(), data.query)
+  })
+
+export const readOwnerSagaFilms = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: { saga: string; person?: string }) => {
+    if (!isSagaId(data.saga) || (data.person !== undefined && typeof data.person !== 'string')) throw new Error('saga choice required')
+    return data
+  })
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const [{ appEngine }, { ownerSagaChoice }] = await Promise.all([import('#/platform/engine'), import('#/platform/people')])
+    return ownerSagaChoice(appEngine(), context.owner, data.saga, data.person)
+  })
+
+/** What `/lancamentos` shows (`appReleases`), for the logged-in Dono, with
+ * the order and the filters of the address. A request with no Dono is
+ * refused: the page gate does not protect a server function. */
+export const readReleases = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => releasesSearch(typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {}))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appReleases } = await import('#/platform/operations')
+    return appReleases(context.owner.person, data)
+  })
+
+const filmActionInput = input({
+  action: 'acao',
+  id: 'id',
+  side: 'lado',
+  rating: 'nota',
+  replaces: 'substitui',
+  text: 'texto',
+  day: 'dia',
+  unknownDay: 'nao-lembro',
+  rewatch: 'revisto',
+  thought: 'achou',
+  spoiler: 'spoiler',
+  onlyMe: 'so-eu',
+})
+export type FilmActionInput = ReturnType<typeof filmActionInput.read>
+export type FilmActionCommand = Command<FilmActionInput>
+
+const nominateFromGalleryInput = input({
+  session: 'sessao',
+  film: 'filme',
+})
+export type NominateFromGalleryInput = ReturnType<typeof nominateFromGalleryInput.read>
+export type NominateFromGalleryCommand = Command<NominateFromGalleryInput>
+
+export const markSeenInput = input({ film: 'filme', rating: 'nota' }, { undo: 'desfazer' })
+export type MarkSeenInput = ReturnType<typeof markSeenInput.read>
+export type MarkSeenCommand = Command<MarkSeenInput>
+
+const toggleWatchlistInput = input({ film: 'filme', on: 'lista' })
+export type ToggleWatchlistInput = ReturnType<typeof toggleWatchlistInput.read>
+export type ToggleWatchlistCommand = Command<ToggleWatchlistInput>
+
+export const showActionInput = input(
+  {
+    action: 'acao',
+    now: 'agora',
+    upTo: 'ate',
+    person: 'pessoa',
+    show: 'serie',
+    back: 'voltar',
+  },
+  { episodes: 'episodio' },
+)
+export type ShowActionInput = ReturnType<typeof showActionInput.read>
+export type ShowActionCommand = Command<ShowActionInput>
+
+const filmActionMutation = createServerFn({ method: 'POST' })
+  .validator((data: { film: string; input: ReturnType<typeof filmActionInput.read> }) => ({
+    film: data.film,
+    input: filmActionInput.decode(data.input),
+  }))
+  .handler(async ({ data }) => {
+    const { serveFilmAction } = await import('#/platform/film-page')
+    return serveFilmAction({ ...requestContext(), data: data.input }, parameter(data.film))
+  })
+export const filmActionSubmit = submit(filmActionMutation, (form, url) => ({
+  film: segment(url, 2),
+  input: filmActionInput.read(form),
+}))
+
+const nominateFromGalleryMutation = createServerFn({ method: 'POST' })
+  .validator(nominateFromGalleryInput.decode)
+  .handler(async ({ data }) => {
+    const { serveNominateFromGallery } = await import('#/platform/session-votes')
+    return serveNominateFromGallery({ ...requestContext(), data })
+  })
+export const nominateFromGallerySubmit = submit(nominateFromGalleryMutation, nominateFromGalleryInput.read)
+
+const markSeenMutation = createServerFn({ method: 'POST' })
+  .validator(markSeenInput.decode)
+  .handler(async ({ data }) => {
+    const { serveMarkSeen } = await import('#/platform/people')
+    return serveMarkSeen({ ...requestContext(), data })
+  })
+export const markSeenSubmit = submit(markSeenMutation, markSeenInput.read)
+
+const toggleWatchlistMutation = createServerFn({ method: 'POST' })
+  .validator(toggleWatchlistInput.decode)
+  .handler(async ({ data }) => {
+    const { serveToggleWatchlist } = await import('#/platform/people')
+    return serveToggleWatchlist({ ...requestContext(), data })
+  })
+export const toggleWatchlistSubmit = submit(toggleWatchlistMutation, toggleWatchlistInput.read)
+
+const showActionMutation = createServerFn({ method: 'POST' })
+  .validator(showActionInput.decode)
+  .handler(async ({ data }) => {
+    const { serveShowAction } = await import('#/platform/film-page')
+    return serveShowAction({ ...requestContext(), data })
+  })
+export const showActionSubmit = submit(showActionMutation, showActionInput.read)

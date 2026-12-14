@@ -1,21 +1,37 @@
-import { EXAMPLE_PATH, MY_TASTE } from '#/content/paths'
-import { type LoginRefusal, googleLoginPath } from '#/content/login-back'
 import {
-  TRAKT_CONNECT,
-  TRAKT_DISCONNECT,
-  type TraktError,
-} from '#/content/import-action'
-import { JOIN_PATH } from '#/content/join-code'
+  EXAMPLE_PATH,
+  MY_TASTE,
+  type LoginRefusal,
+  googleLoginPath,
+  JOIN_PATH,
+  type ClaimKeeperNotice,
+  type ClaimKeeperRefusal,
+  type ClaimRefusal,
+  claimKeeperActionPath,
+  claimKeeperPath,
+  claimLoginPath,
+  personPath,
+} from '#/content/paths'
+import { TRAKT_CONNECT, TRAKT_DISCONNECT, type TraktError } from '#/content/gallery-search'
 import { LOGIN, TRAKT_SCREEN as TRAKT } from './account-labels'
-import { Alert } from './ds/status'
-import { SiteFooter } from './site-footer'
-import { Slip } from './ds/slip'
+import { Alert, PlainNotice } from './ds/notice'
+import { SiteFooter } from './feed'
+import { Slip, PageHead } from './ds/page-head'
 import { BrandBar } from './outside-shell'
 import { ShadcnButton as Button } from './shadcn/button'
 import { buttonClass, formButtonClass } from './ds/button-class'
+import type { ClaimLinkClosed, ClaimLinkRead, ClaimLinkState, CreditSource, Credit } from '@filmes/engine'
+import { shortDate } from './dates'
+import { AppLink } from './ds/button'
+import { claimKeeperActionSubmit } from '#/content/people-mutations'
+import { MutationForm } from '#/ui/post-form'
+import { ImportsFrame } from './imports'
+import { RowArrow } from './ds/avatar'
+import tmdbLogo from './tmdb-logo.svg?url'
+import type { ReactNode } from 'react'
 
-// The pages without a Dono, so outside the app shell: `/entrar`, and
-// `/trakt` before the login (a Dono sees it in the shell).
+// The pages without a Dono, so outside the app shell: `/entrar`, and `/trakt` before the login (a Dono sees it in the
+// shell).
 //
 // `/entrar`: the bar with "filmes", what filmes is (#921) and one raised
 // card with the one brand button (#1035, the Sala de cinema system). The button is a link, since `/auth/google` answers a GET with the
@@ -27,13 +43,7 @@ import { buttonClass, formButtonClass } from './ds/button-class'
 // card's 464px, so "filmes" sits over the card's left edge.
 
 /** Under the title: the refusal, the deleted Conta, or the lead. */
-function LoginLead({
-  refusal,
-  deleted,
-}: {
-  refusal: LoginRefusal | undefined
-  deleted: boolean
-}) {
+function LoginLead({ refusal, deleted }: { refusal: LoginRefusal | undefined; deleted: boolean }) {
   if (refusal) return <Alert>{LOGIN.refusals[refusal]}</Alert>
   return deleted ? (
     <p role="status" className="text-balance">
@@ -53,27 +63,14 @@ function LoginIntro() {
   const { intro } = LOGIN
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-title-m text-balance font-stretch-condensed">
-        {intro.lead}
-      </p>
-      <ol
-        role="img"
-        aria-label={intro.picture}
-        className="flex flex-col gap-2 rounded-lg border border-line bg-raised p-3"
-      >
+      <p className="text-title-m text-balance font-stretch-condensed">{intro.lead}</p>
+      <ol role="img" aria-label={intro.picture} className="flex flex-col gap-2 rounded-lg border border-line bg-raised p-3">
         {intro.films.map((film, index) => (
-          <li
-            key={film.title}
-            className="flex items-baseline gap-3 rounded-md bg-sunken px-3 py-2"
-          >
-            <span className="text-title-s text-fg-2 tabular-nums">
-              {index + 1}
-            </span>
+          <li key={film.title} className="flex items-baseline gap-3 rounded-md bg-sunken px-3 py-2">
+            <span className="text-title-s text-fg-2 tabular-nums">{index + 1}</span>
             <span className="flex min-w-0 flex-col">
               <span className="text-title-s">{film.title}</span>
-              <span className="text-caption text-pretty text-fg-2">
-                {film.why}
-              </span>
+              <span className="text-caption text-pretty text-fg-2">{film.why}</span>
             </span>
           </li>
         ))}
@@ -87,10 +84,7 @@ function LoginIntro() {
       >
         {intro.example}
       </a>
-      <ol
-        aria-label={intro.stepsLabel}
-        className="flex list-decimal flex-col gap-1 pl-6 text-body-m text-pretty"
-      >
+      <ol aria-label={intro.stepsLabel} className="flex list-decimal flex-col gap-1 pl-6 text-body-m text-pretty">
         {intro.steps.map((step) => (
           <li key={step}>{step}</li>
         ))}
@@ -99,45 +93,29 @@ function LoginIntro() {
   )
 }
 
-/** `deleted`: she just deleted her Conta (#606), and the page says so.
- * `back`: the title's page the login comes back to (#1175). */
-export function Login({
-  refusal,
-  deleted = false,
-  back,
-}: {
+type LoginProps = {
   refusal?: LoginRefusal
   deleted?: boolean
   back?: string
-}) {
-  const buttonLabel =
-    refusal === 'reivindicar'
-      ? LOGIN.otherAccount
-      : refusal === 'indisponivel'
-        ? LOGIN.retry
-        : LOGIN.google
+}
+
+/** `deleted`: she just deleted her Conta (#606), and the page says so.
+ * `back`: the title's page the login comes back to (#1175). */
+export function Login({ refusal, deleted = false, back }: LoginProps) {
+  const buttonLabel = refusal === 'reivindicar' ? LOGIN.otherAccount : refusal === 'indisponivel' ? LOGIN.retry : LOGIN.google
 
   return (
     <div className="flex min-h-dvh flex-col">
       <BrandBar column="max-w-[464px]" />
       <main className="mx-auto flex w-full max-w-[464px] flex-col gap-8 px-4 py-8 sm:pt-14">
         <LoginIntro />
-        <section
-          aria-labelledby="entrar"
-          className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 text-fg"
-        >
+        <section aria-labelledby="entrar" className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 text-fg">
           <div className="flex flex-col gap-4">
-            <h1
-              id="entrar"
-              className="text-display text-balance font-stretch-condensed"
-            >
+            <h1 id="entrar" className="text-display text-balance font-stretch-condensed">
               {LOGIN.title}
             </h1>
             <LoginLead refusal={refusal} deleted={deleted} />
-            <a
-              href={googleLoginPath(back)}
-              className={buttonClass({ className: 'sm:self-start' })}
-            >
+            <a href={googleLoginPath(back)} className={buttonClass({ className: 'sm:self-start' })}>
               {buttonLabel}
             </a>
             {/* Votar numa Sessão needs no account (#1037). */}
@@ -150,11 +128,7 @@ export function Login({
             >
               {LOGIN.joinCode}
             </a>
-            {refusal !== 'reivindicar' && (
-              <p className="border-t border-line pt-4 text-caption text-pretty text-fg-2">
-                {LOGIN.access}
-              </p>
-            )}
+            {refusal !== 'reivindicar' && <p className="border-t border-line pt-4 text-caption text-pretty text-fg-2">{LOGIN.access}</p>}
           </div>
         </section>
       </main>
@@ -163,13 +137,10 @@ export function Login({
   )
 }
 
-// `/trakt` (#295): any Pessoa with an email signs in with Google, consents
-// and connects her own Trakt, or disconnects it.
+// `/trakt` (#295): any Pessoa with an email signs in with Google, consents and connects her own Trakt, or disconnects
+// it.
 
-type TraktPage =
-  | { status: 'unavailable' }
-  | { status: 'login' }
-  | { status: 'connected' | 'disconnected'; name: string }
+type TraktPage = { status: 'unavailable' } | { status: 'login' } | { status: 'connected' | 'disconnected'; name: string }
 
 export function TraktScreen({
   page,
@@ -217,10 +188,7 @@ function TraktBody({ page }: { page: TraktPage }) {
     return (
       <>
         <p>{TRAKT.login}</p>
-        <a
-          href="/auth/google"
-          className={formButtonClass({ variant: 'primary' })}
-        >
+        <a href="/auth/google" className={formButtonClass({ variant: 'primary' })}>
           {TRAKT.google}
         </a>
       </>
@@ -238,20 +206,10 @@ function TraktBody({ page }: { page: TraktPage }) {
           </form>
         </>
       ) : (
-        <form
-          action={TRAKT_CONNECT}
-          method="post"
-          className="flex w-full flex-col items-start gap-lg"
-        >
+        <form action={TRAKT_CONNECT} method="post" className="flex w-full flex-col items-start gap-lg">
           <TraktConsent />
           <label className="flex min-h-touch w-full cursor-pointer items-center gap-md rounded-field bg-surface-2 px-lg py-sm">
-            <input
-              type="checkbox"
-              name="consentir"
-              value="sim"
-              required
-              className="size-5 shrink-0 accent-ink"
-            />
+            <input type="checkbox" name="consentir" value="sim" required className="size-5 shrink-0 accent-ink" />
             <span>{TRAKT.consent}</span>
           </label>
           <Button type="submit">{TRAKT.connect}</Button>
@@ -277,5 +235,282 @@ function TraktConsent() {
         </div>
       ))}
     </div>
+  )
+}
+
+/** The keeper's page (#521): hand a Pessoa over to her own account. */
+const CLAIM_KEEPER = {
+  back: (name: string) => `Voltar para ${name}`,
+  title: (name: string) => `Entregar ${name}`,
+  lead: (name: string) =>
+    `Um link para ${name} entrar com a própria conta Google e ficar com a Pessoa, as Notas e as Sessões. Você continua cuidando desta Pessoa.`,
+  rules: 'O link vale uma vez, por 7 dias. Fazer outro desliga o anterior.',
+  create: 'Criar link',
+  createAgain: 'Criar outro link',
+  creating: 'Criando…',
+  live: (expiresOn: string) => `Há um link ativo, que vence em ${shortDate(expiresOn)}.`,
+  none: 'Nenhum link ativo.',
+  revoke: 'Desligar o link',
+  fresh: 'Mande este link só para quem vai entrar. Ele aparece só agora:',
+  owner: (name: string) => `${name} já entra com a própria conta. Não há o que entregar.`,
+  unavailable: 'Não deu para ler esta Pessoa agora. Tente de novo daqui a pouco.',
+  notices: {
+    criado: 'Link criado.',
+    revogado: 'Link desligado. Quem o abrir vê que não vale mais.',
+  } satisfies Record<ClaimKeeperNotice, string>,
+  refusals: {
+    pedido: 'Não entendi o pedido. Tente de novo.',
+    dono: 'Esta Pessoa já entra com a própria conta.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+  } satisfies Record<ClaimKeeperRefusal, string>,
+} as const
+
+/** The page the link opens. */
+const CLAIM_LANDING = {
+  brand: 'filmes',
+  title: (name: string) => `Você é ${name}?`,
+  lead: (name: string) =>
+    `Entre com a sua conta Google para ficar com a Pessoa ${name} no filmes. As Notas, os Vetos e as Sessões passam a ser seus.`,
+  google: 'Entrar com Google',
+  closedTitle: 'Este link não vale mais',
+  closed: {
+    unknown: 'Este link está incompleto ou não existe. Peça um novo a quem o mandou.',
+    used: 'Este link já foi usado. Se foi você, entre.',
+    expired: 'Este link venceu. Peça um novo a quem o mandou.',
+    revoked: 'Este link foi desligado. Peça um novo a quem o mandou.',
+  } satisfies Record<ClaimLinkClosed, string>,
+  enter: 'Entrar',
+  refusals: {
+    notas: 'A sua conta já tem uma Pessoa com Notas, e cada conta fica com uma só. Entre com outra conta Google, ou avise quem mandou o link.',
+    email: 'Outra Pessoa do filmes já tem o e-mail desta conta Google. Entre com outra conta.',
+  } satisfies Record<ClaimRefusal, string>,
+  unavailable: 'Não deu para abrir o link agora. Tente de novo daqui a pouco.',
+} as const
+
+// The Link de reivindicação (#521). The keeper's page, under the Pessoa's: make a link (the address shows once, since
+// only its hash is kept) or turn the live one off. The page the link opens, outside the app shell like `/entrar`: the
+// Pessoa's name and the one orange button to Google, or why the link no longer works.
+
+/** What the keeper's page receives. */
+type ClaimKeeperView = {
+  name: string
+  state: ClaimLinkState
+  address: string | null
+}
+
+export function ClaimKeeper({
+  slug,
+  page,
+  notice,
+  refusal,
+}: {
+  slug: string
+  page: ClaimKeeperView | null
+  notice?: ClaimKeeperNotice
+  refusal?: ClaimKeeperRefusal
+}) {
+  const name = page?.name ?? slug
+  return (
+    <ImportsFrame back={CLAIM_KEEPER.back(name)} backTo={personPath(slug, false)}>
+      <PageHead title={CLAIM_KEEPER.title(name)} lead={CLAIM_KEEPER.lead(name)} />
+      {refusal && <Alert>{CLAIM_KEEPER.refusals[refusal]}</Alert>}
+      {notice && <PlainNotice>{CLAIM_KEEPER.notices[notice]}</PlainNotice>}
+      {page === null ? (
+        <Alert>{CLAIM_KEEPER.unavailable}</Alert>
+      ) : page.state.claimable ? (
+        <KeeperForms slug={slug} page={page} />
+      ) : (
+        <p>{CLAIM_KEEPER.owner(name)}</p>
+      )}
+    </ImportsFrame>
+  )
+}
+
+function KeeperForms({ slug, page }: { slug: string; page: ClaimKeeperView }) {
+  const { live } = page.state
+  const action = claimKeeperActionPath(slug)
+  return (
+    <Slip id="link-de-reivindicacao" title="Link" lead={CLAIM_KEEPER.rules}>
+      {page.address && (
+        <div className="flex flex-col gap-sm">
+          <p>{CLAIM_KEEPER.fresh}</p>
+          <input
+            readOnly
+            aria-label={CLAIM_KEEPER.fresh}
+            value={page.address}
+            className="w-full rounded-field border border-rule bg-surface-2 px-md py-sm font-mono text-meta"
+          />
+        </div>
+      )}
+      <p className="text-ink-2">{live ? CLAIM_KEEPER.live(live.expiresOn) : CLAIM_KEEPER.none}</p>
+      <div className="flex flex-wrap gap-md">
+        <MutationForm submit={claimKeeperActionSubmit} values={{ acao: 'criar' }} action={action}>
+          <Button type="submit">{live ? CLAIM_KEEPER.createAgain : CLAIM_KEEPER.create}</Button>
+        </MutationForm>
+        {live && (
+          <MutationForm submit={claimKeeperActionSubmit} values={{ acao: 'revogar' }} action={action}>
+            <Button type="submit" variant="option">
+              {CLAIM_KEEPER.revoke}
+            </Button>
+          </MutationForm>
+        )}
+      </div>
+    </Slip>
+  )
+}
+
+/** The page the link opens. `link` null: the engine could not read it. */
+export function ClaimLanding({ chave, link, refusal }: { chave: string | null; link: ClaimLinkRead | null; refusal?: ClaimRefusal }) {
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <header className="bg-case">
+        <p className="mx-auto flex min-h-[56px] max-w-[464px] items-center px-2xl font-display text-brand text-case-ink">{CLAIM_LANDING.brand}</p>
+      </header>
+      <main className="mx-auto w-full max-w-[464px] px-2xl pt-14 pb-3xl sm:pt-24">
+        <section aria-labelledby="reivindicar" className="flex flex-col gap-2xl rounded-panel border border-rule bg-surface p-2xl text-ink sm:p-3xl">
+          <LandingBody chave={chave} link={link} refusal={refusal} />
+        </section>
+      </main>
+    </div>
+  )
+}
+
+function LandingBody({ chave, link, refusal }: { chave: string | null; link: ClaimLinkRead | null; refusal?: ClaimRefusal }) {
+  const title = (text: string) => (
+    <h1 id="reivindicar" className="font-display text-counter-title">
+      {text}
+    </h1>
+  )
+  if (link === null)
+    return (
+      <>
+        {title(CLAIM_LANDING.closedTitle)}
+        <Alert className="bg-surface">{CLAIM_LANDING.unavailable}</Alert>
+      </>
+    )
+  if (link.status !== 'valid' || chave === null)
+    return (
+      <>
+        {title(CLAIM_LANDING.closedTitle)}
+        <p className="text-balance">{CLAIM_LANDING.closed[link.status === 'valid' ? 'unknown' : link.status]}</p>
+        <AppLink href="/entrar" className={formButtonClass({ variant: 'option' })}>
+          {CLAIM_LANDING.enter}
+        </AppLink>
+      </>
+    )
+  return (
+    <>
+      {title(CLAIM_LANDING.title(link.name))}
+      {refusal ? (
+        <Alert className="bg-surface">{CLAIM_LANDING.refusals[refusal]}</Alert>
+      ) : (
+        <p className="text-balance">{CLAIM_LANDING.lead(link.name)}</p>
+      )}
+      <AppLink href={claimLoginPath(chave)} className={formButtonClass({ className: 'sm:self-start' })}>
+        {CLAIM_LANDING.google}
+      </AppLink>
+    </>
+  )
+}
+
+/** The row on another Pessoa's page that leads to her keeper's page; none
+ * for a Dono, who enters with her own account. */
+export function ClaimLinkRow({ slug, name }: { slug: string; name: string }) {
+  return (
+    <AppLink
+      href={claimKeeperPath(slug)}
+      className="flex min-h-touch items-center justify-between gap-md border-t border-rule font-display text-row-title text-ink no-underline"
+    >
+      {CLAIM_KEEPER.title(name)}
+      <RowArrow />
+    </AppLink>
+  )
+}
+
+const CREDITS_PAGE = {
+  brand: 'filmes',
+  home: 'filmes, início',
+  title: 'Créditos',
+  lead: 'Os filmes, as capas e as notas vêm destas fontes. O aviso que cada uma pede fica aqui, não nos cards. Só a JustWatch aparece também em Onde assistir.',
+  sources: 'Fontes',
+} as const
+
+/** What filmes takes from each source of the engine's `CREDITS`. */
+const CREDIT_USES: Readonly<Record<CreditSource, string>> = {
+  IMDb: 'Os filmes, o elenco, a nota e os votos, e as notas que cada Pessoa importa.',
+  TMDB: 'As capas, os títulos em português e as sinopses.',
+  JustWatch: 'Onde cada filme está no Brasil (assinatura, grátis, aluguel e compra), pelo TMDB.',
+  Wikidata: 'Quem fez cada filme, séries, prêmios, a Criterion Collection, datas de estreia, subgêneros e classificação etária.',
+  Wikipedia: 'Os filmes da competição principal de Cannes, Berlim e Veneza, das páginas de cada edição.',
+  MovieLens: 'As notas de quem deu 4 ou mais a um filme e a outro, e as tags dos filmes que o Tag Genome 2021 não tem.',
+  'Tag Genome': 'As tags dos filmes, que movem o Clima e o Parecido.',
+  OMDb: 'A classificação etária, quando falta no Wikidata, e a nota da crítica dos primeiros filmes.',
+  'Rotten Tomatoes': 'O Tomatometer, pelo OMDb, na linha do filme.',
+  Metacritic: 'O Metascore, pelo OMDb, na linha do filme.',
+  'Does the Dog Die': 'Os avisos de conteúdo ("um cachorro morre").',
+  Trakt: 'O histórico, as notas e a lista para ver que cada Pessoa importa. Quem conecta a conta recebe lá o que viu e a nota que deu.',
+  Letterboxd: 'O histórico, as notas e a lista para ver do export que cada Pessoa baixa.',
+  Simkl: 'O histórico, as notas e a lista para ver do backup que cada Pessoa baixa.',
+  'TV Time': 'Os filmes vistos, as notas e a lista para ver do export que cada Pessoa baixa.',
+  YouTube: 'Os trailers, pelo link do card.',
+}
+
+// `/creditos` (#292): every source filmes reads, linked, with what it gives (`CREDIT_USES`) and the notice its terms
+// ask for, word for word (`CREDITS` in the engine), its addresses as links. Open to anyone and reached from every
+// page's footer: the route puts it in the app shell for a Dono and in `OutsideShell` for anyone else. TMDB's terms
+// also ask for its logo, smaller than the "filmes" of the bar: its approved short logo, 14px high, is TMDB's name in
+// the heading.
+
+/** TMDB's approved "blue short" logo
+ * (themoviedb.org/about/logos-attribution), the file as TMDB serves it.
+ * It names the source, so the heading does not write "TMDB" twice. */
+function TmdbLogo() {
+  return <img src={tmdbLogo} alt="TMDB" data-logo="tmdb" className="h-3.5 w-auto" />
+}
+
+/** An address in a notice, up to a space or a parenthesis, without the
+ * sentence's closing stop. */
+const ADDRESS = /https?:\/\/[^\s()]+[^\s().,;]/g
+
+/** The notice word for word, each address in it a link. */
+function Notice({ text }: { text: string }) {
+  const parts: ReactNode[] = []
+  let last = 0
+  for (const match of text.matchAll(ADDRESS)) {
+    const [url] = match
+    parts.push(text.slice(last, match.index))
+    parts.push(
+      <AppLink key={match.index} href={url} className="tap-target text-ink-2 underline underline-offset-2 hover:text-ink">
+        {url}
+      </AppLink>,
+    )
+    last = match.index + url.length
+  }
+  parts.push(text.slice(last))
+  return <p className="text-source text-pretty break-words text-ink-2">{parts}</p>
+}
+
+/** The page itself, the column under the bar. */
+export function Credits({ credits }: { credits: readonly Credit[] }) {
+  return (
+    <main className="mx-auto flex w-full max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
+      <PageHead title={CREDITS_PAGE.title} lead={CREDITS_PAGE.lead} />
+      <ul aria-label={CREDITS_PAGE.sources} className="flex flex-col gap-xl">
+        {credits.map(({ source, url, notice }) => (
+          <li key={source} className="flex flex-col gap-xs border-t border-rule pt-lg">
+            <h2 className="font-display text-row-title">
+              {/* A 44px target that takes the line's height in the layout,
+                  so the name sits on its line. */}
+              <AppLink href={url} className="tap-target -my-[11px] inline-flex min-h-touch items-center text-ink underline underline-offset-3">
+                {source === 'TMDB' ? <TmdbLogo /> : source}
+              </AppLink>
+            </h2>
+            <p className="text-pretty text-ink-2">{CREDIT_USES[source]}</p>
+            {notice && <Notice text={notice} />}
+          </li>
+        ))}
+      </ul>
+    </main>
   )
 }

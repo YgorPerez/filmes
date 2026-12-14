@@ -1,35 +1,19 @@
-// Leitura do pedido [request reading] (#184): a sentence the Dono types on
-// the web, read into the fields of a recommendation request with no
-// language model, by the readers of `readers/` and the vocabulary of
-// `config/request_reading.toml`. It reads the Pessoas and the Catálogo and
-// writes nothing.
-//
-// Each reader claims words; when claims overlap, the one with more words
-// wins (a tie goes to the first word, then to the first reader), and a
-// word is used by one item at most. The open readers (a title, which ends
-// anywhere) read after the others, on the words left. A clause with a
-// word of taste ("odeia") is not read: taste is never read from text.
-
 import { Effect, Schema } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { readHouseholds } from '../households/Household.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { ownerOf } from '../runtime/Owner.ts'
+import { Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import { ownerOf } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { REQUEST_READING_MAX_LENGTH } from './limits.ts'
 import { mergeReadFields } from './merge-fields.ts'
-import type {
-  Claim,
-  PersonName,
-  ReadCandidate,
-  ReadField,
-  ReadFields,
-  ReadingContext,
-} from './reader.ts'
-import { READERS } from './readers/index.ts'
 import {
+  type Claim,
+  type PersonName,
+  type ReadCandidate,
+  type ReadField,
+  type ReadFields,
+  type ReadingContext,
   phraseOf,
   phrasesOf,
   sentenceOf,
@@ -37,9 +21,17 @@ import {
   type Phrase,
   type Sentence,
   type Words,
-} from './words.ts'
+} from './reader.ts'
+import { READERS } from './readers/index.ts'
 
-export { REQUEST_READING_MAX_LENGTH }
+// Leitura do pedido [request reading] (#184): a sentence the Dono types on the web, read into the fields of a
+// recommendation request with no language model, by the readers of `readers/` and the vocabulary of
+// `config/request_reading.toml`. It reads the Pessoas and the Catálogo and writes nothing.
+//
+// Each reader claims words; when claims overlap, the one with more words wins (a tie goes to the first word, then
+// to the first reader), and a word is used by one item at most. The open readers (a title, which ends anywhere)
+// read after the others, on the words left. A clause with a word of taste ("odeia") is not read: taste is never
+// read from text.
 
 export interface RequestReadingInput {
   readonly text: string
@@ -89,12 +81,7 @@ const Common = Schema.Struct({
 })
 
 /** The Pessoas by each key they answer to, and the Dono. */
-const peopleOf = (
-  db: Connection,
-): Effect.Effect<
-  Pick<ReadingContext, 'people' | 'longestName' | 'owner'>,
-  SqliteError
-> =>
+const peopleOf = (db: Connection): Effect.Effect<Pick<ReadingContext, 'people' | 'longestName' | 'owner'>, SqliteError> =>
   Effect.gen(function* () {
     const names = new Map<string, string>()
     const keys: Array<readonly [string, string]> = []
@@ -114,16 +101,11 @@ const peopleOf = (
       slug,
       name: names.get(slug) ?? slug,
     })
-    const people = new Map(
-      [...slugs].map(([key, set]) => [key, [...set].sort().map(person)]),
-    )
+    const people = new Map([...slugs].map(([key, set]) => [key, [...set].sort().map(person)]))
     const owner = yield* ownerOf(db)
     return {
       people,
-      longestName: Math.max(
-        0,
-        ...[...people.keys()].map((k) => k.split(' ').length),
-      ),
+      longestName: Math.max(0, ...[...people.keys()].map((k) => k.split(' ').length)),
       owner: owner === null ? null : person(owner),
     }
   })
@@ -133,9 +115,7 @@ const householdsOf = (owner: PersonName | null) =>
   owner === null
     ? Effect.succeed([])
     : Effect.map(readHouseholds, (all) =>
-        all
-          .filter((h) => h.members.includes(owner.slug))
-          .map((h) => ({ slug: h.slug, name: h.name })),
+        all.filter((h) => h.members.includes(owner.slug)).map((h) => ({ slug: h.slug, name: h.name })),
       )
 
 interface Chosen extends Claim {
@@ -145,21 +125,10 @@ interface Chosen extends Claim {
 }
 
 /** The claims that do not overlap, the longest first, into `used`. */
-const choose = (
-  claims: ReadonlyArray<Chosen>,
-  used: Map<number, Chosen>,
-): void => {
-  const sorted = [...claims].sort(
-    (a, b) =>
-      b.end - b.start - (a.end - a.start) ||
-      a.start - b.start ||
-      a.order - b.order,
-  )
+const choose = (claims: ReadonlyArray<Chosen>, used: Map<number, Chosen>): void => {
+  const sorted = [...claims].sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start || a.order - b.order)
   for (const claim of sorted) {
-    const at = Array.from(
-      { length: claim.end - claim.start },
-      (_, n) => claim.start + n,
-    )
+    const at = Array.from({ length: claim.end - claim.start }, (_, n) => claim.start + n)
     if (at.some((i) => used.has(i))) continue
     for (const i of at) used.set(i, claim)
   }
@@ -184,14 +153,9 @@ const prepareReading = (
   Sqlite | Environment | DataStore
 > =>
   Effect.gen(function* () {
-    const file = yield* (yield* Environment).readConfig(
-      'request_reading',
-      Schema.Record(Schema.String, Schema.Unknown),
-    )
+    const file = yield* (yield* Environment).readConfig('request_reading', Schema.Record(Schema.String, Schema.Unknown))
     const common = yield* Schema.decodeUnknownEffect(Common)(file).pipe(
-      Effect.mapError((error) =>
-        engineError('invalid_config', `request_reading.toml: ${error.message}`),
-      ),
+      Effect.mapError((error) => engineError('invalid_config', `request_reading.toml: ${error.message}`)),
     )
     const sqlite = yield* Sqlite
     const people = yield* sqlite.read(peopleOf)
@@ -201,12 +165,7 @@ const prepareReading = (
       fillers: new Set(phrasesOf(common.fillers).map((p) => p.join(' '))),
       negations: phrasesOf(common.negation.words),
     }
-    const numbers = new Map(
-      Object.entries(common.numbers).map(([name, n]) => [
-        phraseOf(name).join(' '),
-        n,
-      ]),
-    )
+    const numbers = new Map(Object.entries(common.numbers).map(([name, n]) => [phraseOf(name).join(' '), n]))
     return {
       sentence: sentenceOf(request.text),
       numbers,
@@ -223,19 +182,11 @@ const claimWords = (reading: Reading, unread: ReadonlySet<ReadField>) =>
     const used = new Map<number, Chosen>()
     const phase = (open: boolean) =>
       Effect.gen(function* () {
-        const words = wordsOf(
-          reading.sentence,
-          reading.numbers,
-          (i) => reading.blocked(i) || used.has(i),
-        )
+        const words = wordsOf(reading.sentence, reading.numbers, (i) => reading.blocked(i) || used.has(i))
         const claims: Chosen[] = []
         for (const [order, reader] of READERS.entries()) {
           if (reader.open !== open || unread.has(reader.field)) continue
-          for (const claim of yield* reader.read(
-            words,
-            reading.file,
-            reading.context,
-          ))
+          for (const claim of yield* reader.read(words, reading.file, reading.context))
             claims.push({ ...claim, field: reader.field, order })
         }
         choose(claims, used)
@@ -246,14 +197,9 @@ const claimWords = (reading: Reading, unread: ReadonlySet<ReadField>) =>
   })
 
 /** The items of the fields applied, in the order of the sentence. */
-const itemsOf = (
-  used: ReadonlyMap<number, Chosen>,
-  applied: ReadonlySet<ReadField>,
-  all: Words,
-) => {
+const itemsOf = (used: ReadonlyMap<number, Chosen>, applied: ReadonlySet<ReadField>, all: Words) => {
   const chosen = [...new Set(used.values())].sort((a, b) => a.start - b.start)
-  const quoted = ({ quote, start, end }: Claim) =>
-    all.text(quote?.start ?? start, quote?.end ?? end)
+  const quoted = ({ quote, start, end }: Claim) => all.text(quote?.start ?? start, quote?.end ?? end)
   const understood: ReadItem[] = []
   const ambiguities: ReadAmbiguity[] = []
   for (const claim of chosen) {
@@ -294,8 +240,7 @@ const notUnderstoodOf = (
     const claim = used.get(i)
     if (claim || (run && tokens[run.start]?.clause !== token.clause)) flush()
     // An item of a field not applied comes back whole, as typed.
-    if (claim && !applied.has(claim.field) && claim.start === i)
-      notUnderstood.push(all.text(claim.start, claim.end))
+    if (claim && !applied.has(claim.field) && claim.start === i) notUnderstood.push(all.text(claim.start, claim.end))
     if (claim || reading.context.fillers.has(token.key)) continue
     run = { start: run?.start ?? i, end: i + 1 }
   }
@@ -308,27 +253,16 @@ const notUnderstoodOf = (
  * `REQUEST_READING_MAX_LENGTH` is `invalid_usage`. */
 export const readRequest = (
   request: RequestReadingInput,
-): Effect.Effect<
-  RequestReading,
-  EngineError | SqliteError,
-  Sqlite | Environment | DataStore
-> =>
+): Effect.Effect<RequestReading, EngineError | SqliteError, Sqlite | Environment | DataStore> =>
   Effect.gen(function* () {
     if (request.text.length > REQUEST_READING_MAX_LENGTH)
-      return yield* engineError(
-        'invalid_usage',
-        `a frase tem mais de ${REQUEST_READING_MAX_LENGTH} caracteres`,
-      )
+      return yield* engineError('invalid_usage', `a frase tem mais de ${REQUEST_READING_MAX_LENGTH} caracteres`)
     const { taste, ...prepared } = yield* prepareReading(request)
     const { sentence, numbers } = prepared
     const { tokens } = sentence
 
     const all = wordsOf(sentence, numbers, () => false)
-    const tasteClauses = new Set(
-      tokens.flatMap((token, i) =>
-        all.longest(i, taste) > 0 ? [token.clause] : [],
-      ),
-    )
+    const tasteClauses = new Set(tokens.flatMap((token, i) => (all.longest(i, taste) > 0 ? [token.clause] : [])))
     const reading: Reading = {
       ...prepared,
       blocked: (i) => tasteClauses.has(tokens[i]?.clause ?? -1),
@@ -341,10 +275,7 @@ export const readRequest = (
 
     return {
       text: request.text,
-      request: understood.reduce<ReadFields>(
-        (merged, item) => mergeReadFields(merged, item.request),
-        {},
-      ),
+      request: understood.reduce<ReadFields>((merged, item) => mergeReadFields(merged, item.request), {}),
       understood,
       notUnderstood,
       ambiguities,

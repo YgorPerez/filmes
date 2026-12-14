@@ -1,25 +1,29 @@
 import { AppLink } from '#/ui/ds/button'
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { followNotice, readFollowState } from '#/content/follows'
-import { asFollowerSearch, PROFILE_HEADERS } from '#/content/profile'
-import { MY_LISTS, publicListPath } from '#/content/list-form'
-import { moderationSearch } from '#/content/moderation-form'
-import { FollowButton } from '#/ui/follow-button'
-import { FollowerViewBar } from '#/ui/follower-view-bar'
-import { useListPages } from '#/ui/infinite-list'
-import { PostAnswers } from '#/ui/post-form'
-import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
 import {
+  followNotice,
+  readFollowState,
+  asFollowerSearch,
+  PROFILE_HEADERS,
+} from '#/content/owner'
+import { MY_LISTS, publicListPath } from '#/content/session-request'
+import { moderationSearch } from '#/content/person-action'
+import {
+  FollowButton,
+  FollowerViewBar,
   ProfileLists,
   ProfileScreen,
   ProfileSkeleton,
   ProfileModeration,
+  ProfileFavorites,
 } from '#/ui/profile'
-import { ProfileFavorites } from '#/ui/profile-favorites'
+import { useListPages } from '#/ui/social-queries'
+import { PostAnswers } from '#/ui/post-form'
+import { HiddenProfileNotice, ModerationNotice } from '#/ui/profile'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
-import { SocialPage } from '#/ui/social-page'
+import { SocialPage } from '#/ui/feed'
 import { shortDate } from '#/ui/dates'
-import { HISTORY, PROFILE } from '#/ui/social-labels'
+import { WATCH_HISTORY, PROFILE } from '#/ui/social-labels'
 import {
   profileHistoryQuery,
   profileQuery,
@@ -27,20 +31,15 @@ import {
   type ProfileView,
 } from '#/ui/social-queries'
 import { ProfileHistory } from '#/ui/history'
-import { myTastePath } from '#/content/my-taste-tabs'
+import { myTastePath } from '#/content/paths'
 
-// A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
-// a visitor reads it in the bar with "filmes" and Entrar, a Dono in the app
-// shell with no tab marked, with the follow button on another's (#599). A
-// closed Perfil, a Pessoa without her own Conta and an unknown handle are
-// the same 404. Never indexed (`noindex`, in the head and the header).
-// Denunciar and Bloquear (#604) post to `/moderacao/acao`, which comes back
-// here with `?moderacao=`, and a post reads the Perfil again.
-// `?como=seguidor` on her own Perfil (#1683, map #1676) reads it as one of
-// her followers does, under a bar that says so: no "só você", no private
-// watch, no control of hers; on anyone else's it is ignored. Her Histórico
-// (#1743, map #1740), in place of the Diário and of "Já viu", grows as it
-// scrolls, in its own infinite query by the engine's cursor.
+// A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`: a visitor reads it in the bar with "filmes" and
+// Entrar, a Dono in the app shell with no tab marked, with the follow button on another's (#599). A closed Perfil, a Pessoa
+// without her own Conta and an unknown handle are the same 404. Never indexed (`noindex`, in the head and the header).
+// Denunciar and Bloquear (#604) post to `/moderacao/acao`, which comes back here with `?moderacao=`, and a post reads the
+// Perfil again. `?como=seguidor` on her own Perfil (#1683, map #1676) reads it as one of her followers does, under a bar
+// that says so: no "só você", no private watch, no control of hers; on anyone else's it is ignored. Her Histórico (#1743,
+// map #1740), in place of the Diário and of "Já viu", grows as it scrolls, in its own infinite query by the engine's cursor.
 export const Route = createFileRoute('/u/$handle/')({
   validateSearch: (search: Record<string, unknown>) => ({
     seguir: followNotice(search.seguir),
@@ -163,8 +162,7 @@ function ProfileRoute() {
   )
 }
 
-/** The Perfil's Listas, with "Suas Listas" for their Dona; nothing when
- * she shows none. */
+/** The Perfil's Listas, with "Suas Listas" for their Dona; nothing when she shows none. */
 function ownedLists(page: ProfileView, viewer: string | null) {
   const { profile } = page
   if (page.lists.length === 0) return undefined
@@ -213,9 +211,8 @@ function FollowerProfile({ page }: { page: ProfileView }) {
   )
 }
 
-/** Her Histórico (#1743), a page at a time; on her own Perfil with the
- * switch off, her whole list, under the line that says no one else sees
- * it and where to turn it on. */
+/** Her Histórico (#1743), a page at a time; on her own Perfil with the switch off, her whole list, under the line that says
+ * no one else sees it and where to turn it on. */
 function History({
   handle,
   asFollower = false,
@@ -242,7 +239,7 @@ function History({
             href={myTastePath('conta', 'perfil')}
             className="underline underline-offset-3"
           >
-            {HISTORY.section.off}
+            {WATCH_HISTORY.section.off}
           </AppLink>
         ),
       })}
