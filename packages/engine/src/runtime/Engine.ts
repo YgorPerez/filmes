@@ -1,33 +1,43 @@
-// The edge: how the web app, the MCP and the CLI run the engine (ADR 0003).
-// Each process builds one `Engine` from its environment variables and runs
-// every request through `engine.run`, which gives the request a fresh `Run`
-// and turns the result into the CLI contract: exit code 0 and the value, or
-// exit code 1 (2 for `invalid_usage`) and `{"error": {"code", "message"}}`.
-// Nothing above `packages/engine` writes Effect code to call it.
-
-import { Cause, Effect, Exit, Layer, ManagedRuntime } from 'effect'
-import { PredictionJobs, PredictionStore } from '../catalog/PredictionStore.ts'
-import { DataStore } from '../data/DataStore.ts'
-import { limitWrites } from '../data/limits.ts'
-import { nightlyLayer } from '../data/nightly.ts'
-import { sqliteDataStore } from '../data/SqliteStore.ts'
+import { Context, Duration, Effect, Cause, Exit, Layer, ManagedRuntime } from 'effect'
+import { PredictionJobs, PredictionStore } from '../catalog/predicted.ts'
+import { DataStore, sqliteDataStore } from '../data/DataStore.ts'
+import { limitWrites } from '../data/yaml.ts'
+import { nightlyLayer } from '../data/transfer.ts'
 import { ShelfCache } from '../recommendation/shelves.ts'
-import { DoesTheDogDie } from '../sources/DoesTheDogDie.ts'
-import { Omdb } from '../sources/Omdb.ts'
-import { Transport } from '../sources/Source.ts'
+import { DoesTheDogDie, Omdb, Transport, TraktAccess, type TraktConnection } from '../sources/Source.ts'
 import { SourceCache } from '../sources/SourceCache.ts'
-import { TraktAccess, type TraktConnection } from '../sources/Trakt.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import { accessFor } from '../people/visibility.ts'
-import { AccountAccess } from './AccountAccess.ts'
-import { EngineError, type ErrorCode, type ErrorReason } from './EngineError.ts'
-import { Environment, type Vars } from './Environment.ts'
-import { Owner } from './Owner.ts'
-import { Timing } from './Timing.ts'
-import { ResultCache } from './ResultCache.ts'
-import { Run } from './Run.ts'
-import { Today } from './Today.ts'
+import { accessFor } from '../people/people.ts'
+import { AccountAccess, Owner, ResultCache, Run } from './Run.ts'
+import { EngineError, type ErrorCode, type ErrorReason, Environment, type Vars, Today } from './EngineError.ts'
+
+// How long the parts of one engine call took (#1085, map #1070): the app times each `engine.run` whole
+// (`Server-Timing`, #888), and a call that does several heavy things, as the Estatísticas' sections, names each
+// part with `timedPart`. The edge that wants them passes `onTiming` to `engine.run(op, { onTiming })`; without it,
+// nothing is measured.
+
+/** Where a request's part timings go: the name of the part and its
+ * milliseconds; `null` when nobody listens. */
+export const Timing = Context.Reference<((name: string, ms: number) => void) | null>('@filmes/engine/runtime/Timing', {
+  defaultValue: () => null,
+})
+
+/** `effect`, its time reported as the part `name` when the request
+ * listens. */
+export const timedPart = <A, E, R>(name: string, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.gen(function* () {
+    const report = yield* Timing
+    if (report === null) return yield* effect
+    const [took, value] = yield* Effect.timed(effect)
+    report(name, Duration.toMillis(took))
+    return value
+  })
+
+// The edge: how the web app, the MCP and the CLI run the engine (ADR 0003). Each process builds one `Engine` from
+// its environment variables and runs every request through `engine.run`, which gives the request a fresh `Run` and
+// turns the result into the CLI contract: exit code 0 and the value, or exit code 1 (2 for `invalid_usage`) and
+// `{"error": {"code", "message"}}`. Nothing above `packages/engine` writes Effect code to call it.
 
 /** What every engine operation may require. */
 export type EngineServices =
@@ -46,11 +56,7 @@ export type EngineServices =
 
 /** The on-demand sources, sharing one cache connection and one transport
  * (the network, or `FILMES_GRAVACOES`). */
-const sourcesLayer = Layer.mergeAll(
-  Omdb.layer,
-  DoesTheDogDie.layer,
-  Tmdb.layer,
-).pipe(
+const sourcesLayer = Layer.mergeAll(Omdb.layer, DoesTheDogDie.layer, Tmdb.layer).pipe(
   Layer.provideMerge(Transport.layer),
   Layer.provideMerge(SourceCache.layer),
 )
@@ -58,13 +64,7 @@ const sourcesLayer = Layer.mergeAll(
 /** The store `FILMES_DATA_STORE` names: filmes-dados in git, or
  * users.sqlite (#465); either with each Conta's write limit (#527). */
 const dataStoreLayer = limitWrites.pipe(
-  Layer.provide(
-    Layer.unwrap(
-      Effect.map(Environment, (env) =>
-        env.dataStore === 'sqlite' ? sqliteDataStore : DataStore.git,
-      ),
-    ),
-  ),
+  Layer.provide(Layer.unwrap(Effect.map(Environment, (env) => (env.dataStore === 'sqlite' ? sqliteDataStore : DataStore.git)))),
 )
 
 /** The process-wide services, from the environment variables. The store
@@ -99,9 +99,7 @@ export interface ErrorOutput {
   }
 }
 
-export type Outcome<A> =
-  | { readonly exitCode: 0; readonly output: A }
-  | { readonly exitCode: 1 | 2; readonly output: ErrorOutput }
+export type Outcome<A> = { readonly exitCode: 0; readonly output: A } | { readonly exitCode: 1 | 2; readonly output: ErrorOutput }
 
 /** A failure as the contract shows it. An `EngineError` keeps its code;
  * anything else (a `SqliteError`, a defect, an interruption) is `internal`
@@ -119,10 +117,7 @@ export const errorOutcome = (cause: Cause.Cause<unknown>): Outcome<never> => {
         },
       },
     }
-  const message =
-    error instanceof Error
-      ? `${error.name}: ${error.message}`
-      : `Error: ${String(error)}`
+  const message = error instanceof Error ? `${error.name}: ${error.message}` : `Error: ${String(error)}`
   return { exitCode: 1, output: { error: { code: 'internal', message } } }
 }
 
@@ -141,10 +136,7 @@ export interface RunOptions {
 export interface Engine {
   /** Runs one request with its own `Run`. Never rejects: every failure is
    * an `Outcome` with an error. */
-  readonly run: <A, E>(
-    effect: Effect.Effect<A, E, EngineServices | Run>,
-    options?: RunOptions,
-  ) => Promise<Outcome<A>>
+  readonly run: <A, E>(effect: Effect.Effect<A, E, EngineServices | Run>, options?: RunOptions) => Promise<Outcome<A>>
   /** Closes the process-wide services. */
   readonly dispose: () => Promise<void>
 }
@@ -164,9 +156,7 @@ export const makeEngine = (
     readonly predictions?: (person: string) => void
   } = {},
 ): Engine => {
-  const runtime = ManagedRuntime.make(
-    engineLayer(vars, { nightly: options.nightly ?? true }),
-  )
+  const runtime = ManagedRuntime.make(engineLayer(vars, { nightly: options.nightly ?? true }))
   return {
     run: async (effect, runOptions = {}) => {
       const exit = await runtime.runPromiseExit(
@@ -181,9 +171,7 @@ export const makeEngine = (
           ),
         ),
       )
-      return Exit.isSuccess(exit)
-        ? { exitCode: 0, output: exit.value }
-        : errorOutcome(exit.cause)
+      return Exit.isSuccess(exit) ? { exitCode: 0, output: exit.value } : errorOutcome(exit.cause)
     },
     dispose: () => runtime.dispose(),
   }

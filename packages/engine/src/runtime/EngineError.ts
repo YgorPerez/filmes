@@ -1,12 +1,15 @@
-// The error a person can see: a code from a closed list and a PT-BR message.
-// It replaces the Python `ErroFilmes(codigo, mensagem)` and comes out at the
-// edges as `{"error": {"code", "message"}}` (see `Engine.ts`).
-//
-// One class with a typed `code`, not one class per code: the codes are the
-// contract the edges print (once the Python CLI's), and there are fifty of
-// them.
+import { Schema, Context, Effect, Layer, Redacted, DateTime } from 'effect'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, extname, join } from 'node:path'
+import { parse as parseToml } from 'smol-toml'
+import { DatabasePool } from '../sqlite/pool.ts'
 
-import { Schema } from 'effect'
+// The error a person can see: a code from a closed list and a PT-BR message. It replaces the Python
+// `ErroFilmes(codigo, mensagem)` and comes out at the edges as `{"error": {"code", "message"}}` (see `Engine.ts`).
+//
+// One class with a typed `code`, not one class per code: the codes are the contract the edges print (once the
+// Python CLI's), and there are fifty of them.
 
 /** Every code the engine can fail with, in English (ADR 0001): the English
  * names of Python's codes (`test/python-names.ts`, frozen), and the codes of
@@ -201,10 +204,7 @@ const ERROR_REASONS = [
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]
 
-export class EngineError extends Schema.TaggedError<
-  EngineError,
-  { readonly brand: unique symbol }
->()('EngineError', {
+export class EngineError extends Schema.TaggedError<EngineError, { readonly brand: unique symbol }>()('EngineError', {
   code: Schema.Literals(ERROR_CODES),
   /** PT-BR, shown as is. */
   message: Schema.String,
@@ -212,11 +212,581 @@ export class EngineError extends Schema.TaggedError<
 }) {}
 
 /** Shorthand for `new EngineError({ code, message, reason })`. */
-export const engineError = (
-  code: ErrorCode,
-  message: string,
-  reason?: ErrorReason,
-): EngineError =>
-  new EngineError(
-    reason === undefined ? { code, message } : { code, message, reason },
+export const engineError = (code: ErrorCode, message: string, reason?: ErrorReason): EngineError =>
+  new EngineError(reason === undefined ? { code, message } : { code, message, reason })
+
+// `weights.toml`, the numbers `avaliar` calibrates (Python's weights file, with the English keys of ADR 0002). The
+// Força rules are not here: they are fixed in code.
+//
+// A table whose keys are data (`path.weight`, by predicate) is a `Record`, so it keeps the file's key order: the
+// content path walks it in that order, and the order of the Evidence follows (risk R8 of #76).
+
+const Weight = Schema.Finite
+const Count = Schema.Int
+
+/** How many of each film's own tags the rebuild keeps in
+ * `posicoes_das_tags`: the most `[mood] genome_own_tags` and
+ * `movielens_own_tags` can ask for (#439). */
+export const OWN_TAG_POSITIONS = 50
+
+const Weights = Schema.Struct({
+  strength: Schema.Struct({
+    multiplier: Schema.Struct({
+      strong: Weight,
+      moderate: Weight,
+      weak: Weight,
+      guess: Weight,
+    }),
+  }),
+  rating_decay: Schema.Struct({
+    /** Years for a Nota's contribution to halve. */
+    half_life_years: Schema.Finite.check(Schema.isGreaterThan(0)),
+    /** The least a Nota's contribution keeps, from 0 to 1. */
+    floor: Weight,
+  }),
+  path: Schema.Struct({
+    /** By content predicate (`director`, `writer`, `series`, `cast`,
+     * `genre`, `cinematography`, `producer`, `creator`), in file order. A predicate outside it is not a path. */
+    weight: Schema.Record(Schema.String, Weight),
+  }),
+  /** The cut points of the Nota ruler (#172): a Nota at or above a cut's
+   * percentile gets that level, read on the Pessoa's scale (her own Notas
+   * from `min_ratings` on, the MovieLens population's below). */
+  rating_percentile: Schema.Struct({
+    min_ratings: Count,
+    strong: Weight,
+    moderate: Weight,
+    weak: Weight,
+    weak_against: Weight,
+    moderate_against: Weight,
+  }),
+  /** `decay`: the i-th strongest contribution weighs decay^(i−1) (#997);
+   * `same_link_weight`: what an Evidence through an elo already counted
+   * weighs (#1535). */
+  utility: Schema.Struct({
+    k: Weight,
+    decay: Schema.Finite.check(Schema.isGreaterThan(0), Schema.isLessThan(1)),
+    same_link_weight: Weight,
+  }),
+  catalog: Schema.Struct({ min_votes: Count, min_imdb_rating: Weight }),
+  recommendation: Schema.Struct({ size: Count }),
+  satisfaction: Schema.Struct({ factor: Weight, window: Count }),
+  neighbors: Schema.Struct({
+    weight: Weight,
+    lift_strong: Weight,
+    lift_moderate: Weight,
+    lift_weak: Weight,
+  }),
+  /** The taste neighbours (#174): how many, how many films each must share
+   * with the Pessoa, the Evidence's weight, and the band around her median
+   * where they say nothing. */
+  taste_neighbors: Schema.Struct({
+    k: Count,
+    min_shared: Count,
+    weight: Weight,
+    neutral_band: Weight,
+  }),
+  /** The Calibração da Nota prevista (#210): how many films of no
+   * correction the fit is weighed against. */
+  prediction_calibration: Schema.Struct({
+    pseudo_count: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  /** The confidence of the Nota prevista and its safe score (#1702): `z`
+   * standard errors off the prediction, the confidence's `margin` in
+   * points of 10, and the spread `prior_raters` neighbours lend it. */
+  prediction_confidence: Schema.Struct({
+    z: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+    margin: Schema.Finite.check(Schema.isGreaterThan(0)),
+    prior_deviation: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+    prior_raters: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  /** The Compatibilidade between Pessoas (#403): the fewest films both
+   * rated for a pair to count, and how many films each side lists. */
+  compatibility: Schema.Struct({ min_shared: Count, films: Count }),
+  /** The Análise do gosto (#404): the fewest films an item needs, how many
+   * items of each kind it names and films each item shows, and the films
+   * at her median each item is ranked with. */
+  taste_analysis: Schema.Struct({
+    min_films: Count,
+    top: Count,
+    max_films: Count,
+    prior: Weight,
+  }),
+  /** The Estatísticas (#610): how many items each most-watched or
+   * highest-rated list shows, and the fewest rated films an item needs to
+   * be among the highest rated, and how many films each item shows
+   * (#615). */
+  stats: Schema.Struct({
+    top: Count,
+    min_films_highest_rated: Count,
+    max_films: Count,
+    /** "Os 250 de maior nota" (#617, #658): the `top_rated_size` highest
+     * IMDb ratings among the films with `top_rated_min_votes` votes. */
+    top_rated_min_votes: Count,
+    top_rated_size: Count,
+  }),
+  /** The Aposta (#178): its place (0: none), the lowest mean Nota
+   * prevista, 1 to 10, and how many Facts it may have. */
+  bet: Schema.Struct({
+    position: Count,
+    min_predicted: Weight,
+    min_predicted_floor: Weight.check(Schema.isBetween({ minimum: 1, maximum: 10 })),
+    max_facts: Count,
+    prior_successes: Weight.check(Schema.isGreaterThan(0)),
+    prior_failures: Weight.check(Schema.isGreaterThan(0)),
+    min_success_rate: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    max_predicted_increase: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    stop_failures: Count,
+  }),
+  /** The Perguntas par a par (#181): how many pairs each Presente is
+   * asked in a Session. */
+  pairwise: Schema.Struct({ pairs: Count }),
+  /** The Clima (#179): the bonus, and how far among the film's own tags
+   * (#439) a tag of the Clima may be to back it. */
+  mood: Schema.Struct({
+    weight: Weight,
+    genome_own_tags: Count.check(Schema.isBetween({ minimum: 1, maximum: OWN_TAG_POSITIONS })),
+    movielens_own_tags: Count.check(Schema.isBetween({ minimum: 1, maximum: OWN_TAG_POSITIONS })),
+  }),
+  /** The Climas conhecido and desconhecido (#387): the bonus at the
+   * extremes and the votes of the log scale's ends. */
+  popularity: Schema.Struct({
+    weight: Weight,
+    votes_low: Count.check(Schema.isGreaterThan(0)),
+    votes_high: Count,
+  }),
+  group: Schema.Struct({ weight: Weight }),
+  people: Schema.Struct({ statement_weight: Weight }),
+  constraints: Schema.Struct({ on_demand_reach: Count }),
+  /** Só o que temos (#496): the places that ask TMDB where to watch. */
+  watch_providers: Schema.Struct({ reach: Count }),
+  tag_vetoes: Schema.Struct({ min_relevance: Weight, min_users: Count }),
+  /** The Tags do modelo (#390): the confidence that counts for the Clima
+   * and the Parecido, the genome relevance it counts as, and the one that
+   * removes a film. */
+  model_tags: Schema.Struct({
+    min_confidence: Weight,
+    as_relevance: Weight,
+    min_removal: Weight,
+  }),
+  imdb_rating: Schema.Struct({ weight: Weight }),
+  awards: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  curated_lists: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  critics: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  household_list: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+  /** Trocado recente (#522): the window in days, the score lost per
+   * Session and how many Sessions count. */
+  recent_swaps: Schema.Struct({
+    days: Count,
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    max_sessions: Count,
+  }),
+  /** At most `max_films` films by the same director in a Session's list
+   * (#1115). */
+  director_cap: Schema.Struct({ max_films: Count }),
+  /** Época do grupo (#536): the score lost by a film older than the
+   * Presentes' floor, the percentile of their years seen that is the floor,
+   * how many films it needs and the floor below that. */
+  era: Schema.Struct({
+    weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    percentile: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    min_films: Count,
+    default_floor: Count,
+  }),
+  no_sad: Schema.Struct({
+    min_users_sad: Count,
+    min_users_heavy_theme: Count,
+    min_relevance: Weight,
+  }),
+  similar: Schema.Struct({
+    candidates: Count,
+    genome_tags: Count,
+    genome_tags_considered: Count,
+    movielens_tags: Count,
+    order_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
+    plot_embedding_min_cosine: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    /** By similarity source, in file order. */
+    weight: Schema.Record(Schema.String, Weight),
+  }),
+  /** The Listas (#595): the most films one takes. */
+  film_lists: Schema.Struct({
+    max_films: Count.check(Schema.isGreaterThan(0)),
+  }),
+})
+
+type Weights = typeof Weights.Type
+export { Weights }
+
+// Where the engine reads and writes, and its config, built once per process from the environment variables. The
+// variables keep the Portuguese names the Python engine gave them (`FILMES_*`), which the deploy and the machines
+// already set; the config is read from English TOML (ADR 0002) in the folder `FILMES_CONFIG` names.
+//
+//     FILMES_CONFIG      the config folder: weights.toml, moods.toml... (required)
+//     FILMES_PESOS       another weights file (default: <config>/weights.toml)
+//     FILMES_LOCAL       another local.toml (default: <config>/local.toml)
+//     FILMES_HOJE        today's date (YYYY-MM-DD), for tests
+//     FILMES_DADOS       filmes-dados (People, Sessions)      [paths] data
+//     FILMES_CATALOGO    the pinned dumps and CSV tables      [paths] catalog
+//     FILMES_VERSOES     the dumps' manifest                  [paths] versions
+//     FILMES_BANCO       the derived SQLite                   [paths] database
+//     FILMES_CACHE       the on-demand sources' cache         [paths] cache
+//     FILMES_GRAVACOES   recorded source answers, not the net [paths] recordings
+//     FILMES_AVALIACOES  `avaliar`'s reports                  [paths] evaluations
+//     FILMES_OMDB_CHAVE  FILMES_DDD_CHAVE  FILMES_TMDB_CHAVE  the on-demand
+//                        sources' API keys (environment only, never local.toml)
+//     FILMES_DATA_REMOTE   where `DataStore` pushes filmes-dados (a git URL)
+//     FILMES_DATA_KEY      the deploy key's file for that push (a path; the
+//                          key itself is never read here)
+//     FILMES_DATA_STORE    where `DataStore` keeps the user data: `git`
+//                          (filmes-dados, the default) or `sqlite` (#465)
+//     FILMES_USERS_DB      users.sqlite, for the sqlite store  [paths] users
+//                          (default: <database stem>-users.sqlite beside it)
+//     FILMES_BACKUPS       the nightly `VACUUM INTO` copies of users.sqlite
+//                          (#480); set, with the sqlite store, the nightly
+//                          backup and export run      [paths] backups
+//     FILMES_MAINTENANCE   `1`: every store write is refused with
+//                          `maintenance`, reads go on (the cutover, #483)
+//     FILMES_SQLITE_MMAP_MB  how much of the derived SQLite each connection
+//                          maps into memory, in MB (default 256; 0 turns it
+//                          off). The VPS has less RAM than the file (#889)
+//     FILMES_RESULT_CACHE_MB  how much memory the cache of heavy read
+//                          results may take, in MB (default 32; 0 turns it
+//                          off; #890)
+//
+// The last eight came after the Python engine (which never committed), so they are named in English like the app's
+// `FILMES_DATABASE`. Environment only, never local.toml: only the VPS pushes (ADR 0005).
+//
+// A variable wins over `[paths]` in local.toml. An empty variable counts as unset, as in Python.
+
+/** The derived database's default `mmap_size`, in MB: moderate, as the
+ * VPS has 3.9 GB of RAM for a database larger than that (#889). */
+const DEFAULT_MMAP_MB = 256
+
+/** The default bound of `ResultCache`, in MB: small, beside the database's
+ * map on a VPS of 3.9 GB (#890). */
+const DEFAULT_RESULT_CACHE_MB = 32
+
+/** The environment variables, as `process.env` gives them. */
+export type Vars = Readonly<Record<string, string | undefined>>
+
+const PATH_VARIABLES = {
+  data: 'FILMES_DADOS',
+  catalog: 'FILMES_CATALOGO',
+  versions: 'FILMES_VERSOES',
+  database: 'FILMES_BANCO',
+  cache: 'FILMES_CACHE',
+  recordings: 'FILMES_GRAVACOES',
+  evaluations: 'FILMES_AVALIACOES',
+  users: 'FILMES_USERS_DB',
+  backups: 'FILMES_BACKUPS',
+} as const
+
+/** Where `DataStore` keeps the user data (`FILMES_DATA_STORE`). */
+type DataStoreKind = 'git' | 'sqlite'
+
+export type PathName = keyof typeof PATH_VARIABLES
+
+/** The variables with the on-demand sources' API keys. */
+export const SOURCE_KEY_VARIABLES = ['FILMES_OMDB_CHAVE', 'FILMES_DDD_CHAVE', 'FILMES_TMDB_CHAVE'] as const
+
+export type SourceKeyVariable = (typeof SOURCE_KEY_VARIABLES)[number]
+
+/** The config files besides `weights.toml` and `local.toml`, by the stem of
+ * their English name. */
+export type ConfigName =
+  | 'awards'
+  | 'curated_lists'
+  | 'film_groups'
+  | 'moods'
+  | 'group_alone'
+  | 'sadness'
+  | 'tag_vetoes'
+  | 'request_reading'
+  | 'presets'
+  | 'tag_labels'
+  | 'genre_labels'
+  | 'limits'
+  | 'panel'
+  | 'content_notes'
+  | 'popular_tags'
+  | 'official_languages'
+  | 'saga_labels'
+
+const LocalToml = Schema.Struct({
+  paths: Schema.optionalKey(
+    Schema.Struct({
+      data: Schema.optionalKey(Schema.String),
+      catalog: Schema.optionalKey(Schema.String),
+      versions: Schema.optionalKey(Schema.String),
+      database: Schema.optionalKey(Schema.String),
+      cache: Schema.optionalKey(Schema.String),
+      recordings: Schema.optionalKey(Schema.String),
+      evaluations: Schema.optionalKey(Schema.String),
+      users: Schema.optionalKey(Schema.String),
+      backups: Schema.optionalKey(Schema.String),
+    }),
+  ),
+})
+
+/** Reads a TOML config file: a missing file is `missing_config`, a broken
+ * one `invalid_config`, with the messages of Python's `ler_toml`. */
+const readToml = (path: string): Effect.Effect<unknown, EngineError> =>
+  Effect.suspend(() => {
+    if (!existsSync(path)) return Effect.fail(engineError('missing_config', `arquivo de config não encontrado: ${path}`))
+    return Effect.try({
+      try: (): unknown => parseToml(readFileSync(path, 'utf8')),
+      catch: (error) => engineError('invalid_config', `${path}: ${String(error)}`),
+    })
+  })
+
+/** Reads a TOML config file and decodes it; a file that does not fit the
+ * schema is `invalid_config`. */
+const readConfigFile = <S extends Schema.ConstraintDecoder<unknown>>(
+  path: string,
+  schema: S,
+): Effect.Effect<S['Type'], EngineError> =>
+  readToml(path).pipe(
+    Effect.flatMap((parsed) =>
+      Schema.decodeUnknownEffect(schema)(parsed).pipe(
+        Effect.mapError((error) => engineError('invalid_config', `${path}: ${error.message}`)),
+      ),
+    ),
   )
+
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** `FILMES_HOJE`, checked: a real calendar date or `invalid_config`. */
+const checkToday = (value: string): Effect.Effect<string, EngineError> => {
+  const match = ISO_DATE.exec(value)
+  const date = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : undefined
+  return date && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+    ? Effect.succeed(value)
+    : Effect.fail(engineError('invalid_config', `FILMES_HOJE inválido: '${value}'`))
+}
+
+export interface EnvironmentShape {
+  readonly usersPool: DatabasePool
+  /** The config folder (`FILMES_CONFIG`). */
+  readonly config: string
+  /** Every path that is set, absolute or as given. `cache` and `users`
+   * default to `<database stem>-cache.sqlite` and `-users.sqlite` beside
+   * the database. */
+  readonly paths: Readonly<Partial<Record<PathName, string>>>
+  /** `weights.toml`, decoded. */
+  readonly weights: Weights
+  /** The on-demand sources' API keys that are set. */
+  readonly sourceKeys: Readonly<Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>>>
+  /** `FILMES_DATA_REMOTE`: where filmes-dados is pushed. Unset, nothing is
+   * pushed (tests and local runs). */
+  readonly dataRemote: string | undefined
+  /** `FILMES_DATA_KEY`: the path of the deploy key that pushes. Redacted so
+   * a log or an error never shows it. */
+  readonly dataKey: Redacted.Redacted<string> | undefined
+  /** `FILMES_DATA_STORE`: `git` unless it says `sqlite`. */
+  readonly dataStore: DataStoreKind
+  /** `FILMES_MAINTENANCE=1`: the store refuses every write (#483). */
+  readonly maintenance: boolean
+  /** `FILMES_SQLITE_MMAP_MB` in bytes: the `mmap_size` of each connection
+   * to the derived database (#889). */
+  readonly sqliteMmapBytes: number
+  /** `FILMES_RESULT_CACHE_MB` in bytes: the bound of `ResultCache` (#890);
+   * 0 turns it off. */
+  readonly resultCacheBytes: number
+  /** `FILMES_HOJE` when set. Code asks `Run` (or `Today`) for today, never
+   * this. */
+  readonly fixedToday: string | undefined
+  /** A path that must be set: `missing_config` names the variable and the
+   * `local.toml` key that set it. */
+  readonly path: (name: PathName) => Effect.Effect<string, EngineError>
+  /** Reads `<config>/<name>.toml` and decodes it with `schema`. */
+  readonly readConfig: <S extends Schema.ConstraintDecoder<unknown>>(
+    name: ConfigName,
+    schema: S,
+  ) => Effect.Effect<S['Type'], EngineError>
+}
+
+export class Environment extends Context.Service<Environment, EnvironmentShape>()('@filmes/engine/runtime/Environment') {
+  /** The environment of a process, from its variables. Fails when the config
+   * folder, the weights or `FILMES_HOJE` are missing or broken: nothing in
+   * the engine works without them. */
+  static readonly layerFrom = (vars: Vars): Layer.Layer<Environment, EngineError> =>
+    Layer.effect(Environment, makeEnvironment(vars))
+}
+
+/** The variables, with an empty one read as unset, as in Python. */
+type Getter = (name: string) => string | undefined
+
+/** Every path that is set: the variable, then `[paths]` in local.toml, then
+ * the default; `cache` defaults to beside the database. */
+const resolvePaths = (
+  get: Getter,
+  config: string,
+  local: Partial<Record<PathName, string>>,
+): Partial<Record<PathName, string>> => {
+  const storage = join(get('XDG_DATA_HOME') ?? join(get('HOME') ?? homedir(), '.local', 'share'), 'filmes')
+  const defaults: Partial<Record<PathName, string>> = {
+    catalog: join(storage, 'catalogo'),
+    versions: join(config, 'catalog-versions.json'),
+    database: join(storage, 'filmes.sqlite'),
+  }
+  const paths: Partial<Record<PathName, string>> = {}
+  for (const name of Object.keys(PATH_VARIABLES) as PathName[]) {
+    const value = get(PATH_VARIABLES[name]) ?? local[name] ?? defaults[name]
+    if (value !== undefined) paths[name] = value
+  }
+  if (paths.database !== undefined) {
+    const database = paths.database
+    const stem = basename(database, extname(database))
+    paths.cache ??= join(dirname(database), `${stem}-cache.sqlite`)
+    paths.users ??= join(dirname(database), `${stem}-users.sqlite`)
+  }
+  return paths
+}
+
+const readSourceKeys = (get: Getter): Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>> => {
+  const sourceKeys: Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>> = {}
+  for (const name of SOURCE_KEY_VARIABLES) {
+    const value = get(name)
+    if (value !== undefined) sourceKeys[name] = Redacted.make(value)
+  }
+  return sourceKeys
+}
+
+const pathIn =
+  (paths: Partial<Record<PathName, string>>) =>
+  (name: PathName): Effect.Effect<string, EngineError> => {
+    const value = paths[name]
+    return value === undefined
+      ? Effect.fail(
+          engineError(
+            'missing_config',
+            `caminho '${name}' não configurado: defina ${PATH_VARIABLES[name]} ou [paths] ${name} em config/local.toml`,
+          ),
+        )
+      : Effect.succeed(value)
+  }
+
+const makeConfigReader = (config: string) => {
+  const configCache = new WeakMap<object, Map<ConfigName, { readonly stamp: string; readonly value: unknown }>>()
+  return <S extends Schema.ConstraintDecoder<unknown>>(name: ConfigName, schema: S): Effect.Effect<S['Type'], EngineError> =>
+    Effect.suspend(() => {
+      const path = join(config, `${name}.toml`)
+      const stat = statSync(path, { throwIfNoEntry: false })
+      if (stat === undefined) return Effect.fail(engineError('missing_config', `arquivo de config não encontrado: ${path}`))
+      const stamp = `${stat.mtimeMs}:${stat.size}`
+      let byName = configCache.get(schema)
+      const cached = byName?.get(name)
+      if (cached !== undefined && cached.stamp === stamp) return Effect.succeed(cached.value as S['Type'])
+      return readConfigFile(path, schema).pipe(
+        Effect.tap((value) =>
+          Effect.sync(() => {
+            if (byName === undefined) {
+              byName = new Map()
+              configCache.set(schema, byName)
+            }
+            byName.set(name, { stamp, value })
+          }),
+        ),
+      )
+    })
+}
+
+const parseRuntimeOptions = Effect.fnUntraced(function* (get: Getter) {
+  const dataStore = get('FILMES_DATA_STORE') ?? 'git'
+  if (dataStore !== 'git' && dataStore !== 'sqlite')
+    return yield* engineError('invalid_config', `FILMES_DATA_STORE inválido: '${dataStore}' (git ou sqlite)`)
+  const maintenance = get('FILMES_MAINTENANCE') ?? '0'
+  if (maintenance !== '0' && maintenance !== '1')
+    return yield* engineError('invalid_config', `FILMES_MAINTENANCE inválido: '${maintenance}' (0 ou 1)`)
+  const mmap = get('FILMES_SQLITE_MMAP_MB') ?? String(DEFAULT_MMAP_MB)
+  if (!/^\d{1,6}$/u.test(mmap))
+    return yield* engineError('invalid_config', `FILMES_SQLITE_MMAP_MB inválido: '${mmap}' (um número de MB)`)
+  const resultCache = get('FILMES_RESULT_CACHE_MB') ?? String(DEFAULT_RESULT_CACHE_MB)
+  if (!/^\d{1,5}$/u.test(resultCache))
+    return yield* engineError('invalid_config', `FILMES_RESULT_CACHE_MB inválido: '${resultCache}' (um número de MB)`)
+  const pinned = get('FILMES_HOJE')
+  return {
+    dataStore: dataStore as 'git' | 'sqlite',
+    maintenance: maintenance === '1',
+    sqliteMmapBytes: Number(mmap) * 1024 * 1024,
+    resultCacheBytes: Number(resultCache) * 1024 * 1024,
+    fixedToday: pinned === undefined ? undefined : yield* checkToday(pinned),
+  }
+})
+
+const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
+  const get: Getter = (name) => vars[name] || undefined
+
+  const config = get('FILMES_CONFIG')
+  if (config === undefined)
+    return yield* engineError(
+      'missing_config',
+      'pasta de config não configurada: defina FILMES_CONFIG (a pasta com weights.toml)',
+    )
+
+  const localFile = get('FILMES_LOCAL') ?? join(config, 'local.toml')
+  const local = existsSync(localFile) ? ((yield* readConfigFile(localFile, LocalToml)).paths ?? {}) : {}
+  const paths = resolvePaths(get, config, local)
+  const weights = yield* readConfigFile(get('FILMES_PESOS') ?? join(config, 'weights.toml'), Weights)
+  const options = yield* parseRuntimeOptions(get)
+  const dataKey = get('FILMES_DATA_KEY')
+  const usersPool = new DatabasePool()
+  yield* Effect.addFinalizer(() => Effect.sync(() => usersPool.close()))
+  return Environment.of({
+    usersPool,
+    config,
+    paths,
+    weights,
+    sourceKeys: readSourceKeys(get),
+    dataRemote: get('FILMES_DATA_REMOTE'),
+    dataKey: dataKey === undefined ? undefined : Redacted.make(dataKey),
+    ...options,
+    path: pathIn(paths),
+    readConfig: makeConfigReader(config),
+  })
+})
+
+/** Where the derived SQLite lives on this machine (`FILMES_BANCO`, or
+ * `[paths] database` in local.toml), for `pnpm db:pull`. */
+export const databasePath: Effect.Effect<string, EngineError, Environment> = Effect.gen(function* () {
+  const environment = yield* Environment
+  return yield* environment.path('database')
+})
+
+// Today's date, the engine's clock. `FILMES_HOJE` pins it (tests); otherwise it is the date in America/Sao_Paulo,
+// from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which is BRT
+// on servidor-azul but UTC in a container (risk R9 of #76): the zone is fixed here instead.
+//
+// Named `Today` and not `Clock` so it never shadows Effect's `Clock`.
+
+export const TIME_ZONE = 'America/Sao_Paulo'
+
+export class Today extends Context.Service<
+  Today,
+  {
+    /** Today as `YYYY-MM-DD`. Asked anew each time: a long-lived server
+     * crosses midnight. Inside a request, use `Run.today`, fixed when the
+     * request starts. */
+    readonly date: Effect.Effect<string>
+  }
+>()('@filmes/engine/runtime/Today') {
+  static readonly layer: Layer.Layer<Today, never, Environment> = Layer.effect(
+    Today,
+    Effect.gen(function* () {
+      const { fixedToday } = yield* Environment
+      const date =
+        fixedToday === undefined
+          ? Effect.map(DateTime.now, (now) => DateTime.formatIsoDate(DateTime.setZoneNamedUnsafe(now, TIME_ZONE)))
+          : Effect.succeed(fixedToday)
+      return Today.of({ date })
+    }),
+  )
+}

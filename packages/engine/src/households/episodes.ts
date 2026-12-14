@@ -1,6 +1,21 @@
-// The Progresso da Casa [household progress] (#526): where a Casa stopped in
-// each Série de TV, kept in its own document (`episodes`, `Household.ts`).
-// Two things move it:
+import { Effect } from 'effect'
+import { authorOf, DataStore } from '../data/DataStore.ts'
+import type { GitError } from '../data/git.ts'
+import { orderedEpisodes, type EpisodeJson, sendEpisodesToTrakt, type EpisodesDue } from '../episodes/actions.ts'
+import { syncEpisodes, readHistory, writeHistory, type WatchedEpisode } from '../episodes/facts.ts'
+import { dateOf, invalidUsage, required, type PersonServices } from '../people/actions.ts'
+import { readPeople } from '../people/people.ts'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
+import type { Transport } from '../sources/Source.ts'
+import { text } from '../sqlite/row.ts'
+import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { BY_HOUSEHOLD, readHouseholds, writeHousehold, type Household, type HouseholdEpisode } from './Household.ts'
+import { requester, visible } from './households.ts'
+import { displayTitleSql } from '../catalog/title.ts'
+
+// The Progresso da Casa [household progress] (#526): where a Casa stopped in each Série de TV, kept in its own
+// document (`episodes`, `Household.ts`). Two things move it:
 //
 // - a show Sessão whose Presentes include every member of the Casa: its
 //   Feedback (`advanceHouseholds`, inside the Feedback's write) adds the
@@ -13,42 +28,8 @@
 //   (`unmarkHouseholdEpisodes`) takes out the Casa's entry and the members'
 //   lines that marking wrote.
 //
-// The Casa's Progresso in a show is its furthest entry in watching order
-// (seasons from 1, numbered), and the episode after it; a show with none
-// after it is finished.
-
-import { Effect } from 'effect'
-import { authorOf, DataStore } from '../data/DataStore.ts'
-import type { GitError } from '../data/git.ts'
-import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
-import { syncEpisodes } from '../episodes/facts.ts'
-import {
-  readHistory,
-  writeHistory,
-  type WatchedEpisode,
-} from '../episodes/history.ts'
-import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
-import {
-  dateOf,
-  invalidUsage,
-  required,
-  type PersonServices,
-} from '../people/actions.ts'
-import { readPeople } from '../people/people.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
-import type { Transport } from '../sources/Source.ts'
-import { text } from '../sqlite/row.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import {
-  BY_HOUSEHOLD,
-  readHouseholds,
-  writeHousehold,
-  type Household,
-  type HouseholdEpisode,
-} from './Household.ts'
-import { requester, visible } from './households.ts'
-import { displayTitleSql } from '../catalog/title.ts'
+// The Casa's Progresso in a show is its furthest entry in watching order (seasons from 1, numbered), and the
+// episode after it; a show with none after it is finished.
 
 /** Where the Casa stopped in a show. */
 export interface HouseholdShowProgress {
@@ -80,11 +61,7 @@ type WriteError = EngineError | SqliteError | GitError
 const memberSource = (slug: string) => `${BY_HOUSEHOLD} ${slug}`
 
 /** The Casa's furthest entry in the show, with the next episode. */
-const showProgress = (
-  db: Connection,
-  show: string,
-  entries: readonly HouseholdEpisode[],
-) =>
+const showProgress = (db: Connection, show: string, entries: readonly HouseholdEpisode[]) =>
   Effect.gen(function* () {
     const ordered = yield* orderedEpisodes(db, show)
     let at = -1
@@ -98,10 +75,7 @@ const showProgress = (
     }
     const last = ordered[at]
     if (entry === undefined || last === undefined) return null
-    const row = yield* db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
-      show,
-    )
+    const row = yield* db.get(`SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`, show)
     const found: HouseholdShowProgress = {
       show,
       title: row === undefined ? show : text(row, 'titulo'),
@@ -126,9 +100,7 @@ const progressOf = (db: Connection, h: Household) =>
     )
     const all = read
       .filter((p): p is HouseholdShowProgress => p !== null)
-      .sort(
-        (a, b) => b.date.localeCompare(a.date) || a.show.localeCompare(b.show),
-      )
+      .sort((a, b) => b.date.localeCompare(a.date) || a.show.localeCompare(b.show))
     return {
       household: h.slug,
       shows: all.filter((p) => p.next !== null),
@@ -139,11 +111,7 @@ const progressOf = (db: Connection, h: Household) =>
 /** Where the Casa stopped in each show, to a Dono in it. */
 export const householdProgress = (input: {
   readonly household: string
-}): Effect.Effect<
-  HouseholdProgressResult,
-  EngineError | SqliteError,
-  DataStore | Sqlite | Run
-> =>
+}): Effect.Effect<HouseholdProgressResult, EngineError | SqliteError, DataStore | Sqlite | Run> =>
   Effect.gen(function* () {
     const h = yield* visible(input.household, yield* requester)
     return yield* (yield* Sqlite).read((db) => progressOf(db, h))
@@ -165,10 +133,7 @@ export const advanceHouseholds = (input: {
     const last = input.marked.at(-1)
     for (const h of yield* readHouseholds) {
       const kept = h.episodes.filter((e) => e.source !== source)
-      const together =
-        input.show !== null &&
-        last !== undefined &&
-        h.members.every((m) => input.attendees.includes(m))
+      const together = input.show !== null && last !== undefined && h.members.every((m) => input.attendees.includes(m))
       if (!together && kept.length === h.episodes.length) continue
       yield* writeHousehold({
         ...h,
@@ -214,21 +179,13 @@ const rangeOf = (db: Connection, show: string, upTo: string) =>
   Effect.gen(function* () {
     const ordered = yield* orderedEpisodes(db, show)
     const at = ordered.findIndex((e) => e.episode === upTo)
-    if (at === -1)
-      return yield* invalidUsage(
-        `'${upTo}' não é um episódio numerado de ${show}`,
-      )
+    if (at === -1) return yield* invalidUsage(`'${upTo}' não é um episódio numerado de ${show}`)
     return ordered.slice(0, at + 1)
   })
 
 /** Adds the range to a member's history: each episode she does not have
  * yet, with the Casa as its Fonte. Returns what she got. */
-const markMember = (
-  db: Connection,
-  member: string,
-  lines: (e: EpisodeJson) => WatchedEpisode,
-  range: readonly EpisodeJson[],
-) =>
+const markMember = (db: Connection, member: string, lines: (e: EpisodeJson) => WatchedEpisode, range: readonly EpisodeJson[]) =>
   Effect.gen(function* () {
     const history = [...(yield* readHistory(member))]
     const had = new Set(history.map((h) => h.episode))
@@ -311,18 +268,10 @@ const writeMarking = (input: MarkHouseholdEpisodesInput) =>
 
 const showTitle = (db: Connection, show: string) =>
   Effect.flatMap(
-    db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
-      show,
-    ),
+    db.get(`SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`, show),
     (row) =>
       row === undefined
-        ? Effect.fail(
-            engineError(
-              'unknown_target',
-              `'${show}' não é uma Série de TV do Catálogo`,
-            ),
-          )
+        ? Effect.fail(engineError('unknown_target', `'${show}' não é uma Série de TV do Catálogo`))
         : Effect.succeed(text(row, 'titulo')),
   )
 
@@ -331,24 +280,13 @@ const showTitle = (db: Connection, show: string) =>
  * (#533). */
 export const markHouseholdEpisodes = (
   input: MarkHouseholdEpisodesInput,
-): Effect.Effect<
-  MarkHouseholdEpisodesResult,
-  WriteError,
-  PersonServices | Transport
-> =>
+): Effect.Effect<MarkHouseholdEpisodesResult, WriteError, PersonServices | Transport> =>
   Effect.gen(function* () {
     const { result, due } = yield* writeMarking(input)
-    const names = new Map(
-      (yield* readPeople).map((p) => [p.slug, p.name] as const),
-    )
+    const names = new Map((yield* readPeople).map((p) => [p.slug, p.name] as const))
     const warnings: string[] = []
     for (const [slug, episodes] of due)
-      warnings.push(
-        ...(yield* sendEpisodesToTrakt(
-          { slug, name: names.get(slug) ?? slug },
-          episodes,
-        )),
-      )
+      warnings.push(...(yield* sendEpisodesToTrakt({ slug, name: names.get(slug) ?? slug }, episodes)))
     return warnings.length > 0 ? { ...result, warnings } : result
   })
 
@@ -374,8 +312,7 @@ export const unmarkHouseholdEpisodes = (
   PersonServices
 > =>
   Effect.gen(function* () {
-    if (input.episodes.length === 0)
-      return yield* invalidUsage('episodes não pode ser vazio')
+    if (input.episodes.length === 0) return yield* invalidUsage('episodes não pode ser vazio')
     const dono = yield* requester
     const store = yield* DataStore
     const gone = new Set(input.episodes)
@@ -391,26 +328,16 @@ export const unmarkHouseholdEpisodes = (
           const source = memberSource(h.slug)
           for (const member of h.members) {
             const history = yield* readHistory(member)
-            const left = history.filter(
-              (l) => !(l.source === source && gone.has(l.episode)),
-            )
+            const left = history.filter((l) => !(l.source === source && gone.has(l.episode)))
             if (left.length === history.length) continue
             yield* writeHistory(member, left)
             yield* syncEpisodes(db, member)
           }
           const unmarked: Household = {
             ...h,
-            episodes: h.episodes.filter(
-              (e) =>
-                !(
-                  e.source === BY_HOUSEHOLD &&
-                  e.show === input.show &&
-                  gone.has(e.episode)
-                ),
-            ),
+            episodes: h.episodes.filter((e) => !(e.source === BY_HOUSEHOLD && e.show === input.show && gone.has(e.episode))),
           }
-          if (unmarked.episodes.length !== h.episodes.length)
-            yield* writeHousehold(unmarked)
+          if (unmarked.episodes.length !== h.episodes.length) yield* writeHousehold(unmarked)
           return {
             household: h.slug,
             show: input.show,

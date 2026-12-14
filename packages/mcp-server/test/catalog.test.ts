@@ -1,0 +1,304 @@
+import assert from 'node:assert/strict'
+import { describe, test } from 'vite-plus/test'
+import { useFixture, ROOT } from '../../engine/test/fixture.ts'
+import { connect } from './connect.ts'
+import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
+import { join } from 'node:path'
+import { writeFileSync } from 'node:fs'
+
+describe('browse catalog', () => {
+  const ids = (page: { films: Array<{ id: string }> }) => page.films.map((f) => f.id)
+
+  describe('browse_catalog', () => {
+    test('sorts by IMDb rating above 25,000 votes unless minVotes replaces the floor', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const ranked = await c.ok('browse_catalog', {
+        sort: 'rating',
+        limit: 60,
+      })
+      const explicitFloor = await c.ok('browse_catalog', {
+        sort: 'rating',
+        minVotes: 25000,
+        limit: 60,
+      })
+      const lowerFloor = await c.ok('browse_catalog', {
+        sort: 'rating',
+        minVotes: 1000,
+        limit: 60,
+      })
+
+      assert.equal(ranked.total, explicitFloor.total)
+      assert.deepEqual(ids(ranked), ids(explicitFloor))
+      assert.ok(ranked.films.every((film: { votes: number }) => film.votes >= 25000))
+      assert.equal(ids(lowerFloor)[0], 'tt9005605')
+    })
+
+    test("'unseen' is about the logged-in Dono when no Pessoa is named", async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const all = await c.ok('browse_catalog', { limit: 60 })
+      const unseen = await c.ok('browse_catalog', { seen: 'unseen', limit: 60 })
+      const seen = await c.ok('browse_catalog', { seen: 'seen', limit: 60 })
+
+      assert.ok(seen.total > 0)
+      assert.equal(unseen.total + seen.total, all.total)
+    })
+  })
+})
+
+describe('browse catalog offers', () => {
+  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+
+  const ids = (page: { films: Array<{ id: string }> }) => page.films.map((f) => f.id)
+
+  test('offerTypes says which offers of a service count', async () => {
+    const c = await connect(useFixture(), 'bruno', TMDB)
+    const apple = { include: { services: [2] } }
+
+    const plain = await c.ok('browse_catalog', apple)
+    const toBuy = await c.ok('browse_catalog', { ...apple, offerTypes: ['buy'] })
+    const refused = await c.client.callTool({
+      name: 'browse_catalog',
+      arguments: { ...apple, offerTypes: ['pirate'] },
+    })
+
+    assert.deepEqual(ids(plain), [])
+    assert.deepEqual(ids(toBuy), ['tt9000104'])
+    assert.equal(refused.isError, true)
+  })
+
+  test('releaseYear is this year or the last, by Today', async () => {
+    // The fixture has 2 films of 2023 and 4 of 2022.
+    const c = await connect(useFixture(), 'bruno', { FILMES_HOJE: '2023-06-01' })
+
+    const now = await c.ok('browse_catalog', { releaseYear: 'this' })
+    const last = await c.ok('browse_catalog', { releaseYear: 'last' })
+
+    assert.equal(now.total, 2)
+    assert.equal(last.total, 4)
+    assert.ok(last.films.every((film: { year: number }) => film.year === 2022))
+  })
+})
+
+describe('content notes', () => {
+  const RECORDED = {
+    FILMES_DDD_CHAVE: 'chave-de-teste',
+    FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
+  }
+
+  describe('content_notes', () => {
+    test('gives each theme with its state and votes, and the attribution', async () => {
+      const c = await connect(useFixture(), 'bruno', RECORDED, { admin: false })
+
+      const notes = await c.ok('content_notes', { film: 'tt9000104' })
+
+      assert.equal(notes.source.attribution, 'Powered by DoesTheDogDie.com')
+      assert.deepEqual(notes.notes[0], {
+        topic: 'a dog dies',
+        label: 'um cachorro morre',
+        state: 'yes',
+        yes: 12,
+        no: 2,
+      })
+    })
+
+    test('without the key, warns and gives no source', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const notes = await c.ok('content_notes', { film: 'tt9000104' })
+
+      assert.equal(notes.source, null)
+      assert.equal(notes.warnings.length, 1)
+    })
+  })
+})
+
+describe('film details', () => {
+  describe('film_details', () => {
+    test('an id out of the Catálogo answers unknown_target', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const answer = await c.error('film_details', {
+        films: ['tt9055801', 'tt0000000'],
+      })
+
+      assert.equal(answer.error.code, 'unknown_target')
+    })
+
+    test('takes at most 10 films', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const answer = await c.call('film_details', {
+        films: Array.from({ length: 11 }, (_, i) => `tt90551${i + 10}`),
+      })
+
+      assert.equal(answer.isError, true)
+    })
+  })
+
+  describe('recommend and billboard', () => {
+    type Card = { id: string; ageRating: unknown; cast: unknown }
+
+    const byId = (films: Card[]) => Object.fromEntries(films.map((f) => [f.id, f]))
+
+    test('carry each film ClassInd and the first names of its cast', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const output = await c.ok('recommend', { attendees: ['dono'], count: 15 })
+      const { billboard } = await c.ok('billboard', {
+        session: output.session.id,
+      })
+
+      for (const films of [output.films, billboard.films]) {
+        const film = byId(films)
+        // As Horas Lentas: ClassInd 12, no cast in the Catálogo.
+        assert.equal(film.tt9000104?.ageRating, '12')
+        assert.deepEqual(film.tt9000104?.cast, [])
+        // Voo Noturno: no ClassInd; of the IMDb top 3, one has an item.
+        assert.equal(film.tt9001902?.ageRating, null)
+        assert.deepEqual(film.tt9001902?.cast, ['Rita Lobo'])
+      }
+    })
+  })
+})
+
+describe('search catalog', () => {
+  describe('search_catalog', () => {
+    test('gives the target for a Declarado, which person then records', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const { people } = await c.ok('search_catalog', {
+        query: 'Helena Prado',
+        kinds: ['person'],
+        limit: 1,
+      })
+      const [helena] = people
+      await c.ok('person', {
+        action: 'state',
+        person: 'iara',
+        text: 'adora a Helena Prado',
+        entity: helena.id,
+        reaction: 'love',
+      })
+      const view = await c.ok('person', { action: 'view', person: 'iara' })
+
+      assert.deepEqual(helena.links, ['director'])
+      assert.ok(JSON.stringify(view).includes(helena.id))
+    })
+
+    test('a query too short is the engine coded refusal; a bad limit, the schema', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const short = await c.error('search_catalog', { query: 'é' })
+      const limit = await c.call('search_catalog', { query: 'mar', limit: 99 })
+
+      assert.equal(short.error.code, 'invalid_usage')
+      assert.equal(limit.isError, true)
+      assert.match(JSON.stringify(limit.content), /Input validation error/)
+    })
+  })
+})
+
+describe('search tags', () => {
+  describe('search_tags', () => {
+    test('finds a tag by its pt-BR label, which recommend then takes', async () => {
+      const fixture = useFixture()
+      writeFileSync(join(fixture.config, 'tag_labels.toml'), '["enemies to lovers"]\nlabel = "de inimigos a amantes"\n')
+      const c = await connect(fixture, 'bruno')
+
+      const found = await c.ok('search_tags', { query: 'Inimigos' })
+      assert.deepEqual(found.tags, [
+        {
+          name: 'enemies to lovers',
+          label: 'de inimigos a amantes',
+          sources: ['movielens'],
+        },
+      ])
+
+      const output = await c.ok('recommend', {
+        attendees: ['dono'],
+        count: 10,
+        tags: ['enemies to lovers'],
+        onlyTags: ['enemies to lovers'],
+      })
+      assert.deepEqual(
+        output.films.map((f: { title: string }) => f.title),
+        ['Dia de Feira'],
+      )
+      assert.ok(output.films[0].filmLines.some((l: { text: string }) => l.text === 'tag: de inimigos a amantes'))
+    })
+  })
+})
+
+describe('releases', () => {
+  test('lists the window by date, the Catálogo films with their tconst', async () => {
+    const c = await connect(useFixture(), 'bruno', RECORDED)
+
+    const out = await c.ok('releases', {})
+
+    assert.deepEqual(
+      out.items.map((item: { tmdbId: number; filmId: string | null }) => [item.tmdbId, item.filmId]),
+      [
+        [64001, 'tt9000601'],
+        [64002, null],
+        [64004, 'tt9000701'],
+      ],
+    )
+    assert.deepEqual(out.warnings, [])
+  })
+
+  test('takes the filters (#1543): a genre and where to watch', async () => {
+    const c = await connect(useFixture(), 'bruno', RECORDED)
+
+    const out = await c.ok('releases', { genres: ['Drama'], where: ['cinema'] })
+
+    assert.deepEqual(
+      out.items.map((item: { tmdbId: number }) => item.tmdbId),
+      [64001],
+    )
+  })
+
+  test('without the TMDB key, an empty list and the warning', async () => {
+    const c = await connect(useFixture(), 'bruno', {
+      ...RECORDED,
+      FILMES_TMDB_CHAVE: undefined,
+    })
+
+    const out = await c.ok('releases', { sort: 'predicted' })
+
+    assert.deepEqual(out.items, [])
+    assert.match(out.warnings[0], /Lançamentos sai vazia/)
+  })
+})
+
+describe('sagas', () => {
+  test('search, list the films, record the seen ones', async () => {
+    const { ok } = await connect(useFixture())
+
+    const found = await ok('search_sagas', { query: 'cais' })
+    assert.deepEqual(
+      found.sagas.map((s: { id: string }) => s.id),
+      ['Q9016501'],
+    )
+    await ok('record_seen', {
+      person: 'teo',
+      films: [{ film: 'tt9016501' }],
+      saga: 'Q9016501',
+    })
+    const saga = await ok('saga_films', { saga: 'Q9016501', person: 'teo' })
+    assert.deepEqual(
+      saga.films.map((f: { title: string; seen: boolean }) => [f.title, f.seen]),
+      [
+        ['Cais', true],
+        ['Cais 2', false],
+        ['Cais 3', false],
+        ['Cais: Origens', false],
+      ],
+    )
+    const view = await ok('person', { action: 'view', person: 'teo' })
+    assert.ok(
+      view.seen.some((s: { film: string; source: string }) => s.film === 'tt9016501' && s.source === 'saga Trilogia do Cais'),
+    )
+  })
+})

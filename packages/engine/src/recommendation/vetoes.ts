@@ -1,33 +1,25 @@
-// The Presentes' Vetos: they remove films from the Candidates before any
-// ordering (`recomendacao/vetos.py`).
-//
-// A Veto to an entity removes every film linked to it by some edge (genre,
-// director, actor...); a Veto to a film removes that film. A Veto to a genre
-// also removes the films of its subgenres, down Wikidata's P279
-// (`subclasses_wikidata`), and the films whose IMDb genre is the equivalent
-// of the vetoed genre or of one of those subgenres.
-//
-// A Veto to a tag group (a table of `tag_vetoes.toml`) removes the film with
-// one of the group's IMDb genres and one of its tags at the `[tag_vetoes]`
-// minimum, in the Tag Genome or in MovieLens' tags.csv. That path is "tags".
-//
-// Each film removed counts in the first path that took it, in this order:
-// direct, subgenres, IMDb genre.
-//
-// A Veto to a genre the request's Climas ask for ("nunca vê romance" with
-// the Clima romântico) is contradicted by the request: it stays in the
-// Pessoa's file but removes nothing in this recommendation, and the caller
-// warns about it (decision of the Dono of 2026-11-29, #436).
-
 import { Effect, Schema } from 'effect'
-import { WIKIDATA_GENRE } from '../catalog/genres.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Weights } from '../runtime/Weights.ts'
-import { text } from '../sqlite/row.ts'
+import { WIKIDATA_GENRE } from '../catalog/title.ts'
+import { Environment, engineError, type EngineError, type Weights } from '../runtime/EngineError.ts'
+import { text, targetOf } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { targetOf } from '../sqlite/vocabulary.ts'
 import type { TagRemoval } from './constraints.ts'
+
+// The Presentes' Vetos: they remove films from the Candidates before any ordering (`recomendacao/vetos.py`).
+//
+// A Veto to an entity removes every film linked to it by some edge (genre, director, actor...); a Veto to a film
+// removes that film. A Veto to a genre also removes the films of its subgenres, down Wikidata's P279
+// (`subclasses_wikidata`), and the films whose IMDb genre is the equivalent of the vetoed genre or of one of those
+// subgenres.
+//
+// A Veto to a tag group (a table of `tag_vetoes.toml`) removes the film with one of the group's IMDb genres and one
+// of its tags at the `[tag_vetoes]` minimum, in the Tag Genome or in MovieLens' tags.csv. That path is "tags".
+//
+// Each film removed counts in the first path that took it, in this order: direct, subgenres, IMDb genre.
+//
+// A Veto to a genre the request's Climas ask for ("nunca vê romance" with the Clima romântico) is contradicted by
+// the request: it stays in the Pessoa's file but removes nothing in this recommendation, and the caller warns about
+// it (decision of the Dono of 2026-11-29, #436).
 
 export interface TagGroup {
   /** How it reads, in Portuguese ("comédia boba"). */
@@ -47,15 +39,8 @@ const TagVetoesToml = Schema.Record(
 )
 
 /** The tag groups of `tag_vetoes.toml`, by key. */
-export const readTagGroups: Effect.Effect<
-  ReadonlyMap<string, TagGroup>,
-  EngineError,
-  Environment
-> = Effect.gen(function* () {
-  const table = yield* (yield* Environment).readConfig(
-    'tag_vetoes',
-    TagVetoesToml,
-  )
+export const readTagGroups: Effect.Effect<ReadonlyMap<string, TagGroup>, EngineError, Environment> = Effect.gen(function* () {
+  const table = yield* (yield* Environment).readConfig('tag_vetoes', TagVetoesToml)
   return new Map(
     Object.entries(table).map(([key, group]) => [
       key,
@@ -70,8 +55,7 @@ export const readTagGroups: Effect.Effect<
 
 /** A Veto target that is neither a film (tt...) nor an entity (Q...) is a
  * tag group's key. */
-export const isTagGroup = (target: string): boolean =>
-  !(target.startsWith('tt') || target.startsWith('Q'))
+export const isTagGroup = (target: string): boolean => !(target.startsWith('tt') || target.startsWith('Q'))
 
 export type VetoPath = 'direct' | 'subgenres' | 'imdbGenre' | 'tags'
 
@@ -85,8 +69,7 @@ export interface VetoReport {
   readonly byPath: Readonly<Partial<Record<VetoPath, number>>>
 }
 
-const marks = (values: ReadonlyArray<unknown>): string =>
-  values.map(() => '?').join(', ')
+const marks = (values: ReadonlyArray<unknown>): string => values.map(() => '?').join(', ')
 
 /** The one column of every row, as a set. */
 const column = (
@@ -95,10 +78,7 @@ const column = (
   sql: string,
   params: ReadonlyArray<string | number>,
 ): Effect.Effect<Set<string>, SqliteError> =>
-  Effect.map(
-    db.all(sql, ...params),
-    (rows) => new Set(rows.map((row) => text(row, name))),
-  )
+  Effect.map(db.all(sql, ...params), (rows) => new Set(rows.map((row) => text(row, name))))
 
 const BELOW = `
     WITH RECURSIVE abaixo(item) AS (
@@ -134,18 +114,12 @@ const scopeOf = (within: string | undefined): Scope =>
       }
 
 /** The films of a Veto to a film or an entity, by path, among `scope`. */
-const entityPaths = (
-  db: Connection,
-  target: string,
-  scope: Scope,
-): Effect.Effect<Paths, SqliteError> =>
+const entityPaths = (db: Connection, target: string, scope: Scope): Effect.Effect<Paths, SqliteError> =>
   Effect.gen(function* () {
-    const direct = yield* column(
-      db,
-      'filme_id',
-      `SELECT filme_id FROM arestas WHERE entidade_id = ?${scope.test}`,
-      [target, ...scope.params],
-    )
+    const direct = yield* column(db, 'filme_id', `SELECT filme_id FROM arestas WHERE entidade_id = ?${scope.test}`, [
+      target,
+      ...scope.params,
+    ])
     const subgenres = yield* column(db, 'item', BELOW, [target])
     const ofSubgenres = yield* column(
       db,
@@ -153,9 +127,7 @@ const entityPaths = (
       `SELECT filme_id FROM arestas WHERE predicado = 'genero' AND entidade_id IN (${marks([...subgenres])})${scope.test}`,
       [...subgenres, ...scope.params],
     )
-    const imdb = [...WIKIDATA_GENRE]
-      .filter(([, qid]) => qid === target || subgenres.has(qid))
-      .map(([genre]) => genre)
+    const imdb = [...WIKIDATA_GENRE].filter(([, qid]) => qid === target || subgenres.has(qid)).map(([genre]) => genre)
     const ofImdbGenre = yield* column(
       db,
       'filme_id',
@@ -186,10 +158,7 @@ export const taggedByGroup = (
   Effect.gen(function* () {
     const group = (yield* readTagGroups).get(key)
     if (group === undefined) {
-      return yield* engineError(
-        'invalid_config',
-        `grupo '${key}', que não está em config/tag_vetoes.toml`,
-      )
+      return yield* engineError('invalid_config', `grupo '${key}', que não está em config/tag_vetoes.toml`)
     }
     const tags = group.tags.map((tag) => tag.toLowerCase())
     const scope = scopeOf(within)
@@ -205,8 +174,7 @@ export const taggedByGroup = (
         ...tags,
         ...scope.params,
       ))
-        if (!marked.has(text(row, 'filme_id')))
-          marked.set(text(row, 'filme_id'), text(row, 'tag'))
+        if (!marked.has(text(row, 'filme_id'))) marked.set(text(row, 'filme_id'), text(row, 'tag'))
     if (group.imdbGenres.length === 0) return marked
     const ofGenre = yield* column(
       db,
@@ -218,7 +186,7 @@ export const taggedByGroup = (
   })
 
 /** A Veto the request contradicts, which removed nothing. */
-export interface LiftedVeto {
+interface LiftedVeto {
   readonly person: string
   readonly text: string
   readonly target: string
@@ -230,9 +198,7 @@ const removedBy = (paths: Paths, candidates: ReadonlyMap<string, unknown>) => {
   const byPath: Partial<Record<VetoPath, number>> = {}
   const removed = new Set<string>()
   for (const [path, films] of paths) {
-    const added = [...films].filter(
-      (film) => candidates.has(film) && !removed.has(film),
-    )
+    const added = [...films].filter((film) => candidates.has(film) && !removed.has(film))
     byPath[path] = added.length
     for (const film of added) removed.add(film)
   }
@@ -286,9 +252,7 @@ export const applyVetoes = <A>(
         })
         continue
       }
-      const tagged = isTagGroup(target)
-        ? yield* taggedByGroup(db, target, minimums, within)
-        : new Map<string, string>()
+      const tagged = isTagGroup(target) ? yield* taggedByGroup(db, target, minimums, within) : new Map<string, string>()
       const paths: Paths = isTagGroup(target)
         ? [['tags', new Set(tagged.keys())]]
         : yield* entityPaths(db, target, scopeOf(within))
@@ -296,8 +260,7 @@ export const applyVetoes = <A>(
       for (const film of removed) {
         remaining.delete(film)
         const tag = tagged.get(film)
-        if (tag !== undefined)
-          removedByTag.set(film, { constraint: 'veto', tag })
+        if (tag !== undefined) removedByTag.set(film, { constraint: 'veto', tag })
       }
       if (removed.size > 0)
         acted.push({

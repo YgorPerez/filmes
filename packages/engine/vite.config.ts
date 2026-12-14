@@ -20,16 +20,13 @@ const EVERY_TEST = ['test/**/*.test.ts']
  * store does: they run once, on the `git` project. */
 const OWN_STORE_TESTS = [
   'test/data-store-git.test.ts',
-  'test/data/git-folder.test.ts',
   'test/data/data-store-sqlite.test.ts',
-  'test/data/data-transfer.test.ts',
-  'test/data/nightly.test.ts',
 ]
 
 /** What the `git` project runs by default: the data store's own tests.
  * A new test goes here only when it is about the store: the DataStore
  * seam, filmes-dados as a folder or a git repository (put it in
- * `test/data/git-folder.test.ts`), the import and export between the
+ * `test/data-store-git.test.ts`), the import and export between the
  * stores, the nightly export. Any other test runs on `sqlite` alone. */
 const GIT_STORE_TESTS = [...OWN_STORE_TESTS, 'test/data/documents.test.ts']
 
@@ -63,7 +60,7 @@ export default defineConfig({
     ],
     // The engine workers each run SQLite and a full Effect runtime. Leave
     // CPU for each worker's I/O and garbage collection on shared runners.
-    maxWorkers: '50%',
+    maxWorkers: 2,
     testTimeout: 30_000,
     // Only explicit assertions belong in the engine tests (#1748).
     update: 'none',

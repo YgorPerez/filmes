@@ -1,1124 +1,895 @@
-import { type Effect } from 'effect'
-import { expect, test, describe } from 'vite-plus/test'
+import { join } from 'node:path'
+import { describe, expect, test, vi } from 'vite-plus/test'
 import {
+  addToCollection,
+  deleteHousehold,
+  editSessionRequest,
+  householdCollection,
+  recommendSession,
+  removeFromCollection,
+  sessionRequestEditDraft,
+  type RecommendSessionRequest,
+  addToHouseholdList,
+  billboard,
+  householdSeen,
+  recordSeenBatch,
+  type Recommendation,
+  readHousehold,
+  setHouseholdServices,
+  streamingServices,
+  householdProgress,
+  markEpisodes,
+  markHouseholdEpisodes,
+  progress,
+  recordFeedback,
+  unmarkHouseholdEpisodes,
   addHouseholdMember,
   type EngineServices,
   type Run,
   createHousehold,
-  deleteHousehold,
   listHouseholds,
-  readHousehold,
-  recommendSession,
   removeHouseholdMember,
   renameHousehold,
   editSessionAttendees,
   listSessions,
   sessionRedoRequest,
   setHouseholdDefaults,
-  block,
-  follow,
   signIn,
   type RunOptions,
-  addToHouseholdList,
   dueNotifications,
   householdArrivals,
   importImdb,
   removeFromHouseholdList,
-  setHouseholdServices,
+  personSeen,
+  personView,
+  recommend,
+  showEpisodes,
+  unmarkEpisode,
+  unmarkEpisodes,
+  makeEngine,
+  type TraktConnection,
+  personState,
+  billboardModel,
 } from '../../src/index.ts'
-import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
+import { useFixture, type Fixture, FIXTURE_TODAY, suiteFixture, ROOT } from '../fixture.ts'
+import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
+import { type Effect } from 'effect'
 import { DatabaseSync } from 'node:sqlite'
 import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { recordingsCopy } from '../sources/support.ts'
+import { engineRecommendation, titles } from '../recommendation/support.ts'
 
-const AS_BRUNO = { owner: 'bruno' }
+describe('collection', () => {
+  const AS_BRUNO = { owner: 'bruno' }
 
-const AS_VERA = { owner: 'vera' }
+  const AS_VERA = { owner: 'vera' }
 
-// Households
+  const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
-const CASA_DO_BRUNO = {
-  household: 'casa-do-bruno',
-  name: 'Casa do Bruno',
-  members: ['bruno', 'iara', 'teo'],
-  createdBy: 'bruno',
-  createdOn: '2026-11-01',
-  defaults: {},
-  services: [],
-}
+  const NO_TMDB = { FILMES_TMDB_CHAVE: undefined }
 
-async function errorOf(outcome: ReturnType<Fixture['run']>) {
-  const result = await outcome
-  expect(result.exitCode).not.toBe(0)
-  return result.exitCode === 0 ? null : result.output.error
-}
+  const CASA = 'casa-do-bruno'
 
-test('reads the fixture Casa to a Dono who is a member', async () => {
-  const fixture = useFixture()
-  expect(
-    await fixture.ok(
-      readHousehold({ household: 'casa-do-bruno' }),
+  async function errorOf(outcome: ReturnType<Fixture['run']>) {
+    const result = await outcome
+    expect(result.exitCode).not.toBe(0)
+    return result.exitCode === 0 ? null : result.output.error
+  }
+
+  // Collection
+
+  // Coleção da Casa (#656): the films a Casa owns on disc or as a file, and
+  // Só o que temos passing them even with no offer in Brazil. Recorded TMDB
+  // offers (tests/fixture/gravacoes/tmdb): As Horas Lentas is on Netflix;
+  // Sal e Ferrugem and Noite de Estreia have no Brazilian offer.
+
+  const SAL = 'tt9000105'
+  // Noite de Estreia, no offer in Brazil
+
+  const add = (fixture: Fixture, film: string, format: 'disc' | 'file') =>
+    fixture.ok(addToCollection({ household: CASA, film, format }), undefined, AS_BRUNO)
+
+  describe('the Coleção', () => {
+    test('removing the last film takes the file out', async () => {
+      const fixture = useFixture()
+      await add(fixture, SAL, 'disc')
+
+      const out = await fixture.ok(removeFromCollection({ household: CASA, film: SAL }), undefined, AS_BRUNO)
+
+      expect(out.films).toEqual([])
+      expect(fixture.docs.exists(join('household-collections', `${CASA}.json`))).toBe(false)
+    })
+
+    test('to a Dono outside the Casa it does not exist', async () => {
+      const fixture = useFixture()
+      expect(await errorOf(fixture.run(householdCollection({ household: CASA }), undefined, AS_VERA))).toMatchObject({
+        code: 'unknown_household',
+      })
+      expect(
+        await errorOf(fixture.run(addToCollection({ household: CASA, film: SAL, format: 'disc' }), undefined, AS_VERA)),
+      ).toMatchObject({ code: 'unknown_household' })
+    })
+
+    test('goes with the Casa when it is deleted', async () => {
+      const fixture = useFixture()
+      await add(fixture, SAL, 'disc')
+
+      await fixture.ok(deleteHousehold({ household: CASA }), undefined, AS_BRUNO)
+
+      expect(fixture.docs.exists(join('household-collections', `${CASA}.json`))).toBe(false)
+    })
+  })
+
+  describe('Só o que temos with the Coleção', () => {
+    const open = (fixture: Fixture, request: RecommendSessionRequest, vars: Record<string, string | undefined> = TMDB) =>
+      fixture.ok(recommendSession({ count: 100, ...request }), vars, AS_BRUNO)
+
+    test('"só o que temos" in a Casa with only a Coleção, and Editar o pedido keeps it', async () => {
+      const fixture = useFixture()
+      await add(fixture, SAL, 'disc')
+      const opened = await open(fixture, {
+        attendees: [],
+        household: CASA,
+        onlyOurs: {},
+        count: 5,
+      })
+      expect(opened.films.map((f) => f.title)).toEqual(['Sal & Ferrugem'])
+      const id = opened.session.id
+
+      const draft = await fixture.ok(sessionRequestEditDraft(id))
+      expect(draft.onlyOurs).toEqual({ services: [], household: CASA })
+      const kept = await fixture.ok(editSessionRequest(id, draft), TMDB, AS_BRUNO)
+      expect(kept.films.map((f) => f.title)).toEqual(['Sal & Ferrugem'])
+    })
+  })
+
+  // Household list
+
+  // The Lista da Casa (#502): any member of the Casa puts a film on it or
+  // takes it off, and in a Session of that Casa each film on it gets a bonus
+  // on the Regra's score and the line "na lista da Casa (X pôs)", which is
+  // not a Fato and changes nobody's utility.
+
+  const JARDIM = 'tt9000301'
+
+  const PIADA = 'tt9005602'
+
+  const householdListAdd = (fixture: Fixture, film: string, person?: string) =>
+    fixture.ok(
+      addToHouseholdList({
+        household: CASA,
+        film,
+        ...(person !== undefined && { person }),
+      }),
       undefined,
       AS_BRUNO,
-    ),
-  ).toEqual(CASA_DO_BRUNO)
-})
+    )
 
-test('a Dono who is not a member neither sees nor edits the Casa', async () => {
-  const fixture = useFixture()
-  const asVera = <A, E>(effect: Effect.Effect<A, E, EngineServices | Run>) =>
-    errorOf(fixture.run(effect, undefined, AS_VERA))
-  const unknown = {
-    code: 'unknown_household',
-    message: "nenhuma Casa 'casa-do-bruno'",
-  }
-  expect(await asVera(readHousehold({ household: 'casa-do-bruno' }))).toEqual(
-    unknown,
-  )
-  expect(
-    await asVera(
-      renameHousehold({ household: 'casa-do-bruno', name: 'Minha' }),
-    ),
-  ).toEqual(unknown)
-  expect(
-    await asVera(
-      addHouseholdMember({ household: 'casa-do-bruno', person: 'vera' }),
-    ),
-  ).toEqual(unknown)
-  expect(await asVera(deleteHousehold({ household: 'casa-do-bruno' }))).toEqual(
-    unknown,
-  )
-  expect(await fixture.ok(listHouseholds({}), undefined, AS_VERA)).toEqual({
-    households: [],
-  })
-  expect(
-    (
-      await fixture.ok(
-        readHousehold({ household: 'casa-do-bruno' }),
-        undefined,
-        AS_BRUNO,
-      )
-    ).name,
-  ).toBe('Casa do Bruno')
-})
+  const lineOf = (out: Recommendation, id: string) =>
+    out.films.find((f) => f.id === id)?.filmLines.find((l) => l.text.startsWith('na lista da Casa'))
 
-test('a Pessoa who is not a Dono manages no Casa', async () => {
-  const fixture = useFixture()
-  expect(
-    await errorOf(
-      fixture.run(createHousehold({ name: 'Da Iara' }), undefined, {
-        owner: 'iara',
+  test('the Session records its Casa, its redo keeps it, and the Cartaz says the line', async () => {
+    const fixture = useFixture()
+    await householdListAdd(fixture, JARDIM, 'iara')
+    const opened = await fixture.ok(
+      recommendSession({
+        attendees: ['bruno', 'iara'],
+        count: 100,
+        household: CASA,
+        // Bruno has seen Jardim Suspenso; off, it stays and the redo keeps it off (#996).
+        unseen: false,
       }),
-    ),
-  ).toEqual({
-    code: 'invalid_usage',
-    message: 'só um Dono cuida de uma Casa',
-    reason: 'not_owner',
+    )
+    const file = opened.session.file
+    expect(fixture.docs.read(file)).toContain(`household: ${CASA}\n`)
+    expect(fixture.docs.read(file)).toContain('household_list: na lista da Casa (Iara pôs)')
+
+    const redone = await fixture.ok(
+      recommendSession({
+        attendees: ['bruno', 'iara'],
+        count: 100,
+        session: opened.session.id,
+      }),
+    )
+    expect(lineOf(redone, JARDIM)?.text).toBe('na lista da Casa (Iara pôs)')
+
+    const cartaz = await fixture.ok(billboard({ session: opened.session.id }))
+    expect(cartaz.billboard.household).toBe(CASA)
+    const card = cartaz.billboard.films.find((f) => f.id === JARDIM)
+    expect(card?.householdList).toBe('na lista da Casa (Iara pôs)')
+  })
+
+  test('the Queremos ver search learns which members saw each film, and when', async () => {
+    const fixture = useFixture()
+    for (const person of ['teo', 'iara'])
+      await fixture.ok(recordSeenBatch({ person, films: [{ film: PIADA }] }), undefined, AS_BRUNO)
+
+    const seen = await fixture.ok(householdSeen({ household: CASA, films: [PIADA, JARDIM, 'tt9000903'] }), undefined, AS_BRUNO)
+
+    // In the Casa's order; Bruno rated Jardim Suspenso in the fixture, and
+    // nobody saw tt9000903.
+    expect(seen.members).toEqual(['bruno', 'iara', 'teo'])
+    expect(seen.films).toEqual({
+      [PIADA]: [
+        { person: 'iara', name: 'Iara', date: '2026-11-20' },
+        { person: 'teo', name: 'Teo', date: '2026-11-20' },
+      ],
+      [JARDIM]: [{ person: 'bruno', name: 'Bruno', date: '2024-05-05' }],
+    })
+    expect(
+      await errorOf(fixture.run(householdSeen({ household: CASA, films: [PIADA] }), undefined, { owner: 'vera' })),
+    ).toMatchObject({ code: 'unknown_household' })
+  })
+
+  test('without TMDB there is no list, and the request warns', async () => {
+    const fixture = useFixture()
+    const out = await fixture.ok(streamingServices, NO_TMDB, AS_BRUNO)
+    expect(out.services).toBeNull()
+    expect(out.attributions).toEqual([])
+    expect(out.warnings).toHaveLength(1)
+    expect(out.warnings[0]).toContain('TMDB')
+  })
+
+  test('refuses a provider id that is no service of Brazil, and writes nothing', async () => {
+    const fixture = useFixture()
+    expect(
+      await errorOf(
+        fixture.run(
+          setHouseholdServices({
+            household: 'casa-do-bruno',
+            services: [8, 9999],
+          }),
+          TMDB,
+          AS_BRUNO,
+        ),
+      ),
+    ).toEqual({
+      code: 'invalid_usage',
+      message: 'nenhum Serviço 9999 no Brasil',
+      reason: 'unknown_service',
+    })
+    expect((await fixture.ok(readHousehold({ household: 'casa-do-bruno' }), undefined, AS_BRUNO)).services).toEqual([])
+  })
+
+  // Household progress
+
+  // The Progresso da Casa (#526): where a Casa stopped in each Série de TV.
+  // A show Sessão with every member advances it; one with a member missing
+  // does not. Marking "pela Casa" advances it and marks the episodes in each
+  // member's own history too, and its undo takes both back.
+
+  // Vila Serena: T1E1 tt9050711, T1E2 tt9050712, T2E1 tt9050713,
+  // T2E2 tt9050714, T3E1 tt9050715, special T0E1 tt9050716.
+  const VILA = 'tt9050701'
+
+  const night = async (fixture: Fixture, attendees: string[], upTo: string) => {
+    const opened = await fixture.ok(recommendSession({ attendees, count: 2, kind: 'show' }))
+    const id = opened.session.id
+    await fixture.ok(recordFeedback({ session: id, film: VILA, upTo }))
+    return id
+  }
+
+  const casa = (fixture: Fixture) => fixture.ok(householdProgress({ household: CASA }), undefined, AS_BRUNO)
+
+  const nextOf = async (fixture: Fixture, person: string) =>
+    (await fixture.ok(progress({ person }))).shows.find((s) => s.show === VILA)?.next.code
+
+  test('a Sessão with a member missing leaves the Casa where it was', async () => {
+    const fixture = useFixture()
+    await night(fixture, ['dono', 'iara'], 'tt9050712')
+
+    expect((await casa(fixture)).shows).toEqual([])
+    expect(fixture.docs.read(`households/${CASA}.md`)).not.toContain('episodes:')
+  })
+
+  test('correcting the Sessão moves the Casa with it', async () => {
+    const fixture = useFixture()
+    const id = await night(fixture, ['dono', 'iara', 'teo'], 'tt9050713')
+
+    await fixture.ok(
+      recordFeedback({
+        session: id,
+        film: VILA,
+        upTo: 'tt9050711',
+        attendees: ['dono', 'iara', 'teo'],
+        correct: true,
+      }),
+      undefined,
+      AS_BRUNO,
+    )
+
+    expect((await casa(fixture)).shows.map((s) => s.last.code)).toEqual(['T1E1'])
+  })
+
+  test('marking "pela Casa" marks every member, and the undo takes it back', async () => {
+    const fixture = useFixture()
+    await fixture.ok(markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }))
+
+    const marked = await fixture.ok(
+      markHouseholdEpisodes({ household: CASA, show: VILA, upTo: 'tt9050713' }),
+      undefined,
+      AS_BRUNO,
+    )
+
+    expect(marked.marked.map((e) => e.code)).toEqual(['T1E1', 'T1E2', 'T2E1'])
+    expect(marked.progress).toMatchObject({
+      last: { code: 'T2E1' },
+      next: { code: 'T2E2' },
+      source: 'pela Casa',
+      by: 'bruno',
+    })
+    for (const person of ['bruno', 'iara', 'teo']) expect(await nextOf(fixture, person)).toBe('T2E2')
+    // Hers from before keeps its line; the new ones say the Casa marked them.
+    const iara = fixture.docs.read('episodes/iara.md')
+    expect(iara).toContain('conversa com o Dono · Vila Serena (tt9050701) · T1E1')
+    expect(iara).toContain(
+      '- 2026-11-20 · pela Casa casa-do-bruno · Vila Serena (tt9050701) · T1E2 A Maré Volta (tt9050712) · sem data\n',
+    )
+
+    const undone = await fixture.ok(
+      unmarkHouseholdEpisodes({
+        household: CASA,
+        show: VILA,
+        episodes: marked.marked.map((e) => e.episode),
+      }),
+      undefined,
+      AS_BRUNO,
+    )
+
+    expect(undone.progress).toBeNull()
+    expect((await casa(fixture)).shows).toEqual([])
+    expect(await nextOf(fixture, 'bruno')).toBeUndefined()
+    // Only the Casa's lines go: hers from before stays.
+    expect(await nextOf(fixture, 'iara')).toBe('T1E2')
   })
 })
 
-test("never gives a Casa the slug of the app's new-Casa page", async () => {
-  const fixture = useFixture()
-  const made = await fixture.ok(
-    createHousehold({ name: 'Nova' }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(made.household).toBe('nova-2')
-})
+describe('households', () => {
+  const AS_BRUNO = { owner: 'bruno' }
 
-test('creates a Casa with its creator in it, renames it and deletes it, keeping its Sessions', async () => {
-  const fixture = useFixture()
-  const created = await fixture.ok(
-    createHousehold({ name: '  Amigos do Vôlei ', members: ['Quim', 'eu'] }),
-    undefined,
-    AS_VERA,
-  )
-  expect(created).toEqual({
-    household: 'amigos-do-volei',
-    name: 'Amigos do Vôlei',
-    members: ['vera', 'quim', 'bruno'],
-    createdBy: 'vera',
-    createdOn: '2026-11-20',
+  const AS_VERA = { owner: 'vera' }
+
+  // Households
+
+  const CASA_DO_BRUNO = {
+    household: 'casa-do-bruno',
+    name: 'Casa do Bruno',
+    members: ['bruno', 'iara', 'teo'],
+    createdBy: 'bruno',
+    createdOn: '2026-11-01',
     defaults: {},
     services: [],
+  }
+
+  async function errorOf(outcome: ReturnType<Fixture['run']>) {
+    const result = await outcome
+    expect(result.exitCode).not.toBe(0)
+    return result.exitCode === 0 ? null : result.output.error
+  }
+
+  test('reads the fixture Casa to a Dono who is a member', async () => {
+    const fixture = useFixture()
+    expect(await fixture.ok(readHousehold({ household: 'casa-do-bruno' }), undefined, AS_BRUNO)).toEqual(CASA_DO_BRUNO)
   })
-  const file = 'households/amigos-do-volei.md'
-  expect(fixture.docs.read(file)).toBe(
-    [
-      '---',
-      'name: Amigos do Vôlei',
-      'members: [vera, quim, bruno]',
-      'created_by: vera',
-      'created_on: 2026-11-20',
-      '---',
-      '',
-    ].join('\n'),
-  )
 
-  const again = await fixture.ok(
-    createHousehold({ name: 'Amigos do vôlei' }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(again.household).toBe('amigos-do-volei-2')
-
-  const renamed = await fixture.ok(
-    renameHousehold({
-      household: 'amigos-do-volei',
-      name: 'Vôlei de domingo',
-    }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(renamed).toEqual({ ...created, name: 'Vôlei de domingo' })
-
-  const { session } = await fixture.ok(
-    recommendSession({ attendees: ['bruno', 'quim'] }),
-  )
-  expect(
-    await fixture.ok(
-      deleteHousehold({ household: 'amigos-do-volei' }),
-      undefined,
-      AS_BRUNO,
-    ),
-  ).toEqual({ household: 'amigos-do-volei' })
-  expect(fixture.docs.exists(file)).toBe(false)
-  expect(fixture.docs.exists(`sessions/${session.id}.md`)).toBe(true)
-  expect(
-    (
-      await errorOf(
-        fixture.run(
-          readHousehold({ household: 'amigos-do-volei' }),
-          undefined,
-          AS_BRUNO,
-        ),
-      )
-    )?.code,
-  ).toBe('unknown_household')
-})
-
-test('refuses a Casa without a name or with one too long', async () => {
-  const fixture = useFixture()
-  const reason = async (name: string) =>
-    (await errorOf(fixture.run(createHousehold({ name }), undefined, AS_BRUNO)))
-      ?.reason
-  expect(await reason('   ')).toBe('name_required')
-  expect(await reason('x'.repeat(61))).toBe('name_too_long')
-})
-
-test('adds and removes members; the last Dono member cannot leave', async () => {
-  const fixture = useFixture()
-  const asBruno = (effect: ReturnType<typeof addHouseholdMember>) =>
-    fixture.ok(effect, undefined, AS_BRUNO)
-
-  const added = await asBruno(
-    addHouseholdMember({ household: 'casa-do-bruno', person: 'Vera' }),
-  )
-  expect(added.members).toEqual(['bruno', 'iara', 'teo', 'vera'])
-  expect(
-    (
-      await asBruno(
-        addHouseholdMember({ household: 'casa-do-bruno', person: 'vera' }),
-      )
-    ).members,
-  ).toEqual(['bruno', 'iara', 'teo', 'vera'])
-  expect(
-    (
-      await errorOf(
-        fixture.run(
-          addHouseholdMember({
-            household: 'casa-do-bruno',
-            person: 'ninguem',
-          }),
-          undefined,
-          AS_BRUNO,
-        ),
-      )
-    )?.code,
-  ).toBe('unknown_person')
-
-  // Vera is a member now: she manages it, and Bruno may leave.
-  const left = await fixture.ok(
-    removeHouseholdMember({ household: 'casa-do-bruno', person: 'bruno' }),
-    undefined,
-    AS_VERA,
-  )
-  expect(left.members).toEqual(['iara', 'teo', 'vera'])
-  expect(
-    (
-      await errorOf(
-        fixture.run(
-          readHousehold({ household: 'casa-do-bruno' }),
-          undefined,
-          AS_BRUNO,
-        ),
-      )
-    )?.code,
-  ).toBe('unknown_household')
-
-  expect(
-    (
-      await fixture.ok(
-        removeHouseholdMember({ household: 'casa-do-bruno', person: 'teo' }),
-        undefined,
-        AS_VERA,
-      )
-    ).members,
-  ).toEqual(['iara', 'vera'])
-  expect(
-    await errorOf(
-      fixture.run(
-        removeHouseholdMember({ household: 'casa-do-bruno', person: 'vera' }),
-        undefined,
-        AS_VERA,
-      ),
-    ),
-  ).toEqual({
-    code: 'invalid_usage',
-    message: 'Vera é o último Dono de "Casa do Bruno": ponha outro Dono antes',
-    reason: 'last_owner',
+  test('a Dono who is not a member neither sees nor edits the Casa', async () => {
+    const fixture = useFixture()
+    const asVera = <A, E>(effect: Effect.Effect<A, E, EngineServices | Run>) => errorOf(fixture.run(effect, undefined, AS_VERA))
+    const unknown = {
+      code: 'unknown_household',
+      message: "nenhuma Casa 'casa-do-bruno'",
+    }
+    expect(await asVera(readHousehold({ household: 'casa-do-bruno' }))).toEqual(unknown)
+    expect(await asVera(renameHousehold({ household: 'casa-do-bruno', name: 'Minha' }))).toEqual(unknown)
+    expect(await asVera(addHouseholdMember({ household: 'casa-do-bruno', person: 'vera' }))).toEqual(unknown)
+    expect(await asVera(deleteHousehold({ household: 'casa-do-bruno' }))).toEqual(unknown)
+    expect(await fixture.ok(listHouseholds({}), undefined, AS_VERA)).toEqual({
+      households: [],
+    })
+    expect((await fixture.ok(readHousehold({ household: 'casa-do-bruno' }), undefined, AS_BRUNO)).name).toBe('Casa do Bruno')
   })
-  expect(
-    (
-      await errorOf(
-        fixture.run(
-          removeHouseholdMember({
-            household: 'casa-do-bruno',
-            person: 'quim',
-          }),
-          undefined,
-          AS_VERA,
-        ),
-      )
-    )?.reason,
-  ).toBe('not_member')
-})
 
-test('a Pessoa in two Casas lists both, as a member Dono sees them', async () => {
-  const fixture = useFixture()
-  await fixture.ok(
-    createHousehold({ name: 'Cinema da Iara', members: ['iara'] }),
-    undefined,
-    AS_BRUNO,
-  )
-  await fixture.ok(
-    createHousehold({ name: 'Só da Vera', members: ['iara'] }),
-    undefined,
-    AS_VERA,
-  )
-  const names = async (person: string | undefined, as: { owner: string }) =>
-    (
-      await fixture.ok(
-        listHouseholds(person === undefined ? {} : { person }),
-        undefined,
-        as,
-      )
-    ).households.map((h) => h.name)
-
-  expect(await names('iara', AS_BRUNO)).toEqual([
-    'Casa do Bruno',
-    'Cinema da Iara',
-  ])
-  expect(await names('iara', AS_VERA)).toEqual(['Só da Vera'])
-  expect(await names(undefined, AS_BRUNO)).toEqual([
-    'Casa do Bruno',
-    'Cinema da Iara',
-  ])
-})
-
-test('keeps the fields a later version wrote', async () => {
-  const fixture = useFixture()
-  const file = 'households/casa-do-bruno.md'
-  fixture.docs.write(
-    file,
-    fixture.docs
-      .read(file)
-      .replace(
-        'created_on: 2026-11-01\n',
-        'created_on: 2026-11-01\nlater_key:\n- 8\n',
-      ),
-  )
-  await fixture.ok(
-    renameHousehold({ household: 'casa-do-bruno', name: 'Lar' }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(fixture.docs.read(file)).toContain(
-    'created_on: 2026-11-01\nlater_key: [8]\n',
-  )
-})
-
-// Defaults
-
-const DEFAULTS = {
-  moods: ['leve'],
-  noMoods: ['assustador'],
-  maxDuration: 120,
-  noSad: true,
-  unseen: true,
-}
-
-const withDefaults = (fixture: Fixture) =>
-  fixture.ok(
-    setHouseholdDefaults({ household: 'casa-do-bruno', defaults: DEFAULTS }),
-    undefined,
-    AS_BRUNO,
-  )
-
-const sessionFile = (fixture: Fixture, id: string) =>
-  fixture.docs.read(`sessions/${id}.md`)
-
-test('a Casa keeps its defaults, as the Programa keys, and a Dono member edits them', async () => {
-  const fixture = useFixture()
-  expect(
-    await fixture.ok(
-      readHousehold({ household: 'casa-do-bruno' }),
-      undefined,
-      AS_BRUNO,
-    ),
-  ).toMatchObject({ defaults: {} })
-
-  expect(await withDefaults(fixture)).toMatchObject({ defaults: DEFAULTS })
-  expect(fixture.docs.read('households/casa-do-bruno.md')).toContain(
-    'defaults:\n  moods: [leve]\n  no_moods: [assustador]\n  max_duration: 120\n  unseen: true\n  no_sad: true\n',
-  )
-  expect(
-    await fixture.ok(
-      readHousehold({ household: 'casa-do-bruno' }),
-      undefined,
-      AS_BRUNO,
-    ),
-  ).toMatchObject({ defaults: DEFAULTS })
-
-  // No defaults at all: the key leaves the file.
-  await fixture.ok(
-    setHouseholdDefaults({ household: 'casa-do-bruno', defaults: {} }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(fixture.docs.read('households/casa-do-bruno.md')).not.toContain(
-    'defaults',
-  )
-})
-
-test('refuses defaults with a Clima outside moods.toml or a Restrição out of range, and a non-member', async () => {
-  const fixture = useFixture()
-  const refused = await fixture.run(
-    setHouseholdDefaults({
-      household: 'casa-do-bruno',
-      defaults: { moods: ['inexistente'] },
-    }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(refused.output).toMatchObject({ error: { code: 'invalid_usage' } })
-  const badYears = await fixture.run(
-    setHouseholdDefaults({
-      household: 'casa-do-bruno',
-      defaults: { since: 2000, until: 1990 },
-    }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(badYears.output).toMatchObject({ error: { code: 'invalid_usage' } })
-  const outsider = await fixture.run(
-    setHouseholdDefaults({ household: 'casa-do-bruno', defaults: DEFAULTS }),
-    undefined,
-    AS_VERA,
-  )
-  expect(outsider.output).toMatchObject({
-    error: { code: 'unknown_household' },
+  test("never gives a Casa the slug of the app's new-Casa page", async () => {
+    const fixture = useFixture()
+    const made = await fixture.ok(createHousehold({ name: 'Nova' }), undefined, AS_BRUNO)
+    expect(made.household).toBe('nova-2')
   })
-})
 
-test('a Session opened with a Casa gets its members as Presentes, its defaults as Restrições and records it', async () => {
-  const fixture = useFixture()
-  await withDefaults(fixture)
-  const opened = await fixture.ok(
-    recommendSession({ attendees: [], household: 'Casa do Bruno', count: 3 }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(opened.attendees).toEqual(['bruno', 'iara', 'teo'])
-  const id = opened.session.id
-  expect(sessionFile(fixture, id)).toMatch(/\nhousehold: casa-do-bruno\n/)
-  const asked = await fixture.ok(sessionRedoRequest(id), undefined, AS_BRUNO)
-  expect(asked).toMatchObject({
+  test('refuses a Casa without a name or with one too long', async () => {
+    const fixture = useFixture()
+    const reason = async (name: string) => (await errorOf(fixture.run(createHousehold({ name }), undefined, AS_BRUNO)))?.reason
+    expect(await reason('   ')).toBe('name_required')
+    expect(await reason('x'.repeat(61))).toBe('name_too_long')
+  })
+
+  // Defaults
+
+  const DEFAULTS = {
     moods: ['leve'],
     noMoods: ['assustador'],
     maxDuration: 120,
     noSad: true,
-    // "Só filmes que ninguém viu" is on by default and goes unstored (#996).
-  })
-  const { sessions } = await fixture.ok(listSessions, undefined, AS_BRUNO)
-  expect(sessions.find((s) => s.id === id)?.household).toEqual({
-    household: 'casa-do-bruno',
-    name: 'Casa do Bruno',
-    deleted: false,
-  })
+    unseen: true,
+  }
 
-  // Editing the Presentes keeps the Casa.
-  await fixture.ok(
-    editSessionAttendees(id, ['bruno', 'iara']),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(sessionFile(fixture, id)).toMatch(/\nhousehold: casa-do-bruno\n/)
-})
+  const withDefaults = (fixture: Fixture) =>
+    fixture.ok(setHouseholdDefaults({ household: 'casa-do-bruno', defaults: DEFAULTS }), undefined, AS_BRUNO)
 
-test('a field the request gives wins over the Casa default', async () => {
-  const fixture = useFixture()
-  await withDefaults(fixture)
-  const opened = await fixture.ok(
-    recommendSession({
-      attendees: ['bruno', 'iara'],
-      household: 'casa-do-bruno',
-      moods: ['pra rir'],
-      maxDuration: 200,
-      unseen: false,
-      count: 3,
-    }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(opened.attendees).toEqual(['bruno', 'iara'])
-  const asked = await fixture.ok(
-    sessionRedoRequest(opened.session.id),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(asked.moods).toEqual(['pra rir'])
-  expect(asked.maxDuration).toBe(200)
-  expect(asked.unseen).toBeFalsy()
-  expect(asked).toMatchObject({ noMoods: ['assustador'], noSad: true })
-})
+  const sessionFile = (fixture: Fixture, id: string) => fixture.docs.read(`sessions/${id}.md`)
 
-test('a request the Casa already filled records the Casa and takes nothing more from it', async () => {
-  const fixture = useFixture()
-  await withDefaults(fixture)
-  const opened = await fixture.ok(
-    recommendSession({
-      attendees: ['bruno'],
-      household: 'casa-do-bruno',
-      householdFilled: true,
-      count: 3,
-    }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(opened.attendees).toEqual(['bruno'])
-  const id = opened.session.id
-  expect(sessionFile(fixture, id)).toMatch(/\nhousehold: casa-do-bruno\n/)
-  const asked = await fixture.ok(sessionRedoRequest(id), undefined, AS_BRUNO)
-  expect(asked.moods ?? []).toEqual([])
-  expect(asked.noSad).toBeFalsy()
-})
-
-test("a Casa the Dono is not in opens no Session; a deleted one stays on the Session's summary", async () => {
-  const fixture = useFixture()
-  const outsider = await fixture.run(
-    recommendSession({ attendees: ['vera'], household: 'casa-do-bruno' }),
-    undefined,
-    AS_VERA,
-  )
-  expect(outsider.output).toMatchObject({
-    error: { code: 'unknown_household' },
-  })
-
-  const opened = await fixture.ok(
-    recommendSession({ attendees: [], household: 'casa-do-bruno', count: 3 }),
-    undefined,
-    AS_BRUNO,
-  )
-  const id = opened.session.id
-  const summaryAs = async (owner: { owner: string }) =>
-    (await fixture.ok(listSessions, undefined, owner)).sessions.find(
-      (s) => s.id === id,
-    )?.household
-  // To a Dono outside it the Casa has no name, and is not said deleted.
-  expect(await summaryAs(AS_VERA)).toEqual({
-    household: 'casa-do-bruno',
-    name: null,
-    deleted: false,
-  })
-  await fixture.ok(
-    deleteHousehold({ household: 'casa-do-bruno' }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(await summaryAs(AS_BRUNO)).toEqual({
-    household: 'casa-do-bruno',
-    name: null,
-    deleted: true,
-  })
-})
-
-test('a Session without a Casa has none on its summary', async () => {
-  const fixture = useFixture()
-  const opened = await fixture.ok(
-    recommendSession({ attendees: ['bruno'], count: 3 }),
-    undefined,
-    AS_BRUNO,
-  )
-  const { sessions } = await fixture.ok(listSessions, undefined, AS_BRUNO)
-  expect(sessions.find((s) => s.id === opened.session.id)?.household).toBeNull()
-  expect(sessionFile(fixture, opened.session.id)).not.toContain('household')
-})
-
-test('a Casa opens a Session, never redoes one', async () => {
-  const fixture = useFixture()
-  const opened = await fixture.ok(
-    recommendSession({ attendees: ['bruno'], count: 3 }),
-    undefined,
-    AS_BRUNO,
-  )
-  const redo = await fixture.run(
-    recommendSession({
-      attendees: ['bruno'],
-      session: opened.session.id,
-      household: 'casa-do-bruno',
-    }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(redo.output).toMatchObject({
-    error: {
-      code: 'invalid_usage',
-      message: 'a Casa vale só ao abrir uma Sessão',
-    },
-  })
-})
-
-test('a Casa whose defaults are not a map, or hold an unknown key, is invalid data', async () => {
-  const fixture = useFixture()
-  const file = 'households/casa-do-bruno.md'
-  const original = fixture.docs.read(file)
-  const withDefaults = (yaml: string) =>
-    fixture.docs.write(
-      file,
-      original.replace(
-        'created_on: 2026-11-01\n',
-        `created_on: 2026-11-01\n${yaml}`,
-      ),
-    )
-  const read = () =>
-    fixture.run(
-      readHousehold({ household: 'casa-do-bruno' }),
+  test('a Session opened with a Casa gets its members as Presentes, its defaults as Restrições and records it', async () => {
+    const fixture = useFixture()
+    await withDefaults(fixture)
+    const opened = await fixture.ok(
+      recommendSession({ attendees: [], household: 'Casa do Bruno', count: 3 }),
       undefined,
       AS_BRUNO,
     )
-  withDefaults('defaults: 3\n')
-  expect((await read()).output).toMatchObject({
-    error: { code: 'invalid_data' },
-  })
-  withDefaults('defaults:\n  colour: blue\n')
-  expect((await read()).output).toMatchObject({
-    error: { code: 'invalid_data' },
-  })
-})
-
-test("the Casa's defaults keep the Painel's steps off the default, and a new Session starts there (#505)", async () => {
-  const fixture = useFixture()
-  const set = await fixture.ok(
-    setHouseholdDefaults({
+    expect(opened.attendees).toEqual(['bruno', 'iara', 'teo'])
+    const id = opened.session.id
+    expect(sessionFile(fixture, id)).toMatch(/\nhousehold: casa-do-bruno\n/)
+    const asked = await fixture.ok(sessionRedoRequest(id), undefined, AS_BRUNO)
+    expect(asked).toMatchObject({
+      moods: ['leve'],
+      noMoods: ['assustador'],
+      maxDuration: 120,
+      noSad: true,
+      // "Só filmes que ninguém viu" is on by default and goes unstored (#996).
+    })
+    const { sessions } = await fixture.ok(listSessions, undefined, AS_BRUNO)
+    expect(sessions.find((s) => s.id === id)?.household).toEqual({
       household: 'casa-do-bruno',
-      defaults: {
-        moods: ['leve'],
-        panel: { popularity: 4, tone: 3, era: 5 },
-      },
-    }),
-    undefined,
-    AS_BRUNO,
-  )
-  // tone 3 is its default step: not a default of the Casa.
-  expect(set.defaults).toEqual({
-    moods: ['leve'],
-    panel: { popularity: 4, era: 5 },
+      name: 'Casa do Bruno',
+      deleted: false,
+    })
+
+    // Editing the Presentes keeps the Casa.
+    await fixture.ok(editSessionAttendees(id, ['bruno', 'iara']), undefined, AS_BRUNO)
+    expect(sessionFile(fixture, id)).toMatch(/\nhousehold: casa-do-bruno\n/)
   })
-  expect(fixture.docs.read('households/casa-do-bruno.md')).toContain(
-    'defaults:\n  moods: [leve]\n  panel: {popularity: 4, era: 5}\n',
-  )
-  expect(
-    await fixture.ok(
-      readHousehold({ household: 'casa-do-bruno' }),
-      undefined,
-      AS_BRUNO,
-    ),
-  ).toMatchObject({ defaults: { panel: { popularity: 4, era: 5 } } })
 
-  const opened = await fixture.ok(
-    recommendSession({ attendees: [], household: 'casa-do-bruno', count: 3 }),
-    undefined,
-    AS_BRUNO,
-  )
-  const id = opened.session.id
-  expect(sessionFile(fixture, id)).toMatch(
-    /\n +panel: {popularity: 4, era: 5}\n/,
-  )
+  test('a Session without a Casa has none on its summary', async () => {
+    const fixture = useFixture()
+    const opened = await fixture.ok(recommendSession({ attendees: ['bruno'], count: 3 }), undefined, AS_BRUNO)
+    const { sessions } = await fixture.ok(listSessions, undefined, AS_BRUNO)
+    expect(sessions.find((s) => s.id === opened.session.id)?.household).toBeNull()
+    expect(sessionFile(fixture, opened.session.id)).not.toContain('household')
+  })
 
-  // The Casa changes; the Session made before keeps its own panel.
-  await fixture.ok(
-    setHouseholdDefaults({
-      household: 'casa-do-bruno',
-      defaults: { panel: { tone: 5 } },
-    }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(
-    (await fixture.ok(sessionRedoRequest(id), undefined, AS_BRUNO)).panel,
-  ).toEqual({ popularity: 4, era: 5 })
-
-  // A panel the request gives wins over the Casa's, whole.
-  const asked = await fixture.ok(
-    recommendSession({
-      attendees: [],
-      household: 'casa-do-bruno',
-      panel: { era: 1 },
-      count: 3,
-    }),
-    undefined,
-    AS_BRUNO,
-  )
-  expect(
-    (
-      await fixture.ok(
-        sessionRedoRequest(asked.session.id),
+  test('refuses Casa defaults with a slider the Painel lacks or a step out of 1 to 5', async () => {
+    const fixture = useFixture()
+    for (const panel of [{ colour: 2 }, { tone: 7 }]) {
+      const refused = await fixture.run(
+        setHouseholdDefaults({
+          household: 'casa-do-bruno',
+          defaults: { panel: panel as never },
+        }),
         undefined,
         AS_BRUNO,
       )
-    ).panel,
-  ).toEqual({ era: 1 })
-})
-
-test('refuses Casa defaults with a slider the Painel lacks or a step out of 1 to 5', async () => {
-  const fixture = useFixture()
-  for (const panel of [{ colour: 2 }, { tone: 7 }]) {
-    const refused = await fixture.run(
-      setHouseholdDefaults({
-        household: 'casa-do-bruno',
-        defaults: { panel: panel as never },
-      }),
-      undefined,
-      AS_BRUNO,
-    )
-    expect(refused.output).toMatchObject({ error: { code: 'invalid_usage' } })
-  }
-})
-
-// Household follows
-
-// Seguir da Casa (#1153, map #1151): joining a Casa makes the new member
-// and every other member with her own Conta follow each other both ways, in
-// the Casa's commit. Leaving does not unfollow, a Bloqueio wins, and a
-// Pessoa without a Conta follows nobody and is followed by nobody.
-
-const EARLIER = '2026-11-10'
-
-/** Bruno, a Dono of the fixture with no Conta: he follows nobody and is
- * followed by nobody. */
-
-/** A new Conta and her own Pessoa. */
-const signUp = async (fixture: Fixture, sub: string, name: string) => {
-  const result = await fixture.ok(
-    signIn({ sub, email: `${sub}@example.org`, name }),
-  )
-  if (result.kind !== 'account') throw new Error('no account')
-  const as: RunOptions = {
-    account: result.account,
-    owner: result.login.person,
-  }
-  return as
-}
-
-/** The rows of the derived `follows` table, as `follower>followed since`. */
-const followRows = (fixture: Fixture) => {
-  const db = new DatabaseSync(fixture.database, { readOnly: true })
-  try {
-    return db
-      .prepare(
-        'SELECT follower, followed, since FROM follows ORDER BY follower, followed',
-      )
-      .all()
-      .map(
-        (row) =>
-          `${String(row['follower'])}>${String(row['followed'])} ${String(row['since'])}`,
-      )
-  } finally {
-    db.close()
-  }
-}
-
-test('a member put in a Casa and each member with a Conta follow each other', async () => {
-  const fixture = useFixture()
-  const ana = await signUp(fixture, 'ana', 'Ana')
-  await signUp(fixture, 'beto', 'Beto')
-  await signUp(fixture, 'carla', 'Carla')
-  // Ana followed Carla before: that follow keeps its day.
-  await fixture.ok(follow({ handle: 'carla' }), { FILMES_HOJE: EARLIER }, ana)
-  // Teo is a Pessoa of the fixture with no Conta, as Bruno.
-  await fixture.ok(
-    createHousehold({ name: 'Casa da Ana', members: ['ana', 'beto', 'teo'] }),
-    {},
-    AS_BRUNO,
-  )
-
-  expect(followRows(fixture)).toEqual([
-    `ana>beto ${FIXTURE_TODAY}`,
-    `ana>carla ${EARLIER}`,
-    `beto>ana ${FIXTURE_TODAY}`,
-  ])
-
-  const changes = fixture.trackChanges()
-  await fixture.ok(
-    addHouseholdMember({ household: 'casa-da-ana', person: 'carla' }),
-    {},
-    AS_BRUNO,
-  )
-
-  // One commit: the Casa and the follows together.
-  expect(changes()).toHaveLength(1)
-  expect(followRows(fixture)).toEqual([
-    `ana>beto ${FIXTURE_TODAY}`,
-    `ana>carla ${EARLIER}`,
-    `beto>ana ${FIXTURE_TODAY}`,
-    `beto>carla ${FIXTURE_TODAY}`,
-    `carla>ana ${FIXTURE_TODAY}`,
-    `carla>beto ${FIXTURE_TODAY}`,
-  ])
-  for (const slug of ['teo', 'bruno'])
-    expect(fixture.docs.exists(`follows/${slug}.md`)).toBe(false)
-})
-
-test('adding a member twice changes nothing, and leaving keeps the follows', async () => {
-  const fixture = useFixture()
-  await signUp(fixture, 'ana', 'Ana')
-  await signUp(fixture, 'beto', 'Beto')
-  await fixture.ok(
-    createHousehold({ name: 'Casa da Ana', members: ['ana'] }),
-    {},
-    AS_BRUNO,
-  )
-  await fixture.ok(
-    addHouseholdMember({ household: 'casa-da-ana', person: 'beto' }),
-    {},
-    AS_BRUNO,
-  )
-  const both = [`ana>beto ${FIXTURE_TODAY}`, `beto>ana ${FIXTURE_TODAY}`]
-  expect(followRows(fixture)).toEqual(both)
-  const anaFile = fixture.docs.read('follows/ana.md')
-
-  await fixture.ok(
-    addHouseholdMember({ household: 'casa-da-ana', person: 'beto' }),
-    { FILMES_HOJE: '2026-11-25' },
-    AS_BRUNO,
-  )
-  expect(fixture.docs.read('follows/ana.md')).toBe(anaFile)
-  expect(followRows(fixture)).toEqual(both)
-
-  await fixture.ok(
-    removeHouseholdMember({ household: 'casa-da-ana', person: 'beto' }),
-    {},
-    AS_BRUNO,
-  )
-  expect(followRows(fixture)).toEqual(both)
-})
-
-test('a Bloqueio either way wins: that pair does not follow', async () => {
-  const fixture = useFixture()
-  await signUp(fixture, 'ana', 'Ana')
-  const beto = await signUp(fixture, 'beto', 'Beto')
-  await signUp(fixture, 'carla', 'Carla')
-  await fixture.ok(block({ handle: 'carla' }), {}, beto)
-
-  await fixture.ok(
-    createHousehold({
-      name: 'Casa da Ana',
-      members: ['ana', 'beto', 'carla'],
-    }),
-    {},
-    AS_BRUNO,
-  )
-
-  expect(followRows(fixture)).toEqual([
-    `ana>beto ${FIXTURE_TODAY}`,
-    `ana>carla ${FIXTURE_TODAY}`,
-    `beto>ana ${FIXTURE_TODAY}`,
-    `carla>ana ${FIXTURE_TODAY}`,
-  ])
-})
-
-// Arrivals
-
-// The Chegou page's read (#1176, map #1173): what the daily check (#657)
-// recorded as arrived on the Serviços of the Dono's Casas, by day, and the
-// Lista da Casa in that check.
-
-const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
-const CASA = 'casa-do-bruno'
-const SAL = 'tt9000105'
-const BRUNO = { owner: 'bruno' }
-
-const provider = (id: number, name: string) => ({
-  logo_path: `/${id}.jpg`,
-  provider_id: id,
-  provider_name: name,
-  display_priority: id,
-})
-
-/** Casa do Bruno (Bruno, Iara, Teo) with Netflix, and Sal e Ferrugem
- * only for rent on the 20th and on Netflix from the 28th. */
-const setUp = async (fixture: Fixture) => {
-  const recordings = recordingsCopy(fixture)
-  const tmdb = (date: string) => ({
-    FILMES_TMDB_CHAVE: 'x',
-    FILMES_GRAVACOES: recordings,
-    FILMES_HOJE: date,
+      expect(refused.output).toMatchObject({ error: { code: 'invalid_usage' } })
+    }
   })
-  const offers = (kind: 'rent' | 'flatrate') =>
-    writeFileSync(
-      join(recordings, 'tmdb', 'provedores-9105-BR.json'),
-      JSON.stringify({
-        id: 9105,
-        results: { BR: { [kind]: [provider(8, 'Netflix')] } },
+
+  /** Bruno, a Dono of the fixture with no Conta: he follows nobody and is
+   * followed by nobody. */
+
+  /** A new Conta and her own Pessoa. */
+  const signUp = async (fixture: Fixture, sub: string, name: string) => {
+    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    if (result.kind !== 'account') throw new Error('no account')
+    const as: RunOptions = {
+      account: result.account,
+      owner: result.login.person,
+    }
+    return as
+  }
+
+  /** The rows of the derived `follows` table, as `follower>followed since`. */
+  const followRows = (fixture: Fixture) => {
+    const db = new DatabaseSync(fixture.database, { readOnly: true })
+    try {
+      return db
+        .prepare('SELECT follower, followed, since FROM follows ORDER BY follower, followed')
+        .all()
+        .map((row) => `${String(row['follower'])}>${String(row['followed'])} ${String(row['since'])}`)
+    } finally {
+      db.close()
+    }
+  }
+
+  test('adding a member twice changes nothing, and leaving keeps the follows', async () => {
+    const fixture = useFixture()
+    await signUp(fixture, 'ana', 'Ana')
+    await signUp(fixture, 'beto', 'Beto')
+    await fixture.ok(createHousehold({ name: 'Casa da Ana', members: ['ana'] }), {}, AS_BRUNO)
+    await fixture.ok(addHouseholdMember({ household: 'casa-da-ana', person: 'beto' }), {}, AS_BRUNO)
+    const both = [`ana>beto ${FIXTURE_TODAY}`, `beto>ana ${FIXTURE_TODAY}`]
+    expect(followRows(fixture)).toEqual(both)
+    const anaFile = fixture.docs.read('follows/ana.md')
+
+    await fixture.ok(addHouseholdMember({ household: 'casa-da-ana', person: 'beto' }), { FILMES_HOJE: '2026-11-25' }, AS_BRUNO)
+    expect(fixture.docs.read('follows/ana.md')).toBe(anaFile)
+    expect(followRows(fixture)).toEqual(both)
+
+    await fixture.ok(removeHouseholdMember({ household: 'casa-da-ana', person: 'beto' }), {}, AS_BRUNO)
+    expect(followRows(fixture)).toEqual(both)
+  })
+
+  // Arrivals
+
+  // The Chegou page's read (#1176, map #1173): what the daily check (#657)
+  // recorded as arrived on the Serviços of the Dono's Casas, by day, and the
+  // Lista da Casa in that check.
+
+  const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
+
+  const CASA = 'casa-do-bruno'
+
+  const SAL = 'tt9000105'
+
+  const BRUNO = { owner: 'bruno' }
+
+  const provider = (id: number, name: string) => ({
+    logo_path: `/${id}.jpg`,
+    provider_id: id,
+    provider_name: name,
+    display_priority: id,
+  })
+
+  /** Casa do Bruno (Bruno, Iara, Teo) with Netflix, and Sal e Ferrugem
+   * only for rent on the 20th and on Netflix from the 28th. */
+  const setUp = async (fixture: Fixture) => {
+    const recordings = recordingsCopy(fixture)
+    const tmdb = (date: string) => ({
+      FILMES_TMDB_CHAVE: 'x',
+      FILMES_GRAVACOES: recordings,
+      FILMES_HOJE: date,
+    })
+    const offers = (kind: 'rent' | 'flatrate') =>
+      writeFileSync(
+        join(recordings, 'tmdb', 'provedores-9105-BR.json'),
+        JSON.stringify({
+          id: 9105,
+          results: { BR: { [kind]: [provider(8, 'Netflix')] } },
+        }),
+      )
+    offers('rent')
+    await fixture.ok(setHouseholdServices({ household: CASA, services: [8] }), tmdb('2026-11-20'), BRUNO)
+    /** The first check on the 20th, the arrival on the 28th. */
+    const arrive = async () => {
+      await fixture.ok(dueNotifications('arrival'), tmdb('2026-11-20'))
+      offers('flatrate')
+      return fixture.ok(dueNotifications('arrival'), tmdb('2026-11-28'))
+    }
+    const page = (owner: string, input = {}) => fixture.ok(householdArrivals(input), tmdb('2026-11-29'), { owner })
+    return { tmdb, arrive, page }
+  }
+
+  const onWatchlist = (fixture: Fixture, person: string, film: string) =>
+    fixture.ok(
+      importImdb({
+        person,
+        original: 'WATCHLIST.csv',
+        content: new TextEncoder().encode(`Position,Const,Created,Title\n1,${film},2026-10-01,Filme\n`),
+        author: AUTHOR,
       }),
     )
-  offers('rent')
-  await fixture.ok(
-    setHouseholdServices({ household: CASA, services: [8] }),
-    tmdb('2026-11-20'),
-    BRUNO,
-  )
-  /** The first check on the 20th, the arrival on the 28th. */
-  const arrive = async () => {
-    await fixture.ok(dueNotifications('arrival'), tmdb('2026-11-20'))
-    offers('flatrate')
-    return fixture.ok(dueNotifications('arrival'), tmdb('2026-11-28'))
-  }
-  const page = (owner: string, input = {}) =>
-    fixture.ok(householdArrivals(input), tmdb('2026-11-29'), { owner })
-  return { tmdb, arrive, page }
-}
 
-const onWatchlist = (fixture: Fixture, person: string, film: string) =>
-  fixture.ok(
-    importImdb({
-      person,
-      original: 'WATCHLIST.csv',
-      content: new TextEncoder().encode(
-        `Position,Const,Created,Title\n1,${film},2026-10-01,Filme\n`,
-      ),
-      author: AUTHOR,
-    }),
-  )
+  describe('the Chegou page', () => {
+    test('before anything arrives the page is empty and says what the Dono has', async () => {
+      const fixture = useFixture()
+      const { tmdb, page } = await setUp(fixture)
+      await onWatchlist(fixture, 'iara', SAL)
 
-describe('the Chegou page', () => {
-  test('a film that arrived shows with its day, the service and whose list it is on', async () => {
-    const fixture = useFixture()
-    const { arrive, page } = await setUp(fixture)
-    await onWatchlist(fixture, 'iara', SAL)
-    await onWatchlist(fixture, 'bruno', SAL)
-    await arrive()
-
-    const bruno = await page('bruno')
-
-    expect(bruno).toMatchObject({
-      next: null,
-      households: 1,
-      withServices: 1,
+      expect(await page('bruno')).toEqual({
+        items: [],
+        next: null,
+        households: 1,
+        withServices: 1,
+      })
+      await fixture.ok(setHouseholdServices({ household: CASA, services: [] }), tmdb('2026-11-29'), BRUNO)
+      expect((await page('bruno')).withServices).toBe(0)
     })
-    expect(bruno.items).toEqual([
-      {
-        household: CASA,
-        householdName: 'Casa do Bruno',
-        film: SAL,
-        title: 'Sal e Ferrugem',
-        year: expect.any(Number),
-        day: '2026-11-28',
-        service: { id: 8, name: 'Netflix', logo: expect.any(String) },
-        whose: 'Está na sua lista e na de Iara',
-      },
+  })
+
+  describe('what leaves the Chegou page', () => {
+    test('a film nobody wants any more, or on a service the Casa dropped, leaves the page', async () => {
+      const fixture = useFixture()
+      const { tmdb, arrive, page } = await setUp(fixture)
+      await fixture.ok(addToHouseholdList({ household: CASA, film: SAL }), {}, BRUNO)
+      await arrive()
+      expect((await page('bruno')).items).toHaveLength(1)
+
+      await fixture.ok(setHouseholdServices({ household: CASA, services: [307] }), tmdb('2026-11-29'), BRUNO)
+      expect((await page('bruno')).items).toEqual([])
+      await fixture.ok(setHouseholdServices({ household: CASA, services: [307, 8] }), tmdb('2026-11-29'), BRUNO)
+      expect((await page('bruno')).items).toHaveLength(1)
+
+      await fixture.ok(removeFromHouseholdList({ household: CASA, film: SAL }), {}, BRUNO)
+      expect((await page('bruno')).items).toEqual([])
+    })
+
+    test('a Casa the Dono is not in is not read', async () => {
+      const fixture = useFixture()
+      const { arrive, page, tmdb } = await setUp(fixture)
+      await onWatchlist(fixture, 'iara', SAL)
+      await arrive()
+
+      const outcome = await fixture.run(householdArrivals({ household: 'casa-de-ninguem' }), tmdb('2026-11-29'), BRUNO)
+
+      expect(outcome.exitCode).not.toBe(0)
+      expect((await page('bruno', { household: CASA })).items).toHaveLength(1)
+    })
+  })
+
+  describe('the Lista da Casa in the daily check', () => {
+    test('a film on Queremos ver that arrives gives the Aviso, saying it is the Casa list', async () => {
+      const fixture = useFixture()
+      const { arrive } = await setUp(fixture)
+      await fixture.ok(addToHouseholdList({ household: CASA, film: SAL }), {}, BRUNO)
+
+      const due = await arrive()
+
+      expect(Object.fromEntries(due.map((n) => [n.person, n.body]))).toEqual({
+        bruno: 'Está na lista da Casa',
+        iara: 'Está na lista da Casa',
+        teo: 'Está na lista da Casa',
+      })
+    })
+  })
+})
+
+describe('episodes', () => {
+  const VILA = 'tt9050701'
+
+  test('one watched episode makes the show Já visto, and unseen removes it', async () => {
+    const fixture = useFixture()
+    const ids = async (unseen: boolean) =>
+      (await fixture.ok(recommend({ attendees: ['iara'], kind: 'show', count: 50, unseen }))).films.map((f) => f.id)
+    expect(await ids(true)).toContain(VILA)
+
+    await fixture.ok(markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }))
+
+    expect(await ids(true)).not.toContain(VILA)
+    const out = await fixture.ok(recommend({ attendees: ['iara'], kind: 'show', count: 50 }))
+    const vila = out.films.find((f) => f.id === VILA)
+    expect(vila?.evidence['iara']?.map((e) => e.text)).toContain('já viu')
+  })
+
+  test('three rated episodes give a derived Nota, which her own Nota of the show replaces', async () => {
+    const fixture = useFixture()
+    for (const [episode, rating] of [
+      ['tt9050711', 6],
+      ['tt9050712', 8],
+      ['tt9050713', 9],
+    ] as const)
+      await fixture.ok(
+        markEpisodes({
+          person: 'iara',
+          show: VILA,
+          episodes: [episode],
+          rating,
+          date: `2026-11-1${rating}`,
+        }),
+      )
+    const ratingOf = async () => (await fixture.ok(personView('iara'))).ratings?.find((r) => r.filmId === VILA)
+    // The median, 8 of 10, dated at the latest episode rating.
+    expect(await ratingOf()).toMatchObject({
+      rating: 4,
+      date: '2026-11-19',
+      kind: 'rating',
+    })
+
+    await fixture.ok(
+      personSeen({
+        person: 'iara',
+        film: VILA,
+        rating: '6/10',
+        date: '2026-11-01',
+      }),
+    )
+    expect(await ratingOf()).toMatchObject({ rating: 3, date: '2026-11-01' })
+  })
+
+  test('unmarking an episode moves progress back', async () => {
+    const fixture = useFixture()
+    await fixture.ok(markEpisodes({ person: 'iara', show: VILA, upTo: 'tt9050713' }))
+    const out = await fixture.ok(unmarkEpisode({ person: 'iara', episode: 'tt9050713' }))
+    expect(out.removed).toBe(true)
+    const shows = (await fixture.ok(progress({ person: 'iara' }))).shows
+    expect(shows.map((s) => s.next.code)).toEqual(['T2E1'])
+  })
+
+  test('an episode of another show is refused', async () => {
+    const fixture = useFixture()
+    const out = await fixture.run(markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050721'] }))
+    expect(out.exitCode).toBe(2)
+  })
+
+  test('the rebuild loads the fixture history', async () => {
+    const fixture = useFixture()
+    const shows = (await fixture.ok(progress({ person: 'vera' }))).shows
+    expect(shows).toEqual([
+      expect.objectContaining({
+        show: 'tt9050703',
+        next: expect.objectContaining({ code: 'T2E1', title: 'Linha Nova' }),
+      }),
     ])
   })
 
-  test('before anything arrives the page is empty and says what the Dono has', async () => {
+  test("a show's episodes in watching order, specials, pilots and unnumbered left out", async () => {
     const fixture = useFixture()
-    const { tmdb, page } = await setUp(fixture)
-    await onWatchlist(fixture, 'iara', SAL)
-
-    expect(await page('bruno')).toEqual({
-      items: [],
-      next: null,
-      households: 1,
-      withServices: 1,
-    })
-    await fixture.ok(
-      setHouseholdServices({ household: CASA, services: [] }),
-      tmdb('2026-11-29'),
-      BRUNO,
-    )
-    expect((await page('bruno')).withServices).toBe(0)
+    const out = await fixture.ok(showEpisodes({ show: VILA }))
+    expect(out.episodes.map((e) => e.code)).toEqual(['T1E1', 'T1E2', 'T2E1', 'T2E2', 'T3E1'])
+    const film = await fixture.run(showEpisodes({ show: 'tt0000001' }))
+    expect(film.exitCode).not.toBe(0)
   })
-})
 
-describe('a service under its other TMDB id (#1696)', () => {
-  test('a Casa that stored its service under another TMDB id sees it (#1696)', async () => {
+  test('unmarking several episodes at once undoes a marking', async () => {
     const fixture = useFixture()
-    const { tmdb, arrive, page } = await setUp(fixture)
-    // TMDB lists Netflix under 1796 too (the recorded services): one name,
-    // one service (#938).
-    await fixture.ok(
-      setHouseholdServices({ household: CASA, services: [1796] }),
-      tmdb('2026-11-20'),
-      BRUNO,
+    await fixture.ok(markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }))
+    const marked = await fixture.ok(markEpisodes({ person: 'iara', show: VILA, upTo: 'tt9050714' }))
+    const out = await fixture.ok(
+      unmarkEpisodes({
+        person: 'iara',
+        episodes: marked.marked.map((e) => e.episode),
+      }),
     )
-    await onWatchlist(fixture, 'iara', SAL)
-    await arrive()
+    expect(out.removed).toEqual(['tt9050712', 'tt9050713', 'tt9050714'])
+    const shows = (await fixture.ok(progress({ person: 'iara' }))).shows
+    expect(shows.map((s) => s.next.code)).toEqual(['T1E2'])
+  })
 
-    const items = (await page('bruno')).items
+  // Trakt
 
-    expect(items).toMatchObject([
+  // Envio ao Trakt of episodes (#533): the episodes a Pessoa marks go to the
+  // history of her Trakt, and her episode ratings to its ratings, when she
+  // connected it. Only what the marking added goes; unmarking takes nothing
+  // back. The recordings match each POST's exact body: no request reaches the
+  // network.
+
+  type Token = Awaited<ReturnType<TraktConnection['accessToken']>>
+
+  // Vila Serena: T1E1 tt9050711, T1E2 tt9050712, T2E1 tt9050713,
+  // T2E2 tt9050714, T3E1 tt9050715.
+
+  const setup = (
+    fixture: Fixture,
+    token: (person: string) => Token = (person) => (person === 'iara' ? 'fixture-token' : null),
+  ) => {
+    const accessToken = vi.fn<TraktConnection['accessToken']>(async (person) => token(person))
+    const engine = makeEngine(
       {
-        film: SAL,
-        day: '2026-11-28',
-        service: { id: 1796, name: 'Netflix' },
+        ...fixture.vars,
+        FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
       },
+      { trakt: { clientId: 'fixture', accessToken } },
+    )
+    return { engine, accessToken }
+  }
+
+  test('without consent nothing is sent', async () => {
+    const { engine, accessToken } = setup(useFixture(), () => null)
+    try {
+      const out = await engine.run(markEpisodes({ person: 'iara', show: VILA, upTo: 'tt9050712' }))
+      expect(out.output).not.toHaveProperty('warnings')
+      expect(accessToken).toHaveBeenCalledTimes(1)
+    } finally {
+      await engine.dispose()
+    }
+  })
+
+  // Shows
+
+  // A Recomendação of Séries de TV (#512, map #460 decisions 4 and 5): one
+  // kind per list, and the Restrições read a show by its episodes.
+  //
+  // The fixture's shows (LEIAME, "Séries de TV"): Vila Serena (45-minute
+  // episodes), O Vale Calado (55) and Estação Norte, whose runtime the IMDb
+  // does not give, with episodes of 29, 31 and 30 minutes.
+
+  const SHOWS = ['Vila Serena', 'O Vale Calado', 'Estação Norte']
+
+  // a Recomendação of Séries de TV:
+  test('kind show returns only shows, with the Evidência for them', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      personState({
+        person: 'bruno',
+        text: 'adora Vila Serena',
+        target: 'tt9050701',
+        reaction: 'love',
+      }),
+    )
+
+    const out = await engineRecommendation(fixture, {
+      attendees: ['dono'],
+      count: 10,
+      kind: 'show',
+    })
+
+    expect(titles(out).toSorted()).toEqual(SHOWS.toSorted())
+    const evidence = (title: string) => out.films.find((f) => f.title === title)?.evidence['bruno']?.map((e) => [e.text, e.kind])
+    // A Declarado of love on a title reads as a seen one.
+    expect(evidence('Vila Serena')).toEqual([['já viu', 'stated']])
+    // Its creator, Leo Matos, also made Estação Norte (#509).
+    expect(titles(out)[0]).toBe('Estação Norte')
+    expect(evidence('Estação Norte')).toEqual([
+      ['disse que ama Vila Serena (2019), também criada por Leo Matos', 'stated'],
+      ['criada por Leo Matos, como 1 série a que deu nota alta: Vila Serena (2019)', 'metadata'],
     ])
   })
-})
 
-describe('what leaves the Chegou page', () => {
-  test('a film nobody wants any more, or on a service the Casa dropped, leaves the page', async () => {
-    const fixture = useFixture()
-    const { tmdb, arrive, page } = await setUp(fixture)
-    await fixture.ok(
-      addToHouseholdList({ household: CASA, film: SAL }),
-      {},
-      BRUNO,
-    )
-    await arrive()
-    expect((await page('bruno')).items).toHaveLength(1)
+  test('without kind the list has only films', async () => {
+    const out = await engineRecommendation(useFixture(), {
+      attendees: ['dono'],
+      count: 200,
+    })
 
-    await fixture.ok(
-      setHouseholdServices({ household: CASA, services: [307] }),
-      tmdb('2026-11-29'),
-      BRUNO,
-    )
-    expect((await page('bruno')).items).toEqual([])
-    await fixture.ok(
-      setHouseholdServices({ household: CASA, services: [307, 8] }),
-      tmdb('2026-11-29'),
-      BRUNO,
-    )
-    expect((await page('bruno')).items).toHaveLength(1)
-
-    await fixture.ok(
-      removeFromHouseholdList({ household: CASA, film: SAL }),
-      {},
-      BRUNO,
-    )
-    expect((await page('bruno')).items).toEqual([])
+    expect(titles(out)).not.toContain('Vila Serena')
+    expect(out.films.length).toBeGreaterThan(10)
   })
 
-  test('a Casa the Dono is not in is not read', async () => {
+  // a Sessão of Séries de TV:
+  test('the version keeps the kind, and a refazer inherits it', async () => {
     const fixture = useFixture()
-    const { arrive, page, tmdb } = await setUp(fixture)
-    await onWatchlist(fixture, 'iara', SAL)
-    await arrive()
+    const opened = await fixture.ok(recommendSession({ attendees: ['dono'], count: 2, kind: 'show' }))
+    const id = opened.session.id
+    const file = fixture.docs.read(`sessions/${id}.md`)
+
+    const redone = await fixture.ok(recommendSession({ attendees: ['dono'], session: id, swap: [] }))
+
+    expect(opened.kind).toBe('show')
+    expect(file).toContain('kind: show')
+    expect(titles(redone).every((t) => SHOWS.includes(t))).toBe(true)
+    expect(redone.kind).toBe('show')
+    expect(await fixture.ok(sessionRedoRequest(id))).toMatchObject({
+      kind: 'show',
+    })
+  })
+
+  test('a refazer cannot change the kind: the other kind is another Sessão', async () => {
+    const fixture = useFixture()
+    const opened = await fixture.ok(recommendSession({ attendees: ['dono'], count: 2 }))
 
     const outcome = await fixture.run(
-      householdArrivals({ household: 'casa-de-ninguem' }),
-      tmdb('2026-11-29'),
-      BRUNO,
-    )
-
-    expect(outcome.exitCode).not.toBe(0)
-    expect((await page('bruno', { household: CASA })).items).toHaveLength(1)
-  })
-})
-
-describe('the pages of the Chegou page', () => {
-  test('come by the cursor, newest day first, none repeated', async () => {
-    const fixture = useFixture()
-    const { arrive, page } = await setUp(fixture)
-    await fixture.ok(
-      addToHouseholdList({ household: CASA, film: SAL }),
-      {},
-      BRUNO,
-    )
-    await arrive()
-    // A later day's arrival, as the check would have written it.
-    const casa = `households/${CASA}.md`
-    fixture.docs.write(
-      casa,
-      fixture.docs
-        .read(casa)
-        .replace('arrivals: {', 'arrivals: {tt9000104: 2026-12-01, '),
-    )
-    const checks = `household-offers/${CASA}.json`
-    fixture.docs.write(
-      checks,
-      JSON.stringify({
-        ...(JSON.parse(fixture.docs.read(checks)) as object),
-        tt9000104: { checked: '2026-12-01', services: [8] },
+      recommendSession({
+        attendees: ['dono'],
+        session: opened.session.id,
+        kind: 'show',
       }),
     )
-    await fixture.ok(
-      addToHouseholdList({ household: CASA, film: 'tt9000104' }),
-      {},
-      BRUNO,
-    )
 
-    const first = await page('bruno', { limit: 1 })
-    const second = await page('bruno', { limit: 1, before: first.next })
-
-    expect(first.items.map((i) => [i.film, i.day])).toEqual([
-      ['tt9000104', '2026-12-01'],
-    ])
-    expect(first.next).not.toBeNull()
-    expect(second.items.map((i) => i.film)).toEqual([SAL])
-    expect(second.next).toBeNull()
-  })
-})
-
-describe('the Lista da Casa in the daily check', () => {
-  test('a film on Queremos ver that arrives gives the Aviso, saying it is the Casa list', async () => {
-    const fixture = useFixture()
-    const { arrive } = await setUp(fixture)
-    await fixture.ok(
-      addToHouseholdList({ household: CASA, film: SAL }),
-      {},
-      BRUNO,
-    )
-
-    const due = await arrive()
-
-    expect(Object.fromEntries(due.map((n) => [n.person, n.body]))).toEqual({
-      bruno: 'Está na lista da Casa',
-      iara: 'Está na lista da Casa',
-      teo: 'Está na lista da Casa',
+    expect(outcome).toMatchObject({
+      exitCode: 2,
+      output: { error: { code: 'invalid_usage' } },
     })
   })
 
-  test('on her list and the Casa list, the body names both', async () => {
+  const filmBillboard = suiteFixture(async (fixture) => {
+    const opened = await fixture.ok(recommendSession({ attendees: ['dono'], count: 1 }))
+
+    return fixture.ok(billboardModel({ session: opened.session.id }))
+  })
+
+  test('a film’s card has no show line', () => {
+    const model = filmBillboard()
+
+    expect(model.films[0]).not.toHaveProperty('show')
+  })
+
+  test('the Cartaz of a show Sessão says its kind (#804)', async () => {
     const fixture = useFixture()
-    const { arrive } = await setUp(fixture)
-    await fixture.ok(
-      addToHouseholdList({ household: CASA, film: SAL }),
-      {},
-      BRUNO,
-    )
-    await onWatchlist(fixture, 'iara', SAL)
-    await onWatchlist(fixture, 'teo', SAL)
+    const opened = await fixture.ok(recommendSession({ attendees: ['dono'], count: 1, kind: 'show' }))
 
-    const due = await arrive()
+    const model = await fixture.ok(billboardModel({ session: opened.session.id }))
 
-    expect(Object.fromEntries(due.map((n) => [n.person, n.body]))).toEqual({
-      bruno: 'Está na lista de Iara e Teo e na da Casa',
-      iara: 'Está na sua lista, na de Teo e na da Casa',
-      teo: 'Está na sua lista, na de Iara e na da Casa',
-    })
+    expect(model.kind).toBe('show')
+  })
+
+  test('a film Sessão’s Cartaz carries no kind', () => {
+    const model = filmBillboard()
+
+    expect(model).not.toHaveProperty('kind')
   })
 })
