@@ -133,10 +133,14 @@ export function vpsPaths(root = '') {
     include: at(APP.include),
     vhost: at(APP.vhost),
     config: HOST_CONFIG.map(([name, target]) => [name, at(target)] as const),
+    /** The static assets copied from `.output/public/` on deploy and served
+     * directly by Nginx (`../nginx/filmes.conf`, #1736). */
+    public: at(`${APP.folder}/public`),
     /** The folders the vhost and the rotation expect to find. */
     hostFolders: [
       at('/var/log/nginx/filmes'),
       at(`${APP.folder}/acme`),
+      at(`${APP.folder}/public`),
       at('/etc/nginx/filmes'),
       // The vhost's proxy_cache_path; Nginx hands it to its workers.
       at('/var/cache/nginx/filmes'),
@@ -190,10 +194,11 @@ flock -w 600 9 || { echo "Another deploy has been running on the VPS for 10 min.
 /** The image, built on the VPS from the upload. */
 function buildImage(sha: string) {
   return String.raw`${LOCK}
-rm -rf upload/build
+rm -rf upload/build upload/public
 mkdir -p upload/build
 tar -xzf upload/build.tar.gz -C upload/build
 rm -f upload/build.tar.gz
+if [ -d upload/build/public ]; then cp -a upload/build/public upload/public; fi
 docker build -q -f upload/Dockerfile -t ${APP.container}:sha-${sha} upload/build >/dev/null
 rm -rf upload/build
 echo "Image ${APP.container}:sha-${sha} built."
@@ -342,6 +347,7 @@ function swapApp(
   const targets = config.map(([, target]) => `"${target}"`).join(' ')
   const install = withConfig
     ? String.raw`install -d -m 755 ${paths.hostFolders.join(' ')}
+if [ -d upload/public ]; then cp -a upload/public/. "${paths.public}/"; fi
 for FILE in ${targets}; do
   if [ -f "$FILE" ]; then cp -a "$FILE" "$FILE.previous"; else rm -f "$FILE.previous"; fi
 done
@@ -425,6 +431,8 @@ if [ -n "$DB" ]; then
   echo "$DB" > db-live
 fi
 ${OLDER_IMAGES}
+rm -rf upload/public
+find "${paths.public}/assets" -type f -mtime +30 -delete 2>/dev/null || true
 echo "App sha-$SHA live on port $PORT${'$'}{DB:+, with the database $DB}, for ${host}."
 `
 }

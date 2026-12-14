@@ -55,7 +55,7 @@ echo 'vm.swappiness = 10' > /etc/sysctl.d/90-filmes-swap.conf
 sysctl -q -p /etc/sysctl.d/90-filmes-swap.conf
 echo "Swap: $(swapon --show=NAME,SIZE --noheadings | tr -s ' ' | paste -sd ',' -), swappiness $(sysctl -n vm.swappiness)."
 
-install -d -m 755 "$ROOT" "$ACME" /var/log/nginx/filmes /etc/nginx/filmes /var/cache/nginx/filmes
+install -d -m 755 "$ROOT" "$ACME" "$ROOT/public" /var/log/nginx/filmes /etc/nginx/filmes /var/cache/nginx/filmes
 # The volume the container mounts at /data, owned by the image's `node`
 # user (UID 1000). The deploy also ensures it, and pins users.sqlite at
 # /data/users.sqlite in app.env (ADR 0010, #483).

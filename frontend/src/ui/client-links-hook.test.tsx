@@ -21,46 +21,23 @@ vi.mock('./came-from', () => ({ goesBack: () => fake.back }))
 
 const { useClientLinks } = await import('./client-links')
 
-/** The IntersectionObserver the hook makes, by hand. */
-let seen: (entries: { isIntersecting: boolean; target: Element }[]) => void
-const observed: Element[] = []
-class Observer {
-  constructor(callback: typeof seen) {
-    seen = callback
-  }
-  observe(element: Element) {
-    observed.push(element)
-  }
-  unobserve() {}
-  disconnect() {}
-}
-
 type Move = (to: { to?: string; href: string }) => Promise<void>
 let navigate: ReturnType<typeof vi.fn<Move>>
 let preload: ReturnType<typeof vi.fn<Move>>
 let back: ReturnType<typeof vi.fn<() => void>>
-let resolved: (() => void) | undefined
-let unsubscribed: ReturnType<typeof vi.fn<() => void>>
 
 beforeEach(() => {
   vi.useFakeTimers()
-  vi.stubGlobal('IntersectionObserver', Observer)
-  observed.length = 0
   fake.back = false
   navigate = vi.fn<Move>(() => Promise.resolve())
   preload = vi.fn<Move>(() => Promise.reject(new Error('offline')))
   back = vi.fn<() => void>()
-  unsubscribed = vi.fn<() => void>()
   fake.router = {
     getMatchedRoutes: real.getMatchedRoutes.bind(real),
     options: real.options,
     navigate,
     preloadRoute: preload,
     history: { back },
-    subscribe: (_event: string, listener: () => void) => {
-      resolved = listener
-      return unsubscribed
-    },
   }
   window.history.replaceState(null, '', '/sessoes')
 })
@@ -162,28 +139,12 @@ it('reads a page ahead as the finger goes down and as the mouse rests on its lin
   expect(preload).not.toHaveBeenCalled()
 })
 
-it('reads the pages of the links on the screen once the browser is idle, and again after a page change', async () => {
+it('does not preload nav or viewport links on render or idle without pointer intent', async () => {
+  const observer = vi.fn<() => void>()
+  vi.stubGlobal('IntersectionObserver', observer)
   const { unmount } = render(<Links />)
-  expect(observed).toEqual([])
-  await vi.advanceTimersByTimeAsync(250)
-  expect(observed.map((a) => a.textContent)).toEqual(['Galeria', 'Bruno'])
-  seen([
-    { isIntersecting: false, target: link('Galeria') },
-    { isIntersecting: true, target: link('Bruno') },
-    { isIntersecting: true, target: document.body },
-  ])
-  expect(preload).toHaveBeenCalledExactlyOnceWith({ to: '/', href: '/u/bruno' })
-  // A page change looks for new links only.
-  resolved?.()
-  await vi.advanceTimersByTimeAsync(250)
-  expect(observed).toHaveLength(2)
+  await vi.advanceTimersByTimeAsync(2500)
+  expect(observer).not.toHaveBeenCalled()
+  expect(preload).not.toHaveBeenCalled()
   unmount()
-  expect(unsubscribed).toHaveBeenCalledOnce()
-})
-
-it('waits for the browser’s idle callback where it has one', () => {
-  const idle = vi.fn<(run: () => void, options: object) => number>()
-  vi.stubGlobal('requestIdleCallback', idle)
-  render(<Links />)
-  expect(idle).toHaveBeenCalledWith(expect.any(Function), { timeout: 2000 })
 })

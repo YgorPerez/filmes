@@ -286,25 +286,40 @@ describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
     expect(adding.filter((l) => !altSvc(l.children))).toEqual([])
   })
 
-  test('Nginx keeps the hashed assets and the font faces, and a face is immutable', () => {
+  test('Nginx serves hashed assets directly from disk with upstream fallback, and caches font faces as immutable', () => {
+    const assets = at('/assets/index-abc123.js')
+    expect(named(assets?.children, 'root').map((d) => d.args)).toEqual([
+      [vpsPaths().public],
+    ])
+    expect(vpsPaths().hostFolders).toContain(vpsPaths().public)
+    expect(named(assets?.children, 'try_files').map((d) => d.args)).toEqual([
+      ['$uri', '@filmes_app'],
+    ])
+    expect(named(assets?.children, 'proxy_cache')).toEqual([])
+    expect(
+      named(assets?.children, 'add_header').find(
+        (d) => d.args[0] === 'Cache-Control',
+      )?.args[1],
+    ).toContain('immutable')
+
+    const fallback = locations.find((l) => l.args.join(' ') === '@filmes_app')
+    expect(named(fallback?.children, 'include').map((d) => d.args[0])).toEqual([
+      '/etc/nginx/filmes/filmes-app.conf',
+    ])
+
     const [cache] = named(top, 'proxy_cache_path')
     const zone = cache.args
       .find((a) => a.startsWith('keys_zone='))
       ?.slice('keys_zone='.length)
       .split(':')[0]
     expect(vpsPaths().hostFolders).toContain(cache.args[0])
-    for (const path of [
-      '/assets/index-abc123.js',
-      '/fonts/rubik-latin-500.woff2',
-    ]) {
-      const location = at(path)
-      expect(named(location?.children, 'proxy_cache')[0]?.args).toEqual([zone])
-      expect(named(location?.children, 'include')[0]?.args).toEqual([
-        '/etc/nginx/filmes/filmes-app.conf',
-      ])
-    }
+    const font = at('/fonts/archivo-latin-var.woff2')
+    expect(named(font?.children, 'proxy_cache')[0]?.args).toEqual([zone])
+    expect(named(font?.children, 'include')[0]?.args).toEqual([
+      '/etc/nginx/filmes/filmes-app.conf',
+    ])
     expect(
-      named(at('/fonts/rubik-latin-500.woff2')?.children, 'add_header').find(
+      named(font?.children, 'add_header').find(
         (d) => d.args[0] === 'Cache-Control',
       )?.args[1],
     ).toContain('immutable')
