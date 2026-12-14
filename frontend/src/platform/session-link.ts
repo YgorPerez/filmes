@@ -33,16 +33,12 @@ import {
 } from '@filmes/engine'
 import { logEngineError } from './engine'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import {
-  sessionLinkPath,
-  type SessionLinkSearch,
-} from '#/content/session-link-address'
-import { openAuthDatabase } from './auth-database'
+import { sessionLinkPath, type SessionLinkSearch } from '#/content/paths'
+import { openAuthDatabase } from './server-env'
 
-// What the Link da Sessão's film sheet toggles of the Lista da Casa
-// (#502): the Session's Casa and its films, when the Presente is in it.
-// Apart from `household-list.ts`, whose posts reach the login, so the
-// Session link reads it without importing them. Server only.
+// What the Link da Sessão's film sheet toggles of the Lista da Casa (#502): the Session's Casa and its films, when
+// the Presente is in it. Apart from `household-list.ts`, whose posts reach the login, so the Session link reads it
+// without importing them. Server only.
 
 /** A Casa's list as a Cartaz card or the film sheet toggles it: the Casa
  * and the films on it. */
@@ -81,9 +77,8 @@ async function linkWanted(
   }
 }
 
-// A Session's fields as the engine gives them (`openSessions`,
-// `listSessions`, `readSession`: YAML read back as `unknown`), typed for the
-// screens that show a Session (Sessões, Feedback, the Link da Sessão).
+// A Session's fields as the engine gives them (`openSessions`, `listSessions`, `readSession`: YAML read back as
+// `unknown`), typed for the screens that show a Session (Sessões, Feedback, the Link da Sessão).
 
 /** A film of a Session's current Recomendação. */
 export type SessionFilm = { position: number; id: string; title: string }
@@ -99,22 +94,14 @@ type Item = {
  * Brazilian first since #470; a Session from before it kept the
  * Portuguese one in `title_pt` (#272). A film with no title shows its id. */
 export const sessionFilms = (recommendation: unknown): SessionFilm[] =>
-  (Array.isArray(recommendation) ? (recommendation as Item[]) : []).map(
-    (item) => ({
-      position: Number(item.position),
-      id: String(item.id),
-      title:
-        typeof item.title_pt === 'string'
-          ? item.title_pt
-          : typeof item.title === 'string'
-            ? item.title
-            : String(item.id),
-    }),
-  )
+  (Array.isArray(recommendation) ? (recommendation as Item[]) : []).map((item) => ({
+    position: Number(item.position),
+    id: String(item.id),
+    title: typeof item.title_pt === 'string' ? item.title_pt : typeof item.title === 'string' ? item.title : String(item.id),
+  }))
 
 /** The Presentes' slugs. */
-export const attendeeSlugs = (attendees: unknown): string[] =>
-  Array.isArray(attendees) ? attendees.map(String) : []
+export const attendeeSlugs = (attendees: unknown): string[] => (Array.isArray(attendees) ? attendees.map(String) : [])
 
 /** A Presente as the link shows her: her colour and initial are the
  * Cartaz's; `owner` marks who opened the Session, `dono` any Dono among
@@ -205,18 +192,13 @@ export function signingKey(path: string, issue: boolean): Uint8Array | null {
   if (existing?.secret instanceof Uint8Array) return existing.secret
   if (!issue) return null
   // Both images can serve the site during a deploy. Use the key that won.
-  db.prepare('INSERT OR IGNORE INTO session_link_key VALUES (1, ?)').run(
-    randomBytes(32),
-  )
+  db.prepare('INSERT OR IGNORE INTO session_link_key VALUES (1, ?)').run(randomBytes(32))
   const created = select.get()?.secret
   return created instanceof Uint8Array ? created : null
 }
 
 function sign(session: string, key: Uint8Array) {
-  return createHmac('sha256', key)
-    .update('session-link:v1\0')
-    .update(session)
-    .digest('base64url')
+  return createHmac('sha256', key).update('session-link:v1\0').update(session).digest('base64url')
 }
 
 /** How long a Como foi link opens (#581): 14 days from the day it was
@@ -224,26 +206,13 @@ function sign(session: string, key: Uint8Array) {
 const QUICK_REACTION_DAYS = 14
 const DAY_MS = 86_400_000
 
-const quickReactionMac = (
-  session: string,
-  person: string,
-  day: string,
-  key: Uint8Array,
-) =>
-  createHmac('sha256', key)
-    .update('como-foi:v1\0')
-    .update(`${session}\0${person}\0${day}`)
-    .digest('base64url')
+const quickReactionMac = (session: string, person: string, day: string, key: Uint8Array) =>
+  createHmac('sha256', key).update('como-foi:v1\0').update(`${session}\0${person}\0${day}`).digest('base64url')
 
 /** The key of a Como foi link (#581): the day it was issued (`YYYYMMDD`)
  * and the HMAC, with the Session link's key, over the Session, the
  * Presente, `como-foi` and that day. Null without a key yet. */
-export function quickReactionKey(
-  session: string,
-  person: string,
-  today: string,
-  database: string,
-): string | null {
+export function quickReactionKey(session: string, person: string, today: string, database: string): string | null {
   const key = signingKey(database, true)
   const day = today.replaceAll('-', '')
   return key ? `${day}.${quickReactionMac(session, person, day, key)}` : null
@@ -251,29 +220,14 @@ export function quickReactionKey(
 
 /** Whether `chave` is the Como foi key of the Session and the Presente,
  * issued at most 14 days before `today`. */
-export function quickReactionSigned(
-  session: string,
-  person: string,
-  chave: string,
-  today: string,
-  database: string,
-): boolean {
+export function quickReactionSigned(session: string, person: string, chave: string, today: string, database: string): boolean {
   const parts = /^(\d{4})(\d{2})(\d{2})\.([\w-]{43})$/u.exec(chave)
   if (parts === null) return false
   const [, year, month, day, mac] = parts
-  const age =
-    (Date.parse(today) - Date.parse(`${year}-${month}-${day}`)) / DAY_MS
+  const age = (Date.parse(today) - Date.parse(`${year}-${month}-${day}`)) / DAY_MS
   if (!(age >= 0 && age <= QUICK_REACTION_DAYS)) return false
   const key = signingKey(database, false)
-  return (
-    key !== null &&
-    timingSafeEqual(
-      Buffer.from(mac!),
-      Buffer.from(
-        quickReactionMac(session, person, `${year}${month}${day}`, key),
-      ),
-    )
-  )
+  return key !== null && timingSafeEqual(Buffer.from(mac!), Buffer.from(quickReactionMac(session, person, `${year}${month}${day}`, key)))
 }
 
 async function openSession(engine: Engine, session: string) {
@@ -285,45 +239,28 @@ async function openSession(engine: Engine, session: string) {
 /** The Presente the link names, when the link is good, its Session open
  * and she is among its Presentes; never the Dono who opened it, whom the
  * link alone does not speak for (#376). */
-export async function linkAttendee(
-  search: SessionLinkSearch,
-  engine: Engine,
-  database: string,
-): Promise<string | null> {
+export async function linkAttendee(search: SessionLinkSearch, engine: Engine, database: string): Promise<string | null> {
   const session = signedSession(search, database)
   if (session === null || !search.presente) return null
   const front = await openSession(engine, session)
   if (!front) return null
   const owner = yamlToJson(front.get('owner') ?? null)
   const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
-  return search.presente !== owner && attendees.includes(search.presente)
-    ? search.presente
-    : null
+  return search.presente !== owner && attendees.includes(search.presente) ? search.presente : null
 }
 
 /** The shareable address of `session`, signed, with `person` chosen when
  * given (the Convite, #585): no check of who asks.
  * The MCP's `billboard` tool checks that itself (#396). */
-export function signedSessionLink(
-  session: string,
-  database: string,
-  origin: string | undefined,
-  person?: string,
-): string | null {
+export function signedSessionLink(session: string, database: string, origin: string | undefined, person?: string): string | null {
   if (!origin) return null
   const key = signingKey(database, true)
-  return key
-    ? new URL(sessionLinkPath(session, sign(session, key), person), origin).href
-    : null
+  return key ? new URL(sessionLinkPath(session, sign(session, key), person), origin).href : null
 }
 
 /** The path of `session`'s link with `person` chosen, signed: for a page
  * that already checked who she is (Como foi, #939). Null without a key. */
-export function signedSessionLinkPath(
-  session: string,
-  person: string,
-  database: string,
-): string | null {
+export function signedSessionLinkPath(session: string, person: string, database: string): string | null {
   const key = signingKey(database, false)
   return key ? sessionLinkPath(session, sign(session, key), person) : null
 }
@@ -340,35 +277,21 @@ export async function issueSessionLink(
   if (!origin) return null
   const front = await openSession(engine, session)
   if (!front) return null
-  if (
-    front.get('owner') !== owner &&
-    !(await attendingDono(front, owner, engine))
-  )
-    return null
+  if (front.get('owner') !== owner && !(await attendingDono(front, owner, engine))) return null
   return signedSessionLink(session, database, origin)
 }
 
 /** Whether `person` is among the Session's Presentes and is a Dono. */
-async function attendingDono(
-  front: YamlMapping,
-  person: string,
-  engine: Engine,
-): Promise<boolean> {
+async function attendingDono(front: YamlMapping, person: string, engine: Engine): Promise<boolean> {
   const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
   if (!attendees.includes(person)) return false
   const people = await engine.run(readPeople)
-  return (
-    people.exitCode === 0 &&
-    people.output.some((p) => p.slug === person && p.owner)
-  )
+  return people.exitCode === 0 && people.output.some((p) => p.slug === person && p.owner)
 }
 
 /** The open Session's join code (#646), given now when it has none; null
  * when the engine could not (the Cartaz shows the QR alone). */
-export async function joinCodeFor(
-  session: string,
-  engine: Engine,
-): Promise<string | null> {
+export async function joinCodeFor(session: string, engine: Engine): Promise<string | null> {
   const result = await engine.run(sessionJoinCode(session))
   return result.exitCode === 0 ? result.output : null
 }
@@ -377,16 +300,10 @@ const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
 /** The Session whose signature `chave` carries, or null: the link was
  * issued for it. */
-export function signedSession(
-  { sessao, chave }: SessionLinkSearch,
-  database: string,
-): string | null {
+export function signedSession({ sessao, chave }: SessionLinkSearch, database: string): string | null {
   if (!sessao || chave?.length !== 43 || !/^[\w-]+$/u.test(chave)) return null
   const key = signingKey(database, false)
-  return key !== null &&
-    timingSafeEqual(Buffer.from(chave), Buffer.from(sign(sessao, key)))
-    ? sessao
-    : null
+  return key !== null && timingSafeEqual(Buffer.from(chave), Buffer.from(sign(sessao, key))) ? sessao : null
 }
 
 /** A Session the link was issued for, now closed: its page says the
@@ -396,16 +313,11 @@ export type ClosedSession = { chosen: string | null } | 'deleted'
 
 /** The closed Session `search` was issued for, or null: a broken link,
  * or a Session still open. */
-export async function closedSessionLink(
-  search: SessionLinkSearch,
-  engine: Engine,
-  database: string,
-): Promise<ClosedSession | null> {
+export async function closedSessionLink(search: SessionLinkSearch, engine: Engine, database: string): Promise<ClosedSession | null> {
   const session = signedSession(search, database)
   if (session === null) return null
   const result = await engine.run(readSession(session))
-  if (result.exitCode !== 0)
-    return result.output.error.code === 'deleted_session' ? 'deleted' : null
+  if (result.exitCode !== 0) return result.output.error.code === 'deleted_session' ? 'deleted' : null
   const front = result.output.frontmatter
   if (isOpen(front)) return null
   const chosen = text(front.get('chosen'))
@@ -419,10 +331,7 @@ export async function closedSessionLink(
 
 /** The public cards of `ids`, by id; none when the engine could not
  * read them (the page shows the titles alone). */
-export async function cardsById(
-  engine: Engine,
-  ids: readonly string[],
-): Promise<ReadonlyMap<string, PublicFilmCard>> {
+export async function cardsById(engine: Engine, ids: readonly string[]): Promise<ReadonlyMap<string, PublicFilmCard>> {
   const cards = await engine.run(filmCards(ids))
   return new Map(cards.exitCode === 0 ? cards.output.map((c) => [c.id, c]) : [])
 }
@@ -434,9 +343,7 @@ async function screenOf(
   { person, owner: opener }: LinkPerson,
   engine: Engine,
   names: ReadonlyMap<string, string>,
-): Promise<
-  Pick<SessionLinkView, 'films' | 'left' | 'questions' | 'nominated'>
-> {
+): Promise<Pick<SessionLinkView, 'films' | 'left' | 'questions' | 'nominated'>> {
   const mine = latestVotes(front, person)
   const nominated = nominationsOf(front, person, names)
   const notMoods = notMoodsOf(currentVersion(front))
@@ -467,18 +374,13 @@ async function screenOf(
         card,
         mine: mine.get(film.id) ?? null,
         ...(nominated.has(film.id) && {
-          nomination: withNotMoods(
-            nominated.get(film.id),
-            notMoods.get(film.id),
-          ),
+          nomination: withNotMoods(nominated.get(film.id), notMoods.get(film.id)),
         }),
       }
     }),
     // Her não, and her Vi e gostei / Vi e não gostei (#378), which take
     // the film out too (#420), each said apart (#1288).
-    left: leftBy(mine, seenBy(front, person), (film) =>
-      onScreen.has(film) ? null : (titles.get(film) ?? film),
-    ),
+    left: leftBy(mine, seenBy(front, person), (film) => (onScreen.has(film) ? null : (titles.get(film) ?? film))),
   }
 }
 
@@ -488,12 +390,8 @@ async function screenOf(
  * (#1354), as the Cartaz's Já vi for her. */
 const seenBy = (front: YamlMapping, person: string): Set<string> =>
   new Set([
-    ...[...gesturedFilms(front)].flatMap(([film, people]) =>
-      people.includes(person) ? [film] : [],
-    ),
-    ...sessionVersions(front).flatMap((version) =>
-      droppedSeen(version, person),
-    ),
+    ...[...gesturedFilms(front)].flatMap(([film, people]) => (people.includes(person) ? [film] : [])),
+    ...sessionVersions(front).flatMap((version) => droppedSeen(version, person)),
   ])
 
 /** The films `version` dropped with the `seen` cause naming `person`. */
@@ -503,9 +401,7 @@ function droppedSeen(version: YamlMapping, person: string): string[] {
   return dropped.flatMap((drop) => {
     if (!isMapping(drop) || drop.get('cause') !== 'seen') return []
     const people = drop.get('people')
-    return isSequence(people) && people.some((p) => pyStrValue(p) === person)
-      ? [pyStrValue(drop.get('id') ?? null)]
-      : []
+    return isSequence(people) && people.some((p) => pyStrValue(p) === person) ? [pyStrValue(drop.get('id') ?? null)] : []
   })
 }
 
@@ -516,11 +412,8 @@ function leftBy(
   seen: ReadonlySet<string>,
   title: (film: string) => string | null,
 ): { no: string[]; seen: string[] } {
-  const titled = (films: Iterable<string>) =>
-    [...films].flatMap((film) => title(film) ?? [])
-  const no = [...mine].flatMap(([film, vote]) =>
-    vote === 'no' && !seen.has(film) ? [film] : [],
-  )
+  const titled = (films: Iterable<string>) => [...films].flatMap((film) => title(film) ?? [])
+  const no = [...mine].flatMap(([film, vote]) => (vote === 'no' && !seen.has(film) ? [film] : []))
   return { no: titled(no), seen: titled(seen) }
 }
 
@@ -533,20 +426,14 @@ function notMoodsOf(version: YamlMapping): ReadonlyMap<string, string> {
   for (const film of listed) {
     if (!isMapping(film)) continue
     const line = film.get('nomination')
-    const tail =
-      typeof line === 'string' ? /, mas não é (.+)$/u.exec(line)?.[1] : null
+    const tail = typeof line === 'string' ? /, mas não é (.+)$/u.exec(line)?.[1] : null
     if (tail) tails.set(pyStrValue(film.get('id') ?? null), tail)
   }
   return tails
 }
 
-const withNotMoods = <T extends object>(
-  nomination: T | undefined,
-  notMoods: string | undefined,
-) =>
-  nomination && notMoods !== undefined
-    ? { ...nomination, notMoods }
-    : nomination
+const withNotMoods = <T extends object>(nomination: T | undefined, notMoods: string | undefined) =>
+  nomination && notMoods !== undefined ? { ...nomination, notMoods } : nomination
 
 /** Film → who nominated it (#506), as the link names them: "você" for
  * `person` (#935). */
@@ -579,13 +466,9 @@ async function tonightFor(
 ): Promise<{ tonight?: LinkTonight; allYes?: string[] }> {
   const tonight = tonightOf(front)
   if (tonight === null) return {}
-  const allYes =
-    tonight.allYes.length > 0 ? { allYes: [...tonight.allYes] } : {}
+  const allYes = tonight.allYes.length > 0 ? { allYes: [...tonight.allYes] } : {}
   if (!tonight.confirmed && tonight.waiting.length > 0) return allYes
-  const made = await engine.run(
-    billboardModel(opener ? { session } : { session, viewers: [person] }),
-    { owner: person },
-  )
+  const made = await engine.run(billboardModel(opener ? { session } : { session, viewers: [person] }), { owner: person })
   const model = made.exitCode === 0 ? made.output.tonight : undefined
   return {
     ...allYes,
@@ -604,19 +487,9 @@ async function tonightFor(
 
 /** How many Perguntas par a par are left for a guest, and 1 for the groups
  * to pick first (#415). The opener has none here. */
-async function questionsLeft(
-  engine: Engine,
-  session: string,
-  person: string,
-): Promise<number> {
-  const [asked, picks] = await Promise.all([
-    engine.run(pairwiseQuestions({ session, person })),
-    engine.run(groupPickQuestion({ session, person })),
-  ])
-  return (
-    (asked.exitCode === 0 ? asked.output.pairs.length : 0) +
-    (picks.exitCode === 0 && picks.output !== null ? 1 : 0)
-  )
+async function questionsLeft(engine: Engine, session: string, person: string): Promise<number> {
+  const [asked, picks] = await Promise.all([engine.run(pairwiseQuestions({ session, person })), engine.run(groupPickQuestion({ session, person }))])
+  return (asked.exitCode === 0 ? asked.output.pairs.length : 0) + (picks.exitCode === 0 && picks.output !== null ? 1 : 0)
 }
 
 /** The shelf label's parts, as the Cartaz says them (#939), without the
@@ -628,30 +501,25 @@ const shelfOf = (front: YamlMapping): string[] => requestLabelParts(front, null)
 const CHILD_PART = /^(com criança|sem limite de idade)/u
 
 async function linkAttendees(front: YamlMapping, engine: Engine) {
-  const [people, ages] = await Promise.all([
-    engine.run(readPeople),
-    engine.run(childAges),
-  ])
+  const [people, ages] = await Promise.all([engine.run(readPeople), engine.run(childAges)])
   if (people.exitCode !== 0) return null
   const children = new Set(ages.exitCode === 0 ? Object.keys(ages.output) : [])
   const names = new Map(people.output.map((p) => [p.slug, p.name]))
   const donos = new Set(people.output.filter((p) => p.owner).map((p) => p.slug))
   const owner = text(yamlToJson(front.get('owner') ?? null))
   const guests = new Set(sessionGuests(front))
-  const attendees: LinkPerson[] = billboardPeople(
-    attendeeSlugs(yamlToJson(front.get('attendees') ?? null)),
-    names,
-    owner,
-  ).map(({ slug, name, initial, color, owner: opened }) => ({
-    person: slug,
-    name,
-    initial,
-    color,
-    owner: opened,
-    ...(donos.has(slug) && { dono: true }),
-    ...(guests.has(slug) && { guest: true }),
-    ...(children.has(slug) && { child: true as const }),
-  }))
+  const attendees: LinkPerson[] = billboardPeople(attendeeSlugs(yamlToJson(front.get('attendees') ?? null)), names, owner).map(
+    ({ slug, name, initial, color, owner: opened }) => ({
+      person: slug,
+      name,
+      initial,
+      color,
+      owner: opened,
+      ...(donos.has(slug) && { dono: true }),
+      ...(guests.has(slug) && { guest: true }),
+      ...(children.has(slug) && { child: true as const }),
+    }),
+  )
   return { owner, names, attendees }
 }
 
@@ -674,10 +542,7 @@ export async function resolveSessionLink(
   const group = await linkAttendees(front, engine)
   if (!group) return null
   const { owner, names, attendees } = group
-  const selected =
-    attendees.find(
-      (p) => p.person === presente && (!p.owner || p.person === viewer),
-    ) ?? null
+  const selected = attendees.find((p) => p.person === presente && (!p.owner || p.person === viewer)) ?? null
   return {
     session: sessao,
     version: Number(yamlToJson(currentVersion(front).get('version') ?? null)),
@@ -685,25 +550,12 @@ export async function resolveSessionLink(
     owner: owner === null ? null : (names.get(owner) ?? null),
     attendees,
     selected,
-    shelf: shelfOf(front).filter(
-      (part) => !(selected?.child && CHILD_PART.test(part)),
-    ),
+    shelf: shelfOf(front).filter((part) => !(selected?.child && CHILD_PART.test(part))),
     ...(selected
       ? {
-          ...(await screenOf(
-            front,
-            sessao,
-            selected,
-            engine,
-            new Map(attendees.map((p) => [p.person, p.name])),
-          )),
+          ...(await screenOf(front, sessao, selected, engine, new Map(attendees.map((p) => [p.person, p.name])))),
           ...(await tonightFor(front, sessao, selected, engine)),
-          ...(await linkWanted(
-            engine,
-            text(yamlToJson(front.get('household') ?? null)),
-            owner,
-            selected.person,
-          )),
+          ...(await linkWanted(engine, text(yamlToJson(front.get('household') ?? null)), owner, selected.person)),
         }
       : { films: [], left: { no: [], seen: [] }, questions: 0 }),
   }

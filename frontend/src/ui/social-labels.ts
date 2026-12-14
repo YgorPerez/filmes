@@ -1,10 +1,9 @@
-import { SPOILER } from './diary-text'
+import { SPOILER } from './dates'
 import { ratingText } from './ds/nota'
-import { FOLLOWER_VIEW } from './tab-of'
+import { FOLLOWER_VIEW } from './came-from'
 
 /** "1 pessoa", "3 pessoas". */
-const people = (n: number) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'pessoa' : 'pessoas'}`
+const people = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'pessoa' : 'pessoas'}`
 
 export const FOLLOW = {
   follow: 'Seguir',
@@ -12,8 +11,7 @@ export const FOLLOW = {
   youFollow: (name: string) => `Você segue ${name}.`,
   label: (name: string) => `Seguir ${name}`,
   notices: {
-    seguindo: (name: string) =>
-      `Você segue ${name}. As entradas públicas do Diário e as Listas públicas de ${name} aparecem no seu Feed.`,
+    seguindo: (name: string) => `Você segue ${name}. As entradas públicas do Diário e as Listas públicas de ${name} aparecem no seu Feed.`,
     deixou: (name: string) => `Você deixou de seguir ${name}.`,
     falha: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
   },
@@ -35,14 +33,12 @@ export const FOLLOW_LIST = {
     followers: {
       title: 'Quem segue você',
       empty: 'Ninguém segue você ainda.',
-      emptyHint:
-        'Quem seguir seu Perfil aparece aqui. Um Diário público ajuda a ser encontrado.',
+      emptyHint: 'Quem seguir seu Perfil aparece aqui. Um Diário público ajuda a ser encontrado.',
     },
     following: {
       title: 'Quem você segue',
       empty: 'Você ainda não segue ninguém.',
-      emptyHint:
-        'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',
+      emptyHint: 'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',
     },
   },
   total: people,
@@ -74,8 +70,7 @@ export const FEED = {
   rating: ratingText,
   ratingLabel: (n: number) => `nota ${ratingText(n)}`,
   spoiler: SPOILER.show,
-  films: (n: number) =>
-    `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
+  films: (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
   ranked: 'numerada',
   seeEntry: 'Curtir e comentar',
   seeList: 'Ver a Lista',
@@ -98,8 +93,7 @@ export const PROFILE_SEARCH = {
   suggestions: {
     title: 'Das suas Sessões e Casas',
     lead: 'Quem viu filmes com você e tem Perfil público.',
-    sessions: (n: number) =>
-      `${n.toLocaleString('pt-BR')} ${n === 1 ? 'Sessão' : 'Sessões'} juntos`,
+    sessions: (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'Sessão' : 'Sessões'} juntos`,
     household: 'da sua Casa',
   },
 } as const
@@ -113,8 +107,7 @@ export const FEED_WORDS = {
 }
 
 /** "1 entrada", "3 entradas". */
-const count = (n: number, one: string, many: string) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
+const count = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
 export const PROFILE = {
   memberSince: (date: string) => `No filmes desde ${date}`,
@@ -142,8 +135,7 @@ export const PROFILE = {
   /** Her Favoritos (#1174): "O Farol de Areia (2012)". */
   favorites: {
     title: 'Favoritos',
-    titled: (title: string, year: number | null) =>
-      year === null ? title : `${title} (${year})`,
+    titled: (title: string, year: number | null) => (year === null ? title : `${title} (${year})`),
   },
   /** No Lista and no Diário entry to show (#929). */
   nothingYet: 'Nada público no Diário nem nas Listas ainda.',
@@ -163,8 +155,7 @@ export const PROFILE = {
       failed: 'Não deu para trazer mais do Diário.',
       retry: 'Tentar de novo',
     },
-    reactions: (hearts: number, comments: number) =>
-      `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
+    reactions: (hearts: number, comments: number) => `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
   },
   entry: {
     of: 'Diário de',
@@ -187,12 +178,10 @@ export const PROFILE_SWITCH = {
   },
 } as const
 
-// The words of what she watched outside the Diário (#1681, map #1676): the
-// Feed's Sessão picks and "Também viram", the Perfil's "Já viu" and Meu
-// gosto's switch.
+// The words of what she watched outside the Diário (#1681, map #1676): the Feed's Sessão picks and "Também viram",
+// the Perfil's "Já viu" and Meu gosto's switch.
 
-const films = (n: number) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`
+const films = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`
 
 export const WATCHED = {
   /** Under the Feed's timeline: what they watched without a day. */
@@ -228,8 +217,7 @@ export const WATCHED = {
   reactions: (hearts: number, comments: number) =>
     [
       hearts > 0 && `${hearts} ${hearts === 1 ? 'curtida' : 'curtidas'}`,
-      comments > 0 &&
-        `${comments} ${comments === 1 ? 'comentário' : 'comentários'}`,
+      comments > 0 && `${comments} ${comments === 1 ? 'comentário' : 'comentários'}`,
     ]
       .filter(Boolean)
       .join(' e '),

@@ -11,13 +11,8 @@ import {
   type ReactNode,
 } from 'react'
 import { controlValues, type ControlValues as Values } from './session-actions'
-import { Alert, PostFailed } from './ds/status'
-import {
-  type Submit,
-  submissions,
-  type Answered,
-  useMutationSubmit,
-} from './mutation-submit'
+import { Alert, PostFailed } from './ds/notice'
+import { type Submit, submissions, type Answered, useMutationSubmit } from './mutation-submit'
 
 export { useHydrated }
 
@@ -28,13 +23,7 @@ const PostAnswer = createContext<OnAnswer | undefined>(undefined)
 /** What the screen does with the answer of each `ValidatedForm` in `children`,
  * as `useMutationSubmit`'s `onAnswer` (`usePostedFeedback`); without it, the
  * page goes to the answer. */
-export function PostAnswers({
-  onAnswer,
-  children,
-}: {
-  onAnswer: OnAnswer
-  children: ReactNode
-}) {
+export function PostAnswers({ onAnswer, children }: { onAnswer: OnAnswer; children: ReactNode }) {
   return <PostAnswer.Provider value={onAnswer}>{children}</PostAnswer.Provider>
 }
 
@@ -45,9 +34,7 @@ type InvalidField = { name: string; label: string; text: string }
 type Checked = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
 const checkable = (el: Element): el is Checked =>
-  el instanceof HTMLInputElement ||
-  el instanceof HTMLSelectElement ||
-  el instanceof HTMLTextAreaElement
+  el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement
 
 function missingText(type?: string) {
   if (type === 'file') return 'Escolha um arquivo.'
@@ -55,13 +42,9 @@ function missingText(type?: string) {
   return 'Falta preencher este campo.'
 }
 
-const outsideRange = (validity: ValidityState) =>
-  validity.rangeUnderflow || validity.rangeOverflow || validity.badInput
+const outsideRange = (validity: ValidityState) => validity.rangeUnderflow || validity.rangeOverflow || validity.badInput
 
-const rangeText = (input: HTMLInputElement | null) =>
-  input?.min && input.max
-    ? `Use um número de ${input.min} a ${input.max}.`
-    : 'Use um número.'
+const rangeText = (input: HTMLInputElement | null) => (input?.min && input.max ? `Use um número de ${input.min} a ${input.max}.` : 'Use um número.')
 
 /** What a field's `validity` says, in Portuguese and how to fix it. */
 function invalidText(el: Checked): string {
@@ -70,21 +53,18 @@ function invalidText(el: Checked): string {
   // The page's own message, already in Portuguese (`setCustomValidity`).
   if (validity.customError) return el.validationMessage
   if (validity.valueMissing) return missingText(input?.type)
-  if (validity.typeMismatch && input?.type === 'email')
-    return 'Confira o e-mail: ele tem a forma nome@exemplo.com.'
+  if (validity.typeMismatch && input?.type === 'email') return 'Confira o e-mail: ele tem a forma nome@exemplo.com.'
   if (outsideRange(validity)) return rangeText(input)
   if (validity.tooLong) return 'O texto passou do tamanho.'
   return 'Confira o que foi escrito neste campo.'
 }
 
 /** The name a field is read by: its label, else its `aria-label`. */
-const labelOf = (el: Checked) =>
-  (el.labels?.[0]?.textContent ?? el.getAttribute('aria-label') ?? '').trim()
+const labelOf = (el: Checked) => (el.labels?.[0]?.textContent ?? el.getAttribute('aria-label') ?? '').trim()
 
 /** The first field of `form` the browser would stop on, or null. */
 function firstInvalid(form: HTMLFormElement): Checked | null {
-  for (const el of Array.from(form.elements))
-    if (checkable(el) && el.willValidate && !el.validity.valid) return el
+  for (const el of Array.from(form.elements)) if (checkable(el) && el.willValidate && !el.validity.valid) return el
   return null
 }
 
@@ -98,10 +78,7 @@ type ValidatedFormProps = {
   check?: (form: HTMLFormElement) => boolean
   /** `children` say the stopped field's text under it, by `said`. */
   fieldMessages?: boolean
-  children: (
-    busy: boolean,
-    said: (name: string) => string | undefined,
-  ) => ReactNode
+  children: (busy: boolean, said: (name: string) => string | undefined) => ReactNode
 }
 
 /** A mutation has no browser POST endpoint. Keep the controls inert until
@@ -126,8 +103,7 @@ export function ValidatedForm({
 }: ValidatedFormProps) {
   const { onSubmit, busy, failed } = useMutationSubmit(useContext(PostAnswer))
   const [invalid, setInvalid] = useState<InvalidField | null>(null)
-  const said = (name: string) =>
-    invalid?.name === name ? invalid.text : undefined
+  const said = (name: string) => (invalid?.name === name ? invalid.text : undefined)
   return (
     <form
       ref={useFormValues(submit, values)}
@@ -163,11 +139,7 @@ export function ValidatedForm({
       className={className}
     >
       <PostFailed failed={failed} />
-      {invalid && !fieldMessages && (
-        <Alert>
-          {invalid.label ? `${invalid.label}: ${invalid.text}` : invalid.text}
-        </Alert>
-      )}
+      {invalid && !fieldMessages && <Alert>{invalid.label ? `${invalid.label}: ${invalid.text}` : invalid.text}</Alert>}
       {children(busy !== null, said)}
     </form>
   )
@@ -175,14 +147,7 @@ export function ValidatedForm({
 
 /** Forms with custom controls can handle a submit locally. Anything left
  * unhandled uses the same navigation, cache invalidation and error UI. */
-export function MutationForm({
-  children,
-  onSubmit,
-  submit,
-  values,
-  ref,
-  ...props
-}: ComponentProps<'form'> & { submit: Submit; values?: Values }) {
+export function MutationForm({ children, onSubmit, submit, values, ref, ...props }: ComponentProps<'form'> & { submit: Submit; values?: Values }) {
   const mutation = useMutationSubmit(useContext(PostAnswer))
   return (
     <form
@@ -203,11 +168,7 @@ export function MutationForm({
 
 /** Append state at collection time, including when a live preview reads the
  * controls before submission. React cleans up the previous render's listener. */
-function useFormValues(
-  submit: Submit,
-  values?: Values,
-  ref?: Ref<HTMLFormElement>,
-) {
+function useFormValues(submit: Submit, values?: Values, ref?: Ref<HTMLFormElement>) {
   const element = useRef<HTMLFormElement>(null)
   useLayoutEffect(() => {
     const form = element.current

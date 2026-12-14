@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { moved, MOVED_TO } from '#/content/moved'
+import { moved, MOVED_TO } from '#/content/paths'
 
 // A Sessão's Feedback moved in the layout pass (#219); the old path redirects.
 export const Route = createFileRoute('/feedback/$sessao/')({

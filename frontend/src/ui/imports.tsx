@@ -10,35 +10,26 @@ import {
   type CsvPreviewAnswer,
   type CsvPreviewer,
   TRAKT_PATH,
-} from '#/content/import-action'
+} from '#/content/gallery-search'
 import type { PreviewRow } from '@filmes/engine'
-import {
-  guestImportSubmit,
-  importActionSubmit,
-} from '#/content/imports-mutations'
+import { guestImportSubmit, importActionSubmit } from '#/content/operations'
 import { useId, useState, type ReactNode } from 'react'
-import { FIELD } from './ds/field-class'
-import { FieldLabel } from './ds/field-label'
+import { FIELD } from './ds/button-class'
+import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
-import { FilmTitle } from './ds/film-title'
+import { FilmTitle } from './ds/film-cover'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { StatTile } from './ds/stat-tile'
 import { Alert, Section, Submit } from './person-parts'
 import { Button, AppLink } from './ds/button'
-import { BusyLabel } from './ds/busy-label'
-import {
-  imdbCsvPath,
-  importsPath,
-  letterboxdCsvPath,
-  letterboxdListCsvPath,
-  letterboxdWatchlistCsvPath,
-} from '#/content/paths'
+import { BusyLabel } from './ds/button'
+import { imdbCsvPath, importsPath, letterboxdCsvPath, letterboxdListCsvPath, letterboxdWatchlistCsvPath } from '#/content/paths'
 import { buttonClass, formButtonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
-import { Screen } from './ds/screen'
-import type { ImportDoneView, PersonImportsView } from './person-imports'
-import { RowArrow } from './ds/row-arrow'
+import { Screen } from './ds/page-head'
+import type { ImportDoneView, PersonImportsView } from './people'
+import { RowArrow } from './ds/avatar'
 import { InlineIcon } from './ds/icons'
 import { FoldRow } from './ds/fold-row'
 import { PERSON_IMPORTS } from './import-status'
@@ -84,24 +75,14 @@ const CSV_MAPPER = {
   preview: 'Ver a prévia',
   previewing: 'Lendo…',
   previewTitle: (shown: number, total: number) =>
-    shown === total
-      ? `Prévia: ${total === 1 ? 'a linha' : `as ${total} linhas`}`
-      : `Prévia: as primeiras ${shown} de ${total} linhas`,
+    shown === total ? `Prévia: ${total === 1 ? 'a linha' : `as ${total} linhas`}` : `Prévia: as primeiras ${shown} de ${total} linhas`,
   /** The counters' list: they count every row, not only the preview's. */
-  counts: (total: number) =>
-    total === 1 ? 'Na linha do arquivo' : `Nas ${total} linhas do arquivo`,
+  counts: (total: number) => (total === 1 ? 'Na linha do arquivo' : `Nas ${total} linhas do arquivo`),
   /** What each counter counts, by its number. */
   counters: {
-    resolved: (n: number) =>
-      n === 1 ? 'filme achado no Catálogo' : 'filmes achados no Catálogo',
-    queued: (n: number) =>
-      n === 1
-        ? 'vai para a fila, para você confirmar qual é'
-        : 'vão para a fila, para você confirmar qual é',
-    outside: (n: number) =>
-      n === 1
-        ? 'fica de fora: o Catálogo do filmes não tem'
-        : 'ficam de fora: o Catálogo do filmes não tem',
+    resolved: (n: number) => (n === 1 ? 'filme achado no Catálogo' : 'filmes achados no Catálogo'),
+    queued: (n: number) => (n === 1 ? 'vai para a fila, para você confirmar qual é' : 'vão para a fila, para você confirmar qual é'),
+    outside: (n: number) => (n === 1 ? 'fica de fora: o Catálogo do filmes não tem' : 'ficam de fora: o Catálogo do filmes não tem'),
   },
   head: {
     line: 'Linha',
@@ -120,19 +101,16 @@ const CSV_MAPPER = {
   changed: 'O mapeamento mudou. Veja a prévia de novo antes de importar.',
 }
 
-// Levar daqui (#1421; the export side of each app's card before, #1301):
-// what each app takes away, and where to put it in the other app.
+// Levar daqui (#1421; the export side of each app's card before, #1301): what each app takes away, and where to put
+// it in the other app.
 
 const films = (n: number) => (n === 1 ? '1 filme' : `${n} filmes`)
 
 const IMPORT_EXPORT = {
   screen: {
-    title: (name: string, own: boolean) =>
-      own ? 'Levar daqui' : `Levar daqui: ${name}`,
+    title: (name: string, own: boolean) => (own ? 'Levar daqui' : `Levar daqui: ${name}`),
     lead: (name: string, own: boolean) =>
-      own
-        ? 'Leve as suas Notas e o que você já viu para outro app.'
-        : `Leve as Notas e os filmes vistos de ${name} para outro app.`,
+      own ? 'Leve as suas Notas e o que você já viu para outro app.' : `Leve as Notas e os filmes vistos de ${name} para outro app.`,
     back: 'Importar',
   },
   /** The heading of each card's export part. */
@@ -188,18 +166,14 @@ const IMPORT_EXPORT = {
 const TRAKT_SYNC = {
   title: 'Do Trakt',
   /** Her own page, her account connected. */
-  connected:
-    'Sua conta do Trakt está conectada. O filmes lê o histórico, as notas e a watchlist a cada Sessão nova.',
+  connected: 'Sua conta do Trakt está conectada. O filmes lê o histórico, as notas e a watchlist a cada Sessão nova.',
   /** Her own page, not connected yet (#274): what connecting does, with
    * no ranking against the Letterboxd guide above it (#348). */
-  connect:
-    'Conecte a sua conta do Trakt e o filmes lê sozinho o histórico e as notas, mesmo de perfil privado, a cada Sessão nova.',
+  connect: 'Conecte a sua conta do Trakt e o filmes lê sozinho o histórico e as notas, mesmo de perfil privado, a cada Sessão nova.',
   /** Her own page, a public profile read, no account connected. */
-  linkedOwn:
-    'O filmes lê o seu perfil público do Trakt a cada Sessão nova. Conectar a conta lê também um perfil privado e envia o filme escolhido.',
+  linkedOwn: 'O filmes lê o seu perfil público do Trakt a cada Sessão nova. Conectar a conta lê também um perfil privado e envia o filme escolhido.',
   /** A server with no Trakt client id: the ZIP is the way. */
-  zipOnly:
-    'Baixe o ZIP dos dados no Trakt, pelo navegador do celular ou do computador, e envie aqui como veio.',
+  zipOnly: 'Baixe o ZIP dos dados no Trakt, pelo navegador do celular ou do computador, e envie aqui como veio.',
   /** The ZIP, folded under the recommended way. */
   zip: 'Ou envie o ZIP do Trakt',
   connectLink: 'Conectar o Trakt',
@@ -211,8 +185,7 @@ const TRAKT_SYNC = {
   ownUser: 'Ou pelo nome do perfil, se ele é público',
   user: 'Nome do perfil no Trakt',
   userHint: 'como em trakt.tv/users/nome',
-  consent: (name: string) =>
-    `${name} concordou que o filmes leia o perfil público do Trakt e guarde as notas`,
+  consent: (name: string) => `${name} concordou que o filmes leia o perfil público do Trakt e guarde as notas`,
   read: 'Ler o perfil',
   /** The profile form's accessible name (#274). */
   readLabel: 'Perfil do Trakt',
@@ -224,12 +197,10 @@ const TRAKT_SYNC = {
   busy: 'Lendo o Trakt…',
 } as const
 
-// "Outro CSV" (#645): any CSV, with the columns she maps. The browser reads
-// the header, so each field offers the file's columns (the likely one
-// picked first); "Ver a prévia" asks the server for the first 20 rows
-// resolved, nothing written, and only then "Importar" posts the file and
-// the mapping like the page's other forms. Changing the mapping takes the
-// preview away until she asks again.
+// "Outro CSV" (#645): any CSV, with the columns she maps. The browser reads the header, so each field offers the
+// file's columns (the likely one picked first); "Ver a prévia" asks the server for the first 20 rows resolved,
+// nothing written, and only then "Importar" posts the file and the mapping like the page's other forms. Changing the
+// mapping takes the preview away until she asks again.
 
 /** The file read in the browser: its name, text and columns. */
 type Picked = { original: string; text: string; columns: string[] }
@@ -310,10 +281,7 @@ function useMapping(slug: string, preview: CsvPreviewer) {
     ask,
     setKind: changed(setKind),
     setScale: changed(setScale),
-    setColumn: (of: CsvColumn) =>
-      changed((value: string) =>
-        setColumns((all) => ({ ...all, [of]: value })),
-      ),
+    setColumn: (of: CsvColumn) => changed((value: string) => setColumns((all) => ({ ...all, [of]: value }))),
   }
 }
 
@@ -330,24 +298,13 @@ type CsvMapperProps = {
 }
 
 /** "Outro CSV": the file, the mapping, the preview and the import. */
-export function CsvMapper({
-  slug,
-  preview,
-  refused,
-  plain = false,
-  action,
-}: CsvMapperProps) {
+export function CsvMapper({ slug, preview, refused, plain = false, action }: CsvMapperProps) {
   const target = action ?? `/importar/${encodeURIComponent(slug)}/acao?de=csv`
   const state = useMapping(slug, preview)
   const { picked, answer } = state
   const film = state.columns.imdb !== '' || state.columns.title !== ''
   return (
-    <Section
-      id="outro-csv"
-      title={CSV_MAPPER.title}
-      lead={CSV_MAPPER.lead}
-      plain={plain}
-    >
+    <Section id="outro-csv" title={CSV_MAPPER.title} lead={CSV_MAPPER.lead} plain={plain}>
       <ValidatedForm
         submit={action ? guestImportSubmit : importActionSubmit}
         values={{ acao: 'csv' }}
@@ -371,18 +328,8 @@ export function CsvMapper({
             {picked && <Mapping state={state} columns={picked.columns} />}
             {picked && !film && <Alert>{CSV_MAPPER.needsFilm}</Alert>}
             {picked && film && (
-              <Button
-                type="button"
-                variant="secondary"
-                className="self-start"
-                disabled={state.asking}
-                onClick={() => void state.ask()}
-              >
-                <BusyLabel
-                  busy={state.asking}
-                  label={CSV_MAPPER.preview}
-                  pending={CSV_MAPPER.previewing}
-                />
+              <Button type="button" variant="secondary" className="self-start" disabled={state.asking} onClick={() => void state.ask()}>
+                <BusyLabel busy={state.asking} label={CSV_MAPPER.preview} pending={CSV_MAPPER.previewing} />
               </Button>
             )}
             {answer && !answer.ok && <Alert>{answer.message}</Alert>}
@@ -390,11 +337,7 @@ export function CsvMapper({
               <>
                 <Preview {...answer.preview} />
                 <Submit disabled={busy}>
-                  <BusyLabel
-                    busy={busy}
-                    label={CSV_MAPPER.submit}
-                    pending={CSV_MAPPER.busy}
-                  />
+                  <BusyLabel busy={busy} label={CSV_MAPPER.submit} pending={CSV_MAPPER.busy} />
                 </Submit>
               </>
             )}
@@ -412,19 +355,10 @@ function Mapping({ state, columns }: { state: State; columns: string[] }) {
   return (
     <div className="flex flex-col gap-lg">
       <fieldset className="flex flex-col gap-xs">
-        <legend className="mb-xs font-display text-field-label">
-          {CSV_MAPPER.kind}
-        </legend>
+        <legend className="mb-xs font-display text-field-label">{CSV_MAPPER.kind}</legend>
         <div className="flex flex-wrap gap-xs">
           {(Object.keys(CSV_KINDS) as CsvKindField[]).map((kind) => (
-            <Option
-              key={kind}
-              type="radio"
-              name="tipo"
-              value={kind}
-              checked={state.kind === kind}
-              onChange={(on) => on && state.setKind(kind)}
-            >
+            <Option key={kind} type="radio" name="tipo" value={kind} checked={state.kind === kind} onChange={(on) => on && state.setKind(kind)}>
               {CSV_MAPPER.kinds[kind]}
             </Option>
           ))}
@@ -435,22 +369,11 @@ function Mapping({ state, columns }: { state: State; columns: string[] }) {
         {(Object.keys(CSV_COLUMNS) as CsvColumn[])
           .filter((of) => of !== 'rating' || state.kind !== 'lista')
           .map((of) => (
-            <ColumnSelect
-              key={of}
-              of={of}
-              columns={columns}
-              value={state.columns[of]}
-              onChange={state.setColumn(of)}
-            />
+            <ColumnSelect key={of} of={of} columns={columns} value={state.columns[of]} onChange={state.setColumn(of)} />
           ))}
         {state.rated && (
           <FieldLabel label={CSV_MAPPER.scale}>
-            <select
-              name="escala"
-              value={state.scale}
-              onChange={(e) => state.setScale(e.target.value)}
-              className={FIELD}
-            >
+            <select name="escala" value={state.scale} onChange={(e) => state.setScale(e.target.value)} className={FIELD}>
               {CSV_MAPPER.scales.map(({ value, label }) => (
                 <option key={value} value={value}>
                   {label}
@@ -469,25 +392,10 @@ const HINTS: Partial<Record<CsvColumn, string>> = {
 }
 
 /** One field's column: the file's columns, or none. */
-function ColumnSelect({
-  of,
-  columns,
-  value,
-  onChange,
-}: {
-  of: CsvColumn
-  columns: string[]
-  value: string
-  onChange: (value: string) => void
-}) {
+function ColumnSelect({ of, columns, value, onChange }: { of: CsvColumn; columns: string[]; value: string; onChange: (value: string) => void }) {
   return (
     <FieldLabel label={CSV_MAPPER.columns[of]} hint={HINTS[of]}>
-      <select
-        name={CSV_COLUMNS[of]}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={FIELD}
-      >
+      <select name={CSV_COLUMNS[of]} value={value} onChange={(e) => onChange(e.target.value)} className={FIELD}>
         <option value="">{CSV_MAPPER.none}</option>
         {columns.map((column) => (
           <option key={column} value={column}>
@@ -508,12 +416,7 @@ const inFile = (row: PreviewRow) => {
 /** The Catálogo's film by its Brazilian title, the original under it. */
 const filmCell = (row: PreviewRow) =>
   row.film ? (
-    <FilmTitle
-      title={row.film.title}
-      original={row.film.originalTitle}
-      year={row.film.year}
-      originalClassName="text-ink-2"
-    />
+    <FilmTitle title={row.film.title} original={row.film.originalTitle} year={row.film.year} originalClassName="text-ink-2" />
   ) : (
     CSV_MAPPER.status[row.status === 'outside' ? 'outside' : 'queued']
   )
@@ -523,20 +426,12 @@ type Counts = { resolved: number; queued: number; outside: number }
 /** Each count as a number and what it counts; the fila and the left out
  * only when there are some. */
 function Counters({ total, counts }: { total: number; counts: Counts }) {
-  const shown = (['resolved', 'queued', 'outside'] as const).filter(
-    (key) => key === 'resolved' || counts[key] > 0,
-  )
+  const shown = (['resolved', 'queued', 'outside'] as const).filter((key) => key === 'resolved' || counts[key] > 0)
   return (
-    <ul
-      aria-label={CSV_MAPPER.counts(total)}
-      className="grid grid-cols-[repeat(auto-fill,minmax(10rem,15rem))] gap-sm"
-    >
+    <ul aria-label={CSV_MAPPER.counts(total)} className="grid grid-cols-[repeat(auto-fill,minmax(10rem,15rem))] gap-sm">
       {shown.map((key) => (
         <li key={key}>
-          <StatTile
-            value={counts[key]}
-            label={CSV_MAPPER.counters[key](counts[key])}
-          />
+          <StatTile value={counts[key]} label={CSV_MAPPER.counters[key](counts[key])} />
         </li>
       ))}
     </ul>
@@ -551,15 +446,7 @@ const ON_PHONE_HIDDEN: ReadonlySet<string> = new Set(['line', 'date'])
 const HIDDEN_ON_PHONE = 'hidden sm:table-cell'
 
 /** The first rows as the import will read them. */
-function Preview({
-  rows,
-  total,
-  counts,
-}: {
-  rows: readonly PreviewRow[]
-  total: number
-  counts: Counts
-}) {
+function Preview({ rows, total, counts }: { rows: readonly PreviewRow[]; total: number; counts: Counts }) {
   const id = useId()
   return (
     <div className="flex flex-col gap-md">
@@ -572,11 +459,7 @@ function Preview({
           <thead>
             <tr className="text-ink-2">
               {Object.entries(CSV_MAPPER.head).map(([key, head]) => (
-                <th
-                  key={key}
-                  scope="col"
-                  className={`py-2xs pr-md font-normal ${ON_PHONE_HIDDEN.has(key) ? HIDDEN_ON_PHONE : ''}`}
-                >
+                <th key={key} scope="col" className={`py-2xs pr-md font-normal ${ON_PHONE_HIDDEN.has(key) ? HIDDEN_ON_PHONE : ''}`}>
                   {head}
                 </th>
               ))}
@@ -585,16 +468,10 @@ function Preview({
           <tbody>
             {rows.map((row) => (
               <tr key={row.line} className="border-t border-rule">
-                <td className={`py-2xs pr-md tabular-nums ${HIDDEN_ON_PHONE}`}>
-                  {row.line}
-                </td>
+                <td className={`py-2xs pr-md tabular-nums ${HIDDEN_ON_PHONE}`}>{row.line}</td>
                 <td className="py-2xs pr-md">{inFile(row)}</td>
-                <td className="py-2xs pr-md tabular-nums">
-                  {row.rating ?? ''}
-                </td>
-                <td className={`py-2xs pr-md tabular-nums ${HIDDEN_ON_PHONE}`}>
-                  {CSV_MAPPER.date(row.date)}
-                </td>
+                <td className="py-2xs pr-md tabular-nums">{row.rating ?? ''}</td>
+                <td className={`py-2xs pr-md tabular-nums ${HIDDEN_ON_PHONE}`}>{CSV_MAPPER.date(row.date)}</td>
                 <td className="py-2xs pr-md">{filmCell(row)}</td>
               </tr>
             ))}
@@ -610,22 +487,9 @@ export type ExportList = { id: string; title: string; films: number }
 
 /** One app's part of Levar daqui (#1421): a card with its heading, what
  * it takes and how. */
-function ExportPart({
-  id,
-  app,
-  lead,
-  children,
-}: {
-  id: string
-  app: string
-  lead: string
-  children: ReactNode
-}) {
+function ExportPart({ id, app, lead, children }: { id: string; app: string; lead: string; children: ReactNode }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="flex flex-col gap-xl rounded-card border border-rule bg-surface p-xl"
-    >
+    <section aria-labelledby={id} className="flex flex-col gap-xl rounded-card border border-rule bg-surface p-xl">
       <div className="flex flex-col gap-xs">
         <h2 id={id} className="font-display text-title">
           {IMPORT_EXPORT.title(app)}
@@ -679,12 +543,7 @@ function FileRow({
         {stepHref === undefined ? (
           step
         ) : (
-          <AppLink
-            href={stepHref}
-            target="_blank"
-            rel="noreferrer"
-            className={LINK}
-          >
+          <AppLink href={stepHref} target="_blank" rel="noreferrer" className={LINK}>
             {step}
           </AppLink>
         )}
@@ -696,20 +555,10 @@ function FileRow({
 /** Letterboxd's files (#1301): the diary (Notas and Já vistos), the
  * watchlist and, on her own page, each of her Listas, each with the step on
  * letterboxd.com. */
-function LetterboxdExport({
-  slug,
-  lists,
-}: {
-  slug: string
-  lists: readonly ExportList[]
-}) {
+function LetterboxdExport({ slug, lists }: { slug: string; lists: readonly ExportList[] }) {
   const { letterboxd } = IMPORT_EXPORT
   return (
-    <ExportPart
-      id="exportar-letterboxd"
-      app="Letterboxd"
-      lead={letterboxd.lead}
-    >
+    <ExportPart id="exportar-letterboxd" app="Letterboxd" lead={letterboxd.lead}>
       <ul className="flex flex-col">
         <FileRow
           name={letterboxd.diary.name}
@@ -761,11 +610,7 @@ function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
           {(busy) => (
             <>
               <Submit disabled={busy}>
-                <BusyLabel
-                  busy={busy}
-                  label={trakt.submit}
-                  pending={trakt.busy}
-                />
+                <BusyLabel busy={busy} label={trakt.submit} pending={trakt.busy} />
               </Submit>
             </>
           )}
@@ -847,47 +692,25 @@ export function PersonExportScreen({
       {known ? (
         <div className="flex flex-col gap-3xl">
           {refusal && <Alert>{PERSON_IMPORTS.refusals[refusal]}</Alert>}
-          {done && (
-            <Notice tone="ok">
-              {PERSON_IMPORTS.notices[done.notice](done)}
-            </Notice>
-          )}
+          {done && <Notice tone="ok">{PERSON_IMPORTS.notices[done.notice](done)}</Notice>}
           <LetterboxdExport slug={slug} lists={own ? (page.lists ?? []) : []} />
-          {own && (
-            <TraktSend
-              slug={slug}
-              connected={page.traktLink?.connected === true}
-            />
-          )}
+          {own && <TraktSend slug={slug} connected={page.traktLink?.connected === true} />}
           <ImdbExport slug={slug} />
         </div>
       ) : (
-        <Alert>
-          {page === null ? PERSON_IMPORTS.unavailable : PERSON_IMPORTS.unknown}
-        </Alert>
+        <Alert>{page === null ? PERSON_IMPORTS.unavailable : PERSON_IMPORTS.unknown}</Alert>
       )}
     </Screen>
   )
 }
 
 /** The frame of the Imports screens: the letreiro and the way back. */
-export function ImportsFrame({
-  back,
-  backTo,
-  children,
-}: {
-  back: string
-  backTo: string
-  children: ReactNode
-}) {
+export function ImportsFrame({ back, backTo, children }: { back: string; backTo: string; children: ReactNode }) {
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
       <header className="flex flex-wrap items-center justify-between gap-xl">
         {/* A way back, not a chip: the arrow and a link (#923). */}
-        <AppLink
-          href={backTo}
-          className={formButtonClass({ variant: 'link', className: 'gap-xs' })}
-        >
+        <AppLink href={backTo} className={formButtonClass({ variant: 'link', className: 'gap-xs' })}>
           <InlineIcon name="arrow" className="size-[18px] rotate-180" />
           {back}
         </AppLink>
@@ -930,25 +753,10 @@ type TraktSyncProps = {
  * is the ZIP (`zip`). On another Pessoa's page, only she can connect hers:
  * her public profile with her yes, and no way to `/trakt`. On a server
  * with no Trakt client id, the ZIP is the way, unfolded. */
-export function TraktSync({
-  slug,
-  name,
-  own,
-  link,
-  refusal,
-  zip,
-  zipOpen = false,
-  inFold = false,
-}: TraktSyncProps) {
+export function TraktSync({ slug, name, own, link, refusal, zip, zipOpen = false, inFold = false }: TraktSyncProps) {
   if (!link.available)
     return (
-      <Section
-        id="trakt"
-        title={TRAKT_SYNC.title}
-        lead={TRAKT_SYNC.zipOnly}
-        plain={inFold}
-        titleHidden={inFold}
-      >
+      <Section id="trakt" title={TRAKT_SYNC.title} lead={TRAKT_SYNC.zipOnly} plain={inFold} titleHidden={inFold}>
         {zip}
       </Section>
     )
@@ -958,20 +766,9 @@ export function TraktSync({
   const mine = own && link.connected
   const linked = mine || link.user !== null
   return (
-    <Section
-      id="trakt"
-      title={TRAKT_SYNC.title}
-      lead={leadOf(own, mine, linked, name)}
-      plain={inFold}
-      titleHidden={inFold}
-    >
+    <Section id="trakt" title={TRAKT_SYNC.title} lead={leadOf(own, mine, linked, name)} plain={inFold} titleHidden={inFold}>
       {refusal && <Alert>{refusal}</Alert>}
-      {linked && (
-        <SyncForm
-          action={action}
-          label={mine ? TRAKT_SYNC.sync : TRAKT_SYNC.syncUser(link.user ?? '')}
-        />
-      )}
+      {linked && <SyncForm action={action} label={mine ? TRAKT_SYNC.sync : TRAKT_SYNC.syncUser(link.user ?? '')} />}
       {own && (
         <AppLink
           href={TRAKT_PATH}
@@ -985,9 +782,7 @@ export function TraktSync({
           <RowArrow />
         </AppLink>
       )}
-      {!mine && (
-        <ProfileWay action={action} name={name} own={own} user={link.user} />
-      )}
+      {!mine && <ProfileWay action={action} name={name} own={own} user={link.user} />}
       {zip && (
         <FoldRow summary={TRAKT_SYNC.zip} open={zipOpen}>
           {zip}
@@ -999,38 +794,16 @@ export function TraktSync({
 
 /** What the slip says first: how her Trakt comes in. */
 const leadOf = (own: boolean, mine: boolean, linked: boolean, name: string) =>
-  !own
-    ? TRAKT_SYNC.other(name)
-    : mine
-      ? TRAKT_SYNC.connected
-      : linked
-        ? TRAKT_SYNC.linkedOwn
-        : TRAKT_SYNC.connect
+  !own ? TRAKT_SYNC.other(name) : mine ? TRAKT_SYNC.connected : linked ? TRAKT_SYNC.linkedOwn : TRAKT_SYNC.connect
 
 /** The public profile by its name: the way on another Pessoa's page with
  * none yet, folded otherwise. */
-function ProfileWay({
-  action,
-  name,
-  own,
-  user,
-}: {
-  action: string
-  name: string
-  own: boolean
-  user: string | null
-}) {
+function ProfileWay({ action, name, own, user }: { action: string; name: string; own: boolean; user: string | null }) {
   const form = <UserForm action={action} name={name} own={own} />
   if (!own && user === null) return form
   // A way that is not the recommended one: a + row, as every fold of the
   // import page (#274).
-  return (
-    <FoldRow
-      summary={user === null ? TRAKT_SYNC.ownUser : TRAKT_SYNC.otherUser}
-    >
-      {form}
-    </FoldRow>
-  )
+  return <FoldRow summary={user === null ? TRAKT_SYNC.ownUser : TRAKT_SYNC.otherUser}>{form}</FoldRow>
 }
 
 /** "Ler agora", where the import page says when her Trakt was read
@@ -1045,13 +818,7 @@ export function TraktReadNow({
   /** The form's accessible name. */
   name?: string
 }) {
-  return (
-    <SyncForm
-      action={`/importar/${encodeURIComponent(slug)}/acao?de=trakt`}
-      label={label}
-      name={name}
-    />
-  )
+  return <SyncForm action={`/importar/${encodeURIComponent(slug)}/acao?de=trakt`} label={label} name={name} />
 }
 
 /** "Ler agora": reads her Trakt again, now. */
@@ -1066,12 +833,7 @@ function SyncForm({
   name?: string
 }) {
   return (
-    <ValidatedForm
-      submit={importActionSubmit}
-      values={{ acao: 'trakt' }}
-      action={action}
-      label={name}
-    >
+    <ValidatedForm submit={importActionSubmit} values={{ acao: 'trakt' }} action={action} label={name}>
       {(busy) => (
         <>
           <Submit disabled={busy}>
@@ -1084,15 +846,7 @@ function SyncForm({
 }
 
 /** A public profile by its username: her yes on another Pessoa's page. */
-function UserForm({
-  action,
-  name,
-  own,
-}: {
-  action: string
-  name: string
-  own: boolean
-}) {
+function UserForm({ action, name, own }: { action: string; name: string; own: boolean }) {
   return (
     <ValidatedForm
       submit={importActionSubmit}
@@ -1104,34 +858,16 @@ function UserForm({
       {(busy) => (
         <>
           <FieldLabel label={TRAKT_SYNC.user} hint={TRAKT_SYNC.userHint}>
-            <input
-              type="text"
-              name="usuario"
-              required
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              className={FIELD}
-            />
+            <input type="text" name="usuario" required autoComplete="off" autoCapitalize="none" spellCheck={false} className={FIELD} />
           </FieldLabel>
           {!own && (
             <label className="flex min-h-touch cursor-pointer items-start gap-md rounded-field bg-surface-2 p-lg">
-              <input
-                type="checkbox"
-                name="consentimento"
-                value="sim"
-                required
-                className="mt-0.5 size-5 shrink-0 accent-ink"
-              />
+              <input type="checkbox" name="consentimento" value="sim" required className="mt-0.5 size-5 shrink-0 accent-ink" />
               <span>{TRAKT_SYNC.consent(name)}</span>
             </label>
           )}
           <Submit disabled={busy}>
-            <BusyLabel
-              busy={busy}
-              label={TRAKT_SYNC.read}
-              pending={TRAKT_SYNC.busy}
-            />
+            <BusyLabel busy={busy} label={TRAKT_SYNC.read} pending={TRAKT_SYNC.busy} />
           </Submit>
         </>
       )}
@@ -1139,9 +875,8 @@ function UserForm({
   )
 }
 
-// How to get the file of each site the Importar reads (IMDb, Simkl,
-// Netflix, TV Time): on a Pessoa's import page and on the guest's "Traga
-// o seu gosto" of the Link da Sessão (#1490).
+// How to get the file of each site the Importar reads (IMDb, Simkl, Netflix, TV Time): on a Pessoa's import page and
+// on the guest's "Traga o seu gosto" of the Link da Sessão (#1490).
 
 /** How to get each site's file, one folded list per site; its first step
  * links to the site's data page (TV Time, closed, has none). `open`: the
@@ -1152,21 +887,12 @@ export function ServiceGuides({ open }: { open?: string } = {}) {
     <ul className="flex flex-col">
       {other.services.map(({ service, href, steps }, index) => (
         <li key={service}>
-          <FoldRow
-            summary={other.how(service)}
-            rule={index > 0}
-            open={service === open}
-          >
+          <FoldRow summary={other.how(service)} rule={index > 0} open={service === open}>
             <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
               {steps.map((step, index) => (
                 <li key={step}>
                   {index === 0 && href !== null ? (
-                    <AppLink
-                      href={href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline underline-offset-3"
-                    >
+                    <AppLink href={href} target="_blank" rel="noreferrer" className="underline underline-offset-3">
                       {step}
                     </AppLink>
                   ) : (

@@ -1,7 +1,6 @@
-// "Excluir minha conta" (#606) through the app: the POST of the
-// confirmation page runs the engine as her Conta, then takes her logins
-// and MCP grants out of auth.sqlite and logs this browser out. The engine
-// side (what goes, "Pessoa excluída") is the engine's test.
+// "Excluir minha conta" (#606) through the app: the POST of the confirmation page runs the engine as her Conta, then
+// takes her logins and MCP grants out of auth.sqlite and logs this browser out. The engine side (what goes, "Pessoa
+// excluída") is the engine's test.
 
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -13,18 +12,15 @@ vi.hoisted(() => {
 })
 
 import { makeEngine } from '@filmes/engine'
-import {
-  useFixture,
-  type Fixture,
-} from '../../../packages/engine/test/fixture.ts'
-import { serveAccountDeletion, appAccountDeletion } from './account-delete'
+import { useFixture, type Fixture } from '../../../packages/engine/test/fixture.ts'
+import { serveAccountDeletion, appAccountDeletion } from './push'
 import { setResponseHeader } from '@tanstack/react-start/server'
 vi.mock('@tanstack/react-start/server', async (original) => ({
   ...(await original<object>()),
   setResponseHeader: vi.fn<typeof setResponseHeader>(),
 }))
 import { Route as Page } from '#/routes/_owner/meu-gosto/excluir-conta'
-import { Auth } from './auth'
+import { Auth } from './owners'
 import { accountsFromEngine } from './owners'
 import { withRequestScope } from './server-env'
 
@@ -62,9 +58,7 @@ async function veraLoggedIn(fixture: Fixture) {
     databasePath,
     accounts: accountsFromEngine(engine),
     fetch: async (input) =>
-      (input instanceof Request ? input.url : input.toString()).endsWith(
-        '/token',
-      )
+      (input instanceof Request ? input.url : input.toString()).endsWith('/token')
         ? Response.json({ access_token: 'google-access-test' })
         : Response.json({
             sub: 'google-vera',
@@ -73,9 +67,7 @@ async function veraLoggedIn(fixture: Fixture) {
           }),
   })
   const login = await auth.handle(new Request(`${ORIGIN}/auth/google`))
-  const state = new URL(login!.headers.get('Location')!).searchParams.get(
-    'state',
-  )
+  const state = new URL(login!.headers.get('Location')!).searchParams.get('state')
   const browser = login!.headers.getSetCookie()[0]!.split(';')[0]!
   const back = await auth.handle(
     new Request(`${ORIGIN}/auth/callback?state=${state}&code=google-code`, {
@@ -114,8 +106,7 @@ test('the page keeps only an error it knows in the query', () => {
 })
 
 test('her handle deletes the Conta, its logins and its MCP grants, and logs her out', async () => {
-  const { fixture, auth, cookie, databasePath } =
-    await veraLoggedIn(useFixture())
+  const { fixture, auth, cookie, databasePath } = await veraLoggedIn(useFixture())
   const request = new Request(`${ORIGIN}/`, { headers: { Cookie: cookie } })
   const owner = await withRequestScope(() => auth.current(request))
   expect(owner?.person).toBe('vera')
@@ -124,10 +115,7 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
     people: [],
     backupsUntil: '2026-12-20',
   })
-  const [vera] = rows(
-    fixture.usersDb,
-    "SELECT id FROM accounts WHERE person = 'vera'",
-  )
+  const [vera] = rows(fixture.usersDb, "SELECT id FROM accounts WHERE person = 'vera'")
   const auths = new DatabaseSync(databasePath)
   auths.exec(
     `INSERT INTO oauth_clients VALUES ('c', 'Claude', '[]', 0);
@@ -137,9 +125,7 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
   )
   auths.close()
 
-  expect((await post(cookie, 'vera', 'https://elsewhere.example')).status).toBe(
-    403,
-  )
+  expect((await post(cookie, 'vera', 'https://elsewhere.example')).status).toBe(403)
   for (const confirm of ['Vera', null]) {
     const wrong = await post(cookie, confirm)
     expect(wrong.to).toBe('/meu-gosto/excluir-conta?erro=handle')
@@ -150,18 +136,13 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
 
   expect(done.to).toBeDefined()
   expect(done.to).toBe('/entrar?conta=excluida')
-  expect(setResponseHeader).toHaveBeenCalledWith(
-    'Set-Cookie',
-    expect.stringMatching(/Max-Age=0/u),
-  )
+  expect(setResponseHeader).toHaveBeenCalledWith('Set-Cookie', expect.stringMatching(/Max-Age=0/u))
   expect(fixture.docs.exists('people/vera.md')).toBe(false)
   expect(await withRequestScope(() => auth.current(request))).toBeNull()
   expect(rows(databasePath, 'SELECT * FROM web_sessions')).toEqual([])
   // Hers, by the Conta or (from before #524) by the e-mail; another
   // Conta's that once had the e-mail stays.
-  expect(rows(databasePath, 'SELECT grant_id FROM oauth_grants')).toEqual([
-    { grant_id: 'other' },
-  ])
+  expect(rows(databasePath, 'SELECT grant_id FROM oauth_grants')).toEqual([{ grant_id: 'other' }])
 })
 
 test('a form from no login goes to the login', async () => {
@@ -174,14 +155,10 @@ test('on the git store, the page has nothing to show and the form refuses', asyn
   // The app's engine, built again on the git store (every write in history).
   vi.resetModules()
   vi.stubEnv('FILMES_DATA_STORE', 'git')
-  const deletion = await import('./account-delete')
+  const deletion = await import('./push')
   const scope = await import('./server-env')
-  const owner = await scope.withRequestScope(() =>
-    auth.current(new Request(`${ORIGIN}/`, { headers: { Cookie: cookie } })),
-  )
-  expect(
-    await scope.withRequestScope(() => deletion.appAccountDeletion(owner!)),
-  ).toBeNull()
+  const owner = await scope.withRequestScope(() => auth.current(new Request(`${ORIGIN}/`, { headers: { Cookie: cookie } })))
+  expect(await scope.withRequestScope(() => deletion.appAccountDeletion(owner!))).toBeNull()
   const response = await scope.withRequestScope(() =>
     deletion.serveAccountDeletion(
       new Request(ORIGIN, {

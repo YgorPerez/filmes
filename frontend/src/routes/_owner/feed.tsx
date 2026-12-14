@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { profileQueryText } from '#/content/profile'
+import { profileQueryText } from '#/content/owner'
 import { FeedScreen, FeedSkeleton } from '#/ui/feed'
-import { ProfileSearch } from '#/ui/social-page'
+import { ProfileSearch } from '#/ui/feed'
 import { loadFeed, useFeedPages, useFeedWatched } from '#/ui/social-queries'
 
 // The Feed (#599, map #459): what the Pessoas she follows left public, a

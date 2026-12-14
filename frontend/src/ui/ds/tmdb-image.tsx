@@ -1,9 +1,8 @@
 import type { ComponentPropsWithRef } from 'react'
 import { tmdbSrcSet, type TmdbImageKind } from '../tmdb-src-set'
 
-// A TMDB image sized for the screen (#897): the engine hands one URL at
-// some width (`…/t/p/w185/abc.jpg`) and the page asks the CDN for the
-// width the slot needs, through `srcset` and `sizes`.
+// A TMDB image sized for the screen (#897): the engine hands one URL at some width (`…/t/p/w185/abc.jpg`) and the
+// page asks the CDN for the width the slot needs, through `srcset` and `sizes`.
 
 /** The intrinsic box of each kind, so the slot is reserved before the
  * image arrives: 2:3 for a poster, 16:9 for a backdrop. */
@@ -25,10 +24,7 @@ export function TmdbImage({
   sizes,
   load = 'lazy',
   ...rest
-}: Omit<
-  ComponentPropsWithRef<'img'>,
-  'src' | 'srcSet' | 'sizes' | 'width' | 'height' | 'loading'
-> & {
+}: Omit<ComponentPropsWithRef<'img'>, 'src' | 'srcSet' | 'sizes' | 'width' | 'height' | 'loading'> & {
   src: string
   kind: TmdbImageKind
   /** The slot's width, as the `sizes` attribute (`"(min-width: 560px)

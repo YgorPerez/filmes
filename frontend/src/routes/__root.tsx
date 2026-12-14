@@ -16,8 +16,8 @@ import icon from '#/ui/favicon.svg?url'
 import { ownerQuery } from '#/content/owner'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
-import { useServiceWorker } from '#/ui/install-app'
-import { titleOf } from '#/ui/page-title'
+import { useServiceWorker } from '#/ui/page-pending'
+import { titleOf } from '#/ui/page-pending'
 
 // The root route is never split: what it imports loads on every hydrated
 // page. The app shell (its search, menu and tabs) loads only when a

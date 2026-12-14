@@ -14,28 +14,22 @@ const answers = vi.hoisted(() => ({
 }))
 
 /** A server function that notes its call and answers `value`. */
-const fake = vi.hoisted(
-  () => (name: string, value: () => unknown) => (input?: unknown) => {
-    answers.asked.push(
-      input === undefined ? name : `${name} ${JSON.stringify(input)}`,
-    )
-    return Promise.resolve(value())
-  },
-)
+const fake = vi.hoisted(() => (name: string, value: () => unknown) => (input?: unknown) => {
+  answers.asked.push(input === undefined ? name : `${name} ${JSON.stringify(input)}`)
+  return Promise.resolve(value())
+})
 
-vi.mock('#/content/households', async (original) => ({
+vi.mock('#/content/household-collection', async (original) => ({
   ...(await original<object>()),
   readHouseholdPage: fake('page', () => answers.household),
   readDefaultsChoices: fake('choices', () => ({ moods: [] })),
   readHouseholdCollection: fake('collection', () => []),
-}))
-vi.mock('#/content/household-collection', async (original) => ({
-  ...(await original<object>()),
+
   readHouseholdListSection: fake('list', () => null),
   readHouseholdStats: fake('stats', () => null),
   readHouseholdShows: fake('shows', () => []),
 }))
-vi.mock('#/content/feed', async (original) => ({
+vi.mock('#/content/film-page', async (original) => ({
   ...(await original<object>()),
   readMyDiary: fake('diary', () => ({ handle: 'ana', total: 0, entries: [] })),
 }))
@@ -45,13 +39,11 @@ vi.mock('#/content/people', () => ({
 }))
 vi.mock('#/content/catalog-search', async (original) => ({
   ...(await original<object>()),
-  searchFor: (query: string | undefined) =>
-    Promise.resolve(query === undefined ? null : { query }),
+  searchFor: (query: string | undefined) => Promise.resolve(query === undefined ? null : { query }),
 }))
 
 type Fn = (context: object) => unknown
-const option = (route: { options: object }, name: string) =>
-  (route.options as Record<string, unknown>)[name] as Fn
+const option = (route: { options: object }, name: string) => (route.options as Record<string, unknown>)[name] as Fn
 
 beforeEach(() => {
   answers.household = 'unknown'
@@ -59,10 +51,7 @@ beforeEach(() => {
 })
 
 describe('a Casa’s page', () => {
-  const load = () =>
-    option(Household, 'loader')({ params: { casa: 'casa-1' } }) as Promise<
-      Record<string, unknown>
-    >
+  const load = () => option(Household, 'loader')({ params: { casa: 'casa-1' } }) as Promise<Record<string, unknown>>
 
   it('is the 404 for a Casa she is not in', async () => {
     const error = await load().then(
@@ -111,16 +100,12 @@ describe('her Diário', () => {
   })
 
   it('keeps only what the page knows in the query', () => {
-    const search = option(Diary, 'validateSearch') as (
-      query: object,
-    ) => Record<string, unknown>
+    const search = option(Diary, 'validateSearch') as (query: object) => Record<string, unknown>
     expect(search({ filme: 'Q1', feito: 'x', erro: 'y' })).toMatchObject({
       filme: undefined,
       feito: undefined,
       erro: undefined,
     })
-    expect(
-      option(Diary, 'loaderDeps')({ search: { buscar: 'a', filme: 'tt1' } }),
-    ).toEqual({ buscar: 'a', filme: 'tt1' })
+    expect(option(Diary, 'loaderDeps')({ search: { buscar: 'a', filme: 'tt1' } })).toEqual({ buscar: 'a', filme: 'tt1' })
   })
 })

@@ -2,9 +2,9 @@ import { createFileRoute } from '@tanstack/react-router'
 import {
   isHouseholdsNotice,
   isHouseholdsRefusal,
-} from '#/content/household-form'
-import { readHouseholdsList } from '#/content/households'
-import { HouseholdList } from '#/ui/households'
+} from '#/content/session-request'
+import { readHouseholdsList } from '#/content/household-collection'
+import { HouseholdList } from '#/ui/household'
 import { pendingShape } from '#/ui/page-pending'
 
 // The Casas the Dono is in (#487), under the Pessoas tab. `feito=excluida`:

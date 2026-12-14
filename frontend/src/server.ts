@@ -1,5 +1,5 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-import { handleAuthRequest } from '#/platform/auth'
+import { handleAuthRequest } from '#/platform/owners'
 import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
@@ -11,7 +11,7 @@ import {
   loggedPath,
   withRequestLog,
 } from '#/platform/server-env'
-import { handleTraktRequest } from '#/platform/trakt-page'
+import { handleTraktRequest } from '#/platform/imports'
 
 // Filmes-dados reloaded into the live database as the server starts
 // (`platform/engine.ts`, #104); each request waits for it.

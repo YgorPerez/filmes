@@ -1,15 +1,15 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { moderationSearch } from '#/content/moderation-form'
-import { PROFILE_HEADERS, readDiaryEntryPage } from '#/content/profile'
+import { moderationSearch } from '#/content/person-action'
+import { PROFILE_HEADERS, readDiaryEntryPage } from '#/content/owner'
 import {
   commentParam,
   diaryEntryPath,
   isReactionAnswer,
-} from '#/content/reaction-form'
-import { readReactions } from '#/content/households'
-import { CommentModeration } from '#/ui/reactions'
-import { DiaryEntryScreen, DiaryEntrySkeleton } from '#/ui/diary'
-import { ModerationNotice } from '#/ui/moderation-notice'
+} from '#/content/person-action'
+import { readReactions } from '#/content/household-collection'
+import { CommentModeration } from '#/ui/profile'
+import { DiaryEntryScreen, DiaryEntrySkeleton } from '#/ui/profile'
+import { ModerationNotice } from '#/ui/profile'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 
 // One entry of a Pessoa's Diário (#602, map #459), with its Curtidas and

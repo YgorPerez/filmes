@@ -1,17 +1,17 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { moderationSearch } from '#/content/moderation-form'
-import { PROFILE_HEADERS } from '#/content/profile'
+import { moderationSearch } from '#/content/person-action'
+import { PROFILE_HEADERS } from '#/content/owner'
 import {
   commentParam,
   isReactionAnswer,
   watchedPath,
-} from '#/content/reaction-form'
-import { readReactions } from '#/content/households'
+} from '#/content/person-action'
+import { readReactions } from '#/content/household-collection'
 import { readWatchedPage } from '#/content/film-page'
-import { CommentModeration } from '#/ui/reactions'
-import { ModerationNotice } from '#/ui/moderation-notice'
+import { CommentModeration } from '#/ui/profile'
+import { ModerationNotice } from '#/ui/profile'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
-import { WatchedScreen, WatchedSkeleton } from '#/ui/watched-page'
+import { WatchedScreen, WatchedSkeleton } from '#/ui/film-list'
 
 // One film of a Pessoa's "Já viu" (#1682, map #1676), with her Nota, her
 // Sessão nights and its Curtidas and comments (`seen:<slug>.<film>`, #1678):

@@ -1,37 +1,16 @@
-import {
-  personActionInput,
-  personActionSubmit,
-} from '#/content/people-mutations'
+import { personActionInput, personActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useEffectEvent,
-  useId,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-  type Ref,
-} from 'react'
-import {
-  formProblem,
-  isPersonRefusal,
-  type FieldProblem,
-} from '#/content/person-action'
-import { ROW_ACTION, PERSON } from './people-labels'
-import { FIELD } from './ds/field-class'
-import {
-  useMutationSubmit,
-  refusalOn,
-  useRefusalInPlace,
-} from './mutation-submit'
+import { createContext, useContext, useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
+import { formProblem, isPersonRefusal, type FieldProblem } from '#/content/person-action'
+import { ROW_ACTION, PERSON } from './account-labels'
+import { FIELD } from './ds/button-class'
+import { useMutationSubmit, refusalOn, useRefusalInPlace } from './mutation-submit'
 import { useHydrated } from './post-form'
-import { FieldLabel } from './ds/field-label'
+import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon } from './ds/icons'
-import { Alert, PlainNotice, PostFailed } from './ds/status'
+import { Alert, PlainNotice, PostFailed } from './ds/notice'
 import { ShadcnButton as Button } from './shadcn/button'
+import { CHOSEN_PART_LINE, CHOSEN_PART_TEXT } from './ds/option'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
 // them: the alert and the notice, a section's card, the fields, the forms
@@ -63,15 +42,9 @@ export function Section({
   children: ReactNode
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className={`flex flex-col gap-xl ${plain ? '' : 'rounded-card border border-rule bg-surface p-xl'}`}
-    >
+    <section aria-labelledby={id} className={`flex flex-col gap-xl ${plain ? '' : 'rounded-card border border-rule bg-surface p-xl'}`}>
       <div className="flex flex-col gap-xs">
-        <h2
-          id={id}
-          className={titleHidden ? 'sr-only' : 'font-display text-title'}
-        >
+        <h2 id={id} className={titleHidden ? 'sr-only' : 'font-display text-title'}>
           {title}
         </h2>
         {lead && <p className="text-meta text-ink-2">{lead}</p>}
@@ -83,37 +56,18 @@ export function Section({
 
 /** The items of a section, one per row, or what to say when there are
  * none. */
-export function Items({
-  empty,
-  children,
-}: {
-  empty: string
-  children: ReactNode[]
-}) {
-  return children.length === 0 ? (
-    <p className="text-ink-2">{empty}</p>
-  ) : (
-    <ul className="flex flex-col">{children}</ul>
-  )
+export function Items({ empty, children }: { empty: string; children: ReactNode[] }) {
+  return children.length === 0 ? <p className="text-ink-2">{empty}</p> : <ul className="flex flex-col">{children}</ul>
 }
 
 /** An item's row, for a list that draws its own `<li>` (#895). */
-export const ITEM_ROW =
-  'flex scroll-mt-2xl flex-wrap items-start justify-between gap-sm border-rule py-sm not-first:border-t'
+export const ITEM_ROW = 'flex scroll-mt-2xl flex-wrap items-start justify-between gap-sm border-rule py-sm not-first:border-t'
 
 /** What goes in an item's row: the lines, then the actions. */
-export function ItemBody({
-  children,
-  actions,
-}: {
-  children: ReactNode
-  actions?: ReactNode
-}) {
+export function ItemBody({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
     <>
-      <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">
-        {children}
-      </div>
+      <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">{children}</div>
       {actions}
     </>
   )
@@ -138,11 +92,7 @@ export function Item({
 
 /** The line under an item: its parts joined by a middle dot. */
 export function Meta({ parts }: { parts: readonly (string | null)[] }) {
-  return (
-    <span className="text-meta text-ink-2">
-      {parts.filter((part) => part !== null && part !== '').join(' · ')}
-    </span>
-  )
+  return <span className="text-meta text-ink-2">{parts.filter((part) => part !== null && part !== '').join(' · ')}</span>
 }
 
 /** What the submit buttons of a form say while its post runs (they are
@@ -175,25 +125,14 @@ const NO_NAME = 'esta Pessoa'
 /** The Pessoa's page's forms (`ActionForm`): the refusal one of them
  * shows in place hides the page's own notice and the refusals the others
  * showed before. `name` is hers, for the refusals. */
-export function ActionForms({
-  name = NO_NAME,
-  children,
-}: {
-  name?: string
-  children: ReactNode
-}) {
+export function ActionForms({ name = NO_NAME, children }: { name?: string; children: ReactNode }) {
   const [form, show] = useState<string | null>(null)
-  return (
-    <RefusedIn.Provider value={{ form, show, name }}>
-      {children}
-    </RefusedIn.Provider>
-  )
+  return <RefusedIn.Provider value={{ form, show, name }}>{children}</RefusedIn.Provider>
 }
 
 /** True while an `ActionForm` shows its refusal in place: the notice or
  * refusal the page came with is no longer what the last post did. */
-export const useRefusedInPlace = () =>
-  (useContext(RefusedIn)?.form ?? null) !== null
+export const useRefusedInPlace = () => (useContext(RefusedIn)?.form ?? null) !== null
 
 /** The field of the `ActionForm` around that its action would refuse, and
  * what to say under it: `ActionTextField` and `SelectField` read it. */
@@ -218,9 +157,7 @@ function useProblemFocus(initial: FieldProblem | null) {
   useEffect(() => {
     if (!problem) return
     // A search field stands for the hidden one it fills (`TargetField`).
-    const field =
-      form.current?.querySelector(`[data-field="${problem.field}"]`) ??
-      form.current?.elements.namedItem(problem.field)
+    const field = form.current?.querySelector(`[data-field="${problem.field}"]`) ?? form.current?.elements.namedItem(problem.field)
     if (field instanceof HTMLElement) field.focus()
   }, [problem])
   return { form, problem, setProblem }
@@ -262,10 +199,7 @@ export function ActionForm({
 }: ActionFormProps) {
   const id = useId()
   const shared = useContext(RefusedIn)
-  const { refused, alert, onAnswer } = useRefusalInPlace(
-    undefined,
-    refusalOn(isPersonRefusal),
-  )
+  const { refused, alert, onAnswer } = useRefusalInPlace(undefined, refusalOn(isPersonRefusal))
   const {
     onSubmit,
     busy: running,
@@ -292,9 +226,7 @@ export function ActionForm({
       // browser bubble in English (#1275).
       noValidate
       onSubmit={(event) => {
-        const found = formProblem(
-          personActionInput.read(new FormData(event.currentTarget)),
-        )
+        const found = formProblem(personActionInput.read(new FormData(event.currentTarget)))
         setProblem(found)
         if (found) event.preventDefault()
         else onSubmit(event)
@@ -310,9 +242,7 @@ export function ActionForm({
       <PostFailed failed={failed} />
 
       <ProblemIn.Provider value={problem}>
-        <Posting.Provider value={running === null ? null : busy}>
-          {children}
-        </Posting.Provider>
+        <Posting.Provider value={running === null ? null : busy}>{children}</Posting.Provider>
       </ProblemIn.Provider>
     </MutationForm>
   )
@@ -335,30 +265,12 @@ type RemoveFormProps = {
 /** "Tirar": takes one item out of her file. With the JavaScript, it asks
  * first, in place (#330): beside "Editar", a slip of the thumb would lose
  * the item. Before it, the post goes at once. */
-export function RemoveForm({
-  slug,
-  what,
-  id,
-  label,
-  onAsking,
-  mayAsk = () => true,
-  quiet = false,
-}: RemoveFormProps) {
+export function RemoveForm({ slug, what, id, label, onAsking, mayAsk = () => true, quiet = false }: RemoveFormProps) {
   const live = useHydrated()
   const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
   return (
-    <ActionForm
-      values={{ tipo: what, id: id }}
-      slug={slug}
-      action="remover"
-      className="flex shrink-0 flex-wrap gap-xs"
-      busy={PERSON.removing}
-    >
-      {live && asking && (
-        <p className="basis-full text-meta text-ink-2">
-          {PERSON.removeWarning}
-        </p>
-      )}
+    <ActionForm values={{ tipo: what, id: id }} slug={slug} action="remover" className="flex shrink-0 flex-wrap gap-xs" busy={PERSON.removing}>
+      {live && asking && <p className="basis-full text-meta text-ink-2">{PERSON.removeWarning}</p>}
       <RemoveButton
         live={live}
         asking={asking}
@@ -397,18 +309,9 @@ function RemoveButton({
   onAsk: () => void
 }) {
   return live && !asking ? (
-    <AskButton
-      ref={askRef}
-      quiet={quiet}
-      label={PERSON.removeLabel(label)}
-      onClick={onAsk}
-    />
+    <AskButton ref={askRef} quiet={quiet} label={PERSON.removeLabel(label)} onClick={onAsk} />
   ) : !live && quiet ? (
-    <button
-      type="submit"
-      className={ROW_ACTION}
-      aria-label={PERSON.removeLabel(label)}
-    >
+    <button type="submit" className={ROW_ACTION} aria-label={PERSON.removeLabel(label)}>
       {PERSON.remove}
     </button>
   ) : (
@@ -426,37 +329,15 @@ function RemoveButton({
 }
 
 /** "Tirar" before it asks: outlined, or a row's quiet text button. */
-function AskButton({
-  ref,
-  quiet,
-  label,
-  onClick,
-}: {
-  ref: Ref<HTMLButtonElement>
-  quiet: boolean
-  label: string
-  onClick: () => void
-}) {
+function AskButton({ ref, quiet, label, onClick }: { ref: Ref<HTMLButtonElement>; quiet: boolean; label: string; onClick: () => void }) {
   if (quiet)
     return (
-      <button
-        ref={ref}
-        type="button"
-        className={ROW_ACTION}
-        aria-label={label}
-        onClick={onClick}
-      >
+      <button ref={ref} type="button" className={ROW_ACTION} aria-label={label} onClick={onClick}>
         {PERSON.remove}
       </button>
     )
   return (
-    <Button
-      ref={ref}
-      type="button"
-      variant="option"
-      aria-label={label}
-      onClick={onClick}
-    >
+    <Button ref={ref} type="button" variant="option" aria-label={label} onClick={onClick}>
       {PERSON.remove}
     </Button>
   )
@@ -484,11 +365,7 @@ function useRemoveAsking(onAsking: ((asking: boolean) => void) | undefined) {
     if (!asking) return
     const letGo = (event: SubmitEvent) => {
       // Its own post went: what it is doing stays on screen.
-      if (
-        event.target instanceof Node &&
-        confirm.current !== null &&
-        event.target.contains(confirm.current)
-      ) {
+      if (event.target instanceof Node && confirm.current !== null && event.target.contains(confirm.current)) {
         document.removeEventListener('submit', letGo, true)
         return
       }
@@ -521,11 +398,7 @@ export function Disclosure({
   children: ReactNode
 }) {
   return (
-    <details
-      id={id}
-      open={open}
-      className="scroll-mt-2xl rounded-field border border-rule"
-    >
+    <details id={id} open={open} className="scroll-mt-2xl rounded-field border border-rule">
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm px-3 py-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
         {/* The drawn chevron, turned up while open: the fold's state not by colour.
@@ -630,13 +503,7 @@ export function SelectField({
   const { error, aria } = useFieldProblem(name)
   return (
     <FieldLabel label={label} hint={hint} error={error}>
-      <select
-        {...aria}
-        name={name}
-        defaultValue={defaultValue}
-        onChange={(event) => onChange?.(event.currentTarget)}
-        className={control}
-      >
+      <select {...aria} name={name} defaultValue={defaultValue} onChange={(event) => onChange?.(event.currentTarget)} className={control}>
         {options.map(({ value, label: text }) => (
           <option key={value} value={value}>
             {text}
@@ -672,5 +539,18 @@ export function Submit({
     >
       {posting ?? children}
     </Button>
+  )
+}
+
+// The tag beside the Dono's name, wherever the Pessoas are listed; inside a chosen Presente chip it takes the chip's
+// ink (#1281).
+
+export function OwnerTag() {
+  return (
+    <span
+      className={`rounded-pill border border-rule px-2 py-0.5 font-display text-label text-ink-2 uppercase ${CHOSEN_PART_LINE} ${CHOSEN_PART_TEXT}`}
+    >
+      {PERSON.owner}
+    </span>
   )
 }

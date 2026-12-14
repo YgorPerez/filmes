@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { useListPages } from '#/ui/infinite-list'
-import { shelfQuery } from '#/ui/shelf-query'
+import { useListPages } from '#/ui/social-queries'
+import { shelfQuery } from '#/ui/my-taste-queries'
 import { ShelfScreen, ShelfSkeleton, UnknownShelf } from '#/ui/shelf-page'
 
 // A shelf's own page (#1479): "Ver todos" of a Hoje row, every film the

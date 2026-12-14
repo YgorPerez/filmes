@@ -1,8 +1,8 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { claimKeeperSearch } from '#/content/paths'
-import { readClaimKeeperPage } from '#/content/households'
-import { ClaimKeeper } from '#/ui/claim-link'
-import { UnknownPerson } from '#/ui/person'
+import { readClaimKeeperPage } from '#/content/household-collection'
+import { ClaimKeeper } from '#/ui/login'
+import { UnknownPerson } from '#/ui/people'
 
 // A Pessoa's Link de reivindicação (#521), under her page: the keeper hands
 // her over to her own Google account.

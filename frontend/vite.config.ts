@@ -56,8 +56,8 @@ export default defineConfig({
                   priority: 30,
                 },
                 {
-                  name: 'tanstack',
-                  test: /node_modules\/(?:@tanstack\/(?:react-router|router-core|history|react-store|store|react-query|query-core)|seroval|seroval-plugins|cookie-es|use-sync-external-store)\//,
+                  name: 'vendor',
+                  test: /node_modules\/(?:tailwind-merge|@tanstack\/(?:react-router|router-core|history|react-store|store|react-query|query-core)|seroval|seroval-plugins|cookie-es|use-sync-external-store)\//,
                   tags: ['$initial'],
                   priority: 20,
                 },
@@ -66,7 +66,7 @@ export default defineConfig({
                 // the client entry. Avoid a separate request for each one.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:shelf-address|shelves|gallery|film-page|households)\.ts$/,
+                  test: /\/content\/(?:gallery|film-page|lists)\.ts$/,
                   minSize: 0,
                 },
                 // Widely used by editors and detail screens, but not by Home.
@@ -85,12 +85,12 @@ export default defineConfig({
                 },
                 {
                   name: 'catalog-picker',
-                  test: /\/ui\/(?:catalog-combobox|ds\/(?:film-cover|film-title|tape-case))\.tsx$/,
+                  test: /\/ui\/(?:catalog-combobox|ds\/film-cover)\.tsx$/,
                   priority: 7,
                 },
                 {
                   name: 'imports',
-                  test: /\/ui\/(?:imports|import-status|ds\/file-picker)\.tsx?$/,
+                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
                   priority: 7,
                 },
                 // The Feed uses the same carousel as the streamed shelves.
@@ -101,9 +101,14 @@ export default defineConfig({
                   priority: 7,
                   includeDependenciesRecursively: true,
                 },
-                // Group by fan-out alone. A size filter can strand a dependency
+                // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
-                { name: 'shared', minShareCount: 25, priority: 5 },
+                {
+                  name: 'shared',
+                  minShareCount: 25,
+                  priority: 3,
+                  maxSize: 200000,
+                },
                 // Give the authenticated shell and Home their own static
                 // dependencies before grouping the rest by fan-out.
                 {
@@ -119,19 +124,22 @@ export default defineConfig({
                   includeDependenciesRecursively: true,
                 },
                 {
+                  // Friends needs the gallery filters and sheet before Explore.
                   name: 'social',
-                  test: /\/routes\/_owner\/amigos\/index\.tsx\?/,
-                  priority: 2,
+                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/(?:gallery-query\.ts|ds\/(?:chip|sheet)\.tsx)$)/,
+                  priority: 6,
                   includeDependenciesRecursively: true,
                 },
                 {
                   name: 'explore',
                   test: /\/routes\/_owner\/explorar\.tsx\?/,
-                  priority: 1,
+                  priority: 5,
                   includeDependenciesRecursively: true,
                 },
                 {
                   name: 'profiles',
+                  priority: 1,
+                  maxSize: 200000,
                   test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
                   includeDependenciesRecursively: true,
                 },

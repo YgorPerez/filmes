@@ -1,10 +1,74 @@
-// A Cartaz as `billboardModel` gives it, for the component tests: Bruno
-// (the Dono) and Iara, a redone version with one film that came in and one
-// that left. The fixture's films and texts (`tests/fixture`).
+import type { Billboard, FilmDetails, PanelSlider } from '@filmes/engine'
 
-import type { Billboard, FilmDetails } from '@filmes/engine'
-import { ERA, POPULARITY, DISCOVERY } from './dj-panel.fixture'
-import { EMPTY_DETAILS } from './film-details.fixture'
+// The Painel's sliders as `config/panel.toml` gives them (#481), for the tests and the stories: the popularity one,
+// and a second to show more than one.
+
+const POPULARITY: PanelSlider = {
+  name: 'popularity',
+  label: 'Conhecido ↔ Desconhecido',
+  defaultStep: 3,
+  steps: [
+    { step: 1, label: 'bem conhecido', value: 2 },
+    { step: 2, label: 'conhecido', value: 1 },
+    { step: 3, label: 'tanto faz', value: 0 },
+    { step: 4, label: 'desconhecido', value: -1 },
+    { step: 5, label: 'bem desconhecido', value: -2 },
+  ],
+}
+
+/** A slider the engine may add later (#486): the UI shows it unchanged. */
+const ERA = {
+  name: 'era',
+  label: 'Novo ↔ Clássico',
+  defaultStep: 3,
+  steps: [
+    { step: 1, label: 'bem novo', value: 0.2 },
+    { step: 2, label: 'novo', value: 0.1 },
+    { step: 3, label: 'tanto faz', value: 0 },
+    { step: 4, label: 'clássico', value: 0.1 },
+    { step: 5, label: 'bem clássico', value: 0.2 },
+  ],
+} as unknown as PanelSlider
+
+/** A third slider (#488, the Descoberta), whose default step's label is
+ * not "tanto faz". */
+const DISCOVERY = {
+  name: 'discovery',
+  label: 'Conhecido do gosto ↔ Descoberta',
+  defaultStep: 3,
+  steps: [
+    { step: 1, label: 'só o conhecido', value: 0 },
+    { step: 2, label: '10% de apostas', value: 0.1 },
+    { step: 3, label: '20% de apostas', value: 0.2 },
+    { step: 4, label: '40% de apostas', value: 0.4 },
+    { step: 5, label: '60% de apostas', value: 0.6 },
+  ],
+} as unknown as PanelSlider
+
+const EMPTY_DETAILS: FilmDetails = {
+  id: 'tt0000002',
+  runtime: null,
+  countries: [],
+  originalLanguages: [],
+  studios: [],
+  distributors: [],
+  crew: {
+    director: [],
+    writer: [],
+    cinematography: [],
+    producer: [],
+    music: [],
+  },
+  cast: [],
+  ageRating: null,
+  ageRatingSource: null,
+  tags: [],
+  backdrop: null,
+  attributions: [],
+}
+
+// A Cartaz as `billboardModel` gives it, for the component tests: Bruno (the Dono) and Iara, a redone version with
+// one film that came in and one that left. The fixture's films and texts (`tests/fixture`).
 
 const entity = (id: string, name: string) => ({ id, name })
 
@@ -91,8 +155,7 @@ export const MODEL: Billboard = {
       imdbRatingText: '7,4',
       votesText: '28 mil',
       chips: ['2021', '1h44', 'Drama', 'Mistério'],
-      synopsis:
-        'Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.',
+      synopsis: 'Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.',
       lines: [
         {
           people: ['bruno', 'iara'],
@@ -105,9 +168,7 @@ export const MODEL: Billboard = {
       withoutFact: [],
       seen: [],
       coverage: 'motivo para os 2',
-      predictedRatings: [
-        { person: 'bruno', value: 8.31, text: '8,3', raters: 12 },
-      ],
+      predictedRatings: [{ person: 'bruno', value: 8.31, text: '8,3', raters: 12 }],
       details: HOURS_DETAILS,
     },
     {

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readImportsPage } from '#/content/people'
-import { moved } from '#/content/moved'
+import { moved } from '#/content/paths'
 import { exportPath } from '#/content/paths'
 import { doneOf, importsSearch } from '#/content/gallery-search'
 import { PersonExportScreen } from '#/ui/imports'

@@ -1,7 +1,6 @@
-// The design system's icons (#986): authored SVG on a 24px grid, a 1.75
-// stroke in the text's colour, round caps and joins, never a glyph or an
-// emoji. An icon beside a word is hidden from screen readers; an icon alone
-// on a button gets its name from the button's `aria-label`.
+// The design system's icons (#986): authored SVG on a 24px grid, a 1.75 stroke in the text's colour, round caps and
+// joins, never a glyph or an emoji. An icon beside a word is hidden from screen readers; an icon alone on a button
+// gets its name from the button's `aria-label`.
 
 const PATHS = {
   // Hoje: a ticket, with the punched notch on each side.
@@ -55,9 +54,7 @@ const PATHS = {
   chevronDown: <path d="M5.5 9.5L12 16l6.5-6.5" />,
   back: <path d="M14.5 5.5L8 12l6.5 6.5" />,
   // The aisle light's mark: a five-point star for a Nota.
-  star: (
-    <path d="M12 4.5l2.3 4.7 5.2.75-3.75 3.65.9 5.15L12 16.3l-4.65 2.45.9-5.15L4.5 9.95l5.2-.75z" />
-  ),
+  star: <path d="M12 4.5l2.3 4.7 5.2.75-3.75 3.65.9 5.15L12 16.3l-4.65 2.45.9-5.15L4.5 9.95l5.2-.75z" />,
   bookmark: <path d="M7 4.5h10v15l-5-3.5-5 3.5z" />,
   eye: (
     <>
@@ -87,13 +84,9 @@ const PATHS = {
     </>
   ),
   // A Curtida: filled once she hearted it.
-  heart: (
-    <path d="M12 19s-7.25-4.4-7.25-9.5A3.75 3.75 0 0 1 12 7.6a3.75 3.75 0 0 1 7.25 1.9C19.25 14.6 12 19 12 19z" />
-  ),
+  heart: <path d="M12 19s-7.25-4.4-7.25-9.5A3.75 3.75 0 0 1 12 7.6a3.75 3.75 0 0 1 7.25 1.9C19.25 14.6 12 19 12 19z" />,
   // A comment: a speech balloon.
-  comment: (
-    <path d="M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H11l-4 3.5V16h-.5A1.5 1.5 0 0 1 5 14.5z" />
-  ),
+  comment: <path d="M5 6.5A1.5 1.5 0 0 1 6.5 5h11A1.5 1.5 0 0 1 19 6.5v8a1.5 1.5 0 0 1-1.5 1.5H11l-4 3.5V16h-.5A1.5 1.5 0 0 1 5 14.5z" />,
   // Denunciar: a flag on its pole.
   flag: <path d="M6 20V4.5M6 5h10.5l-2 3.75 2 3.75H6" />,
   // Bloquear: the "no entry" ring, larger, for a person.
@@ -152,8 +145,8 @@ const PATHS = {
   ),
 } as const
 
-// The smaller marks beside text use a slightly heavier stroke and their
-// own optical sizes. Keep those paths when a full-size icon shares a name.
+// The smaller marks beside text use a slightly heavier stroke and their own optical sizes. Keep those paths when a
+// full-size icon shares a name.
 const INLINE = {
   home: <path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" />,
   film: (
@@ -212,9 +205,7 @@ const INLINE = {
     </>
   ),
   // The Listas: lines with a mark each.
-  list: (
-    <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.5M4.5 12h.5M4.5 17.5h.5" />
-  ),
+  list: <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.5M4.5 12h.5M4.5 17.5h.5" />,
   // The Casas: a roof over two people.
   household: (
     <>
@@ -224,9 +215,7 @@ const INLINE = {
       <path d="M5.5 20c.4-2.4 2-3.7 4-3.7s3.6 1.3 4 3.7M13.5 16.6c1.9-.3 3.6.8 4 3.4" />
     </>
   ),
-  taste: (
-    <path d="M12 19.5s-7.5-4.4-7.5-9.6A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.3c0 5.2-7.5 9.6-7.5 9.6z" />
-  ),
+  taste: <path d="M12 19.5s-7.5-4.4-7.5-9.6A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.3c0 5.2-7.5 9.6-7.5 9.6z" />,
   logout: (
     <>
       <path d="M14 4.5H6.5A1.5 1.5 0 0 0 5 6v12a1.5 1.5 0 0 0 1.5 1.5H14" />
@@ -258,16 +247,10 @@ const INLINE = {
   plus: <path d="M12 5v14M5 12h14" />,
   // A fold's mark: points down folded, turns up open (#1299).
   chevron: <path d="M6 9l6 6 6-6" />,
-  upload: (
-    <path d="M12 15.5V4.5M7 9l5-4.5L17 9M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />
-  ),
+  upload: <path d="M12 15.5V4.5M7 9l5-4.5L17 9M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-  heart: (
-    <path d="M12 19.5s-7.5-4.4-7.5-9.6A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.3c0 5.2-7.5 9.6-7.5 9.6z" />
-  ),
-  star: (
-    <path d="M12 3.6l2.6 5.4 5.9.7-4.4 4 1.2 5.9L12 16.7l-5.3 2.9 1.2-5.9-4.4-4 5.9-.7z" />
-  ),
+  heart: <path d="M12 19.5s-7.5-4.4-7.5-9.6A4.1 4.1 0 0 1 12 7.6a4.1 4.1 0 0 1 7.5 2.3c0 5.2-7.5 9.6-7.5 9.6z" />,
+  star: <path d="M12 3.6l2.6 5.4 5.9.7-4.4 4 1.2 5.9L12 16.7l-5.3 2.9 1.2-5.9-4.4-4 5.9-.7z" />,
   /** Vi e gostei (#1100): an eye with a check for its pupil, never a
    * star or a heart, which read as a like. */
   eyeCheck: (
@@ -313,20 +296,8 @@ const INLINE = {
 
 export type InlineIconName = keyof typeof INLINE
 
-export function InlineIcon({
-  name,
-  className = 'size-5',
-}: {
-  name: InlineIconName
-  className?: string
-}) {
-  return (
-    <Glyph
-      path={INLINE[name]}
-      strokeWidth={1.8}
-      className={`shrink-0 ${className}`}
-    />
-  )
+export function InlineIcon({ name, className = 'size-5' }: { name: InlineIconName; className?: string }) {
+  return <Glyph path={INLINE[name]} strokeWidth={1.8} className={`shrink-0 ${className}`} />
 }
 
 export type IconName = keyof typeof PATHS
@@ -344,15 +315,7 @@ export function Icon({
   filled?: boolean
   className?: string
 }) {
-  return (
-    <Glyph
-      path={PATHS[name]}
-      size={size}
-      filled={filled}
-      strokeWidth={1.75}
-      className={className}
-    />
-  )
+  return <Glyph path={PATHS[name]} size={size} filled={filled} strokeWidth={1.75} className={className} />
 }
 
 function Glyph({

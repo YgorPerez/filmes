@@ -4,10 +4,11 @@ import {
   myTasteTab,
   myTasteTabParam,
   type MyTasteTab,
-} from '#/content/my-taste-tabs'
+} from '#/content/paths'
 import { MY_TASTE } from '#/content/paths'
 import { MyTastePage } from '#/ui/my-taste-page'
-import { loadMyTaste, myTasteSearch } from '#/ui/my-taste-queries'
+import { loadMyTaste } from '#/ui/my-taste-queries'
+import { myTasteSearch } from '#/content/owner'
 import { pendingShape } from '#/ui/page-pending'
 
 // Meu gosto, her taste in two tabs (#926, #1419): Gosto and O que você

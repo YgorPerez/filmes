@@ -8,6 +8,7 @@ import {
   sign,
   type ECDH,
   type KeyObject,
+  randomUUID,
 } from 'node:crypto'
 import { serverEnv } from './server-env'
 import {
@@ -42,32 +43,42 @@ import {
   type PushStatus,
   type SchemaTable,
   type SessionsReplay,
+  presets,
+  programChanges,
+  programRemove,
+  programRestore,
+  programSave,
+  type ErrorOutput,
+  type ListedPreset,
+  type PresetFields,
+  releases,
+  requestToday,
+  TMDB_GENRES,
+  type Release,
+  filmCovers,
+  watchedMark,
+  type WatchedMarkPage,
 } from '@filmes/engine'
-import { filmPath } from '#/content/releases-address'
-import { feedbackPath } from '#/content/paths'
+import { filmPath, feedbackPath, releasesRequestOf, type ReleasesSearch } from '#/content/paths'
 import { appEngine, logEngineError, appAdminJobs } from './engine'
-import { quickReactionLink } from './quick-reaction'
+import { quickReactionLink } from './imports'
 import { signedSessionLink } from './session-link'
-import {
-  type Mutation,
-  type Result,
-  authorize,
-  identity,
-  isResult,
-  destination,
-  rejected,
-  failureOf,
-} from './form-post'
+import { type Mutation, type Result, authorize, identity, isResult, destination, rejected, failureOf } from './form-post'
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { OperationsRefusal } from '#/content/operations'
+import type { FeedbackDraft, SessionRequestForm, SessionRequestEditForm } from '#/content/session-request'
+import type { PageReading } from './sessions'
+import type { ProgramsInput, ProgramsCommand } from '#/content/form-fields'
+import { parseProgramAction, programsBack, type ProgramAction, type ProgramAnswer, type ProgramSaveRefusal } from '#/content/gallery-search'
+import { defaultsChoices, parseHouseholdDefaults, householdDefaultsFromEngine, type DefaultsChoices } from './households'
+import type { Owner } from './owners'
+import { ownerAuthor, galleryServiceRow, type GalleryService } from './people'
 
-// Web push by our own code (ADR 0011, #577): each message is encrypted for
-// the browser's keys with aes128gcm (RFC 8291) and signed with a VAPID JWT
-// (RFC 8292), with `node:crypto` only. The VAPID private key is
-// `FILMES_VAPID_CHAVE`, a base64 PKCS#8 P-256 key that `prepare-vps.sh`
-// generates once into the VPS app environment; the contact (`sub`) is the
-// site's own address.
+// Web push by our own code (ADR 0011, #577): each message is encrypted for the browser's keys with aes128gcm (RFC
+// 8291) and signed with a VAPID JWT (RFC 8292), with `node:crypto` only. The VAPID private key is
+// `FILMES_VAPID_CHAVE`, a base64 PKCS#8 P-256 key that `prepare-vps.sh` generates once into the VPS app environment;
+// the contact (`sub`) is the site's own address.
 
 /** One browser's Inscrição de aviso, as `PushSubscription.toJSON()` gives it. */
 interface WebPushSubscription {
@@ -93,10 +104,7 @@ interface PushSender {
 
 /** `gone`: the browser dropped the Inscrição de aviso (404 or 410), and the
  * caller deletes it. */
-type PushResult =
-  | { readonly result: 'sent' }
-  | { readonly result: 'gone' }
-  | { readonly result: 'failed'; readonly status: number | null }
+type PushResult = { readonly result: 'sent' } | { readonly result: 'gone' } | { readonly result: 'failed'; readonly status: number | null }
 
 /** RFC 8188's record size; one record holds the whole message. */
 const RECORD_SIZE = 4096
@@ -130,8 +138,7 @@ function vapidKeys(env: NodeJS.ProcessEnv): Vapid | null {
   }
 }
 
-const jsonPart = (value: object) =>
-  Buffer.from(JSON.stringify(value)).toString('base64url')
+const jsonPart = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 
 /** The `Authorization` header: a JWT for the endpoint's origin. */
 function vapidAuthorization(vapid: Vapid, endpoint: string, now: Date) {
@@ -148,21 +155,12 @@ function vapidAuthorization(vapid: Vapid, endpoint: string, now: Date) {
   return `vapid t=${unsigned}.${signature.toString('base64url')}, k=${vapid.publicKey}`
 }
 
-const hkdf = (salt: Buffer, ikm: Buffer, info: Buffer, length: number) =>
-  Buffer.from(hkdfSync('sha256', ikm, salt, info, length))
+const hkdf = (salt: Buffer, ikm: Buffer, info: Buffer, length: number) => Buffer.from(hkdfSync('sha256', ikm, salt, info, length))
 
 /** The content key and nonce for one message (RFC 8291 §3.4). */
-function contentKeys(
-  subscription: WebPushSubscription,
-  ecdh: ECDH,
-  salt: Buffer,
-) {
+function contentKeys(subscription: WebPushSubscription, ecdh: ECDH, salt: Buffer) {
   const browserKey = fromB64(subscription.keys.p256dh)
-  const keyInfo = Buffer.concat([
-    Buffer.from('WebPush: info\0'),
-    browserKey,
-    ecdh.getPublicKey(),
-  ])
+  const keyInfo = Buffer.concat([Buffer.from('WebPush: info\0'), browserKey, ecdh.getPublicKey()])
   const auth = fromB64(subscription.keys.auth)
   const ikm = hkdf(auth, ecdh.computeSecret(browserKey), keyInfo, 32)
   return {
@@ -174,20 +172,12 @@ function contentKeys(
 /** The aes128gcm body (RFC 8291 §3, RFC 8188 §2): the header with the salt,
  * the record size and the sender's public key, then the one record, closed
  * by the 0x02 delimiter. */
-function encrypt(
-  subscription: WebPushSubscription,
-  plaintext: Buffer,
-  { salt, privateKey }: NonNullable<PushSender['ephemeral']>,
-) {
+function encrypt(subscription: WebPushSubscription, plaintext: Buffer, { salt, privateKey }: NonNullable<PushSender['ephemeral']>) {
   const ecdh = createECDH('prime256v1')
   ecdh.setPrivateKey(privateKey)
   const { cek, nonce } = contentKeys(subscription, ecdh, salt)
   const cipher = createCipheriv('aes-128-gcm', cek, nonce)
-  const record = Buffer.concat([
-    cipher.update(Buffer.concat([plaintext, Buffer.from([2])])),
-    cipher.final(),
-    cipher.getAuthTag(),
-  ])
+  const record = Buffer.concat([cipher.update(Buffer.concat([plaintext, Buffer.from([2])])), cipher.final(), cipher.getAuthTag()])
   const senderKey = ecdh.getPublicKey()
   const header = Buffer.alloc(21)
   salt.copy(header)
@@ -220,11 +210,7 @@ function pushHeaders(authorization: string, options: PushOptions) {
 }
 
 /** Posts the body; a network error is a failure with no status. */
-async function post(
-  fetcher: typeof fetch,
-  endpoint: string,
-  init: RequestInit,
-): Promise<PushResult> {
+async function post(fetcher: typeof fetch, endpoint: string, init: RequestInit): Promise<PushResult> {
   try {
     return resultOf((await fetcher(endpoint, init)).status)
   } catch {
@@ -234,12 +220,7 @@ async function post(
 
 /** Encrypts `payload` for one Inscrição de aviso and posts it to its push
  * service. Throws only when the VPS has no VAPID key. */
-function sendPush(
-  subscription: WebPushSubscription,
-  payload: string,
-  options: PushOptions,
-  sender: PushSender,
-): Promise<PushResult> {
+function sendPush(subscription: WebPushSubscription, payload: string, options: PushOptions, sender: PushSender): Promise<PushResult> {
   const vapid = vapidKeys(sender.env ?? process.env)
   if (!vapid) return Promise.reject(new Error('FILMES_VAPID_CHAVE is not set.'))
   const { endpoint } = subscription
@@ -248,24 +229,16 @@ function sendPush(
   return post(sender.fetch, endpoint, {
     method: 'POST',
     headers: pushHeaders(vapidAuthorization(vapid, endpoint, now), options),
-    body: new Uint8Array(
-      encrypt(subscription, Buffer.from(payload), ephemeral),
-    ),
+    body: new Uint8Array(encrypt(subscription, Buffer.from(payload), ephemeral)),
   })
 }
 
 /** The public key the browser passes to `pushManager.subscribe`, or 404
  * while the VPS has no VAPID key. */
-export function serveVapidPublicKey(
-  env: NodeJS.ProcessEnv = process.env,
-): Response {
+export function serveVapidPublicKey(env: NodeJS.ProcessEnv = process.env): Response {
   const vapid = vapidKeys(env)
-  if (!vapid)
-    return new Response('Os avisos ainda não estão ligados.', { status: 404 })
-  return Response.json(
-    { publicKey: vapid.publicKey },
-    { headers: { 'cache-control': 'no-cache' } },
-  )
+  if (!vapid) return new Response('Os avisos ainda não estão ligados.', { status: 404 })
+  return Response.json({ publicKey: vapid.publicKey }, { headers: { 'cache-control': 'no-cache' } })
 }
 
 // The daily sender of the app (#584, map #457): the engine's schedule
@@ -301,30 +274,14 @@ interface SenderOptions {
 }
 
 /** The address the Aviso opens; null when it cannot be made. */
-async function addressOf(
-  notification: Notification,
-  { engine, database, env }: SenderOptions,
-): Promise<string | null> {
+async function addressOf(notification: Notification, { engine, database, env }: SenderOptions): Promise<string | null> {
   const origin = serverEnv(env).APP_ORIGIN
   if (!origin) return null
-  if (notification.target === 'film')
-    return new URL(filmPath(notification.film), origin).href
-  if (notification.target === 'sessionLink')
-    return signedSessionLink(
-      notification.session,
-      database,
-      origin,
-      notification.person,
-    )
+  if (notification.target === 'film') return new URL(filmPath(notification.film), origin).href
+  if (notification.target === 'sessionLink') return signedSessionLink(notification.session, database, origin, notification.person)
   return notification.target === 'tell'
     ? new URL(feedbackPath(notification.session), origin).href
-    : quickReactionLink(
-        notification.session,
-        notification.person,
-        engine,
-        database,
-        origin,
-      )
+    : quickReactionLink(notification.session, notification.person, engine, database, origin)
 }
 
 /** The engine's `send`: one Aviso to one browser, as a web push. */
@@ -338,31 +295,20 @@ function notificationSender(options: SenderOptions): NotificationSend {
       url,
       tag: notification.tag,
     }
-    const { result } = await sendPush(
-      subscription,
-      JSON.stringify(message),
-      { ttl: TTL_SECONDS },
-      { fetch: options.fetch, env: options.env },
-    )
+    const { result } = await sendPush(subscription, JSON.stringify(message), { ttl: TTL_SECONDS }, { fetch: options.fetch, env: options.env })
     return result
   }
 }
 
 const logRun = (run: NotificationRun | null) => {
-  if (run !== null)
-    console.log(
-      `notifications ${run.date}: ${run.sent} sent, ${run.dropped} dropped, ${run.failed} failed`,
-    )
+  if (run !== null) console.log(`notifications ${run.date}: ${run.sent} sent, ${run.dropped} dropped, ${run.failed} failed`)
 }
 
 let started = false
 
 /** Starts the process's daily sender, once; nothing without the VAPID key
  * or the site's origin. */
-export function startNotificationSender(
-  engine: Engine = appEngine(),
-  env: NodeJS.ProcessEnv = process.env,
-): void {
+export function startNotificationSender(engine: Engine = appEngine(), env: NodeJS.ProcessEnv = process.env): void {
   if (started) return
   const { FILMES_VAPID_CHAVE, APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv(env)
   if (!FILMES_VAPID_CHAVE || !APP_ORIGIN) {
@@ -399,22 +345,17 @@ export function inviteAttendees(
     env,
     fetch: pushFetch,
   })
-  return engine
-    .run(sendSessionInvites(session, send), { owner })
-    .then((outcome) => {
-      if (outcome.exitCode !== 0) logEngineError(outcome)
-    })
+  return engine.run(sendSessionInvites(session, send), { owner }).then((outcome) => {
+    if (outcome.exitCode !== 0) logEngineError(outcome)
+  })
 }
 
-// Operações (map #72, W7), only for a Pessoa with `admin: true`: the push
-// of filmes-dados (#121's status, and a push now), the last run of the
-// daily Avisos (#584), `evaluate` with its live
-// progress and its report (#103), the replay of the Sessions (#553) and the
-// read-only SQL console (`consult`, #102). The forms post to
-// `/operacoes/acao`; the console is a GET of the page, and the report
-// downloads from `/operacoes/relatorio.md`. `evaluate` and the replay run in
-// the admin worker (#1032): the post starts the run and the page shows it
-// running, then its result. Server only.
+// Operações (map #72, W7), only for a Pessoa with `admin: true`: the push of filmes-dados (#121's status, and a push
+// now), the last run of the daily Avisos (#584), `evaluate` with its live progress and its report (#103), the replay
+// of the Sessions (#553) and the read-only SQL console (`consult`, #102). The forms post to `/operacoes/acao`; the
+// console is a GET of the page, and the report downloads from `/operacoes/relatorio.md`. `evaluate` and the replay
+// run in the admin worker (#1032): the post starts the run and the page shows it running, then its result. Server
+// only.
 
 /** What Operações needs of the logged-in Dono (`platform/owners.ts`'s
  * Owner): who she is, and whether admin. */
@@ -515,9 +456,7 @@ export type EvaluationPanel = {
 }
 
 /** The replay of the Sessions (#553), or why the engine could not. */
-export type ReplayAnswer =
-  | SessionsReplay
-  | { error: { code: string; message: string } }
+export type ReplayAnswer = SessionsReplay | { error: { code: string; message: string } }
 
 /** The process's replay of the Sessions: none yet, running, or how the
  * last one ended (its result, or the engine's error). */
@@ -559,10 +498,7 @@ interface Operations {
   notificationRun(): Promise<Outcome<NotificationRun | null>>
   evaluationsFolder(): Promise<Outcome<string>>
   replaySessions(): Promise<Outcome<SessionsReplay>>
-  evaluate(
-    grid: boolean,
-    listen: (event: EvaluationProgress) => void,
-  ): Promise<Outcome<Evaluation>>
+  evaluate(grid: boolean, listen: (event: EvaluationProgress) => void): Promise<Outcome<Evaluation>>
 }
 
 const failed = (code: ErrorCode, message: string): Outcome<never> => ({
@@ -571,23 +507,15 @@ const failed = (code: ErrorCode, message: string): Outcome<never> => ({
 })
 
 /** The heavy reads on `engine` itself, on its event loop: for a test. */
-const onEngine = (
-  engine: Engine,
-): Pick<AdminJobs, 'evaluate' | 'replaySessions'> => ({
+const onEngine = (engine: Engine): Pick<AdminJobs, 'evaluate' | 'replaySessions'> => ({
   replaySessions: () => engine.run(replaySessions),
-  evaluate: (grid, listen) =>
-    engine.run(
-      evaluate({ grid, ...(listen && { onProgress: progressTo(listen) }) }),
-    ),
+  evaluate: (grid, listen) => engine.run(evaluate({ grid, ...(listen && { onProgress: progressTo(listen) }) })),
 })
 
 /** The screen's operations on `engine`, with `evaluate` and the replay in
  * `jobs` (the app's admin worker, #1032). `evaluate` reads the live
  * database: it is in WAL mode (#125), so writes go on while it measures. */
-function operationsFromEngine(
-  engine: Engine,
-  jobs: Pick<AdminJobs, 'evaluate' | 'replaySessions'> = onEngine(engine),
-): Operations {
+function operationsFromEngine(engine: Engine, jobs: Pick<AdminJobs, 'evaluate' | 'replaySessions'> = onEngine(engine)): Operations {
   return {
     consult: (sql) => engine.run(consult(sql)),
     schema: () => engine.run(consultSchema),
@@ -602,55 +530,34 @@ function operationsFromEngine(
   }
 }
 
-const number = (value: unknown): number | null =>
-  typeof value === 'number' ? value : null
+const number = (value: unknown): number | null => (typeof value === 'number' ? value : null)
 
 const record = (value: unknown): Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : {}
+  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {}
 
-const camelCase = (name: string) =>
-  name.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())
+const camelCase = (name: string) => name.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())
 
-const snakeCase = (name: string) =>
-  name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
+const snakeCase = (name: string) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)
 
 /** Today's value of `key` in a grid `section` (`path.weight`), from the
  * output's weights, whose keys are camelCased at every level. */
-const currentValue = (
-  weights: unknown,
-  section: string,
-  key: string,
-): number | null =>
-  number(
-    record(
-      section
-        .split('.')
-        .reduce<unknown>((at, part) => record(at)[camelCase(part)], weights),
-    )[key],
-  )
+const currentValue = (weights: unknown, section: string, key: string): number | null =>
+  number(record(section.split('.').reduce<unknown>((at, part) => record(at)[camelCase(part)], weights))[key])
 
 /** What one of the best sets changes from today's weights, by the TOML's
  * section and key. */
 function changesOf(entry: unknown, weights: unknown): WeightChange[] {
-  return Object.entries(record(record(entry).weights)).flatMap(
-    ([section, values]) =>
-      Object.entries(record(values)).flatMap(([key, value]) => {
-        const to = number(value)
-        const from = currentValue(weights, section, key)
-        return to === null || to === from
-          ? []
-          : [{ section, key: snakeCase(key), from, to }]
-      }),
+  return Object.entries(record(record(entry).weights)).flatMap(([section, values]) =>
+    Object.entries(record(values)).flatMap(([key, value]) => {
+      const to = number(value)
+      const from = currentValue(weights, section, key)
+      return to === null || to === from ? [] : [{ section, key: snakeCase(key), from, to }]
+    }),
   )
 }
 
 /** The grid's best entries, from the report's loose shape. */
-function bestOf(
-  grid: Evaluation['grid'],
-  weights: unknown,
-): EvaluationSummary['best'] {
+function bestOf(grid: Evaluation['grid'], weights: unknown): EvaluationSummary['best'] {
   if (!grid || !Array.isArray(grid.best)) return null
   const best = grid.best.map((entry) => {
     const e = record(entry)
@@ -662,12 +569,7 @@ function bestOf(
   })
   return best.map((entry, i) => ({
     ...entry,
-    tie: best.some(
-      (other, j) =>
-        j !== i &&
-        other.recall50 === entry.recall50 &&
-        other.coverageTop5 === entry.coverageTop5,
-    ),
+    tie: best.some((other, j) => j !== i && other.recall50 === entry.recall50 && other.coverageTop5 === entry.coverageTop5),
   }))
 }
 
@@ -751,12 +653,7 @@ class EvaluationRuns {
       .evaluate(grid, ({ progress, message }) => {
         this.#job = { ...start, state: 'running', progress, message }
       })
-      .catch((error: unknown) =>
-        failed(
-          'internal',
-          error instanceof Error ? error.message : String(error),
-        ),
-      )
+      .catch((error: unknown) => failed('internal', error instanceof Error ? error.message : String(error)))
       .then((outcome) => {
         const finishedAt = this.#now().toISOString()
         if (outcome.exitCode === 0)
@@ -783,12 +680,7 @@ class EvaluationRuns {
 async function replayAnswer(operations: Operations): Promise<ReplayAnswer> {
   const outcome = await operations
     .replaySessions()
-    .catch((error: unknown) =>
-      failed(
-        'internal',
-        error instanceof Error ? error.message : String(error),
-      ),
-    )
+    .catch((error: unknown) => failed('internal', error instanceof Error ? error.message : String(error)))
   if (outcome.exitCode === 0) return outcome.output
   logEngineError(outcome)
   return { error: outcome.output.error }
@@ -834,9 +726,7 @@ type Runs = { evaluation: EvaluationRuns; replay: ReplayRuns }
 
 /** Each Pessoa's name by her slug; none when the engine cannot say (the
  * report then keeps the slugs). */
-async function peopleNames(
-  operations: Operations,
-): Promise<Record<string, string>> {
+async function peopleNames(operations: Operations): Promise<Record<string, string>> {
   const people = await operations.people()
   if (people.exitCode !== 0) {
     logEngineError(people)
@@ -846,10 +736,7 @@ async function peopleNames(
 }
 
 /** The evaluation's part of the page, read again while a run goes on. */
-async function evaluationPanel(
-  operations: Operations,
-  runs: EvaluationRuns,
-): Promise<EvaluationPanel> {
+async function evaluationPanel(operations: Operations, runs: EvaluationRuns): Promise<EvaluationPanel> {
   const job = runs.current
   const folder = await operations.evaluationsFolder()
   if (folder.exitCode === 0) {
@@ -861,18 +748,14 @@ async function evaluationPanel(
       previous: previousMeasure(folder.output),
     }
   }
-  if (folder.output.error.code === 'missing_config')
-    return { folder: 'unset', job, report: null, previous: null }
+  if (folder.output.error.code === 'missing_config') return { folder: 'unset', job, report: null, previous: null }
   logEngineError(folder)
   return { folder: 'unavailable', job, report: null, previous: null }
 }
 
 /** The console's answer to `sql`: the first `CONSULT_ROWS` rows, or the
  * engine's refusal. */
-async function consultAnswer(
-  operations: Operations,
-  sql: string,
-): Promise<ConsultAnswer> {
+async function consultAnswer(operations: Operations, sql: string): Promise<ConsultAnswer> {
   const outcome = await operations.consult(sql)
   if (outcome.exitCode === 0) {
     const { columns, rows } = outcome.output
@@ -893,11 +776,7 @@ async function consultAnswer(
 }
 
 /** What `/operacoes` shows, with the console's answer when `sql` came. */
-async function operationsPage(
-  operations: Operations,
-  runs: Runs,
-  sql: string | undefined,
-): Promise<OperationsPage> {
+async function operationsPage(operations: Operations, runs: Runs, sql: string | undefined): Promise<OperationsPage> {
   const status = await operations.pushStatus()
   if (status.exitCode !== 0) logEngineError(status)
   const schema = await operations.schema()
@@ -916,14 +795,9 @@ async function operationsPage(
 
 /** The banner every Dono page shows an admin while pushes keep failing;
  * null for anyone else, or while they work. */
-async function pushAlert(
-  owner: Pick<Operator, 'admin'>,
-  operations: Operations,
-): Promise<PushStatus | null> {
+async function pushAlert(owner: Pick<Operator, 'admin'>, operations: Operations): Promise<PushStatus | null> {
   if (!owner.admin) return null
-  const status = await (operations.pushAlertStatus
-    ? operations.pushAlertStatus()
-    : operations.pushStatus())
+  const status = await (operations.pushAlertStatus ? operations.pushAlertStatus() : operations.pushStatus())
   if (status.exitCode !== 0 || !status.output.alert) return null
   if (operations.pushAlertStatus && status.output.queued.length === 0) {
     const full = await operations.pushStatus()
@@ -934,25 +808,17 @@ async function pushAlert(
 
 const back = (query: string) => destination(`/operacoes?${query}`)
 
-async function evaluateAction(
-  operations: Operations,
-  runs: EvaluationRuns,
-  by: string,
-  grid: boolean,
-): Promise<Result> {
+async function evaluateAction(operations: Operations, runs: EvaluationRuns, by: string, grid: boolean): Promise<Result> {
   const folder = await operations.evaluationsFolder()
   if (folder.exitCode !== 0) {
-    if (folder.output.error.code === 'missing_config')
-      return refused('sem-pasta')
+    if (folder.output.error.code === 'missing_config') return refused('sem-pasta')
     logEngineError(folder)
     return refused(failureOf(folder))
   }
   // The run goes on after the answer; the page follows its progress.
   const run = runs.start(by, grid)
   // To the panel, where the progress shows (on the phone it is far down).
-  return run === 'busy'
-    ? refused('em-andamento')
-    : back('feito=avaliando#avaliar')
+  return run === 'busy' ? refused('em-andamento') : back('feito=avaliando#avaliar')
 }
 
 const refused = (refusal: OperationsRefusal) => back(`erro=${refusal}`)
@@ -974,8 +840,7 @@ async function operationsAction(
   if (!poster.admin) return rejected('Só para admin', 403)
   const { action } = request
   if (!action) return refused('pedido')
-  if (action.kind === 'evaluate')
-    return evaluateAction(operations, runs.evaluation, poster.name, action.grid)
+  if (action.kind === 'evaluate') return evaluateAction(operations, runs.evaluation, poster.name, action.grid)
   if (action.kind === 'replay') {
     // The replay goes on after the answer; the page shows it running.
     void runs.replay.start(poster.name)
@@ -991,11 +856,7 @@ async function operationsAction(
 
 /** `GET /operacoes/relatorio.md?data=<day>`: a report as the engine wrote
  * it, to keep. Only an admin Dono; a day with no report is a 404. */
-async function reportDownload(
-  request: Request,
-  owner: Operator | null,
-  operations: Operations,
-): Promise<Response> {
+async function reportDownload(request: Request, owner: Operator | null, operations: Operations): Promise<Response> {
   if (!owner)
     return new Response(null, {
       status: 303,
@@ -1004,8 +865,7 @@ async function reportDownload(
   if (!owner.admin) return new Response('Só para admin', { status: 403 })
   const name = `${new URL(request.url).searchParams.get('data') ?? ''}.md`
   const folder = await operations.evaluationsFolder()
-  if (folder.exitCode !== 0 || !reportNames(folder.output).includes(name))
-    return new Response('Relatório não encontrado', { status: 404 })
+  if (folder.exitCode !== 0 || !reportNames(folder.output).includes(name)) return new Response('Relatório não encontrado', { status: 404 })
   return new Response(readFileSync(join(folder.output, name)), {
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
@@ -1033,24 +893,20 @@ const appRuns = (): Runs => {
 }
 
 /** `/operacoes` for the app. */
-export const appOperationsPage = (sql: string | undefined) =>
-  operationsPage(appOperations(), appRuns(), sql)
+export const appOperationsPage = (sql: string | undefined) => operationsPage(appOperations(), appRuns(), sql)
 
 /** The evaluation's progress for the app. */
-export const appEvaluationPanel = () =>
-  evaluationPanel(appOperations(), appRuns().evaluation)
+export const appEvaluationPanel = () => evaluationPanel(appOperations(), appRuns().evaluation)
 
 /** The replay's state for the app, which the page reads again while it
  * runs. */
 export const appReplayJob = (): ReplayJob => appRuns().replay.current
 
 /** The push banner for the logged-in Dono. */
-export const appPushAlert = (owner: Operator) =>
-  pushAlert(owner, appOperations())
+export const appPushAlert = (owner: Operator) => pushAlert(owner, appOperations())
 
 /** The report's download for the app. */
-export const serveReportDownload = async (request: Request) =>
-  reportDownload(request, (await identity(request)).owner, appOperations())
+export const serveReportDownload = async (request: Request) => reportDownload(request, (await identity(request)).owner, appOperations())
 
 /** The form's route for the app: the logged-in Dono, the process's engine. */
 export const serveOperationsAction = async (request: OperationRequest) => {
@@ -1060,14 +916,11 @@ export const serveOperationsAction = async (request: OperationRequest) => {
 
 // --- `/saude` -----------------------------------------------------------------
 
-// `GET /saude` (#258): whether this app can serve from the database it was
-// given. The deploy's swap probes it on the new container before Nginx moves
-// over (`scripts/deploy-plan.ts`), so code whose schema does not match the
-// live database never goes live. It also reads the store (`storeAnswers`):
-// an unreadable users.sqlite or filmes-dados is `sem-dados`, so a container
-// that cannot reach the user data never goes live either (#483), and
-// `check-live.ts` asks it from outside. Says one word, nothing about the
-// server.
+// `GET /saude` (#258): whether this app can serve from the database it was given. The deploy's swap probes it on the
+// new container before Nginx moves over (`scripts/deploy-plan.ts`), so code whose schema does not match the live
+// database never goes live. It also reads the store (`storeAnswers`): an unreadable users.sqlite or filmes-dados is
+// `sem-dados`, so a container that cannot reach the user data never goes live either (#483), and `check-live.ts` asks
+// it from outside. Says one word, nothing about the server.
 
 /** The word for each state; anything else the engine refused is `falha`. */
 const WORDS: Readonly<Record<string, string>> = {
@@ -1078,12 +931,7 @@ const WORDS: Readonly<Record<string, string>> = {
 async function health(engine: Engine): Promise<Response> {
   const outcome = await engine.run(checkDatabase)
   const store = outcome.exitCode === 0 ? await engine.run(storeAnswers) : null
-  const word =
-    outcome.exitCode !== 0
-      ? (WORDS[outcome.output.error.code] ?? 'falha')
-      : store?.exitCode === 0
-        ? 'ok'
-        : 'sem-dados'
+  const word = outcome.exitCode !== 0 ? (WORDS[outcome.output.error.code] ?? 'falha') : store?.exitCode === 0 ? 'ok' : 'sem-dados'
   return new Response(`${word}\n`, {
     status: word === 'ok' ? 200 : 503,
     headers: {
@@ -1095,3 +943,337 @@ async function health(engine: Engine): Promise<Response> {
 
 /** `/saude` for the app: the process's engine. */
 export const serveHealth = () => health(appEngine())
+
+// What a form route has to tell the page it redirects to and does not fit the query: the Recomendação's warnings (a
+// missing key, "só N passaram nas Restrições"), the acrescentar the Dono wrote, and Nova Sessão as "Ler" filled it,
+// with what it read (the sentence never goes in the URL, which logs and history keep). The Session file does not keep
+// them, so the route keeps them here, in the process, under a random token the redirect carries (`?nota=`), for a
+// while. A restart forgets them: the page then shows the Cartaz without them. Server only.
+
+/** What filled Nova Sessão's fields at once: a Casa's chip or a
+ * Programa's, by name (#1504). */
+export type FormFilled = {
+  readonly by: 'household' | 'preset'
+  readonly name: string
+}
+
+export type Note = {
+  readonly warnings: readonly string[]
+  readonly addition: string | null
+  /** What the Leitura do pedido made of the acrescentar, of the
+   * sentence "Ler" read, or of the one Recomendar read (#1071); absent when there was none or it could not be
+   * read. */
+  readonly reading?: PageReading
+  /** Nova Sessão's fields as "Ler" left them (#199). */
+  readonly form?: Partial<SessionRequestForm>
+  /** What filled them, for the line on the step she stays on (#1504). */
+  readonly filled?: FormFilled
+  /** The Feedback form's reactions and comments as the Catálogo search
+   * left them. */
+  readonly feedback?: FeedbackDraft
+}
+
+/** How long a note lasts, and how many the process keeps at most. */
+const LIFETIME_MS = 30 * 60 * 1000
+const MOST = 200
+
+export class Notes {
+  readonly #notes = new Map<string, { note: Note; at: number }>()
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** Keeps `note` and gives its token; none when there is nothing to
+   * say. */
+  remember(note: Note): string | undefined {
+    if (note.warnings.length === 0 && !note.addition && !note.form && !note.feedback && !note.reading) return undefined
+    this.#forgetOld()
+    const token = randomUUID()
+    this.#notes.set(token, { note, at: this.now() })
+    return token
+  }
+
+  /** The note under `token`, while it lasts. A reload shows it again. */
+  recall(token: string | undefined): Note | null {
+    this.#forgetOld()
+    return (token && this.#notes.get(token)?.note) || null
+  }
+
+  #forgetOld() {
+    const oldest = this.now() - LIFETIME_MS
+    for (const [token, { at }] of this.#notes) if (at < oldest || this.#notes.size > MOST) this.#notes.delete(token)
+  }
+}
+
+let notes: Notes | undefined
+
+/** The process's notes. */
+export const appNotes = () => (notes ??= new Notes())
+
+// A Dono's own Programas on the web (#635, the engine's #634): saved from the session forms ("Salvar como Programa":
+// `saveProgramFrom`, which `sessions.ts` calls), listed on Meu gosto with the fixed ones, edited or taken out there,
+// a fixed one too, which "Restaurar padrões" brings back (#1154; `programsAction`, `POST
+// /meu-gosto/programas/enviar`). Each is written by the engine through its DataStore, signed by the logged-in Dono.
+// Server only.
+
+/** What the screens and the forms need from the engine. */
+export interface Programs {
+  /** The Programas she sees: the fixed ones, hers in the place of the one
+   * it stands for, then her own. */
+  listed(viewer: string): Promise<Outcome<readonly ListedPreset[]>>
+  /** Whether she changed a fixed one: her version of it, or hidden. */
+  changed(viewer: string): Promise<Outcome<boolean>>
+  /** Saves one as `owner`, in the place of `previous` when given. */
+  save(input: { name: string; fields: PresetFields; previous?: string }, owner: Owner): Promise<Outcome<ListedPreset>>
+  /** Takes one of `owner`'s out, by name; a fixed one is hidden for her. */
+  remove(name: string, owner: Owner): Promise<Outcome<{ removed: string }>>
+  /** Takes out her versions of the fixed ones and shows the hidden. */
+  restore(owner: Owner): Promise<Outcome<unknown>>
+}
+
+function programsFromEngine(engine: Engine): Programs {
+  const run = engine.run
+  return {
+    listed: (viewer) => run(presets({ viewer })),
+    async changed(viewer) {
+      const changes = await run(programChanges({ viewer }))
+      if (changes.exitCode !== 0) return changes
+      const { overridden, hidden } = changes.output
+      return { exitCode: 0, output: overridden.length + hidden.length > 0 }
+    },
+    save: (input, owner) =>
+      run(programSave({ ...input, author: ownerAuthor(owner) }), {
+        owner: owner.person,
+      }),
+    remove: (name, owner) =>
+      run(programRemove({ name, author: ownerAuthor(owner) }), {
+        owner: owner.person,
+      }),
+    restore: (owner) =>
+      run(programRestore({ author: ownerAuthor(owner) }), {
+        owner: owner.person,
+      }),
+  }
+}
+
+/** What of a session form a Programa keeps: its Climas and the Restrições
+ * `presets.toml` has keys for. */
+const presetFieldsOf = ({
+  moods,
+  noMoods,
+  child,
+  maxDuration,
+  since,
+  until,
+  language,
+  unseen,
+  noSlow,
+  noSad,
+}: SessionRequestEditForm): PresetFields =>
+  Object.fromEntries(
+    Object.entries({
+      moods: moods.length > 0 ? moods : undefined,
+      noMoods,
+      child,
+      maxDuration,
+      since,
+      until,
+      language,
+      // On by default in a Sessão (#996): only the "off" is the Programa's.
+      unseen: unseen === false ? false : undefined,
+      noSlow,
+      noSad,
+    }).filter(([, value]) => value !== undefined),
+  )
+
+const SAVE_REASONS: Record<string, ProgramSaveRefusal> = {
+  name_required: 'programa-nome',
+  name_too_long: 'programa-nome',
+  program_name_taken: 'programa-usado',
+  empty_program: 'programa-vazio',
+}
+
+/** Why the engine refused a Programa: its own reasons, one gone
+ * meanwhile, or the engine's failure (logged). */
+function programRefusalOf(outcome: { output: ErrorOutput }): ProgramAnswer {
+  const { code, reason } = outcome.output.error
+  const own = reason === undefined ? undefined : SAVE_REASONS[reason]
+  if (own !== undefined) return own
+  if (code === 'unknown_program') return 'programa-sumiu'
+  logEngineError(outcome)
+  return failureOf(outcome)
+}
+
+/** "Salvar como Programa" of a session form already read (`fields`), with
+ * the name in `programa-nome`: what the engine answered, as the form's
+ * refusal, or null once saved. */
+export async function saveProgramFrom(name: string, fields: SessionRequestEditForm, owner: Owner, programs: Programs): Promise<ProgramAnswer | null> {
+  const saved = await programs.save(
+    {
+      name,
+      fields: presetFieldsOf(fields),
+    },
+    owner,
+  )
+  return saved.exitCode === 0 ? null : programRefusalOf(saved)
+}
+
+/** An edit saves the form's fields over `previous`, one she sees: a fixed
+ * one becomes her version of it. What the form has no field for stays as
+ * the Programa had it: nada violento, and "pode já ter visto" (`unseen:
+ * false`, which only a session form saves). */
+async function edit(action: Extract<ProgramAction, { kind: 'edit' }>, form: ProgramsInput, owner: Owner, programs: Programs): Promise<ProgramAnswer> {
+  const marked = parseHouseholdDefaults(form)
+  if ('refused' in marked) return 'programa-campos'
+  const listed = await programs.listed(owner.person)
+  if (listed.exitCode !== 0) return programRefusalOf(listed)
+  const found = listed.output.find((p) => p.name === action.previous)
+  if (found === undefined) return 'programa-sumiu'
+  const { noViolence, unseen } = found.fields
+  const fields = {
+    ...(noViolence !== undefined && { noViolence }),
+    ...(unseen === false && { unseen }),
+    ...marked.ok,
+  } as PresetFields
+  const saved = await programs.save({ name: action.name, fields, previous: action.previous }, owner)
+  return saved.exitCode === 0 ? 'salvo' : programRefusalOf(saved)
+}
+
+async function answerOf(action: ProgramAction, form: ProgramsInput, owner: Owner, programs: Programs): Promise<ProgramAnswer> {
+  if (action.kind === 'edit') return edit(action, form, owner, programs)
+  const [done, answer] =
+    action.kind === 'remove'
+      ? ([await programs.remove(action.name, owner), 'tirado'] as const)
+      : ([await programs.restore(owner), 'restaurado'] as const)
+  return done.exitCode === 0 ? answer : programRefusalOf(done)
+}
+
+/** `POST /meu-gosto/programas/enviar`: edits or takes out one of the
+ * Programas the logged-in Dono sees, or brings the fixed ones back, and
+ * goes back to Meu gosto saying how it went (`?programa=`). Only a Dono,
+ * and only a form of this site. */
+async function programsAction(request: ProgramsCommand, owner: Owner | null, programs: Programs, origin: string | undefined): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.data
+  const action = parseProgramAction(form)
+  if (action === null) return rejected('Pedido inválido', 400)
+  return destination(programsBack(await answerOf(action, form, poster, programs)))
+}
+
+/** Meu gosto's "Programas": the ones she sees, whether she changed a
+ * fixed one, and the Climas and the Painel the edit form offers. */
+export type MyPrograms = {
+  programs: readonly ListedPreset[]
+  changed: boolean
+  choices: DefaultsChoices
+}
+
+// --- the app's -----------------------------------------------------------------
+
+export const appPrograms = () => programsFromEngine(appEngine())
+
+/** Meu gosto's "Programas" of `viewer`; null when the engine cannot run
+ * here (logged). */
+async function myPrograms(viewer: string, programs: Programs, choices: Promise<DefaultsChoices | null>): Promise<MyPrograms | null> {
+  const [listed, changed, offered] = await Promise.all([programs.listed(viewer), programs.changed(viewer), choices])
+  for (const outcome of [listed, changed]) if (outcome.exitCode !== 0) logEngineError(outcome)
+  if (listed.exitCode !== 0 || changed.exitCode !== 0 || offered === null) return null
+  return {
+    programs: listed.output,
+    changed: changed.output,
+    choices: offered,
+  }
+}
+
+export const appMyPrograms = (viewer: string) => {
+  const engine = appEngine()
+  return myPrograms(viewer, programsFromEngine(engine), defaultsChoices(householdDefaultsFromEngine(engine)))
+}
+
+/** Meu gosto's Programas route for the app. */
+export const servePrograms = async (request: ProgramsCommand) => {
+  const { owner, origin } = await identity(request.http)
+  return programsAction(request, owner, appPrograms(), origin)
+}
+
+// The Lançamentos page (#641): the engine's `releases` (#640) for the logged-in Dono, her Nota prevista on the
+// Catálogo's films, and Today, so the page splits what is in cinemas from what is coming. With the filters of the
+// address (#1543), and the services Onde assistir offers: the Galeria's row (her Casa's, or the most common of
+// Brazil). Server only.
+
+export type ReleasesPage = {
+  /** `YYYY-MM-DD`: a release on it or before is in cinemas. */
+  readonly today: string
+  readonly items: ReadonlyArray<Release>
+  readonly warnings: ReadonlyArray<string>
+  /** The genres of the window, the Gênero filter's choices. */
+  readonly genres: ReadonlyArray<string>
+  /** With a filter only the Catálogo's films have: how many outside it
+   * dropped out. */
+  readonly outside?: number
+  /** The services Onde assistir offers. */
+  readonly services: ReadonlyArray<GalleryService>
+}
+
+const KNOWN_GENRES = new Set(Object.values(TMDB_GENRES))
+
+/** The page, or null when the engine refused it (the log says why). A
+ * genre of the address outside TMDB's is dropped, as a broken link. */
+async function releasesPage(engine: Engine, viewer: string, search: ReleasesSearch): Promise<ReleasesPage | null> {
+  const request = releasesRequestOf(search)
+  const genres = request.genres?.filter((genre) => KNOWN_GENRES.has(genre))
+  const [today, listed, services] = await Promise.all([
+    engine.run(requestToday),
+    engine.run(
+      releases({
+        viewer,
+        ...request,
+        ...(genres !== undefined && { genres }),
+      }),
+      { owner: viewer },
+    ),
+    galleryServiceRow(engine, viewer),
+  ])
+  if (listed.exitCode !== 0) {
+    logEngineError(listed)
+    return null
+  }
+  // Today never fails: it only reads `FILMES_HOJE` or the clock.
+  return {
+    today: today.exitCode === 0 ? today.output : '',
+    ...listed.output,
+    services,
+  }
+}
+
+export const appReleases = (viewer: string, search: ReleasesSearch) => releasesPage(appEngine(), viewer, search)
+
+// The page of a film she watched (#1682, map #1676), `/u/<handle>/viu/<film>`: the mark as the engine gives it
+// (`watchedMark`: her Nota, the Sessão nights, through the Visibilidade) and the film's poster. Its Curtidas and
+// comments come from `readReactions`, as the Diário entry's do. Server only.
+
+type WatchedPage = {
+  readonly mark: WatchedMarkPage
+  /** The film's poster, null where TMDB has none. */
+  readonly cover: string | null
+}
+
+/** Her mark of `film` as `viewer` sees it; `'unknown'` where he cannot (a
+ * closed Perfil, the switch off, a film not in her Já viu), null when the
+ * engine cannot run. */
+async function watchedPage(engine: Engine, handle: string, film: string, viewer: string | null): Promise<WatchedPage | 'unknown' | null> {
+  const mark = await engine.run(watchedMark({ handle, film, viewer }))
+  if (mark.exitCode !== 0) {
+    if (mark.output.error.code === 'not_found') return 'unknown'
+    logEngineError(mark)
+    return null
+  }
+  const covers = await engine.run(filmCovers({ films: [film] }))
+  return {
+    mark: mark.output,
+    cover: covers.exitCode === 0 ? (covers.output[film] ?? null) : null,
+  }
+}
+
+/** `/u/<handle>/viu/<film>` for the app. */
+export const appWatchedPage = (handle: string, film: string, viewer: string | null) => watchedPage(appEngine(), handle, film, viewer)

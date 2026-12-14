@@ -5,9 +5,9 @@ import {
   readFollowState,
   asFollowerSearch,
   PROFILE_HEADERS,
-} from '#/content/profile'
-import { MY_LISTS, publicListPath } from '#/content/household-form'
-import { moderationSearch } from '#/content/moderation-form'
+} from '#/content/owner'
+import { MY_LISTS, publicListPath } from '#/content/session-request'
+import { moderationSearch } from '#/content/person-action'
 import {
   FollowButton,
   FollowerViewBar,
@@ -17,11 +17,11 @@ import {
   ProfileModeration,
   ProfileFavorites,
 } from '#/ui/profile'
-import { useListPages } from '#/ui/infinite-list'
+import { useListPages } from '#/ui/social-queries'
 import { PostAnswers } from '#/ui/post-form'
-import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
+import { HiddenProfileNotice, ModerationNotice } from '#/ui/profile'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
-import { SocialPage } from '#/ui/social-page'
+import { SocialPage } from '#/ui/feed'
 import { shortDate } from '#/ui/dates'
 import { PROFILE, WATCHED } from '#/ui/social-labels'
 import {
@@ -31,7 +31,7 @@ import {
   type ProfileView,
 } from '#/ui/social-queries'
 import { ProfileWatched } from '#/ui/feed'
-import { myTastePath } from '#/content/my-taste-tabs'
+import { myTastePath } from '#/content/paths'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
 // a visitor reads it in the bar with "filmes" and Entrar, a Dono in the app

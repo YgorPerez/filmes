@@ -1,14 +1,13 @@
 import { expect, it, describe } from 'vite-plus/test'
 import { entryFor, type CameFrom } from './came-from'
 import { shortDate, weekdayDate, dayAndMonth } from './dates'
-import { excerpt } from './excerpt'
-import { initialsOf } from './explore-tabs-query'
-import { ownSourceText, sessionSourceText, sourceText } from './people-labels'
+import { excerpt } from './dates'
+import { initialsOf } from './social-queries'
+import { ownSourceText, sessionSourceText, sourceText } from './account-labels'
 import { decadesLine } from './request-summary'
-import { tabOf } from './tab-of'
+import { tabOf } from './came-from'
 
-// Where she came from (#1039): what a move from one history entry to the
-// next records, and what a move back finds.
+// Where she came from (#1039): what a move from one history entry to the next records, and what a move back finds.
 
 const at = (href: string, key: string, index: number) => ({
   href,
@@ -19,14 +18,7 @@ const at = (href: string, key: string, index: number) => ({
 const HERE = { title: 'Galeria · filmes', tab: 'explore' as const }
 
 it('a push records the page she left, by its name and its tab', () => {
-  expect(
-    entryFor(
-      at('/galeria?x=1', 'a', 1),
-      at('/filme/tt1', 'b', 2),
-      new Map(),
-      HERE,
-    ),
-  ).toEqual({
+  expect(entryFor(at('/galeria?x=1', 'a', 1), at('/filme/tt1', 'b', 2), new Map(), HERE)).toEqual({
     href: '/galeria?x=1',
     title: 'Galeria',
     tab: 'explore',
@@ -41,32 +33,17 @@ it('a move to an entry it knows finds what it recorded', () => {
     tab: 'today',
     direct: true,
   }
-  expect(
-    entryFor(
-      at('/nome/Q1', 'c', 3),
-      at('/filme/tt1', 'b', 2),
-      new Map([['b', known]]),
-      HERE,
-    ),
-  ).toBe(known)
+  expect(entryFor(at('/nome/Q1', 'c', 3), at('/filme/tt1', 'b', 2), new Map([['b', known]]), HERE)).toBe(known)
 })
 
 it('back to an entry it never saw is no way in', () => {
-  expect(
-    entryFor(at('/filme/tt1', 'b', 2), at('/galeria', 'a', 1), new Map(), HERE),
-  ).toBeNull()
+  expect(entryFor(at('/filme/tt1', 'b', 2), at('/galeria', 'a', 1), new Map(), HERE)).toBeNull()
 })
 
 it('the same page with another query keeps the way in, back in one step only when replaced', () => {
-  const known = new Map<string, CameFrom>([
-    ['b', { href: '/', title: 'Hoje', tab: 'today', direct: true }],
-  ])
-  expect(
-    entryFor(at('/galeria', 'b', 2), at('/galeria?y=1', 'c', 2), known, HERE),
-  ).toMatchObject({ href: '/', direct: true })
-  expect(
-    entryFor(at('/galeria', 'b', 2), at('/galeria?y=1', 'd', 3), known, HERE),
-  ).toMatchObject({ href: '/', direct: false })
+  const known = new Map<string, CameFrom>([['b', { href: '/', title: 'Hoje', tab: 'today', direct: true }]])
+  expect(entryFor(at('/galeria', 'b', 2), at('/galeria?y=1', 'c', 2), known, HERE)).toMatchObject({ href: '/', direct: true })
+  expect(entryFor(at('/galeria', 'b', 2), at('/galeria?y=1', 'd', 3), known, HERE)).toMatchObject({ href: '/', direct: false })
 })
 
 it('the first page has none', () => {
@@ -134,35 +111,23 @@ it('the first page has none', () => {
 
   describe('a Sessão as a Fonte', () => {
     it('is its day on the Cartaz, the relay kept', () => {
-      expect(sessionSourceText('cartaz 2026-11-25-lilise-2')).toBe(
-        'Sessão de 25 nov',
-      )
-      expect(
-        sessionSourceText('Feedback da Sessão 2026-11-22, repassado por você'),
-      ).toBe('Sessão de 22 nov, repassado por você')
-      expect(sessionSourceText('Letterboxd do Bruno')).toBe(
-        'Letterboxd do Bruno',
-      )
+      expect(sessionSourceText('cartaz 2026-11-25-lilise-2')).toBe('Sessão de 25 nov')
+      expect(sessionSourceText('Feedback da Sessão 2026-11-22, repassado por você')).toBe('Sessão de 22 nov, repassado por você')
+      expect(sessionSourceText('Letterboxd do Bruno')).toBe('Letterboxd do Bruno')
     })
 
     it('is its day on her own pages, without the relay', () => {
-      expect(
-        sourceText('Feedback da Sessão 2026-11-22-ana, repassado pelo Dono'),
-      ).toBe('Sessão de 22 nov')
+      expect(sourceText('Feedback da Sessão 2026-11-22-ana, repassado pelo Dono')).toBe('Sessão de 22 nov')
     })
   })
 
   describe('her own import as a Fonte (#1422)', () => {
     it('is hers, not her name', () => {
       expect(ownSourceText('Letterboxd de Ana Souza')).toBe('seu Letterboxd')
-      expect(ownSourceText('RSS do Letterboxd de Ana')).toBe(
-        'RSS do seu Letterboxd',
-      )
+      expect(ownSourceText('RSS do Letterboxd de Ana')).toBe('RSS do seu Letterboxd')
       expect(ownSourceText('Netflix de Ana')).toBe('sua Netflix')
       expect(ownSourceText('filmes, por vera')).toBe('filmes, por vera')
-      expect(ownSourceText('cartaz 2026-11-25-lilise-2')).toBe(
-        'Sessão de 25 nov',
-      )
+      expect(ownSourceText('cartaz 2026-11-25-lilise-2')).toBe('Sessão de 25 nov')
       expect(ownSourceText(null)).toBeNull()
     })
   })

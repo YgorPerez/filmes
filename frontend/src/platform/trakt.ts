@@ -1,11 +1,8 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { TRAKT_REVOKED, type TraktConnection } from '@filmes/engine'
-import { openAuthDatabase, tokenHash } from './auth-database'
-import {
-  TRAKT_PATH as PAGE,
-  TRAKT_DISCONNECT as DISCONNECT,
-} from '#/content/import-action'
-import type { PeopleDirectory } from './people-directory'
+import { openAuthDatabase, tokenHash } from './server-env'
+import { TRAKT_PATH as PAGE, TRAKT_DISCONNECT as DISCONNECT } from '#/content/gallery-search'
+import type { PeopleDirectory } from './engine'
 import { serverEnv } from './server-env'
 
 interface TraktTokens {
@@ -32,8 +29,7 @@ class TraktGrantRefused extends Error {
   }
 }
 
-const aad = ({ person, email }: TraktIdentity) =>
-  Buffer.from(JSON.stringify([person, email]))
+const aad = ({ person, email }: TraktIdentity) => Buffer.from(JSON.stringify([person, email]))
 
 /** OAuth material stays in the VPS's auth database. The environment key is
  * separate from the database, and the ciphertext is bound to its Pessoa. */
@@ -46,9 +42,7 @@ class TraktStore {
   begin(identity: Attempt, verifier: string, now: number) {
     using db = openAuthDatabase(this.database)
     db.prepare('DELETE FROM trakt_attempts WHERE expires_at <= ?').run(now)
-    db.prepare(
-      'INSERT OR REPLACE INTO trakt_attempts (person, state_hash, session_hash, verifier, expires_at) VALUES (?, ?, ?, ?, ?)',
-    ).run(
+    db.prepare('INSERT OR REPLACE INTO trakt_attempts (person, state_hash, session_hash, verifier, expires_at) VALUES (?, ?, ?, ?, ?)').run(
       identity.person,
       tokenHash(identity.state),
       identity.sessionHash,
@@ -82,23 +76,13 @@ class TraktStore {
        ON CONFLICT(person) DO UPDATE SET identity_hash = excluded.identity_hash,
          tokens = excluded.tokens, expires_at = excluded.expires_at, refresh_until = 0`,
       )
-      .run(
-        tokenHash(identity.email),
-        this.seal(identity, tokens),
-        tokens.expiresAt,
-        identity.person,
-        tokenHash(identity.state),
-        now,
-        now,
-      )
+      .run(tokenHash(identity.email), this.seal(identity, tokens), tokens.expiresAt, identity.person, tokenHash(identity.state), now, now)
     return result.changes === 1
   }
 
   forget({ person, state }: Attempt) {
     using db = openAuthDatabase(this.database)
-    db.prepare(
-      'DELETE FROM trakt_attempts WHERE person = ? AND state_hash = ?',
-    ).run(person, tokenHash(state))
+    db.prepare('DELETE FROM trakt_attempts WHERE person = ? AND state_hash = ?').run(person, tokenHash(state))
   }
 
   /** Drops the Pessoa's attempts and grant; the tokens it held, for the
@@ -110,51 +94,27 @@ class TraktStore {
     let row: Record<string, unknown> | undefined
     try {
       db.prepare('DELETE FROM trakt_attempts WHERE person = ?').run(person)
-      row = db
-        .prepare(
-          'DELETE FROM trakt_grants WHERE person = ? AND identity_hash = ? RETURNING tokens',
-        )
-        .get(person, tokenHash(email))
+      row = db.prepare('DELETE FROM trakt_grants WHERE person = ? AND identity_hash = ? RETURNING tokens').get(person, tokenHash(email))
       db.exec('COMMIT')
     } catch (error) {
       db.exec('ROLLBACK')
       throw error
     }
-    return row?.tokens instanceof Uint8Array
-      ? this.unseal(identity, Buffer.from(row.tokens))
-      : null
+    return row?.tokens instanceof Uint8Array ? this.unseal(identity, Buffer.from(row.tokens)) : null
   }
 
   connected({ person, email }: TraktIdentity) {
     using db = openAuthDatabase(this.database)
-    return (
-      db
-        .prepare(
-          'SELECT 1 FROM trakt_grants WHERE person = ? AND identity_hash = ?',
-        )
-        .get(person, tokenHash(email)) !== undefined
-    )
+    return db.prepare('SELECT 1 FROM trakt_grants WHERE person = ? AND identity_hash = ?').get(person, tokenHash(email)) !== undefined
   }
 
-  async access(
-    identity: TraktIdentity,
-    now: number,
-    refresh: (token: string) => Promise<TraktTokens>,
-  ) {
+  async access(identity: TraktIdentity, now: number, refresh: (token: string) => Promise<TraktTokens>) {
     const { person, email } = identity
     const identityHash = tokenHash(email)
     using db = openAuthDatabase(this.database)
-    const row = db
-      .prepare(
-        'SELECT tokens, expires_at FROM trakt_grants WHERE person = ? AND identity_hash = ?',
-      )
-      .get(person, identityHash)
+    const row = db.prepare('SELECT tokens, expires_at FROM trakt_grants WHERE person = ? AND identity_hash = ?').get(person, identityHash)
     if (row === undefined) return null
-    if (
-      !(row.tokens instanceof Uint8Array) ||
-      typeof row.expires_at !== 'number'
-    )
-      throw new Error('Invalid Trakt grant')
+    if (!(row.tokens instanceof Uint8Array) || typeof row.expires_at !== 'number') throw new Error('Invalid Trakt grant')
     const tokens = this.unseal(identity, Buffer.from(row.tokens))
     if (row.expires_at > now + 30_000) return tokens.access
 
@@ -162,9 +122,7 @@ class TraktStore {
     // processes that share auth.sqlite. Claim with a bounded lease.
     const lease = now + 30_000
     const claimed = db
-      .prepare(
-        'UPDATE trakt_grants SET refresh_until = ? WHERE person = ? AND tokens = ? AND refresh_until <= ?',
-      )
+      .prepare('UPDATE trakt_grants SET refresh_until = ? WHERE person = ? AND tokens = ? AND refresh_until <= ?')
       .run(lease, person, row.tokens, now)
     if (claimed.changes !== 1) throw new Error('Trakt grant has changed')
     try {
@@ -175,31 +133,18 @@ class TraktStore {
         if (!(error instanceof TraktGrantRefused)) throw error
         // Revoked on trakt.tv: drop the grant, so the Pessoa is asked to
         // connect again once instead of failing on every Feedback.
-        const dropped = db
-          .prepare(
-            'DELETE FROM trakt_grants WHERE person = ? AND tokens = ? AND refresh_until = ?',
-          )
-          .run(person, row.tokens, lease)
+        const dropped = db.prepare('DELETE FROM trakt_grants WHERE person = ? AND tokens = ? AND refresh_until = ?').run(person, row.tokens, lease)
         if (dropped.changes !== 1) throw new Error('Trakt grant has changed')
         return TRAKT_REVOKED
       }
       // The old refresh token is spent: while the grant still holds it, the
       // new tokens are the only good ones, even if the lease ran out.
       const saved = db
-        .prepare(
-          'UPDATE trakt_grants SET tokens = ?, expires_at = ?, refresh_until = 0 WHERE person = ? AND tokens = ?',
-        )
-        .run(
-          this.seal(identity, renewed),
-          renewed.expiresAt,
-          person,
-          row.tokens,
-        )
+        .prepare('UPDATE trakt_grants SET tokens = ?, expires_at = ?, refresh_until = 0 WHERE person = ? AND tokens = ?')
+        .run(this.seal(identity, renewed), renewed.expiresAt, person, row.tokens)
       return saved.changes === 1 ? renewed.access : null
     } finally {
-      db.prepare(
-        'UPDATE trakt_grants SET refresh_until = 0 WHERE person = ? AND tokens = ? AND refresh_until = ?',
-      ).run(person, row.tokens, lease)
+      db.prepare('UPDATE trakt_grants SET refresh_until = 0 WHERE person = ? AND tokens = ? AND refresh_until = ?').run(person, row.tokens, lease)
     }
   }
 
@@ -207,25 +152,15 @@ class TraktStore {
     const iv = randomBytes(12)
     const cipher = createCipheriv('aes-256-gcm', this.key, iv)
     cipher.setAAD(aad(identity))
-    const encrypted = Buffer.concat([
-      cipher.update(JSON.stringify(tokens)),
-      cipher.final(),
-    ])
+    const encrypted = Buffer.concat([cipher.update(JSON.stringify(tokens)), cipher.final()])
     return Buffer.concat([iv, cipher.getAuthTag(), encrypted])
   }
 
   private unseal(identity: TraktIdentity, sealed: Buffer): TraktTokens {
-    const decipher = createDecipheriv(
-      'aes-256-gcm',
-      this.key,
-      sealed.subarray(0, 12),
-    )
+    const decipher = createDecipheriv('aes-256-gcm', this.key, sealed.subarray(0, 12))
     decipher.setAAD(aad(identity))
     decipher.setAuthTag(sealed.subarray(12, 28))
-    const decrypted = Buffer.concat([
-      decipher.update(sealed.subarray(28)),
-      decipher.final(),
-    ])
+    const decrypted = Buffer.concat([decipher.update(sealed.subarray(28)), decipher.final()])
     return JSON.parse(decrypted.toString('utf8')) as TraktTokens
   }
 }
@@ -242,11 +177,7 @@ const TRAKT_HEADERS = {
 const refused = async (response: Response) => {
   if (response.status !== 400 && response.status !== 401) return false
   const body: unknown = await response.json().catch(() => null)
-  return (
-    !!body &&
-    typeof body === 'object' &&
-    (body as Record<string, unknown>).error === 'invalid_grant'
-  )
+  return !!body && typeof body === 'object' && (body as Record<string, unknown>).error === 'invalid_grant'
 }
 
 /** Back to a page; its own, as `auth.ts` builds its answers. */
@@ -283,9 +214,7 @@ export class Trakt {
   }
 
   accessToken(identity: TraktIdentity, signal: AbortSignal) {
-    return this.store.access(identity, this.now(), (refresh_token) =>
-      this.exchange({ grant_type: 'refresh_token', refresh_token }, signal),
-    )
+    return this.store.access(identity, this.now(), (refresh_token) => this.exchange({ grant_type: 'refresh_token', refresh_token }, signal))
   }
 
   /** Drops her connection here and revokes the token on Trakt. */
@@ -294,25 +223,19 @@ export class Trakt {
     if (tokens) await this.revoke(tokens.access)
   }
 
-  async handle(
-    request: Request,
-    identity: (TraktIdentity & { sessionHash: string }) | null,
-  ) {
+  async handle(request: Request, identity: (TraktIdentity & { sessionHash: string }) | null) {
     const url = new URL(request.url)
     if (!identity) return seeOther(PAGE)
     try {
-      if (url.pathname === CALLBACK && request.method === 'GET')
-        return await this.complete(url, identity)
+      if (url.pathname === CALLBACK && request.method === 'GET') return await this.complete(url, identity)
       if (request.method !== 'POST') return new Response(null, { status: 405 })
-      if (request.headers.get('origin') !== this.options.origin)
-        return new Response('Origem recusada', { status: 403 })
+      if (request.headers.get('origin') !== this.options.origin) return new Response('Origem recusada', { status: 403 })
       if (url.pathname === DISCONNECT) {
         await this.disconnect(identity)
         return seeOther(PAGE)
       }
       const form = await request.formData()
-      if (form.get('consentir') !== 'sim')
-        return seeOther(`${PAGE}?erro=consentimento`)
+      if (form.get('consentir') !== 'sim') return seeOther(`${PAGE}?erro=consentimento`)
       const state = randomBytes(32).toString('base64url')
       const verifier = randomBytes(32).toString('base64url')
       this.store.begin({ ...identity, state }, verifier, this.now())
@@ -329,17 +252,12 @@ export class Trakt {
       return seeOther(authorize.href)
     } catch (error) {
       // Our own fixed messages, or fetch's ("fetch failed", a timeout).
-      console.warn(
-        `Trakt connection failed: ${error instanceof Error ? error.message : 'unknown error'}`,
-      )
+      console.warn(`Trakt connection failed: ${error instanceof Error ? error.message : 'unknown error'}`)
       return seeOther(`${PAGE}?erro=trakt`)
     }
   }
 
-  private async complete(
-    url: URL,
-    identity: TraktIdentity & { sessionHash: string },
-  ) {
+  private async complete(url: URL, identity: TraktIdentity & { sessionHash: string }) {
     const state = url.searchParams.get('state')
     const code = url.searchParams.get('code')
     if (!state || !code) return seeOther(`${PAGE}?erro=trakt`)
@@ -376,10 +294,7 @@ export class Trakt {
     }
   }
 
-  private async exchange(
-    grant: Record<string, string>,
-    signal?: AbortSignal,
-  ): Promise<TraktTokens> {
+  private async exchange(grant: Record<string, string>, signal?: AbortSignal): Promise<TraktTokens> {
     const timeout = AbortSignal.timeout(10_000)
     const response = await this.fetch('https://auth.trakt.tv/oauth/token', {
       method: 'POST',
@@ -395,20 +310,13 @@ export class Trakt {
     if (!response.ok) {
       const error = await oauthError(response.clone())
       // The status and OAuth error code only: never a token or the body.
-      console.warn(
-        `Trakt OAuth ${grant.grant_type} failed: HTTP ${response.status}${error ? ` ${error}` : ''}`,
-      )
-      if (grant.grant_type === 'refresh_token' && (await refused(response)))
-        throw new TraktGrantRefused()
+      console.warn(`Trakt OAuth ${grant.grant_type} failed: HTTP ${response.status}${error ? ` ${error}` : ''}`)
+      if (grant.grant_type === 'refresh_token' && (await refused(response))) throw new TraktGrantRefused()
       throw new Error('Trakt OAuth exchange failed')
     }
     const body: unknown = await response.json()
-    if (!body || typeof body !== 'object')
-      throw new Error('Invalid Trakt OAuth response')
-    const { access_token, refresh_token, expires_in } = body as Record<
-      string,
-      unknown
-    >
+    if (!body || typeof body !== 'object') throw new Error('Invalid Trakt OAuth response')
+    const { access_token, refresh_token, expires_in } = body as Record<string, unknown>
     if (
       typeof access_token !== 'string' ||
       !access_token ||
@@ -419,9 +327,7 @@ export class Trakt {
       expires_in <= 0
     ) {
       // The field names only, never their values.
-      console.warn(
-        `Trakt OAuth ${grant.grant_type} answer is incomplete: ${Object.keys(body).join(', ')}`,
-      )
+      console.warn(`Trakt OAuth ${grant.grant_type} answer is incomplete: ${Object.keys(body).join(', ')}`)
       throw new Error('Invalid Trakt OAuth response')
     }
     return {
@@ -432,20 +338,9 @@ export class Trakt {
   }
 }
 
-export function traktOptions(
-  env: ReturnType<typeof serverEnv>,
-): TraktOptions | null {
-  const {
-    APP_ORIGIN: origin,
-    FILMES_TRAKT_CLIENT_ID: clientId,
-    FILMES_TRAKT_TOKEN_KEY,
-    AUTH_DATABASE_PATH,
-  } = env
-  if (
-    !origin?.startsWith('https://') &&
-    !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin ?? '')
-  )
-    return null
+export function traktOptions(env: ReturnType<typeof serverEnv>): TraktOptions | null {
+  const { APP_ORIGIN: origin, FILMES_TRAKT_CLIENT_ID: clientId, FILMES_TRAKT_TOKEN_KEY, AUTH_DATABASE_PATH } = env
+  if (!origin?.startsWith('https://') && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin ?? '')) return null
   if (!origin || !clientId || !FILMES_TRAKT_TOKEN_KEY) return null
   const tokenKey = Buffer.from(FILMES_TRAKT_TOKEN_KEY, 'base64')
   if (tokenKey.length !== 32) return null
@@ -460,17 +355,11 @@ export function traktOptions(
 /** The engine's Trakt (#269): the client id, and each Pessoa's token by her
  * slug, found through `directory` (the engine itself, given lazily: the
  * engine is built with this connection). */
-export function traktConnection(
-  variables: NodeJS.ProcessEnv,
-  directory: () => PeopleDirectory,
-): TraktConnection | undefined {
+export function traktConnection(variables: NodeJS.ProcessEnv, directory: () => PeopleDirectory): TraktConnection | undefined {
   const env = serverEnv(variables)
   const options = traktOptions(env)
   // The client id alone reads public profiles by username (#269).
-  if (!options)
-    return env.FILMES_TRAKT_CLIENT_ID
-      ? { clientId: env.FILMES_TRAKT_CLIENT_ID, accessToken: async () => null }
-      : undefined
+  if (!options) return env.FILMES_TRAKT_CLIENT_ID ? { clientId: env.FILMES_TRAKT_CLIENT_ID, accessToken: async () => null } : undefined
   const trakt = new Trakt(options)
   return {
     clientId: options.clientId,
@@ -486,13 +375,8 @@ export function traktConnection(
 async function oauthError(response: Response) {
   try {
     const body: unknown = await response.json()
-    const error =
-      body && typeof body === 'object'
-        ? (body as { error?: unknown }).error
-        : null
-    return typeof error === 'string' && /^[a-z_]{1,40}$/.test(error)
-      ? error
-      : null
+    const error = body && typeof body === 'object' ? (body as { error?: unknown }).error : null
+    return typeof error === 'string' && /^[a-z_]{1,40}$/.test(error) ? error : null
   } catch {
     return null
   }

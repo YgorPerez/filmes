@@ -1,9 +1,7 @@
-// The Link da Sessão's loaders (#376, #646, #935): the page's title says
-// what the link opened (a Presente's films, the picker, "Tenho um código"
-// or why it no longer opens), the chat preview names who calls, and the
-// films page reads the Quem já viu? grid apart (#1059), on the server, only
-// before she pressed Pronto.
-// The server functions are faked: their own tests run the engine.
+// The Link da Sessão's loaders (#376, #646, #935): the page's title says what the link opened (a Presente's films,
+// the picker, "Tenho um código" or why it no longer opens), the chat preview names who calls, and the films page
+// reads the Quem já viu? grid apart (#1059), on the server, only before she pressed Pronto. The server functions are
+// faked: their own tests run the engine.
 import { QueryClient } from '@tanstack/react-query'
 import { isRedirect } from '@tanstack/react-router'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -11,9 +9,9 @@ import { Route as QuickReaction } from '#/routes/como-foi/$sessao/$pessoa/index'
 import { Route as Participate } from '#/routes/participar'
 import { Route as LinkFilms } from '#/routes/participar/index'
 import { Route as Vote } from '#/routes/participar/votar'
-import { JOIN_CODE } from '#/ui/guest-import-refusals'
-import { QUICK_REACTION } from '#/ui/diary-text'
-import { PARTICIPATION } from '#/ui/billboard-request'
+import { JOIN_CODE } from '#/ui/import-status'
+import { QUICK_REACTION } from '#/ui/dates'
+import { PARTICIPATION } from '#/ui/billboard-lines'
 
 const answers = vi.hoisted(() => ({
   link: { link: null, closed: null } as unknown,
@@ -37,15 +35,12 @@ vi.mock('#/content/session-link', async (original) => ({
     answers.deck.push(JSON.stringify(input.data))
     return Promise.resolve({ films: [] })
   },
-}))
-vi.mock('#/content/quick-reaction', async (original) => ({
-  ...(await original<object>()),
+
   readQuickReaction: () => Promise.resolve(answers.reaction),
 }))
 
 type Fn = (context: object) => unknown
-const option = (route: { options: object }, name: string) =>
-  (route.options as Record<string, unknown>)[name] as Fn
+const option = (route: { options: object }, name: string) => (route.options as Record<string, unknown>)[name] as Fn
 
 const VIEW = {
   session: 's1',
@@ -88,9 +83,7 @@ describe('the link’s page', () => {
     const picker = titleOf({ participation: VIEW, closed: null, typing: false })
     expect(picker.title).toBe(PARTICIPATION.pick)
     expect(picker.covers).toBe(true)
-    expect(picker.preview).toEqual(
-      PARTICIPATION.preview('Bruno', ['Bruno', 'Iara']),
-    )
+    expect(picker.preview).toEqual(PARTICIPATION.preview('Bruno', ['Bruno', 'Iara']))
     const head = option(Participate, 'head')({ loaderData: picker }) as {
       meta: object[]
     }
@@ -108,8 +101,7 @@ describe('the link’s page', () => {
   })
 
   it('says why a link no longer opens, and asks for a code without one', () => {
-    const titled = (closed: unknown, typing = false) =>
-      titleOf({ participation: null, closed, typing }).title
+    const titled = (closed: unknown, typing = false) => titleOf({ participation: null, closed, typing }).title
     expect(titled(null, true)).toBe(JOIN_CODE.title)
     expect(titled('deleted')).toBe(PARTICIPATION.unavailable.deleted)
     expect(titled({ film: 'Cais 3' })).toBe(PARTICIPATION.unavailable.closed)
@@ -126,9 +118,7 @@ describe('the link’s page', () => {
 
 describe('the link’s films page', () => {
   it('keeps only an answer and a film id it knows', () => {
-    const search = option(LinkFilms, 'validateSearch') as (
-      search: object,
-    ) => Record<string, unknown>
+    const search = option(LinkFilms, 'validateSearch') as (search: object) => Record<string, unknown>
     expect(search({ vistos: 'feito', indicado: 'tt9000301' })).toMatchObject({
       vistos: 'feito',
       indicado: 'tt9000301',
@@ -171,9 +161,7 @@ describe('the link’s films page', () => {
       })
       return answers.seen.map((data) => JSON.parse(data) as object)
     }
-    expect(await films()).toEqual([
-      { sessao: 's1', chave: 'k', presente: 'iara' },
-    ])
+    expect(await films()).toEqual([{ sessao: 's1', chave: 'k', presente: 'iara' }])
     expect(await films('feito')).toEqual([])
   })
 })
@@ -237,9 +225,7 @@ describe('the link’s swipe', () => {
       error = thrown
     }
     expect(isRedirect(error)).toBe(true)
-    expect(
-      before({ context: { participation: { tonight: null }, home: '/x' } }),
-    ).toBeUndefined()
+    expect(before({ context: { participation: { tonight: null }, home: '/x' } })).toBeUndefined()
   })
 
   it('reads the deck of the Presente the address names', async () => {
@@ -262,9 +248,7 @@ describe('the Como foi page', () => {
     }) as Promise<{ title: string }>
 
   it('keeps only the answers it knows', () => {
-    const search = option(QuickReaction, 'validateSearch') as (
-      search: object,
-    ) => Record<string, unknown>
+    const search = option(QuickReaction, 'validateSearch') as (search: object) => Record<string, unknown>
     expect(search({ chave: 'k', mudar: '1', erro: 1 })).toMatchObject({
       chave: 'k',
       mudar: 1,
@@ -275,9 +259,7 @@ describe('the Como foi page', () => {
       mudar: undefined,
       erro: undefined,
     })
-    expect(
-      option(QuickReaction, 'loaderDeps')({ search: { chave: 'k' } }),
-    ).toEqual({ chave: 'k' })
+    expect(option(QuickReaction, 'loaderDeps')({ search: { chave: 'k' } })).toEqual({ chave: 'k' })
   })
 
   it('names the film, a link that expired, or no film yet', async () => {
