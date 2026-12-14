@@ -265,6 +265,9 @@ export async function toStep(page: Page, step: NewSessionStep) {
   for (let moves = 0; moves <= 12 && !(await summary.isVisible()); moves++) {
     const before = page.url()
     await expect(async () => {
+      // A previous click can finish between retries. On the summary
+      // there is no next button and retrying would wait forever.
+      if (page.url() !== before || (await summary.isVisible())) return
       await next.click({ timeout: 1000 })
       await expect(page).not.toHaveURL(before, { timeout: 1000 })
     }).toPass()
