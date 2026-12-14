@@ -74,14 +74,11 @@ function aVps({ appLive = true } = {}) {
   const log: string[] = []
   const say = (line: string) => log.push(line)
   const neighbourBefore = vps.neighbour()
-  const deploy = (sha: string) =>
-    publish({
-      output: fakeFrontend(sha),
-      sha,
-      vps: vps.vps,
-      paths: vps.paths,
-      say,
-    })
+  const deploy = (sha: string) => {
+    const frontend = fakeFrontend(sha)
+    vps.push(sha, frontend)
+    publish({ frontend, sha, vps: vps.vps, paths: vps.paths, say })
+  }
   if (appLive) deploy(SHA_1)
   vps.calls()
   log.length = 0

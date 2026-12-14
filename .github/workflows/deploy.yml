@@ -1,8 +1,12 @@
 # Each push to master publishes the app at https://cinema.temestudo.cloud
 # (#79, ADR 0006), modeled on pesquisa-relacionamentos' `deploy.yml`. The
-# `build` job runs the frontend's types and tests and builds it. `publish`
-# sends that same build to the VPS over SSH, and `frontend/scripts/vps.ts`
-# swaps the container without taking the site down.
+# `build` job runs the frontend's types and tests, builds it, and pushes the
+# image to the registry (ghcr.io/ygorperez/filmes-app:sha-<sha>): the VPS,
+# with one vCPU shared with temestudo, only pulls it. `publish` has
+# `frontend/scripts/vps.ts` pull it over SSH and swap the container without
+# taking the site down, and writes the TTFB of /entrar in each step to the
+# job's summary (`frontend/scripts/ttfb.ts`). `prune` keeps the registry's
+# last 3 images; the rollback uses the 2 the VPS keeps.
 #
 # Without the `VPS_*` secrets, `publish` is skipped with a warning, and the
 # workflow ends green. They come in through `frontend/scripts/deploy-wizard.sh`.
@@ -64,6 +68,9 @@ jobs:
     if: inputs.rollback == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -91,16 +98,32 @@ jobs:
       - name: Build
         run: pnpm build
 
-      # upload-artifact skips dot folders, like `.output`: it goes in a tar.
-      - name: Pack the build
-        run: tar -czf build.tar.gz -C frontend .output
+      # Only the image: its context is the `.output`, nothing is installed
+      # in it. No provenance or SBOM, so each push is one package version
+      # and `prune` counts images.
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Upload the build
-        uses: actions/upload-artifact@v4
+      - name: Log in to the registry
+        uses: docker/login-action@v3
         with:
-          name: build
-          path: build.tar.gz
-          retention-days: 7
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend/.output
+          file: frontend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/ygorperez/filmes-app:sha-${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          provenance: false
+          sbom: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
   publish:
     needs: [secrets, build]
@@ -123,16 +146,16 @@ jobs:
         with:
           node-version: 24
 
-      - name: Download the build
-        uses: actions/download-artifact@v4
-        with:
-          name: build
-          path: frontend
-
-      - name: Unpack the build
-        run: tar -xzf build.tar.gz && rm build.tar.gz
+      # From outside, like a visitor, every second until the end of the
+      # job, with a baseline before the first step.
+      - name: Watch the TTFB
+        continue-on-error: true
+        run: |
+          nohup node scripts/ttfb.ts watch https://cinema.temestudo.cloud/entrar ttfb.log > /dev/null 2>&1 &
+          sleep 15
 
       - name: Publish to the VPS
+        shell: bash
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
@@ -142,13 +165,38 @@ jobs:
           # them the VPS keeps the remote and key it already has.
           FILMES_DATA_REMOTE: ${{ secrets.FILMES_DATA_REMOTE }}
           FILMES_DATA_DEPLOY_KEY: ${{ secrets.FILMES_DATA_DEPLOY_KEY }}
-        run: node scripts/vps.ts --publish .output "$GITHUB_SHA"
+        run: node scripts/vps.ts --publish "$GITHUB_SHA" | node scripts/ttfb.ts stamp phases.log
 
       # From outside, over the internet: the page arrives as HTML, each asset
       # it cites arrives with its own type, and http leads to https with the
       # query kept.
       - name: Verify the live site
         run: node scripts/check-live.ts cinema.temestudo.cloud "$GITHUB_SHA"
+
+      - name: Report the TTFB
+        if: always()
+        continue-on-error: true
+        env:
+          TTFB_PAGE: /entrar
+        run: node scripts/ttfb.ts report ttfb.log phases.log >> "$GITHUB_STEP_SUMMARY"
+
+  # The registry keeps the last 3 images. A failure here only warns: the
+  # deploy already went live, or stopped, before it.
+  prune:
+    needs: [build, publish]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      packages: write
+    steps:
+      - name: Delete all but the last 3 images
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: filmes-app
+          package-type: container
+          min-versions-to-keep: 3
 
   rollback:
     needs: secrets

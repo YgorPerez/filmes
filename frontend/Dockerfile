@@ -3,8 +3,10 @@
 # nitro already bundles into `.output/server/` what the server imports, and
 # there is no `pnpm install` in here.
 #
-# The deploy builds the image on the VPS itself (`scripts/vps.ts`), with the
-# commit SHA in the name. To build and run it here:
+# The deploy builds it on GitHub Actions for linux/amd64 and pushes it to
+# ghcr.io/ygorperez/filmes-app:sha-<sha> (`.github/workflows/deploy.yml`);
+# the VPS only pulls it (`scripts/vps.ts`). The static assets Nginx serves
+# come out of its `/app/public`. To build and run it here:
 #
 #   pnpm build
 #   docker build -f frontend/Dockerfile -t filmes-app frontend/.output
