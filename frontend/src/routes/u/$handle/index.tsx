@@ -97,6 +97,8 @@ function ProfilePending() {
   )
 }
 
+/** The Perfil; a post on it (Seguir, Denunciar) changed what it counts,
+ * so the page reads it again as it goes to the answer. */
 function ProfileRoute() {
   const { owner, queryClient } = Route.useRouteContext()
   const { handle } = Route.useParams()
@@ -115,8 +117,6 @@ function ProfileRoute() {
     )
   const { profile } = page
   const viewer = owner?.person ?? null
-  // A post (Seguir, Denunciar) changed what the Perfil counts: it is read
-  // again as the page goes to the answer.
   const posted = () => {
     void queryClient.invalidateQueries({ queryKey: query.queryKey })
     return false
@@ -134,15 +134,7 @@ function ProfileRoute() {
             />
           }
           favorites={<ProfileFavorites favorites={page.favorites} />}
-          lists={
-            page.lists.length === 0 ? undefined : (
-              <ProfileLists
-                lists={page.lists}
-                href={(list) => publicListPath(profile.handle, list.id)}
-                {...(viewer === profile.handle && { mine: MY_LISTS })}
-              />
-            )
-          }
+          lists={ownedLists(page, viewer)}
           follow={
             follow && (
               <FollowButton
@@ -164,6 +156,20 @@ function ProfileRoute() {
         />
       </PostAnswers>
     </PublicShell>
+  )
+}
+
+/** The Perfil's Listas, with "Suas Listas" for their Dona; nothing when
+ * she shows none. */
+function ownedLists(page: ProfileView, viewer: string | null) {
+  const { profile } = page
+  if (page.lists.length === 0) return undefined
+  return (
+    <ProfileLists
+      lists={page.lists}
+      href={(list) => publicListPath(profile.handle, list.id)}
+      {...(viewer === profile.handle && { mine: MY_LISTS })}
+    />
   )
 }
 

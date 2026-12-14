@@ -200,7 +200,6 @@ function HistoryRow({
   handle?: string
 }) {
   const href = hrefOf(item, handle)
-  const origin = originOf(item.source.kind)
   return (
     <>
       {/* The title is the link a screen reader hears. */}
@@ -231,25 +230,32 @@ function HistoryRow({
         )}
         <Meta item={item} />
         <Said item={item} />
-        {own &&
-          (item.editable && origin !== null ? (
-            <div className="flex flex-wrap items-start gap-2">
-              {origin === 'sessao' ? (
-                <SessionFold item={item} />
-              ) : (
-                <>
-                  <EditFold item={item} origin={origin} />
-                  <RemoveFold item={item} origin={origin} />
-                </>
-              )}
-            </div>
-          ) : (
-            <p className="text-caption text-fg-2">
-              {HISTORY.readOnly(item.source.kind)}
-            </p>
-          ))}
+        {own && <OwnActions item={item} />}
       </div>
     </>
+  )
+}
+
+/** Her own watch's Editar and Apagar, or why she cannot change it. */
+function OwnActions({ item }: { item: HistoryCard }) {
+  const origin = originOf(item.source.kind)
+  if (!item.editable || origin === null)
+    return (
+      <p className="text-caption text-fg-2">
+        {HISTORY.readOnly(item.source.kind)}
+      </p>
+    )
+  return (
+    <div className="flex flex-wrap items-start gap-2">
+      {origin === 'sessao' ? (
+        <SessionFold item={item} />
+      ) : (
+        <>
+          <EditFold item={item} origin={origin} />
+          <RemoveFold item={item} origin={origin} />
+        </>
+      )}
+    </div>
   )
 }
 
@@ -350,25 +356,7 @@ function EditFold({
         {(busy) => (
           <>
             <Names item={item} origin={origin} action="editar" />
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-0 flex-1 basis-[200px]">
-                <TextField
-                  name="dia"
-                  label={edit.day}
-                  hint={edit.dayHint}
-                  inputMode="numeric"
-                  autoComplete="off"
-                  placeholder={edit.dayFormat}
-                  pattern="\d{1,2}/\d{1,2}/\d{4}"
-                  defaultValue={item.day === null ? '' : brDay(item.day)}
-                />
-              </div>
-              {!trakt && (
-                <Option name="nao-lembro" defaultChecked={item.day === null}>
-                  {edit.forgot}
-                </Option>
-              )}
-            </div>
+            <DayFields day={item.day} forgot={!trakt} />
             <RatingScale
               name="nota"
               label={edit.rating}
@@ -399,6 +387,32 @@ function EditFold({
         )}
       </PostForm>
     </details>
+  )
+}
+
+/** The watch's day and, but on a Trakt watch, "não lembro". */
+function DayFields({ day, forgot }: { day: string | null; forgot: boolean }) {
+  const { edit } = HISTORY
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="min-w-0 flex-1 basis-[200px]">
+        <TextField
+          name="dia"
+          label={edit.day}
+          hint={edit.dayHint}
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder={edit.dayFormat}
+          pattern="\d{1,2}/\d{1,2}/\d{4}"
+          defaultValue={day === null ? '' : brDay(day)}
+        />
+      </div>
+      {forgot && (
+        <Option name="nao-lembro" defaultChecked={day === null}>
+          {edit.forgot}
+        </Option>
+      )}
+    </div>
   )
 }
 

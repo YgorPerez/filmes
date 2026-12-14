@@ -1129,27 +1129,44 @@ function Tape({ page }: TapeProps) {
         />
       )}
       <CartazNotes notes={card?.notes} />
-      <div className="flex flex-wrap items-center gap-lg">
-        <a href={again} className={buttonVariants({ variant: 'option' })}>
-          {session.again}
-        </a>
-        {diary && (
-          <a href={diary} className={buttonVariants({ variant: 'link' })}>
-            {session.diary}
-          </a>
-        )}
-        {/* A Dono who was there corrects what was told (#344); what only
-            Como foi wrote she has yet to tell (#1074, #1076). */}
-        {s.attendees.some((a) => a.owner) && (
-          <a
-            href={`${feedbackPath(s.id)}?corrigir=sim`}
-            className={buttonVariants({ variant: 'link' })}
-          >
-            {s.partial ? SESSIONS.list.feedback : session.correct}
-          </a>
-        )}
-      </div>
+      <TapeLinks session={s} again={again} diary={diary} />
     </section>
+  )
+}
+
+/** The returned tape's ways on: another Session with them, her Nota on
+ * the film's page and, for a Dono who was there, correcting what was told. */
+function TapeLinks({
+  session: s,
+  again,
+  diary,
+}: {
+  session: CartazPage['session']
+  again: string
+  diary: string | null
+}) {
+  const { session } = SESSIONS
+  return (
+    <div className="flex flex-wrap items-center gap-lg">
+      <a href={again} className={buttonVariants({ variant: 'option' })}>
+        {session.again}
+      </a>
+      {diary && (
+        <a href={diary} className={buttonVariants({ variant: 'link' })}>
+          {session.diary}
+        </a>
+      )}
+      {/* A Dono who was there corrects what was told (#344); what only
+        Como foi wrote she has yet to tell (#1074, #1076). */}
+      {s.attendees.some((a) => a.owner) && (
+        <a
+          href={`${feedbackPath(s.id)}?corrigir=sim`}
+          className={buttonVariants({ variant: 'link' })}
+        >
+          {s.partial ? SESSIONS.list.feedback : session.correct}
+        </a>
+      )}
+    </div>
   )
 }
 

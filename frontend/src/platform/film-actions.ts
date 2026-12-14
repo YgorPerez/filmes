@@ -32,60 +32,74 @@ const NOTICES: Record<FilmAction['kind'], FilmNotice> = {
   watch: 'vez',
 }
 
+const rating = (r: number) => `${r}/10`
+
+/** A Nota: a new one is a watch of today (#1742), whose form changes the
+ * day; one that replaces another edits it. */
+function rateActions(
+  action: Extract<FilmAction, { kind: 'rate' }>,
+  film: string,
+): PersonAction[] {
+  if (action.replaces !== undefined)
+    return [
+      {
+        kind: 'edit',
+        what: 'seen',
+        id: action.replaces,
+        rating: rating(action.rating),
+        source: SOURCE,
+      },
+    ]
+  return [
+    {
+      kind: 'seen',
+      film,
+      rating: rating(action.rating),
+      source: SOURCE,
+      watched: TODAY,
+    },
+  ]
+}
+
+/** A Declarado on the film, new or replacing hers. */
+function stateActions(
+  action: Extract<FilmAction, { kind: 'state' }>,
+  film: string,
+): PersonAction[] {
+  if (action.replaces !== undefined)
+    return [
+      {
+        kind: 'edit',
+        what: 'stated',
+        id: action.replaces,
+        text: action.text,
+        target: film,
+        reaction: action.reaction,
+        source: SOURCE,
+      },
+    ]
+  return [
+    {
+      kind: 'state',
+      text: action.text,
+      target: film,
+      ...(action.reaction === null ? {} : { reaction: action.reaction }),
+      source: SOURCE,
+    },
+  ]
+}
+
 /** The `pessoa` actions that make up the film action, run in turn. */
 function personActions(action: FilmAction, film: string): PersonAction[] {
-  const rating = (r: number) => `${r}/10`
   switch (action.kind) {
     case 'rate':
-      return action.replaces === undefined
-        ? [
-            {
-              kind: 'seen',
-              film,
-              rating: rating(action.rating),
-              source: SOURCE,
-              // A new Nota is a watch of today (#1742); the form under it
-              // changes the day.
-              watched: TODAY,
-            },
-          ]
-        : [
-            {
-              kind: 'edit',
-              what: 'seen',
-              id: action.replaces,
-              rating: rating(action.rating),
-              source: SOURCE,
-            },
-          ]
+      return rateActions(action, film)
     case 'veto':
       return [{ kind: 'veto', text: action.text, target: film, group: false }]
     case 'unveto':
       return [{ kind: 'remove', what: 'veto', id: action.id }]
     case 'state':
-      return action.replaces === undefined
-        ? [
-            {
-              kind: 'state',
-              text: action.text,
-              target: film,
-              ...(action.reaction === null
-                ? {}
-                : { reaction: action.reaction }),
-              source: SOURCE,
-            },
-          ]
-        : [
-            {
-              kind: 'edit',
-              what: 'stated',
-              id: action.replaces,
-              text: action.text,
-              target: film,
-              reaction: action.reaction,
-              source: SOURCE,
-            },
-          ]
+      return stateActions(action, film)
     case 'watch': {
       const { kind: _kind, id, ...watch } = action
       return [{ kind: 'edit', what: 'seen', id, ...watch }]
