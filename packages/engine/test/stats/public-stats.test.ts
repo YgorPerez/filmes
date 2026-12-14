@@ -163,6 +163,9 @@ test('a year counts her public entry and not the private one', async () => {
   // Both entries have a watch day in 2026 (#630); only the public one shows.
   expect(stats.totals.films).toBe(1)
   expect(stats.calendar.days.map((d) => d.date)).toEqual(['2026-11-18'])
+  // The month's bar opens only the public entry's film too (#1724).
+  expect(stats.calendar.titles.months['2026-11']).toHaveLength(1)
+  expect(Object.values(stats.calendar.titles.months).flat()).toHaveLength(1)
 })
 
 // publicYearInReview:

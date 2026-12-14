@@ -17,6 +17,12 @@ export interface ColumnItem {
   readonly value: number
   /** When present, the column opens these details below the plot. */
   readonly details?: ReactNode
+  /** When present and the value is above 0, the column is a link here
+   * (#1724), a plain one that works without JavaScript. */
+  readonly href?: string
+  /** The link's accessible name; by default the table's head and the
+   * column's label and value. */
+  readonly name?: string
 }
 
 /** A column's default minimum slot and the plot's height, in px: 12 months
@@ -61,7 +67,11 @@ export function Columns({
   slot?: number
 }) {
   const [open, setOpen] = useState<string | null>(null)
-  const interactive = items.some((item) => item.details !== undefined)
+  const interactive = items.some(
+    (item) => item.details !== undefined || item.href !== undefined,
+  )
+  const nameOf = (item: ColumnItem) =>
+    `${head[0]} ${item.label}, ${head[1]} ${formatNumber(item.value)}`
   const max = Math.max(0, ...items.map((item) => item.value))
   const scroller = useScrollToLatest<HTMLDivElement>(
     latestShare(items.map((item) => item.value)),
@@ -90,14 +100,23 @@ export function Columns({
           }}
         >
           {items.map((item) =>
-            item.details === undefined ? (
+            item.href !== undefined && item.value > 0 ? (
+              <a
+                key={item.label}
+                href={item.href}
+                aria-label={item.name ?? nameOf(item)}
+                className="underline underline-offset-2 hover:bg-surface-2 focus-visible:bg-surface-2"
+              >
+                <Column item={item} max={max} />
+              </a>
+            ) : item.details === undefined ? (
               <Column key={item.label} item={item} max={max} />
             ) : (
               <button
                 type="button"
                 key={item.label}
                 aria-expanded={open === item.label}
-                aria-label={`${head[0]} ${item.label}, ${head[1]} ${formatNumber(item.value)}`}
+                aria-label={nameOf(item)}
                 className="cursor-pointer underline underline-offset-2 aria-expanded:bg-surface-2"
                 onClick={() => setOpen(open === item.label ? null : item.label)}
               >
