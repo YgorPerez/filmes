@@ -30,8 +30,10 @@ export function useStepFlow(asked: StepScreenId | null, start: StepScreenId) {
   const router = useRouter({ warn: false }) as
     | ReturnType<typeof useRouter>
     | undefined
-  const [local, setLocal] = useState(asked ?? start)
-  const screen = router ? (asked ?? start) : local
+  // Without a router, the screen follows `start` until a step is taken:
+  // a draft read once the page is in the browser (#1690) moves it.
+  const [local, setLocal] = useState<StepScreenId | null>(asked)
+  const screen = router ? (asked ?? start) : (local ?? start)
   const [seen, setSeen] = useState(screen)
   const [direction, setDirection] = useState<'forward' | 'back' | null>(null)
   if (seen !== screen) {

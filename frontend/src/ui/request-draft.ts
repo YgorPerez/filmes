@@ -62,6 +62,15 @@ export function subscribeRequestDraft(listener: () => void): () => void {
 
 export const requestDraftRevision = (): number => revision
 
+/** The saved draft's text at a revision of the store: read again only
+ * when the revision moves (a save as she types does not move it, so the
+ * page does not read it again under her). The server's revision, -1, has
+ * no draft: the storage is the browser's. */
+export const requestDraftAt = (
+  owner: string | undefined,
+  at: number,
+): string | null => (owner && at >= 0 ? storedRequestDraft(owner) : null)
+
 /** Saves without `changed()`: the form itself writes this as she types,
  * and the page reading it again would remount the form under her. */
 export function saveRequestDraft(owner: string, draft: RequestDraft): void {
