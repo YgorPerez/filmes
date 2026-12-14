@@ -101,6 +101,7 @@ describe('readDiff', () => {
         ),
         diff('.github/suppression-ceiling.json', '+    "fallow-ignore": 1,'),
         diff('.github/test-ceiling.json', '+    "frontend/src/a.test.ts": 9,'),
+        diff('.github/code-budget.json', '+      "files": 1600,'),
       ].join('\n'),
     )
     expect([...read.configuration.keys()]).toEqual([
@@ -108,6 +109,7 @@ describe('readDiff', () => {
       'packages/rules/package.json',
       '.github/suppression-ceiling.json',
       '.github/test-ceiling.json',
+      '.github/code-budget.json',
     ])
   })
   it('a deleted auditor configuration is listed too', () => {
