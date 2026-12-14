@@ -560,7 +560,12 @@ export async function pushAlert(
   const status = await (operations.pushAlertStatus
     ? operations.pushAlertStatus()
     : operations.pushStatus())
-  return status.exitCode === 0 && status.output.alert ? status.output : null
+  if (status.exitCode !== 0 || !status.output.alert) return null
+  if (operations.pushAlertStatus && status.output.queued.length === 0) {
+    const full = await operations.pushStatus()
+    if (full.exitCode === 0) return full.output
+  }
+  return status.output
 }
 
 const back = (query: string) => destination(`/operacoes?${query}`)
