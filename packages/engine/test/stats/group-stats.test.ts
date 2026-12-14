@@ -1,9 +1,10 @@
-import { expect, test } from 'vite-plus/test'
+import { describe, expect, test } from 'vite-plus/test'
 import {
   answerBillboard,
   castVotes,
   deleteSession,
   groupStats,
+  householdHistory,
   parseYaml,
   recommendSession,
   recordFeedback,
@@ -29,7 +30,7 @@ import {
   type RunOptions,
   type Vars,
 } from '../../src/index.ts'
-import { doc, useFixture, type Fixture } from '../fixture.ts'
+import { doc, suiteFixture, useFixture, type Fixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 import { zipOf } from '../imports/zip.ts'
 import { RECORDINGS } from '../sources/support.ts'
@@ -452,16 +453,15 @@ test('the Compatibilidade of each pair, as on the Pessoa’s page', async () => 
 // Vôlei Bruno hated the film and Quim loved it, in the Casa da Praia the
 // other way round, and a night of the two with no Casa counts in neither.
 
+const recommend = async (fixture: Fixture, request: RecommendSessionRequest) =>
+  fixture.ok(recommendSession({ count: 5, ...request }), undefined, AS_BRUNO)
+
 const householdStatsTold = async (
   fixture: Fixture,
   request: RecommendSessionRequest,
   ratings: string[],
 ) => {
-  const { session } = await fixture.ok(
-    recommendSession({ count: 5, ...request }),
-    undefined,
-    AS_BRUNO,
-  )
+  const { session } = await recommend(fixture, request)
   await fixture.ok(
     recordFeedback({
       session: session.id,
@@ -496,20 +496,23 @@ const twoCasas = async (fixture: Fixture) => {
     { attendees: [], household: praia },
     ['bruno=5', 'quim=1'],
   )
-  const noCasa = await householdStatsTold(
-    fixture,
-    { attendees: ['bruno', 'quim'] },
-    ['bruno=3', 'quim=3'],
-  )
-  return { volei, praia, voleiNight, praiaNight, noCasa }
+  return { volei, praia, voleiNight, praiaNight }
 }
+
+const householdStats = suiteFixture(async (fixture) => {
+  const nights = await twoCasas(fixture)
+  await householdStatsTold(fixture, { attendees: ['bruno', 'quim'] }, [
+    'bruno=3',
+    'quim=3',
+  ])
+  return { fixture, ...nights }
+})
 
 const statsOf = (fixture: Fixture, household: string) =>
   fixture.ok(groupStats({ household }), undefined, AS_BRUNO)
 
 test('two Casas sharing their Pessoas each count only their own Sessions', async () => {
-  const fixture = useFixture()
-  const { volei, praia, voleiNight, praiaNight } = await twoCasas(fixture)
+  const { fixture, volei, praia, voleiNight, praiaNight } = householdStats()
 
   const inVolei = await statsOf(fixture, volei)
   const inPraia = await statsOf(fixture, praia)
@@ -529,8 +532,7 @@ test('two Casas sharing their Pessoas each count only their own Sessions', async
 })
 
 test('the Satisfação series reads the Casa’s window, not every Session', async () => {
-  const fixture = useFixture()
-  const { volei, praia } = await twoCasas(fixture)
+  const { fixture, volei, praia } = householdStats()
 
   const points = async (household: string) =>
     (await statsOf(fixture, household)).satisfaction.map((p) =>
@@ -553,8 +555,7 @@ test('the Satisfação series reads the Casa’s window, not every Session', asy
 })
 
 test('a Casa she is not in does not exist, and the Casa takes no Pessoas besides', async () => {
-  const fixture = useFixture()
-  const { volei } = await twoCasas(fixture)
+  const { fixture, volei } = householdStats()
 
   const outsider = await fixture.run(
     groupStats({ household: volei }),
@@ -622,6 +623,158 @@ test('a member whose Conta sees not every other member still reads the Casa', as
 
   expect(stats.people).toEqual(['bruno', 'quim', 'iara', 'teo'])
   expect(stats.sessions).toBe(0)
+})
+
+describe('the Satisfação of a Session with a Casa', () => {
+  test('reads only its Casa’s Sessions, when two Casas share the Pessoas', async () => {
+    const fixture = useFixture()
+    const { volei, praia } = await twoCasas(fixture)
+
+    const inVolei = await recommend(fixture, {
+      attendees: [],
+      household: volei,
+    })
+    const inPraia = await recommend(fixture, {
+      attendees: [],
+      household: praia,
+    })
+    const anywhere = await recommend(fixture, {
+      attendees: ['bruno', 'quim'],
+    })
+
+    expect(inVolei.satisfaction).toEqual({ bruno: 0.1111, quim: 1 })
+    expect(inPraia.satisfaction).toEqual({ bruno: 1, quim: 0.1111 })
+    // Without a Casa, both nights count, as before (#176).
+    expect(anywhere.satisfaction).toEqual({ bruno: 0.5556, quim: 0.5556 })
+  })
+
+  test('a redo of the Casa’s Session keeps reading its Casa', async () => {
+    const fixture = useFixture()
+    const { volei } = await twoCasas(fixture)
+    const { session } = await recommend(fixture, {
+      attendees: [],
+      household: volei,
+    })
+
+    const redone = await recommend(fixture, {
+      attendees: ['bruno', 'quim'],
+      session: session.id,
+    })
+
+    expect(redone.satisfaction).toEqual({ bruno: 0.1111, quim: 1 })
+  })
+
+  test('a Casa with no told Session yet falls back to every Session', async () => {
+    const fixture = useFixture()
+    await twoCasas(fixture)
+    const nova = await casa(fixture, 'Casa Nova')
+
+    const out = await recommend(fixture, { attendees: [], household: nova })
+
+    expect(out.satisfaction).toEqual({ bruno: 0.5556, quim: 0.5556 })
+  })
+
+  test('the satisfaction now of a Session reads its Casa', async () => {
+    const fixture = useFixture()
+    const { volei } = await twoCasas(fixture)
+    const { session } = await recommend(fixture, {
+      attendees: [],
+      household: volei,
+    })
+    const now = (id?: string) =>
+      fixture.ok(satisfactionNow(['bruno', 'quim'], id), undefined, AS_BRUNO)
+
+    expect((await now(session.id)).people.map((p) => p.satisfaction)).toEqual([
+      0.1111, 1,
+    ])
+    expect((await now(session.id)).people[0]?.line).toBe(
+      'Nas últimas noites, você gostou menos (deu 2 de 10 a Pequenos Milagres). A escolha puxa para o seu lado.',
+    )
+    expect((await now()).people.map((p) => p.satisfaction)).toEqual([
+      0.5556, 0.5556,
+    ])
+  })
+})
+
+describe('the Casa’s history', () => {
+  test('lists its Sessions, the latest first, with the film and the reactions, and each member’s Satisfação there', async () => {
+    const fixture = useFixture()
+    const { volei, voleiNight } = await twoCasas(fixture)
+    const second = await householdStatsTold(
+      fixture,
+      { attendees: [], household: volei },
+      ['bruno=4', 'quim=4'],
+    )
+    const { session: open } = await recommend(fixture, {
+      attendees: [],
+      household: volei,
+    })
+
+    const history = await fixture.ok(
+      householdHistory({ household: volei }),
+      undefined,
+      AS_BRUNO,
+    )
+
+    expect(history.household).toBe(volei)
+    expect(history.sessions.map((s) => s.id)).toEqual([
+      open.id,
+      second,
+      voleiNight,
+    ])
+    expect(history.sessions[0]).toMatchObject({
+      open: true,
+      chosen: null,
+      chosenTitle: null,
+      reactions: [],
+    })
+    expect(history.sessions[2]).toEqual({
+      id: voleiNight,
+      date: '2026-11-20',
+      open: false,
+      attendees: ['bruno', 'quim'],
+      chosen: 'tt9000601',
+      chosenTitle: 'Pequenos Milagres',
+      reactions: [
+        { person: 'bruno', rating: 2, report: null, comment: null },
+        { person: 'quim', rating: 10, report: null, comment: null },
+      ],
+    })
+    // Bruno: (0,111 + 0,778) / 2; Quim: (1 + 0,778) / 2.
+    expect(history.satisfaction).toEqual([
+      { person: 'bruno', satisfaction: 0.4444, sessions: 2 },
+      { person: 'quim', satisfaction: 0.8889, sessions: 2 },
+    ])
+  })
+
+  test('a Casa with no told Session has no Satisfação, and another Dono does not see it', async () => {
+    const fixture = useFixture()
+    const nova = await casa(fixture, 'Casa Nova')
+    await householdStatsTold(fixture, { attendees: ['bruno', 'quim'] }, [
+      'bruno=1',
+      'quim=5',
+    ])
+
+    const history = await fixture.ok(
+      householdHistory({ household: nova }),
+      undefined,
+      AS_BRUNO,
+    )
+
+    expect(history.sessions).toEqual([])
+    expect(history.satisfaction).toEqual([
+      { person: 'bruno', satisfaction: null, sessions: 0 },
+      { person: 'quim', satisfaction: null, sessions: 0 },
+    ])
+    const refused = await fixture.run(
+      householdHistory({ household: nova }),
+      undefined,
+      { owner: 'vera' },
+    )
+    expect(refused.exitCode === 0 ? null : refused.output.error.code).toBe(
+      'unknown_household',
+    )
+  })
 })
 
 // Compare
