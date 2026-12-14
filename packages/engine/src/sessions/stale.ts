@@ -3,6 +3,7 @@
 // Aposta never learn, so the home asks how each went. A read: no rule
 // changes, nothing is written.
 
+import { withMarkdown } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import { pyStrValue } from '../data/yaml.ts'
 import { Owner } from '../runtime/Owner.ts'
@@ -42,21 +43,28 @@ const staleOf = (
  * Dono logged in. */
 export const staleSessions = Effect.gen(function* () {
   const owner = yield* Owner
-  const { today } = yield* Run
   const sessions: StaleSession[] = []
   if (owner === null) return { sessions }
-  for (const id of yield* sessionIds) {
-    const file = yield* readSession(id).pipe(
-      Effect.catchIf(
-        (error) => error.code === 'deleted_session',
-        () => Effect.succeed(null),
-      ),
-    )
-    const stale = file && staleOf(id, file.frontmatter, owner, today)
-    if (stale) sessions.push(stale)
-  }
-  sessions.sort((a, b) =>
-    a.date === b.date ? b.id.localeCompare(a.id) : b.date.localeCompare(a.date),
+  const { today } = yield* Run
+  return yield* withMarkdown(
+    ['sessions'],
+    Effect.gen(function* () {
+      for (const id of yield* sessionIds) {
+        const file = yield* readSession(id).pipe(
+          Effect.catchIf(
+            (error) => error.code === 'deleted_session',
+            () => Effect.succeed(null),
+          ),
+        )
+        const stale = file && staleOf(id, file.frontmatter, owner, today)
+        if (stale) sessions.push(stale)
+      }
+      sessions.sort((a, b) =>
+        a.date === b.date
+          ? b.id.localeCompare(a.id)
+          : b.date.localeCompare(a.date),
+      )
+      return { sessions }
+    }),
   )
-  return { sessions }
 })

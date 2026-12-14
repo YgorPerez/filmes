@@ -245,11 +245,8 @@ describe('the shelves', () => {
     const shown = out.shelves.flatMap(ids)
     expect(new Set(shown).size).toBe(shown.length)
     const above = new Set(ids(shelf(out, 'for_you')))
-    expect(ids(shelf(out, 'mood', 'leve'))).toEqual(
-      leve.films
-        .map((f) => f.id)
-        .filter((id) => !above.has(id))
-        .slice(0, 12),
+    expect(shelf(out, 'mood', 'leve')?.films).toEqual(
+      leve.films.filter((film) => !above.has(film.id)).slice(0, 12),
     )
   })
 

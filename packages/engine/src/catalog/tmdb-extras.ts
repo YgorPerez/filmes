@@ -378,15 +378,18 @@ export const loadTmdbExtras = (
     }
   })
 
-/** The prefetched extras of a film, or `undefined` when the dump had none. */
-export const storedExtras = (
-  db: Connection,
-  film: string,
-): Effect.Effect<FilmDetailsExtras | undefined, SqliteError> =>
+/** Prefetched extras by film, absent when the dump had none. */
+export const storedExtras = (db: Connection, films: readonly string[]) =>
   Effect.map(
-    db.get('SELECT json FROM tmdb_extras WHERE filme_id = ?', film),
-    (row) =>
-      row === undefined
-        ? undefined
-        : (JSON.parse(text(row, 'json')) as FilmDetailsExtras),
+    db.all(
+      'SELECT filme_id,json FROM tmdb_extras WHERE filme_id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(films),
+    ),
+    (rows) =>
+      new Map(
+        rows.map((row) => [
+          text(row, 'filme_id'),
+          JSON.parse(text(row, 'json')) as FilmDetailsExtras,
+        ]),
+      ),
   )

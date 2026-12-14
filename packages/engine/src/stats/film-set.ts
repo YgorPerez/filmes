@@ -113,8 +113,10 @@ export const filmSet = (
       Effect.map(db.all(sql, person, open), (rows) =>
         rows.map((row) => text(row, 'filme_id')),
       )
-    const films = yield* ids(SEEN)
-    return { ...base, films, repeats: yield* ids(REPEATS) }
+    const [films, repeats] = yield* Effect.all([ids(SEEN), ids(REPEATS)], {
+      concurrency: 'unbounded',
+    })
+    return { ...base, films, repeats }
   })
 
 /** The set with only `films`: a Lista's films she saw in the period, and

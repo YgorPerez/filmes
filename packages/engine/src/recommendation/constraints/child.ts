@@ -217,15 +217,16 @@ const readRatings = (
 /** The rating another country's system gives a film the Catálogo has no
  * ClassInd for, as the child Restrição would read it and the card says it
  * (#1222): the Ficha shows it. Null with ClassInd, or with none stored. */
-export const convertedRatingOf = (
-  db: Connection,
-  film: string,
-): Effect.Effect<ChildRating | null, SqliteError> =>
-  Effect.map(readRatings(db, [film]), (ratings) => {
-    const row = ratings.get(film)
-    if (row === undefined || !row.converted) return null
-    return childRatingOf(childLine(row.rating, fromOf(row))) ?? null
-  })
+export const convertedRatings = (db: Connection, films: readonly string[]) =>
+  Effect.map(
+    readRatings(db, films),
+    (ratings) =>
+      (film: string): ChildRating | null => {
+        const row = ratings.get(film)
+        if (row === undefined || !row.converted) return null
+        return childRatingOf(childLine(row.rating, fromOf(row))) ?? null
+      },
+  )
 
 /** A show's verdict by its TMDB content rating; out with none. */
 const showRating = (age: number, showId: string) =>

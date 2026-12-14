@@ -347,7 +347,7 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
     )
 }
 
-const linkEvidence = (path: LinkPath, into: EvidenceOutput) =>
+const linkEvidence = (path: LinkPath) =>
   Effect.gen(function* () {
     const { db } = path.round
     const params = [LINK_PREDICATE[path.link], path.person] as const
@@ -359,38 +359,41 @@ const linkEvidence = (path: LinkPath, into: EvidenceOutput) =>
     }
 
     const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
-    for (const row of yield* byEntityWalk
+    const edges = yield* byEntityWalk
       ? db.all(
           EDGES_BY_ENTITY,
           params[0],
           JSON.stringify([...byEntity.keys()]),
           candidatesJson(path.round),
         )
-      : db.all(EDGES, ...params, candidatesJson(path.round))) {
-      const candidate = text(row, 'candidato')
-      const linked = (byEntity.get(text(row, 'entidade_id')) ?? []).filter(
-        (s) => text(s, 'filme_id') !== candidate,
-      )
-      const [first] = linked
-      if (first === undefined) continue
-      const credited = numOrNull(row, 'principal')
-      const principal = credited === null ? null : credited !== 0
-      const adjust = (strength: Strength): Strength =>
-        castStrength(strength, principal)
-      edgeEvidence(
-        path,
-        {
-          row,
-          candidate,
-          entity: text(first, 'entidade'),
-          portuguese: num(first, 'entidade_pt') === 1,
-          linked,
-          genres: genresOf(row),
-          adjust,
-          link: `${path.link}:${text(row, 'entidade_id')}`,
-        },
-        into,
-      )
+      : db.all(EDGES, ...params, candidatesJson(path.round))
+    return (into: EvidenceOutput) => {
+      for (const row of edges) {
+        const candidate = text(row, 'candidato')
+        const linked = (byEntity.get(text(row, 'entidade_id')) ?? []).filter(
+          (s) => text(s, 'filme_id') !== candidate,
+        )
+        const [first] = linked
+        if (first === undefined) continue
+        const credited = numOrNull(row, 'principal')
+        const principal = credited === null ? null : credited !== 0
+        const adjust = (strength: Strength): Strength =>
+          castStrength(strength, principal)
+        edgeEvidence(
+          path,
+          {
+            row,
+            candidate,
+            entity: text(first, 'entidade'),
+            portuguese: num(first, 'entidade_pt') === 1,
+            linked,
+            genres: genresOf(row),
+            adjust,
+            link: `${path.link}:${text(row, 'entidade_id')}`,
+          },
+          into,
+        )
+      }
     }
   })
 
@@ -432,37 +435,54 @@ const collectionEvidence = Effect.fnUntraced(function* (
   }
 })
 
+const contentPaths = Effect.fnUntraced(function* (
+  round: Round,
+  person: string,
+) {
+  const { weights } = round
+  const scale = scaleOf(round, person)
+  const paths: LinkPath[] = []
+  const own = round.linkWeights?.get(person)
+
+  for (const [link, linkWeight] of Object.entries(weights.path.weight)) {
+    if (!isLink(link)) {
+      return yield* engineError(
+        'invalid_config',
+        `[path.weight] ${link}: o caminho de conteúdo não sabe redigir esse predicado`,
+      )
+    }
+    const weight = own?.[link] ?? linkWeight
+    if (weight === 0) continue
+    const path = {
+      round,
+      person,
+      scale,
+      link,
+      weight,
+      wording: WORDING[link],
+      entityLabel:
+        link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
+    }
+    paths.push(path)
+  }
+  return paths
+})
+
 export const content: Signal = {
   module: 'conteudo',
   forPerson: (round, person) =>
     Effect.gen(function* () {
-      const { weights } = round
-      const scale = scaleOf(round, person)
       const out: Evidence[] = []
       const seeds = new Map<string, Evidence>()
-      const own = round.linkWeights?.get(person)
-
-      for (const [link, linkWeight] of Object.entries(weights.path.weight)) {
-        if (!isLink(link)) {
-          return yield* engineError(
-            'invalid_config',
-            `[path.weight] ${link}: o caminho de conteúdo não sabe redigir esse predicado`,
-          )
-        }
-        const weight = own?.[link] ?? linkWeight
-        if (weight === 0) continue
-        const path = {
-          round,
-          person,
-          scale,
-          link,
-          weight,
-          wording: WORDING[link],
-          entityLabel:
-            link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
-        }
-        yield* linkEvidence(path, { out, seeds })
-        if (link === 'series')
+      const paths = yield* contentPaths(round, person)
+      // Fetch links together but fold their evidence in vocabulary order.
+      const links = yield* Effect.forEach(paths, linkEvidence, {
+        concurrency: 'unbounded',
+      })
+      for (const [index, add] of links.entries()) {
+        const path = paths[index]!
+        add({ out, seeds })
+        if (path.link === 'series')
           yield* collectionEvidence(
             {
               ...path,

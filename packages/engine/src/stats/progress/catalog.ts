@@ -81,7 +81,7 @@ export interface WatchlistProgress {
   readonly titles: readonly ProgressFilm[]
 }
 
-const TOP_RATED = `
+export const TOP_RATED = `
 SELECT id FROM filmes
 WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL
 ORDER BY nota_imdb DESC, votos DESC, id

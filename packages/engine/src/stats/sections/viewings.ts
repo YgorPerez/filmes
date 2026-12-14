@@ -243,11 +243,14 @@ export const progress = (
   config: ProgressConfig,
   filmLists: ReadonlyArray<ListInView>,
 ) =>
-  Effect.all({
-    lists: curatedListsProgress(db, set, config, tuning.max_films),
-    awards: awardsProgress(db, set, config, tuning.max_films),
-    topRated: topRatedProgress(db, set, tuning),
-    series: seriesProgress(db, set, tuning.max_films),
-    watchlist: watchlistProgress(db, set, tuning.max_films),
-    filmLists: filmListsProgress(db, set, filmLists, tuning.max_films),
-  })
+  Effect.all(
+    {
+      lists: curatedListsProgress(db, set, config, tuning.max_films),
+      awards: awardsProgress(db, set, config, tuning.max_films),
+      topRated: topRatedProgress(db, set, tuning),
+      series: seriesProgress(db, set, tuning.max_films),
+      watchlist: watchlistProgress(db, set, tuning.max_films),
+      filmLists: filmListsProgress(db, set, filmLists, tuning.max_films),
+    },
+    { concurrency: 'unbounded' },
+  )

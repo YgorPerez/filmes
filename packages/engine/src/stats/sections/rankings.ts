@@ -104,15 +104,18 @@ export const crew = (
 ): Effect.Effect<StatsCrew, SqliteError> => {
   const rank = (predicate: string, filter?: string) =>
     ranking(db, set, edges(predicate, filter), tuning)
-  return Effect.all({
-    directors: directors(db, set, tuning),
-    cast: rank('elenco', ` AND ${TOP_BILLED}`),
-    writers: rank('roteiro'),
-    cinematographers: rank('fotografia'),
-    producers: rank('produtor'),
-    composers: rank('musica'),
-    studios: rank('estudio'),
-  })
+  return Effect.all(
+    {
+      directors: directors(db, set, tuning),
+      cast: rank('elenco', ` AND ${TOP_BILLED}`),
+      writers: rank('roteiro'),
+      cinematographers: rank('fotografia'),
+      producers: rank('produtor'),
+      composers: rank('musica'),
+      studios: rank('estudio'),
+    },
+    { concurrency: 'unbounded' },
+  )
 }
 
 // Themes (#618): the Tag Genome tags of her films and the Climas, each a
@@ -167,9 +170,17 @@ const moods = (
   Effect.gen(function* () {
     const films = yield* filmRows(db, set)
     const rows: Array<Row> = []
-    for (const mood of yield* readMoods) {
-      if (mood.popularity !== null) continue
-      const of = yield* moodFilms(db, [mood], weights, asJson(set.films), 'few')
+    const vocabulary = (yield* readMoods).filter((m) => m.popularity === null)
+    const membership = yield* Effect.forEach(
+      vocabulary,
+      (mood) =>
+        Effect.map(
+          moodFilms(db, [mood], weights, asJson(set.films), 'few'),
+          (of) => ({ mood, of }),
+        ),
+      { concurrency: 'unbounded' },
+    )
+    for (const { mood, of } of membership) {
       for (const row of films)
         if (of.has(text(row, 'filme_id')))
           rows.push({ ...row, chave: mood.name, rotulo: mood.name })
@@ -184,8 +195,11 @@ export const themes = (
 ): Effect.Effect<StatsThemes, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
-    return yield* Effect.all({
-      tags: tags(db, set, tuning, weights),
-      moods: moods(db, set, tuning, weights),
-    })
+    return yield* Effect.all(
+      {
+        tags: tags(db, set, tuning, weights),
+        moods: moods(db, set, tuning, weights),
+      },
+      { concurrency: 'unbounded' },
+    )
   })
