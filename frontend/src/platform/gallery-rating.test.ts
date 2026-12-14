@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The Galeria's rating mode (#569) on the real engine fixture: whose taste
 // the logged-in Dono rates, the films that Pessoa has not seen, and Pronto,
 // which writes her Notas and her "Vi, sem nota" in one commit.

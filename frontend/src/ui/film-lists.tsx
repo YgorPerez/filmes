@@ -1,8 +1,8 @@
-import { createSubmit } from '#/content/list-mutations'
+import { field } from '#/content/form-fields'
+import { createList } from '#/content/list-mutations'
 import { MutationForm } from '#/ui/post-form'
 import type { FilmListJson } from '@filmes/engine'
 import {
-  LIST_ACTIONS,
   listEditorPath,
   type ListDone,
   type ListRefusal,
@@ -40,8 +40,9 @@ export function MyListsScreen({
       )}
       <Panel id="nova-lista" title={text.create.title} lead={text.create.lead}>
         <MutationForm
-          submit={createSubmit}
-          action={LIST_ACTIONS.create}
+          submit={(_, form) =>
+            createList({ data: { title: field(form, 'titulo') ?? '' } })
+          }
           className="flex flex-wrap items-end gap-2"
         >
           <div className="min-w-0 flex-1 basis-[220px]">
@@ -56,27 +57,32 @@ export function MyListsScreen({
           <Button type="submit">{text.create.submit}</Button>
         </MutationForm>
       </Panel>
-      {lists === null ? (
-        <Notice tone="alert">{text.unavailable}</Notice>
-      ) : lists.length === 0 ? (
-        <EmptyState icon="list" title={text.empty}>
-          {text.emptyHint}
-        </EmptyState>
-      ) : (
-        <LinkList
-          items={lists.map((list) => ({
-            href: listEditorPath(list.id),
-            label: list.title,
-            hint: [
-              FILM_LIST.films(list.items.length),
-              list.ranked && FILM_LIST.ranked,
-              list.visibility === 'private' && FILM_LIST.private,
-            ]
-              .filter(Boolean)
-              .join(', '),
-          }))}
-        />
-      )}
+      <Lists lists={lists} />
     </Screen>
+  )
+}
+
+function Lists({ lists }: { lists: readonly FilmListJson[] | null }) {
+  const text = MY_LISTS_COPY
+  return lists === null ? (
+    <Notice tone="alert">{text.unavailable}</Notice>
+  ) : lists.length === 0 ? (
+    <EmptyState icon="list" title={text.empty}>
+      {text.emptyHint}
+    </EmptyState>
+  ) : (
+    <LinkList
+      items={lists.map((list) => ({
+        href: listEditorPath(list.id),
+        label: list.title,
+        hint: [
+          FILM_LIST.films(list.items.length),
+          list.ranked && FILM_LIST.ranked,
+          list.visibility === 'private' && FILM_LIST.private,
+        ]
+          .filter(Boolean)
+          .join(', '),
+      }))}
+    />
   )
 }

@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // Recomendar reads the sentence of Nova Sessão (#1071): a sentence "Ler"
 // did not read goes into the request, under what the Dono set, and the
 // Cartaz's note says what it read.

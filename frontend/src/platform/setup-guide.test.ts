@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // Excluir Sessão through the app (#370, #546, #936): the form's mode, where
 // it goes back to, and the engine's refusal. Who posted is faked (the
 // login has its own tests); the engine is the real one, on the fixture.

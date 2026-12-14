@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // Moderação on the app (#604, map #459), on the real engine fixture: the
 // forms of `/moderacao/acao` (Denunciar, Bloquear, Desbloquear and the
 // admins' Ocultar, Manter and Ocultar perfil), the admins' queue, her

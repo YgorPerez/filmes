@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The Diário page (#593) on the real engine fixture: her entries, newest
 // first, and the one form route that registers, edits and removes an entry.
 import { makeEngine } from '@filmes/engine'

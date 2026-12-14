@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // Continuar assistindo (#520): what the home and her page read of her shows,
 // and the marking forms, over a stand-in engine.
 import { makeEngine, type Outcome } from '@filmes/engine'

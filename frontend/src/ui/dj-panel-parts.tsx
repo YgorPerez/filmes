@@ -1,4 +1,4 @@
-import { controlValues } from './post-form'
+import { controlValues } from '#/content/form-fields'
 import type { PanelSlider } from '@filmes/engine'
 import { useId, type CSSProperties } from 'react'
 import { panelDefaultField, panelField } from '#/content/session-request'

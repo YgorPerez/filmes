@@ -1,5 +1,5 @@
 import { feedbackActionSubmit } from '#/content/billboard-mutations'
-import { controlValues } from './post-form'
+import { controlValues } from '#/content/form-fields'
 import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ComponentProps } from 'react'

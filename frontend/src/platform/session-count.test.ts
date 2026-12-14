@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // `POST /sessoes/nova/contar` (#1634): the form counted as the Dono, JSON
 // back, nothing written; another site's form or no Dono is refused.
 import type { Outcome } from '@filmes/engine'

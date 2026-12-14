@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The Stremio add-on on the server (#698): the manifest, the catalogs and
 // the `subtitles` request that marks a film as opened, by the token in the
 // path; and the Pessoa's ficha that connects, disconnects and answers the

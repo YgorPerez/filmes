@@ -1,4 +1,4 @@
-import { controlValues } from './post-form'
+import { controlValues } from '#/content/form-fields'
 import { useEffect, useRef, useState } from 'react'
 import {
   GALLERY_PATH,

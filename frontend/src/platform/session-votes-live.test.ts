@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // Each não saved the moment she taps it on the Link, its Desfazer, her
 // batch from the list they rebuilt, and her Nada agradou? (#1586).
 import { join } from 'node:path'

@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // Como o app escolhe on the web (#1000): the screen reads her settings, the
 // form saves what she picked (only what is off the default stays), "Voltar
 // ao padrão" takes them all back, and a value the engine refuses or a post

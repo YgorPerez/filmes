@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // Nova Sessão from a Casa (#489): the Casa's chip fills the form with its
 // members and Padrões, "Ler" reads "lá em casa", and the Session opened
 // from the form records the Casa; the Sessions list names it.

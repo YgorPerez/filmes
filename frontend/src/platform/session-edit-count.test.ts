@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // `POST /sessoes/<id>/pedido/contar` (#1640): Editar o pedido's form
 // counted as its save reads it, with the Session's kind, as the Dono;
 // nothing written; another site's form or no Dono is refused.

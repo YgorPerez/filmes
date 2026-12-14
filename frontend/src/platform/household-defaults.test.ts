@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // A Casa's Padrões (#489): the form's post sets the defaults as the Dono,
 // over the engine on the fixture.
 import { makeEngine, readHousehold, type Outcome } from '@filmes/engine'

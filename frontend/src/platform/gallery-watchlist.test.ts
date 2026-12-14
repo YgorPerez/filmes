@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The Galeria's "Quero ver" (#566) on the real engine fixture: the toggle
 // in a poster's menu puts the film on the logged-in Dono's Lista do filmes
 // and takes it off, and a film only an import brought stays where it is.

@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The rating screen (#144) on the real engine fixture: the Fila de Notas the
 // page shows, and "Pronto", which writes the draft's Notas in one go.
 import { makeEngine } from '@filmes/engine'

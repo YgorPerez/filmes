@@ -1,9 +1,9 @@
-import { cloneSubmit } from '#/content/list-mutations'
+import { cloneList } from '#/content/list-mutations'
 import { MutationForm } from '#/ui/post-form'
 import { AppLink } from '#/ui/app-link'
 import type { FilmListJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
-import { LIST_ACTIONS, listEditorPath } from '#/content/list-form'
+import { listEditorPath } from '#/content/list-form'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
@@ -175,10 +175,7 @@ function ListActions({
   if (viewer === 'visitor') return null
   return (
     <MutationForm
-      submit={cloneSubmit}
-      values={{ id: id }}
-
-      action={LIST_ACTIONS.clone}
+      submit={() => cloneList({ data: { id } })}
       className="flex flex-col items-start gap-1.5 font-ui"
     >
       <button type="submit" className={buttonClass({ variant: 'secondary' })}>

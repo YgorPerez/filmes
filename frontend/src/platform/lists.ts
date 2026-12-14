@@ -1,5 +1,4 @@
 import {
-  type Mutation,
   type Result,
   authorize,
   identity,
@@ -11,7 +10,6 @@ import {
 // the page anyone opens under her Perfil, and the four posts (create, save,
 // delete, copy), over the engine's Listas (#595) and its Visibilidade. A
 // Lista someone may not see is the same 404 as one that does not exist.
-// Every post is a plain form: it works before the JavaScript. Server only.
 
 import {
   filmCovers,
@@ -26,15 +24,12 @@ import {
   type ErrorOutput,
   type FilmListJson,
 } from '@filmes/engine'
-import { searchAsked, field } from '#/content/form-fields'
-import {
-  formItems,
-  listEditorPath,
-  MY_LISTS,
-  type ListRefusal,
-} from '#/content/list-form'
+import type { ListEdit } from '#/content/list-mutations'
+import { listEditorPath, MY_LISTS, type ListRefusal } from '#/content/list-form'
 import { appEngine, logEngineError } from './engine'
 import type { Owner } from './owners'
+
+type Command<T> = { http: Request; headers: Headers; data: T }
 
 /** Who looks at a public Lista: her, another logged-in Pessoa (who may
  * copy it), or a visitor with no login. */
@@ -139,67 +134,53 @@ const refused = (path: string, refusal: ListRefusal, hash = '') =>
 /** "Nova lista": a private Lista with the title, in her editor. She makes
  * it public when it is ready. */
 export async function createAction(
-  request: Mutation,
+  request: Command<{ title: string }>,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
   const outcome = await engine.run(
-    listCreate({ title: field(form, 'titulo') ?? '', visibility: 'private' }),
+    listCreate({ title: request.data.title.trim(), visibility: 'private' }),
     as(poster),
   )
   if (outcome.exitCode !== 0) return refused(MY_LISTS, refusalOf(outcome))
   return destination(`${listEditorPath(outcome.output.id)}?feito=criada`)
 }
 
-/** The editor's form: the whole Lista as it stands on screen. A row's
- * button (before the JavaScript) or the search's sends it too: it is saved,
- * with the move done, and the page comes back to where she was. */
 export async function saveAction(
-  request: Mutation,
+  request: Command<ListEdit>,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const form = request.fields
-  const id = field(form, 'id') ?? ''
-  const editor = listEditorPath(id)
-  const { items, moved } = formItems(form)
+  const { query, ...list } = request.data
+  const editor = listEditorPath(list.id)
   const outcome = await engine.run(
-    listEdit({
-      id,
-      title: field(form, 'titulo') ?? '',
-      description: field(form, 'descricao') ?? null,
-      ranked: form.get('numerada') === 'sim',
-      visibility: form.get('visibilidade') === 'publica' ? 'public' : 'private',
-      items,
-    }),
+    listEdit({ ...list, description: list.description || null }),
     as(poster),
   )
   if (outcome.exitCode !== 0) return refused(editor, refusalOf(outcome))
-  const query = field(form, 'buscar')
-  if (query !== undefined && searchAsked(form, 'buscar'))
+  if (query)
     return destination(
       `${editor}?buscar=${encodeURIComponent(query)}#adicionar`,
     )
-  return destination(`${editor}?feito=salva${moved ? '#filmes' : ''}`)
+  return destination(`${editor}?feito=salva`)
 }
 
 /** "Excluir lista": hers, for good. */
 export async function removeAction(
-  request: Mutation,
+  request: Command<{ id: string }>,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const id = field(request.fields, 'id') ?? ''
+  const id = request.data.id
   const outcome = await engine.run(listDelete({ id }), as(poster))
   if (outcome.exitCode !== 0)
     return refused(listEditorPath(id), refusalOf(outcome))
@@ -208,26 +189,32 @@ export async function removeAction(
 
 /** "Copiar para mim": a private copy of a Lista she sees, in her editor. */
 export async function cloneAction(
-  request: Mutation,
+  request: Command<{ id: string }>,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const id = field(request.fields, 'id') ?? ''
+  const id = request.data.id
   const outcome = await engine.run(listClone({ id }), as(poster))
   if (outcome.exitCode !== 0) return refused(MY_LISTS, refusalOf(outcome))
   return destination(`${listEditorPath(outcome.output.id)}?feito=copiada`)
 }
 
-type Action = typeof createAction
-
-/** A post route for the app. */
-const serve = (action: Action) => async (request: Mutation) => {
-  const { owner, origin } = await identity(request.http)
-  return action(request, owner, appEngine(), origin)
-}
+const serve =
+  <T>(
+    action: (
+      request: Command<T>,
+      owner: Owner | null,
+      engine: Engine,
+      origin: string | undefined,
+    ) => Promise<Result>,
+  ) =>
+  async (request: Command<T>) => {
+    const { owner, origin } = await identity(request.http)
+    return action(request, owner, appEngine(), origin)
+  }
 
 export const serveCreate = serve(createAction)
 export const serveSave = serve(saveAction)

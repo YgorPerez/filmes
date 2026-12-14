@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import type { ListEdit } from '#/content/list-mutations'
 import {
   listCreate,
   listGet,
@@ -54,37 +54,26 @@ const withEngine = async <A>(
   }
 }
 
-const post = (
-  path: string,
-  fields: readonly (readonly [string, string])[],
-  origin = ORIGIN,
-) => {
-  const body = new URLSearchParams()
-  for (const [name, value] of fields) body.append(name, value)
-  return mutation({
-    search: new URL(path, ORIGIN).searchParams,
+const command = <T>(data: T, origin = ORIGIN) => {
+  const http = new Request('http://localhost/_serverFn/test', {
+    method: 'POST',
     headers: { origin },
-    fields: body,
   })
+  return { http, headers: http.headers, data }
 }
 
 const location = (response: import('./form-post').Result) => response.to
 
-/** The editor's whole form for `list`, with `extra` fields. */
-const editorForm = (
-  id: string,
-  films: readonly (readonly [string, string])[],
-  extra: readonly (readonly [string, string])[] = [],
-) => [
-  ['id', id] as const,
-  ['titulo', 'Faróis'] as const,
-  ['descricao', 'Os do mar.'] as const,
-  ...films.flatMap(([film, note]) => [
-    ['filme', film] as const,
-    ['nota', note] as const,
-  ]),
-  ...extra,
-]
+const draft = (id: string, changes: Partial<ListEdit> = {}): ListEdit => ({
+  id,
+  title: 'Faróis',
+  description: 'Os do mar.',
+  ranked: false,
+  visibility: 'private',
+  items: [],
+  query: '',
+  ...changes,
+})
 
 describe('a new Lista', () => {
   it('is created private and opens in her editor', async () => {
@@ -92,7 +81,7 @@ describe('a new Lista', () => {
     const ana = await signUp(fixture, 'ana', 'Ana')
     await withEngine(fixture, async (engine) => {
       const response = await createAction(
-        post('/lista/criar', [['titulo', '  Faróis  ']]),
+        command({ title: '  Faróis  ' }),
         ana.owner,
         engine,
         ORIGIN,
@@ -112,21 +101,21 @@ describe('a new Lista', () => {
     const ana = await signUp(fixture, 'ana', 'Ana')
     await withEngine(fixture, async (engine) => {
       const blank = await createAction(
-        post('/lista/criar', [['titulo', ' ']]),
+        command({ title: ' ' }),
         ana.owner,
         engine,
         ORIGIN,
       )
       expect(location(blank)).toBe('/listas?erro=titulo')
       const long = await createAction(
-        post('/lista/criar', [['titulo', 'x'.repeat(101)]]),
+        command({ title: 'x'.repeat(101) }),
         ana.owner,
         engine,
         ORIGIN,
       )
       expect(location(long)).toBe('/listas?erro=longo')
       const foreign = await createAction(
-        post('/lista/criar', [['titulo', 'Faróis']], 'https://outro.example'),
+        command({ title: 'Faróis' }, 'https://outro.example'),
         ana.owner,
         engine,
         ORIGIN,
@@ -148,19 +137,15 @@ it('saves the title, the order, the notes, ranked and public', async () => {
   )
   await withEngine(fixture, async (engine) => {
     const response = await saveAction(
-      post(
-        '/lista/salvar',
-        editorForm(
-          list.id,
-          [
-            ['tt9000102', ''],
-            ['tt9000101', '  O farol.  '],
+      command(
+        draft(list.id, {
+          items: [
+            { film: 'tt9000102', note: '' },
+            { film: 'tt9000101', note: '  O farol.  ' },
           ],
-          [
-            ['numerada', 'sim'],
-            ['visibilidade', 'publica'],
-          ],
-        ),
+          ranked: true,
+          visibility: 'public',
+        }),
       ),
       ana.owner,
       engine,
@@ -182,7 +167,7 @@ it('saves the title, the order, the notes, ranked and public', async () => {
   })
 })
 
-it('moves and takes out a film by its button before the JavaScript', async () => {
+it('persists a reordered list and removed films', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   const list = await fixture.ok(
@@ -193,19 +178,18 @@ it('moves and takes out a film by its button before the JavaScript', async () =>
     {},
     ana.as,
   )
-  const films = [
-    ['tt9000101', ''],
-    ['tt9000102', ''],
-    ['tt9000103', ''],
-  ] as const
+  const films = ['tt9000101', 'tt9000102', 'tt9000103'].map((film) => ({
+    film,
+    note: '',
+  }))
   await withEngine(fixture, async (engine) => {
     const up = await saveAction(
-      post('/lista/salvar', editorForm(list.id, films, [['mover', '2:cima']])),
+      command(draft(list.id, { items: [films[0]!, films[2]!, films[1]!] })),
       ana.owner,
       engine,
       ORIGIN,
     )
-    expect(location(up)).toBe(`/listas/${list.id}?feito=salva#filmes`)
+    expect(location(up)).toBe(`/listas/${list.id}?feito=salva`)
     const afterMove = await listEditor(engine, ana.owner, list.id)
     expect(
       afterMove !== null &&
@@ -213,7 +197,7 @@ it('moves and takes out a film by its button before the JavaScript', async () =>
         afterMove.items.map((i) => i.film),
     ).toEqual(['tt9000101', 'tt9000103', 'tt9000102'])
     await saveAction(
-      post('/lista/salvar', editorForm(list.id, films, [['tirar', '0']])),
+      command(draft(list.id, { items: films.slice(1) })),
       ana.owner,
       engine,
       ORIGIN,
@@ -233,17 +217,7 @@ it('saves and comes back with the search the form asked for', async () => {
   const list = await fixture.ok(listCreate({ title: 'Faróis' }), {}, ana.as)
   await withEngine(fixture, async (engine) => {
     const response = await saveAction(
-      post(
-        '/lista/salvar',
-        editorForm(
-          list.id,
-          [],
-          [
-            ['buscar', 'farol'],
-            ['buscar-catalogo', 'sim'],
-          ],
-        ),
-      ),
+      command(draft(list.id, { query: 'farol' })),
       ana.owner,
       engine,
       ORIGIN,
@@ -258,17 +232,14 @@ it('refuses a film not in the Catálogo and a blank title, keeping the Lista', a
   const list = await fixture.ok(listCreate({ title: 'Faróis' }), {}, ana.as)
   await withEngine(fixture, async (engine) => {
     const unknown = await saveAction(
-      post('/lista/salvar', editorForm(list.id, [['tt0000000', '']])),
+      command(draft(list.id, { items: [{ film: 'tt0000000', note: '' }] })),
       ana.owner,
       engine,
       ORIGIN,
     )
     expect(location(unknown)).toBe(`/listas/${list.id}?erro=filme`)
     const blank = await saveAction(
-      post('/lista/salvar', [
-        ['id', list.id],
-        ['titulo', ''],
-      ]),
+      command(draft(list.id, { title: '' })),
       ana.owner,
       engine,
       ORIGIN,
@@ -288,7 +259,7 @@ it("is unknown for someone else's Lista, and so is her save", async () => {
     expect(await listEditor(engine, bia.owner, list.id)).toBe('unknown')
     expect(await listEditor(engine, bia.owner, 'nenhuma')).toBe('unknown')
     const response = await saveAction(
-      post('/lista/salvar', editorForm(list.id, [])),
+      command(draft(list.id)),
       bia.owner,
       engine,
       ORIGIN,
@@ -306,14 +277,14 @@ it('deletes her Lista, and only hers', async () => {
   const list = await fixture.ok(listCreate({ title: 'Faróis' }), {}, ana.as)
   await withEngine(fixture, async (engine) => {
     const refused = await removeAction(
-      post('/lista/excluir', [['id', list.id]]),
+      command({ id: list.id }),
       bia.owner,
       engine,
       ORIGIN,
     )
     expect(location(refused)).toBe(`/listas/${list.id}?erro=falha`)
     const removed = await removeAction(
-      post('/lista/excluir', [['id', list.id]]),
+      command({ id: list.id }),
       ana.owner,
       engine,
       ORIGIN,
@@ -361,7 +332,7 @@ it('shows anyone her public Lista with her name, and copies it for another', asy
     expect(await publicList(engine, 'bia', list.id, null)).toBe('unknown')
 
     const response = await cloneAction(
-      post('/lista/clonar', [['id', list.id]]),
+      command({ id: list.id }),
       bia.owner,
       engine,
       ORIGIN,
@@ -393,7 +364,7 @@ it('is unknown when private, to anyone but her', async () => {
       viewer: 'owner',
     })
     const refused = await cloneAction(
-      post('/lista/clonar', [['id', list.id]]),
+      command({ id: list.id }),
       { person: 'bruno', name: 'Bruno', email: 'b@x.org', admin: false },
       engine,
       ORIGIN,
@@ -435,7 +406,7 @@ it('is null when the engine cannot answer', async () => {
     expect(await listEditor(engine, ana.owner, list.id)).toBeNull()
     expect(await myLists(engine, ana.owner)).toBeNull()
     const failed = await createAction(
-      post('/lista/criar', [['titulo', 'Faróis']]),
+      command({ title: 'Faróis' }),
       ana.owner,
       engine,
       ORIGIN,

@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The Progresso da Casa in the app (#526): what a Casa's page reads of its
 // shows, and its marking forms, over a stand-in engine.
 import { makeEngine, type ErrorCode, type Outcome } from '@filmes/engine'

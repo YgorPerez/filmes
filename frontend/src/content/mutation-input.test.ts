@@ -33,9 +33,11 @@ it('preserves per-film and repeated controls without letting them replace named 
   expect(ballot.validate(data).getAll('nota-tt1')).toEqual(['8', '9'])
   expect(() =>
     ballot.validate({ ...data, ratings: { presente: ['bruno'] } }),
-  ).toThrow()
-  expect(() => ballot.validate(Object.assign({}, data, { yes: [4] }))).toThrow()
+  ).toThrow('Duplicate input')
+  expect(() => ballot.validate(Object.assign({}, data, { yes: [4] }))).toThrow(
+    'Expected text',
+  )
   expect(() =>
     ballot.validate(Object.assign({}, data, { person: false })),
-  ).toThrow()
+  ).toThrow('Expected text')
 })

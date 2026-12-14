@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // Hoje é este (#398): the link suggests tonight's film once everyone voted,
 // the Cartaz's Confirmar records it as the logged-in Dono, and then the
 // link's Votos are closed.

@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The Galeria's Indicação (#567) on the real engine fixture: the poster's
 // menu lists the open Sessions where the logged-in Dono is a Presente, and
 // nominating a film from it answers whether it entered, was already on the

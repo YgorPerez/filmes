@@ -1,4 +1,4 @@
-import { controlValues } from './post-form'
+import { controlValues } from '#/content/form-fields'
 import type { PopularTag, TagMatch } from '@filmes/engine'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { TagAnswer } from '#/platform/catalog-search'

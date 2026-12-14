@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // A Dono's own Programas on the web (#635): saved from Nova Sessão and from
 // Editar o pedido, listed on the form after the fixed ones, edited and
 // taken out on Meu gosto, the fixed ones too (#1154). The real engine over

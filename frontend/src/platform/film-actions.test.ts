@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The film page's actions (#473) on the real engine fixture: each form
 // posts as the logged-in Dono, and the page reads the change back.
 import { makeEngine, type Engine } from '@filmes/engine'

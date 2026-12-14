@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // `/u/<handle>/viu/<film>` (#1682, map #1676): a film of her "Já viu" opens
 // for whoever sees it on her Perfil, with its Curtidas and comments, and
 // is the 404 everywhere else.

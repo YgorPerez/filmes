@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The Link de reivindicação through the app (#521): the keeper's form makes
 // the signed link, the public page reads it, and the Google login that
 // starts from it gives the Pessoa to the account that signs in.

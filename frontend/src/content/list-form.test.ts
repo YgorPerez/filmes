@@ -1,20 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { dropped, formItems, listDone, listRefusal, moved } from './list-form'
+import { dropped, listDone, listRefusal, moved } from './list-form'
 
-const form = (fields: ReadonlyArray<readonly [string, string]>) => {
-  const body = new FormData()
-  for (const [name, value] of fields) body.append(name, value)
-  return body
-}
-
-const rows = [
-  ['filme', 'tt1'],
-  ['nota', 'a'],
-  ['filme', 'tt2'],
-  ['nota', 'b'],
-  ['filme', 'tt3'],
-  ['nota', 'c'],
-] as const
+import { listEdit, editOf } from './list-mutations'
 
 describe('the Listas forms', () => {
   it('keep only the notices and refusals they know', () => {
@@ -42,35 +29,32 @@ describe('the Listas forms', () => {
     expect(dropped(['a', 'b', 'c'], 3, 0)).toEqual(['a', 'b', 'c'])
   })
 
-  it('read the films with their notes, without the empty rows', () => {
-    const body = form([...rows, ['filme', '  '], ['filme', ' tt4 ']])
-    body.append('filme', new Blob(['x']))
-    expect(formItems(body)).toEqual({
-      items: [
-        { film: 'tt1', note: 'a' },
-        { film: 'tt2', note: 'b' },
-        { film: 'tt3', note: 'c' },
-        { film: 'tt4', note: '' },
-      ],
-      moved: false,
+  it('keeps notes with their film and validates each item on the server', () => {
+    const form = new FormData()
+    form.set('titulo', ' Mar ')
+    form.set('buscar', 'farol')
+    form.set('tecla', 'enter')
+    const items = [
+      { film: 'tt1', note: '' },
+      { film: 'tt2', note: 'Rever' },
+    ]
+    const data = editOf('id', items, form)
+    expect(listEdit(data)).toEqual({
+      id: 'id',
+      title: 'Mar',
+      description: '',
+      ranked: false,
+      visibility: 'private',
+      items,
+      query: 'farol',
     })
-  })
-
-  it('do the row button the form came with', () => {
-    const films = (fields: ReadonlyArray<readonly [string, string]>) =>
-      formItems(form([...rows, ...fields])).items.map((item) => item.film)
-    expect(films([['mover', '1:cima']])).toEqual(['tt2', 'tt1', 'tt3'])
-    expect(films([['mover', '1:baixo']])).toEqual(['tt1', 'tt3', 'tt2'])
-    expect(films([['tirar', '0']])).toEqual(['tt2', 'tt3'])
-    expect(formItems(form([...rows, ['tirar', '0']])).moved).toBe(true)
-  })
-
-  it('ignore a row button it cannot read', () => {
-    for (const fields of [
-      [['mover', '1:lado']],
-      [['mover', 'x:cima']],
-      [['tirar', 'x']],
-    ] as const)
-      expect(formItems(form([...rows, ...fields])).moved).toBe(false)
+    expect(() =>
+      listEdit(
+        Object.assign({}, data, { items: [{ film: 'tt1', note: false }] }),
+      ),
+    ).toThrow('Expected list text')
+    expect(() =>
+      listEdit(Object.assign({}, data, { visibility: 'other' })),
+    ).toThrow('Invalid visibility')
   })
 })

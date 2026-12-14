@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 import { join } from 'node:path'
 import {
   confirmTonight,

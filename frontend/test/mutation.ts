@@ -1,5 +1,5 @@
 import type { MutationFields } from '#/content/form-fields'
-import type { Mutation } from './form-post'
+import type { Mutation } from '#/platform/form-post'
 
 /** A server function sees the current request's headers separately from the
  * caller's fields. Only upload mutations carry files. */

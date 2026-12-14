@@ -1,4 +1,4 @@
-import { controlValues } from './post-form'
+import { controlValues } from '#/content/form-fields'
 import { AppLink } from '#/ui/app-link'
 import type { EntityMatch, FilmMatch, FilmRef, ShowMatch } from '@filmes/engine'
 import { titlePath } from '#/content/paths'

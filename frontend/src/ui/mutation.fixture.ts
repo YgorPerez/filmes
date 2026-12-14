@@ -21,9 +21,11 @@ vi.mock('#/content/mutation-call', async (original) => ({
       })
       if (!response.ok || response.status === 204)
         return { status: response.status }
-      const value: unknown = await response.json()
-      return value && typeof value === 'object' && 'to' in value
-        ? value
-        : { value }
+      return answer(await response.json())
     },
 }))
+
+function answer(value: unknown) {
+  if (value && typeof value === 'object' && 'to' in value) return value
+  return { value }
+}

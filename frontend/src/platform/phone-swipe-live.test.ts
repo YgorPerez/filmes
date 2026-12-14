@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The same phone saves each não the moment she taps it, takes it back on
 // Desfazer, and deals a batch of 5 after a deck with no sim (#1586).
 import { join } from 'node:path'

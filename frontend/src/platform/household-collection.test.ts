@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // A Casa's Coleção (#656): the page reads it as the Dono, and the forms'
 // posts put a film in and take it out, over the engine on the fixture.
 import { makeEngine } from '@filmes/engine'

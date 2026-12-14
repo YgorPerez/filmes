@@ -1,4 +1,4 @@
-import { mutation } from './mutation.fixture'
+import { mutation } from '../../test/mutation'
 // The Galeria's one-tap Já vi (#562) on the real engine fixture: a Nota,
 // "Vi, sem nota" or "Já vi, mas reveria" written to the logged-in Dono's
 // own file, the stamp it gives back, and "Desfazer".
