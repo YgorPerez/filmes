@@ -33,6 +33,7 @@ function instrument(
 }
 
 export async function measureQueries(
+  warm: () => Promise<unknown>,
   run: () => Promise<unknown>,
   checkPlan: (sql: string, explain: () => string[]) => void,
 ) {
@@ -63,7 +64,14 @@ export async function measureQueries(
           })
       },
     },
-    run,
+    async () => {
+      await warm()
+      if (counts.usersOpens !== 1)
+        throw new Error('Expected one cold users open')
+      counts.usersOpens = 0
+      counts.usersQueries = 0
+      await run()
+    },
   )
   return counts
 }

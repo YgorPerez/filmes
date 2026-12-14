@@ -45,7 +45,8 @@ import { exportData, type DataExported } from './export.ts'
 import { git, runGit } from './git.ts'
 import { sqliteStoreOnly } from './import.ts'
 import { REMOTE, repoOf, type PushStatus } from './push.ts'
-import { closeUsers, openUsers } from './users-db.ts'
+import type { DatabasePool } from '../sqlite/pool.ts'
+import { releaseUsers, openUsers } from './users-db.ts'
 
 /** The hour of the night the job runs, in São Paulo. */
 const NIGHTLY_HOUR = 4
@@ -138,7 +139,12 @@ const removeCopies = (folder: string, pick: (names: string[]) => string[]) =>
 
 /** The copies too old to keep, then `VACUUM INTO` tonight's copy
  * (replacing one of the same day), then the rotation. */
-const backUp = (usersPath: string, folder: string, date: string) =>
+const backUp = (
+  pool: DatabasePool,
+  usersPath: string,
+  folder: string,
+  date: string,
+) =>
   Effect.gen(function* () {
     const target = join(folder, `users-${date}.sqlite`)
     const part = `${target}.part`
@@ -148,9 +154,9 @@ const backUp = (usersPath: string, folder: string, date: string) =>
     })
     const old = yield* removeCopies(folder, (names) => tooOld(names, date))
     yield* Effect.acquireUseRelease(
-      openUsers(usersPath),
+      openUsers(pool, usersPath),
       (db) => Effect.sync(() => db.prepare('VACUUM INTO ?').run(part)),
-      closeUsers,
+      releaseUsers(pool),
     )
     yield* Effect.sync(() => renameSync(part, target))
     const rotated = yield* removeCopies(folder, stale)
@@ -236,9 +242,9 @@ interface ChangeLine {
   readonly message: string
 }
 
-const changesAfter = (usersPath: string, id: number) =>
+const changesAfter = (pool: DatabasePool, usersPath: string, id: number) =>
   Effect.acquireUseRelease(
-    openUsers(usersPath),
+    openUsers(pool, usersPath),
     (db) =>
       Effect.sync(() =>
         db
@@ -252,7 +258,7 @@ const changesAfter = (usersPath: string, id: number) =>
             message: String(row['message']),
           })),
       ),
-    closeUsers,
+    releaseUsers(pool),
   )
 
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
@@ -292,11 +298,16 @@ export const nightlyBackup = Effect.gen(function* () {
   const env = yield* Environment
   const date = yield* (yield* Today).date
   const usersPath = yield* env.path('users')
-  const copies = yield* backUp(usersPath, yield* env.path('backups'), date)
+  const copies = yield* backUp(
+    env.usersPool,
+    usersPath,
+    yield* env.path('backups'),
+    date,
+  )
 
   const root = yield* cloneOfData
   const since = yield* lastExported(root)
-  const lines = yield* changesAfter(usersPath, since)
+  const lines = yield* changesAfter(env.usersPool, usersPath, since)
   const exported = yield* exportData(root)
   const last = lines.at(-1)?.id ?? since
   const sha = yield* replaceHead(root, commitMessage(date, lines, last))
