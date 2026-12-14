@@ -86,12 +86,11 @@ function fakeShelf(overrides: Partial<HouseholdShelf> = {}) {
 }
 
 const post = (fields: Record<string, string | string[]>) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of Object.entries(fields))
     for (const one of [value].flat()) body.append(name, one)
-  return mutation(`http://localhost/casas/${CASA}/series`, {
-    method: 'POST',
-    body,
+  return mutation({
+    fields: body,
     headers: { origin: ORIGIN },
   })
 }

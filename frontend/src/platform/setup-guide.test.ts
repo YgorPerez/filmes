@@ -257,11 +257,9 @@ const post = (
   fields: Record<string, string>,
   origin: string | null = ORIGIN,
 ) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return mutation('http://localhost/inicio/pular', {
-    method: 'POST',
-    body,
+  const body = new URLSearchParams(fields)
+  return mutation({
+    fields: body,
     headers: origin === null ? {} : { origin },
   })
 }

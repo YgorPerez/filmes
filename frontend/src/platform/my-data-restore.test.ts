@@ -85,10 +85,9 @@ const refusal = (code: ErrorCode, reason?: ErrorReason) => () =>
 const post = (fields: Record<string, string | Blob>, origin = ORIGIN) => {
   const form = new FormData()
   for (const [name, value] of Object.entries(fields)) form.set(name, value)
-  return mutation(`${ORIGIN}/meus-dados/restaurar`, {
-    method: 'POST',
+  return mutation({
     headers: { origin },
-    body: form,
+    fields: form,
   })
 }
 

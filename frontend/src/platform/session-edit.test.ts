@@ -40,12 +40,11 @@ const open = async (fixture: Fixture, attendees: string[]) =>
     )
   ).session.id
 
-const post = (id: string, fields: [string, string][], origin = ORIGIN) => {
-  const body = new FormData()
+const post = (fields: [string, string][], origin = ORIGIN) => {
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation(`${ORIGIN}/sessoes/${id}/pedido/enviar`, {
-    method: 'POST',
-    body,
+  return mutation({
+    fields: body,
     headers: { origin },
   })
 }
@@ -190,7 +189,7 @@ const sendEdit = (
   person = 'bruno',
 ) =>
   sessionEditAction(
-    post(id, fields),
+    post(fields),
     id,
     { person, name: person, email: `${person}@example.org`, admin: false },
     edits,
@@ -340,16 +339,9 @@ describe('sessionEditAction, who may post', () => {
     const fixture = useFixture()
     const id = await open(fixture, ['bruno', 'iara'])
     const [anyone, elsewhere] = await withEdits(fixture, async (edits) => [
+      await sessionEditAction(post([]), id, null, edits, new Notes(), ORIGIN),
       await sessionEditAction(
-        post(id, []),
-        id,
-        null,
-        edits,
-        new Notes(),
-        ORIGIN,
-      ),
-      await sessionEditAction(
-        post(id, [], 'https://outro.example'),
+        post([], 'https://outro.example'),
         id,
         BRUNO,
         edits,

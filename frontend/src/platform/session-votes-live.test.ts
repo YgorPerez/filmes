@@ -86,17 +86,13 @@ test('her Nada agradou? redoes the list with what she asked for', async () => {
       ['pedir-clima', 'leve'],
     ])
     const answer = await voteAction(
-      mutation(
-        `${ORIGIN}/participar/votos?${new URLSearchParams({ ...link, presente: 'iara' })}`,
-        {
-          method: 'POST',
-          headers: {
-            origin: ORIGIN,
-            'content-type': 'application/x-www-form-urlencoded',
-          },
-          body,
+      mutation({
+        search: new URLSearchParams({ ...link, presente: 'iara' }),
+        headers: {
+          origin: ORIGIN,
         },
-      ),
+        fields: body,
+      }),
       engine,
       database,
       ORIGIN,

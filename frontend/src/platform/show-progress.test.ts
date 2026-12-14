@@ -92,12 +92,11 @@ const post = (
   fields: Record<string, string | string[]>,
   origin: string | null = ORIGIN,
 ) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of Object.entries(fields))
     for (const one of [value].flat()) body.append(name, one)
-  return mutation('http://localhost/series/marcar', {
-    method: 'POST',
-    body,
+  return mutation({
+    fields: body,
     headers: origin === null ? {} : { origin },
   })
 }

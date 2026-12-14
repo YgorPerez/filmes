@@ -41,10 +41,10 @@ const engineFor = (fixture: Fixture) => {
 }
 
 const post = (path: string, fields: Record<string, string>, origin = ORIGIN) =>
-  mutation(`${ORIGIN}${path}`, {
-    method: 'POST',
+  mutation({
+    search: new URL(path, ORIGIN).searchParams,
     headers: { origin },
-    body: new URLSearchParams(fields),
+    fields: new URLSearchParams(fields),
   })
 
 const listed = (fixture: Fixture) =>

@@ -45,7 +45,12 @@ const post = (
   path: string,
   body: FormData | URLSearchParams,
   headers: Record<string, string> = SAME,
-) => mutation(`${ORIGIN}${path}`, { method: 'POST', headers, body })
+) =>
+  mutation({
+    search: new URL(path, ORIGIN).searchParams,
+    headers,
+    fields: body,
+  })
 
 async function linkSession(fixture: Fixture) {
   const engine = makeEngine(fixture.vars)

@@ -39,13 +39,11 @@ afterEach(async () => {
 })
 
 const post = (id: string, fields: Record<string, string>) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
+  const body = new URLSearchParams(fields)
   return serveSessionDeletion(
-    mutation(`${ORIGIN}/sessoes/${id}/excluir`, {
-      method: 'POST',
+    mutation({
       headers: { origin: ORIGIN },
-      body,
+      fields: body,
     }),
     id,
   )

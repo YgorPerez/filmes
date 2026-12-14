@@ -23,12 +23,10 @@ const ORIGIN = 'http://localhost'
 const FILM = 'tt9001801'
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return mutation(`${ORIGIN}/filme/${FILM}/acao`, {
-    method: 'POST',
+  const body = new URLSearchParams(fields)
+  return mutation({
     headers: { Origin: origin },
-    body,
+    fields: body,
   })
 }
 

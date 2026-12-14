@@ -64,14 +64,13 @@ async function engineWithDefaults(fixture: Fixture): Promise<Engine> {
 
 /** The form posted with `fields`, and the draft it came back with. */
 async function postForm(sessions: Sessions, fields: [string, string][]) {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
   const notes = new Notes()
   const open = vi.fn<Sessions['open']>()
   const response = await sessionRequestAction(
-    mutation(`${ORIGIN}/sessoes/nova/enviar`, {
-      method: 'POST',
-      body,
+    mutation({
+      fields: body,
       headers: { origin: ORIGIN },
     }),
     BRUNO,
@@ -251,7 +250,7 @@ describe('a Session opened from a Casa', () => {
     // The Dono took "nada triste" off: the Casa does not put it back.
     const parsed = parseSessionRequest(
       (() => {
-        const body = new FormData()
+        const body = new URLSearchParams()
         for (const p of ['bruno', 'iara', 'teo']) body.append('presentes', p)
         body.append('climas', 'leve')
         body.append('quantos', '3')

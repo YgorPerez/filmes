@@ -91,10 +91,9 @@ async function veraLoggedIn(fixture: Fixture) {
 const post = (cookie: string, confirm: string | null, origin = ORIGIN) => {
   return withRequestScope(() =>
     serveAccountDeletion(
-      mutation(`${ORIGIN}/conta/excluir`, {
-        method: 'POST',
+      mutation({
         headers: { Cookie: cookie, Origin: origin },
-        body: new URLSearchParams(
+        fields: new URLSearchParams(
           confirm === null ? {} : { confirmar: confirm },
         ),
       }),
@@ -188,10 +187,9 @@ test('on the git store, the page has nothing to show and the form refuses', asyn
   ).toBeNull()
   const response = await scope.withRequestScope(() =>
     deletion.serveAccountDeletion(
-      mutation(`${ORIGIN}/conta/excluir`, {
-        method: 'POST',
+      mutation({
         headers: { Cookie: cookie, Origin: ORIGIN },
-        body: new URLSearchParams({ confirmar: 'vera' }),
+        fields: new URLSearchParams({ confirmar: 'vera' }),
       }),
     ),
   )

@@ -152,12 +152,11 @@ function pendingEvaluation() {
 }
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [k, v] of Object.entries(fields)) body.set(k, v)
-  return mutation('http://localhost/operacoes/acao', {
-    method: 'POST',
+  return mutation({
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 
@@ -165,7 +164,7 @@ const NOW = () => new Date('2026-11-20T15:00:00Z')
 
 describe('parseOperation', () => {
   const form = (fields: Record<string, string>) => {
-    const f = new FormData()
+    const f = new URLSearchParams()
     for (const [k, v] of Object.entries(fields)) f.set(k, v)
     return f
   }

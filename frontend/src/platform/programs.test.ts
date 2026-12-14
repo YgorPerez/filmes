@@ -49,11 +49,11 @@ const useFixtureWithPresets = () => {
 }
 
 const post = (path: string, fields: [string, string][]) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation(`${ORIGIN}${path}`, {
-    method: 'POST',
-    body,
+  return mutation({
+    search: new URL(path, ORIGIN).searchParams,
+    fields: body,
     headers: { origin: ORIGIN },
   })
 }

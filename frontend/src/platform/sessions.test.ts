@@ -95,15 +95,14 @@ function fake(
 }
 
 const form = (fields: [string, string][]) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
   return body
 }
 
 const post = (fields: [string, string][], origin: string | null = ORIGIN) =>
-  mutation(`${ORIGIN}/sessoes/nova/enviar`, {
-    method: 'POST',
-    body: form(fields),
+  mutation({
+    fields: form(fields),
     headers: origin === null ? {} : { origin },
   })
 

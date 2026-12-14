@@ -59,12 +59,12 @@ const post = (
   fields: readonly (readonly [string, string])[],
   origin = ORIGIN,
 ) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation(`${ORIGIN}${path}`, {
-    method: 'POST',
+  return mutation({
+    search: new URL(path, ORIGIN).searchParams,
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 

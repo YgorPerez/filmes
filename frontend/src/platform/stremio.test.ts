@@ -28,11 +28,11 @@ const MILAGRES = 'tt9000601'
 const TOMORROW = { FILMES_HOJE: '2026-11-21' }
 
 const post = (path: string, fields: [string, string][], origin = ORIGIN) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation(`${ORIGIN}${path}`, {
-    method: 'POST',
-    body,
+  return mutation({
+    search: new URL(path, ORIGIN).searchParams,
+    fields: body,
     headers: { origin },
   })
 }

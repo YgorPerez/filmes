@@ -25,12 +25,11 @@ const ORIGIN = 'http://localhost'
 const SAL = 'tt9000105'
 
 const post = (fields: [string, string][], origin = ORIGIN) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation(`${ORIGIN}/casas/casa-do-bruno/colecao`, {
-    method: 'POST',
+  return mutation({
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 

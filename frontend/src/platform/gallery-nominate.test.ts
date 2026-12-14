@@ -50,13 +50,12 @@ async function openSession(fixture: Fixture) {
 }
 
 const nominate = (engine: Engine, session: string, film: string) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   body.append('sessao', session)
   body.append('filme', film)
   return nominateFromGalleryAction(
-    mutation(`${ORIGIN}/galeria/indicar`, {
-      method: 'POST',
-      body,
+    mutation({
+      fields: body,
       headers: { origin: ORIGIN },
     }),
     BRUNO,

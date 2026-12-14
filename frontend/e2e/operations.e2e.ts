@@ -67,9 +67,11 @@ async function refusedEvaluation(
     root.dataset.evaluation = 'open'
   })
   const { promise, resolve } = Promise.withResolvers<void>()
+  let refused = false
   await page.route('**/_serverFn/**', async (route) => {
     const body = route.request().postData()
-    if (!body?.includes('avaliar')) return route.continue()
+    if (refused || !body?.includes('avaliar')) return route.continue()
+    refused = true
     await promise
     await route.continue({ postData: body.replace('avaliar', 'invalid') })
   })

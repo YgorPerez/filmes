@@ -23,11 +23,9 @@ const TEO: Rater = { person: 'teo', name: 'Teo', email: 'teo@example.org' }
 const ORIGIN = 'http://localhost'
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return mutation(`${ORIGIN}/notas/enviar`, {
-    method: 'POST',
-    body,
+  const body = new URLSearchParams(fields)
+  return mutation({
+    fields: body,
     headers: { origin },
   })
 }
@@ -206,7 +204,7 @@ describe('Pronto', () => {
 
 describe('the form of Pronto', () => {
   it('reads one Nota of 1 to 10 per film', () => {
-    const form = new FormData()
+    const form = new URLSearchParams()
     form.set('nota.tt9000601', '8')
     form.set('nota.tt9000701', ' 10 ')
     expect(parseRatings(form)).toEqual([
@@ -217,8 +215,7 @@ describe('the form of Pronto', () => {
 
   it('refuses none, a Nota off the scale, and a field that is not a film', () => {
     const of = (fields: Record<string, string>) => {
-      const form = new FormData()
-      for (const [name, value] of Object.entries(fields)) form.set(name, value)
+      const form = new URLSearchParams(fields)
       return parseRatings(form)
     }
     expect(of({})).toBeNull()

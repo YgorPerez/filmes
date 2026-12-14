@@ -10,7 +10,11 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { useMutationSubmit, type Answered } from './mutation-submit'
+import {
+  useHydrated,
+  useMutationSubmit,
+  type Answered,
+} from './mutation-submit'
 import { Alert, PostFailed } from './ds/status'
 
 type OnAnswer = (to: string, form: HTMLFormElement) => Answered
@@ -74,8 +78,8 @@ function firstInvalid(form: HTMLFormElement): Checked | null {
   return null
 }
 
-/** A `<form method="post">` to `action` (multipart when it sends a file)
- * that posts by `fetch` once the JavaScript is in. `children` see whether
+/** A mutation has no browser POST endpoint. Keep the controls inert until
+ * React can intercept their submission. `children` see whether
  * its post is running, to disable its buttons and say what it does; a
  * post that got no answer says so over them. The form never takes the
  * browser's bubble, which speaks English (`noValidate`, #1236, #1275): a
@@ -113,6 +117,7 @@ export function ValidatedForm({
   return (
     <form
       ref={useFormValues(values)}
+      inert={!useHydrated()}
       method="post"
       action={action}
       encType={upload ? 'multipart/form-data' : undefined}
@@ -168,6 +173,7 @@ export function MutationForm({
     <form
       {...props}
       ref={useFormValues(values, ref)}
+      inert={!useHydrated()}
       method="post"
       onSubmit={(event) => {
         onSubmit?.(event)

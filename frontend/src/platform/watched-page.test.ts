@@ -122,14 +122,13 @@ describe('the page of a film she watched', () => {
       { acao: 'curtir', alvo: target, voltar: back },
       { acao: 'comentar', alvo: target, texto: 'Que farol!', voltar: back },
     ]) {
-      const body = new FormData()
+      const body = new URLSearchParams()
       for (const [name, value] of Object.entries(fields)) body.set(name, value)
       const response = await withEngine(fixture, (engine) =>
         reactionAction(
-          mutation(`${ORIGIN}/reacoes/enviar`, {
-            method: 'POST',
+          mutation({
             headers: { origin: ORIGIN },
-            body,
+            fields: body,
           }),
           beto.owner,
           engine,

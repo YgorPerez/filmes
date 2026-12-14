@@ -21,11 +21,10 @@ const post = (
   fields: ReadonlyArray<[string, string]>,
   { origin = ORIGIN } = {},
 ) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return mutation(`${ORIGIN}/galeria/ja-vi`, {
-    method: 'POST',
-    body,
+  return mutation({
+    fields: body,
     headers: { origin },
   })
 }

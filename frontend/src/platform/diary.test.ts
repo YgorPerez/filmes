@@ -18,15 +18,13 @@ const TEO: Rater = { person: 'teo', name: 'Teo', email: 'teo@example.org' }
 const ORIGIN = 'http://localhost'
 
 const form = (fields: Record<string, string>) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
+  const body = new URLSearchParams(fields)
   return body
 }
 
 const post = (fields: Record<string, string>, origin = ORIGIN) =>
-  mutation(`${ORIGIN}/diario/enviar`, {
-    method: 'POST',
-    body: form(fields),
+  mutation({
+    fields: form(fields),
     headers: { origin },
   })
 

@@ -41,10 +41,9 @@ async function setup(fixture: Fixture) {
     headers: Record<string, string> = SAME,
   ) =>
     joinCodeAction(
-      mutation(`${ORIGIN}/participar/codigo`, {
-        method: 'POST',
+      mutation({
         headers: { ...headers, 'x-forwarded-for': '203.0.113.7' },
-        body: new URLSearchParams({ codigo: code }),
+        fields: new URLSearchParams({ codigo: code }),
       }),
       engine,
       database,

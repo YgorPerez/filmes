@@ -30,13 +30,11 @@ test('the Dono’s phone deals turns from her, the others’ sins first; a não 
     if (!a || !b) throw new Error('Expected two films')
     const post = (body: string[][], origin = ORIGIN) =>
       phoneVoteAction(
-        mutation(`${ORIGIN}/sessoes/${session}/escolher`, {
-          method: 'POST',
+        mutation({
           headers: {
             origin,
-            'content-type': 'application/x-www-form-urlencoded',
           },
-          body: new URLSearchParams(body).toString(),
+          fields: new URLSearchParams(body).toString(),
         }),
         { person: 'bruno' },
         session,

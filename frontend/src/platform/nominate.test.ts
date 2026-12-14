@@ -51,10 +51,9 @@ const nominate = (
   headers: Record<string, string> = {},
 ) =>
   nominateAction(
-    mutation(`${ORIGIN}/participar/indicar/enviar`, {
-      method: 'POST',
+    mutation({
       headers: { ...SAME, ...headers },
-      body: new URLSearchParams({ ...setup.link, presente: 'teo', filme }),
+      fields: new URLSearchParams({ ...setup.link, presente: 'teo', filme }),
     }),
     setup.engine,
     setup.database,
@@ -179,10 +178,9 @@ test('refuses another site, a link that no longer opens, and says why a film out
   const log = vi.spyOn(console, 'error').mockImplementation(() => {})
   try {
     const foreign = await nominateAction(
-      mutation(`${ORIGIN}/participar/indicar/enviar`, {
-        method: 'POST',
+      mutation({
         headers: { origin: 'https://elsewhere.example' },
-        body: new URLSearchParams({ ...setup.link, presente: 'teo' }),
+        fields: new URLSearchParams({ ...setup.link, presente: 'teo' }),
       }),
       setup.engine,
       setup.database,

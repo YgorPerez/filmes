@@ -26,10 +26,11 @@ const post = (
   fields: Record<string, string>,
   headers: Record<string, string> = { origin: ORIGIN },
 ) =>
-  mutation(`${ORIGIN}${quickReactionPath(session, person)}/enviar`, {
-    method: 'POST',
+  mutation({
+    search: new URL(`${ORIGIN}${quickReactionPath(session, person)}/enviar`)
+      .searchParams,
     headers,
-    body: new URLSearchParams(fields),
+    fields: new URLSearchParams(fields),
   })
 
 /** Bruno's open Session with Teo, and the Como foi link of each. */

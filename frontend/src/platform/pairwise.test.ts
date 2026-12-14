@@ -27,10 +27,10 @@ const post = (
   fields: Record<string, string>,
   headers: Record<string, string> = { origin: ORIGIN },
 ) =>
-  mutation(`${ORIGIN}${path}`, {
-    method: 'POST',
+  mutation({
+    search: new URL(path, ORIGIN).searchParams,
     headers,
-    body: new URLSearchParams(fields),
+    fields: new URLSearchParams(fields),
   })
 
 async function linkSession(fixture: Fixture) {

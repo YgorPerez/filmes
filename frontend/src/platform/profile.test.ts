@@ -56,12 +56,10 @@ const withEngine = async <A>(
 }
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return mutation(`${ORIGIN}/perfil/publico`, {
-    method: 'POST',
+  const body = new URLSearchParams(fields)
+  return mutation({
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 

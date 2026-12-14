@@ -287,10 +287,10 @@ const post = (
   fields: Record<string, string | Blob>,
   headers: Record<string, string> = { Origin: ORIGIN },
 ) =>
-  mutation(`${ORIGIN}${path}`, {
-    method: 'POST',
+  mutation({
+    search: new URL(path, ORIGIN).searchParams,
     headers,
-    body: form(fields),
+    fields: form(fields),
   })
 
 const RSS = { acao: 'rss', usuario: 'olga_farol', consentimento: 'sim' }

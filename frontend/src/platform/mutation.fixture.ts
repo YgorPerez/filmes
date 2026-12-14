@@ -1,18 +1,25 @@
+import type { MutationFields } from '#/content/form-fields'
 import type { Mutation } from './mutation'
 
-export function mutation(
-  url: string,
-  { body, headers }: RequestInit,
-): Mutation {
-  const http = new Request(url, { headers, method: 'POST' })
-  const fields = body instanceof FormData ? body : new FormData()
-  if (typeof body === 'string' || body instanceof URLSearchParams)
-    for (const [name, value] of new URLSearchParams(body))
-      fields.append(name, value)
+/** A server function sees the current request's headers separately from the
+ * caller's fields. Only upload mutations carry files. */
+export function mutation({
+  fields,
+  headers,
+  search = new URLSearchParams(),
+}: {
+  fields: MutationFields | string
+  headers: HeadersInit
+  search?: URLSearchParams
+}): Mutation {
+  const http = new Request('https://cinema.example/_serverFn/test', {
+    method: 'POST',
+    headers,
+  })
   return {
     http,
     headers: http.headers,
-    fields,
-    search: new URL(url).searchParams,
+    search,
+    fields: typeof fields === 'string' ? new URLSearchParams(fields) : fields,
   }
 }

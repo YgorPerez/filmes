@@ -71,11 +71,10 @@ function fake(answer?: Awaited<ReturnType<Billboards['answer']>>) {
 }
 
 const post = (text: string | null, origin = ORIGIN) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   if (text !== null) body.append('texto', text)
-  return mutation(`${ORIGIN}/sessoes/${ID}/responder`, {
-    method: 'POST',
-    body,
+  return mutation({
+    fields: body,
     headers: { origin },
   })
 }
@@ -161,12 +160,11 @@ describe('replyAction refusing', () => {
 
 describe('replyAction with an acrescentar it does not apply', () => {
   const withAddition = (addition: string) => {
-    const body = new FormData()
+    const body = new URLSearchParams()
     body.append('texto', MARKED)
     body.append('acrescentar', addition)
-    return mutation(`${ORIGIN}/sessoes/${ID}/responder`, {
-      method: 'POST',
-      body,
+    return mutation({
+      fields: body,
       headers: { origin: ORIGIN },
     })
   }

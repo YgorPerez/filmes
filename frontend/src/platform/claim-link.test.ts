@@ -73,13 +73,12 @@ async function claimSetup(fixture: Fixture) {
     auth.handle(new Request(`${ORIGIN}${path}`, init))
   /** The keeper's form, as Vera. */
   const keeper = async (acao: string) => {
-    const form = new FormData()
+    const form = new URLSearchParams()
     form.set('acao', acao)
     const response = await claimKeeperAction(
-      mutation(`${ORIGIN}/pessoas/teo/reivindicacao`, {
-        method: 'POST',
+      mutation({
         headers: { origin: ORIGIN },
-        body: form,
+        fields: form,
       }),
       'teo',
       VERA,
@@ -169,14 +168,13 @@ test('a revoked link and a forged key give no Pessoa', async () => {
 
 test('a Dono gets no link: she enters with her own account', async () => {
   const { asVera, database } = await claimSetup(useFixture())
-  const form = new FormData()
+  const form = new URLSearchParams()
   form.set('acao', 'criar')
 
   const response = await claimKeeperAction(
-    mutation(`${ORIGIN}/pessoas/bruno/reivindicacao`, {
-      method: 'POST',
+    mutation({
       headers: { origin: ORIGIN },
-      body: form,
+      fields: form,
     }),
     'bruno',
     VERA,

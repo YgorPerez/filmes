@@ -62,10 +62,9 @@ const confirmAs = (
   origin = ORIGIN,
 ) =>
   tonightAction(
-    mutation(`${ORIGIN}/sessoes/${session}/hoje`, {
-      method: 'POST',
-      headers: { origin, 'content-type': 'application/x-www-form-urlencoded' },
-      body,
+    mutation({
+      headers: { origin },
+      fields: body,
     }),
     { person: owner },
     session,
@@ -81,14 +80,13 @@ const lateNo = (
   film: string,
 ) =>
   voteAction(
-    mutation(`${ORIGIN}/participar/votos?${new URLSearchParams(iara)}`, {
-      method: 'POST',
+    mutation({
+      search: new URLSearchParams(iara),
       headers: {
         origin: 'null',
         'sec-fetch-site': 'same-origin',
-        'content-type': 'application/x-www-form-urlencoded',
       },
-      body: `versao=1&nao=${film}`,
+      fields: `versao=1&nao=${film}`,
     }),
     engine,
     database,

@@ -169,8 +169,11 @@ async function refusedPostKeepsReply(
 ) {
   // A refused post leaves the reply ready to retry.
   const refusal = Promise.withResolvers<void>()
+  let refused = false
   await page.route('**/_serverFn/**', async (route) => {
-    if (!route.request().postData()?.includes('texto')) return route.continue()
+    if (refused || !route.request().postData()?.includes('texto'))
+      return route.continue()
+    refused = true
     await refusal.promise
     await route.fulfill({
       json: { result: { to: `/sessoes/${id}?erro=indisponivel` } },

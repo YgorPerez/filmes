@@ -48,8 +48,7 @@ const failure = (code: ErrorCode): Outcome<never> => ({
 })
 
 const form = (fields: Record<string, string>) => {
-  const data = new FormData()
-  for (const [name, value] of Object.entries(fields)) data.set(name, value)
+  const data = new URLSearchParams(fields)
   return data
 }
 
@@ -268,10 +267,9 @@ function fakePeople(
 }
 
 const post = (fields: Record<string, string>, origin: string | null = ORIGIN) =>
-  mutation(`${ORIGIN}/pessoas/iara/acao`, {
-    method: 'POST',
+  mutation({
     headers: origin ? { Origin: origin } : {},
-    body: form(fields),
+    fields: form(fields),
   })
 
 const VETO = { acao: 'vetar', texto: 'nunca terror', alvo: 'Q9001801' }
@@ -412,10 +410,9 @@ const postNew = (
   fields: Record<string, string>,
   origin: string | null = ORIGIN,
 ) =>
-  mutation(`${ORIGIN}/pessoas/nova/enviar`, {
-    method: 'POST',
+  mutation({
     headers: origin ? { Origin: origin } : {},
-    body: form(fields),
+    fields: form(fields),
   })
 
 const LUANA = { nome: 'Luana Reis', apelidos: 'Lu' }
@@ -868,10 +865,9 @@ const useAccessForm = () => {
     person: string,
     fields: Record<string, string>,
   ) => {
-    const request = mutation(`${ORIGIN}/pessoas/${person}/acao`, {
-      method: 'POST',
+    const request = mutation({
       headers: { Origin: ORIGIN },
-      body: form(fields),
+      fields: form(fields),
     })
     const response = await personAction(request, person, owner, people, ORIGIN)
     return response.to ?? response.status

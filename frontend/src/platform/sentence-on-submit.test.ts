@@ -34,13 +34,12 @@ async function recommend(fixture: Fixture, fields: [string, string][]) {
     exitCode: 0,
     output: { id: '2026-11-20-bruno', warnings: [] },
   }))
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
   const notes = new Notes()
   const response = await sessionRequestAction(
-    mutation(`${ORIGIN}/sessoes/nova/enviar`, {
-      method: 'POST',
-      body,
+    mutation({
+      fields: body,
       headers: { origin: ORIGIN },
     }),
     BRUNO,

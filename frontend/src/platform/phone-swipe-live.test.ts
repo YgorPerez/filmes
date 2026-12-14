@@ -32,13 +32,11 @@ test('a não alone counts at once, Desfazer brings the film back, and a batch is
       phoneDeal(session, 'bruno', ask, engine, database)
     const post = (body: string[][]) =>
       phoneVoteAction(
-        mutation(`${ORIGIN}/sessoes/${session}/escolher`, {
-          method: 'POST',
+        mutation({
           headers: {
             origin: ORIGIN,
-            'content-type': 'application/x-www-form-urlencoded',
           },
-          body: new URLSearchParams(body).toString(),
+          fields: new URLSearchParams(body).toString(),
         }),
         { person: 'bruno' },
         session,

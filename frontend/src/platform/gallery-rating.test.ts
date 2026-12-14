@@ -25,11 +25,10 @@ const post = (
   fields: Record<string, string>,
   origin = ORIGIN,
 ) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return mutation(`${ORIGIN}/galeria/avaliar/enviar?${query}`, {
-    method: 'POST',
-    body,
+  const body = new URLSearchParams(fields)
+  return mutation({
+    search: new URL(`${ORIGIN}/galeria/avaliar/enviar?${query}`).searchParams,
+    fields: body,
     headers: { origin },
   })
 }

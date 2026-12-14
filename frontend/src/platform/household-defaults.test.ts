@@ -27,16 +27,15 @@ const VERA: Owner = { ...BRUNO, person: 'vera', name: 'Vera' }
 const ORIGIN = 'http://localhost'
 
 const form = (fields: [string, string][]) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
   return body
 }
 
 const post = (fields: [string, string][], origin = ORIGIN) =>
-  mutation(`${ORIGIN}/casas/casa-do-bruno/padroes`, {
-    method: 'POST',
+  mutation({
     headers: { origin },
-    body: form(fields),
+    fields: form(fields),
   })
 
 const useEngine = () => {

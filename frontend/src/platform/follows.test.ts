@@ -44,17 +44,11 @@ const withEngine = async <A>(
   }
 }
 
-const post = (
-  handle: string,
-  fields: Record<string, string>,
-  origin = ORIGIN,
-) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return mutation(`${ORIGIN}/u/${handle}/seguir`, {
-    method: 'POST',
+const post = (fields: Record<string, string>, origin = ORIGIN) => {
+  const body = new URLSearchParams(fields)
+  return mutation({
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 
@@ -69,7 +63,7 @@ it('follows and unfollows a Perfil, and says so on the way back', async () => {
     })
 
     const followed = await followAction(
-      post('beto', { acao: 'seguir' }),
+      post({ acao: 'seguir' }),
       ana.owner,
       engine,
       ORIGIN,
@@ -82,7 +76,7 @@ it('follows and unfollows a Perfil, and says so on the way back', async () => {
     })
 
     const left = await followAction(
-      post('beto', { acao: 'deixar' }),
+      post({ acao: 'deixar' }),
       ana.owner,
       engine,
       ORIGIN,
@@ -109,7 +103,7 @@ it('sends a visitor to log in, refuses another site, and fails on what the engin
   const ana = await signUp(fixture, 'ana', 'Ana')
   await withEngine(fixture, async (engine) => {
     const anonymous = await followAction(
-      post('ana', { acao: 'seguir' }),
+      post({ acao: 'seguir' }),
       null,
       engine,
       ORIGIN,
@@ -117,7 +111,7 @@ it('sends a visitor to log in, refuses another site, and fails on what the engin
     )
     expect(anonymous.to).toBe('/entrar')
     const foreign = await followAction(
-      post('ana', { acao: 'seguir' }, 'https://outro.example'),
+      post({ acao: 'seguir' }, 'https://outro.example'),
       ana.owner,
       engine,
       ORIGIN,
@@ -127,7 +121,7 @@ it('sends a visitor to log in, refuses another site, and fails on what the engin
     // Her own Perfil, and a word the form never sends.
     for (const fields of [{ acao: 'seguir' }, { acao: 'talvez' }]) {
       const refused = await followAction(
-        post('ana', fields),
+        post(fields),
         ana.owner,
         engine,
         ORIGIN,
@@ -147,7 +141,7 @@ describe('the followers and following pages', () => {
     await withEngine(fixture, async (engine) => {
       for (const who of [ana, caio])
         await followAction(
-          post('beto', { acao: 'seguir' }),
+          post({ acao: 'seguir' }),
           who.owner,
           engine,
           ORIGIN,
