@@ -114,6 +114,7 @@ export const FILM_PAGE_RATED: FilmPage = {
       text: '10',
       date: '2025-06-01',
       source: 'Letterboxd do Bruno',
+      watch: null,
     },
     seen: { date: '2025-06-01', source: 'Letterboxd do Bruno' },
     watchlist: null,
@@ -397,5 +398,29 @@ export const FILM_PAGE_MANY_LINES: FilmPage = {
         against: false,
       },
     ],
+  },
+}
+
+/** Rated on the page (#1742): her watch, with the day, what she thought
+ * with a spoiler and "só eu", is hers to change under the Nota. */
+export const FILM_PAGE_RATED_HERE: FilmPage = {
+  ...FILM_PAGE_RATED,
+  viewer: {
+    ...FILM_PAGE_RATED.viewer!,
+    rating: {
+      id: 'vistos:4a1c9e2b7d30',
+      value: 9,
+      text: '9',
+      date: '2026-11-20',
+      source: 'página do filme',
+      watch: {
+        watched: '2026-11-15',
+        text: 'O farol aceso no fim me pegou.',
+        spoiler: true,
+        private: true,
+        rewatch: false,
+      },
+    },
+    seen: { date: '2026-11-20', source: 'página do filme' },
   },
 }

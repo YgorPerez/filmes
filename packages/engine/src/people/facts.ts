@@ -286,25 +286,30 @@ const insertStatements = (db: Connection, person: Person) =>
     }
   })
 
-/** The Já vistos of the body: a Nota when rated, a ja_visto row otherwise. */
+/** The Já vistos of the body: a Nota when rated, a ja_visto row otherwise.
+ * The day she watched it is the row's Assistida; what else the watch says
+ * (#1742) goes into `watch_notes`. */
 const insertSeen = (db: Connection, person: Person) =>
   Effect.gen(function* () {
     const slug = person.slug
     for (const seen of yield* items(person, 'seen')) {
       const id = seenId(slug, seen)
+      const watched = seen.watched ?? null
       if (seen.rating === null)
         yield* db.run(
-          "INSERT OR IGNORE INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte) VALUES (?, ?, ?, 'declarado', ?, ?)",
+          "INSERT OR IGNORE INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, assistida, reprise) VALUES (?, ?, ?, 'declarado', ?, ?, ?, ?)",
           id,
           slug,
           seen.target,
           seen.date,
           seen.source,
+          watched,
+          seen.rewatch === true ? 1 : 0,
         )
       // Every Nota is a Já visto too (view ja_vistos): no row in ja_visto.
       else
         yield* db.run(
-          "INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo, par_a_par) VALUES (?, ?, ?, ?, ?, ?, 'nota', ?)",
+          "INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo, par_a_par, assistida) VALUES (?, ?, ?, ?, ?, ?, 'nota', ?, ?)",
           id,
           slug,
           seen.target,
@@ -312,6 +317,22 @@ const insertSeen = (db: Connection, person: Person) =>
           seen.date,
           seen.source,
           seen.pairwise === true ? 1 : 0,
+          watched,
+        )
+      if (
+        seen.rewatch === true ||
+        seen.private === true ||
+        seen.spoiler === true ||
+        seen.text !== undefined
+      )
+        yield* db.run(
+          'INSERT OR IGNORE INTO watch_notes (fato_id, person, rewatched, writeup, spoiler, visibility) VALUES (?, ?, ?, ?, ?, ?)',
+          id,
+          slug,
+          seen.rewatch === true ? 1 : 0,
+          seen.text ?? null,
+          seen.spoiler === true ? 1 : 0,
+          seen.private === true ? 'private' : 'public',
         )
     }
   })
@@ -389,6 +410,7 @@ const deleteRows = (db: Connection, slug: string | null) => {
     [
       `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%')`,
       `DELETE FROM ja_visto WHERE ${of}fato_id LIKE 'vistos:%'`,
+      `DELETE FROM watch_notes WHERE ${slug === null ? '' : 'person = ? AND '}fato_id LIKE 'vistos:%'`,
       `DELETE FROM declarados WHERE ${of}fato_id LIKE 'declarados:%'`,
       DELETE_WATCHLIST(slug !== null),
       ...[

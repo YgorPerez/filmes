@@ -284,8 +284,19 @@ function writeFact(
         added,
       )
     case 'seen': {
-      const { film, rating, source } = action
-      return map(run(personSeen({ ...by, film, rating, source })), added)
+      const { film, rating, source, watched } = action
+      return map(
+        run(
+          personSeen({
+            ...by,
+            film,
+            rating,
+            source,
+            ...(watched !== undefined && { watched }),
+          }),
+        ),
+        added,
+      )
     }
     case 'veto': {
       const { text, target, group } = action
@@ -384,8 +395,13 @@ const editInput = (action: Edit) => {
       return {
         kind: action.what,
         id: action.id,
-        rating: action.rating,
+        ...(action.rating !== undefined && { rating: action.rating }),
         ...(action.source !== undefined && { source: action.source }),
+        ...(action.watched !== undefined && { watched: action.watched }),
+        ...(action.rewatch !== undefined && { rewatch: action.rewatch }),
+        ...(action.text !== undefined && { text: action.text }),
+        ...(action.spoiler !== undefined && { spoiler: action.spoiler }),
+        ...(action.private !== undefined && { private: action.private }),
       }
     case 'veto':
       return {

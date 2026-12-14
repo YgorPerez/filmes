@@ -78,6 +78,7 @@ export const FILM_ACTIONS = {
     vetado: 'Veto gravado: o filme não aparece mais nas suas Sessões.',
     'veto-removido': 'Veto tirado.',
     declarado: 'Gravado no seu gosto.',
+    vez: 'Salvo no seu Histórico.',
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
     igual: 'Isso já estava salvo.',

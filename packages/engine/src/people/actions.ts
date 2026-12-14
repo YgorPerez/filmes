@@ -56,6 +56,7 @@ import { favoritesOf, type FavoriteJson } from './favorites.ts'
 import { personTasteAnalysis, type TasteAnalysis } from './taste-analysis.ts'
 import { checkPeopleQuota } from '../data/limits.ts'
 import { keepCreated } from './visibility.ts'
+import { watchParts, type WatchFields } from './watch.ts'
 import {
   checkBirthYear,
   createPerson,
@@ -145,6 +146,15 @@ export interface SeenJson {
   readonly rating: number | null
   readonly date: string
   readonly source: string
+  /** The day she watched it (#1742), absent when she does not remember. */
+  readonly watched?: string
+  /** "Já tinha visto antes" (#1742). */
+  readonly rewatch?: true
+  /** "Só eu" (#1742). */
+  readonly private?: true
+  readonly spoiler?: true
+  /** "O que achou" (#1742). */
+  readonly text?: string
   /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
   readonly factId: string
@@ -250,6 +260,11 @@ export const seenJson = (slug: string, seen: Seen): SeenJson => ({
   rating: seen.rating,
   date: seen.date,
   source: seen.source,
+  ...(seen.watched === undefined ? {} : { watched: seen.watched }),
+  ...(seen.rewatch === true ? { rewatch: true as const } : {}),
+  ...(seen.private === true ? { private: true as const } : {}),
+  ...(seen.spoiler === true ? { spoiler: true as const } : {}),
+  ...(seen.text === undefined ? {} : { text: seen.text }),
   ...editedOf(seen),
   factId: seenId(slug, seen),
 })
@@ -627,7 +642,7 @@ export const personReport = (
     (r) => ({ person: r.person, report: r.json, new: r.added }),
   )
 
-export interface SeenInput extends WrittenBy {
+export interface SeenInput extends WrittenBy, WatchFields {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The film's Catalog id (tt...). */
@@ -636,7 +651,8 @@ export interface SeenInput extends WrittenBy {
   readonly rating?: string
   /** Where it came from. */
   readonly source?: string
-  /** YYYY-MM-DD; today by default. */
+  /** YYYY-MM-DD; today by default. The day it entered, not the day she
+   * watched it, which is `watched` (#1742): none unless given. */
   readonly date?: string
 }
 
@@ -663,12 +679,14 @@ export const personSeen = (
           ? null
           : (yield* readRating(input.rating)).rating
       const label = yield* targetLabel(yield* required(db), input.film)
+      const { today } = yield* Run
       const seen: Seen = {
         date: yield* dateOf(input.date),
         source: yield* sourceOf(input.source ?? 'conversa com o Dono'),
         target: input.film,
         label,
         rating,
+        ...(yield* watchParts({}, input, today)),
       }
       const { person: updated, added } = yield* addItem(person, 'seen', seen)
       if (added) yield* savePersonAndSync(db, updated)

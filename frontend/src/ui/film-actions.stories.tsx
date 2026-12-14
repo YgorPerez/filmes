@@ -9,11 +9,13 @@ import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { FilmActions, FilmActionStatus, FilmLinks } from './film-actions'
 import { FILM_ACTIONS } from './film-actions.copy'
 import { FILM_PAGE } from './film-page.copy'
+import { FILM_WATCH } from './film-watch.copy'
 import { RATING_SCALE } from './rating-scale.copy'
 import { dark, light } from './ds/theme-decorators'
 import {
   FILM_PAGE_ON_MY_LIST,
   FILM_PAGE_RATED,
+  FILM_PAGE_RATED_HERE,
   FILM_PAGE_RATED_LOW,
   FILM_PAGE_SAMPLE,
   FILM_PAGE_UNSEEN,
@@ -210,6 +212,49 @@ export const Rated: Story = {
     ).toBeVisible()
     await expect(part.getAllByText(/Sua nota/)).toHaveLength(1)
     await ratedInPlace(canvasElement)
+  },
+}
+
+/** A Nota of her own from an import has no watch to change; one given
+ * here does (#1742): its day, what she thought, the spoiler and "só eu",
+ * under the scale. */
+export const RatedHere: Story = {
+  args: {
+    film: FILM_PAGE_RATED_HERE.id,
+    viewer: FILM_PAGE_RATED_HERE.viewer!,
+  },
+  play: async ({ canvasElement }) => {
+    const part = within(canvasElement)
+    const form = part.getByRole('form', { name: FILM_WATCH.title })
+    const inForm = within(form)
+    await expect(inForm.getByLabelText(new RegExp(FILM_WATCH.day))).toHaveValue(
+      '15/11/2026',
+    )
+    await expect(
+      inForm.getByLabelText(new RegExp(FILM_WATCH.text)),
+    ).toHaveValue('O farol aceso no fim me pegou.')
+    await expect(
+      inForm.getByRole('checkbox', { name: FILM_WATCH.onlyMe }),
+    ).toBeChecked()
+    await expect(
+      inForm.getByRole('checkbox', { name: FILM_WATCH.spoiler }),
+    ).toBeChecked()
+    await expect(
+      inForm.getByRole('checkbox', { name: FILM_WATCH.forgot }),
+    ).not.toBeChecked()
+    await expect(form.querySelector('[name=id]')).toHaveValue(
+      'vistos:4a1c9e2b7d30',
+    )
+  },
+}
+
+/** An import's Nota: nothing of the watch to change here. */
+export const RatedFromAnImport: Story = {
+  args: { film: FILM_PAGE_RATED.id, viewer: FILM_PAGE_RATED.viewer! },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('form', { name: FILM_WATCH.title }),
+    ).toBeNull()
   },
 }
 

@@ -8,6 +8,7 @@
 import type { ErrorOutput, Outcome } from '@filmes/engine'
 import {
   parseFilmAction,
+  TODAY,
   type FilmAction,
   type FilmNotice,
   type FilmRefusal,
@@ -28,6 +29,7 @@ const NOTICES: Record<FilmAction['kind'], FilmNotice> = {
   state: 'declarado',
   want: 'na-lista',
   unwant: 'fora-da-lista',
+  watch: 'vez',
 }
 
 /** The `pessoa` actions that make up the film action, run in turn. */
@@ -42,6 +44,9 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
               film,
               rating: rating(action.rating),
               source: SOURCE,
+              // A new Nota is a watch of today (#1742); the form under it
+              // changes the day.
+              watched: TODAY,
             },
           ]
         : [
@@ -81,6 +86,10 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
               source: SOURCE,
             },
           ]
+    case 'watch': {
+      const { kind: _kind, id, ...watch } = action
+      return [{ kind: 'edit', what: 'seen', id, ...watch }]
+    }
     case 'want':
       return [{ kind: 'want', film }]
     case 'unwant':

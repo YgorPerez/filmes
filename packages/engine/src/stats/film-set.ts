@@ -6,7 +6,8 @@
 // the year is a repeat, so a Reprise of a film first seen before the year
 // counts its runtime once there. A Lista (#631) narrows either to its films.
 // The public set (#630) leaves out what only her private Diário entries
-// give: those Assistidas, and the films only they make Já vistos.
+// and "só eu" app watches (#1742) give: those Assistidas, and the films only
+// they make Já vistos.
 
 import { Effect } from 'effect'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
@@ -57,6 +58,7 @@ export const IS_SHOW = `EXISTS (SELECT 1 FROM filmes s
 /** `?2` is 1 for the public set. */
 const SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
   AND NOT (?2 AND fato_id IN (SELECT fato_id FROM diary_entries
+    WHERE visibility = 'private' UNION ALL SELECT fato_id FROM watch_notes
     WHERE visibility = 'private'))
   AND ${NOT_SHOW} ORDER BY filme_id`
 
