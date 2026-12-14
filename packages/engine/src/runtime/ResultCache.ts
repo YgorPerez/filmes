@@ -4,8 +4,8 @@
 // database can show (`Sqlite.version`: the file, its writes and this
 // process's writes to the derived database, filmes-dados and users.sqlite),
 // today and, for an operation that depends on who asks, the logged-in
-// Pessoa and Conta. Any write, reload or swap of the file changes the
-// version, so no result outlives the data it was read from.
+// Pessoa and Conta. Writes in the requested scope, reloads and
+// file swaps change the version.
 //
 // A result is kept only when the request got no new warning and switched
 // no source off while computing it: a failed on-demand source is never
@@ -13,8 +13,9 @@
 // only with a deploy, which starts a new process.
 //
 // The bound is `FILMES_RESULT_CACHE_MB`, counted by the result's JSON
-// length; the least recently used result goes first. Each hit is a copy,
-// so a caller that changes it changes nothing kept.
+// length; the least recently used result goes first. Read-only cachedRead hits
+// reuse the stored reference. Mutable callers opt into cloning on reads
+// and writes with clone: true. sharedRead defaults to cloning.
 
 import { Context, Deferred, Effect, Exit, Layer } from 'effect'
 import type { CacheScope, SqliteError } from '../sqlite/Sqlite.ts'
