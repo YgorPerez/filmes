@@ -295,6 +295,44 @@ const pathIn =
       : Effect.succeed(value)
   }
 
+const makeConfigReader = (config: string) => {
+  const configCache = new WeakMap<
+    object,
+    Map<ConfigName, { readonly stamp: string; readonly value: unknown }>
+  >()
+  return <S extends Schema.ConstraintDecoder<unknown>>(
+    name: ConfigName,
+    schema: S,
+  ): Effect.Effect<S['Type'], EngineError> =>
+    Effect.suspend(() => {
+      const path = join(config, `${name}.toml`)
+      const stat = statSync(path, { throwIfNoEntry: false })
+      if (stat === undefined)
+        return Effect.fail(
+          engineError(
+            'missing_config',
+            `arquivo de config não encontrado: ${path}`,
+          ),
+        )
+      const stamp = `${stat.mtimeMs}:${stat.size}`
+      let byName = configCache.get(schema)
+      const cached = byName?.get(name)
+      if (cached !== undefined && cached.stamp === stamp)
+        return Effect.succeed(cached.value as S['Type'])
+      return readConfigFile(path, schema).pipe(
+        Effect.tap((value) =>
+          Effect.sync(() => {
+            if (byName === undefined) {
+              byName = new Map()
+              configCache.set(schema, byName)
+            }
+            byName.set(name, { stamp, value })
+          }),
+        ),
+      )
+    })
+}
+
 const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const get: Getter = (name) => vars[name] || undefined
 
@@ -350,42 +388,7 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
   const pinned = get('FILMES_HOJE')
   const today = pinned === undefined ? undefined : yield* checkToday(pinned)
 
-  const configCache = new WeakMap<
-    object,
-    Map<ConfigName, { readonly stamp: string; readonly value: unknown }>
-  >()
-
-  const readMemoizedConfig = <S extends Schema.ConstraintDecoder<unknown>>(
-    name: ConfigName,
-    schema: S,
-  ): Effect.Effect<S['Type'], EngineError> =>
-    Effect.suspend(() => {
-      const path = join(config, `${name}.toml`)
-      const stat = statSync(path, { throwIfNoEntry: false })
-      if (stat === undefined)
-        return Effect.fail(
-          engineError(
-            'missing_config',
-            `arquivo de config não encontrado: ${path}`,
-          ),
-        )
-      const stamp = `${stat.mtimeMs}:${stat.size}`
-      let byName = configCache.get(schema)
-      const cached = byName?.get(name)
-      if (cached !== undefined && cached.stamp === stamp)
-        return Effect.succeed(cached.value as S['Type'])
-      return readConfigFile(path, schema).pipe(
-        Effect.tap((value) =>
-          Effect.sync(() => {
-            if (byName === undefined) {
-              byName = new Map()
-              configCache.set(schema, byName)
-            }
-            byName.set(name, { stamp, value })
-          }),
-        ),
-      )
-    })
+  const readMemoizedConfig = makeConfigReader(config)
 
   const usersPool = new DatabasePool()
   yield* Effect.addFinalizer(() => Effect.sync(() => usersPool.close()))

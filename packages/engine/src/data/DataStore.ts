@@ -208,6 +208,25 @@ const CurrentGitPaths = Context.Reference<Set<string> | null>(
   { defaultValue: () => null },
 )
 
+const trackGitPath = (path: string) =>
+  Effect.flatMap(CurrentGitPaths, (paths) =>
+    Effect.sync(() => {
+      paths?.add(path)
+    }),
+  )
+
+const withGitPaths = <A, E, R>(
+  openRepo: Effect.Effect<string, EngineError>,
+  options: TransactionOptions,
+  paths: Set<string>,
+  effect: Effect.Effect<A, E, R>,
+) =>
+  Effect.provideService(
+    committed(openRepo, options, effect),
+    CurrentGitPaths,
+    paths,
+  )
+
 export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
   '@filmes/engine/data/DataStore',
 ) {
@@ -221,32 +240,20 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
         const documents = folderDocuments(env)
         const pusher = yield* makePusher(env)
 
-        const trackPath = (path: string) =>
-          Effect.flatMap(CurrentGitPaths, (paths) =>
-            Effect.sync(() => {
-              paths?.add(path)
-            }),
-          )
-
         return DataStore.of({
           ...documents,
           write: (path, content) =>
             documents
               .write(path, content)
-              .pipe(Effect.tap(() => trackPath(path))),
+              .pipe(Effect.tap(() => trackGitPath(path))),
           remove: (path) =>
-            documents.remove(path).pipe(Effect.tap(() => trackPath(path))),
+            documents.remove(path).pipe(Effect.tap(() => trackGitPath(path))),
           transaction: (options, use) => {
             const paths = new Set<string>()
             return sqlite
               .writeScoped(
                 () => paths,
-                (db) =>
-                  Effect.provideService(
-                    committed(pusher.openRepo, options, use(db)),
-                    CurrentGitPaths,
-                    paths,
-                  ),
+                (db) => withGitPaths(pusher.openRepo, options, paths, use(db)),
               )
               .pipe(Effect.tap(() => pusher.kick))
           },
@@ -254,24 +261,11 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
             Effect.gen(function* () {
               const paths = new Set<string>()
               const database = yield* env.path('database')
+              const run = (db: Database | null) =>
+                withGitPaths(pusher.openRepo, options, paths, use(db))
               if (yield* Effect.sync(() => existsSync(database)))
-                return yield* sqlite.writeScoped(
-                  () => paths,
-                  (db) =>
-                    Effect.provideService(
-                      committed(pusher.openRepo, options, use(db)),
-                      CurrentGitPaths,
-                      paths,
-                    ),
-                )
-              return yield* sqlite.exclusiveScoped(
-                () => paths,
-                Effect.provideService(
-                  committed(pusher.openRepo, options, use(null)),
-                  CurrentGitPaths,
-                  paths,
-                ),
-              )
+                return yield* sqlite.writeScoped(() => paths, run)
+              return yield* sqlite.exclusiveScoped(() => paths, run(null))
             }).pipe(Effect.tap(() => pusher.kick)),
           push: pusher.push,
           status: pusher.status,
