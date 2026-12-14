@@ -35,7 +35,7 @@ function instrument(
 export async function measureQueries(
   warm: () => Promise<unknown>,
   run: () => Promise<unknown>,
-  checkPlan: (sql: string, explain: () => string[]) => void,
+  checkPlan: (sql: string, explain: () => string[]) => void = () => {},
 ) {
   const counts = {
     filmesQueries: 0,
@@ -66,8 +66,10 @@ export async function measureQueries(
     },
     async () => {
       await warm()
-      if (counts.usersOpens !== 1)
-        throw new Error('Expected one cold users open')
+      if (counts.usersOpens > 1)
+        throw new Error(
+          `Expected at most one cold users open, got ${counts.usersOpens}`,
+        )
       counts.usersOpens = 0
       counts.usersQueries = 0
       await run()

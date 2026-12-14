@@ -13,6 +13,7 @@ import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { Environment } from '../runtime/Environment.ts'
+import type { ResultCache } from '../runtime/ResultCache.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -50,7 +51,7 @@ export interface PublicCommentJson extends PublicComment {
   readonly hidden?: HiddenNotice
 }
 
-type Services = DataStore | Environment | Sqlite | Run
+type Services = DataStore | Environment | Sqlite | ResultCache | Run
 
 const noComment = (id: string) =>
   engineError('not_found', `nenhum Comentário público é '${id}'`)
@@ -261,7 +262,7 @@ export const publicComments = (
 ): Effect.Effect<
   CommentPage,
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > =>
   Effect.gen(function* () {
     const page = input.page ?? 1

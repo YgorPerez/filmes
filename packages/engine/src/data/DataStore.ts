@@ -199,7 +199,33 @@ export interface DataStoreShape {
   readonly push: Effect.Effect<PushStatus>
   /** The queue as it is. */
   readonly status: Effect.Effect<PushStatus>
+  /** The in-memory failure state for the admin banner, with no git forks. */
+  readonly alertStatus: Effect.Effect<PushStatus>
 }
+
+const CurrentGitPaths = Context.Reference<Set<string> | null>(
+  '@filmes/engine/data/DataStore/CurrentGitPaths',
+  { defaultValue: () => null },
+)
+
+const trackGitPath = (path: string) =>
+  Effect.flatMap(CurrentGitPaths, (paths) =>
+    Effect.sync(() => {
+      paths?.add(path)
+    }),
+  )
+
+const withGitPaths = <A, E, R>(
+  openRepo: Parameters<typeof committed>[0],
+  options: Parameters<typeof committed>[1],
+  paths: Set<string>,
+  effect: Effect.Effect<A, E, R>,
+) =>
+  Effect.provideService(
+    committed(openRepo, options, effect),
+    CurrentGitPaths,
+    paths,
+  )
 
 export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
   '@filmes/engine/data/DataStore',
@@ -216,33 +242,51 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
 
         return DataStore.of({
           ...documents,
-          transaction: (options, use) =>
-            sqlite
-              .write((db) => committed(pusher.openRepo, options, use(db)))
-              .pipe(Effect.tap(() => pusher.kick)),
-          transactionFiles: (options, use) =>
-            Effect.gen(function* () {
-              const database = yield* env.path('database')
-              if (yield* Effect.sync(() => existsSync(database)))
-                return yield* sqlite.write((db) =>
-                  committed(pusher.openRepo, options, use(db)),
-                )
-              return yield* sqlite.exclusive(
-                committed(pusher.openRepo, options, use(null)),
+          write: (path, content) =>
+            documents
+              .write(path, content)
+              .pipe(Effect.tap(() => trackGitPath(path))),
+          remove: (path) =>
+            documents.remove(path).pipe(Effect.tap(() => trackGitPath(path))),
+          transaction: (options, use) => {
+            const paths = new Set<string>()
+            return sqlite
+              .writeScoped(
+                () => paths,
+                (db) => withGitPaths(pusher.openRepo, options, paths, use(db)),
               )
+              .pipe(Effect.tap(() => pusher.kick))
+          },
+          transactionFiles: (options, body) =>
+            Effect.gen(function* () {
+              const paths = new Set<string>()
+              const database = yield* env.path('database')
+              const run = (db: Parameters<typeof body>[0]) =>
+                withGitPaths(pusher.openRepo, options, paths, body(db))
+              if (yield* Effect.sync(() => existsSync(database)))
+                return yield* sqlite.writeScoped(() => paths, run)
+              return yield* sqlite.exclusiveScoped(() => paths, run(null))
             }).pipe(Effect.tap(() => pusher.kick)),
           push: pusher.push,
           status: pusher.status,
+          alertStatus: pusher.alertStatus,
         })
       }),
     )
 }
 
 /** The push queue now, for an edge that shows it (the admin's Operações
- * screen and banner). */
+ * screen). */
 export const pushStatus: Effect.Effect<PushStatus, never, DataStore> =
   Effect.gen(function* () {
     return yield* (yield* DataStore).status
+  })
+
+/** The in-memory push failure state for the admin banner, without running
+ * git subprocesses. */
+export const pushAlertStatus: Effect.Effect<PushStatus, never, DataStore> =
+  Effect.gen(function* () {
+    return yield* (yield* DataStore).alertStatus
   })
 
 /** A push attempt now, after any one already running ("tentar de novo"). */

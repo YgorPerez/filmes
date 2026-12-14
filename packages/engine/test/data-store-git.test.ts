@@ -36,10 +36,12 @@ import {
   type Run,
   type Vars,
   type WriteOptions,
+  pushAlertStatus,
   pushNow,
   pushStatus,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
+import { measureQueries } from './measure-queries.ts'
 
 const BRUNO: Author = { name: 'Bruno', email: 'bruno@example.org' }
 const IARA: Author = { name: 'Iara', email: 'iara@example.org' }
@@ -331,6 +333,22 @@ describe('write', () => {
       pending: 0,
       lastError: expect.stringContaining('não é um repositório git'),
     })
+    const alertCounts = await measureQueries(
+      () => Promise.resolve(),
+      async () => {
+        const alert = await fixture.ok(pushAlertStatus, {
+          FILMES_DATA_REMOTE: join(fixture.root, 'remote.git'),
+        })
+        expect(alert).toMatchObject({
+          enabled: true,
+          pending: 0,
+          failures: 0,
+          alert: false,
+          queued: [],
+        })
+      },
+    )
+    expect(alertCounts.gitForks).toBe(0)
   })
 
   test('a missing data folder is missing_data', async () => {

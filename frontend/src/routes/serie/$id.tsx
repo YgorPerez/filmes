@@ -1,9 +1,7 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import {
-  readFilmPage,
-  readFilmSocial,
+  readTitleBundle,
   readTitleFrame,
-  readWatchProviders,
   TITLE_HEADERS,
 } from '#/content/film-page'
 import { signInPath } from '#/content/login-back'
@@ -19,12 +17,10 @@ import { OpenShell } from '#/ui/shell'
 // the film's: a visitor reads the Catálogo's part, and it is `noindex`.
 export const Route = createFileRoute('/serie/$id')({
   validateSearch: showSearch,
-  loader: async ({ params, context: { owner } }) => {
-    const [page, providers, social, [alert, origin]] = await Promise.all([
-      readFilmPage({ data: params.id }),
-      readWatchProviders({ data: params.id }),
-      readFilmSocial({ data: params.id }),
-      readTitleFrame(owner),
+  loader: async ({ params, context: { owner, queryClient } }) => {
+    const [{ page, providers, social }, [alert, origin]] = await Promise.all([
+      readTitleBundle({ data: { id: params.id, includeFriends: false } }),
+      readTitleFrame(owner, queryClient),
     ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'film')

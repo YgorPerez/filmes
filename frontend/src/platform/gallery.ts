@@ -1,13 +1,13 @@
 // The Galeria (#556, map #452): one page of `browseCatalog` at a time, from
 // the cursor the last one gave (#894), each film with the Portuguese title
-// and the cover of its TMDB card (`filmCards`, on demand and cached), and on
+// and the cover of its TMDB tile metadata (`filmTileMeta`, batched), and on
 // the first page the choices of the filters. Server only.
 
 import {
   browseCatalog,
   browseCount,
   browseOptions,
-  filmCards,
+  filmTileMeta,
   personSeenOf,
   personWatchlistOf,
   popularTags,
@@ -182,7 +182,7 @@ export async function galleryPage(
   const ids = page.films.map((film) => film.id)
   const about = { person: subject, films: ids }
   const [cards, seen, lists, first] = await Promise.all([
-    engine.run(filmCards(ids), owner).then(valueOf),
+    engine.run(filmTileMeta(ids), owner).then(valueOf),
     engine.run(personSeenOf(about), owner).then(valueOf),
     engine.run(personWatchlistOf(about), owner).then(valueOf),
     cursor === undefined ? firstPageOptions(engine, person, options) : null,

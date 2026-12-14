@@ -15,6 +15,8 @@ import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/model.ts'
 import { titleSpan, type TitleSpan } from './shows.ts'
+import { filmTitles, titleColumnsSql } from './title.ts'
+import { text, textOrNull } from '../sqlite/row.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import {
   filmDetails,
@@ -46,6 +48,65 @@ export interface PublicFilmCard extends TitleSpan {
   /** The Ficha técnica (#558). */
   readonly details: FilmDetails
 }
+
+/** Lightweight tile metadata for poster grids (`/explorar`, `/amigos`):
+ * only the display title and w342 poster, skipping `filmDetails`. */
+export interface FilmTileMeta {
+  readonly id: string
+  /** The Brazilian title, else TMDB's pt-BR one, else the original. */
+  readonly title: string
+  /** The TMDB poster at w342, or null. */
+  readonly poster: string | null
+}
+
+/** Batched lightweight metadata (`title`, `poster`) for `ids`, in that order;
+ * ids outside the Catálogo are omitted. Uses 1 batched SQLite title query +
+ * batched TMDB `SourceCache`/LRU lookup instead of N+1 `filmDetails`. */
+export const filmTileMeta = (
+  ids: ReadonlyArray<string>,
+): Effect.Effect<
+  ReadonlyArray<FilmTileMeta>,
+  EngineError | SqliteError,
+  Sqlite | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    if (ids.length === 0) return []
+    const unique = [...new Set(ids)]
+    const sqlite = yield* Sqlite
+    const rows = yield* sqlite.read((db) =>
+      db.all(
+        `SELECT f.id, ${titleColumnsSql('f')}
+           FROM filmes f
+          WHERE f.id IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(unique),
+      ),
+    )
+    const namesById = new Map(
+      rows.map((row) => [
+        text(row, 'id'),
+        {
+          brTitle: textOrNull(row, 'titulo_br'),
+          originalTitle: textOrNull(row, 'titulo_original') ?? '',
+        },
+      ]),
+    )
+    if (namesById.size === 0) return []
+    const tmdb = yield* Tmdb
+    const cards = yield* tmdb.cards([...namesById.keys()])
+    const tiles: FilmTileMeta[] = []
+    for (const id of ids) {
+      const names = namesById.get(id)
+      if (names === undefined) continue
+      const card = cards.get(id)
+      const { title } = filmTitles(names, card?.titlePt ?? null)
+      tiles.push({
+        id,
+        title,
+        poster: card?.poster?.replace('/w185/', '/w342/') ?? null,
+      })
+    }
+    return tiles
+  })
 
 /** The cards of `ids`, in that order; an id out of the Catálogo is left
  * out. Without a TMDB key, poster, Portuguese title and synopsis are null

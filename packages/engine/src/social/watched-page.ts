@@ -7,6 +7,8 @@ import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { Environment } from '../runtime/Environment.ts'
+import type { ResultCache } from '../runtime/ResultCache.ts'
+import type { Run } from '../runtime/Run.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { countOf } from './social-counts.ts'
@@ -49,7 +51,7 @@ export const watchedMark = (
 ): Effect.Effect<
   WatchedMarkPage,
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > =>
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer)

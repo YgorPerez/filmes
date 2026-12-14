@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
   consult,
   searchCatalog,
@@ -7,6 +7,7 @@ import {
   addToHouseholdList,
   billboardModel,
   filmCards,
+  filmTileMeta,
   listCreate,
   listGet,
   listSessions,
@@ -33,7 +34,8 @@ import {
 import { useFixture, type Fixture, doc } from './fixture.ts'
 import { titledCatalog } from './titled-catalog.ts'
 import { engineRecommendation, evidenceOf } from './recommendation/support.ts'
-import { RECORDINGS } from './sources/support.ts'
+import { RECORDED, RECORDINGS } from './sources/support.ts'
+import { measureQueries } from './measure-queries.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { copyFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
@@ -1094,5 +1096,31 @@ describe('the Galeria’s options and the Estatísticas’ top rated', () => {
         ),
       ).toEqual({ seen: 0, total: 0, titles: [] })
     })
+  })
+
+  test('filmTileMeta returns batched title and w342 poster in 1 SQLite query', async () => {
+    const fixture = useFixture()
+    const ids = ['tt9055801', 'tt0000000', 'tt9000102']
+
+    const cards = await fixture.ok(filmCards(ids), RECORDED)
+    const tiles = await fixture.ok(filmTileMeta(ids), RECORDED)
+    expect(tiles.map((t) => t.id)).toEqual(['tt9055801', 'tt9000102'])
+    expect(tiles).toEqual(
+      cards.map((c) => ({
+        id: c.id,
+        title: c.title,
+        poster: c.poster,
+      })),
+    )
+    const engine = makeEngine({ ...fixture.vars, ...RECORDED })
+    onTestFinished(() => engine.dispose())
+    const counts = await measureQueries(
+      () => Promise.resolve(),
+      async () => {
+        await engine.run(filmTileMeta(ids))
+        await engine.run(filmTileMeta(ids))
+      },
+    )
+    expect(counts.filmesQueries).toBe(3)
   })
 })
