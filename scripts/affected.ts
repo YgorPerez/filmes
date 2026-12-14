@@ -1,5 +1,4 @@
-// What a diff affects, like pesquisa-relacionamentos' `affected.ts`: the push
-// hook (`verify-push.ts`) runs only that. The full suite runs in the PR's CI.
+// What the PR's CI runs for a diff, like pesquisa-relacionamentos' `affected.ts`.
 //
 // Vitest tests pick themselves: `--changed <base>` follows the import graph
 // from what changed. What is left to decide here is when to run everything,

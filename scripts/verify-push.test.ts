@@ -1,12 +1,11 @@
 // Each test in a pair of temporary repositories, a remote (`--bare`) and a
 // clone: the hook fetches from the remote as it would here. The commands it
-// runs (the audit and Vitest) go through a fake `run`, which records each one.
+// runs (the suppressions audit) go through a fake `run`, which records each one.
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { SLOW_ENGINE_TESTS } from './affected.ts'
 import { envWithoutHookGit } from './git-env.ts'
 import { chooseTarget, corporateCommits, verifyPush } from './verify-push.ts'
 
@@ -55,17 +54,13 @@ function repositories() {
   return { clone, main, spec, commit }
 }
 
-function fakeRun(fail: (command: string[]) => boolean = () => false) {
-  const runs: {
-    command: string[]
-    folder: string
-    env?: NodeJS.ProcessEnv
-  }[] = []
+function fakeRun(status = 0) {
+  const runs: string[][] = []
   return {
     runs,
-    run: (command: string[], folder: string, env?: NodeJS.ProcessEnv) => {
-      runs.push(env ? { command, folder, env } : { command, folder })
-      return fail(command) ? 1 : 0
+    run: (command: string[]) => {
+      runs.push(command)
+      return status
     },
   }
 }
@@ -97,225 +92,50 @@ describe('corporateCommits', () => {
 })
 
 describe('verifyPush', () => {
-  it('a ticket branch runs the audit against the spec and only the Vitest of the affected folders', () => {
-    const { clone, spec, commit } = repositories()
-    const sha = commit('scripts/new.ts')
+  it('runs only the audit on first and subsequent ticket pushes, spec and master', () => {
+    const { clone, main, spec, commit } = repositories()
+    const first = commit('frontend/src/ui/profile.tsx')
+    const next = commit('pnpm-lock.yaml')
     const { run, runs } = fakeRun()
-    const said: string[] = []
-
     const { refused } = verifyPush({
       root: clone,
       remote: 'origin',
-      input: line('refs/heads/ticket/10-y', sha),
+      input: [
+        line('refs/heads/ticket/10-y', first),
+        line('refs/heads/ticket/10-y', next, first),
+        line('refs/heads/spec/9-x', next, spec),
+        line('refs/heads/master', next, main),
+      ].join(''),
       run,
-      say: (t) => said.push(t),
-      env: {},
+      say: () => {},
     })
-
     expect(refused).toBe(false)
-    expect(runs.map((r) => r.command.slice(0, 3).join(' '))).toEqual([
-      'node .github/scripts/suppressions.ts --base',
-      'pnpm exec vp',
-    ])
-    expect(runs[0]?.command).toContain(spec)
-    expect(runs[1]).toMatchObject({
-      command: [
-        'pnpm',
-        'exec',
-        'vp',
-        'test',
-        'run',
-        '--changed',
-        spec,
-        '--passWithNoTests',
-      ],
-      folder: clone,
-    })
-    expect(said.join('\n')).toMatch(/origin\/spec\/9-x/)
-  })
-
-  it('tells Vitest which slow engine tests the plan leaves out', () => {
-    const { clone, commit } = repositories()
-    const pushed = (file: string) => {
-      const { run, runs } = fakeRun()
-      verifyPush({
-        root: clone,
-        remote: 'origin',
-        input: line('refs/heads/ticket/10-y', commit(file)),
-        run,
-        say: () => {},
-        env: {},
-      })
-      return runs
-        .filter((r) => r.command.includes('vp'))
-        .map((r) => r.env?.FILMES_TEST_SKIP)
-    }
-
-    expect(pushed('packages/mcp-server/src/tools/x.ts')).toEqual([
-      SLOW_ENGINE_TESTS.join(' '),
-    ])
-    // The same push now carries a change to the load.
-    expect(pushed('packages/engine/src/rebuild/x.ts')).toEqual(['', '', ''])
-  })
-
-  it("the branch's second push tests only what came after the first", () => {
-    const { clone, commit } = repositories()
-    const first = commit('scripts/a.ts')
-    const second = commit('frontend/src/ui/profile.tsx')
-    const { run, runs } = fakeRun()
-
-    verifyPush({
-      root: clone,
-      remote: 'origin',
-      input: line('refs/heads/ticket/10-y', second, first),
-      run,
-      say: () => {},
-      env: {},
-    })
-
-    const vitest = runs.filter((r) => r.command.includes('test'))
-    expect(vitest.map((r) => r.folder)).toEqual([join(clone, 'frontend')])
-    expect(vitest[0]?.command).toContain(first)
-  })
-
-  it("a change to the engine's fixture runs the engine's and the MCP server's tests", () => {
-    const { clone, commit } = repositories()
-    const sha = commit('tests/fixture/catalogo/filmes.csv')
-    const { run, runs } = fakeRun()
-    verifyPush({
-      root: clone,
-      remote: 'origin',
-      input: line('refs/heads/ticket/10-y', sha),
-      run,
-      say: () => {},
-      env: {},
-    })
-    expect(runs.slice(1).map((r) => r.folder)).toEqual([
-      join(clone, 'packages/engine'),
-      join(clone, 'packages/mcp-server'),
+    const audit = (base: string, target: string) => [
+      'node',
+      '.github/scripts/suppressions.ts',
+      '--base',
+      base,
+      '--target',
+      target,
+    ]
+    expect(runs).toEqual([
+      audit(spec, first),
+      audit(spec, next),
+      audit(main, next),
+      audit(main, next),
     ])
   })
 
-  it('a full-plan change defers the full suite to CI on a ticket branch, and runs it on master', () => {
-    const { clone, main, commit } = repositories()
-    const sha = commit('pnpm-lock.yaml')
-    const ticket = fakeRun()
-    const said: string[] = []
-    verifyPush({
-      root: clone,
-      remote: 'origin',
-      input: line('refs/heads/ticket/10-y', sha),
-      run: ticket.run,
-      say: (t) => said.push(t),
-      env: {},
-    })
-    expect(ticket.runs.filter((r) => r.command.includes('vp'))).toEqual([])
-    expect(said.join('\n')).toMatch(/full suite deferred to CI/)
-
-    // A ticket push that touches both a full-plan file and a package file
-    // still runs `--changed` in that package only.
-    const withScript = commit('scripts/helper.ts')
-    const mixed = fakeRun()
-    verifyPush({
-      root: clone,
-      remote: 'origin',
-      input: line('refs/heads/ticket/10-y', withScript),
-      run: mixed.run,
-      say: () => {},
-      env: {},
-    })
-    const mixedVitest = mixed.runs.filter((r) => r.command.includes('vp'))
-    expect(mixedVitest.map((r) => r.folder)).toEqual([clone])
-    expect(mixedVitest[0]?.command).toContain('--changed')
-
-    // A direct push to master still runs the full suite locally.
-    git(clone, 'switch', '-q', 'master')
-    const masterSha = commit('pnpm-lock.yaml', 'master-lock')
-    const onMaster = fakeRun()
-    verifyPush({
-      root: clone,
-      remote: 'origin',
-      input: line('refs/heads/master', masterSha, main),
-      run: onMaster.run,
-      say: () => {},
-      env: {},
-    })
-    const vitest = onMaster.runs.filter((r) => r.command.includes('vp'))
-    expect(vitest.map((r) => r.folder)).toEqual([
-      join(clone, 'frontend'),
-      join(clone, 'packages/engine'),
-      join(clone, 'packages/mcp-server'),
-      clone,
-    ])
-    for (const { command } of vitest)
-      expect(command).toEqual([
-        'pnpm',
-        'exec',
-        'vp',
-        'test',
-        'run',
-        '--passWithNoTests',
-      ])
-  })
-
-  it('docs only runs no tests at all', () => {
+  it('refuses a push when the audit fails', () => {
     const { clone, commit } = repositories()
-    const sha = commit('docs/x.md')
-    const { run, runs } = fakeRun()
-    verifyPush({
+    const { refused } = verifyPush({
       root: clone,
       remote: 'origin',
-      input: line('refs/heads/ticket/10-y', sha),
-      run,
+      input: line('refs/heads/ticket/10-y', commit('scripts/a.ts')),
+      run: fakeRun(1).run,
       say: () => {},
-      env: {},
     })
-    expect(runs).toHaveLength(1)
-  })
-
-  it('the audit or a red test refuses the push', () => {
-    const { clone, commit } = repositories()
-    const sha = commit('scripts/a.ts')
-    for (const part of ['suppressions', 'test']) {
-      const { run } = fakeRun((c) => c.join(' ').includes(part))
-      const { refused } = verifyPush({
-        root: clone,
-        remote: 'origin',
-        input: line('refs/heads/ticket/10-y', sha),
-        run,
-        say: () => {},
-        env: {},
-      })
-      expect({ part, refused }).toEqual({ part, refused: true })
-    }
-  })
-
-  it('SKIP_TESTS with a reason skips the tests, not the audit; without a reason, refuses', () => {
-    const { clone, commit } = repositories()
-    const sha = commit('scripts/a.ts')
-    const withReason = fakeRun()
-    expect(
-      verifyPush({
-        root: clone,
-        remote: 'origin',
-        input: line('refs/heads/ticket/10-y', sha),
-        run: withReason.run,
-        say: () => {},
-        env: { SKIP_TESTS: 'the user asked for the push now' },
-      }).refused,
-    ).toBe(false)
-    expect(withReason.runs).toHaveLength(1)
-
-    expect(
-      verifyPush({
-        root: clone,
-        remote: 'origin',
-        input: line('refs/heads/ticket/10-y', sha),
-        run: fakeRun().run,
-        say: () => {},
-        env: { SKIP_TESTS: '  ' },
-      }).refused,
-    ).toBe(true)
+    expect(refused).toBe(true)
   })
 
   it('deleting a branch passes with nothing; deleting master does not', () => {
@@ -328,7 +148,6 @@ describe('verifyPush', () => {
         input: `(delete) ${ZERO} ${ref} ${main}\n`,
         run,
         say: () => {},
-        env: {},
       }).refused
     expect(remove('refs/heads/ticket/10-y')).toBe(false)
     expect(remove('refs/heads/master')).toBe(true)
@@ -351,7 +170,6 @@ describe('verifyPush', () => {
         input: line('refs/heads/master', loose, main),
         run,
         say: (t) => said.push(t),
-        env: {},
       }).refused,
     ).toBe(true)
     expect(said.join('\n')).toMatch(/is not an ancestor/)
@@ -370,7 +188,6 @@ describe('verifyPush', () => {
         input: line('refs/heads/ticket/10-y', sha),
         run,
         say: (t) => said.push(t),
-        env: {},
       }).refused,
     ).toBe(true)
     expect(said.join('\n')).toMatch(/infotera\.com\.br e-mail/)
@@ -385,7 +202,6 @@ describe('verifyPush', () => {
         input: line('refs/heads/ticket/10-y', next, sha),
         run,
         say: () => {},
-        env: {},
       }).refused,
     ).toBe(false)
   })

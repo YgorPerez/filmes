@@ -1,7 +1,7 @@
 #!/bin/sh
 # The push gate, from pesquisa-relacionamentos (its ADR 0020) and Festival dos
-# Macacos. Git runs this at the worktree root. Only `node`, no pnpm: pnpm is
-# run by `scripts/verify-push.ts`. `git push --no-verify` skips this hook.
+# Macacos. Git runs this at the worktree root. Only `node` is needed.
+# Tests run in CI. `git push --no-verify` skips this hook.
 #
 # `core.hooksPath` may name another worktree's `.githooks/`: Claude Code writes
 # the main checkout's absolute path when it creates an agent's worktree. So
