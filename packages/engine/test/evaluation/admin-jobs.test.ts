@@ -56,7 +56,9 @@ describe('admin jobs in a worker (#1032)', () => {
     expect((await second).exitCode).toBe(0)
     expect(heard.at(-1)).toBe(100)
   })
+})
 
+describe('admin jobs in a worker (#1032)', () => {
   test('the replay of the Sessions runs in the worker too', async () => {
     const { jobs } = useJobs()
     const replay = jobs.replaySessions()

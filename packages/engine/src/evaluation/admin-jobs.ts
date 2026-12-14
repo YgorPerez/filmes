@@ -74,6 +74,37 @@ const keyOf = (job: AdminJob) =>
       ? `predictions:${job.person}`
       : `evaluate:${job.grid}`
 
+/** Runs one job in a new worker thread, which `running` holds while it
+ * lives; resolves to its outcome, or to an internal error if it died. */
+const spawnWorker = (
+  thread: {
+    readonly worker: string | URL
+    readonly vars: Vars
+    readonly running: Set<Worker>
+  },
+  job: AdminJob,
+  listeners: Entry['listeners'],
+) =>
+  new Promise<Outcome<unknown>>((resolve) => {
+    const { worker, vars, running } = thread
+    const spawned = new Worker(worker, {
+      workerData: { vars, job } satisfies WorkerData,
+    })
+    running.add(spawned)
+    let outcome: Outcome<unknown> | undefined
+    spawned.on('message', (message: WorkerMessage) => {
+      if ('outcome' in message) outcome = message.outcome
+      else for (const listen of listeners) listen(message.progress)
+    })
+    spawned.on('error', (error) => {
+      outcome ??= internal(`${error.name}: ${error.message}`)
+    })
+    spawned.on('exit', (code) => {
+      running.delete(spawned)
+      resolve(outcome ?? internal(`admin worker exited with code ${code}`))
+    })
+  })
+
 /** The process's admin jobs on the engine of `vars`. `worker` is the
  * worker's entry file; the source's by default. */
 export function makeAdminJobs(
@@ -87,24 +118,7 @@ export function makeAdminJobs(
   let queue: Promise<unknown> = Promise.resolve()
 
   const spawn = (job: AdminJob, entry: Pick<Entry, 'listeners'>) =>
-    new Promise<Outcome<unknown>>((resolve) => {
-      const thread = new Worker(worker, {
-        workerData: { vars, job } satisfies WorkerData,
-      })
-      running.add(thread)
-      let outcome: Outcome<unknown> | undefined
-      thread.on('message', (message: WorkerMessage) => {
-        if ('outcome' in message) outcome = message.outcome
-        else for (const listen of entry.listeners) listen(message.progress)
-      })
-      thread.on('error', (error) => {
-        outcome ??= internal(`${error.name}: ${error.message}`)
-      })
-      thread.on('exit', (code) => {
-        running.delete(thread)
-        resolve(outcome ?? internal(`admin worker exited with code ${code}`))
-      })
-    })
+    spawnWorker({ worker, vars, running }, job, entry.listeners)
 
   const run = (
     job: AdminJob,

@@ -202,6 +202,31 @@ const scoreHeldOut = (
   }
 }
 
+const emptyTally = (): Tally => ({
+  measured: 0,
+  retrieved: 0,
+  heldOut4Plus: 0,
+  withEvidence: 0,
+  filmsTop5: 0,
+  scored: [],
+  predicted: [],
+  similarities: [],
+})
+
+/** Adds one Pessoa's top 50 (and its top 5) to the tally. */
+const countTop = (
+  tally: Tally,
+  person: MeasuredPerson,
+  films: ReadonlyArray<RecommendedFilm>,
+): void => {
+  const top = films.slice(0, 5)
+  tally.measured += 1
+  tally.retrieved += films.filter((film) => person.targets.has(film.id)).length
+  tally.heldOut4Plus += person.targets.size
+  tally.withEvidence += top.filter(backed).length
+  tally.filmsTop5 += top.length
+}
+
 const measuresOf = (
   tally: Tally,
   perPerson: boolean,
@@ -240,16 +265,7 @@ export const measure = <R>(
   Effect.gen(function* () {
     const env = yield* Environment
     const run = yield* Run
-    const tally: Tally = {
-      measured: 0,
-      retrieved: 0,
-      heldOut4Plus: 0,
-      withEvidence: 0,
-      filmsTop5: 0,
-      scored: [],
-      predicted: [],
-      similarities: [],
-    }
+    const tally = emptyTally()
     for (const person of people) {
       // The ranking sees the day of the cut and these weights; its warnings
       // are not the evaluation's (Python's were a list of its own).
@@ -276,13 +292,7 @@ export const measure = <R>(
       tally.similarities.push(
         yield* options.similarity(top.map((film) => film.id)),
       )
-      tally.measured += 1
-      tally.retrieved += films.filter((film) =>
-        person.targets.has(film.id),
-      ).length
-      tally.heldOut4Plus += person.targets.size
-      tally.withEvidence += top.filter(backed).length
-      tally.filmsTop5 += top.length
+      countTop(tally, person, films)
       yield* advance
     }
     return measuresOf(tally, options.perPerson, weights.prediction_confidence)
