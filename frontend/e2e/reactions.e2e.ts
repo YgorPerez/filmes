@@ -105,7 +105,7 @@ test('one Conta hearts and comments on another’s Diário entry, which she remo
     // B's first login makes her Conta, and so her Perfil.
     await loginAs(bPage, b.email)
     const id = await writeEntry(b.slug)
-    const path = `/u/${b.slug}/diario/${id}`
+    const path = `/u/${b.slug}/historico/${id}`
 
     await loginAs(page, a.email)
     await page.goto(`/u/${b.slug}`)

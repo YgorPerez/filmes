@@ -4,8 +4,7 @@ import { buttonClass } from './ds/button-class'
 import { useFetchForm } from './kit/fetch-form'
 import { Alert, PlainNotice, PostFailed } from './kit/status'
 import { Panel } from './ds/panel'
-import { PROFILE_SWITCH } from './profile.copy'
-import { SHOW_WATCHED } from './watched-films.copy'
+import { PROFILE_SWITCH, SHOW_HISTORY } from './profile.copy'
 
 // Meu gosto's "Perfil público" (#594, map #459): her Perfil is open unless
 // she closes it here, and "Ver meu Perfil" opens it as anyone sees it. The
@@ -13,20 +12,21 @@ import { SHOW_WATCHED } from './watched-films.copy'
 // before the JavaScript; it comes back to the Conta tab with `?perfil=` and
 // says what happened. With the JavaScript it posts by `fetch` and flips as
 // she taps, until the page's answer says how it stands (#1041). Under it,
-// "Mostrar a quem me segue tudo que eu vi" (#1681, map #1676), the same
-// kind of form to `/perfil/viu`: on, her Perfil and her followers' Feed
-// show every film she watched; off, only the Diário and the Listas.
+// "Mostrar meu Histórico no Perfil" (#1743, map #1740; the "Já viu" switch
+// of #1681), the same kind of form to `/perfil/viu`: on, her Perfil and her
+// followers' Feed show her Histórico; off, no one else sees it, and the
+// Perfil stays open with her Listas.
 
 export function ProfileSwitch({
   handle,
   open,
-  showWatched = true,
+  showHistory = true,
   notice,
 }: {
   handle: string
   open: boolean
-  /** Whether her followers see everything she watched (#1681). */
-  showWatched?: boolean
+  /** "Mostrar meu Histórico no Perfil" (#1743). */
+  showHistory?: boolean
   notice?: ProfileNotice
 }) {
   const text = PROFILE_SWITCH
@@ -44,7 +44,7 @@ export function ProfileSwitch({
       {notice === 'falha' ? (
         <Alert>{text.notices.falha}</Alert>
       ) : notice === 'mostra' || notice === 'esconde' ? (
-        <PlainNotice>{SHOW_WATCHED.notices[notice]}</PlainNotice>
+        <PlainNotice>{SHOW_HISTORY.notices[notice]}</PlainNotice>
       ) : (
         notice && <PlainNotice>{text.notices[notice]}</PlainNotice>
       )}
@@ -59,11 +59,11 @@ export function ProfileSwitch({
         <SwitchForm
           action="/perfil/viu"
           name="mostrar"
-          on={showWatched}
+          on={showHistory}
           form={watchedForm}
-          label={SHOW_WATCHED.label}
+          label={SHOW_HISTORY.label}
         />
-        <p className="text-body-m text-fg-2">{SHOW_WATCHED.lead}</p>
+        <p className="text-body-m text-fg-2">{SHOW_HISTORY.lead}</p>
       </div>
       <div className="flex flex-wrap items-center gap-md">
         <a href={`/u/${handle}`} className={buttonClass({ variant: 'quiet' })}>

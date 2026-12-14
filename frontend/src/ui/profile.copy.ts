@@ -12,7 +12,7 @@ export const PROFILE = {
   memberSince: (date: string) => `No filmes desde ${date}`,
   counts: {
     label: 'Em números',
-    diary: (n: number) => count(n, 'no Diário', 'no Diário'),
+    history: (n: number) => count(n, 'no Histórico', 'no Histórico'),
     lists: (n: number) => count(n, 'Lista', 'Listas'),
     followers: (n: number) => count(n, 'seguidor', 'seguidores'),
     following: (n: number) => `${n.toLocaleString('pt-BR')} seguindo`,
@@ -22,7 +22,10 @@ export const PROFILE = {
   /** On her own Perfil (#1039): what it is, and where she fills it. */
   own: {
     lead: 'Assim os outros veem você.',
-    diary: { label: 'Seu Diário', hint: 'Registrar um filme que você viu' },
+    history: {
+      label: 'Seu Histórico',
+      hint: 'Cada filme que você viu, e o que achou',
+    },
     lists: { label: 'Suas Listas', hint: 'Criar e editar Listas de filmes' },
     /** The follower's view of it (#1683). */
     asFollower: {
@@ -37,8 +40,8 @@ export const PROFILE = {
     titled: (title: string, year: number | null) =>
       year === null ? title : `${title} (${year})`,
   },
-  /** No Lista and no Diário entry to show (#929). */
-  nothingYet: 'Nada público no Diário nem nas Listas ainda.',
+  /** No Lista and nothing in the Histórico to show (#929). */
+  nothingYet: 'Nada público no Histórico nem nas Listas ainda.',
   diary: {
     title: 'Diário',
     forgotten: 'não lembra quando',
@@ -66,7 +69,7 @@ export const PROFILE = {
 
 export const PROFILE_SWITCH = {
   title: 'Perfil público',
-  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
+  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Histórico e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
   on: 'Aberto',
   off: 'Fechado',
   switchLabel: 'Perfil público',
@@ -76,5 +79,17 @@ export const PROFILE_SWITCH = {
     aberto: 'Seu Perfil está aberto: qualquer pessoa com o link o vê.',
     fechado: 'Seu Perfil está fechado: só você o vê.',
     falha: 'Não deu para mudar o Perfil agora. Tente de novo daqui a pouco.',
+  },
+} as const
+
+/** "Mostrar meu Histórico no Perfil" (#1743; the "Já viu" switch of #1681):
+ * off, no one else sees her Histórico, imports and Sessões included; the
+ * Perfil stays open with her Listas. */
+export const SHOW_HISTORY = {
+  label: 'Mostrar meu Histórico no Perfil',
+  lead: 'Ligado, seu Perfil e o Feed de quem segue você mostram cada filme que você viu, com a sua nota: as notas daqui, as Sessões e o que você importou (menos o que você marcar como "só eu"). Desligado, só você vê seu Histórico; o Perfil continua aberto, com as Listas.',
+  notices: {
+    mostra: 'Seu Histórico aparece no seu Perfil.',
+    esconde: 'Só você vê seu Histórico. O Perfil continua aberto.',
   },
 } as const

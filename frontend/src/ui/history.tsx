@@ -1,0 +1,447 @@
+import type { ReactNode } from 'react'
+import { brDay } from '#/content/diary-form'
+import { WATCH_TEXT_MAX } from '#/content/film-action'
+import {
+  formIdOf,
+  HISTORY_SEND_PATH,
+  originOf,
+  type HistoryNotice,
+  type HistoryRefusal,
+} from '#/content/history-form'
+import { titlePath } from '#/content/paths'
+import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
+import type { HistoryCard } from '#/platform/history'
+import { shortDate } from './dates'
+import { buttonClass } from './ds/button-class'
+import { EmptyState } from './ds/empty-state'
+import { TextArea, TextField } from './ds/field'
+import { Notice } from './ds/notice'
+import { Poster } from './ds/poster'
+import { Screen } from './ds/screen'
+import { HISTORY } from './history.copy'
+import { BusyLabel } from './kit/busy-label'
+import type { MorePages } from './kit/more-button'
+import { Option } from './kit/option'
+import { LoadMoreFoot, PagedList } from './kit/paged-list'
+import { PostForm } from './kit/post-form'
+import { SpoilerFold } from './kit/spoiler-fold'
+import { Alert } from './kit/status'
+import { RatingScale } from './rating-scale'
+import { YOU_BACK } from './tab-landings.copy'
+
+// The Histórico (#1743, map #1740), in place of the Diário: every time she
+// watched a film, newest first by the day, from every source (`history`).
+// Each watch is the poster, the title (to the film's page), the day (or
+// that she does not remember), where it came from, her Nota, the Reprise
+// mark and what she wrote, folded when it has a Spoiler. `/historico` is
+// hers: a watch of the app (or a Diário entry, until #1744) has Editar,
+// the form of its day, Nota, "já tinha visto", "o que achou", spoiler and
+// "só eu", and Apagar, which asks first, both in folds that work before
+// the JavaScript; an import's says where to change it. The Perfil shows
+// the same list, read-only, to whoever may see it. It grows as it scrolls,
+// a page of the engine's cursor at a time.
+
+/** A row before it is measured: the poster's height and its margins. */
+const HISTORY_ROW = 132
+
+/** The pages read so far, as one. */
+export type HistoryView = {
+  items: readonly HistoryCard[]
+  total: number
+  /** Whether a page comes after the last one read. */
+  more: boolean
+}
+
+/** `/historico`: what the last post did, how to register, then her list;
+ * `history` is null when the engine cannot run here. */
+export function HistoryScreen({
+  history,
+  notice,
+  refusal,
+  more,
+}: {
+  history: HistoryView | null
+  notice?: HistoryNotice
+  refusal?: HistoryRefusal
+  more?: MorePages
+}) {
+  return (
+    <Screen title={HISTORY.title} lead={HISTORY.lead} back={YOU_BACK}>
+      {notice && <Notice tone="ok">{HISTORY.notices[notice]}</Notice>}
+      {refusal && <Alert>{HISTORY.refusals[refusal]}</Alert>}
+      <p className="text-meta text-ink-2">
+        {HISTORY.register}{' '}
+        <a href="/explorar" className="underline underline-offset-3">
+          {HISTORY.search}
+        </a>
+      </p>
+      {history === null ? (
+        <Alert>{HISTORY.refusals.indisponivel}</Alert>
+      ) : history.items.length === 0 ? (
+        <EmptyState icon="film" title={HISTORY.empty.title}>
+          {HISTORY.empty.body}
+        </EmptyState>
+      ) : (
+        <>
+          <p className="text-meta text-ink-2 tabular-nums">
+            {HISTORY.count(history.total)}
+          </p>
+          <HistoryList history={history} more={more} own />
+        </>
+      )}
+    </Screen>
+  )
+}
+
+/** The Perfil's Histórico: the list as whoever looks sees it, or `note`
+ * when there is nothing to show but something to say (her own switch
+ * off); nothing at all when there is neither. */
+export function ProfileHistory({
+  handle,
+  history,
+  more,
+  note,
+}: {
+  handle: string
+  history: HistoryView
+  more?: MorePages
+  note?: ReactNode
+}) {
+  if (history.items.length === 0 && note === undefined) return null
+  return (
+    <section
+      id="historico"
+      aria-labelledby="historico-titulo"
+      className="flex scroll-mt-4 flex-col"
+    >
+      <h2
+        id="historico-titulo"
+        className="mb-2 flex items-baseline justify-between gap-2 px-1 text-overline text-fg-2 uppercase"
+      >
+        {HISTORY.section.title}
+        {history.total > 0 && (
+          <span className="text-caption normal-case tabular-nums">
+            {HISTORY.count(history.total)}
+          </span>
+        )}
+      </h2>
+      {note !== undefined && (
+        <p className="mb-2 text-body-m text-fg-2">{note}</p>
+      )}
+      {history.items.length > 0 && (
+        <HistoryList history={history} more={more} handle={handle} />
+      )}
+    </section>
+  )
+}
+
+function HistoryList({
+  history,
+  more,
+  own = false,
+  handle,
+}: {
+  history: HistoryView
+  more?: MorePages
+  /** Her own `/historico`: Editar and Apagar on what is hers. */
+  own?: boolean
+  /** Whose Perfil: a Diário entry's title opens its page there. */
+  handle?: string
+}) {
+  return (
+    <PagedList
+      items={history.items}
+      keyOf={(item) => item.id}
+      itemId={(item) => `vez-${item.id.replace(/[^\w-]/g, '-')}`}
+      label={HISTORY.title}
+      className="flex flex-col border-b border-line"
+      itemClassName="flex scroll-mt-4 gap-3 border-t border-line py-3.5"
+      estimateRow={HISTORY_ROW}
+      more={more}
+      hasMore={history.more}
+      words={HISTORY.pages}
+      Foot={LoadMoreFoot}
+      renderItem={(item) => (
+        <HistoryRow item={item} own={own} handle={handle} />
+      )}
+    />
+  )
+}
+
+/** The title with its year: "O Farol (2012)". */
+const titled = (item: HistoryCard) =>
+  item.year === null ? item.title : `${item.title} (${item.year})`
+
+/** Where the title leads: on a Perfil, the watch's own page, where its
+ * Curtidas and comments are (a Diário entry's, else her film's mark,
+ * #1682); on her `/historico`, the film's page. */
+const hrefOf = (item: HistoryCard, handle: string | undefined) => {
+  if (handle === undefined) return titlePath(item.film, item.kind)
+  return item.target.startsWith('diary:')
+    ? diaryEntryPath(handle, item.target.slice('diary:'.length))
+    : watchedPath(handle, item.film)
+}
+
+function HistoryRow({
+  item,
+  own,
+  handle,
+}: {
+  item: HistoryCard
+  own: boolean
+  handle?: string
+}) {
+  const href = hrefOf(item, handle)
+  const origin = originOf(item.source.kind)
+  return (
+    <>
+      {/* The title is the link a screen reader hears. */}
+      <a
+        href={href}
+        tabIndex={-1}
+        aria-hidden="true"
+        className="block w-16 shrink-0 self-start"
+      >
+        <Poster
+          src={item.poster}
+          title={item.title}
+          sizes="64px"
+          className="rounded-sm"
+        />
+      </a>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <h3 className="text-title-s text-balance font-stretch-semi-condensed">
+          <a
+            href={href}
+            className="tap-target text-fg underline-offset-3 hover:underline"
+          >
+            {titled(item)}
+          </a>
+        </h3>
+        {item.originalTitle !== null && (
+          <p className="text-caption text-fg-2 italic">{item.originalTitle}</p>
+        )}
+        <Meta item={item} />
+        <Said item={item} />
+        {own &&
+          (item.editable && origin !== null ? (
+            <div className="flex flex-wrap items-start gap-2">
+              <EditFold item={item} origin={origin} />
+              <RemoveFold item={item} origin={origin} />
+            </div>
+          ) : (
+            <p className="text-caption text-fg-2">
+              {HISTORY.readOnly(item.source.kind)}
+            </p>
+          ))}
+      </div>
+    </>
+  )
+}
+
+/** The day, where it came from, her Nota, "revisto" and "só você". */
+function Meta({ item }: { item: HistoryCard }) {
+  return (
+    <p className="flex flex-wrap gap-x-3 font-ui text-caption text-fg-2 tabular-nums">
+      <span>{item.day === null ? HISTORY.forgotten : shortDate(item.day)}</span>
+      <span>{HISTORY.source(item.source.kind)}</span>
+      {item.rating !== null && (
+        <span
+          aria-label={HISTORY.ratingLabel(item.rating)}
+          className="font-semibold text-fg"
+        >
+          {HISTORY.rating(item.rating)}
+        </span>
+      )}
+      {item.rewatch && <span>{HISTORY.rewatch}</span>}
+      {item.visibility === 'private' && (
+        <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">
+          {HISTORY.onlyYou}
+        </span>
+      )}
+      {item.hidden && (
+        <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">
+          {HISTORY.hidden}
+        </span>
+      )}
+    </p>
+  )
+}
+
+/** What she wrote, a paragraph per blank line; folded with a Spoiler. */
+function Said({ item }: { item: HistoryCard }) {
+  if (item.text === null) return null
+  const text = (
+    <div className="flex flex-col gap-2 font-ui text-body-m text-pretty break-words whitespace-pre-line text-fg">
+      {item.text.split(/\n\s*\n/).map((part, index) => (
+        // The paragraphs never move: their place is their key.
+        <p key={`${index}-${part.length}`}>{part}</p>
+      ))}
+    </div>
+  )
+  if (!item.spoiler) return text
+  return (
+    <SpoilerFold
+      className="font-ui text-body-m"
+      summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3"
+    >
+      {text}
+    </SpoilerFold>
+  )
+}
+
+/** The hidden fields every form of a watch sends. */
+function Names({
+  item,
+  origin,
+  action,
+}: {
+  item: HistoryCard
+  origin: 'app' | 'diario'
+  action: 'editar' | 'apagar'
+}) {
+  return (
+    <>
+      <input type="hidden" name="acao" value={action} />
+      <input type="hidden" name="origem" value={origin} />
+      <input type="hidden" name="id" value={formIdOf(item)} />
+    </>
+  )
+}
+
+const SUMMARY = buttonClass({
+  variant: 'quiet',
+  className:
+    '-ml-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden',
+})
+
+/** Editar: the watch's form, prefilled. */
+function EditFold({
+  item,
+  origin,
+}: {
+  item: HistoryCard
+  origin: 'app' | 'diario'
+}) {
+  const { edit } = HISTORY
+  return (
+    <details className="group w-full">
+      <summary className={SUMMARY}>{edit.open}</summary>
+      <PostForm
+        action={HISTORY_SEND_PATH}
+        label={edit.title(item.title)}
+        className="mt-2 flex flex-col gap-3"
+      >
+        {(busy) => (
+          <>
+            <Names item={item} origin={origin} action="editar" />
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-0 flex-1 basis-[200px]">
+                <TextField
+                  name="dia"
+                  label={edit.day}
+                  hint={edit.dayHint}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder={edit.dayFormat}
+                  pattern="\d{1,2}/\d{1,2}/\d{4}"
+                  defaultValue={item.day === null ? '' : brDay(item.day)}
+                />
+              </div>
+              <Option name="nao-lembro" defaultChecked={item.day === null}>
+                {edit.forgot}
+              </Option>
+            </div>
+            <RatingScale
+              name="nota"
+              label={edit.rating}
+              defaultValue={
+                item.rating === null ? null : Math.round(item.rating)
+              }
+              none={edit.noRating}
+            />
+            <div className="self-start">
+              <Option name="revisto" defaultChecked={item.rewatch}>
+                {edit.rewatch}
+              </Option>
+            </div>
+            <TextArea
+              name="achou"
+              rows={3}
+              maxLength={WATCH_TEXT_MAX}
+              label={edit.text}
+              hint={edit.textHint}
+              defaultValue={item.text ?? ''}
+            />
+            <div className="flex flex-wrap gap-2">
+              <Option name="spoiler" defaultChecked={item.spoiler}>
+                {edit.spoiler}
+              </Option>
+              <Option
+                name="so-eu"
+                defaultChecked={item.visibility === 'private'}
+              >
+                {edit.onlyMe}
+              </Option>
+            </div>
+            <p className="text-caption text-fg-2">{edit.onlyMeHint}</p>
+            <div>
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonClass({ variant: 'secondary' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={edit.save}
+                  pending={edit.saving}
+                />
+              </button>
+            </div>
+          </>
+        )}
+      </PostForm>
+    </details>
+  )
+}
+
+/** Apagar: opening the fold is the question, its button the yes. */
+function RemoveFold({
+  item,
+  origin,
+}: {
+  item: HistoryCard
+  origin: 'app' | 'diario'
+}) {
+  const { remove } = HISTORY
+  return (
+    <details className="w-full">
+      <summary className={SUMMARY}>{remove.open}</summary>
+      <PostForm
+        action={HISTORY_SEND_PATH}
+        label={remove.open}
+        className="mt-2 flex flex-col gap-2"
+      >
+        {(busy) => (
+          <>
+            <Names item={item} origin={origin} action="apagar" />
+            <p className="text-body-m text-fg">{remove.confirm}</p>
+            <div>
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonClass({ variant: 'danger' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={remove.button}
+                  pending={remove.pending}
+                />
+              </button>
+            </div>
+          </>
+        )}
+      </PostForm>
+    </details>
+  )
+}

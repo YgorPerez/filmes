@@ -1,0 +1,251 @@
+// The Histórico (#1743, map #1740) on the real engine fixture: a page of
+// her watches with their posters, as each viewer sees it, and the form
+// route that edits and removes hers.
+import {
+  diaryAdd,
+  makeEngine,
+  personRate,
+  setShowHistory,
+  signIn,
+  type Engine,
+  type RunOptions,
+} from '@filmes/engine'
+import { describe, expect, it } from 'vite-plus/test'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { Route as Send } from '#/routes/historico/enviar'
+import { diaryFromEngine } from './diary'
+import { historyAction, historyPage } from './history'
+import type { Owner } from './owners'
+import { peopleFromEngine } from './people'
+
+const ORIGIN = 'http://localhost'
+
+/** A new Conta and her own Pessoa, as her first login makes them. */
+const signUp = async (fixture: Fixture, sub: string, name: string) => {
+  const result = await fixture.ok(
+    signIn({ sub, email: `${sub}@example.org`, name }),
+  )
+  if (result.kind !== 'account') throw new Error('no account')
+  const as: RunOptions = { account: result.account, owner: result.login.person }
+  const owner: Owner = {
+    person: result.login.person,
+    name,
+    email: `${sub}@example.org`,
+    admin: false,
+  }
+  return { as, owner }
+}
+
+const withEngine = async <A>(
+  fixture: Fixture,
+  task: (engine: Engine) => Promise<A>,
+): Promise<A> => {
+  const engine = makeEngine(fixture.vars)
+  try {
+    return await task(engine)
+  } finally {
+    await engine.dispose()
+  }
+}
+
+const post = (fields: Record<string, string>, origin = ORIGIN) => {
+  const body = new FormData()
+  for (const [name, value] of Object.entries(fields)) body.set(name, value)
+  return new Request(`${ORIGIN}/historico/enviar`, {
+    method: 'POST',
+    headers: { Origin: origin },
+    body,
+  })
+}
+
+/** Beto with a Nota given in the app and a Diário entry. */
+const withBeto = async (fixture: Fixture) => {
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  const beto = await signUp(fixture, 'beto', 'Beto')
+  await fixture.ok(
+    personRate({ person: 'beto', ratings: [{ film: 'tt9000101', rating: 9 }] }),
+    { FILMES_HOJE: '2026-11-10' },
+    beto.as,
+  )
+  const entry = await fixture.ok(
+    diaryAdd({ film: 'tt9000401', watched: '2026-11-15', rating: 8 }),
+    {},
+    beto.as,
+  )
+  return { ana, beto, entry }
+}
+
+/** Posts the form as `owner` and gives where it went and her page after. */
+const send = async (
+  fixture: Fixture,
+  owner: Owner,
+  fields: Record<string, string>,
+) =>
+  withEngine(fixture, async (engine) => {
+    const response = await historyAction(
+      post(fields),
+      owner,
+      peopleFromEngine(engine),
+      diaryFromEngine(engine),
+      ORIGIN,
+    )
+    const page = await historyPage(engine, owner.person, owner.person)
+    if (page === null || page === 'unknown') throw new Error('no page')
+    return { location: response.headers.get('Location'), page }
+  })
+
+describe('historyPage', () => {
+  it('gives her watches newest first, each with its poster; hers are editable, no one else’s', async () => {
+    const fixture = useFixture()
+    await withBeto(fixture)
+    await withEngine(fixture, async (engine) => {
+      const own = await historyPage(engine, 'beto', 'beto')
+      if (own === null || own === 'unknown') throw new Error('no page')
+      expect(own.total).toBe(2)
+      expect(
+        own.items.map((i) => [i.film, i.rating, i.editable, i.poster]),
+      ).toEqual([
+        ['tt9000401', 8, true, null],
+        ['tt9000101', 9, true, null],
+      ])
+      const theirs = await historyPage(engine, 'beto', 'ana')
+      if (theirs === null || theirs === 'unknown') throw new Error('no page')
+      expect(theirs.items.every((i) => !i.editable)).toBe(true)
+      expect(await historyPage(engine, 'ninguem', 'ana')).toBe('unknown')
+    })
+  })
+
+  it('is empty for the others with "Mostrar meu Histórico no Perfil" off', async () => {
+    const fixture = useFixture()
+    const { beto } = await withBeto(fixture)
+    await fixture.ok(
+      setShowHistory({ person: 'beto', show: false }),
+      {},
+      beto.as,
+    )
+    await withEngine(fixture, async (engine) => {
+      expect(await historyPage(engine, 'beto', 'ana')).toEqual({
+        items: [],
+        total: 0,
+        next: null,
+      })
+      const own = await historyPage(engine, 'beto', 'beto')
+      expect(own !== null && own !== 'unknown' && own.total).toBe(2)
+    })
+  })
+})
+
+describe('historyAction', () => {
+  it('edits an app watch: the day, the Nota, what she thought and "só eu"', async () => {
+    const fixture = useFixture()
+    const { beto } = await withBeto(fixture)
+    const app = (await send(fixture, beto.owner, {})).page.items.find(
+      (i) => i.film === 'tt9000101',
+    )!
+    const { location, page } = await send(fixture, beto.owner, {
+      acao: 'editar',
+      origem: 'app',
+      id: app.id,
+      dia: '12/11/2026',
+      nota: '7',
+      achou: 'Bonito.',
+      spoiler: 'sim',
+      'so-eu': 'sim',
+    })
+    expect(location).toBe('/historico?feito=editado')
+    expect(page.items.find((i) => i.film === 'tt9000101')).toMatchObject({
+      day: '2026-11-12',
+      rating: 7,
+      text: 'Bonito.',
+      spoiler: true,
+      visibility: 'private',
+    })
+  })
+
+  it('edits and removes a Diário entry by its id', async () => {
+    const fixture = useFixture()
+    const { beto, entry } = await withBeto(fixture)
+    const edited = await send(fixture, beto.owner, {
+      acao: 'editar',
+      origem: 'diario',
+      id: entry.id,
+      'nao-lembro': 'sim',
+      revisto: 'sim',
+    })
+    expect(edited.location).toBe('/historico?feito=editado')
+    expect(edited.page.items.find((i) => i.film === 'tt9000401')).toMatchObject(
+      { day: null, rating: null, rewatch: true },
+    )
+
+    const removed = await send(fixture, beto.owner, {
+      acao: 'apagar',
+      origem: 'diario',
+      id: entry.id,
+    })
+    expect(removed.location).toBe('/historico?feito=apagado')
+    expect(removed.page.items.map((i) => i.film)).toEqual(['tt9000101'])
+  })
+
+  it('removes an app watch', async () => {
+    const fixture = useFixture()
+    const { beto } = await withBeto(fixture)
+    const app = (await send(fixture, beto.owner, {})).page.items.find(
+      (i) => i.film === 'tt9000101',
+    )!
+    const { location, page } = await send(fixture, beto.owner, {
+      acao: 'apagar',
+      origem: 'app',
+      id: app.id,
+    })
+    expect(location).toBe('/historico?feito=apagado')
+    expect(page.items.map((i) => i.film)).toEqual(['tt9000401'])
+  })
+
+  it('refuses a day still to come, what is not hers and a form it never sends', async () => {
+    const fixture = useFixture()
+    const { ana, beto, entry } = await withBeto(fixture)
+    const app = (await send(fixture, beto.owner, {})).page.items.find(
+      (i) => i.film === 'tt9000101',
+    )!
+    expect(
+      (
+        await send(fixture, beto.owner, {
+          acao: 'editar',
+          origem: 'app',
+          id: app.id,
+          dia: '21/11/2026',
+        })
+      ).location,
+    ).toBe('/historico?erro=pedido')
+    expect(
+      (
+        await send(fixture, ana.owner, {
+          acao: 'apagar',
+          origem: 'diario',
+          id: entry.id,
+        })
+      ).location,
+    ).toBe('/historico?erro=alvo')
+    expect(
+      (await send(fixture, beto.owner, { acao: 'apagar', origem: 'trakt' }))
+        .location,
+    ).toBe('/historico?erro=pedido')
+  })
+
+  it('sends a post with no Dono session to the login', async () => {
+    const handlers = Send.options.server?.handlers as {
+      POST: (ctx: { request: Request }) => Promise<Response>
+    }
+    const response = await handlers.POST({
+      request: new Request(`${ORIGIN}/historico/enviar`, {
+        method: 'POST',
+        body: new FormData(),
+      }),
+    })
+    expect(response.status).toBe(303)
+    expect(response.headers.get('Location')).toBe('/entrar')
+  })
+})

@@ -48,7 +48,7 @@ A regra única que diz se quem olha (a Pessoa dela, ou ninguém logado) vê um i
 _Evitar_: permissão, privacidade
 
 **Histórico** [history; uma vez no Histórico [history item, `HistoryItem`]]:
-Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do Letterboxd, o histórico do Trakt, o TV Time, o Simkl, um CSV, a Netflix, uma Sessão, o Já vi ou a Nota dados no app e o Diário (que ele substitui, mapa #1740). Os Fatos de um filme no mesmo dia são uma vez só; o Fato que não diz o dia em que ela viu entra na vez daquele filme de antes dele, e o filme sem nenhum dia é uma vez "não lembro". A vez que tem outra antes do mesmo filme é uma Reprise. Ela vê todo o dela; os outros, o que o Perfil e o "só eu" deixam (#1741).
+Cada vez que a Pessoa viu um filme, com o dia, venha de onde vier: o diário do Letterboxd, o histórico do Trakt, o TV Time, o Simkl, um CSV, a Netflix, uma Sessão, o Já vi ou a Nota dados no app e o Diário (que ele substitui, mapa #1740). Os Fatos de um filme no mesmo dia são uma vez só; o Fato que não diz o dia em que ela viu entra na vez daquele filme de antes dele, e o filme sem nenhum dia é uma vez "não lembro". A vez que tem outra antes do mesmo filme é uma Reprise. Ela vê todo o dela; os outros, o que o Perfil, o interruptor "Mostrar meu Histórico no Perfil" (`showHistory`) e o "só eu" deixam (#1741, #1743). A página é `/historico`, e o Perfil o mostra na seção dele.
 _Evitar_: diário (o que ele substitui), log, timeline
 
 **Diário** [diary; entrada do diário [diary entry, `DiaryEntry`]]:
@@ -78,8 +78,8 @@ _Evitar_: amizade, adicionar
 O que chega de quem a Pessoa segue: as entradas públicas do Diário, no dia em que foram escritas, as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, e as Escolhas da Sessão, no dia da Sessão, das mais novas para as mais velhas; embaixo, os outros vistos dela, sem dia (#1677). Do que acontece numa Sessão, só entra o filme de cada um.
 _Evitar_: timeline, mural
 
-**Já viu** [watched mark, `WatchedMark`; `showWatched`]:
-Tudo o que uma Pessoa de Perfil público viu, com a Nota dela, no Perfil e no Feed de quem a segue: cada Já visto, de qualquer Fonte, menos a Pergunta par a par e a entrada privada do Diário. Ela o desliga em Meu gosto, e aí o lado público volta a ter só o Diário e as Listas (#1677, mapa #1676).
+**Já viu** [watched mark, `WatchedMark`]:
+Um filme que uma Pessoa de Perfil público viu, com a Nota dela, na página `/u/<slug>/viu/<tconst>`, onde ele recebe Curtidas e comentários. Some com o Histórico quando ela o esconde do Perfil (`showHistory`, #1743); antes, era a grade do Perfil, que o Histórico substituiu (#1677, mapa #1676).
 _Evitar_: histórico, atividade
 
 **Escolha da Sessão** [session pick, `SessionPick`]:

@@ -34,7 +34,10 @@ export const TAB_LANDINGS = {
       hint: 'Notas, Importar, Vetos, Programas',
     },
     record: 'Seu registro',
-    diary: { label: 'Diário', hint: 'Os filmes que você viu, dia a dia' },
+    history: {
+      label: 'Histórico',
+      hint: 'Cada filme que você viu, de onde quer que tenha vindo',
+    },
     lists: { label: 'Listas', hint: 'Suas listas de filmes' },
     stats: { label: 'Estatísticas', hint: 'Seus números e a Retrospectiva' },
     profile: { label: 'Seu Perfil', hint: 'O que os outros veem' },

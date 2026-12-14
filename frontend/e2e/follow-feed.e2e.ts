@@ -121,7 +121,7 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   // The item opens the entry's own page, where she hearts and comments,
   // and its title opens the film's (#1039).
   await page.getByRole('link', { name: 'Curtir e comentar' }).click()
-  await expect(page).toHaveURL(new RegExp(`/u/${writer.slug}/diario/`))
+  await expect(page).toHaveURL(new RegExp(`/u/${writer.slug}/historico/`))
   await expect(page.getByRole('button', { name: /Curtir/ })).toBeVisible()
   await page.getByRole('link', { name: 'O Farol de Areia' }).click()
   await expect(page).toHaveURL(/\/filme\/tt/)

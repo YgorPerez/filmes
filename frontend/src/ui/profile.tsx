@@ -1,22 +1,13 @@
 import type { ReactNode } from 'react'
-import type {
-  DiaryEntryJson,
-  FilmListJson,
-  PublicProfile,
-} from '@filmes/engine'
-import { DIARY_PATH, followerViewPath, publicStatsPath } from '#/content/paths'
+import type { FilmListJson, PublicProfile } from '@filmes/engine'
+import { HISTORY_PATH } from '#/content/history-form'
+import { followerViewPath, publicStatsPath } from '#/content/paths'
 import { MY_LISTS } from '#/content/list-form'
-import { diaryEntryPath } from '#/content/reaction-form'
-import type { EntryCounts } from '#/platform/profile'
 import { shortDate } from './dates'
-import { DiaryEntryMeta, DiaryEntryWriteup } from './diary-entry-text'
-import { Icon } from './ds/icons'
 import { LinkList } from './ds/link-list'
-import type { MorePages } from './kit/more-button'
 import { Notice } from './ds/notice'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { FILM_LIST } from './film-list.copy'
-import { LoadMoreFoot, PagedList } from './kit/paged-list'
 import { PROFILE } from './profile.copy'
 import { PUBLIC_STATS } from './public-stats.copy'
 import { SocialPage } from './social-page'
@@ -27,48 +18,32 @@ import { myTastePath } from '#/content/my-taste-tabs'
 // here; her numbers as four tiles (the Diário and the Listas jump to their
 // sections, the follows open their lists); Seguir (#599) as the screen's
 // one red button, with Denunciar and Bloquear (#604) quiet beside it; her
-// Estatísticas (#627); her Favoritos (#1174); her Listas (#596); then her Diário newest first,
-// growing as it scrolls (#895): each entry with the day she watched it (or
-// that she does not remember), her Nota, whether she saw it again and her
-// Resenha, folded when it has a Spoiler; the title opens the entry's page,
-// with its Curtidas and comments, counted under it (#602). What the engine
-// gives is already what the visitor may see (the Visibilidade). An empty
-// section does not show: with no Lista and no Diário entry, one line says
-// so instead of two empty blocks (#929). On her own, one line says this is
-// how others see her, and the links lead to her Diário, her Listas and the
-// switch that opens or closes the Perfil (#1039). After the Diário, "Já
-// viu" (#1681): every other film she watched, when her switch shows them.
-
-/** Her Diário on the pages read so far (#895). */
-export type ProfileDiary = {
-  entries: readonly DiaryEntryJson[]
-  /** Whether a page comes after the last one read. */
-  more: boolean
-  /** The Curtidas and comments of each public entry, by id (#602). */
-  counts?: Readonly<Record<string, EntryCounts>>
-}
+// Estatísticas (#627); her Favoritos (#1174); her Listas (#596); then her
+// Histórico (#1743, map #1740), which took the place of the Diário and of
+// "Já viu": every watch, newest first, growing as it scrolls, when her
+// switch shows it. What the engine gives is already what the visitor may
+// see (the Visibilidade). An empty section does not show: with no Lista
+// and nothing in the Histórico, one line says so instead of two empty
+// blocks (#929). On her own, one line says this is how others see her, and
+// the links lead to her Histórico, her Listas and the switch that opens or
+// closes the Perfil (#1039).
 
 export function ProfileScreen({
   profile,
-  diary,
   follow,
   notice,
   moderation,
   lists,
   favorites,
-  more,
   own = false,
   banner,
-  watched,
+  history,
 }: {
   profile: PublicProfile
   /** Over everything: the follower's-view bar (#1683). */
   banner?: ReactNode
   /** Her own Perfil (#1039): how others see it, and where she fills it. */
   own?: boolean
-  diary: ProfileDiary
-  /** The next page of her Diário; none, it holds what it has. */
-  more?: MorePages
   /** The follow button (#599), for a logged-in Pessoa on another's Perfil. */
   follow?: ReactNode
   /** What an admin's Oculto and the last Moderação form say (#604). */
@@ -79,9 +54,9 @@ export function ProfileScreen({
   lists?: ReactNode
   /** Her Favoritos (#1174), which draw nothing when she has none. */
   favorites?: ReactNode
-  /** "Já viu" (#1681), after the Diário, which draws nothing when it has
-   * nothing. */
-  watched?: ReactNode
+  /** Her Histórico (#1743), after the Listas, which draws nothing when it
+   * has nothing. */
+  history?: ReactNode
 }) {
   return (
     <SocialPage
@@ -112,7 +87,7 @@ export function ProfileScreen({
           },
           ...(own
             ? [
-                { href: DIARY_PATH, ...PROFILE.own.diary },
+                { href: HISTORY_PATH, ...PROFILE.own.history },
                 { href: MY_LISTS, ...PROFILE.own.lists },
                 {
                   href: followerViewPath(profile.handle),
@@ -128,15 +103,10 @@ export function ProfileScreen({
       />
       {favorites}
       {lists}
-      {diary.entries.length > 0 ? (
-        <Diary handle={profile.handle} diary={diary} more={more} />
-      ) : (
-        lists === undefined &&
-        profile.counts.watched === 0 && (
-          <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
-        )
+      {lists === undefined && profile.counts.history === 0 && (
+        <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
       )}
-      {watched}
+      {history}
     </SocialPage>
   )
 }
@@ -157,7 +127,7 @@ function Tile({ text, href }: { text: string; href: string }) {
   )
 }
 
-/** Her four numbers: the Diário and the Listas jump to their sections,
+/** Her four numbers: the Histórico and the Listas jump to their sections,
  * the follows open their lists. */
 function Counts({ profile }: { profile: PublicProfile }) {
   const { counts } = PROFILE
@@ -165,7 +135,7 @@ function Counts({ profile }: { profile: PublicProfile }) {
   return (
     <ul aria-label={counts.label} className="grid grid-cols-4 gap-2 font-ui">
       <li>
-        <Tile text={counts.diary(profile.counts.diary)} href="#diario" />
+        <Tile text={counts.history(profile.counts.history)} href="#historico" />
       </li>
       <li>
         <Tile text={counts.lists(profile.counts.lists)} href="#listas" />
@@ -223,85 +193,6 @@ export function ProfileLists({
         ]}
       />
     </section>
-  )
-}
-
-/** An entry before it is measured: its title and lines. */
-const ENTRY_ROW = 110
-
-function Diary({
-  handle,
-  diary,
-  more,
-}: {
-  handle: string
-  diary: ProfileDiary
-  more?: MorePages
-}) {
-  return (
-    <section
-      id="diario"
-      aria-labelledby="diario-titulo"
-      className="flex scroll-mt-4 flex-col"
-    >
-      <h2
-        id="diario-titulo"
-        className="mb-2 px-1 text-overline text-fg-2 uppercase"
-      >
-        {PROFILE.diary.title}
-      </h2>
-      <PagedList
-        items={diary.entries}
-        keyOf={(entry) => entry.id}
-        itemId={(entry) => `diario-${entry.id}`}
-        label={PROFILE.diary.title}
-        className="flex flex-col border-b border-line"
-        itemClassName="flex scroll-mt-4 flex-col gap-1.5 border-t border-line py-3.5"
-        estimateRow={ENTRY_ROW}
-        more={more}
-        hasMore={diary.more}
-        words={PROFILE.diary.pages}
-        Foot={LoadMoreFoot}
-        renderItem={(entry) => (
-          <Entry
-            handle={handle}
-            entry={entry}
-            counts={diary.counts?.[entry.id]}
-          />
-        )}
-      />
-    </section>
-  )
-}
-
-function Entry({
-  handle,
-  entry,
-  counts,
-}: {
-  handle: string
-  entry: DiaryEntryJson
-  counts?: EntryCounts
-}) {
-  return (
-    <>
-      <h3 className="text-title-s text-balance font-stretch-semi-condensed">
-        <a
-          href={diaryEntryPath(handle, entry.id)}
-          className="flex min-h-11 items-center text-fg underline-offset-3 hover:underline"
-        >
-          {entry.title}
-        </a>
-      </h3>
-      <DiaryEntryMeta entry={entry} />
-      <DiaryEntryWriteup entry={entry} />
-      {counts && (counts.hearts > 0 || counts.comments > 0) && (
-        <p className="flex items-center gap-1.5 text-caption text-fg-2 tabular-nums">
-          <Icon name="heart" size={16} />
-          {PROFILE.diary.reactions(counts.hearts, counts.comments)}
-        </p>
-      )}
-    </>
   )
 }
 

@@ -53,7 +53,14 @@ test('a claimed Pessoa’s Perfil is seen by anyone, without her e-mail', async 
       name: 'Ana',
       memberSince: FIXTURE_TODAY,
       public: true,
-      counts: { diary: 0, lists: 0, watched: 0, followers: 0, following: 0 },
+      counts: {
+        diary: 0,
+        lists: 0,
+        watched: 0,
+        history: 0,
+        followers: 0,
+        following: 0,
+      },
       favorites: [],
     },
   })

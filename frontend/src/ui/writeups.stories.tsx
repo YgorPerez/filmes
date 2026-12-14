@@ -54,7 +54,7 @@ export const Writeups: Story = {
     ).toHaveAttribute('href', '/u/beto')
     await expect(
       page.getAllByRole('link', { name: FEED.seeEntry })[0],
-    ).toHaveAttribute('href', '/u/beto/diario/2026-12-10-1')
+    ).toHaveAttribute('href', '/u/beto/historico/2026-12-10-1')
     // The Spoiler stays folded until asked.
     const spoiler = page.getByText('O barco afunda no final.')
     await expect(spoiler).not.toBeVisible()

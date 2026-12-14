@@ -10,10 +10,9 @@ import {
   diaryList,
   filmCovers,
   listsOf,
-  profileWatched,
   publicProfile,
   setProfilePublic,
-  setShowWatched,
+  setShowHistory,
   socialCounts,
   type DiaryEntryJson,
   type DiaryList,
@@ -27,7 +26,6 @@ import {
 import { ACCOUNT_PAGE } from '#/content/my-taste-tabs'
 import type { ProfileNotice } from '#/content/profile'
 import { appEngine, logEngineError } from './engine'
-import { watchedCards, type WatchedCard } from './feed'
 import { appPoster, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
@@ -187,7 +185,14 @@ async function closedToFollowers(
   return {
     profile: {
       ...profile,
-      counts: { diary: 0, lists: 0, followers: 0, following: 0, watched: 0 },
+      counts: {
+        diary: 0,
+        lists: 0,
+        followers: 0,
+        following: 0,
+        watched: 0,
+        history: 0,
+      },
       favorites: [],
     },
     diary: { handle, page: 1, total: 0, entries: [], pages: 1, counts: {} },
@@ -252,44 +257,6 @@ export async function diaryEntryPage(
   }
 }
 
-/** A page of her Perfil's "Já viu" (#1681): the films with their posters
- * and counts, how many there are and the cursor of the next page. */
-export type ProfileWatchedScreenPage = {
-  films: readonly WatchedCard[]
-  total: number
-  next: string | null
-}
-
-/** A page of the "Já viu" of the Perfil at `handle` after `after`, as
- * `viewer` sees it: the same for her and her followers, since a private
- * Diário entry is never in it; `'unknown'` where she has no Perfil for
- * him, null when the engine cannot run (logged). */
-export async function profileWatchedPage(
-  engine: Engine,
-  handle: string,
-  viewer: string | null,
-  after?: string,
-): Promise<ProfileWatchedScreenPage | 'unknown' | null> {
-  const page = await engine.run(
-    profileWatched({ handle, viewer, ...(after !== undefined && { after }) }),
-  )
-  if (page.exitCode !== 0) {
-    if (page.output.error.code === 'not_found') return 'unknown'
-    logEngineError(page)
-    return null
-  }
-  const [films] = await watchedCards(
-    engine,
-    [{ handle, films: page.output.films }],
-    viewer,
-  )
-  return {
-    films: films ?? [],
-    total: page.output.total,
-    next: page.output.next,
-  }
-}
-
 /** Her Perfil as Meu gosto's switch shows it; null while she has no Conta
  * (a Dono from before the sign-up), who has no Perfil to open. */
 export async function profileSwitch(
@@ -298,8 +265,8 @@ export async function profileSwitch(
 ): Promise<{
   handle: string
   public: boolean
-  /** Whether her followers see everything she watched (#1681). */
-  showWatched: boolean
+  /** "Mostrar meu Histórico no Perfil" (#1743). */
+  showHistory: boolean
 } | null> {
   const outcome = await engine.run(
     publicProfile({ handle: owner.person, viewer: owner.person }),
@@ -309,7 +276,7 @@ export async function profileSwitch(
   return {
     handle: outcome.output.handle,
     public: outcome.output.public,
-    showWatched: outcome.output.showWatched ?? true,
+    showHistory: outcome.output.showHistory ?? true,
   }
 }
 
@@ -346,7 +313,7 @@ export async function profileAction(
 /** The watched switch's POST (#1681): `mostrar=sim` shows her followers
  * everything she watched, `mostrar=nao` keeps it to the Diário and the
  * Listas. Only her own: the engine refuses anyone else's. */
-export async function showWatchedAction(
+export async function showHistoryAction(
   request: Request,
   owner: Owner | null,
   engine: Engine,
@@ -357,7 +324,7 @@ export async function showWatchedAction(
   const value = (await request.formData()).get('mostrar')
   if (value !== 'sim' && value !== 'nao') return back('falha')
   const outcome = await engine.run(
-    setShowWatched({
+    setShowHistory({
       person: poster.person,
       show: value === 'sim',
       author: { name: poster.name, email: poster.email },
@@ -372,17 +339,10 @@ export async function showWatchedAction(
 }
 
 /** The watched switch's route for the app. */
-export const serveShowWatched = async (request: Request) => {
+export const serveShowHistory = async (request: Request) => {
   const { owner, origin } = await appPoster(request)
-  return showWatchedAction(request, owner, appEngine(), origin)
+  return showHistoryAction(request, owner, appEngine(), origin)
 }
-
-/** "Já viu" for the app. */
-export const appProfileWatchedPage = (
-  handle: string,
-  viewer: string | null,
-  after?: string,
-) => profileWatchedPage(appEngine(), handle, viewer, after)
 
 /** The switch's route for the app. */
 export const serveProfileSwitch = async (request: Request) => {

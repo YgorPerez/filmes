@@ -15,7 +15,7 @@ import {
   recommendSession,
   recordFeedback,
   setProfilePublic,
-  setShowWatched,
+  setShowHistory,
   signIn,
   type HistoryItem,
   type RunOptions,
@@ -223,16 +223,16 @@ test('someone else sees her public watches, never the private one, and edits non
   }
 })
 
-test('with her switch off, the others see only her Diário; a closed Perfil is not_found', async () => {
+test('with "Mostrar meu Histórico no Perfil" off, the others see none of it, her Diário included; a closed Perfil is not_found', async () => {
   const fixture = useFixture()
   const { beto } = await withBeto(fixture)
 
-  await fixture.ok(setShowWatched({ person: 'beto', show: false }), {}, beto.as)
-  expect(
-    (await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).items.map(
-      (item) => item.film,
-    ),
-  ).toEqual(['tt9000401'])
+  await fixture.ok(setShowHistory({ person: 'beto', show: false }), {}, beto.as)
+  expect(await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).toEqual({
+    items: [],
+    total: 0,
+    next: null,
+  })
   expect(
     (await fixture.ok(history({ person: 'beto', viewer: 'beto' }))).total,
   ).toBe(3)
@@ -248,6 +248,29 @@ test('with her switch off, the others see only her Diário; a closed Perfil is n
   expect(
     (await fixture.ok(history({ person: 'beto', viewer: 'beto' }))).total,
   ).toBe(3)
+})
+
+test('the switch of #1677 left off in her file keeps her Histórico hidden; turning it on again shows it', async () => {
+  const fixture = useFixture()
+  const { beto } = await withBeto(fixture)
+  const file = fixture.docs.read('people/beto.md')
+  fixture.docs.write(
+    'people/beto.md',
+    file.replace(/^---\n/, '---\nprofile:\n  show_watched: false\n'),
+  )
+
+  expect(
+    (await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).total,
+  ).toBe(0)
+
+  await fixture.ok(setShowHistory({ person: 'beto', show: true }), {}, beto.as)
+  expect(fixture.docs.read('people/beto.md')).not.toContain('show_watched')
+  expect(
+    (await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).total,
+  ).toBe(2)
+
+  await fixture.ok(setShowHistory({ person: 'beto', show: false }), {}, beto.as)
+  expect(fixture.docs.read('people/beto.md')).toContain('show_history: false')
 })
 
 test("a Sessão's chosen film is a watch on the Sessão's day, with the Nota of that night", async () => {

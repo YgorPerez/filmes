@@ -5,7 +5,7 @@ import {
   diaryAdd,
   makeEngine,
   personRate,
-  setShowWatched,
+  setShowHistory,
   signIn,
   type Engine,
   type RunOptions,
@@ -100,7 +100,7 @@ describe('the page of a film she watched', () => {
     ] as const)
       expect(await page(fixture, handle, film, 'beto')).toBe('unknown')
     await fixture.ok(
-      setShowWatched({
+      setShowHistory({
         person: 'ana',
         show: false,
         author: { name: 'Ana', email: 'ana@example.org' },

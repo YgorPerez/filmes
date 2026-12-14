@@ -108,32 +108,6 @@ export const readDiaryEntryPage = createServerFn({ method: 'GET' })
     )
   })
 
-/** A page of the Perfil's "Já viu" (#1681) after `after`, the cursor the
- * page before gave, as the logged-in Pessoa (or nobody) sees it. The
- * follower's view of her own Perfil reads the same: no private entry is in
- * it. */
-export const readProfileWatched = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator((data: unknown) => {
-    const { handle, after } = (data ?? {}) as {
-      handle?: unknown
-      after?: unknown
-    }
-    return {
-      handle: pathSlug(handle),
-      after: typeof after === 'string' && after !== '' ? after : undefined,
-    }
-  })
-  .handler(async ({ context, data }) => {
-    const { appProfileWatchedPage } = await import('#/platform/profile')
-    const page = await appProfileWatchedPage(
-      data.handle,
-      context.owner?.person ?? null,
-      data.after,
-    )
-    return page === 'unknown' ? null : page
-  })
-
 /** Meu gosto's switch: whether her Perfil is open; null without a Conta. */
 export const readProfileSwitch = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])

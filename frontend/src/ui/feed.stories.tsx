@@ -59,10 +59,10 @@ export const Items: Story = {
     // The title and the button open the entry's page (#1039).
     await expect(
       page.getAllByRole('link', { name: 'Curtir e comentar' })[0],
-    ).toHaveAttribute('href', '/u/beto/diario/2026-11-20-2')
+    ).toHaveAttribute('href', '/u/beto/historico/2026-11-20-2')
     await expect(
       page.getByRole('link', { name: 'O Farol de Areia' }),
-    ).toHaveAttribute('href', '/u/beto/diario/2026-11-20-2')
+    ).toHaveAttribute('href', '/u/beto/historico/2026-11-20-2')
     await expect(page.getByText('2 curtidas · 1 comentário')).toBeVisible()
   },
 }

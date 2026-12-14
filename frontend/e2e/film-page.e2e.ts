@@ -148,16 +148,15 @@ test('she sees whom she follows on the film and logs it in her Diário', async (
   const friends = page.getByRole('region', { name: 'Amigos que viram' })
   await expect(
     friends.getByRole('link', { name: `${writer.name} viu` }),
-  ).toHaveAttribute('href', new RegExp(`^/u/${writer.slug}#diario-`))
+  ).toHaveAttribute('href', new RegExp(`^/u/${writer.slug}/historico/`))
   await expect(friends.getByText(WRITEUP)).toBeVisible()
   await expect(friends.getByLabel('nota 8 de 10')).toBeVisible()
   await snap(page, info, 'filme-amigos')
 
+  // The Diário gave way to the Histórico (#1743): logging the film is the
+  // Nota with its day, on the same page.
   await page.getByRole('link', { name: 'Registrar no diário' }).click()
-  await expect(page).toHaveURL(new RegExp(`/diario\\?filme=${FILM}$`))
-  await expect(
-    page.getByRole('button', { name: 'Registrar', exact: true }),
-  ).toBeVisible()
+  await expect(page).toHaveURL(new RegExp(`/filme/${FILM}#sua-nota$`))
 })
 
 // #1039: what she does in the Galeria's sheet is on the page "Abrir

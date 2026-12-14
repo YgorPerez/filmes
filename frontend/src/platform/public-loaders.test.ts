@@ -26,7 +26,10 @@ const readProfilePage = vi.hoisted(() =>
 vi.mock('#/content/profile', async (original) => ({
   ...(await original<object>()),
   readProfilePage,
-  readProfileWatched: () => Promise.resolve(null),
+}))
+vi.mock('#/content/history', () => ({
+  readProfileHistory: () =>
+    Promise.resolve({ items: [], total: 0, next: null }),
 }))
 vi.mock('#/content/follows', async (original) => ({
   ...(await original<object>()),

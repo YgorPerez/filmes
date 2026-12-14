@@ -18,7 +18,7 @@ import {
   hide,
   personRate,
   publicComments,
-  setShowWatched,
+  setShowHistory,
   signIn,
   socialCounts,
   socialTarget,
@@ -180,7 +180,7 @@ test('a new Nota keeps the reactions; the switch off hides them until it is back
     ),
   ).toMatchObject({ rating: 4, hearts: 1, comments: 1 })
 
-  await fixture.ok(setShowWatched({ person: 'beto', show: false }), {}, beto.as)
+  await fixture.ok(setShowHistory({ person: 'beto', show: false }), {}, beto.as)
   const hidden = [
     () =>
       fixture.run(
@@ -203,7 +203,7 @@ test('a new Nota keeps the reactions; the switch off hides them until it is back
     await fixture.ok(socialCounts({ targets: [MARK], viewer: 'beto' })),
   ).toEqual([{ target: MARK, hearts: 1, comments: 1, hearted: false }])
 
-  await fixture.ok(setShowWatched({ person: 'beto', show: true }), {}, beto.as)
+  await fixture.ok(setShowHistory({ person: 'beto', show: true }), {}, beto.as)
   expect(
     await fixture.ok(socialCounts({ targets: [MARK], viewer: 'ana' })),
   ).toEqual([{ target: MARK, hearts: 1, comments: 1, hearted: true }])

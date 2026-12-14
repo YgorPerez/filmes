@@ -5,21 +5,15 @@ import { readFeedPage } from '#/content/feed'
 import { readWriteupsPage } from '#/content/public-writeups'
 import { readProfileSearch } from '#/content/profile-search'
 import { readFollowList } from '#/content/follows'
-import {
-  readProfileDiary,
-  readProfilePage,
-  readProfileWatched,
-} from '#/content/profile'
+import { readProfileDiary, readProfilePage } from '#/content/profile'
+import { readMyHistory, readProfileHistory } from '#/content/history'
 import type { DiaryList } from '@filmes/engine'
 import type { ArrivalsScreenPage } from '#/platform/arrivals'
 import type { FeedScreenPage } from '#/platform/feed'
 import type { WriteupsScreenPage } from '#/platform/public-writeups'
 import type { FollowListPage, FollowSide } from '#/platform/follows'
-import type {
-  ProfileDiaryPage,
-  ProfilePage,
-  ProfileWatchedScreenPage,
-} from '#/platform/profile'
+import type { ProfileDiaryPage, ProfilePage } from '#/platform/profile'
+import type { HistoryScreenPage } from '#/platform/history'
 import type { QueryClient } from '@tanstack/react-query'
 import { cursorListQuery, useListPages } from './kit/infinite-list'
 
@@ -136,18 +130,24 @@ export const profileQuery = (handle: string, asFollower = false) =>
         : after(page.diary.page, page.diary.page < page.diary.pages),
   )
 
-/** The Perfil's "Já viu" (#1681), a page at a time by the engine's
- * cursor, as `/u/<handle>` (or its follower's view) shows it. */
-export const profileWatchedQuery = (handle: string, asFollower = false) =>
-  cursorListQuery<ProfileWatchedScreenPage | null>(
+/** The logged-in Dono's Histórico (`/historico`, #1743), a page at a
+ * time by the engine's cursor. */
+export const myHistoryQuery = () =>
+  cursorListQuery<HistoryScreenPage>(
+    ['historico'],
+    (before) => readMyHistory({ data: { before } }),
+    (page) => page.next,
+  )
+
+/** The Histórico on the Perfil at `handle` (#1743), or its follower's
+ * view, a page at a time by the engine's cursor. */
+export const profileHistoryQuery = (handle: string, asFollower = false) =>
+  cursorListQuery<HistoryScreenPage>(
     asFollower
-      ? ['perfil', handle, 'viu', 'seguidor']
-      : ['perfil', handle, 'viu'],
-    (after) =>
-      readProfileWatched({
-        data: { handle, ...(after !== undefined && { after }), asFollower },
-      }),
-    (page) => page?.next ?? null,
+      ? ['perfil', handle, 'historico', 'seguidor']
+      : ['perfil', handle, 'historico'],
+    (before) => readProfileHistory({ data: { handle, before, asFollower } }),
+    (page) => page.next,
   )
 
 /** Who follows the Perfil at `handle`, or whom it follows. */

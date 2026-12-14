@@ -30,7 +30,7 @@ export const TwoFriends: Story = {
     ])
     await expect(
       within(items[1]!).getByRole('link', { name: 'Beto reviu' }),
-    ).toHaveAttribute('href', '/u/beto#diario-2026-11-18-2')
+    ).toHaveAttribute('href', '/u/beto/historico/2026-11-18-2')
     await expect(block.getByText('O farol apaga no fim.')).not.toBeVisible()
     await userEvent.click(block.getByText('Mostrar spoiler'))
     await expect(block.getByText('O farol apaga no fim.')).toBeVisible()

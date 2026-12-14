@@ -1,11 +1,7 @@
 // The words of what she watched outside the Diário (#1681, map #1676): the
-// Feed's Sessão picks, the Perfil's "Já viu" and Meu
-// gosto's switch.
+// Feed's Sessão picks and the page of a film she watched.
 
 import { ratingText } from './ds/nota'
-
-const films = (n: number) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`
 
 export const WATCHED = {
   /** A Sessão's film on the Feed's timeline. */
@@ -13,19 +9,6 @@ export const WATCHED = {
     /** After "Ana viu": the night of the Sessão. */
     on: (date: string) => `numa Sessão em ${date}`,
     see: 'Curtir e comentar',
-  },
-  /** The Perfil's section. */
-  section: {
-    title: 'Já viu',
-    count: (n: number) => films(n),
-    /** On her own Perfil with the switch off. */
-    off: 'Você mostra só o Diário e as Listas. Mude em Perfil público.',
-    pages: {
-      more: 'Mais filmes',
-      loading: 'Carregando…',
-      failed: 'Não deu para trazer mais filmes.',
-      retry: 'Tentar de novo',
-    },
   },
   /** A film's facts under its poster: her Nota, or the year. */
   rating: ratingText,
@@ -39,13 +22,4 @@ export const WATCHED = {
     ]
       .filter(Boolean)
       .join(' e '),
-} as const
-
-export const SHOW_WATCHED = {
-  label: 'Mostrar a quem me segue tudo que eu vi',
-  lead: 'Ligado, seu Perfil e o Feed de quem segue você mostram cada filme que você viu, com a sua nota: os imports, as notas, os filmes das Sessões. Desligado, só o Diário e as Listas.',
-  notices: {
-    mostra: 'Quem segue você vê tudo que você viu.',
-    esconde: 'Quem segue você vê só o Diário e as Listas.',
-  },
 } as const

@@ -93,7 +93,7 @@ describe('where a post goes back', () => {
       }),
     ).toBe('/u/ana/diario/1?reacao=pedido&comentario=2026-11-20-1#comentarios')
     expect(diaryEntryPath('ana', '2026-11-20-1')).toBe(
-      '/u/ana/diario/2026-11-20-1',
+      '/u/ana/historico/2026-11-20-1',
     )
     expect(isReactionAnswer('apagado')).toBe(true)
     expect(isReactionAnswer('x')).toBe(false)

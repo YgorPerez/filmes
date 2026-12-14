@@ -2,6 +2,7 @@ import type {
   FriendsWatched as FriendsWatchedData,
   FriendWatched,
 } from '@filmes/engine'
+import { diaryEntryPath } from '#/content/reaction-form'
 import { shortDate } from './dates'
 import { excerpt } from './excerpt'
 import { FEED } from './follow.copy'
@@ -11,7 +12,8 @@ import { SpoilerFold } from './kit/spoiler-fold'
 // "Amigos que viram" (#600, map #459), on the film page: the latest public
 // Diário entry about the film of each Pessoa she follows (`friendsWatched`),
 // newest first, with her Nota, the day, the start of the Resenha (folded
-// when it has a Spoiler) and a link to the entry on her Perfil; then the
+// when it has a Spoiler) and a link to the entry's page (#1743: its own, the Perfil's
+// Histórico has no anchor per entry); then the
 // average of their Notas, which the engine gives with 2 or more.
 //
 // The redesign (#990): the design system's tones; each friend's Nota as a
@@ -54,7 +56,7 @@ function Friend({ friend }: { friend: FriendWatched }) {
     <li className="flex flex-col gap-1 border-t border-line py-3">
       <p className="text-caption text-fg-2">
         <a
-          href={`/u/${person.handle}#diario-${entry.id}`}
+          href={diaryEntryPath(person.handle, entry.id)}
           className="inline-flex min-h-11 items-center text-control-m text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
         >
           {who}
