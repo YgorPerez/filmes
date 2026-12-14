@@ -146,6 +146,44 @@ export interface FilmPageLine {
   readonly details?: ReadonlyArray<LinkDetail>
 }
 
+/** A watch given in the app (#1742): its day, "o que achou", spoiler, "só
+ * eu" and "já tinha visto". */
+export interface FilmPageWatch {
+  /** `YYYY-MM-DD`; null when she does not remember. */
+  readonly watched: string | null
+  readonly text: string | null
+  readonly spoiler: boolean
+  readonly private: boolean
+  readonly rewatch: boolean
+}
+
+/** Her app watch of the Nota `fact`, or null for one out of her file. */
+const watchOf = (
+  db: Connection,
+  fact: string,
+): Effect.Effect<FilmPageWatch | null, SqliteError> =>
+  fact.startsWith('vistos:')
+    ? Effect.map(
+        db.get(
+          `SELECT n.assistida, w.writeup, w.spoiler, w.visibility, w.rewatched
+             FROM notas n LEFT JOIN watch_notes w ON w.fato_id = n.fato_id
+            WHERE n.fato_id = ?`,
+          fact,
+        ),
+        (row) =>
+          row === undefined
+            ? null
+            : {
+                watched:
+                  typeof row.assistida === 'string' ? row.assistida : null,
+                text: typeof row.writeup === 'string' ? row.writeup : null,
+                spoiler: row.spoiler === 1,
+                private: row.visibility === 'private',
+                rewatch: row.rewatched === 1,
+              },
+      )
+    : Effect.succeed(null)
+
 /** What the page shows the Pessoa who looks: her own Fatos on the film,
  * her Nota prevista and the Evidence behind it. */
 export interface FilmPageViewer {
@@ -158,6 +196,9 @@ export interface FilmPageViewer {
         readonly id: string
         readonly value: number
         readonly text: string
+        /** What the watch says (#1742), when the Nota is one she gave in
+         * the app; null for an import's, which cannot be edited. */
+        readonly watch: FilmPageWatch | null
       })
     | null
   /** Her latest Já visto (a Nota is one too). */
@@ -472,6 +513,7 @@ const viewerOf = (
               text: formatRating(ten),
               date: text(rating, 'data'),
               source: text(rating, 'fonte'),
+              watch: yield* watchOf(db, text(rating, 'fato_id')),
             },
       seen,
       watchlist,

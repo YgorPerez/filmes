@@ -12,8 +12,9 @@
 //   dated Fato at all is one watch without a day ("não lembro").
 //
 // Each watch says its source (the Fato that gave the day, a Diário entry or
-// an app Fato first), the Nota (the latest one in it, 1 to 10), the Diário
-// text and spoiler, whether it is a Reprise (a rewatch mark, or an earlier
+// an app Fato first), the Nota (the latest one in it, 1 to 10), what she
+// wrote and its spoiler (a Diário entry's Resenha, an app watch's "o que
+// achou" of #1742, else a Letterboxd review of that film and day), whether it is a Reprise (a rewatch mark, or an earlier
 // dated watch of the film), whether she may edit it (an app Fato; Trakt
 // while connected, #1740) and whether it is "só eu". Newest first by the
 // day, "não lembro" last; the cursor is a total order.
@@ -84,7 +85,8 @@ export interface HistoryItem {
   readonly source: HistorySource
   /** From 1 to 10; `null` without one. */
   readonly rating: number | null
-  /** What she wrote about it (the Diário's Resenha), `null` without. */
+  /** What she wrote about it: the Diário's Resenha, the app watch's "o
+   * que achou" (#1742) or her Letterboxd review; `null` without. */
   readonly text: string | null
   readonly spoiler: boolean
   /** Reprise: an earlier watch of the film, or her rewatch mark. */
@@ -196,10 +198,21 @@ const FACTS_SQL = `
   SELECT x.*, d.id AS diary_id, d.watched AS diary_day, d.created AS diary_created,
          d.rating AS diary_rating, d.rewatched, d.writeup, d.spoiler,
          d.visibility AS diary_visibility,
+         w.rewatched AS app_rewatched, w.writeup AS app_writeup,
+         w.spoiler AS app_spoiler, w.visibility AS app_visibility,
          ${titleColumnsSql('f')}, f.ano AS year, f.kind AS kind
     FROM fatos x
     LEFT JOIN diary_entries d ON d.fato_id = x.fato_id
+    LEFT JOIN watch_notes w ON w.fato_id = x.fato_id
     LEFT JOIN filmes f ON f.id = x.filme_id`
+
+/** Her Letterboxd reviews: a Declarado on the day she watched the film
+ * whose text is no tag. */
+const REVIEWS_SQL = `
+  SELECT alvo AS film, data AS day, texto AS text FROM declarados
+   WHERE pessoa = ? AND alvo LIKE 'tt%' AND texto NOT LIKE 'tag: %'
+     AND (fato_id LIKE 'letterboxd:%' OR fato_id LIKE 'letterboxd-rss:%')
+   ORDER BY data, fato_id`
 
 const str = (value: unknown): string | null =>
   typeof value === 'string' && value !== '' ? value : null
@@ -232,11 +245,16 @@ const factOf = (row: Row): Fact => {
       session: kind === 'session' ? session : null,
     },
     rating: typeof row['nota'] === 'number' ? row['nota'] : null,
-    rewatch: row['reprise'] === 1 || (diary && row['rewatched'] === 1),
-    private: diary && row['diary_visibility'] === 'private',
+    rewatch:
+      row['reprise'] === 1 ||
+      row['app_rewatched'] === 1 ||
+      (diary && row['rewatched'] === 1),
+    private: diary
+      ? row['diary_visibility'] === 'private'
+      : row['app_visibility'] === 'private',
     diaryId: diary ? String(row['diary_id']) : null,
-    text: diary ? str(row['writeup']) : null,
-    spoiler: diary && row['spoiler'] === 1,
+    text: str(diary ? row['writeup'] : row['app_writeup']),
+    spoiler: diary ? row['spoiler'] === 1 : row['app_spoiler'] === 1,
   }
 }
 
@@ -283,14 +301,22 @@ interface Built {
   readonly key: string
 }
 
+/** A Letterboxd review: the film, the day she watched it, the text. */
+interface Review {
+  readonly film: string
+  readonly day: string
+  readonly text: string
+}
+
 const build = (
   person: string,
   facts: readonly Fact[],
   rewatched: boolean,
+  review: Review | undefined,
 ): Built => {
   const sorted = facts.toSorted(leading)
   const lead = sorted[0]!
-  const diary = sorted.find((fact) => fact.diaryId !== null)
+  const written = sorted.find((fact) => fact.text !== null)
   const year = lead.row['year']
   const item = {
     id: lead.id,
@@ -305,8 +331,8 @@ const build = (
     recorded: lead.recorded,
     source: lead.source,
     rating: ratingOf(sorted),
-    text: diary?.text ?? null,
-    spoiler: diary?.spoiler ?? false,
+    text: written?.text ?? review?.text ?? null,
+    spoiler: written?.spoiler ?? false,
     rewatch: rewatched || sorted.some((fact) => fact.rewatch),
     visibility: sorted.every((fact) => fact.private)
       ? ('private' as const)
@@ -323,12 +349,40 @@ const build = (
   }
 }
 
+/** The review of the watch: of its film and day, else, for the film's
+ * only watch, the latest review of the film. */
+const reviewOf = (
+  reviews: readonly Review[],
+  watch: readonly Fact[],
+  only: boolean,
+) => {
+  const film = watch[0]!.film
+  const days = new Set(watch.map((fact) => fact.day))
+  const ofFilm = reviews.filter((review) => review.film === film)
+  return (
+    ofFilm.findLast((review) => days.has(review.day)) ??
+    (only ? ofFilm.at(-1) : undefined)
+  )
+}
+
 /** Every watch of her Fatos, newest first. */
-const watchesOf = (person: string, facts: readonly Fact[]) =>
+const watchesOf = (
+  person: string,
+  facts: readonly Fact[],
+  reviews: readonly Review[],
+) =>
   [...Map.groupBy(facts, (fact) => fact.film).values()]
-    .flatMap((film) =>
-      watchesOfFilm(film).map((watch, i) => build(person, watch, i > 0)),
-    )
+    .flatMap((film) => {
+      const watches = watchesOfFilm(film)
+      return watches.map((watch, i) =>
+        build(
+          person,
+          watch,
+          i > 0,
+          reviewOf(reviews, watch, watches.length === 1),
+        ),
+      )
+    })
     .toSorted((a, b) => (a.key < b.key ? 1 : -1))
 
 /** Whether her Trakt is connected now, when she has a Trakt watch. */
@@ -384,13 +438,24 @@ export const history = (
           Effect.map((p) => p.profile.showWatched),
           Effect.orElseSucceed(() => false),
         )
-    const rows = yield* (yield* Sqlite).read((db) =>
-      db.all(FACTS_SQL, person, person),
+    const { rows, reviews } = yield* (yield* Sqlite).read((db) =>
+      Effect.all({
+        rows: db.all(FACTS_SQL, person, person),
+        reviews: db.all(REVIEWS_SQL, person),
+      }),
     )
     const facts = rows
       .map(factOf)
       .filter(shownFact(rule, person, showWatched, self))
-    const watches = watchesOf(person, facts).filter(
+    const watches = watchesOf(
+      person,
+      facts,
+      reviews.map((row) => ({
+        film: String(row['film']),
+        day: String(row['day']),
+        text: String(row['text']),
+      })),
+    ).filter(
       ({ item }) =>
         self ||
         rule.canSee({

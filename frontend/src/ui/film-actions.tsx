@@ -20,6 +20,7 @@ import { CHOSEN_CHECKED } from './ds/chosen'
 import { useHydrated } from './kit/fetch-form'
 import { PostForm } from './kit/post-form'
 import { RatingScale } from './rating-scale'
+import { FilmWatchForm } from './film-watch'
 import { FILM_ACTIONS } from './film-actions.copy'
 import { FILM_PAGE } from './film-page.copy'
 import { shortDate } from './dates'
@@ -367,6 +368,13 @@ export function FilmActions({
             viewer={viewer}
             rating={viewer.rating.value}
             notice={notice}
+          />
+        )}
+        {viewer.rating?.watch && (
+          <FilmWatchForm
+            action={action}
+            id={viewer.rating.id}
+            watch={viewer.rating.watch}
           />
         )}
       </div>

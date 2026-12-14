@@ -18,6 +18,16 @@
 //
 //     - 2026-11-21 · conversa com o Dono · Casa Cheia (tt9000602) · nota 4
 //
+// A watch given in the app since the Histórico (#1742, map #1740) can say
+// more, each part only when it holds: the day she watched it (`visto em`;
+// none is "não lembro"), that she had seen it before (`já tinha visto`),
+// that only she sees it (`só eu`), that what she wrote has a spoiler, and
+// what she thought, as a JSON string so it keeps its line breaks:
+//
+//     - 2026-12-13 · página do filme · Casa Cheia (tt9000602) · nota 4 · visto em 2026-12-10 · já tinha visto · só eu · spoiler · achou "Lindo.\nO fim!"
+//
+// None of them enters the fato_id: editing them keeps the watch's id.
+//
 // An item corrected on the Pessoa's page (#330) keeps its date and ends with
 // `· editado AAAA-MM-DD`, the day of the last edit; a Veto has `edited:` in
 // the frontmatter. The edit date is not part of the fato_id.
@@ -147,6 +157,16 @@ export interface Seen {
   readonly rating: number | null
   /** The Nota came from an answer to the Perguntas par a par (#181). */
   readonly pairwise?: boolean
+  /** The day she watched it (#1742); absent: she does not remember. */
+  readonly watched?: string
+  /** She had seen it before this first watch in the app (#1742). */
+  readonly rewatch?: true
+  /** "Só eu" (#1742): only she sees the watch. */
+  readonly private?: true
+  /** What she wrote has a spoiler (#1742). */
+  readonly spoiler?: true
+  /** What she thought of it, "o que achou" (#1742). */
+  readonly text?: string
   /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
 }
@@ -273,6 +293,9 @@ const STATEMENT_LINE = new RegExp(
 const SEEN_LINE = new RegExp(
   `^- (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}) · (?<source>.+?) · (?<label>.+?) \\((?<target>tt${NOT_SPACE_OR_PARENS}+)\\)` +
     '(?: · nota (?<rating>\\p{Nd}+(?:,\\p{Nd}+)?)(?<pairwise> · par a par)?)?' +
+    '(?: · visto em (?<watched>[0-9]{4}-[0-9]{2}-[0-9]{2}))?' +
+    '(?<rewatch> · já tinha visto)?(?<private> · só eu)?(?<spoiler> · spoiler)?' +
+    '(?: · achou (?<text>"(?:[^"\\\\]|\\\\.)*"))?' +
     '(?: · editado (?<edited>[0-9]{4}-[0-9]{2}-[0-9]{2}))?$',
   'u',
 )
@@ -307,6 +330,11 @@ export const seenLine = (s: Seen): string => {
   if (s.rating !== null)
     fields.push(`nota ${pyFormatG(s.rating).replace('.', ',')}`)
   if (s.rating !== null && s.pairwise === true) fields.push(PAIRWISE_MARK)
+  if (s.watched !== undefined) fields.push(`visto em ${s.watched}`)
+  if (s.rewatch === true) fields.push('já tinha visto')
+  if (s.private === true) fields.push('só eu')
+  if (s.spoiler === true) fields.push('spoiler')
+  if (s.text !== undefined) fields.push(`achou ${JSON.stringify(s.text)}`)
   if (s.edited !== undefined) fields.push(`${EDITED_MARK} ${s.edited}`)
   return `- ${fields.join(' · ')}`
 }
@@ -339,6 +367,11 @@ const seen = (g: Groups): Seen => ({
   rating:
     g.rating === undefined ? null : pyParseFloat(g.rating.replace(',', '.')),
   ...(g.pairwise === undefined ? {} : { pairwise: true }),
+  ...(g.watched === undefined ? {} : { watched: g.watched }),
+  ...(g.rewatch === undefined ? {} : { rewatch: true as const }),
+  ...(g.private === undefined ? {} : { private: true as const }),
+  ...(g.spoiler === undefined ? {} : { spoiler: true as const }),
+  ...(g.text === undefined ? {} : { text: JSON.parse(g.text) as string }),
   ...(g.edited === undefined ? {} : { edited: g.edited }),
 })
 

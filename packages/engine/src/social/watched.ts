@@ -86,9 +86,10 @@ const filmOf = (row: Record<string, unknown>): FilmRow => ({
 const tenOf = (value: unknown) =>
   typeof value === 'number' ? Math.round(value * 20) / 10 : null
 
-/** The Fatos no mark comes from: private Diário entries and Notas of the
- * Perguntas par a par. */
+/** The Fatos no mark comes from: private Diário entries, "só eu" app
+ * watches (#1742) and Notas of the Perguntas par a par. */
 const HIDDEN_FACTS = `(SELECT fato_id FROM diary_entries WHERE visibility = 'private'
+                      UNION SELECT fato_id FROM watch_notes WHERE visibility = 'private'
                       UNION SELECT fato_id FROM notas WHERE par_a_par = 1)`
 
 /** Her Nota of the film on her Escala, without the hidden Fatos. */

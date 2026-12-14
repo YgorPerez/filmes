@@ -5,15 +5,21 @@
 -- one, its Revisão the flag; "não lembro" is a Já visto only. A Diário entry
 -- without the Revisão for a film she already has an earlier Assistida of
 -- (an import, the Cartaz, another entry) logs that same viewing again: it is
--- no Assistida (#927). `privada` is 1 when only private Diário entries give
--- the day: out of public stats.
+-- no Assistida (#927). `privada` is 1 when only private Diário entries or
+-- "só eu" app watches (#1742, `watch_notes`) give the day: out of public
+-- stats. An app watch's "já tinha visto" is its Rewatch flag.
 CREATE VIEW assistidas AS
 WITH outras AS (
-    SELECT pessoa, filme_id, assistida AS data, fonte, reprise, 0 AS privada
-    FROM ja_visto WHERE assistida IS NOT NULL
+    SELECT j.pessoa, j.filme_id, j.assistida AS data, j.fonte,
+           max(j.reprise, coalesce(w.rewatched, 0)) AS reprise,
+           coalesce(w.visibility = 'private', 0) AS privada
+    FROM ja_visto j LEFT JOIN watch_notes w ON w.fato_id = j.fato_id
+    WHERE j.assistida IS NOT NULL
     UNION ALL
-    SELECT pessoa, filme_id, assistida, fonte, 0, 0
-    FROM notas WHERE assistida IS NOT NULL
+    SELECT n.pessoa, n.filme_id, n.assistida, n.fonte,
+           coalesce(w.rewatched, 0), coalesce(w.visibility = 'private', 0)
+    FROM notas n LEFT JOIN watch_notes w ON w.fato_id = n.fato_id
+    WHERE n.assistida IS NOT NULL
 ), marcadas AS (
     SELECT * FROM outras
     UNION ALL

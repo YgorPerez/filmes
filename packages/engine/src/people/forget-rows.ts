@@ -70,6 +70,7 @@ export const dropPeopleRows = (db: Connection, slugs: readonly string[]) =>
       `DELETE FROM diary_entries WHERE person IN (${them})`,
       ...slugs,
     )
+    yield* db.run(`DELETE FROM watch_notes WHERE person IN (${them})`, ...slugs)
     yield* db.run(`DELETE FROM favorites WHERE person IN (${them})`, ...slugs)
     yield* db.run(`DELETE FROM pessoas WHERE slug IN (${them})`, ...slugs)
   })
