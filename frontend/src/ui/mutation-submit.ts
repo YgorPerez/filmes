@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { useHydrated, useRouter } from '@tanstack/react-router'
 import { useRef, useState, type FormEvent } from 'react'
-import {mutate} from '#/content/mutations'
+import { mutate } from '#/content/mutations'
 import { ownerQuery } from '#/content/owner'
 
 export { useHydrated }
@@ -87,12 +87,12 @@ export function useMutationSubmit(
     running.current = true
     setBusy(submitter?.getAttribute('name') ?? '')
     setFailed(false)
-    void mutate(form.action,new FormData(form,submitter))
-      .then(result => {
-        if('to' in result && result.to) return go(result.to,form)
+    void mutate(form.action, new FormData(form, submitter))
+      .then((result) => {
+        if ('to' in result && result.to) return go(result.to, form)
         setFailed(true)
       })
-      .catch(()=>setFailed(true))
+      .catch(() => setFailed(true))
       .finally(() => {
         running.current = false
         setBusy(null)

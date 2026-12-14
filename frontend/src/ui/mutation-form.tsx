@@ -1,4 +1,15 @@
-import { useLayoutEffect,useImperativeHandle,useRef,type Ref,type ComponentProps,createContext, useContext, useState, type ReactNode } from 'react'
+import { controlValues, type Values } from './control-values'
+import {
+  useLayoutEffect,
+  useImperativeHandle,
+  useRef,
+  type Ref,
+  type ComponentProps,
+  createContext,
+  useContext,
+  useState,
+  type ReactNode,
+} from 'react'
 import { useMutationSubmit, type Answered } from './mutation-submit'
 import { Alert, PostFailed } from './ds/status'
 
@@ -143,42 +154,43 @@ export function ValidatedForm({
   )
 }
 
-
 /** Forms with custom controls can handle a submit locally. Anything left
  * unhandled uses the same navigation, cache invalidation and error UI. */
-export function MutationForm({children,onSubmit,values,ref,...props}: ComponentProps<'form'> & {values?:Values}){
-  const mutation=useMutationSubmit(useContext(PostAnswer))
-  return <form {...props} ref={useFormValues(values,ref)} method="post" onSubmit={event=>{
-    onSubmit?.(event)
-    if(!event.defaultPrevented) mutation.onSubmit(event)
-  }}>
-    <PostFailed failed={mutation.failed}/>
-    {children}
-  </form>
+export function MutationForm({
+  children,
+  onSubmit,
+  values,
+  ref,
+  ...props
+}: ComponentProps<'form'> & { values?: Values }) {
+  const mutation = useMutationSubmit(useContext(PostAnswer))
+  return (
+    <form
+      {...props}
+      ref={useFormValues(values, ref)}
+      method="post"
+      onSubmit={(event) => {
+        onSubmit?.(event)
+        if (!event.defaultPrevented) mutation.onSubmit(event)
+      }}
+    >
+      <PostFailed failed={mutation.failed} />
+      {children}
+    </form>
+  )
 }
-
-
-type Values = Record<string, string | number | undefined | null | readonly string[]>
 
 /** Append state at collection time, including when a live preview reads the
  * controls before submission. React cleans up the previous render's listener. */
-function useFormValues(values?:Values,ref?:Ref<HTMLFormElement>){
-  const element=useRef<HTMLFormElement>(null)
-  useLayoutEffect(()=>{
-    const form=element.current
-    if(!form || !values)return
-    const add=({formData}:FormDataEvent)=>{
-      for(const [name,value] of Object.entries(values)){
-        if(value==null)continue
-        if(typeof value==='object')for(const entry of value)formData.append(name,entry)
-        else formData.append(name,String(value))
-      }
-    }
-    form.addEventListener('formdata',add)
-    return ()=>form.removeEventListener('formdata',add)
-  },[values])
+function useFormValues(values?: Values, ref?: Ref<HTMLFormElement>) {
+  const element = useRef<HTMLFormElement>(null)
+  useLayoutEffect(() => {
+    const form = element.current
+    if (!form || !values) return
+    return controlValues(values)(form)
+  }, [values])
   // The parent reads the initial values here. A change to the values must
   // not reattach its ref and restart that read.
-  useImperativeHandle(ref,()=>element.current!,[])
+  useImperativeHandle(ref, () => element.current!, [])
   return element
 }

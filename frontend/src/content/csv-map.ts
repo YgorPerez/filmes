@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // The generic CSV's mapping (#645): what the mapper on the imports page
 // sends, the header it reads in the browser to offer the columns, and the
 // preview the server answers with. Shared by the page and the server, so
@@ -29,7 +30,7 @@ const SCALES = new Set(['5', '10', '100'])
 
 /** The mapping the form sends; null when its kind or scale is none the
  * engine takes (the engine checks the columns against the file). */
-export function csvMappingOf(form: FormData): CsvMapping | null {
+export function csvMappingOf(form: MutationFields): CsvMapping | null {
   const kind = CSV_KINDS[field(form, 'tipo') as CsvKindField]
   if (kind === undefined) return null
   const scale = field(form, 'escala')

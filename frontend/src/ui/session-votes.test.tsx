@@ -15,7 +15,7 @@ import {
 import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, onTestFinished, vi } from 'vite-plus/test'
-import { markSwipeTutorial } from '#/content/session-link'
+import { markSwipeTutorial, saveVoteNo } from '#/content/session-link'
 import { votePath, voteSearch } from '#/content/session-votes-address'
 import { VOTES } from './session-votes.copy'
 import { VoteCards, VoteScreen } from './session-votes'
@@ -1244,86 +1244,29 @@ it('a draft for other films brings back only the run that still fits (#967)', as
   expect(await screen.findByText(VOTES.of(2, 3))).toBeTruthy()
 })
 
-// Before the JavaScript (#1038): the deck as the server sends it. Each
-// card's button asks for the deck again with her answers so far, and
-// only the last card posts them, as the JavaScript's deck does.
-
-/** The page as the server sends it, in the document. */
-function served(search: Parameters<typeof VoteScreen>[0]['search']) {
-  document.body.innerHTML = renderToString(
-    <VoteScreen deck={DECK} search={search} home={HOME} />,
-  )
-  const form = document.querySelector('form')
-  if (!form) throw new Error('Expected the deck’s form')
-  const button = (name: string) => {
-    const found = [...form.querySelectorAll('button')].find(
-      (b) => b.getAttribute('aria-label') === name || b.textContent === name,
-    )
-    if (!found) throw new Error(`Expected the button ${name}`)
-    return found
-  }
-  return {
-    form,
-    button,
-    fields: [...new FormData(form)].filter(([name]) => name !== 'deck'),
-  }
-}
-
-it('before the JavaScript, a card’s button asks for the deck again with her answer, on the next card (#1038)', () => {
+it('resumes votes from a shared address on the next unanswered film', async () => {
   const [first, second] = DECK.films
-  const { button, fields } = served(LINK)
-
-  expect(document.body.textContent).toContain(VOTES.of(1, 3))
-  const yes = button(VOTES.yes)
-  expect(yes.disabled).toBe(false)
-  expect(yes.type).toBe('submit')
-  expect([yes.name, yes.value]).toEqual(['sim', first!.id])
-  expect(yes.getAttribute('formmethod')).toBe('get')
-  expect(yes.getAttribute('formaction')).toBe('/participar/votar')
-  // A GET form drops its action's query: the link goes as fields.
-  expect(fields).toEqual([
-    ['versao', '2'],
-    ['sessao', LINK.sessao],
-    ['chave', LINK.chave],
-    ['presente', LINK.presente],
-  ])
-  expect([button(VOTES.no).name, button(VOTES.no).value]).toEqual([
-    'nao',
-    first!.id,
-  ])
-
-  // Back with her sim: the second card, and the sim goes on.
-  const next = served({ ...LINK, sim: [first!.id] })
-  expect(document.body.textContent).toContain(VOTES.of(2, 3))
-  expect(next.fields).toContainEqual(['sim', first!.id])
-  expect(next.button(VOTES.no).value).toBe(second!.id)
-})
-
-it('before the JavaScript, the last card’s button posts every Voto (#1038)', () => {
-  const [first, second, third] = DECK.films
-  const { form, button, fields } = served({
-    ...LINK,
-    sim: [first!.id],
-    nao: [second!.id],
+  render(
+    <VoteScreen
+      deck={DECK}
+      search={{ ...LINK, sim: [first!.id] }}
+      home={HOME}
+    />,
+  )
+  expect(await screen.findByText(VOTES.of(2, 3))).toBeTruthy()
+  expect(posted()).toContainEqual(['sim', first!.id])
+  await userEvent.click(screen.getByRole('button', { name: VOTES.no }))
+  expect(saveVoteNo).toHaveBeenLastCalledWith({
+    data: { ...LINK, film: second!.id },
   })
-
-  expect(document.body.textContent).toContain(VOTES.of(3, 3))
-  const yes = button(VOTES.yes)
-  expect(yes.type).toBe('submit')
-  expect(yes.value).toBe(third!.id)
-  expect(yes.hasAttribute('formmethod')).toBe(false)
-  expect(form.getAttribute('method')).toBe('post')
-  expect(form.getAttribute('action')).toBe(votePath('votos', LINK))
-  expect(fields).toEqual([
-    ['versao', '2'],
-    ['sim', first!.id],
-    ['nao', second!.id],
-  ])
+  expect(posted()).not.toContainEqual(['nao', second!.id])
+  expect(await screen.findByText(VOTES.of(3, 3))).toBeTruthy()
 })
 
-it('before the JavaScript, the deck covers the page and Sair is a plain link (#1038)', () => {
-  served(LINK)
-
+it('renders a full screen deck with a way home', () => {
+  document.body.innerHTML = renderToString(
+    <VoteScreen deck={DECK} search={LINK} home={HOME} />,
+  )
   expect(document.querySelector('dialog')?.className).toMatch(
     /(^| )fixed( |$)/u,
   )

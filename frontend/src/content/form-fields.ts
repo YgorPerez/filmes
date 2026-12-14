@@ -1,10 +1,16 @@
+/** Text mutations carry repeated values. Only file uploads need multipart data. */
+export type MutationFields = URLSearchParams | FormData
+
 // Reading a plain HTML form the same way on every Dono screen (Pessoas,
 // Imports, Feedback): a text field trimmed, with empty as absent, and the
 // values a field or a query may hold. Client-safe: the pages and the
 // server both use it.
 
 /** The field's text, trimmed; undefined when absent, empty or a file. */
-export const field = (form: FormData, name: string): string | undefined => {
+export const field = (
+  form: MutationFields,
+  name: string,
+): string | undefined => {
   const value = form.get(name)
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
@@ -12,7 +18,7 @@ export const field = (form: FormData, name: string): string | undefined => {
 }
 
 /** The non-empty values of a repeated field (checkboxes), once each. */
-export const all = (form: FormData, name: string): string[] => [
+export const all = (form: MutationFields, name: string): string[] => [
   ...new Set(
     form
       .getAll(name)
@@ -26,7 +32,7 @@ export const all = (form: FormData, name: string): string[] => [
  * default button, `tecla=enter`) while the field holds text the page has
  * not searched yet (`buscado`, what the field came back with). Enter
  * elsewhere, with nothing new to search, sends the form. */
-export const searchAsked = (form: FormData, name: string): boolean => {
+export const searchAsked = (form: MutationFields, name: string): boolean => {
   if (form.get('buscar-catalogo') === 'sim') return true
   const typed = field(form, name)
   return (

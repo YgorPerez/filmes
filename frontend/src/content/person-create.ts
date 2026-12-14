@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // What the "Acrescentar Pessoa" form of `/pessoas` posts
 // (`POST /pessoas/nova/enviar`) and what the list hears back when it is
 // refused: `/pessoas?erro=<refusal>` with what the Dono typed, so one typo
@@ -70,7 +71,7 @@ export type TypedQuery = {
 }
 
 /** What the form held. */
-export const typedPerson = (form: FormData): TypedPerson => ({
+export const typedPerson = (form: MutationFields): TypedPerson => ({
   name: field(form, 'nome'),
   aliases: field(form, 'apelidos'),
   owner: field(form, 'dono') === 'sim' || undefined,
@@ -114,7 +115,7 @@ export const typedOfQuery = (query: TypedQuery): TypedPerson => ({
  * who is not a Dono is left out: only a Dono has one, to log in; so is a
  * birth year typed for a Dono, who is no child. */
 export function parseNewPerson(
-  form: FormData,
+  form: MutationFields,
 ): NewPersonForm | 'nome' | 'email' | 'nascimento' {
   const typed = typedPerson(form)
   if (!typed.name) return 'nome'

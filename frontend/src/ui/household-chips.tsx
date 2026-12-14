@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { useId } from 'react'
 import type { PanelSlider } from '@filmes/engine'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
@@ -59,11 +60,15 @@ export function HouseholdChips({
   const current = households.find((h) => h.household === chosen)
   const said = current ? presetSummary(current.defaults, sliders) : ''
   return (
-    <div role="group" aria-labelledby={id} className="flex flex-col gap-sm">
+    <div
+      ref={controlValues({ casa: current?.household })}
+      role="group"
+      aria-labelledby={id}
+      className="flex flex-col gap-sm"
+    >
       <span id={id} className="font-display text-field-label">
         {copy.title}
       </span>
-      {current && <input type="hidden" name="casa" value={current.household} />}
       <div className="flex flex-wrap gap-sm">
         {households.map((h) => (
           <HouseholdPill

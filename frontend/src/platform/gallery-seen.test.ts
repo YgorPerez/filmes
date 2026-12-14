@@ -117,7 +117,7 @@ it('refuses a Nota off the scale, a film out of the Catálogo, another site and 
     const send = (fields: ReadonlyArray<[string, string]>) =>
       markSeenAction(post(fields), BRUNO, engine, ORIGIN)
     expect(
-      await (
+      (
         await send([
           ['filme', FILM],
           ['nota', '11'],
@@ -125,7 +125,7 @@ it('refuses a Nota off the scale, a film out of the Catálogo, another site and 
       ).value,
     ).toEqual({ error: 'pedido' })
     expect(
-      await (
+      (
         await send([
           ['filme', 'tt9999999'],
           ['nota', '8'],

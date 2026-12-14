@@ -1350,22 +1350,18 @@ function QuickAnswer({
   const like = reaction === 'like'
   return (
     <ActionForm
+      values={{
+        pergunta: q.factId,
+        texto: like
+          ? questions.likesText(about)
+          : questions.dislikesText(about),
+        reacao: q.subject?.startsWith('Q') === true ? reaction : undefined,
+      }}
       slug={slug}
       action="responder"
       className="flex"
       label={`${like ? questions.likes : questions.dislikes}: ${q.text}`}
     >
-      <input type="hidden" name="pergunta" value={q.factId} />
-      <input
-        type="hidden"
-        name="texto"
-        value={
-          like ? questions.likesText(about) : questions.dislikesText(about)
-        }
-      />
-      {q.subject?.startsWith('Q') === true && (
-        <input type="hidden" name="reacao" value={reaction} />
-      )}
       <Submit className="">
         {like ? questions.likes : questions.dislikes}
       </Submit>
@@ -1396,15 +1392,15 @@ function Question({
           <QuickAnswer slug={slug} q={q} reaction="like" />
           <QuickAnswer slug={slug} q={q} reaction="dislike" />
           <ActionForm
+            values={{
+              texto: q.text,
+              assunto: q.subject ? q.subject : undefined,
+            }}
             slug={slug}
             action="pular"
             className="flex"
             busy={questions.skipping}
           >
-            <input type="hidden" name="texto" value={q.text} />
-            {q.subject && (
-              <input type="hidden" name="assunto" value={q.subject} />
-            )}
             <Submit className="" aria-label={`${questions.skip}: ${q.text}`}>
               {questions.skip}
             </Submit>
@@ -1431,11 +1427,11 @@ function LongAnswer({
   return (
     <FoldRow summary={questions.answer}>
       <ActionForm
+        values={{ pergunta: q.factId }}
         slug={slug}
         action="responder"
         label={`${questions.answer}: ${q.text}`}
       >
-        <input type="hidden" name="pergunta" value={q.factId} />
         <ActionTextField
           name="texto"
           label={questions.answerText(name)}
@@ -2173,6 +2169,7 @@ function EditForm({
       className="scroll-mt-2xl border-rule py-sm not-first:border-t"
     >
       <ActionForm
+        values={{ tipo: what, id: id }}
         slug={slug}
         action="editar"
         label={PERSON.edit.label(label)}
@@ -2186,8 +2183,7 @@ function EditForm({
           <Meta parts={context} />
         </div>
         {warned && <Alert>{PERSON.edit.held}</Alert>}
-        <input type="hidden" name="tipo" value={what} />
-        <input type="hidden" name="id" value={id} />
+
         <div
           className="flex flex-col gap-xl"
           onInput={editing.touch}

@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { FIELD } from './ds/field-class'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { QueueNotice, QueueRefusal } from '#/content/import-action'
@@ -42,23 +43,17 @@ export type QueueSearchView = { item: string; answer: SearchAnswer }
  * page so it comes back to the same back pill (#274). */
 const FromContext = createContext<string | undefined>(undefined)
 
-/** `de`, as a hidden field, when some import sent her here. */
-function FromField() {
-  const from = useContext(FromContext)
-  return from === undefined ? null : (
-    <input type="hidden" name="de" value={from} />
-  )
-}
-
 /** A form of the queue: a POST to `/fila/acao`, by `fetch` once the
  * JavaScript is in (#240). `children` see whether its post is running. */
 function QueueForm({
+  values,
   action,
   id,
   label,
   className = 'flex flex-col gap-xl',
   children,
 }: {
+  values?: Record<string, string | undefined>
   action: 'confirmar' | 'descartar' | 'reprocessar' | 'reabrir'
   id?: string
   label?: string
@@ -67,17 +62,12 @@ function QueueForm({
 }) {
   return (
     <ValidatedForm
-      values={{ acao: action, id: id !== undefined ? id : undefined }}
+      values={{ ...values, acao: action, id, de: useContext(FromContext) }}
       action="/fila/acao"
       label={label}
       className={className}
     >
-      {(busy) => (
-        <>
-          <FromField />
-          {children(busy)}
-        </>
-      )}
+      {(busy) => <>{children(busy)}</>}
     </ValidatedForm>
   )
 }
@@ -452,10 +442,14 @@ function Suggestion({
             <p className="text-meta text-ink-2">{QUEUE.noOverview}</p>
           )
         )}
-        <QueueForm action="confirmar" id={id} className="mt-xs self-start">
+        <QueueForm
+          values={{ filme: candidate.link }}
+          action="confirmar"
+          id={id}
+          className="mt-xs self-start"
+        >
           {(busy) => (
             <>
-              <input type="hidden" name="filme" value={candidate.link} />
               <Button
                 type="submit"
                 variant={primary ? 'primary' : 'secondary'}
@@ -491,18 +485,18 @@ function FindInCatalog({
   search: SearchAnswer | null
 }) {
   const live = useHydrated()
+  const from = useContext(FromContext)
   if (live) return <LiveFind item={item} title={title} search={search} />
   return (
     <div className="flex flex-col gap-lg">
       <form
         method="get"
+        ref={controlValues({ para: item.id, de: from })}
         action={QUEUE_PATH}
         role="search"
         aria-label={QUEUE.searchLabel(title)}
         className="flex flex-wrap items-end gap-sm"
       >
-        <input type="hidden" name="para" value={item.id} />
-        <FromField />
         <label className="flex min-w-0 flex-1 basis-[200px] flex-col gap-xs">
           <span className="font-display text-field-label">
             {QUEUE.searchField}{' '}
@@ -605,10 +599,14 @@ function FoundFilm({
         item={filmItem(film)}
         poster={poster ?? covers[film.id] ?? null}
       />
-      <QueueForm action="confirmar" id={item.id} className="shrink-0">
+      <QueueForm
+        values={{ filme: film.id }}
+        action="confirmar"
+        id={item.id}
+        className="shrink-0"
+      >
         {(busy) => (
           <>
-            <input type="hidden" name="filme" value={film.id} />
             <Button
               type="submit"
               variant="secondary"

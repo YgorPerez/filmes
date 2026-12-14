@@ -18,6 +18,7 @@ import { BusyLabel } from './ds/busy-label'
 // and a tap on the dimmed room close too.
 
 type ModerationDialogProps = {
+  values?: Record<string, string | undefined>
   /** The button that opens it. */
   open: string
   icon?: IconName
@@ -28,13 +29,14 @@ type ModerationDialogProps = {
   sending: string
   /** A Bloqueio: the submit asks for care. */
   danger?: boolean
-  children: ReactNode
+  children?: ReactNode
 }
 
 /** A quiet button in the neutral ink that raises a sheet with a form posted to
  * `/moderacao/acao`, which goes back to `back`: the lead, the fields,
  * the form's own submit and Cancelar. */
 export function ModerationDialog({
+  values,
   open,
   icon,
   title,
@@ -68,7 +70,7 @@ export function ModerationDialog({
             the sheet closes over it. */}
         <PostAnswers onAnswer={() => close}>
           <ValidatedForm
-            values={{ voltar: back }}
+            values={{ ...values, voltar: back }}
             action={MODERATION_ACTION}
             className="flex flex-col gap-5"
           >
@@ -137,6 +139,7 @@ export function FlagDialog({
   const [reason, setReason] = useState<string>()
   return (
     <ModerationDialog
+      values={{ acao: 'denunciar', alvo: target }}
       open={flag.open}
       icon="flag"
       title={flag.title(subject)}
@@ -145,8 +148,6 @@ export function FlagDialog({
       submit={flag.send}
       sending={flag.sending}
     >
-      <input type="hidden" name="acao" value="denunciar" />
-      <input type="hidden" name="alvo" value={target} />
       <Choices
         legend={flag.reason}
         name="motivo"

@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import { field, within } from './form-fields'
 
 // Curtidas and Comentários públicos on a page (#602, map #459): what their
@@ -44,7 +45,7 @@ export type ReactionPost =
   | { kind: 'remove'; id: string; back: string }
 
 /** The post, or null when a field holds what the page never sends. */
-export function parseReactionForm(form: FormData): ReactionPost | null {
+export function parseReactionForm(form: MutationFields): ReactionPost | null {
   const back = field(form, 'voltar')
   if (back === undefined || !BACK.test(back)) return null
   const target = field(form, 'alvo')

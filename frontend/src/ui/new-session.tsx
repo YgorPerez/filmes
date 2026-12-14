@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { MutationForm } from '#/ui/mutation-form'
 import { AppLink } from '#/ui/app-link'
 import {
@@ -314,7 +315,10 @@ function Sentence({
 }) {
   const { form } = SESSIONS
   return (
-    <div className="flex flex-col gap-lg">
+    <div
+      ref={controlValues({ [READ_SENTENCE]: reading ? text : undefined })}
+      className="flex flex-col gap-lg"
+    >
       <div className="flex flex-col gap-sm sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <ActionTextField
@@ -338,9 +342,6 @@ function Sentence({
           />
         </Submit>
       </div>
-      {reading && text !== undefined && (
-        <input type="hidden" name={READ_SENTENCE} value={text} />
-      )}
       {reading && (
         <ReadingSaid
           reading={reading}
@@ -958,7 +959,7 @@ function NewSessionForm(props: NewSessionFormProps) {
     })
   return (
     <MutationForm
-      values={{ passo: flow.screen }}
+      values={{ passo: flow.screen, nota: note }}
       ref={start}
 
       action="/sessoes/nova/enviar"
@@ -981,7 +982,7 @@ function NewSessionForm(props: NewSessionFormProps) {
       onKeyDown={stepEnter(flow)}
       className={STEP_FORM}
     >
-      <EnterSends note={note} />
+      <EnterSends />
       {/* The step she posts from, to come back to (#1504). */}
 
       {post.refused && (
@@ -1304,8 +1305,7 @@ function LastSteps({ form, state }: StepsProps) {
  * or violento; Editar o pedido's too (#1481). */
 export function NightNo({ asked }: { asked: Asked }) {
   return (
-    <div className={pills}>
-      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
+    <div className={pills} ref={controlValues({ [UNSEEN_SHOWN]: 'sim' })}>
       <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
         {SESSIONS.form.unseen}
       </Option>
@@ -1432,13 +1432,12 @@ function SummaryBody({ form, state }: StepsProps) {
 /** Enter in any field sends the form, as before "Ler" came above: the
  * first submit button is the one Enter presses. With a search not run yet
  * in its field, the server searches instead (`searchAsked`). */
-function EnterSends({ note }: { note: string | undefined }) {
+function EnterSends() {
   return (
     <>
       <button type="submit" name="tecla" value="enter" hidden>
         {SESSIONS.form.submit}
       </button>
-      {note && <input type="hidden" name="nota" value={note} />}
     </>
   )
 }
@@ -1897,11 +1896,18 @@ function ChildAge({ age, youngest, optional }: ChildAgeProps) {
           ? form.youngestAgeOf(youngest.name, age)
           : form.youngestAgeLead}
       </p>
-      <div className={pills} role="radiogroup" aria-label={form.youngestAge}>
+      <div
+        ref={
+          optional ? controlValues({ [PRESENT_CHILD_SHOWN]: 'sim' }) : undefined
+        }
+        className={pills}
+        role="radiogroup"
+        aria-label={form.youngestAge}
+      >
         {optional && (
           <>
             {/* Unchecked, the age is off tonight, as the box's (#1116). */}
-            <input type="hidden" name={PRESENT_CHILD_SHOWN} value="sim" />
+
             <Option type="radio" name="crianca" value="">
               {form.childNone}
             </Option>

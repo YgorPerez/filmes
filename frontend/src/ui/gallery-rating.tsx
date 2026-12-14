@@ -491,13 +491,13 @@ function AgeAsk({ view }: { view: Page }) {
           {ageAsk.lead(view.name)}
         </p>
         <ActionForm
+          values={{ voltar: 'avaliar' }}
           slug={view.person}
           action="nascimento"
           label={PERSON_CHILD_AGE.title}
           busy={PERSON_CHILD_AGE.saving}
           className="flex flex-col gap-md"
         >
-          <input type="hidden" name="voltar" value="avaliar" />
           <ActionTextField
             name="ano"
             type="number"

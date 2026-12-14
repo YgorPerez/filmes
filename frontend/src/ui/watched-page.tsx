@@ -120,6 +120,7 @@ function MarkModeration({
       <FlagDialog target={mark.target} subject={subject} back={back} />
       {viewer.admin && !mark.hidden && (
         <ModerationDialog
+          values={{ acao: 'ocultar-item', alvo: mark.target }}
           open={hide.open}
           title={hide.title(subject)}
           lead={hide.lead}
@@ -128,8 +129,6 @@ function MarkModeration({
           sending={hide.sending}
           danger
         >
-          <input type="hidden" name="acao" value="ocultar-item" />
-          <input type="hidden" name="alvo" value={mark.target} />
           <Choices
             legend={hide.reason}
             name="motivo"

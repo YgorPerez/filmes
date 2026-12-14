@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // Como o app escolhe (#1000, map #985): a screen of Meu gosto where the
 // logged-in Pessoa sets, for herself, the Candidate minimums (films and
 // series), the weight of each elo and the bonuses. The elo weights took
@@ -56,7 +57,7 @@ export const CHOICE_LINKS = [
 export type ChoiceLink = (typeof CHOICE_LINKS)[number]
 
 /** The Pessoa the post is for, when not the poster herself. */
-export const choicePersonOf = (form: FormData) => {
+export const choicePersonOf = (form: MutationFields) => {
   const person = field(form, 'pessoa')
   return person === undefined || person === '' ? undefined : person
 }
@@ -89,7 +90,7 @@ export const stepValue = (value: number) =>
  * has, by part; `defaults` gives the elos and bonuses to read. A field that
  * is not a number is left out (the default). */
 export const parseChoiceForm = (
-  form: FormData,
+  form: MutationFields,
   defaults: ChoiceValues,
 ): ChoiceSettings => {
   const number = (name: string) => {
@@ -130,4 +131,5 @@ export const parseChoiceForm = (
 }
 
 /** Whether the post is "Voltar ao padrão". */
-export const isReset = (form: FormData) => field(form, 'acao') === 'padrao'
+export const isReset = (form: MutationFields) =>
+  field(form, 'acao') === 'padrao'

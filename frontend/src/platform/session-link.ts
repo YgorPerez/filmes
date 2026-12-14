@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import { type Mutation, type Result, rejected } from './mutation'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
@@ -634,7 +635,7 @@ export async function resolveSessionLink(
 export async function linkPost(
   request: Mutation,
   origin: string | undefined,
-): Promise<Result | { form: FormData; search: SessionLinkSearch }> {
+): Promise<Result | { form: MutationFields; search: SessionLinkSearch }> {
   if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
   const form = request.fields
   const search = sessionLinkSearch({

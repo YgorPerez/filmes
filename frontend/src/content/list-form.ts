@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import { within } from './form-fields'
 
 // The addresses and the forms of the Listas' screens (#596, map #459): hers
@@ -80,7 +81,7 @@ type RowAction =
   | { readonly move: number; readonly by: -1 | 1 }
   | { readonly remove: number }
 
-function rowAction(form: FormData): RowAction | null {
+function rowAction(form: MutationFields): RowAction | null {
   const move = form.get('mover')
   if (typeof move === 'string') {
     const [at, way] = move.split(':')
@@ -94,7 +95,7 @@ function rowAction(form: FormData): RowAction | null {
 
 /** The films and notes the form holds (`filme` and `nota`, in order),
  * with the row's action done. */
-export function formItems(form: FormData) {
+export function formItems(form: MutationFields) {
   const notes = form.getAll('nota')
   let items = form
     .getAll('filme')

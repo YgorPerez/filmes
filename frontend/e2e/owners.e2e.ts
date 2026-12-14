@@ -238,26 +238,6 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
 // The first visit's step is "Traga o seu gosto" (#1512, #1560).
 const SKIP_TASTE = 'Pular: Traga o seu gosto'
 
-test.describe('without JavaScript', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('the setup guide accepts a plain skip POST', async ({ page }, info) => {
-    // A new account: the guide only shows before her first Sessão (#972).
-    const email = `semjs-${info.project.name}@example.org`
-    await addOwner(`Sem JS ${info.project.name}`, email)
-    await loginAs(page, email)
-    const guide = section(page, 'Para começar')
-    const posted = page.waitForResponse((response) =>
-      response.url().endsWith('/inicio/pular'),
-    )
-    await guide.getByRole('button', { name: SKIP_TASTE }).click()
-    expect((await posted).status()).toBe(303)
-    // With no Nota, the connector waits (#1109): nothing is left to guide.
-    await expect(guide).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
-  })
-})
-
 test('a new Dono sees the setup guide, and a skipped step stays skipped', async ({
   page,
 }, info) => {
@@ -281,18 +261,12 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
     root.dataset.setupGuide = 'open'
   })
   const { promise, resolve } = Promise.withResolvers<void>()
-  await page.route(
-    '**/inicio/pular',
-    async (route) => {
-      if (route.request().isNavigationRequest()) return route.continue()
-      await promise
-      await route.continue()
-    },
-    { times: 1 },
-  )
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await promise
+    await route.continue()
+  })
   const skip = guide.getByRole('button', { name: SKIP_TASTE })
-  // Before hydration the click posts the form itself, a page load with no
-  // "Pulando…" (#1346).
   await reactHydrated(skip)
   try {
     await skip.click()

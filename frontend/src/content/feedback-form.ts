@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // What the Feedback form posts (`POST /feedback/<sessao>/enviar`) and what
 // the form hears back in its query when refused:
 // `/sessoes/<sessao>/contar?erro=<refusal>`. Shared by the page and the server
@@ -91,7 +92,7 @@ const REACTION = 'reacao.'
 const COMMENT = 'comentario.'
 
 /** The Presentes named by the form's fields, in the form's order. */
-function peopleIn(form: FormData): string[] {
+function peopleIn(form: MutationFields): string[] {
   const people = new Set<string>()
   for (const key of form.keys())
     for (const prefix of [REACTION, COMMENT])
@@ -103,7 +104,7 @@ function peopleIn(form: FormData): string[] {
 /** The Catálogo search the post asks for (`searchAsked`): the text to look
  * up, at most 200 characters, empty when nothing was typed; undefined when
  * the post sends the Feedback. */
-export const feedbackSearch = (form: FormData): string | undefined =>
+export const feedbackSearch = (form: MutationFields): string | undefined =>
   searchAsked(form, 'busca')
     ? (field(form, 'busca')?.slice(0, 200) ?? '')
     : undefined
@@ -115,7 +116,7 @@ export type FeedbackDraft = Readonly<
 >
 
 /** The reactions and comments of the form as they are, refused or not. */
-export function feedbackDraftOf(form: FormData): FeedbackDraft {
+export function feedbackDraftOf(form: MutationFields): FeedbackDraft {
   const draft: Record<string, { reaction?: string; comment?: string }> = {}
   for (const person of peopleIn(form)) {
     const reaction = field(form, `${REACTION}${person}`)
@@ -134,7 +135,7 @@ type Parsed<A> = { ok: A } | { refused: FeedbackRefusal }
 /** One Presente's reaction: absent (a comment alone is refused), a Nota or
  * a Relato. */
 function reactionOf(
-  form: FormData,
+  form: MutationFields,
   person: string,
 ): Parsed<FeedbackReaction | null> {
   const said = field(form, `${REACTION}${person}`)
@@ -158,7 +159,7 @@ function reactionOf(
 /** The film chosen: a tt… of the list, "nada" (null) or the search's
  * text. Typing in the search is choosing "outro filme", even with no
  * radio. */
-function filmOf(form: FormData): Parsed<string | null> {
+function filmOf(form: MutationFields): Parsed<string | null> {
   const chosen = field(form, 'filme')
   if (chosen === 'nada') return { ok: null }
   const search = chosen === undefined || chosen === 'outro'
@@ -170,7 +171,7 @@ function filmOf(form: FormData): Parsed<string | null> {
 
 /** The form's Feedback, or why the page refuses it. The engine checks the
  * rest again (the Presentes, the film in the Catalog). */
-export function parseFeedback(form: FormData): Parsed<FeedbackForm> {
+export function parseFeedback(form: MutationFields): Parsed<FeedbackForm> {
   const reactions: FeedbackReaction[] = []
   for (const person of peopleIn(form)) {
     const reaction = reactionOf(form, person)

@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // What a Pessoa's page can ask (`POST /pessoas/<slug>/acao`) and what it
 // hears back in its query: `?feito=<notice>` or `?erro=<refusal>`. Shared by
 // the page and the server (`platform/people.ts`), so nothing here imports
@@ -102,7 +103,7 @@ export type Edit =
       source?: string
     }
 
-type Reader = (form: FormData) => PersonAction | null
+type Reader = (form: MutationFields) => PersonAction | null
 
 /** A Declarado or a Relato: a target must be an id, and a reaction needs
  * one. */
@@ -283,7 +284,7 @@ export type FieldProblem = {
     | 'unpicked'
 }
 
-const statementProblem = (form: FormData): FieldProblem | null => {
+const statementProblem = (form: MutationFields): FieldProblem | null => {
   const target = field(form, 'alvo')
   if (!field(form, 'texto')) return { field: 'texto', problem: 'required' }
   if (target !== undefined && !ID.test(target))
@@ -296,7 +297,7 @@ const statementProblem = (form: FormData): FieldProblem | null => {
 const PROBLEMS: Partial<
   Record<
     (typeof PERSON_ACTIONS)[number],
-    (form: FormData) => FieldProblem | null
+    (form: MutationFields) => FieldProblem | null
   >
 > = {
   declarar: statementProblem,
@@ -349,7 +350,7 @@ const PROBLEMS: Partial<
 /** The first field of the form that its action would refuse, or null: the
  * page marks it and keeps the post (`ActionForm`); the server refuses the
  * same form as `pedido`. */
-export function formProblem(form: FormData): FieldProblem | null {
+export function formProblem(form: MutationFields): FieldProblem | null {
   const kind = oneOf(PERSON_ACTIONS, field(form, 'acao'))
   if (!kind) return null
   return unpicked(form) ?? PROBLEMS[kind]?.(form) ?? null
@@ -362,7 +363,7 @@ export const searchFieldOf = (name: string) => `${name}_busca`
 /** A name typed in a target's search with no result picked (#447): it is
  * not a target, and a Veto or a Declarado without one would go wrong. A
  * Veto's tag group takes the target's place. */
-const unpicked = (form: FormData): FieldProblem | null => {
+const unpicked = (form: MutationFields): FieldProblem | null => {
   const typed = (name: string) =>
     field(form, searchFieldOf(name)) !== undefined &&
     field(form, name) === undefined
@@ -375,7 +376,7 @@ const unpicked = (form: FormData): FieldProblem | null => {
 /** The form's action, or null when a field is missing or not one the page
  * offers. Whatever the engine itself checks (the target in the Catalog,
  * the text's words) it checks again. */
-export function parseAction(form: FormData): PersonAction | null {
+export function parseAction(form: MutationFields): PersonAction | null {
   const kind = oneOf(PERSON_ACTIONS, field(form, 'acao'))
   return kind ? READERS[kind](form) : null
 }
@@ -411,7 +412,7 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
  * that posted, so the page comes back there (`#<spot>`) and says what
  * happened inside it. Undefined for a form that is not one of the
  * page's. */
-export function spotOf(form: FormData): string | undefined {
+export function spotOf(form: MutationFields): string | undefined {
   const kind = oneOf(PERSON_ACTIONS, field(form, 'acao'))
   if (!kind) return undefined
   if (kind === 'remover' || kind === 'editar') {

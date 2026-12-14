@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import {
   type Mutation,
   type Result,
@@ -192,7 +193,7 @@ export async function phoneDeal(
   return { ...base, tonight: null, most: most ? asFilm(most) : null }
 }
 
-const filmsOf = (form: FormData, name: string) =>
+const filmsOf = (form: MutationFields, name: string) =>
   form.getAll(name).filter((v): v is string => typeof v === 'string')
 
 /** `POST /sessoes/<id>/escolher`: one Presente's turn on the Dono's

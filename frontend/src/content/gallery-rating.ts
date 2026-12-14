@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // The Galeria's rating mode (#569, map #452): the Galeria of the films a
 // Pessoa has not seen, most voted first, where the logged-in Dono rates
 // for herself or for a Pessoa with no account (a guest, a kid). Its query
@@ -121,7 +122,7 @@ const RATING = /^(?:[1-9]|10)$/
 /** What Pronto posts: the Notas and the films seen without one, or null
  * when there is nothing or a field holds what the page never sends. */
 export function parseRatingMode(
-  form: FormData,
+  form: MutationFields,
 ): { ratings: GivenRating[]; seen: string[] } | null {
   const ratings: GivenRating[] = []
   const seen: string[] = []

@@ -312,18 +312,14 @@ export async function pickOther(page: Page, option: Locator) {
  * A Session it opens comes with the same-phone swipe over its Cartaz
  * (#1482), which it leaves for the Cartaz unless `swipe` keeps it. */
 export async function recommendNew(page: Page, { swipe = false } = {}) {
-  const posted = page
-    .waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        new URL(response.url()).pathname === '/sessoes/nova/enviar',
-    )
-    .then(
-      async (response) =>
-        ((await response.json().catch(() => null)) as { to?: string } | null)
-          ?.to ?? null,
-      () => null,
-    )
+  const posted = Promise.race([
+    page.waitForURL(/\/sessoes\/[^/?]+\?feito=aberta/).then(() => true),
+    page
+      .getByRole('alert')
+      .first()
+      .waitFor()
+      .then(() => false),
+  ])
   // "Recomendar já" on a step, "Recomendar" on the summary (#1480).
   await page
     .locator('[data-action-bar]')
@@ -338,8 +334,7 @@ export async function recommendNew(page: Page, { swipe = false } = {}) {
     posted.then(() => false),
   ])
   if (asked) await another.click()
-  if (!swipe && (await posted)?.includes('feito=aberta'))
-    await pastPhoneSwipe(page)
+  if ((await posted) && !swipe) await pastPhoneSwipe(page)
 }
 
 /** The same-phone swipe (#1482): its own screens and the link's deck. */

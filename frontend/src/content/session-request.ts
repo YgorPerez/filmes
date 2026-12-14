@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // What the "Nova Sessão" form posts (`POST /sessoes/nova/enviar`, with
 // `ler=sim` for "Ler") and what the pages hear back in their query:
 // `/sessoes/<id>?feito=aberta`, `/sessoes/nova?nota=<the form "Ler" filled>`
@@ -186,7 +187,7 @@ class Refused extends Error {
 
 /** A whole number in [min, max] or absent; anything else is `refusal`. */
 function integer(
-  form: FormData,
+  form: MutationFields,
   name: string,
   [min, max]: readonly [number, number],
   refusal: SessionRequestRefusal,
@@ -200,7 +201,7 @@ function integer(
 
 /** The items of a list field, separated by commas, each trimmed, the empty
  * ones left out; undefined when none. */
-function list(form: FormData, name: string): string[] | undefined {
+function list(form: MutationFields, name: string): string[] | undefined {
   const items = (field(form, name) ?? '')
     .split(',')
     .map((item) => item.trim())
@@ -209,7 +210,7 @@ function list(form: FormData, name: string): string[] | undefined {
 }
 
 /** The filter sheet's state of the form (#989). */
-const sheetOf = (form: FormData): ListState =>
+const sheetOf = (form: MutationFields): ListState =>
   listStateOf(fieldsOf(form), SESSION_PARAMS)
 
 /** The values of a group on one side of the sheet; undefined when none. */
@@ -261,7 +262,7 @@ export const SESSION_AGE_RATINGS = ['L', '10', '12', '14', '16'] as const
  * default ones), "Os 250 de maior nota" (`maior-nota=sim`) and the
  * "Classificação indicativa" (`classificacao`). */
 function galleryFiltersOf(
-  form: FormData,
+  form: MutationFields,
   state: ListState,
 ): Pick<ListFilters, 'offerTypes' | 'topRated' | 'maxAgeRating'> {
   const asked = new Set(form.getAll('oferta'))
@@ -285,7 +286,10 @@ function galleryFiltersOf(
 /** The sheet's list filters that are no other Restrição: the groups of
  * `FILTER_GROUPS`, the tags and people turned away (the ones kept are
  * Só de a tag and Com fulano), and the Galeria's filters of the steps. */
-function filtersOf(state: ListState, form: FormData): ListFilters | undefined {
+function filtersOf(
+  state: ListState,
+  form: MutationFields,
+): ListFilters | undefined {
   const lists = listFiltersOf(state, FILTER_GROUPS)
   const tags = sideOf(state, 'tags', 'exclude')
   const people = sideOf(state, 'people', 'exclude')
@@ -313,13 +317,13 @@ export const MOOD_SEAT = 'climas~'
 export const ONLY_THESE_MOODS = 'so-esses-climas'
 
 /** The Climas of the seats on one side. */
-const moodSeats = (form: FormData, side: 'include' | 'exclude') =>
+const moodSeats = (form: MutationFields, side: 'include' | 'exclude') =>
   [...form.entries()]
     .filter(([key, value]) => key.startsWith(MOOD_SEAT) && value === TRI[side])
     .map(([key]) => key.slice(MOOD_SEAT.length))
 
 /** The Climas asked for: the "Só de" ones pull the order too (#444). */
-const moodsOf = (form: FormData): string[] => [
+const moodsOf = (form: MutationFields): string[] => [
   ...new Set([
     ...all(form, 'climas'),
     ...moodSeats(form, 'include'),
@@ -329,13 +333,13 @@ const moodsOf = (form: FormData): string[] => [
 
 /** The tag chips (#588): the "só" ones pull too, as `onlyTags` asks the
  * same tag in `tags`. */
-const tagsOf = (form: FormData) => {
+const tagsOf = (form: MutationFields) => {
   const only = sideOf(sheetOf(form), 'tags', 'include')
   const tags = [...new Set([...all(form, 'tags'), ...(only ?? [])])]
   return { tags: tags.length > 0 ? tags : undefined, onlyTags: only }
 }
 
-const checked = (form: FormData, name: string) =>
+const checked = (form: MutationFields, name: string) =>
   form.get(name) === 'sim' || undefined
 
 /** The form field that says the "Só filmes que ninguém viu" chip was on
@@ -346,7 +350,7 @@ export const UNSEEN_SHOWN = 'sem-ja-visto-campo'
  * when the form showed the chip and it went unchecked; otherwise nothing,
  * and the engine's default holds (a form without the chip that sends it,
  * as an old one, asks for it on). */
-const unseenOf = (form: FormData): boolean | undefined =>
+const unseenOf = (form: MutationFields): boolean | undefined =>
   form.has(UNSEEN_SHOWN)
     ? form.get('sem-ja-visto') === 'sim'
       ? undefined
@@ -363,7 +367,7 @@ export const PRESENT_CHILD = 'crianca-presente'
  * chips, the Restrições in "Ajustar"), else the "por causa de" box's, or `false` with the
  * box shown and unchecked; nothing when the form says nothing, and the
  * engine takes a child Presente's age itself. */
-const childOf = (form: FormData): number | false | undefined => {
+const childOf = (form: MutationFields): number | false | undefined => {
   const picked = integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca')
   if (picked !== undefined) return picked
   if (!form.has(PRESENT_CHILD_SHOWN)) return undefined
@@ -372,7 +376,7 @@ const childOf = (form: FormData): number | false | undefined => {
 
 /** `childOf` for a form that comes back filled: the box's age is not
  * kept as a pick, so the box comes back checked and the pick in "Ajustar" empty. */
-const childDraftOf = (form: FormData): number | false | undefined => {
+const childDraftOf = (form: MutationFields): number | false | undefined => {
   const picked = childOf(form)
   return picked === false || form.get(PRESENT_CHILD) === null
     ? picked
@@ -384,7 +388,7 @@ const IMDB_ID = /^tt\d+$/
 /** Só o que temos (#500): the services marked, or none for the Casa's
  * (`{}`); nothing with the chip off. A value that is not an id is left
  * out. */
-function onlyOursOf(form: FormData): SessionRequestForm['onlyOurs'] {
+function onlyOursOf(form: MutationFields): SessionRequestForm['onlyOurs'] {
   if (!checked(form, 'so-o-que-temos')) return undefined
   const services = [
     ...new Set(
@@ -403,7 +407,7 @@ const missingServices = (
 ) =>
   asked.onlyOurs !== undefined && !asked.onlyOurs.services && !asked.household
 
-function attendeesAndRule(form: FormData) {
+function attendeesAndRule(form: MutationFields) {
   const attendees = all(form, 'presentes')
   if (attendees.length === 0) throw new Refused('presentes')
   const rule =
@@ -424,7 +428,7 @@ export const MIN_RATINGS = [7.5, 8, 8.5, 9, 9.5] as const
 const MIN_VOTES_RANGE = [1000, 1_000_000] as const
 
 /** The Nota mínima chosen, one of `MIN_RATINGS`, or `nota`. */
-function minRating(form: FormData): number | undefined {
+function minRating(form: MutationFields): number | undefined {
   const text = field(form, 'nota-minima')
   if (text === undefined) return undefined
   const value = Number(text)
@@ -432,7 +436,7 @@ function minRating(form: FormData): number | undefined {
   return value
 }
 
-function years(form: FormData) {
+function years(form: MutationFields) {
   const since = integer(form, 'desde', YEARS, 'anos')
   const until = integer(form, 'ate', YEARS, 'anos')
   if (since !== undefined && until !== undefined && since > until)
@@ -440,7 +444,7 @@ function years(form: FormData) {
   return { since, until }
 }
 
-function similar(form: FormData) {
+function similar(form: MutationFields) {
   const ids = list(form, 'parecido')
   if (ids?.some((id) => !IMDB_ID.test(id))) throw new Refused('parecido')
   return ids
@@ -450,7 +454,7 @@ const QID = /^Q\d+$/
 
 /** The people of the Com fulano (#650): Wikidata ids, each once; one
  * also turned away on the sheet is not. */
-function withPeople(form: FormData) {
+function withPeople(form: MutationFields) {
   const ids = all(form, 'com').flatMap((value) =>
     value
       .split(',')
@@ -469,7 +473,7 @@ const withSeats = (values: string[] | undefined, seats: string[]) => {
 
 /** The sheet's Restrições but Com fulano: Só de and Nada de a Clima, Só
  * de a tag, and the list filters. */
-function sheetFields(form: FormData) {
+function sheetFields(form: MutationFields) {
   const state = sheetOf(form)
   return {
     noMoods: withSeats(
@@ -488,7 +492,7 @@ function sheetFields(form: FormData) {
 
 /** The Série na ordem asked for; nothing for the default mode, which the
  * engine applies by itself, or for a value the form does not offer. */
-function seriesOrder(form: FormData) {
+function seriesOrder(form: MutationFields) {
   const choice = oneOf(seriesOrderChoices, field(form, 'serie'))
   return choice === undefined || choice === DEFAULT_SERIES_ORDER_CHOICE
     ? undefined
@@ -496,7 +500,7 @@ function seriesOrder(form: FormData) {
 }
 
 /** `show` when the form asks for Séries de TV; nothing for films. */
-const kindOf = (form: FormData) =>
+const kindOf = (form: MutationFields) =>
   field(form, 'tipo') === 'serie' ? ('show' as const) : undefined
 
 const PANEL = 'painel-'
@@ -509,7 +513,7 @@ export const panelDefaultField = (slider: string) =>
 
 /** The Painel's steps off the default (#493); undefined when every
  * slider is at its default. A step outside 1 to 5 is `pedido`. */
-function panelOf(form: FormData): Record<string, number> | undefined {
+function panelOf(form: MutationFields): Record<string, number> | undefined {
   const steps: Record<string, number> = {}
   for (const name of new Set(form.keys())) {
     if (!name.startsWith(PANEL) || name.endsWith(DEFAULT)) continue
@@ -522,7 +526,7 @@ function panelOf(form: FormData): Record<string, number> | undefined {
 }
 
 /** Whether the form has the Painel's sliders. */
-const hasPanel = (form: FormData) =>
+const hasPanel = (form: MutationFields) =>
   [...form.keys()].some((name) => name.startsWith(PANEL))
 
 /** Drops the absent fields, so the request holds only what was asked. */
@@ -533,7 +537,7 @@ const present = <T extends object>(value: T): T =>
 
 /** The request and the Restrições: what the form asks besides who and
  * the Regra. */
-const contextOf = (form: FormData): SessionRequestEditForm =>
+const contextOf = (form: MutationFields): SessionRequestEditForm =>
   present({
     moods: moodsOf(form),
     count: integer(form, 'quantos', [1, 50], 'quantos'),
@@ -560,7 +564,7 @@ const contextOf = (form: FormData): SessionRequestEditForm =>
     ...tagsOf(form),
   })
 
-function read(form: FormData): SessionRequestForm {
+function read(form: MutationFields): SessionRequestForm {
   const asked = present({
     ...attendeesAndRule(form),
     ...contextOf(form),
@@ -574,7 +578,7 @@ function read(form: FormData): SessionRequestForm {
 /** The form as the engine's request, or why the page refuses it. The
  * engine still checks what it alone knows (the Pessoas, the Catálogo). */
 export function parseSessionRequest(
-  form: FormData,
+  form: MutationFields,
 ): { ok: SessionRequestForm } | { refused: SessionRequestRefusal } {
   try {
     return { ok: read(form) }
@@ -588,7 +592,7 @@ export function parseSessionRequest(
  * which Programa still holds (#1103); null while a field is refused (a
  * year half typed). */
 export function readSessionContext(
-  form: FormData,
+  form: MutationFields,
 ): SessionRequestEditForm | null {
   try {
     return contextOf(form)
@@ -611,7 +615,7 @@ export type SessionRequestEditForm = Omit<
 
 /** The Presentes the edit form checks; none when it has no such field
  * (`presentes-campo`), and a refusal when it has one with nobody. */
-function editAttendees(form: FormData): string[] | undefined {
+function editAttendees(form: MutationFields): string[] | undefined {
   const attendees = all(form, 'presentes')
   if (attendees.length > 0) return attendees
   if (form.get('presentes-campo') === 'sim') throw new Refused('presentes')
@@ -620,7 +624,7 @@ function editAttendees(form: FormData): string[] | undefined {
 
 /** The edit form as the engine's edit, or why the page refuses it. */
 export function parseSessionEdit(
-  form: FormData,
+  form: MutationFields,
 ): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
   try {
     const asked = present({
@@ -655,7 +659,7 @@ function loose<A>(value: () => A): A | undefined {
  * picked on its chips, else the "por causa de" box's (the youngest child
  * marked), else the Programa's own (`fallback`). One age, so the chips,
  * the box and the Cartaz agree. */
-export function presetChildAge(form: FormData, fallback: number): number {
+export function presetChildAge(form: MutationFields, fallback: number): number {
   const picked = loose(() =>
     integer(form, 'crianca', [0, MAX_CHILD_AGE], 'crianca'),
   )
@@ -666,7 +670,7 @@ export function presetChildAge(form: FormData, fallback: number): number {
   return box ?? fallback
 }
 
-export function draftOf(form: FormData): Partial<SessionRequestForm> {
+export function draftOf(form: MutationFields): Partial<SessionRequestForm> {
   return present({
     attendees: all(form, 'presentes'),
     rule: RULE_CHOICES[oneOf(ruleChoices, field(form, 'regra')) ?? 'padrao'],
@@ -707,7 +711,7 @@ export function draftOf(form: FormData): Partial<SessionRequestForm> {
 /** The Restrições of a form, refusing what Nova Sessão refuses but Só o
  * que temos with no service: a Casa's Padrões (#500) take the Casa's. */
 export function parseRestrictions(
-  form: FormData,
+  form: MutationFields,
 ): { ok: SessionRequestEditForm } | { refused: SessionRequestRefusal } {
   try {
     return { ok: contextOf(form) }

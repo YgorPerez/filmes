@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import {
   type Mutation,
   type Result,
@@ -155,7 +156,7 @@ function importRefusal(outcome: { output: ErrorOutput }): GuestImportRefusal {
  * profile name, a file of any source the Importar reads (#1490), or a CSV
  * with its mapping. */
 async function guestRun(
-  form: FormData,
+  form: MutationFields,
 ): Promise<ImportRun | GuestImportRefusal> {
   // She answers for herself: no consent box.
   const action = await parseImport(form, true)

@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // What the Imports pages can ask and what they hear back in their query.
 // A Pessoa's imports page posts to `/importar/<slug>/acao` (an upload, the
 // RSS, removing an import); the resolution queue posts to `/fila/acao`.
@@ -106,7 +107,7 @@ export type ImportFormError =
  * Pessoa's consent `consentimento`, unless `own` (the Dono's own page,
  * where she answers for herself). */
 export async function parseImport(
-  form: FormData,
+  form: MutationFields,
   own = false,
 ): Promise<ImportAction | ImportFormError> {
   const parse = IMPORT_PARSERS.get(field(form, 'acao') ?? '')
@@ -114,17 +115,17 @@ export async function parseImport(
 }
 
 type ImportParser = (
-  form: FormData,
+  form: MutationFields,
   own: boolean,
 ) => ImportAction | ImportFormError | Promise<ImportAction | ImportFormError>
 
 /** Whether the Pessoa said yes to reading her profile: on the Dono's own
  * page (`own`) she answers for herself. */
-const consented = (form: FormData, own: boolean) =>
+const consented = (form: MutationFields, own: boolean) =>
   own || field(form, 'consentimento') === 'sim'
 
 /** The file of the form, or null without one. */
-const uploadOf = async (form: FormData, fallback: string) => {
+const uploadOf = async (form: MutationFields, fallback: string) => {
   const file = form.get('arquivo')
   if (file === null || typeof file === 'string' || file.size === 0) return null
   return {
@@ -179,7 +180,7 @@ const IMPORT_PARSERS: ReadonlyMap<string, ImportParser> = new Map([
   ['csv', parseCsv],
 ])
 
-export function parseQueue(form: FormData): QueueAction | null {
+export function parseQueue(form: MutationFields): QueueAction | null {
   const action = field(form, 'acao')
   if (action === 'reprocessar') return { kind: 'reprocess' }
   const id = field(form, 'id')

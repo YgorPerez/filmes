@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // The Stremio add-on (#698), as the pages and the server share it: the
 // add-on's address from a token, the form that connects, disconnects and
 // answers a Pergunta do Stremio, and where each answer goes back. Nothing
@@ -57,7 +58,9 @@ export type StremioFormAction =
   | { kind: 'answer'; film: string; rating: number | null; back: Back }
 
 /** The form as an action; null for one the page does not send. */
-export function parseStremioAction(form: FormData): StremioFormAction | null {
+export function parseStremioAction(
+  form: MutationFields,
+): StremioFormAction | null {
   const kind = form.get('acao')
   if (kind === 'conectar') return { kind: 'connect' }
   if (kind === 'desconectar') return { kind: 'disconnect' }

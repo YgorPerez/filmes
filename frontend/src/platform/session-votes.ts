@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import {
   type Mutation,
   type Result,
@@ -339,7 +340,7 @@ export const settledWrites = async (session: string) => {
   if (set) await Promise.all(set)
 }
 
-const filmsOf = (form: FormData, name: string) =>
+const filmsOf = (form: MutationFields, name: string) =>
   form.getAll(name).filter((v): v is string => typeof v === 'string')
 
 /** What a redo after the votes carries besides `keep` (#1586): the film
@@ -401,7 +402,7 @@ async function withRequest<R extends Parameters<typeof withAddition>[0]>(
 
 /** Her Nada agradou? in a deck's form (#1586): the Climas and the words
  * she asked for, or null when she asked nothing. */
-export function requestOf(form: FormData): RedoExtras | null {
+export function requestOf(form: MutationFields): RedoExtras | null {
   const moods = filmsOf(form, 'pedir-clima')
   const words = form.get('pedido')
   const request = typeof words === 'string' ? words.trim() : ''

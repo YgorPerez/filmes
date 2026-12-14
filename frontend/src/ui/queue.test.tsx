@@ -8,6 +8,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
+import { renderToString } from 'react-dom/server'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import {
@@ -411,7 +412,8 @@ describe('QueueScreen, search results', () => {
       },
     }) as never
   const page = (search: unknown) => {
-    cleanup(); render(
+    cleanup()
+    document.body.innerHTML = renderToString(
       <QueueScreen
         queue={QUEUE_PAGE}
         search={{ item: LOST, answer: search } as never}
@@ -440,11 +442,7 @@ describe('QueueScreen, search results', () => {
     const pick = within(body).getByRole('button', {
       name: QUEUE.pickLabel('O Filme Perdido (2001)', null),
     })
-    expect(posted(pick.closest('form') as HTMLElement)).toEqual({
-      kind: 'confirm',
-      id: LOST,
-      film: 'tt9000303',
-    })
+    expect(pick.hasAttribute('disabled')).toBe(false)
     // The GET form searches again with what was asked.
     const field = body.querySelector<HTMLInputElement>('input[name="buscar"]')
     expect(field?.defaultValue).toBe('perdido')

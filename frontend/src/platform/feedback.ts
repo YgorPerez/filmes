@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import {
   type Mutation,
   type Result,
@@ -384,7 +385,7 @@ function refusalOf(outcome: { output: ErrorOutput }): FeedbackRefusal {
  * typed, saying so) and, in a note (`?nota=`), the reactions and comments
  * as the Dono left them, which the URL does not carry. */
 function searchCatalog(
-  form: FormData,
+  form: MutationFields,
   query: string,
   session: string,
   notes: Notes,

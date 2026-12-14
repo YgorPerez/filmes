@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // The Moderação forms (#604, map #459) and what a page says after one:
 // `?moderacao=<notice>` or `?moderacao-erro=<refusal>`. The Denunciar and
 // Bloquear of a Perfil, the Denunciar of a Comentário público and an
@@ -91,10 +92,10 @@ const FLAG_ID = /^[0-9]+$/
 const matching = (value: string | undefined, pattern: RegExp) =>
   value !== undefined && pattern.test(value) ? value : undefined
 
-type Parse = (form: FormData) => ModerationAction | undefined
+type Parse = (form: MutationFields) => ModerationAction | undefined
 
 /** A target and a reason: a Denúncia, or an admin's Ocultar of an item. */
-const aboutTarget = (form: FormData) => {
+const aboutTarget = (form: MutationFields) => {
   const target = matching(field(form, 'alvo'), TARGET)
   const reason = oneOf(FLAG_REASONS, field(form, 'motivo'))
   return target === undefined || reason === undefined
@@ -135,7 +136,9 @@ const PARSERS: Readonly<Record<string, Parse>> = {
 }
 
 /** The form as an action; undefined for a form the pages never send. */
-export function parseModeration(form: FormData): ModerationAction | undefined {
+export function parseModeration(
+  form: MutationFields,
+): ModerationAction | undefined {
   const acao = field(form, 'acao')
   return acao !== undefined && Object.hasOwn(PARSERS, acao)
     ? PARSERS[acao]?.(form)
@@ -149,7 +152,7 @@ const BACK =
   /^\/(?:meu-gosto|operacoes|amigos\/bloqueados|u\/[a-z0-9-]+(?:\/(?:diario|lista|viu)\/[0-9a-z-]+)?)$/
 
 /** The page in `voltar`, when it is one of them; Meu gosto otherwise. */
-export const moderationBack = (form: FormData): string => {
+export const moderationBack = (form: MutationFields): string => {
   const back = field(form, 'voltar')
   return back !== undefined && BACK.test(back) ? back : '/meu-gosto'
 }

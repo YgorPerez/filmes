@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import {
   type Mutation,
   type Result,
@@ -471,7 +472,7 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
 /** The step of Pedir filme the form was posted from (`passo`, #1504), as
  * a query parameter after `sep` to come back to it; none without one. The
  * page's route checks the step. */
-function stepParam(form: FormData, sep: '?' | '&'): string {
+function stepParam(form: MutationFields, sep: '?' | '&'): string {
   const step = field(form, 'passo')
   return step && /^[a-z]+$/.test(step) ? `${sep}passo=${step}` : ''
 }
@@ -479,7 +480,7 @@ function stepParam(form: FormData, sep: '?' | '&'): string {
 /** Back to Nova Sessão with the note `token`, on the step the form was
  * posted from (#1504): a Casa, a Programa or "Ler" fill the steps and
  * leave her where she was. */
-function backToStep(form: FormData, token: string | undefined): Result {
+function backToStep(form: MutationFields, token: string | undefined): Result {
   const note = token ? `?nota=${token}` : ''
   return destination(`/sessoes/nova${note}${stepParam(form, note ? '&' : '?')}`)
 }
@@ -489,7 +490,7 @@ function backToStep(form: FormData, token: string | undefined): Result {
  * as the Dono left it (a note) and `?programa=salvo`, or `?erro=` saying
  * why not. A field the form would refuse is refused first. */
 async function saveProgramAndBack(
-  form: FormData,
+  form: MutationFields,
   path: string,
   owner: Owner,
   programs: Programs,
@@ -573,7 +574,7 @@ function yearsAsDecade(fields: ReadFields): ReadFields {
  * the sentence's), in a note (`?nota=`); or says why not (`?erro=frase`
  * with no sentence, `frase-longa` when the engine will not read it). */
 async function readSentence(
-  form: FormData,
+  form: MutationFields,
   owner: string,
   sessions: Sessions,
   notes: Notes,
@@ -597,7 +598,7 @@ async function readSentence(
  * Regra gives way to the sentence's. With the reading, to say on the
  * Cartaz. Or the redirect saying why not. */
 async function requestToOpen(
-  form: FormData,
+  form: MutationFields,
   owner: string,
   sessions: Sessions,
 ): Promise<
@@ -645,7 +646,7 @@ const householdsOf = (sessions: Sessions, owner: string) =>
  * Programa) and the Casa in `casa`. "Sem Casa" (an empty slug) only takes
  * the Casa away; a Casa she is no longer in leaves the form as it was. */
 async function applyHousehold(
-  form: FormData,
+  form: MutationFields,
   slug: string,
   owner: string,
   sessions: Sessions,
@@ -707,7 +708,7 @@ export async function householdDraft(
  * top, the Programa's Climas and Restrições (`mergeReadFields`, as "Ler"),
  * in a note. A name no Programa has any more leaves the form as it was. */
 async function applyPreset(
-  form: FormData,
+  form: MutationFields,
   name: string,
   sessions: Sessions,
   notes: Notes,
@@ -732,7 +733,7 @@ async function applyPreset(
 /** `draft` with the Programa on top; a child Programa keeps the child's
  * age the form had (#1276), not its own L. */
 const withPreset = (
-  form: FormData,
+  form: MutationFields,
   draft: Partial<SessionRequestForm>,
   fields: Parameters<typeof mergeReadFields>[1],
 ): Partial<SessionRequestForm> => {
@@ -743,7 +744,7 @@ const withPreset = (
 }
 
 /** The search redirects without putting the request's fields in the URL. */
-function searchSimilar(form: FormData, notes: Notes): Result {
+function searchSimilar(form: MutationFields, notes: Notes): Result {
   const previous = notes.recall(field(form, 'nota'))
   const token = notes.remember({
     warnings: [],
@@ -760,7 +761,7 @@ function searchSimilar(form: FormData, notes: Notes): Result {
 
 /** Whether the form asks to add a Pessoa (#971): her button, or Enter
  * with a name typed in her field. */
-const personAsked = (form: FormData) =>
+const personAsked = (form: MutationFields) =>
   form.get('acrescentar-pessoa') === 'sim' ||
   (form.get('tecla') === 'enter' && field(form, 'pessoa-nova') !== undefined)
 
@@ -771,7 +772,7 @@ const personAsked = (form: FormData) =>
  * (`?pessoa-erro=`, the refusals of "Acrescentar Pessoa") and the name
  * typed. */
 async function addPersonAndBack(
-  form: FormData,
+  form: MutationFields,
   owner: Owner,
   people: Pick<People, 'create'>,
   notes: Notes,
@@ -817,7 +818,7 @@ async function addPersonAndBack(
 /** "Continuar nela" (#548): to the edit of today's open Session `id`,
  * filled with what the form asks, kept in a note. Opens nothing; the
  * edit's own form saves. */
-function continueIn(id: string, form: FormData, notes: Notes): Result {
+function continueIn(id: string, form: MutationFields, notes: Notes): Result {
   const token = notes.remember({
     warnings: [],
     addition: null,

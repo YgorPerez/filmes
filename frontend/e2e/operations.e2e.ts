@@ -67,15 +67,12 @@ async function refusedEvaluation(
     root.dataset.evaluation = 'open'
   })
   const { promise, resolve } = Promise.withResolvers<void>()
-  await page.route(
-    '**/operacoes/acao',
-    async (route) => {
-      if (route.request().isNavigationRequest()) return route.continue()
-      await promise
-      await route.fulfill({ json: { to: '/operacoes?erro=pedido' } })
-    },
-    { times: 1 },
-  )
+  await page.route('**/_serverFn/**', async (route) => {
+    const body = route.request().postData()
+    if (!body?.includes('avaliar')) return route.continue()
+    await promise
+    await route.continue({ postData: body.replace('avaliar', 'invalid') })
+  })
 
   const grid = evaluation.getByRole('checkbox', {
     name: 'Testar outras combinações de pesos',

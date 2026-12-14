@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // What the Diário's forms post (`POST /diario/enviar`, #593) and what the
 // page hears back in its query: `?feito=` what was done, or `?erro=` why
 // not. Shared by the page and the server (`platform/diary.ts`), so nothing
@@ -79,7 +80,7 @@ export const diaryPage = (value: unknown): number | undefined => {
     : undefined
 }
 
-function fieldsOf(form: FormData): DiaryFields | null {
+function fieldsOf(form: MutationFields): DiaryFields | null {
   const typed = field(form, 'data')
   const day = typed === undefined ? undefined : dayOf(typed)
   const rating = field(form, 'nota')
@@ -96,7 +97,7 @@ function fieldsOf(form: FormData): DiaryFields | null {
 }
 
 /** The post, or null when a field holds what the page never sends. */
-export function parseDiaryForm(form: FormData): DiaryPost | null {
+export function parseDiaryForm(form: MutationFields): DiaryPost | null {
   const page = diaryPage(field(form, 'pagina')) ?? 1
   const film = field(form, 'filme')
   const id = field(form, 'id')

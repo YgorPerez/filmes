@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // A Dono's own Programas (#635, the engine's #634): "Salvar como Programa"
 // in Nova Sessão and in Editar o pedido posts the form with
 // `salvar-programa=sim` and the name in `programa-nome`; Meu gosto's
@@ -45,7 +46,7 @@ export const programsBack = (answer: ProgramAnswer) =>
 /** Whether a session form asks to save itself as a Programa: by its
  * button, or by Enter while the name field holds one (Enter elsewhere, with
  * no name, sends the form as always). */
-export const programSaveAsked = (form: FormData): boolean =>
+export const programSaveAsked = (form: MutationFields): boolean =>
   form.get('salvar-programa') === 'sim' ||
   (form.get('tecla') === 'enter' && field(form, 'programa-nome') !== undefined)
 
@@ -57,7 +58,7 @@ export type ProgramAction =
 /** Meu gosto's form as an action; null for one it does not send. A new
  * name left empty is the engine's to refuse. What an edit marks is read
  * apart, as a Casa's Padrões (`parseHouseholdDefaults`). */
-export function parseProgramAction(form: FormData): ProgramAction | null {
+export function parseProgramAction(form: MutationFields): ProgramAction | null {
   const name = field(form, 'nome')
   switch (form.get('acao')) {
     case 'editar': {

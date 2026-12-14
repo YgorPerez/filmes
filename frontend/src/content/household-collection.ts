@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // A Casa's Coleção (#656): the films it has on disc or as a file, which Só o
 // que temos lets through. The Casa page's Coleção forms post to
 // `POST /casas/<slug>/colecao` with `acao` (`por`: `filme`, a tconst the
@@ -44,7 +45,7 @@ export type CollectionRefusal = (typeof REFUSALS)[number]
 
 /** The action of a Coleção form, or why not. */
 export function parseCollectionAction(
-  form: FormData,
+  form: MutationFields,
 ): CollectionAction | CollectionRefusal {
   const film = field(form, 'filme')
   if (film === undefined || !/^tt\d+$/.test(film)) return 'filme'

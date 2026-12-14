@@ -3,6 +3,7 @@
 // search is a button that posts the form, "Usar" a link to the page with
 // the film, and "Parecido com" a field of ids. The browser side of it,
 // with the JavaScript off, is `e2e/catalog-search.e2e.ts`.
+import { render, fireEvent } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vite-plus/test'
 import { CATALOG_SEARCH } from './catalog-search.copy'
@@ -107,11 +108,6 @@ it('posts the Painel’s sliders, in the page, before the JavaScript', () => {
     'input[type="range"][name="painel-popularity"]',
   )
   expect(range?.value).toBe('3')
-  expect(
-    doc.querySelector<HTMLInputElement>(
-      'input[name="painel-popularity-padrao"]',
-    )?.value,
-  ).toBe('3')
   // No sheet: the Painel is a step of its own (#1531), without Novo ↔
   // Clássico.
   expect(doc.querySelector('dialog')).toBeNull()
@@ -247,18 +243,38 @@ it('has the Climas as three-way seats and “Só esses climas” as a box, befor
     `input[name="${ONLY_THESE_MOODS}"]`,
   )
   expect(only?.checked).toBe(true)
-  const form = doc.querySelector('form') as HTMLFormElement
-  const data = new FormData(form)
-  expect(parseSessionRequest(data)).toMatchObject({
-    ok: {
-      moods: ['leve', 'pra rir'],
-      onlyMoods: expect.arrayContaining(['leve', 'pra rir']),
-      noMoods: ['tenso'],
-    },
-  })
-  // Off, only what the page asked before stays Só de.
-  data.delete(ONLY_THESE_MOODS)
-  expect(
-    (parseSessionRequest(data) as { ok: { onlyMoods?: unknown } }).ok.onlyMoods,
-  ).not.toContain('leve')
+  const live = render(
+    <NewSession
+      options={{ ...OPTIONS, moods: ['leve', 'pra rir', 'tenso'] }}
+      draft={{
+        fields: {
+          attendees: ['bruno'],
+          moods: ['leve'],
+          onlyMoods: ['pra rir'],
+          noMoods: ['tenso'],
+        },
+        reading: null,
+      }}
+    />,
+  )
+  try {
+    const form = live.container.querySelector('form')!
+    const request = () => parseSessionRequest(new FormData(form))
+    expect(request()).toMatchObject({
+      ok: {
+        moods: ['leve', 'pra rir'],
+        onlyMoods: ['pra rir'],
+        noMoods: ['tenso'],
+      },
+    })
+    fireEvent.click(
+      live.getByRole('switch', { name: 'Só esses climas', hidden: true }),
+    )
+    expect(request()).toMatchObject({
+      ok: { moods: ['leve', 'pra rir'], noMoods: ['tenso'] },
+    })
+    expect(request()).not.toHaveProperty('ok.onlyMoods')
+  } finally {
+    live.unmount()
+  }
 })

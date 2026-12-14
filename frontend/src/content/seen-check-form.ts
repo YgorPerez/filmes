@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // What the Quem já viu? grid posts (#543): each marked film as `filme`
 // with its Nota in `nota-<id>`, and a marked saga's films as
 // `saga-filme`. A single film goes with its Nota only (#1542); a saga is
@@ -17,7 +18,7 @@ const ratingOf = (value: unknown): number | undefined => {
 /** The films to record: each single film with its Nota (one without is
  * dropped), then each saga film, with the Nota it was given, if any. */
 export function seenCheckFilms(
-  form: FormData,
+  form: MutationFields,
 ): { film: string; rating?: number }[] {
   const ids = (name: string) =>
     form.getAll(name).filter((v): v is string => typeof v === 'string')

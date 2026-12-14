@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import {
   type Mutation,
   type Result,
@@ -117,7 +118,7 @@ const pickGroups = (
   })),
 })
 
-const field = (form: FormData, name: string) => {
+const field = (form: MutationFields, name: string) => {
   const value = form.get(name)
   return typeof value === 'string' ? value : undefined
 }
@@ -133,7 +134,8 @@ async function linkAnswer(
   database: string,
   origin: string | undefined,
 ): Promise<
-  Result | { form: FormData; session: string; person: string; back: string }
+  | Result
+  | { form: MutationFields; session: string; person: string; back: string }
 > {
   if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
   const form = request.fields

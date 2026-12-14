@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu
 // posts to `GALLERY_WATCHLIST` the film (`filme`) and whether it goes on
 // her Lista do filmes (`lista`: `sim` or `nao`), and gets JSON back
@@ -27,7 +28,7 @@ export type WatchlistAnswer =
   | { readonly error: WatchlistRefusal }
 
 /** The toggle's form, or null for one the page never sends. */
-export function parseWatchlist(form: FormData): WatchlistRequest | null {
+export function parseWatchlist(form: MutationFields): WatchlistRequest | null {
   const film = form.get('filme')
   const on = form.get('lista')
   if (typeof film !== 'string' || !/^tt\d+$/.test(film)) return null

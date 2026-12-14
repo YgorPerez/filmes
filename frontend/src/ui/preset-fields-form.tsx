@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { useState, type ReactNode } from 'react'
 import type { HouseholdDefaults } from '#/content/household-defaults'
 import { MAX_CHILD_AGE, MOOD_SEAT } from '#/content/session-request'
@@ -133,9 +134,11 @@ function MoodChip({
   onCycle: () => void
 }) {
   return (
-    <span className="contents">
+    <span
+      className="contents"
+      ref={on ? controlValues({ [moodField(mood, on)]: mood }) : undefined}
+    >
       <TriChip label={mood} state={on ?? 'none'} onCycle={onCycle} />
-      {on && <input type="hidden" name={moodField(mood, on)} value={mood} />}
     </span>
   )
 }

@@ -128,7 +128,11 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   // and the address stays.
   const posts: string[] = []
   page.on('request', (request) => {
-    if (request.url().includes('/sessoes/nova/enviar'))
+    if (
+      request.isNavigationRequest() ||
+      (request.method() === 'POST' &&
+        request.postData()?.includes('recomendar'))
+    )
       posts.push(request.url())
   })
   await casa.getByRole('button', { name }).click()

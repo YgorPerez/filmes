@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // What the rating screen's "Pronto" posts (`POST /notas/enviar`) and what it
 // hears back in its query: `?feito=<how many>` or `?erro=<refusal>`. Shared
 // by the page and the server (`platform/ratings.ts`), so nothing here
@@ -16,7 +17,7 @@ const RATING = /^(?:[1-9]|10)$/
 
 /** One Nota per film, or null when there is none, or a field holds what the
  * screen never sends. */
-export function parseRatings(form: FormData): GivenRating[] | null {
+export function parseRatings(form: MutationFields): GivenRating[] | null {
   const ratings: GivenRating[] = []
   for (const [name, value] of form) {
     const film = FIELD.exec(name)?.[1]

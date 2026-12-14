@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   SESSION_PARAMS,
   listFieldsOf,
@@ -41,12 +34,6 @@ const paramNames = Object.values(SESSION_PARAMS).flatMap((p) => [
 
 const nameOf = (group: string) =>
   triName(SESSION_PARAMS, group as keyof typeof SESSION_PARAMS)
-
-/** The list filters as the form posts them. */
-const Hidden = ({ state }: { state: ListState }) =>
-  listFieldsOf(state, SESSION_PARAMS).map(([name, value]) => (
-    <input key={`${name}=${value}`} type="hidden" name={name} value={value} />
-  ))
 
 /** The form's data with `next` in place of the filters it holds, before
  * the hidden fields redraw. */
@@ -135,9 +122,6 @@ export function useRequestFilters({
   const [state, setState] = useState(initial)
   const { learned, learn } = useLearned(state)
   const form = useRef<HTMLFormElement | null>(null)
-  const attach = useCallback((node: HTMLElement | null) => {
-    form.current = node?.closest('form') ?? null
-  }, [])
   const all = namedGroups(lists ? listGroups(lists, state, learned) : [], moods)
   // What the last change left, before the redraw: two changes in one
   // tap build on each other.
@@ -169,9 +153,20 @@ export function useRequestFilters({
       changed.current?.(new FormData(form.current))
   }, [live, lists])
   const fields = (
-    <div ref={attach} className="contents">
-      {(live || !lists) && <Hidden state={state} />}
-    </div>
+    <div
+      className="contents"
+      ref={(node) => {
+        form.current = node?.closest('form') ?? null
+        const target = form.current
+        if (!target || (!live && lists)) return
+        const collect = ({ formData }: FormDataEvent) => {
+          for (const [name, value] of listFieldsOf(state, SESSION_PARAMS))
+            formData.append(name, value)
+        }
+        target.addEventListener('formdata', collect)
+        return () => target.removeEventListener('formdata', collect)
+      }}
+    />
   )
   // The services' group has values to show (#1645).
   const services = all.some(

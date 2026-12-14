@@ -36,6 +36,7 @@ function NameForm({
 }) {
   return (
     <ActionForm
+      values={{ voltar: back ? back : undefined }}
       slug={slug}
       action="renomear"
       label={PERSON_NAME.title}
@@ -43,7 +44,6 @@ function NameForm({
       problem={problem}
       className="flex flex-col gap-md"
     >
-      {back && <input type="hidden" name="voltar" value={back} />}
       <ActionTextField
         name="nome"
         label={PERSON_NAME.label}

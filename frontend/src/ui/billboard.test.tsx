@@ -76,8 +76,10 @@ const visibleText = (element: HTMLElement) => {
   for (const popover of copy.querySelectorAll('[popover]')) popover.remove()
   return copy.textContent
 }
-const text = () =>
-  String(new FormData(document.querySelector('form')!).get('texto') ?? '')
+const text = () => {
+  const value = new FormData(document.querySelector('form')!).get('texto')
+  return typeof value === 'string' ? value : ''
+}
 
 describe('the Falta strip', () => {
   const shortfall =

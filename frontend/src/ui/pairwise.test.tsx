@@ -121,9 +121,7 @@ describe('PairwiseAnswers', () => {
       'Viu e gostou de Ponte Aérea (2016)',
       'Viu e não gostou de O Farol de Areia (2012)',
     ])
-    expect(
-      teo.querySelector<HTMLInputElement>('input[name="presente"]')?.value,
-    ).toBe('teo')
+    expect(new FormData(teo as HTMLFormElement).get('presente')).toBe('teo')
     expect(
       within(teo)
         .getAllByRole('button')

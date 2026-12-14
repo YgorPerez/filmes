@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // What the film page's forms ask (`POST /filme/<id>/acao`, #473) and what
 // the page hears back in its query: `?feito=<notice>` or `?erro=<refusal>`.
 // Shared by the page and the server (`platform/film-actions.ts`), so nothing
@@ -70,7 +71,7 @@ export const VETO_OFFER_MAX = 3
 const RATING = /^(?:[1-9]|10)$/
 const FACT_ID = /^[a-z_]+:[\w-]+$/
 
-type Reader = (form: FormData) => FilmAction | null
+type Reader = (form: MutationFields) => FilmAction | null
 
 const READERS: Record<(typeof FILM_ACTIONS)[number], Reader> = {
   nota: (form) => {
@@ -107,7 +108,7 @@ const READERS: Record<(typeof FILM_ACTIONS)[number], Reader> = {
 
 /** The form's action, or null when a field is missing or holds what the
  * page never sends. */
-export function parseFilmAction(form: FormData): FilmAction | null {
+export function parseFilmAction(form: MutationFields): FilmAction | null {
   const kind = oneOf(FILM_ACTIONS, field(form, 'acao'))
   return kind ? READERS[kind](form) : null
 }

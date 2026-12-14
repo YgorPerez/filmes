@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // The list filters of the filter sheet (#989, map #985) as fields of a form
 // or of an address: each list filter of the engine (`ListFilters`, #988)
 // is two fields, the values to include and the values to exclude, each a
@@ -192,7 +193,7 @@ export function listStateOf(
 }
 
 /** A form's fields by name, a repeated one as the list of its values. */
-export function fieldsOf(form: FormData): Record<string, string[]> {
+export function fieldsOf(form: MutationFields): Record<string, string[]> {
   const fields: Record<string, string[]> = {}
   for (const [key, value] of form)
     if (typeof value === 'string') (fields[key] ??= []).push(value)

@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // The Galeria's one-tap Já vi (#562, map #452): the strip on a poster posts
 // to `GALLERY_SEEN` the film (`filme`) and what she says of it (`nota`: 1
 // to 10, `sem` for "Vi, sem nota", `reveria` for "Já vi, mas reveria"), or
@@ -29,7 +30,7 @@ export type SeenAnswer =
     }
   | { readonly error: SeenRefusal }
 
-const field = (form: FormData, name: string) => {
+const field = (form: MutationFields, name: string) => {
   const value = form.get(name)
   return typeof value === 'string' ? value : null
 }
@@ -44,7 +45,7 @@ const isToken = (value: unknown): value is UndoToken =>
   typeof value === 'string' && /^(seen|stated):[\w:-]{1,128}$/.test(value)
 
 /** The strip's form, or null for one the page never sends. */
-export function parseSeen(form: FormData): SeenRequest | null {
+export function parseSeen(form: MutationFields): SeenRequest | null {
   const tokens = form.getAll('desfazer')
   if (tokens.length > 0)
     return tokens.length <= 2 && tokens.every(isToken)

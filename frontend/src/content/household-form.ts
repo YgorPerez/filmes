@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // The Casa pages' forms (#487) and what they hear back in the query. The
 // new-Casa form posts to `POST /casas/nova/enviar`; a Casa page's forms to
 // `POST /casas/<slug>/acao` with `acao`. Both go back to a page with
@@ -93,7 +94,7 @@ export const isHouseholdsRefusal = (value: unknown): value is 'casa' =>
 
 /** The new Casa, or why not. */
 export function parseNewHousehold(
-  form: FormData,
+  form: MutationFields,
 ): NewHouseholdForm | HouseholdRefusal {
   const name = field(form, 'nome')
   if (name === undefined) return 'nome'
@@ -102,7 +103,7 @@ export function parseNewHousehold(
 
 /** The action of a Casa page's form, or why not. */
 export function parseHouseholdAction(
-  form: FormData,
+  form: MutationFields,
 ): HouseholdAction | HouseholdRefusal {
   const action = oneOf(ACTIONS, field(form, 'acao'))
   if (action === 'excluir') return { kind: 'delete' }

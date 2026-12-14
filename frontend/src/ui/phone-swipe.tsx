@@ -544,7 +544,6 @@ function PhoneCards({
         })
       }
       status={status}
-      again={null}
       tutorial={tutorial}
       keep={(): KeptPhone => ({ phone: session })}
     />

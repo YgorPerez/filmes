@@ -49,8 +49,10 @@ async function sheet(user: ReturnType<typeof userEvent.setup>, n: number) {
   }
   return within(open())
 }
-const text = () =>
-  String(new FormData(document.querySelector('form')!).get('texto') ?? '')
+const text = () => {
+  const value = new FormData(document.querySelector('form')!).get('texto')
+  return typeof value === 'string' ? value : ''
+}
 
 describe('only the swipe says Já vi, mas reveria and Nunca mais (#1542)', () => {
   it('the film’s sheet has the stars and Comentar, no Nunca mais nor reveria', async () => {

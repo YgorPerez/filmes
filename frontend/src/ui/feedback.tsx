@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { MutationForm } from '#/ui/mutation-form'
 import { AppLink } from '#/ui/app-link'
 import { useId, useState, type ComponentProps } from 'react'
@@ -866,8 +867,10 @@ function Reaction({
       {hers === null ? (
         <ReactionChoice attendee={attendee} name={name} value={value} />
       ) : (
-        <p className="clear-left pt-sm text-body text-fg">
-          <input type="hidden" name={name} value={value} />
+        <p
+          ref={controlValues({ [name]: value })}
+          className="clear-left pt-sm text-body text-fg"
+        >
           {form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}
         </p>
       )}

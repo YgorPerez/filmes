@@ -22,7 +22,7 @@ import { serveAccountDeletion } from './account-delete'
 import { setResponseHeader } from '@tanstack/react-start/server'
 vi.mock('@tanstack/react-start/server', async (original) => ({
   ...(await original<object>()),
-  setResponseHeader: vi.fn(),
+  setResponseHeader: vi.fn<typeof setResponseHeader>(),
 }))
 import { Route as Page } from '#/routes/_owner/meu-gosto/excluir-conta'
 import { appAccountDeletion } from './account-delete'

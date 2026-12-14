@@ -220,6 +220,7 @@ function useProblemFocus(initial: FieldProblem | null) {
 }
 
 type ActionFormProps = {
+  values?: Record<string, string | undefined>
   slug: string
   action: string
   label?: string
@@ -242,6 +243,7 @@ type ActionFormProps = {
  * action would refuse (`formProblem`) keeps the post: the field is marked,
  * says why under it and takes the focus (#268); typing clears it. */
 export function ActionForm({
+  values,
   slug,
   action,
   label,
@@ -273,7 +275,7 @@ export function ActionForm({
   const { form, problem, setProblem } = useProblemFocus(initialProblem)
   return (
     <MutationForm
-      values={{ acao: action }}
+      values={{ ...values, acao: action }}
       ref={form}
 
       action={`/pessoas/${encodeURIComponent(slug)}/acao`}
@@ -336,13 +338,12 @@ export function RemoveForm({
   const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
   return (
     <ActionForm
+      values={{ tipo: what, id: id }}
       slug={slug}
       action="remover"
       className="flex shrink-0 flex-wrap gap-xs"
       busy={PERSON.removing}
     >
-      <input type="hidden" name="tipo" value={what} />
-      <input type="hidden" name="id" value={id} />
       {live && asking && (
         <p className="basis-full text-meta text-ink-2">
           {PERSON.removeWarning}

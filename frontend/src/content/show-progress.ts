@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // Continuar assistindo (#520): the forms that mark a Pessoa's episodes
 // (`POST /series/marcar`) and what the page hears back in its query. Shared
 // by the pages and the server (`platform/show-progress.ts`), so nothing here
@@ -32,7 +33,7 @@ export type ShowMarking =
 export type ShowAction = ShowMarking & { person: string }
 
 /** The form's marking, or null when a field is missing or wrong. */
-export function parseShowMarking(form: FormData): ShowMarking | null {
+export function parseShowMarking(form: MutationFields): ShowMarking | null {
   const show = field(form, 'serie')
   if (!show || !EPISODE.test(show)) return null
   if (field(form, 'acao') === 'desfazer') {
@@ -49,14 +50,14 @@ export function parseShowMarking(form: FormData): ShowMarking | null {
 
 /** The form's action on her list, or null when a field is missing or
  * wrong. */
-export function parseShowAction(form: FormData): ShowAction | null {
+export function parseShowAction(form: MutationFields): ShowAction | null {
   const person = field(form, 'pessoa')
   const marking = parseShowMarking(form)
   return person && marking ? { ...marking, person } : null
 }
 
 /** The page the form names (`voltar`); her page by default. */
-export const whereOf = (form: FormData): ShowFormWhere =>
+export const whereOf = (form: MutationFields): ShowFormWhere =>
   oneOf(WHERE, field(form, 'voltar')) ?? 'pessoa'
 
 /** The address of the page a form comes back to. */

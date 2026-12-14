@@ -181,12 +181,10 @@ describe('NominatePage', () => {
     )
   })
 
-  it('before the JavaScript, posts each film found with no id shown', () => {
+  it('renders each film found with no id shown', () => {
     plain(<NominatePage {...BASE} answer={found([FILM])} />)
     const button = screen.getByRole('button', { name: 'Indicar Cais 3' })
-    expect(button.closest('form')?.getAttribute('action')).toBe(
-      '/participar/indicar/enviar',
-    )
+    expect(button.hasAttribute('disabled')).toBe(false)
     expect(document.body.textContent).not.toMatch(/tt\d{7}/u)
   })
 

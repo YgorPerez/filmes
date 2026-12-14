@@ -368,6 +368,7 @@ const actionOf = (slug: string, form?: FormName) =>
  * once the JavaScript is in (#240). `form` names it in the action, so a
  * refusal comes back to it. `children` see whether its post is running. */
 function ImportForm({
+  values,
   slug,
   action,
   form,
@@ -375,6 +376,7 @@ function ImportForm({
   upload = false,
   children,
 }: {
+  values?: Record<string, string | undefined>
   slug: string
   action: string
   form?: FormName
@@ -384,7 +386,7 @@ function ImportForm({
 }) {
   return (
     <ValidatedForm
-      values={{ acao: action }}
+      values={{ ...values, acao: action }}
       action={actionOf(slug, form)}
       upload={upload}
       label={label}
@@ -424,10 +426,9 @@ function RemoveImport({
       </summary>
       <div className="mt-sm flex max-w-[300px] flex-col gap-sm rounded-field bg-surface-2 p-lg">
         <p className="text-meta">{files.removeWarning(gone)}</p>
-        <ImportForm slug={slug} action="remover">
+        <ImportForm values={{ arquivo: file }} slug={slug} action="remover">
           {(busy) => (
             <>
-              <input type="hidden" name="arquivo" value={file} />
               <Button
                 type="submit"
                 variant="secondary"
@@ -712,13 +713,6 @@ function TraktOff() {
   )
 }
 
-/** The yes a Pessoa gave when her profile was first read, kept for the
- * reads of the same profile after it (#274): the server took the first
- * one only with it. */
-function KeptConsent({ own }: { own: boolean }) {
-  return own ? null : <input type="hidden" name="consentimento" value="sim" />
-}
-
 /** The Letterboxd profile kept in sync: when it was read and "Ler agora",
  * the same verb as Trakt's row (#274). */
 function RssSync({
@@ -736,6 +730,7 @@ function RssSync({
     <SyncStatus who={user ?? rss.original} how={sync.rss} date={rss.date}>
       {user !== null && (
         <ImportForm
+          values={{ usuario: user, consentimento: own ? undefined : 'sim' }}
           slug={slug}
           action="rss"
           form="perfil"
@@ -743,8 +738,6 @@ function RssSync({
         >
           {(busy) => (
             <>
-              <input type="hidden" name="usuario" value={user} />
-              <KeptConsent own={own} />
               <Submit disabled={busy}>
                 <BusyLabel
                   busy={busy}
@@ -1110,6 +1103,7 @@ function Rss({
   return (
     <div className="flex flex-col gap-md">
       <ImportForm
+        values={{ usuario: last, consentimento: page.own ? undefined : 'sim' }}
         slug={slug}
         action="rss"
         form="perfil"
@@ -1117,8 +1111,6 @@ function Rss({
       >
         {(busy) => (
           <>
-            <input type="hidden" name="usuario" value={last} />
-            <KeptConsent own={page.own} />
             <Submit disabled={busy}>
               <BusyLabel
                 busy={busy}

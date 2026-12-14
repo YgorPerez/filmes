@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // The Operações forms (admin only) and what the page says after one:
 // `?feito=<notice>` or `?erro=<refusal>`. Client-safe: the page and the
 // form route both use it.
@@ -29,7 +30,9 @@ export type OperationsAction =
   | { kind: 'push' }
 
 /** The form as an action; undefined for a form this page never sends. */
-export function parseOperation(form: FormData): OperationsAction | undefined {
+export function parseOperation(
+  form: MutationFields,
+): OperationsAction | undefined {
   switch (oneOf(['avaliar', 'repetir', 'enviar'], field(form, 'acao'))) {
     case 'avaliar':
       return { kind: 'evaluate', grid: field(form, 'grade') === 'sim' }

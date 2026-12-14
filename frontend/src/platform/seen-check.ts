@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import { type Mutation, type Result, destination, rejected } from './mutation'
 // Quem já viu? on the web (#543). For a Presente with fewer Notas than the
 // minimum, the Link da Sessão shows the films most likely to reach its
@@ -87,14 +88,14 @@ function withoutFilms(
   }
 }
 
-const field = (form: FormData, name: string) => {
+const field = (form: MutationFields, name: string) => {
   const value = form.get(name)
   return typeof value === 'string' ? value : undefined
 }
 
 /** The marked films: a single one with its Nota only (#1542), a saga's
  * whole (#1491). */
-const markedFilms = (form: FormData): SeenFilm[] => seenCheckFilms(form)
+const markedFilms = (form: MutationFields): SeenFilm[] => seenCheckFilms(form)
 
 /** `POST /participar/vistos`: the Presente the link chose records what she
  * marked and the Session is redone; back to her film list with

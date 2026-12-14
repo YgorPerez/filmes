@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { useContext, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   householdListPath,
@@ -72,10 +73,13 @@ function PillFields({
 }: PillProps & PillState) {
   return (
     <>
-      {Object.entries(pillValues(pill, on)).map(([name, value]) => (
-        <input key={name} type="hidden" form={form} name={name} value={value} />
-      ))}
       <button
+        ref={
+          form
+            ? (button) =>
+                controlValues(pillValues(pill, on))(button?.form ?? null)
+            : undefined
+        }
         type="submit"
         form={form}
         disabled={busy}
@@ -108,6 +112,7 @@ function Pill(props: PillProps) {
   return (
     <PostAnswers onAnswer={flipOn(on, setOn)}>
       <ValidatedForm
+        values={pillValues(props, on)}
         action={link ? LINK_LIST_PATH : householdListPath(list.household)}
         label={WANTED_COPY.toggleLabel(list.name, on)}
       >

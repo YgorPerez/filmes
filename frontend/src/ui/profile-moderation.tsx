@@ -31,6 +31,7 @@ export function ProfileModeration({
         back={back}
       />
       <ModerationDialog
+        values={{ acao: 'bloquear', perfil: profile.handle }}
         open={block.open}
         icon="block"
         title={block.title(profile.name)}
@@ -39,10 +40,7 @@ export function ProfileModeration({
         submit={block.confirm}
         sending={block.sending}
         danger
-      >
-        <input type="hidden" name="acao" value="bloquear" />
-        <input type="hidden" name="perfil" value={profile.handle} />
-      </ModerationDialog>
+      ></ModerationDialog>
     </div>
   )
 }

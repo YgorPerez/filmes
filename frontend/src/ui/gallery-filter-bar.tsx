@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { AppLink } from '#/ui/app-link'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
@@ -245,22 +246,12 @@ function Extras({
       />
       <div className="flex flex-wrap gap-2">
         {marks.marks && toggle('lista', GALLERY.watchlist)}
-        {marks.shelves && !set
-          ? search.maior_nota === 'sim' && (
-              <input type="hidden" name="maior_nota" value="sim" />
-            )
-          : toggle('maior_nota', GALLERY.topRated(marks.topRated))}
+        {(!marks.shelves || set) &&
+          toggle('maior_nota', GALLERY.topRated(marks.topRated))}
       </div>
     </>
   )
 }
-
-/** The fields the form carries as they are (the kind, the rating mode's
- * `pessoa`). */
-const Kept = ({ keep }: { keep: Readonly<Record<string, string>> }) =>
-  Object.entries(keep).map(([name, value]) => (
-    <input key={name} type="hidden" name={name} value={value} />
-  ))
 
 /** The filters before the script: a disclosure with the GET form. */
 function PlainFilters({
@@ -296,14 +287,15 @@ function PlainFilters({
       <form
         role="search"
         aria-label={GALLERY.filters}
+        ref={controlValues({
+          ...keep,
+          lista_id: search.lista_id,
+          maior_nota: marks.shelves ? search.maior_nota : undefined,
+        })}
         method="get"
         action={path}
         className="mt-3 flex flex-col gap-4 rounded-md border border-line bg-raised p-4"
       >
-        <Kept keep={keep} />
-        {search.lista_id && (
-          <input type="hidden" name="lista_id" value={search.lista_id} />
-        )}
         <Extras search={search} marks={marks} />
         <GalleryOfferFilters search={search} services={marks.marks} />
         <FilterFields

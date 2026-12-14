@@ -58,12 +58,12 @@ export function ChildAgeSlip({
       </ActionForm>
       {birthYear !== undefined && (
         <ActionForm
+          values={{ tirar: 'sim' }}
           slug={slug}
           action="nascimento"
           label={copy.remove}
           busy={copy.saving}
         >
-          <input type="hidden" name="tirar" value="sim" />
           <Submit variant="link">{copy.remove}</Submit>
         </ActionForm>
       )}

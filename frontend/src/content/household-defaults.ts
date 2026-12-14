@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 // A Casa's Padrões (#489): the Climas and Restrições a Session started from
 // the Casa takes, the same fields as a Programa (`config/presets.toml`). The
 // Casa page's "Padrões" form posts to `POST /casas/<slug>/padroes`, with the
@@ -79,7 +80,7 @@ const isRefusal = (value: unknown): value is HouseholdDefaultsRefusal =>
 /** The defaults the form asks for, or why not. An empty list is no
  * default: `moods: []` is left out. */
 export function parseHouseholdDefaults(
-  form: FormData,
+  form: MutationFields,
 ): { ok: HouseholdDefaults } | { refused: HouseholdDefaultsRefusal } {
   const parsed = parseRestrictions(form)
   if ('refused' in parsed)

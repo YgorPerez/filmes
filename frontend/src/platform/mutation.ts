@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import type { ErrorOutput } from '@filmes/engine'
 import { currentOwner } from './auth'
 import { serverEnv } from './server-env'
@@ -5,20 +6,29 @@ import { serverEnv } from './server-env'
 export type Mutation = {
   http: Request
   headers: Headers
-  fields: FormData
+  fields: MutationFields
   search: URLSearchParams
 }
-export type Result = { to: string; status?: never; message?: never; value?:never } | { status: number; message?: string; to?:never; value?:never }
-export const destination = (to:string):Result => ({to})
-export const rejected = (message:string,status:number):Result => ({message,status})
-export const isResult = (value:object|null): value is Result => value!==null && ( 'to' in value || 'status' in value)
+export type Result =
+  | { to: string; status?: never; message?: never; value?: never }
+  | { status: number; message?: string; to?: never; value?: never }
+export const destination = (to: string): Result => ({ to })
+export const rejected = (message: string, status: number): Result => ({
+  message,
+  status,
+})
+export const isResult = (value: object | null): value is Result =>
+  value !== null && ('to' in value || 'status' in value)
 
 /** The page gate does not cover mutations. Never take identity or origin from the payload. */
 export function authorize<Owner extends object>(
-  request: Mutation, owner: Owner | null, origin: string | undefined,
+  request: Mutation,
+  owner: Owner | null,
+  origin: string | undefined,
 ): Owner | Result {
   if (!owner) return destination('/entrar')
-  if (request.headers.get('origin') !== origin) return rejected('Origem recusada',403)
+  if (request.headers.get('origin') !== origin)
+    return rejected('Origem recusada', 403)
   return owner
 }
 export const identity = async (request: Request) => ({

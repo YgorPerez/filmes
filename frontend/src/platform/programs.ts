@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import {
   type Mutation,
   type Result,
@@ -142,7 +143,7 @@ function programRefusalOf(outcome: { output: ErrorOutput }): ProgramAnswer {
  * the name in `programa-nome`: what the engine answered, as the form's
  * refusal, or null once saved. */
 export async function saveProgramFrom(
-  form: FormData,
+  form: MutationFields,
   fields: SessionRequestEditForm,
   owner: Owner,
   programs: Programs,
@@ -163,7 +164,7 @@ export async function saveProgramFrom(
  * false`, which only a session form saves). */
 async function edit(
   action: Extract<ProgramAction, { kind: 'edit' }>,
-  form: FormData,
+  form: MutationFields,
   owner: Owner,
   programs: Programs,
 ): Promise<ProgramAnswer> {
@@ -188,7 +189,7 @@ async function edit(
 
 async function answerOf(
   action: ProgramAction,
-  form: FormData,
+  form: MutationFields,
   owner: Owner,
   programs: Programs,
 ): Promise<ProgramAnswer> {

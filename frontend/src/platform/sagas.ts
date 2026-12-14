@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import {
   filmCovers,
   sagaFilms,
@@ -69,7 +70,7 @@ export async function sagaSheetChoice(
 
 /** The checked films (`filme`), each with its Nota (`nota-<id>`) when one
  * was chosen. */
-export function checkedSagaFilms(form: FormData): SeenFilm[] {
+export function checkedSagaFilms(form: MutationFields): SeenFilm[] {
   return form
     .getAll('filme')
     .filter((film): film is string => typeof film === 'string')

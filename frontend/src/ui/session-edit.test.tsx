@@ -108,11 +108,7 @@ it('sends the Casa’s services with Só o que temos, on as the Session asked', 
     screen.getByRole('radio', { name: 'Só o que temos', hidden: true }),
   ).toHaveProperty('checked', true)
   expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
-  const sent = [
-    ...container.querySelectorAll<HTMLInputElement>(
-      'input[type="hidden"][name="servico"]',
-    ),
-  ].map((input) => input.value)
+  const sent = new FormData(container.querySelector('form')!).getAll('servico')
   expect(sent).toEqual(['8', '1899'])
 })
 

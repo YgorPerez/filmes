@@ -1,3 +1,4 @@
+import type { MutationFields } from '#/content/form-fields'
 import {
   type Mutation,
   type Result,
@@ -665,7 +666,7 @@ async function ratingAt(people: People, person: string): Promise<string> {
  * and in which ficha (`em`), and the fragment brings the page back to that
  * ficha, where the form was. */
 const backTo =
-  (path: string, form: FormData) =>
+  (path: string, form: MutationFields) =>
   (query: Record<string, string>): string => {
     // The Guia de início's name form comes back home (#926).
     if (form.get('voltar') === 'inicio')

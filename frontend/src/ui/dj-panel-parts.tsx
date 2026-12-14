@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import type { PanelSlider } from '@filmes/engine'
 import { useId, type CSSProperties } from 'react'
 import { panelDefaultField, panelField } from '#/content/session-request'
@@ -30,6 +31,13 @@ export function SliderRow({
   return (
     <div
       role="group"
+      ref={
+        form
+          ? controlValues({
+              [panelDefaultField(slider.name)]: slider.defaultStep,
+            })
+          : undefined
+      }
       aria-labelledby={label}
       className="flex flex-col gap-xs pb-lg"
     >
@@ -65,13 +73,6 @@ export function SliderRow({
         className="panel-range min-h-touch w-full cursor-pointer"
         style={fillOf(slider, step)}
       />
-      {form && (
-        <input
-          type="hidden"
-          name={panelDefaultField(slider.name)}
-          value={slider.defaultStep}
-        />
-      )}
       <Scale slider={slider} />
     </div>
   )
