@@ -1,22 +1,22 @@
 import { createServerFn } from '@tanstack/react-start'
 import {
-  diaryInput,
+  historyInput,
   moderationActionInput,
   profileSwitchInput,
-  showWatchedInput,
+  showHistoryInput,
   reactionsInput,
   followInput,
 } from './social-inputs'
 import { submit, segment } from './mutation-call'
 import { requestContext, parameter } from './mutation-context'
 
-const diaryMutation = createServerFn({ method: 'POST' })
-  .validator(diaryInput.decode)
+const historyMutation = createServerFn({ method: 'POST' })
+  .validator(historyInput.decode)
   .handler(async ({ data }) => {
-    const { serveDiary } = await import('#/platform/diary')
-    return serveDiary({ ...requestContext(), data })
+    const { serveHistory } = await import('#/platform/history')
+    return serveHistory({ ...requestContext(), data })
   })
-export const diarySubmit = submit(diaryMutation, diaryInput.read)
+export const historySubmit = submit(historyMutation, historyInput.read)
 
 const moderationActionMutation = createServerFn({ method: 'POST' })
   .validator(moderationActionInput.decode)
@@ -40,15 +40,15 @@ export const profileSwitchSubmit = submit(
   profileSwitchInput.read,
 )
 
-const showWatchedMutation = createServerFn({ method: 'POST' })
-  .validator(showWatchedInput.decode)
+const showHistoryMutation = createServerFn({ method: 'POST' })
+  .validator(showHistoryInput.decode)
   .handler(async ({ data }) => {
-    const { serveShowWatched } = await import('#/platform/profile')
-    return serveShowWatched({ ...requestContext(), data })
+    const { serveShowHistory } = await import('#/platform/profile')
+    return serveShowHistory({ ...requestContext(), data })
   })
-export const showWatchedSubmit = submit(
-  showWatchedMutation,
-  showWatchedInput.read,
+export const showHistorySubmit = submit(
+  showHistoryMutation,
+  showHistoryInput.read,
 )
 
 const reactionsMutation = createServerFn({ method: 'POST' })

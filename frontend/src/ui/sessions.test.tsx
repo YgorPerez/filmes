@@ -1000,7 +1000,7 @@ describe('a Session’s page, a told Session, second part', () => {
     expect(screen.getAllByRole('article')).toHaveLength(1)
   })
 
-  it('offers the film they saw to her Diário, which telling does not write (#973)', () => {
+  it('offers her Nota of the film they saw, which telling does not give (#973, #1744)', () => {
     const told = (kind?: 'show') =>
       render(
         <SessionScreen
@@ -1020,7 +1020,7 @@ describe('a Session’s page, a told Session, second part', () => {
       within(tape)
         .getByRole('link', { name: SESSIONS.session.diary })
         .getAttribute('href'),
-    ).toBe('/diario?filme=tt9000104#registrar')
+    ).toBe('/filme/tt9000104#sua-nota')
     cleanup()
     // A show's night is told by its episodes.
     told('show')

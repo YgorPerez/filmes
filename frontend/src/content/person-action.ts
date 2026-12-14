@@ -47,7 +47,15 @@ type Statement = {
 export type PersonAction =
   | ({ kind: 'state' } & Statement)
   | ({ kind: 'report' } & Statement)
-  | { kind: 'seen'; film: string; rating?: string; source?: string }
+  | {
+      kind: 'seen'
+      film: string
+      rating?: string
+      source?: string
+      /** The day she watched it (#1742): `today`, a date, or null for
+       * "não lembro"; absent, no day. */
+      watched?: string | null
+    }
   | { kind: 'veto'; text: string; target: string; group: boolean }
   | { kind: 'skip'; text: string; subject?: string }
   | { kind: 'answer'; question: string; text: string; reaction?: Reaction }
@@ -95,13 +103,26 @@ export type Edit =
       text: string
       target: string
     }
-  | {
+  | ({
       kind: 'edit'
       what: 'seen'
       id: string
-      rating: string | null
+      /** Absent keeps her Nota (a watch's edit, #1742). */
+      rating?: string | null
       source?: string
-    }
+    } & WatchEdit)
+
+/** What an edit of a watch given in the app changes (#1742); a field left
+ * out stays. */
+export type WatchEdit = {
+  /** `today`, `YYYY-MM-DD`, or null for "não lembro". */
+  readonly watched?: string | null
+  readonly rewatch?: boolean
+  /** "O que achou"; null clears it. */
+  readonly text?: string | null
+  readonly spoiler?: boolean
+  readonly private?: boolean
+}
 
 type Reader = (form: PersonActionInput) => PersonAction | null
 

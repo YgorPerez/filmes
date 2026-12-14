@@ -3,7 +3,7 @@ import { REACTIONS_SEND_PATH } from '#/content/reaction-form'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { ValidatedForm } from './post-form'
-import { REACTIONS } from './diary-text'
+import { REACTIONS } from './reaction-text'
 
 // The Curtida of an item (#602; on the design system in #993): the heart
 // and how many. Pressed (`aria-pressed`) once she hearted it, the heart

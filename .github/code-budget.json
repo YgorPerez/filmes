@@ -7,11 +7,11 @@
     },
     "packages/engine/src": {
       "files": 457,
-      "loc": 93343
+      "loc": 95757
     },
     "packages/engine/test": {
-      "files": 90,
-      "loc": 72463
+      "files": 93,
+      "loc": 74019
     },
     "packages/mcp-server": {
       "files": 82,

@@ -1,10 +1,9 @@
 import { AUTHOR, signUp } from '../data/accounts.ts'
 import { expect, test, describe } from 'vite-plus/test'
 import {
-  diaryAdd,
-  diaryList,
   joinSession,
   listCreate,
+  history,
   listsOf,
   personCreate,
   publicProfile,
@@ -30,6 +29,7 @@ import {
   personKeepers,
   trimKeepers,
 } from '../../src/index.ts'
+import { watch } from './watch.ts'
 import { FIXTURE_TODAY, useFixture, type Fixture } from '../fixture.ts'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -69,7 +69,13 @@ test('a claimed Pessoa’s Perfil is seen by anyone, without her e-mail', async 
       name: 'Ana',
       memberSince: FIXTURE_TODAY,
       public: true,
-      counts: { diary: 0, lists: 0, watched: 0, followers: 0, following: 0 },
+      counts: {
+        lists: 0,
+        watched: 0,
+        history: 0,
+        followers: 0,
+        following: 0,
+      },
       favorites: [],
     },
   })
@@ -202,9 +208,13 @@ test('a Conta whose Pessoa is gone has no Perfil', async () => {
 test('as a follower, she sees only what her followers see', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
-  await fixture.ok(diaryAdd({ film: 'tt9000101', watched: null }), {}, ana.as)
   await fixture.ok(
-    diaryAdd({ film: 'tt9000102', watched: null, visibility: 'private' }),
+    watch(ana.person, { film: 'tt9000101', watched: null }),
+    {},
+    ana.as,
+  )
+  await fixture.ok(
+    watch(ana.person, { film: 'tt9000102', watched: null, private: true }),
     {},
     ana.as,
   )
@@ -221,12 +231,16 @@ test('as a follower, she sees only what her followers see', async () => {
     ana.as,
   )
   const followed = await fixture.ok(publicProfile(asFollower), {}, ana.as)
-  const diary = await fixture.ok(diaryList(asFollower), {}, ana.as)
+  const watches = await fixture.ok(
+    history({ person: 'ana', viewer: 'ana', as: 'follower' }),
+    {},
+    ana.as,
+  )
   const lists = await fixture.ok(listsOf(asFollower), {}, ana.as)
 
-  expect(own.counts).toMatchObject({ diary: 2, lists: 1 })
-  expect(followed.counts).toMatchObject({ diary: 1, lists: 0 })
-  expect(diary.entries.map((e) => e.film)).toEqual(['tt9000101'])
+  expect(own.counts).toMatchObject({ history: 2, lists: 1 })
+  expect(followed.counts).toMatchObject({ history: 1, lists: 0 })
+  expect(watches.items.map((w) => w.film)).toEqual(['tt9000101'])
   expect(lists.lists).toEqual([])
 })
 

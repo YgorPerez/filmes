@@ -5,7 +5,7 @@ import { FlagDialog, ModerationDialog } from './comment-thread'
 import { AppLink } from './ds/button'
 import {
   profileSwitchSubmit,
-  showWatchedSubmit,
+  showHistorySubmit,
 } from '#/content/social-mutations'
 import { MutationForm } from '#/ui/post-form'
 import { MY_LISTS } from '#/content/list-form'
@@ -14,24 +14,15 @@ import { buttonClass } from './ds/button-class'
 import { useMutationSubmit } from './mutation-submit'
 import { Alert, PlainNotice, PostFailed } from './ds/status'
 import { Panel } from './ds/panel'
-import { PROFILE_SWITCH, SHOW_WATCHED, PROFILE } from './social-labels'
+import { PROFILE_SWITCH, SHOW_HISTORY, PROFILE } from './social-labels'
 import type { ReactNode } from 'react'
-import type {
-  DiaryEntryJson,
-  FilmListJson,
-  PublicProfile,
-} from '@filmes/engine'
-import { DIARY_PATH, followerViewPath, publicStatsPath } from '#/content/paths'
-import { diaryEntryPath } from '#/content/reaction-form'
-import type { EntryCounts } from '#/platform/profile'
+import type { FilmListJson, PublicProfile } from '@filmes/engine'
+import { HISTORY_PATH } from '#/content/history-form'
+import { followerViewPath, publicStatsPath } from '#/content/paths'
 import { shortDate } from './dates'
-import { DiaryEntryMeta, DiaryEntryWriteup } from './diary'
-import { Icon } from './ds/icons'
-import type { MorePages } from './more-button'
 import { Notice } from './ds/notice'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import { FILM_LIST } from './film-declared'
-import { LoadMoreFoot, PagedList } from './paged-list'
 import { PUBLIC_STATS } from './group-members'
 import { SocialPage } from './social-page'
 import { myTastePath } from '#/content/my-taste-tabs'
@@ -103,20 +94,21 @@ export function ProfileModeration({
 // before the JavaScript; it comes back to the Conta tab with `?perfil=` and
 // says what happened. With the JavaScript it posts by `fetch` and flips as
 // she taps, until the page's answer says how it stands (#1041). Under it,
-// "Mostrar a quem me segue tudo que eu vi" (#1681, map #1676), the same
-// kind of form to `/perfil/viu`: on, her Perfil and her followers' Feed
-// show every film she watched; off, only the Diário and the Listas.
+// "Mostrar meu Histórico no Perfil" (#1743, map #1740; the "Já viu" switch
+// of #1681), the same kind of form to `/perfil/viu`: on, her Perfil and her
+// followers' Feed show her Histórico; off, no one else sees it, and the
+// Perfil stays open with her Listas.
 
 export function ProfileSwitch({
   handle,
   open,
-  showWatched = true,
+  showHistory = true,
   notice,
 }: {
   handle: string
   open: boolean
-  /** Whether her followers see everything she watched (#1681). */
-  showWatched?: boolean
+  /** "Mostrar meu Histórico no Perfil" (#1743). */
+  showHistory?: boolean
   notice?: ProfileNotice
 }) {
   const text = PROFILE_SWITCH
@@ -134,7 +126,7 @@ export function ProfileSwitch({
       {notice === 'falha' ? (
         <Alert>{text.notices.falha}</Alert>
       ) : notice === 'mostra' || notice === 'esconde' ? (
-        <PlainNotice>{SHOW_WATCHED.notices[notice]}</PlainNotice>
+        <PlainNotice>{SHOW_HISTORY.notices[notice]}</PlainNotice>
       ) : (
         notice && <PlainNotice>{text.notices[notice]}</PlainNotice>
       )}
@@ -149,11 +141,11 @@ export function ProfileSwitch({
         <SwitchForm
           action="/perfil/viu"
           name="mostrar"
-          on={showWatched}
+          on={showHistory}
           form={watchedForm}
-          label={SHOW_WATCHED.label}
+          label={SHOW_HISTORY.label}
         />
-        <p className="text-body-m text-fg-2">{SHOW_WATCHED.lead}</p>
+        <p className="text-body-m text-fg-2">{SHOW_HISTORY.lead}</p>
       </div>
       <div className="flex flex-wrap items-center gap-md">
         <AppLink
@@ -188,7 +180,7 @@ function SwitchForm({
   const shown = form.busy === null ? on : !on
   return (
     <MutationForm
-      submit={name === 'publico' ? profileSwitchSubmit : showWatchedSubmit}
+      submit={name === 'publico' ? profileSwitchSubmit : showHistorySubmit}
       values={{ [name]: on ? 'nao' : 'sim' }}
       action={action}
       onSubmit={form.onSubmit}
@@ -224,48 +216,32 @@ function SwitchForm({
 // here; her numbers as four tiles (the Diário and the Listas jump to their
 // sections, the follows open their lists); Seguir (#599) as the screen's
 // one red button, with Denunciar and Bloquear (#604) quiet beside it; her
-// Estatísticas (#627); her Favoritos (#1174); her Listas (#596); then her Diário newest first,
-// growing as it scrolls (#895): each entry with the day she watched it (or
-// that she does not remember), her Nota, whether she saw it again and her
-// Resenha, folded when it has a Spoiler; the title opens the entry's page,
-// with its Curtidas and comments, counted under it (#602). What the engine
-// gives is already what the visitor may see (the Visibilidade). An empty
-// section does not show: with no Lista and no Diário entry, one line says
-// so instead of two empty blocks (#929). On her own, one line says this is
-// how others see her, and the links lead to her Diário, her Listas and the
-// switch that opens or closes the Perfil (#1039). After the Diário, "Já
-// viu" (#1681): every other film she watched, when her switch shows them.
-
-/** Her Diário on the pages read so far (#895). */
-type ProfileDiary = {
-  entries: readonly DiaryEntryJson[]
-  /** Whether a page comes after the last one read. */
-  more: boolean
-  /** The Curtidas and comments of each public entry, by id (#602). */
-  counts?: Readonly<Record<string, EntryCounts>>
-}
+// Estatísticas (#627); her Favoritos (#1174); her Listas (#596); then her
+// Histórico (#1743, map #1740), which took the place of the Diário and of
+// "Já viu": every watch, newest first, growing as it scrolls, when her
+// switch shows it. What the engine gives is already what the visitor may
+// see (the Visibilidade). An empty section does not show: with no Lista
+// and nothing in the Histórico, one line says so instead of two empty
+// blocks (#929). On her own, one line says this is how others see her, and
+// the links lead to her Histórico, her Listas and the switch that opens or
+// closes the Perfil (#1039).
 
 export function ProfileScreen({
   profile,
-  diary,
   follow,
   notice,
   moderation,
   lists,
   favorites,
-  more,
   own = false,
   banner,
-  watched,
+  history,
 }: {
   profile: PublicProfile
   /** Over everything: the follower's-view bar (#1683). */
   banner?: ReactNode
   /** Her own Perfil (#1039): how others see it, and where she fills it. */
   own?: boolean
-  diary: ProfileDiary
-  /** The next page of her Diário; none, it holds what it has. */
-  more?: MorePages
   /** The follow button (#599), for a logged-in Pessoa on another's Perfil. */
   follow?: ReactNode
   /** What an admin's Oculto and the last Moderação form say (#604). */
@@ -276,9 +252,9 @@ export function ProfileScreen({
   lists?: ReactNode
   /** Her Favoritos (#1174), which draw nothing when she has none. */
   favorites?: ReactNode
-  /** "Já viu" (#1681), after the Diário, which draws nothing when it has
-   * nothing. */
-  watched?: ReactNode
+  /** Her Histórico (#1743), after the Listas, which draws nothing when it
+   * has nothing. */
+  history?: ReactNode
 }) {
   return (
     <SocialPage
@@ -309,7 +285,7 @@ export function ProfileScreen({
           },
           ...(own
             ? [
-                { href: DIARY_PATH, ...PROFILE.own.diary },
+                { href: HISTORY_PATH, ...PROFILE.own.history },
                 { href: MY_LISTS, ...PROFILE.own.lists },
                 {
                   href: followerViewPath(profile.handle),
@@ -325,15 +301,10 @@ export function ProfileScreen({
       />
       {favorites}
       {lists}
-      {diary.entries.length > 0 ? (
-        <Diary handle={profile.handle} diary={diary} more={more} />
-      ) : (
-        lists === undefined &&
-        profile.counts.watched === 0 && (
-          <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
-        )
+      {lists === undefined && profile.counts.history === 0 && (
+        <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
       )}
-      {watched}
+      {history}
     </SocialPage>
   )
 }
@@ -354,7 +325,7 @@ function Tile({ text, href }: { text: string; href: string }) {
   )
 }
 
-/** Her four numbers: the Diário and the Listas jump to their sections,
+/** Her four numbers: the Histórico and the Listas jump to their sections,
  * the follows open their lists. */
 function Counts({ profile }: { profile: PublicProfile }) {
   const { counts } = PROFILE
@@ -362,7 +333,7 @@ function Counts({ profile }: { profile: PublicProfile }) {
   return (
     <ul aria-label={counts.label} className="grid grid-cols-4 gap-2 font-ui">
       <li>
-        <Tile text={counts.diary(profile.counts.diary)} href="#diario" />
+        <Tile text={counts.history(profile.counts.history)} href="#historico" />
       </li>
       <li>
         <Tile text={counts.lists(profile.counts.lists)} href="#listas" />
@@ -420,85 +391,6 @@ export function ProfileLists({
         ]}
       />
     </section>
-  )
-}
-
-/** An entry before it is measured: its title and lines. */
-const ENTRY_ROW = 110
-
-function Diary({
-  handle,
-  diary,
-  more,
-}: {
-  handle: string
-  diary: ProfileDiary
-  more?: MorePages
-}) {
-  return (
-    <section
-      id="diario"
-      aria-labelledby="diario-titulo"
-      className="flex scroll-mt-4 flex-col"
-    >
-      <h2
-        id="diario-titulo"
-        className="mb-2 px-1 text-overline text-fg-2 uppercase"
-      >
-        {PROFILE.diary.title}
-      </h2>
-      <PagedList
-        items={diary.entries}
-        keyOf={(entry) => entry.id}
-        itemId={(entry) => `diario-${entry.id}`}
-        label={PROFILE.diary.title}
-        className="flex flex-col border-b border-line"
-        itemClassName="flex scroll-mt-4 flex-col gap-1.5 border-t border-line py-3.5"
-        estimateRow={ENTRY_ROW}
-        more={more}
-        hasMore={diary.more}
-        words={PROFILE.diary.pages}
-        Foot={LoadMoreFoot}
-        renderItem={(entry) => (
-          <Entry
-            handle={handle}
-            entry={entry}
-            counts={diary.counts?.[entry.id]}
-          />
-        )}
-      />
-    </section>
-  )
-}
-
-function Entry({
-  handle,
-  entry,
-  counts,
-}: {
-  handle: string
-  entry: DiaryEntryJson
-  counts?: EntryCounts
-}) {
-  return (
-    <>
-      <h3 className="text-title-s text-balance font-stretch-semi-condensed">
-        <AppLink
-          href={diaryEntryPath(handle, entry.id)}
-          className="flex min-h-11 items-center text-fg underline-offset-3 hover:underline"
-        >
-          {entry.title}
-        </AppLink>
-      </h3>
-      <DiaryEntryMeta entry={entry} />
-      <DiaryEntryWriteup entry={entry} />
-      {counts && (counts.hearts > 0 || counts.comments > 0) && (
-        <p className="flex items-center gap-1.5 text-caption text-fg-2 tabular-nums">
-          <Icon name="heart" size={16} />
-          {PROFILE.diary.reactions(counts.hearts, counts.comments)}
-        </p>
-      )}
-    </>
   )
 }
 

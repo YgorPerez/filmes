@@ -26,7 +26,10 @@ const readProfilePage = vi.hoisted(() =>
 vi.mock('#/content/profile', async (original) => ({
   ...(await original<object>()),
   readProfilePage,
-  readProfileWatched: () => Promise.resolve(null),
+}))
+vi.mock('#/content/history', () => ({
+  readProfileHistory: () =>
+    Promise.resolve({ items: [], total: 0, next: null }),
 }))
 vi.mock('#/content/follows', async (original) => ({
   ...(await original<object>()),
@@ -74,12 +77,12 @@ describe('the Perfil’s loader', () => {
       deps: { como: undefined },
     })
 
-  it('reads the first page, whatever the address says (#895)', async () => {
+  it('reads her Perfil by the handle, with no page: the Diário left it (#1744)', async () => {
     answers.profile = { profile: { handle: 'vera' } }
     readProfilePage.mockClear()
     await load()
     expect(readProfilePage).toHaveBeenCalledWith({
-      data: { handle: 'vera', page: 1 },
+      data: { handle: 'vera' },
     })
   })
 

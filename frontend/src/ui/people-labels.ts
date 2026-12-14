@@ -226,8 +226,6 @@ export const PERSON = {
       return `${these} que deu para testar, a previsão errou ${rounded.toLocaleString('pt-BR')} ${points} em média.`
     },
     rate: 'Dar notas',
-    /** Her Diário (#593), beside Dar notas. */
-    diary: 'Diário',
     // The page's own title (#274, #1301): each app's card brings in and
     // takes away.
     import: 'Importar e exportar',

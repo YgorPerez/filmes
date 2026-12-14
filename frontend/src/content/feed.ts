@@ -21,12 +21,3 @@ export const readFeedPage = createServerFn({ method: 'GET' })
     const { appFeedPage } = await import('#/platform/feed')
     return appFeedPage(context.owner.person, data.before)
   })
-
-/** The first rows of the logged-in Pessoa's "Também viram" (#1681). */
-export const readFeedWatched = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .handler(async ({ context }) => {
-    requireOwner(context.owner)
-    const { appWatchedRows } = await import('#/platform/feed')
-    return appWatchedRows(context.owner.person)
-  })

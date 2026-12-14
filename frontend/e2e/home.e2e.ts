@@ -162,7 +162,7 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
     '/amigos',
     '/voce',
     '/lancamentos',
-    '/diario',
+    '/historico',
     '/listas',
     '/sessoes/nova',
   ]) {

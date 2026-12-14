@@ -6,7 +6,6 @@ import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query'
 import { isNotFound } from '@tanstack/react-router'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
 import type { GalleryPage } from '#/platform/gallery'
-import { Route as Diary } from '#/routes/_owner/diario/index'
 import { Route as Gallery } from '#/routes/_owner/explorar'
 import { Route as RatingMode } from '#/routes/_owner/galeria/avaliar'
 import { Route as Followers } from '#/routes/u/$handle/seguidores'
@@ -22,7 +21,6 @@ import {
   feedQuery,
   followListQuery,
   followListView,
-  myDiaryQuery,
   profileQuery,
   profileView,
 } from './social-queries'
@@ -34,10 +32,8 @@ const pages = vi.hoisted(() => ({
   gallery: [] as unknown[],
   rating: [] as unknown[],
   feed: [] as unknown[],
-  diary: [] as unknown[],
   follows: [] as unknown[],
   profile: [] as unknown[],
-  profileDiary: [] as unknown[],
 }))
 const calls = vi.hoisted(() => [] as { fn: string; data: object }[])
 const fake = vi.hoisted(
@@ -64,13 +60,9 @@ vi.mock('#/content/catalog-search', async (original) => ({
 }))
 vi.mock('#/content/ratings', () => ({
   readFilmCard: fake('card', () => [{ id: 'tt9000101' }]),
-  readMyRating: fake('rating', () => [{ rating: 8 }]),
 }))
 vi.mock('#/content/feed', () => ({
   readFeedPage: fake('feed', () => pages.feed),
-}))
-vi.mock('#/content/diary', () => ({
-  readMyDiary: fake('diary', () => pages.diary),
 }))
 vi.mock('#/content/follows', async (original) => ({
   ...(await original<object>()),
@@ -79,7 +71,6 @@ vi.mock('#/content/follows', async (original) => ({
 vi.mock('#/content/profile', async (original) => ({
   ...(await original<object>()),
   readProfilePage: fake('profile', () => pages.profile),
-  readProfileDiary: fake('profileDiary', () => pages.profileDiary),
 }))
 
 beforeEach(() => {
@@ -182,47 +173,18 @@ test('the Feed pages by the engine’s cursor', async () => {
   ])
 })
 
-test('her Diário pages by number while the pages hold fewer than the total', async () => {
-  pages.diary.push(
-    { handle: 'bruno', page: 1, total: 21, entries: [] },
-    { handle: 'bruno', page: 2, total: 21, entries: [] },
-  )
-  expect(await readAll(myDiaryQuery())).toHaveLength(2)
-  expect(calls.map((c) => c.data)).toEqual([{ page: 1 }, { page: 2 }])
-})
-
-const diaryPage = (page: number, pages: number, id: string) => ({
-  handle: 'vera',
-  page,
-  pages,
-  total: pages,
-  entries: [{ id }],
-  counts: { [id]: { hearts: page, comments: 0 } },
-})
-
-test('the Perfil reads itself whole first and then only its Diário', async () => {
+test('the Perfil reads itself whole, in one page', async () => {
   pages.profile.push({
     profile: { handle: 'vera' },
     lists: [{ id: 'l1' }],
-    diary: diaryPage(1, 2, 'e1'),
+    favorites: [],
   })
-  pages.profileDiary.push({ diary: diaryPage(2, 2, 'e2') })
   const read = await readAll(profileQuery('vera'))
-  expect(calls).toEqual([
-    { fn: 'profile', data: { handle: 'vera', page: 1 } },
-    { fn: 'profileDiary', data: { handle: 'vera', page: 2 } },
-  ])
+  expect(calls).toEqual([{ fn: 'profile', data: { handle: 'vera' } }])
   expect(profileView(read as Parameters<typeof profileView>[0])).toEqual({
     profile: { handle: 'vera' },
     lists: [{ id: 'l1' }],
-    diary: {
-      entries: [{ id: 'e1' }, { id: 'e2' }],
-      counts: {
-        e1: { hearts: 1, comments: 0 },
-        e2: { hearts: 2, comments: 0 },
-      },
-      more: false,
-    },
+    favorites: [],
   })
 })
 
@@ -232,7 +194,6 @@ test('an unknown or unread Perfil is no view, and stops', async () => {
   expect(profileView([])).toBeNull()
   expect(profileView([null])).toBeNull()
   expect(profileView(['unknown'])).toBeNull()
-  expect(profileView([{ diary: diaryPage(1, 1, 'e1') } as never])).toBeNull()
 })
 
 const followPage = (page: number, more: boolean, slug: string) => ({
@@ -324,23 +285,4 @@ test('a change of the Galeria’s filters does not wait for its list (#1040)', a
   // It asks for the list and returns: the screen waits for it in the grid.
   expect(calls.map((c) => c.fn)).toContain('gallery')
   expect(await loading).toEqual({ arrivals: false })
-})
-
-test('the Diário’s loader fills her first page, the search and the picked film', async () => {
-  const load = (deps: object) =>
-    (Diary.options.loader as Loader)({
-      deps,
-      context: { queryClient: new QueryClient() },
-    })
-  pages.diary.push({ handle: 'bruno', page: 1, total: 0, entries: [] })
-  expect(await load({ buscar: 'farol', filme: 'tt9000101' })).toEqual({
-    search: { found: 'farol' },
-    picked: { id: 'tt9000101' },
-    current: { rating: 8 },
-  })
-  expect(await load({})).toEqual({
-    search: null,
-    picked: null,
-    current: null,
-  })
 })

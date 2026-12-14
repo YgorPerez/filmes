@@ -17,7 +17,7 @@ import { REACTIONS_SEND_PATH, reactionsHref } from '#/content/reaction-form'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
-import { REACTIONS } from './diary-text'
+import { REACTIONS } from './reaction-text'
 
 // Denunciar (#604, map #459; a sheet of the design system in #993): a
 // quiet button that raises a sheet with the reason and what happened,

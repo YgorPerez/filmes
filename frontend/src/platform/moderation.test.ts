@@ -6,7 +6,6 @@ import { command } from '../../test/domain-command'
 // Bloqueados and the notice of what an admin hid.
 import {
   comment,
-  diaryAdd,
   makeEngine,
   publicComments,
   signIn,
@@ -17,6 +16,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { watch } from '../../../packages/engine/test/social/watch.ts'
 import {
   blockedPage,
   flagsQueuePage,
@@ -227,16 +227,16 @@ const commented = async (fixture: Fixture) => {
   const carla = await signUp(fixture, 'carla', 'Carla')
   const byAna = { account: ana.account, owner: 'ana' }
   const entry = await fixture.ok(
-    diaryAdd({ film: 'tt9000101', writeup: 'O farol.' }),
+    watch('ana', { film: 'tt9000101', text: 'O farol.' }),
     {},
     byAna,
   )
   const said = await fixture.ok(
-    comment({ target: `diary:${entry.id}`, text: 'Chato demais.' }),
+    comment({ target: entry.target, text: 'Chato demais.' }),
     {},
     { account: beto.account, owner: 'beto' },
   )
-  return { ana, beto, carla, back: `/u/ana/diario/${entry.id}`, said }
+  return { ana, beto, carla, back: '/u/ana/viu/tt9000101', said }
 }
 
 describe('a Comentário público (#602)', () => {

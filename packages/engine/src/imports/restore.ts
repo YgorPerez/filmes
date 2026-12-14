@@ -2,7 +2,8 @@
 // (#605) brought back into a Conta. It reads the manifest's version and
 // takes only the taste of the package's own Pessoa (`self` in
 // `account.json`): her Vetos, elo weights (#1300), Declarados, Já vistos with their
-// Notas, Escolhas de grupo, her Lista do filmes (#564), her imports, her
+// Notas (her Diário's entries of an older package among them, as the
+// Histórico's watches they became, #1744), Escolhas de grupo, her Lista do filmes (#564), her imports, her
 // Programas, her episode history and her Favoritos (#928). They go into
 // the restoring Conta's own Pessoa and nowhere else; Sessions, the
 // Pessoas she kept, the social documents, the Casas and the devices (push
@@ -38,6 +39,8 @@ import {
 import { MY_DATA_VERSION } from '../export/my-data.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import { groupPickId, seenId, statementId } from '../people/facts.ts'
+import { decodeDiaryEntry, diaryPathParts } from '../social/diary-file.ts'
+import { entrySeen } from '../social/diary-migration.ts'
 import {
   favoritesPath,
   mergedFavorites,
@@ -104,8 +107,6 @@ export interface RestoreReport {
     readonly sessions: number
     /** The other Pessoas' files (the ones she kept). */
     readonly people: number
-    /** Her own Diário's entries (#926): counted apart, they are hers. */
-    readonly diary: number
     /** Her own Listas. */
     readonly lists: number
     /** Seguir, Curtidas, Comentários, Bloqueios and Denúncias. */
@@ -212,7 +213,6 @@ const ignoredOf = (pack: Package) => {
     people: count(
       (f) => f.kind === 'people' && f.path !== personFile(pack.self),
     ),
-    diary: count((f) => f.kind === 'diary'),
     lists: count((f) => f.kind === 'lists'),
     social: count((f) => !NOT_SOCIAL.has(f.kind)),
     households: count((f) => HOUSEHOLDS.has(f.kind)),
@@ -272,6 +272,32 @@ const mergeBody = (merge: Merge, from: Person) =>
           item as never,
         )).person
       }
+    }
+  })
+
+/** Her Diário's entries in an older package (#1744), as the watches of her
+ * Histórico they became: each one a Já visto, the same by its fato_id. Into
+ * another Pessoa than the package's, the watch leaves the entry's id
+ * behind: its Curtidas and comments stayed with the other one. */
+const mergeDiary = (merge: Merge, pack: Package) =>
+  Effect.gen(function* () {
+    const slug = merge.person.slug
+    const hers = new Set(
+      (yield* items(merge.person, 'seen')).map((i) => seenId(slug, i)),
+    )
+    for (const file of pack.files) {
+      const parts = diaryPathParts(file.path)
+      if (parts === null || parts.author !== pack.self) continue
+      const entry = yield* decodeDiaryEntry(
+        parts.author,
+        parts.id,
+        pack.zip.read(file.path).toString('utf8'),
+      ).pipe(Effect.mapError(() => notPackage(`${file.path} não se lê`)))
+      const { entry: id, ...rest } = entrySeen(entry)
+      const seen = slug === pack.self ? { ...rest, entry: id } : rest
+      if (!tally(merge, 'seen', !hers.has(seenId(slug, seen)))) continue
+      hers.add(seenId(slug, seen))
+      merge.person = (yield* addItem(merge.person, 'seen', seen)).person
     }
   })
 
@@ -345,6 +371,7 @@ const merged = (pack: Package, hers: Person) =>
       watchlist: [...hers.watchlist, ...watchlist],
     }
     yield* mergeBody(merge, from)
+    yield* mergeDiary(merge, pack)
     mergeImports(merge, from, pack.zip)
     const programsFile = `programs/${pack.self}.json`
     const programs = pack.zip.names().includes(programsFile)

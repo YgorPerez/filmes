@@ -2,45 +2,45 @@ import { AUTHOR, signUp } from '../data/accounts.ts'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   block,
+  blocking,
   canSee,
   comment,
-  diaryAdd,
-  diaryEntry,
-  diaryList,
+  commentEdit,
+  commentRemove,
   dismissFlag,
   flag,
+  flagQueue,
   flags,
   follow,
   followers,
   following,
+  heart,
   hide,
+  history,
+  historyWatch,
+  listClone,
   listCreate,
+  listDelete,
+  listEdit,
   listGet,
   listsOf,
+  personCreate,
+  personEdit,
   profileHide,
   publicComments,
   publicProfile,
-  unblock,
-  unhide,
-  blocking,
-  flagQueue,
-  commentEdit,
-  commentRemove,
-  diaryEdit,
-  heart,
-  personCreate,
+  type PublicWriteup,
+  publicWriteups,
   rebuild,
   reloadData,
   setProfilePublic,
   socialCounts,
   socialTarget,
+  unblock,
   unheart,
-  publicWriteups,
-  type PublicWriteup,
-  listClone,
-  listDelete,
-  listEdit,
+  unhide,
 } from '../../src/index.ts'
+import { legacyEntry, watch } from './watch.ts'
 import { FIXTURE_TODAY, useFixture, type Fixture } from '../fixture.ts'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -379,14 +379,14 @@ test('hide takes a known target, once', async () => {
     )
 })
 
-test('a Diário entry, a Lista and a comment are reported and hidden', async () => {
+test('a watch in the Histórico, a Lista and a comment are reported and hidden', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
   const carla = await signUp(fixture, 'carla', 'Carla')
   const vera = await signUpAdmin(fixture, 'vera', 'Vera')
   const entry = await fixture.ok(
-    diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol.' }),
+    watch(ana.person, { film: 'tt9000101', rating: 9, text: 'O farol.' }),
     {},
     ana.as,
   )
@@ -395,7 +395,7 @@ test('a Diário entry, a Lista and a comment are reported and hidden', async () 
     {},
     ana.as,
   )
-  const review = `diary:${entry.id}`
+  const review = entry.target
   const said = await fixture.ok(
     comment({ target: review, text: 'Spam' }),
     {},
@@ -419,10 +419,14 @@ test('a Diário entry, a Lista and a comment are reported and hidden', async () 
   const notice = { on: FIXTURE_TODAY, reason: 'spam' }
   // Gone for the others.
   expect(
-    await codeOf(fixture.run(diaryEntry({ id: entry.id, viewer: 'carla' }))),
+    await codeOf(
+      fixture.run(
+        historyWatch({ person: 'ana', id: entry.id, viewer: 'carla' }),
+      ),
+    ),
   ).toBe('not_found')
   expect(
-    (await fixture.ok(diaryList({ handle: 'ana', viewer: 'carla' }))).total,
+    (await fixture.ok(history({ person: 'ana', viewer: 'carla' }))).total,
   ).toBe(0)
   expect(
     await codeOf(fixture.run(listGet({ id: list.id, viewer: 'carla' }))),
@@ -437,7 +441,7 @@ test('a Diário entry, a Lista and a comment are reported and hidden', async () 
   // Its author and the admins still see it, with the notice.
   for (const viewer of ['ana', 'vera']) {
     expect(
-      await fixture.ok(diaryEntry({ id: entry.id, viewer })),
+      await fixture.ok(historyWatch({ person: 'ana', id: entry.id, viewer })),
     ).toMatchObject({ id: entry.id, hidden: notice })
     expect(await fixture.ok(listGet({ id: list.id, viewer }))).toMatchObject({
       id: list.id,
@@ -448,7 +452,9 @@ test('a Diário entry, a Lista and a comment are reported and hidden', async () 
   // hidden from the others.
   await fixture.ok(unhide({ target: review }), {}, vera.as)
   expect(
-    await fixture.ok(diaryEntry({ id: entry.id, viewer: 'carla' })),
+    await fixture.ok(
+      historyWatch({ person: 'ana', id: entry.id, viewer: 'carla' }),
+    ),
   ).not.toHaveProperty('hidden')
   expect(
     (await fixture.ok(publicComments({ target: review, viewer: 'carla' })))
@@ -655,16 +661,25 @@ const rows = (database: string, sql: string) => {
   }
 }
 
-/** Ana's public entry and public Lista, and Beto and Carla to react. */
+/** Ana's public watch that was a Diário entry (#1744: it keeps the
+ * entry's target), her public Lista, and Beto and Carla to react. */
 const scene = async (fixture: Fixture) => {
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
   const carla = await signUp(fixture, 'carla', 'Carla')
-  const entry = await fixture.ok(
-    diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol no fim.' }),
-    {},
-    ana.as,
-  )
+  legacyEntry(fixture.docs, ana.person, '2026-11-20-1', {
+    film: 'tt9000101',
+    watched: '2026-11-20',
+    rating: 9,
+    writeup: 'O farol no fim.',
+  })
+  legacyEntry(fixture.docs, ana.person, '2026-11-20-2', {
+    film: 'tt9000102',
+    watched: '2026-11-20',
+    private: true,
+  })
+  await fixture.ok(reloadData)
+  const entry = { id: '2026-11-20-1' }
   const list = await fixture.ok(
     listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }),
     {},
@@ -721,12 +736,8 @@ test('a heart is idempotent, counted, and undone', async () => {
 
 test('only a public item she sees takes a heart, never her own', async () => {
   const fixture = useFixture()
-  const { ana, beto, entryId, review } = await scene(fixture)
-  const hidden = await fixture.ok(
-    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
-    {},
-    ana.as,
-  )
+  const { ana, beto, review } = await scene(fixture)
+  const hidden = { id: '2026-11-20-2' }
 
   for (const target of [
     `diary:${hidden.id}`,
@@ -756,7 +767,12 @@ test('only a public item she sees takes a heart, never her own', async () => {
   // An entry made private takes no more hearts; the one it had stays.
   await fixture.ok(heart({ target: review }), {}, beto.as)
   await fixture.ok(
-    diaryEdit({ id: entryId, visibility: 'private' }),
+    personEdit({
+      person: ana.person,
+      kind: 'seen',
+      id: 'tt9000101',
+      private: true,
+    }),
     {},
     ana.as,
   )
@@ -1046,7 +1062,6 @@ describe('the derived tables', () => {
     expect(await failure(fixture.run(reloadData))).toBe('ok')
   })
 })
-
 // Public writeups
 
 // Resenhas (#1679, map #1676): the public entries of the Diário with a
@@ -1069,41 +1084,49 @@ test('has the public entries with a Resenha of anyone she sees, newest first', a
   const caio = await signUp(fixture, 'caio', 'Caio')
 
   const older = await fixture.ok(
-    diaryAdd({
+    watch(beto.person, {
       film: 'tt9000101',
       watched: '2026-11-01',
       rating: 8,
-      writeup: 'O farol no fim.',
+      text: 'O farol no fim.',
       spoiler: true,
     }),
     on('2026-11-02'),
     beto.as,
   )
   await fixture.ok(
-    diaryAdd({ film: 'tt9000102', writeup: 'Do Caio.' }),
+    watch(caio.person, { film: 'tt9000102', text: 'Do Caio.' }),
     on('2026-11-05'),
     caio.as,
   )
   await fixture.ok(
-    diaryAdd({ film: 'tt9000103', writeup: 'Minha.' }),
+    watch(ana.person, { film: 'tt9000103', text: 'Minha.' }),
     {},
     ana.as,
   )
   // Out: private, no Resenha, a blank one, and a closed Perfil.
   await fixture.ok(
-    diaryAdd({
+    watch(beto.person, {
       film: 'tt9000104',
-      writeup: 'Só minha.',
-      visibility: 'private',
+      text: 'Só minha.',
+      private: true,
     }),
     {},
     beto.as,
   )
-  await fixture.ok(diaryAdd({ film: 'tt9000105', rating: 7 }), {}, beto.as)
-  await fixture.ok(diaryAdd({ film: 'tt9000102', writeup: '   ' }), {}, beto.as)
+  await fixture.ok(
+    watch(beto.person, { film: 'tt9000105', rating: 7 }),
+    {},
+    beto.as,
+  )
+  await fixture.ok(
+    watch(beto.person, { film: 'tt9000102', text: '   ' }),
+    {},
+    beto.as,
+  )
   const dora = await signUp(fixture, 'dora', 'Dora')
   await fixture.ok(
-    diaryAdd({ film: 'tt9000101', writeup: 'Da Dora.' }),
+    watch(dora.person, { film: 'tt9000101', text: 'Da Dora.' }),
     {},
     dora.as,
   )
@@ -1129,11 +1152,13 @@ test('has the public entries with a Resenha of anyone she sees, newest first', a
       film: 'tt9000101',
       title: older.title,
       year: expect.any(Number),
+      kind: 'film',
       watched: '2026-11-01',
       rating: 8,
       rewatched: false,
       writeup: 'O farol no fim.',
       spoiler: true,
+      target: 'seen:beto.tt9000101',
     },
     popular: false,
     hearts: 0,
@@ -1157,7 +1182,11 @@ test('puts the popular of the week first, by Curtidas and comments of the last 7
   const caio = await signUp(fixture, 'caio', 'Caio')
 
   const write = (film: string, day: string) =>
-    fixture.ok(diaryAdd({ film, writeup: `Sobre ${film}.` }), on(day), beto.as)
+    fixture.ok(
+      watch(beto.person, { film, text: `Sobre ${film}.` }),
+      on(day),
+      beto.as,
+    )
   const old = await write('tt9000101', '2026-10-01')
   const quiet = await write('tt9000102', '2026-11-19')
   const liked = await write('tt9000103', '2026-11-01')
@@ -1165,20 +1194,16 @@ test('puts the popular of the week first, by Curtidas and comments of the last 7
   const stale = await write('tt9000105', '2026-11-10')
 
   // Two reactions this week on two entries: a tie, the newer first.
+  await fixture.ok(heart({ target: liked.target }), on('2026-11-14'), ana.as)
+  await fixture.ok(heart({ target: liked.target }), {}, caio.as)
   await fixture.ok(
-    heart({ target: `diary:${liked.id}` }),
-    on('2026-11-14'),
-    ana.as,
-  )
-  await fixture.ok(heart({ target: `diary:${liked.id}` }), {}, caio.as)
-  await fixture.ok(
-    comment({ target: `diary:${talked.id}`, text: 'Bom!', author: AUTHOR }),
+    comment({ target: talked.target, text: 'Bom!', author: AUTHOR }),
     {},
     ana.as,
   )
   await fixture.ok(
     comment({
-      target: `diary:${talked.id}`,
+      target: talked.target,
       text: 'Concordo.',
       author: AUTHOR,
     }),
@@ -1186,22 +1211,10 @@ test('puts the popular of the week first, by Curtidas and comments of the last 7
     caio.as,
   )
   // Three on the oldest, one of them this week: it leads with one.
-  await fixture.ok(
-    heart({ target: `diary:${old.id}` }),
-    on('2026-11-20'),
-    ana.as,
-  )
+  await fixture.ok(heart({ target: old.target }), on('2026-11-20'), ana.as)
   // Older than the week: counted, not popular.
-  await fixture.ok(
-    heart({ target: `diary:${stale.id}` }),
-    on('2026-11-13'),
-    ana.as,
-  )
-  await fixture.ok(
-    heart({ target: `diary:${old.id}` }),
-    on('2026-11-13'),
-    caio.as,
-  )
+  await fixture.ok(heart({ target: stale.target }), on('2026-11-13'), ana.as)
+  await fixture.ok(heart({ target: old.target }), on('2026-11-13'), caio.as)
 
   const { items } = await fixture.ok(publicWriteups({ viewer: 'ana' }))
 
@@ -1249,22 +1262,18 @@ test('a Bloqueio and an Oculto keep entries and reactions out', async () => {
   )
 
   const betos = await fixture.ok(
-    diaryAdd({ film: 'tt9000101', writeup: 'Do Beto.' }),
+    watch(beto.person, { film: 'tt9000101', text: 'Do Beto.' }),
     {},
     beto.as,
   )
-  await fixture.ok(heart({ target: `diary:${betos.id}` }), {}, caio.as)
+  await fixture.ok(heart({ target: betos.target }), {}, caio.as)
   const caios = await fixture.ok(
-    diaryAdd({ film: 'tt9000102', writeup: 'Do Caio.' }),
+    watch(caio.person, { film: 'tt9000102', text: 'Do Caio.' }),
     {},
     caio.as,
   )
   await fixture.ok(block({ handle: 'caio' }), {}, ana.as)
-  await fixture.ok(
-    hide({ target: `diary:${caios.id}`, reason: 'spam' }),
-    {},
-    vera.as,
-  )
+  await fixture.ok(hide({ target: caios.target, reason: 'spam' }), {}, vera.as)
 
   const forAna = await fixture.ok(publicWriteups({ viewer: 'ana' }))
   expect(what(forAna.items)).toEqual(['beto:tt9000101'])
@@ -1285,8 +1294,12 @@ test('pages walk every entry once, and a bad size is refused', async () => {
   const beto = await signUp(fixture, 'beto', 'Beto')
   await signUp(fixture, 'ana', 'Ana')
   const films = ['tt9000101', 'tt9000102', 'tt9000103', 'tt9000104']
-  for (const film of films)
-    await fixture.ok(diaryAdd({ film, writeup: 'Texto.' }), {}, beto.as)
+  for (const [i, film] of films.entries())
+    await fixture.ok(
+      watch(beto.person, { film, watched: `2026-11-1${i}`, text: 'Texto.' }),
+      {},
+      beto.as,
+    )
   const all = await fixture.ok(publicWriteups({ viewer: 'ana' }))
 
   const seen: string[] = []
@@ -1309,7 +1322,6 @@ test('pages walk every entry once, and a bad size is refused', async () => {
   const done = await fixture.run(publicWriteups({ viewer: 'ana', limit: 0 }))
   expect(done.exitCode).toBe(2)
 })
-
 // Lists
 
 // The Listas (#595, map #459): a Pessoa's own collections of films, ranked

@@ -8,6 +8,7 @@ import type {
 } from '@filmes/engine'
 import { useId } from 'react'
 import { publicListPath } from '#/content/list-form'
+import { watchPagePath } from '#/content/reaction-form'
 import { titleListsPath } from '#/content/paths'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
 import { LinkList } from './ds/link-list'
@@ -178,10 +179,12 @@ function People({
   )
 }
 
-// "Amigos que viram" (#600, map #459), on the film page: the latest public
-// Diário entry about the film of each Pessoa she follows (`friendsWatched`),
-// newest first, with her Nota, the day, the start of the Resenha (folded
-// when it has a Spoiler) and a link to the entry on her Perfil; then the
+// "Amigos que viram" (#600, map #459), on the film page: the latest watch
+// of the film the viewer sees in the Histórico of each Pessoa she follows
+// (`friendsWatched`, #1744), newest first, with her Nota, the day, the start
+// of what she thought (folded when it has a Spoiler) and a link to the
+// watch's page (#1743: its own, the Perfil's Histórico has no anchor per
+// watch); then the
 // average of their Notas, which the engine gives with 2 or more.
 //
 // The redesign (#990): the design system's tones; each friend's Nota as a
@@ -224,7 +227,7 @@ function Friend({ friend }: { friend: FriendWatched }) {
     <li className="flex flex-col gap-1 border-t border-line py-3">
       <p className="text-caption text-fg-2">
         <AppLink
-          href={`/u/${person.handle}#diario-${entry.id}`}
+          href={watchPagePath(person.handle, entry)}
           className="inline-flex min-h-11 items-center text-control-m text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
         >
           {who}

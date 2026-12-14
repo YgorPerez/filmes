@@ -15,7 +15,6 @@ import { csvTables } from './csv-tables.ts'
 import {
   episodes,
   favorites,
-  diary,
   filmLists,
   follows,
   heartsComments,
@@ -38,7 +37,6 @@ import type { Step } from './Step.ts'
 
 export const STEPS: ReadonlyArray<Step> = [
   people,
-  diary,
   follows,
   realCatalog,
   modelTags,

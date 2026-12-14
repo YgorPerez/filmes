@@ -2,34 +2,34 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   answerBillboard,
   castVotes,
+  compareStats,
+  createHousehold,
   deleteSession,
   groupStats,
   householdHistory,
+  importLetterboxd,
+  joinSession,
   parseYaml,
-  recommendSession,
-  recordFeedback,
-  stringifyYaml,
-  type SessionRecommendation,
-  type YamlValue,
   personCompatibility,
-  rebuild,
-  satisfactionNow,
-  createHousehold,
-  signIn,
-  type RecommendSessionRequest,
-  compareStats,
   personCreate,
   personSeen,
   personStats,
-  diaryAdd,
-  importLetterboxd,
-  joinSession,
   publicStats,
   publicYearInReview,
-  setProfilePublic,
+  rebuild,
+  recommendSession,
+  type RecommendSessionRequest,
+  recordFeedback,
   type RunOptions,
+  satisfactionNow,
+  type SessionRecommendation,
+  setProfilePublic,
+  signIn,
+  stringifyYaml,
   type Vars,
+  type YamlValue,
 } from '../../src/index.ts'
+import { watch } from '../social/watch.ts'
 import { doc, suiteFixture, useFixture, type Fixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 import { zipOf } from '../imports/zip.ts'
@@ -957,16 +957,16 @@ const withAna = async (fixture: Fixture) => {
     ana.as,
   )
   await fixture.ok(
-    diaryAdd({ film: 'tt9000101', watched: '2026-11-18', rating: 9 }),
+    watch(ana.person, { film: 'tt9000101', watched: '2026-11-18', rating: 9 }),
     {},
     ana.as,
   )
   await fixture.ok(
-    diaryAdd({
+    watch(ana.person, {
       film: 'tt9000102',
       watched: '2026-11-19',
       rating: 2,
-      visibility: 'private',
+      private: true,
     }),
     {},
     ana.as,

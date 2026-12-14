@@ -168,8 +168,3 @@ export const listsPage = (value: unknown): number => {
   const page = Number(value)
   return Number.isInteger(page) && page >= 1 ? page : 1
 }
-/** Her Diário (#593): the entries, and the form that registers a film. */
-export const DIARY_PATH = '/diario'
-
-/** Where the Diário's forms post. */
-export const DIARY_SEND_PATH = `${DIARY_PATH}/enviar`

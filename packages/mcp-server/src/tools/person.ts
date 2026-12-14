@@ -156,7 +156,31 @@ const input = z.object({
     .regex(/\S/, 'o texto não pode ser vazio')
     .optional()
     .describe(
-      'state, report, veto: o que foi dito, como foi dito; skip: a pergunta como foi feita',
+      'state, report, veto: o que foi dito, como foi dito; skip: a pergunta como foi feita; seen: o que a Pessoa achou do filme, até 20.000 letras',
+    ),
+  watched: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'data AAAA-MM-DD')
+    .nullable()
+    .optional()
+    .describe(
+      'seen, edit de Já visto: o dia em que a Pessoa viu o filme (AAAA-MM-DD, nunca no futuro), ou null quando ela não lembra; no seen, padrão o date ou hoje',
+    ),
+  spoiler: z
+    .boolean()
+    .optional()
+    .describe('seen, edit de Já visto: o que ela achou (text) tem spoiler'),
+  onlyMe: z
+    .boolean()
+    .optional()
+    .describe(
+      'seen, edit de Já visto: "só eu", só a própria Pessoa vê esta vez no Histórico',
+    ),
+  seenBefore: z
+    .boolean()
+    .optional()
+    .describe(
+      'seen, edit de Já visto: "já tinha visto antes", a primeira vez no filmes de um filme que ela já tinha visto (conta como Reprise)',
     ),
   film: z
     .string()
@@ -286,10 +310,10 @@ const input = z.object({
       'favorites: os Favoritos da Pessoa, até 4 filmes (tt...) na ordem dela; a lista inteira substitui a anterior, e vazia tira todos',
     ),
   clear: z
-    .array(z.enum(['target', 'reaction', 'rating']))
+    .array(z.enum(['target', 'reaction', 'rating', 'text']))
     .optional()
     .describe(
-      'edit: o que o item perde: target (o alvo de um Declarado ou Relato), reaction, rating (a Nota de um Já visto)',
+      'edit: o que o item perde: target (o alvo de um Declarado ou Relato), reaction, rating (a Nota de um Já visto), text (o que ela achou, num Já visto)',
     ),
 })
 
@@ -306,7 +330,7 @@ const editedTarget = (i: Input) => {
 }
 
 /** An edit's field: the value sent, null when `clear` has it, or nothing. */
-const cleared = <K extends 'reaction' | 'rating', V>(
+const cleared = <K extends 'reaction' | 'rating' | 'text', V>(
   i: Input,
   key: K,
   value: V | undefined,
@@ -314,6 +338,13 @@ const cleared = <K extends 'reaction' | 'rating', V>(
   if (i.clear?.includes(key)) return { [key]: null } as Record<K, null>
   return value === undefined ? {} : ({ [key]: value } as Record<K, V>)
 }
+
+/** What a watch says besides its day and text (#1742), as sent. */
+const watchFields = (i: Input) => ({
+  ...(i.spoiler !== undefined && { spoiler: i.spoiler }),
+  ...(i.onlyMe !== undefined && { private: i.onlyMe }),
+  ...(i.seenBefore !== undefined && { rewatch: i.seenBefore }),
+})
 
 const run = (i: Input) =>
   Effect.gen(function* () {
@@ -384,6 +415,9 @@ const run = (i: Input) =>
           rating: i.rating,
           source: i.source,
           ...dated,
+          watched: i.watched === undefined ? (i.date ?? 'today') : i.watched,
+          ...watchFields(i),
+          ...(i.text !== undefined && { text: i.text }),
         })
       case 'settings':
         return yield* choiceSettings({ person })
@@ -430,11 +464,13 @@ const run = (i: Input) =>
           person,
           kind: i.edit!.kind,
           id: i.edit!.id,
-          ...(i.text !== undefined && { text: i.text }),
+          ...cleared(i, 'text', i.text),
           ...(i.source !== undefined && { source: i.source }),
           ...editedTarget(i),
           ...cleared(i, 'reaction', i.reaction),
           ...cleared(i, 'rating', i.rating),
+          ...(i.watched !== undefined && { watched: i.watched }),
+          ...watchFields(i),
         })
       case 'mark_episodes':
         return yield* markEpisodes({
@@ -478,7 +514,9 @@ export default defineTool({
     'Pessoa; veto: um tipo de filme que ela nunca vê. Alvo por ID: film (tt...) ou entity (Q... de diretor, ator ou gênero). ' +
     'Sobre um filme, reaction love vira Nota 5 e hate vira Nota 1. Sem alvo, o texto fica guardado mas não muda a ordem. ' +
     'O Veto precisa de alvo: film, entity ou group (silly_comedy para "não quer comédia boba", slow para "nada lento", violent para "nada violento"). ' +
-    'seen: a Pessoa já viu o filme; com rating, grava também a Nota (de 0,5 a 5, ou de 1 a 10 escrita "8/10"). ' +
+    'seen: a Pessoa já viu o filme, uma vez no Histórico dela; com rating, grava também a Nota (de 0,5 a 5, ou de 1 a 10 escrita "8/10"); ' +
+    'watched é o dia em que viu (hoje sem ele, null quando ela não lembra), text o que achou (spoiler marca o spoiler), ' +
+    'onlyMe é "só eu" e seenBefore "já tinha visto antes". ' +
     'settings: Como o app escolhe da Pessoa (values, o que vale; defaults, o padrão; settings, só o que ela mudou). ' +
     'set_settings: grava Como o app escolhe inteiro; o peso de um elo ("pra ele ator não importa" é links.cast 0) vale só ' +
     'para as Evidências dela, também em grupo: 0 é Não conta, metade do padrão é Menos, 1,5 vez é Mais, 2 vezes Bem mais; ' +
@@ -486,8 +524,8 @@ export default defineTool({
     '(text, com o assunto em entity ou group quando houver); pulada de novo, soma e, na segunda vez, sai (dropped: true). ' +
     'questions: as perguntas abertas. remove: tira um item gravado por engano (remove.kind e remove.id, o factId que view ' +
     'mostra ou o alvo); open_question tira uma pergunta aberta respondida. edit: corrige um Declarado, Relato, Veto ou Já visto no ' +
-    'lugar (edit.kind e edit.id); manda só o que muda (text, film, entity, group, reaction, source; no Já visto, rating e ' +
-    'source, o filme não muda) e clear para tirar alvo, reação ou Nota; o item mantém a data e ganha "editado" com a data ' +
+    'lugar (edit.kind e edit.id); manda só o que muda (text, film, entity, group, reaction, source; no Já visto, rating, ' +
+    'source, watched, text, spoiler, onlyMe e seenBefore, o filme não muda; mudar o dia, o texto ou "só eu" mantém o factId) e clear para tirar alvo, reação ou Nota; o item mantém a data e ganha "editado" com a data ' +
     'de hoje; o que veio de import ou do Feedback não se edita. ' +
     'mark_episodes: marca episódios de uma Série de TV (show) que a Pessoa viu, todos até upTo ou só episodes; um episódio ' +
     'visto faz a série contar como Já visto dela. progress: as séries em andamento dela, com o último episódio visto e o ' +

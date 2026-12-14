@@ -808,6 +808,13 @@ export {
 } from './imports/trakt.ts'
 export * from './imports/trakt-sync.ts'
 export {
+  traktWatchEdit,
+  traktWatchRemove,
+  type TraktWatchEditInput,
+  type TraktWatchRemoveInput,
+  type TraktWatchResult,
+} from './imports/trakt-edit.ts'
+export {
   importImdb,
   type ImdbFactCounts,
   type ImdbImport,
@@ -1067,24 +1074,19 @@ export {
   type WatchedMark,
 } from './social/watched.ts'
 export * from './social/watched-page.ts'
+export * from './social/session-watch.ts'
 export {
-  DIARY_PAGE_SIZE,
-  WRITEUP_MAX,
-  diaryAdd,
-  diaryEdit,
-  diaryEntry,
-  diaryList,
-  diaryRemove,
-  type DiaryAddInput,
-  type DiaryEditInput,
-  type DiaryEntryInput,
-  type DiaryEntryJson,
-  type DiaryList,
-  type DiaryListInput,
-  type DiaryRemoveInput,
-  type DiaryRemoveResult,
-} from './social/diary.ts'
-export type { DiaryEntry } from './social/diary-file.ts'
+  HISTORY_PAGE_SIZE,
+  history,
+  historyWatch,
+  type HistoryWatchInput,
+  type HistoryInput,
+  type HistoryItem,
+  type HistoryPage,
+  type HistorySource,
+  type HistorySourceKind,
+} from './social/history.ts'
+export { WRITEUP_MAX } from './people/watch.ts'
 export {
   listClone,
   listCreate,
@@ -1127,11 +1129,18 @@ export {
   type SocialCount,
   type SocialCountsInput,
 } from './social/social-counts.ts'
+export { socialTarget } from './social/targets.ts'
 export {
-  socialTarget,
+  importDayTarget,
+  importDayTargetParts,
   watchedTarget,
   watchedTargetParts,
-} from './social/targets.ts'
+} from './social/target-names.ts'
+export {
+  historyDay,
+  type HistoryDay,
+  type HistoryDayInput,
+} from './social/history-day.ts'
 export {
   FOLLOW_PAGE_SIZE,
   follow,

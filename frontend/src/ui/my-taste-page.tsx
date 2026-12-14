@@ -50,7 +50,7 @@ export function MyTastePage({
           <ProfileSwitch
             handle={profile.handle}
             open={profile.public}
-            showWatched={profile.showWatched}
+            showHistory={profile.showHistory}
             notice={perfil}
           />
         )

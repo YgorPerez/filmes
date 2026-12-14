@@ -4,7 +4,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { QuickReaction } from './quick-reaction'
 import { GUEST_IMPORT } from './guest-import-refusals'
-import { QUICK_REACTION } from './diary-text'
+import { QUICK_REACTION } from './reaction-text'
 
 afterEach(cleanup)
 

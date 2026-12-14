@@ -44,7 +44,7 @@ import {
   ActionTextField,
 } from './person-parts'
 import { SessionFilmLookup } from './film-lookup'
-import { QUICK_REACTION } from './diary-text'
+import { QUICK_REACTION } from './reaction-text'
 import { RatingScale } from './rating-scale'
 import { names } from './session-names'
 import { sessionLabel } from './billboard-request'

@@ -72,6 +72,70 @@ describe('filmAction', () => {
     expect(changed.viewer?.rating).toMatchObject({ value: 9 })
   })
 
+  it('a Nota is a watch of today; the watch form changes its day, what she thought and "só eu" and keeps its id (#1742)', async () => {
+    const fixture = useFixture()
+    const rated = await act(fixture, { acao: 'nota', nota: '8' })
+    const id = rated.viewer!.rating!.id
+    expect(rated.viewer?.rating?.watch).toEqual({
+      watched: '2026-11-20',
+      text: null,
+      spoiler: false,
+      private: false,
+      rewatch: false,
+    })
+
+    const changed = await act(fixture, {
+      acao: 'vez',
+      id,
+      dia: '15/11/2026',
+      achou: 'Lindo até o fim.',
+      spoiler: 'sim',
+      'so-eu': 'sim',
+      revisto: 'sim',
+    })
+    expect(changed.locations).toEqual([`/filme/${FILM}?feito=vez`])
+    expect(changed.viewer?.rating).toMatchObject({
+      id,
+      value: 8,
+      watch: {
+        watched: '2026-11-15',
+        text: 'Lindo até o fim.',
+        spoiler: true,
+        private: true,
+        rewatch: true,
+      },
+    })
+
+    const forgot = await act(fixture, {
+      acao: 'vez',
+      id,
+      'nao-lembro': 'sim',
+    })
+    expect(forgot.viewer?.rating?.watch).toEqual({
+      watched: null,
+      text: null,
+      spoiler: false,
+      private: false,
+      rewatch: false,
+    })
+  })
+
+  it('refuses a watch day out of the calendar or still to come', async () => {
+    const fixture = useFixture()
+    const rated = await act(fixture, { acao: 'nota', nota: '8' })
+    const id = rated.viewer!.rating!.id
+
+    const { locations } = await act(
+      fixture,
+      { acao: 'vez', id, dia: '31/02/2026' },
+      { acao: 'vez', id, dia: '21/11/2026' },
+    )
+    expect(locations).toEqual([
+      `/filme/${FILM}?erro=pedido`,
+      `/filme/${FILM}?erro=pedido`,
+    ])
+  })
+
   it('no longer records a Já vi with no Nota nor a Já vi mas reveria: only the swipe does (#1542)', async () => {
     const { locations, viewer } = await act(
       useFixture(),

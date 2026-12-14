@@ -72,7 +72,7 @@ vi.mock('#/content/profile', async (original) => ({
   readProfileSwitch: fake('profile', () => ({
     handle: 'ana',
     public: true,
-    showWatched: true,
+    showHistory: true,
   })),
 }))
 vi.mock('#/content/catalog-search', async (original) => ({
@@ -86,7 +86,6 @@ vi.mock('#/content/profile-search', async (original) => ({
 }))
 vi.mock('#/content/feed', () => ({
   readFeedPage: fake('feed', () => answers.feed),
-  readFeedWatched: fake('watched', () => []),
 }))
 
 type Loader = (context: object) => Promise<Record<string, unknown>>

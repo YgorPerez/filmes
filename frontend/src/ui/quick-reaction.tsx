@@ -9,7 +9,7 @@ import { GuestTasteInvite } from './guest-link'
 import { GUEST_IMPORT } from './guest-import-refusals'
 import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
-import { QUICK_REACTION } from './diary-text'
+import { QUICK_REACTION } from './reaction-text'
 import { RatingScale } from './rating-scale'
 
 type QuickReactionProps = {

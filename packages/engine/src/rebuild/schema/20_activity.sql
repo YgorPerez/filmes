@@ -89,27 +89,35 @@ CREATE TABLE escolhas_de_grupo (
 );
 CREATE INDEX escolhas_de_grupo_por_pessoa ON escolhas_de_grupo(pessoa);
 
--- Entradas do Diário (#592, mapa #459), dos documentos diary/<slug>/<id>.md:
--- a cópia que o Feed e "Amigos que viram" leem. Cada entrada é também um Já
--- visto da autora, com a Fonte "diário": a linha em notas (com Nota) ou em
--- ja_visto (sem), com o fato_id da entrada.
+-- What a watch given in the app says besides its Nota and its day (#1742,
+-- map #1740), from the `## Já vistos` lines of people/<slug>.md: "já tinha
+-- visto", "só eu", the spoiler mark and "o que achou". One row per Fato
+-- (the `vistos:` fato_id of its notas or ja_visto row), only when one of
+-- them holds. The day is the Fato's `assistida`. A watch that was a Diário
+-- entry (#1744) keeps the entry's id in `entry`, its fato_id the entry's
+-- (`diario:`) and its target `diary:<entry>`.
 
-CREATE TABLE diary_entries (
-    id         TEXT PRIMARY KEY,                -- 2026-11-20-1
-    person     TEXT NOT NULL,                   -- a autora
-    film_id    TEXT NOT NULL,
-    watched    TEXT,                            -- NULL: não lembra
-    rating     INTEGER CHECK (rating BETWEEN 1 AND 10),
-    rewatched  INTEGER NOT NULL CHECK (rewatched IN (0, 1)),  -- a Revisão
-    writeup    TEXT,                            -- a Resenha; não é Evidência
+CREATE TABLE watch_notes (
+    fato_id    TEXT PRIMARY KEY,
+    person     TEXT NOT NULL,
+    rewatched  INTEGER NOT NULL CHECK (rewatched IN (0, 1)),  -- já tinha visto
+    writeup    TEXT,                                          -- o que achou
     spoiler    INTEGER NOT NULL CHECK (spoiler IN (0, 1)),
     visibility TEXT NOT NULL CHECK (visibility IN ('public', 'private')),
-    created    TEXT NOT NULL,
-    edited     TEXT,
-    fato_id    TEXT NOT NULL
+    entry      TEXT                                           -- 2026-11-20-1
 );
-CREATE INDEX diary_entries_by_person ON diary_entries(person, watched);
-CREATE INDEX diary_entries_by_film ON diary_entries(film_id);
+CREATE INDEX watch_notes_by_person ON watch_notes(person);
+CREATE INDEX watch_notes_by_entry ON watch_notes(entry);
+
+-- The Sessões whose watch a Presente marked "só eu" (map #1740), from
+-- `hidden_sessions:` in her people/<slug>.md, never in the Sessão's file:
+-- her Fatos of that Sessão are private (`private_facts`), and she leaves the
+-- others' "com quem" in the Feed.
+CREATE TABLE hidden_sessions (
+    person  TEXT NOT NULL,
+    session TEXT NOT NULL,
+    PRIMARY KEY (person, session)
+) WITHOUT ROWID;
 
 -- Seguir (#597): quem segue quem, de follows/<slug>.md de cada Pessoa. De mão
 -- única; o Perfil, as listas e o Feed leem daqui, sempre pela regra de
@@ -519,36 +527,57 @@ SELECT fato_id, pessoa, filme_id, tipo, data, fonte FROM notas
 UNION ALL
 SELECT fato_id, pessoa, filme_id, tipo, data, fonte FROM ja_visto;
 
+-- The Fatos only their Pessoa sees: her "só eu" app watches (#1742, a
+-- former Diário entry's among them) and her Fatos of a Sessão she hid
+-- (`hidden_sessions`, map #1740).
+CREATE VIEW private_facts AS
+SELECT fato_id FROM watch_notes WHERE visibility = 'private'
+UNION
+SELECT j.fato_id FROM ja_visto j
+  JOIN hidden_sessions h ON h.person = j.pessoa AND h.session = j.sessao
+UNION
+SELECT n.fato_id FROM notas n
+  JOIN hidden_sessions h ON h.person = n.pessoa AND h.session = n.sessao;
+
 -- Assistidas (#609, map #586): the Já vistos with a real watch date, one per
 -- Pessoa, film and day. A Reprise is one with the Rewatch flag or with an
 -- earlier Assistida of the same film. Stats by year and calendar read here;
--- all-time totals read ja_vistos. A Diário entry (#630) with a watch day is
--- one, its Revisão the flag; "não lembro" is a Já visto only. A Diário entry
--- without the Revisão for a film she already has an earlier Assistida of
--- (an import, the Cartaz, another entry) logs that same viewing again: it is
--- no Assistida (#927). `privada` is 1 when only private Diário entries give
--- the day: out of public stats.
+-- all-time totals read ja_vistos. An app watch with a day is one, its "já
+-- tinha visto" (`watch_notes`) the flag. A watch that was a Diário entry
+-- (#1744, a `diario:` Fato) keeps the Diário's rule (#927): without the
+-- Revisão, for a film she already has an earlier Assistida of (an import, the
+-- Cartaz, another entry), it logs that same viewing again and is no
+-- Assistida. `privada` is 1 when only "só eu" watches (#1742; a hidden
+-- Sessão's, map #1740) give the day:
+-- out of public stats.
 CREATE VIEW assistidas AS
-WITH outras AS (
-    SELECT pessoa, filme_id, assistida AS data, fonte, reprise, 0 AS privada
-    FROM ja_visto WHERE assistida IS NOT NULL
+WITH fatos AS (
+    SELECT j.fato_id, j.pessoa, j.filme_id, j.assistida AS data, j.fonte,
+           max(j.reprise, coalesce(w.rewatched, 0)) AS reprise,
+           j.fato_id IN (SELECT fato_id FROM private_facts) AS privada
+    FROM ja_visto j LEFT JOIN watch_notes w ON w.fato_id = j.fato_id
+    WHERE j.assistida IS NOT NULL
     UNION ALL
-    SELECT pessoa, filme_id, assistida, fonte, 0, 0
-    FROM notas WHERE assistida IS NOT NULL
+    SELECT n.fato_id, n.pessoa, n.filme_id, n.assistida, n.fonte,
+           coalesce(w.rewatched, 0), n.fato_id IN (SELECT fato_id FROM private_facts)
+    FROM notas n LEFT JOIN watch_notes w ON w.fato_id = n.fato_id
+    WHERE n.assistida IS NOT NULL
+), outras AS (
+    SELECT * FROM fatos WHERE fato_id NOT LIKE 'diario:%'
+), diario AS (
+    SELECT * FROM fatos WHERE fato_id LIKE 'diario:%'
 ), marcadas AS (
-    SELECT * FROM outras
+    SELECT pessoa, filme_id, data, fonte, reprise, privada FROM outras
     UNION ALL
-    SELECT d.person, d.film_id, d.watched, 'diário', d.rewatched,
-           d.visibility = 'private'
-    FROM diary_entries d
-    WHERE d.watched IS NOT NULL
-      AND (d.rewatched
-        OR (NOT EXISTS (SELECT 1 FROM outras o
-                        WHERE o.pessoa = d.person AND o.filme_id = d.film_id
-                          AND o.data < d.watched)
-            AND NOT EXISTS (SELECT 1 FROM diary_entries e
-                            WHERE e.person = d.person AND e.film_id = d.film_id
-                              AND e.watched < d.watched)))
+    SELECT d.pessoa, d.filme_id, d.data, d.fonte, d.reprise, d.privada
+    FROM diario d
+    WHERE d.reprise
+       OR (NOT EXISTS (SELECT 1 FROM outras o
+                       WHERE o.pessoa = d.pessoa AND o.filme_id = d.filme_id
+                         AND o.data < d.data)
+           AND NOT EXISTS (SELECT 1 FROM diario e
+                           WHERE e.pessoa = d.pessoa AND e.filme_id = d.filme_id
+                             AND e.data < d.data))
 ), dias AS (
     SELECT pessoa, filme_id, data, min(fonte) AS fonte, max(reprise) AS marcada,
            min(privada) AS privada

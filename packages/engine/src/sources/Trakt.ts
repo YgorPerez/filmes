@@ -21,6 +21,9 @@ export interface TraktConnection {
     person: string,
     signal: AbortSignal,
   ) => Promise<string | null | typeof TRAKT_REVOKED>
+  /** Whether she has her own account connected, without asking Trakt
+   * (#1741: her Trakt watches are hers to edit). Absent: never. */
+  readonly connected?: (person: string) => Promise<boolean>
 }
 
 export const TraktAccess = Context.Reference<TraktConnection | null>(
@@ -37,17 +40,30 @@ const failure = (reason: string) =>
 /** What a send posts: films, episodes or both, as Trakt's sync takes them. */
 export interface TraktItems {
   readonly movies?: ReadonlyArray<unknown>
+  readonly shows?: ReadonlyArray<unknown>
   readonly episodes?: ReadonlyArray<unknown>
+  /** History ids, each one play to remove (#1745). */
+  readonly ids?: ReadonlyArray<number | string>
 }
 
-/** The IMDb ids in Trakt's `not_found.movies` and `not_found.episodes`, or
- * `null` when the answer has neither list. */
+/** Where a send posts: an addition, or a removal (#1745). */
+export type TraktSyncPath =
+  | 'history'
+  | 'ratings'
+  | 'history/remove'
+  | 'ratings/remove'
+
+/** The IMDb ids in Trakt's `not_found.movies`, `not_found.shows` and
+ * `not_found.episodes`, or `null` when the answer has none of the lists
+ * (a removal's `not_found.ids` counts as one). */
 const notFound = (response: unknown): ReadonlyArray<string> | null => {
   const missing = field(response, 'not_found')
-  const lists = [field(missing, 'movies'), field(missing, 'episodes')].filter(
-    Array.isArray,
-  )
-  if (lists.length === 0) return null
+  const lists = [
+    field(missing, 'movies'),
+    field(missing, 'shows'),
+    field(missing, 'episodes'),
+  ].filter(Array.isArray)
+  if (lists.length === 0 && !Array.isArray(field(missing, 'ids'))) return null
   return lists.flat().flatMap((item: unknown) => {
     const imdb = field(field(item, 'ids'), 'imdb')
     return typeof imdb === 'string' ? [imdb] : []
@@ -89,7 +105,7 @@ export const guardTraktSend = <E, R>(
  * not find, which are a gap in its data and not a failure: the rest was
  * written. */
 export const writeTrakt = (
-  kind: 'history' | 'ratings',
+  kind: TraktSyncPath,
   body: TraktItems,
   connection: TraktConnection,
   person: string,
@@ -111,7 +127,7 @@ export const writeTrakt = (
     const hash = createHash('sha256').update(json).digest('hex').slice(0, 12)
     const response = yield* transport.answer(
       PROFILE,
-      `post-${kind}-${hash}`,
+      `post-${kind.replace('/', '-')}-${hash}`,
       Effect.gen(function* () {
         // Recheck consent before each attempt, including retries.
         const token = yield* tokenFor

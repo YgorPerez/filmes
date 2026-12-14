@@ -1,20 +1,19 @@
 import { input, type Command } from './mutation-input'
 
-export const diaryInput = input({
+export const historyInput = input({
   action: 'acao',
-  day: 'data',
-  film: 'filme',
+  origin: 'origem',
   id: 'id',
+  day: 'dia',
   unknownDay: 'nao-lembro',
   rating: 'nota',
-  page: 'pagina',
-  review: 'resenha',
-  rewatched: 'revisao',
+  thought: 'achou',
+  rewatch: 'revisto',
   spoiler: 'spoiler',
-  visibility: 'visibilidade',
+  onlyMe: 'so-eu',
 })
-export type DiaryInput = ReturnType<typeof diaryInput.read>
-export type DiaryCommand = Command<DiaryInput>
+export type HistoryInput = ReturnType<typeof historyInput.read>
+export type HistoryCommand = Command<HistoryInput>
 
 export const moderationActionInput = input({
   action: 'acao',
@@ -34,9 +33,9 @@ export const profileSwitchInput = input({ publicProfile: 'publico' })
 type ProfileSwitchInput = ReturnType<typeof profileSwitchInput.read>
 export type ProfileSwitchCommand = Command<ProfileSwitchInput>
 
-export const showWatchedInput = input({ show: 'mostrar' })
-type ShowWatchedInput = ReturnType<typeof showWatchedInput.read>
-export type ShowWatchedCommand = Command<ShowWatchedInput>
+export const showHistoryInput = input({ show: 'mostrar' })
+type ShowHistoryInput = ReturnType<typeof showHistoryInput.read>
+export type ShowHistoryCommand = Command<ShowHistoryInput>
 
 export const reactionsInput = input({
   action: 'acao',

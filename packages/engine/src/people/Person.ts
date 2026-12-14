@@ -18,6 +18,20 @@
 //
 //     - 2026-11-21 · conversa com o Dono · Casa Cheia (tt9000602) · nota 4
 //
+// A watch given in the app since the Histórico (#1742, map #1740) can say
+// more, each part only when it holds: the day she watched it (`visto em`;
+// none is "não lembro"), that she had seen it before (`já tinha visto`),
+// that only she sees it (`só eu`), that what she wrote has a spoiler, and
+// what she thought, as a JSON string so it keeps its line breaks:
+//
+//     - 2026-12-13 · página do filme · Casa Cheia (tt9000602) · nota 4 · visto em 2026-12-10 · já tinha visto · só eu · spoiler · achou "Lindo.\nO fim!"
+//
+// None of them enters the fato_id: editing them keeps the watch's id.
+//
+// A watch that was an entry of the Diário (#1744) ends with the entry's id,
+// `· diário 2026-11-20-1`: its fato_id is the entry's (`diario:`), so the
+// Fato and what a Curtida or a comment names (`diary:<id>`) stay.
+//
 // An item corrected on the Pessoa's page (#330) keeps its date and ends with
 // `· editado AAAA-MM-DD`, the day of the last edit; a Veto has `edited:` in
 // the frontmatter. The edit date is not part of the fato_id.
@@ -56,6 +70,7 @@ import type { Level, Link } from '../evidence/strength.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { YamlValue } from '../data/yaml.ts'
 import type { ChoiceSettings } from '../recommendation/choice-settings.ts'
+import type { TraktEdit } from './trakt-edits.ts'
 import type { WatchlistEntry } from './watchlist.ts'
 
 /** An old Ajuste's elo [link], in the order of the file's error message
@@ -147,6 +162,19 @@ export interface Seen {
   readonly rating: number | null
   /** The Nota came from an answer to the Perguntas par a par (#181). */
   readonly pairwise?: boolean
+  /** The day she watched it (#1742); absent: she does not remember. */
+  readonly watched?: string
+  /** She had seen it before this first watch in the app (#1742). */
+  readonly rewatch?: true
+  /** "Só eu" (#1742): only she sees the watch. */
+  readonly private?: true
+  /** What she wrote has a spoiler (#1742). */
+  readonly spoiler?: true
+  /** What she thought of it, "o que achou" (#1742). */
+  readonly text?: string
+  /** The Diário entry it was (#1744): its fato_id and target are the
+   * entry's. */
+  readonly entry?: string
   /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
 }
@@ -198,6 +226,13 @@ export interface Person {
   /** The day she finished or skipped the swipe's first-time tutorial
    * (`swipe_tutorial:`, #1341); absent until then. */
   readonly swipeTutorial?: string
+  /** What she changed of the watches her Trakt gave (`trakt_edits:`,
+   * #1745), in order; absent when none. */
+  readonly traktEdits?: readonly TraktEdit[]
+  /** The Sessões whose watch she marked "só eu" (`hidden_sessions:`, map
+   * #1740), by id: only she sees it, and she leaves the others' "com
+   * quem". Kept here, never in the Sessão's file; absent when none. */
+  readonly hiddenSessions?: readonly string[]
   readonly body: string
 }
 
@@ -218,10 +253,12 @@ export const childAgeOn = (
 /** The Perfil's switch, as her file keeps it. */
 export interface Profile {
   readonly public: boolean
-  /** Her watched marks (every Já visto, its Nota and her Sessão picks) are
-   * shown on the Perfil and in the Feed of who follows her (#1677): on
-   * unless `profile.show_watched` is `false`. */
-  readonly showWatched: boolean
+  /** "Mostrar meu Histórico no Perfil" (#1743): her whole Histórico
+   * (imports included) and her watched marks show to others, on the
+   * Perfil and in the Feed; on unless `profile.show_history` (or the old
+   * `show_watched` of #1677) is `false`. Off, the Perfil stays open, with
+   * her Listas and the rest. */
+  readonly showHistory: boolean
 }
 
 /** The same open question: the same subject when both have one; otherwise
@@ -273,6 +310,10 @@ const STATEMENT_LINE = new RegExp(
 const SEEN_LINE = new RegExp(
   `^- (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}) · (?<source>.+?) · (?<label>.+?) \\((?<target>tt${NOT_SPACE_OR_PARENS}+)\\)` +
     '(?: · nota (?<rating>\\p{Nd}+(?:,\\p{Nd}+)?)(?<pairwise> · par a par)?)?' +
+    '(?: · visto em (?<watched>[0-9]{4}-[0-9]{2}-[0-9]{2}))?' +
+    '(?<rewatch> · já tinha visto)?(?<private> · só eu)?(?<spoiler> · spoiler)?' +
+    '(?: · achou (?<text>"(?:[^"\\\\]|\\\\.)*"))?' +
+    '(?: · diário (?<entry>[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+))?' +
     '(?: · editado (?<edited>[0-9]{4}-[0-9]{2}-[0-9]{2}))?$',
   'u',
 )
@@ -307,6 +348,12 @@ export const seenLine = (s: Seen): string => {
   if (s.rating !== null)
     fields.push(`nota ${pyFormatG(s.rating).replace('.', ',')}`)
   if (s.rating !== null && s.pairwise === true) fields.push(PAIRWISE_MARK)
+  if (s.watched !== undefined) fields.push(`visto em ${s.watched}`)
+  if (s.rewatch === true) fields.push('já tinha visto')
+  if (s.private === true) fields.push('só eu')
+  if (s.spoiler === true) fields.push('spoiler')
+  if (s.text !== undefined) fields.push(`achou ${JSON.stringify(s.text)}`)
+  if (s.entry !== undefined) fields.push(`diário ${s.entry}`)
   if (s.edited !== undefined) fields.push(`${EDITED_MARK} ${s.edited}`)
   return `- ${fields.join(' · ')}`
 }
@@ -339,6 +386,12 @@ const seen = (g: Groups): Seen => ({
   rating:
     g.rating === undefined ? null : pyParseFloat(g.rating.replace(',', '.')),
   ...(g.pairwise === undefined ? {} : { pairwise: true }),
+  ...(g.watched === undefined ? {} : { watched: g.watched }),
+  ...(g.rewatch === undefined ? {} : { rewatch: true as const }),
+  ...(g.private === undefined ? {} : { private: true as const }),
+  ...(g.spoiler === undefined ? {} : { spoiler: true as const }),
+  ...(g.text === undefined ? {} : { text: JSON.parse(g.text) as string }),
+  ...(g.entry === undefined ? {} : { entry: g.entry }),
   ...(g.edited === undefined ? {} : { edited: g.edited }),
 })
 

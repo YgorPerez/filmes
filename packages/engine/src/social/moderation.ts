@@ -94,10 +94,12 @@ const TARGET_KINDS: readonly string[] = [
   'list',
   'comment',
   'seen',
+  'imports',
 ]
 
 /** The item at `target`: a Perfil, found by the rule, or a Diário entry,
- * a Lista, a Comentário público or a watched mark (`socialTarget`). `invalid_target` for a
+ * a Lista, a Comentário público, a watched mark or an import day
+ * (`socialTarget`). `invalid_target` for a
  * target of no known kind, `not_found` for none there. */
 const findTarget = (
   rule: Visibility,

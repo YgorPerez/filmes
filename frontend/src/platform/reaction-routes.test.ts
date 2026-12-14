@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
-// What the pages of a Diário entry and of a Lista read from the address
+// What the pages of a watch of the Histórico and of a Lista read from the address
 // and their loaders (#602): the answers of the reaction and Moderação
 // forms, the 404, and no Curtidas nor comments on a private item.
 
@@ -13,12 +13,12 @@ const reads = vi.hoisted(() => ({
 
 vi.mock('#/content/profile', async (actual) => ({
   ...(await actual<typeof import('#/content/profile')>()),
-  readDiaryEntryPage: reads.entry,
+  readHistoryWatchPage: reads.entry,
 }))
 vi.mock('#/content/lists', () => ({ readPublicList: reads.list }))
 vi.mock('#/content/reactions', () => ({ readReactions: reads.reactions }))
 
-const { Route: Entry } = await import('#/routes/u/$handle/diario/$id')
+const { Route: Entry } = await import('#/routes/u/$handle/historico/$id')
 const { Route: List } = await import('#/routes/u/$handle/lista/$id')
 
 const REACTIONS = { target: 'x', comments: [] }
@@ -33,7 +33,7 @@ beforeEach(() => {
   reads.reactions.mockResolvedValue(REACTIONS)
 })
 
-describe('the pages of an entry and a Lista', () => {
+describe('the pages of a watch and a Lista', () => {
   it('read the answer, the comment being edited and the Moderação notice, and drop the rest', () => {
     for (const route of [Entry, List]) {
       const search = route.options.validateSearch as (s: object) => object
@@ -60,14 +60,18 @@ describe('the pages of an entry and a Lista', () => {
   })
 
   it('read the reactions of the item they show, only when it is public', async () => {
-    reads.entry.mockResolvedValue({ entry: { visibility: 'public' } })
+    reads.entry.mockResolvedValue({
+      watch: { visibility: 'public', target: 'diary:2026-11-20-1' },
+    })
     reads.list.mockResolvedValue({ list: { visibility: 'private' } })
 
     expect(await load(Entry, {})).toMatchObject({ reactions: REACTIONS })
     expect(reads.reactions).toHaveBeenLastCalledWith({
       data: { target: 'diary:2026-11-20-1' },
     })
-    reads.entry.mockResolvedValueOnce({ entry: { visibility: 'private' } })
+    reads.entry.mockResolvedValueOnce({
+      watch: { visibility: 'private', target: 'seen:ana.tt9000101' },
+    })
     expect(await load(Entry, {})).toMatchObject({ reactions: null })
     expect(await load(List, { id: '0a1b2c3d4e' })).toMatchObject({
       reactions: null,

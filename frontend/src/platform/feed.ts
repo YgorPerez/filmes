@@ -1,24 +1,18 @@
-// The Feed page (#599, map #459): what the Pessoas she follows wrote in the
-// Diário, the Listas they made or changed (`feed`, #598) and the films their
-// Sessões chose (#1681, map #1676), each with the poster of its film (of a
-// Lista, the first one's) and its Curtidas and comments (#1039); and under
-// the timeline "Também viram" (`feedWatched`), what each of them watched
-// without a day, a row of posters each. The engine already passed every
-// item through the Visibilidade. Server only.
+// The Feed page (#599, map #459; from the Histórico since #1746, map
+// #1740): what the Pessoas she follows watched, from every source, and the
+// Listas they made or changed (`feed`), each with the poster of its film (of
+// a Lista or an import day, the first one's), the Catálogo's Portuguese
+// title and its Curtidas and comments (#1039). The engine already passed
+// every item through the Visibilidade. Server only.
 
 import {
   feed,
   FEED_PAGE_SIZE,
-  feedWatched,
-  filmCovers,
   filmTileMeta,
   socialCounts,
-  watchedTarget,
   type Engine,
   type FeedItem,
-  type FeedPerson,
   type FilmTileMeta,
-  type WatchedMark,
 } from '@filmes/engine'
 import { appEngine, logEngineError } from './engine'
 
@@ -38,14 +32,19 @@ export type FeedScreenPage = {
   next: string | null
 }
 
-/** The item a Curtida or a comment is about: a Sessão pick's is her
- * watched mark of the film (#1678). */
-const targetOf = (item: FeedItem) =>
-  item.kind === 'diary'
-    ? `diary:${item.entry.id}`
-    : item.kind === 'list'
-      ? `list:${item.list.id}`
-      : watchedTarget(item.person.handle, item.pick.film)
+/** The item a Curtida or a comment is about: a watch's own (the Diário
+ * entry it was, #1744, or her watched mark of the film, #1678), an import
+ * day's (#1747). */
+const targetOf = (item: FeedItem): string => {
+  switch (item.kind) {
+    case 'list':
+      return `list:${item.list.id}`
+    case 'imports':
+      return item.target
+    default:
+      return item.watch.target
+  }
+}
 
 /** The counts of each item by target; none when the engine fails (logged),
  * the Feed showing without them. */
@@ -70,12 +69,16 @@ async function countsOf(
   )
 }
 
-const filmOf = (item: FeedItem) =>
-  item.kind === 'diary'
-    ? item.entry.film
-    : item.kind === 'list'
-      ? item.list.preview[0]?.film
-      : item.pick.film
+const filmOf = (item: FeedItem): string | undefined => {
+  switch (item.kind) {
+    case 'list':
+      return item.list.preview[0]?.film
+    case 'imports':
+      return item.watches[0]?.film
+    default:
+      return item.watch.film
+  }
+}
 
 async function tileMetaById(
   engine: Engine,
@@ -102,116 +105,39 @@ export async function feedPage(
     return null
   }
   const { items } = page.output
-  const films = items.flatMap((item) => filmOf(item) ?? [])
+  const films = items.flatMap((item) =>
+    item.kind === 'imports'
+      ? item.watches.map((watch) => watch.film)
+      : (filmOf(item) ?? []),
+  )
+  const targets = items.map(targetOf)
   const [cards, counts] = await Promise.all([
     tileMetaById(engine, films),
-    countsOf(engine, items.map(targetOf), viewer),
+    countsOf(engine, targets, viewer),
   ])
+  const titled = <T extends { film: string; title: string }>(watch: T): T => ({
+    ...watch,
+    title: cards.get(watch.film)?.title ?? watch.title,
+  })
   return {
     next: page.output.next,
     items: items.map((item): FeedCard => {
       const film = filmOf(item)
-      const card = film === undefined ? undefined : cards.get(film)
-      const poster = card?.poster ?? null
+      const poster = (film && cards.get(film)?.poster) ?? null
       const count = counts.get(targetOf(item))
       const extra = { poster, ...(count && { counts: count }) }
-      if (item.kind === 'list') return { ...item, ...extra }
-      if (item.kind === 'session')
-        return {
-          ...item,
-          pick: { ...item.pick, title: card?.title ?? item.pick.title },
-          ...extra,
-        }
-      return {
-        ...item,
-        entry: { ...item.entry, title: card?.title ?? item.entry.title },
-        ...extra,
+      switch (item.kind) {
+        case 'list':
+          return { ...item, ...extra }
+        case 'imports':
+          return { ...item, watches: item.watches.map(titled), ...extra }
+        default:
+          return { ...item, watch: titled(item.watch), ...extra }
       }
     }),
   }
-}
-
-/** A film of "Também viram" or of the Perfil's "Já viu": the mark, its
- * poster and, when someone reacted to it, its Curtidas and comments. */
-export type WatchedCard = WatchedMark & {
-  poster: string | null
-  counts?: FeedCounts
-}
-
-/** One row of "Também viram": whose, her newest films and how many she
- * has in all. */
-export type WatchedRow = {
-  person: FeedPerson
-  films: readonly WatchedCard[]
-  total: number
-}
-
-/** Her marks with their posters and counts; without them where the engine
- * could not give them (logged). */
-export async function watchedCards(
-  engine: Engine,
-  marks: ReadonlyArray<{ handle: string; films: readonly WatchedMark[] }>,
-  viewer: string | null,
-): Promise<WatchedCard[][]> {
-  const films = [...new Set(marks.flatMap((m) => m.films.map((f) => f.film)))]
-  const targets = marks.flatMap((m) =>
-    m.films.map((f) => watchedTarget(m.handle, f.film)),
-  )
-  const [covers, counts] = await Promise.all([
-    films.length === 0
-      ? null
-      : engine.run(filmCovers({ films })).then((outcome) => {
-          if (outcome.exitCode === 0) return outcome.output
-          logEngineError(outcome)
-          return null
-        }),
-    viewer === null
-      ? new Map<string, FeedCounts>()
-      : countsOf(engine, targets, viewer),
-  ])
-  return marks.map((m) =>
-    m.films.map((film): WatchedCard => {
-      const count = counts.get(watchedTarget(m.handle, film.film))
-      return {
-        ...film,
-        poster: covers?.[film.film] ?? null,
-        ...(count &&
-          (count.hearts > 0 || count.comments > 0) && {
-            counts: count,
-          }),
-      }
-    }),
-  )
-}
-
-/** The first rows of `viewer`'s "Também viram"; none when the engine
- * cannot run (logged), the Feed showing without them. */
-export async function watchedRows(
-  engine: Engine,
-  viewer: string,
-): Promise<WatchedRow[]> {
-  const page = await engine.run(feedWatched({ viewer }))
-  if (page.exitCode !== 0) {
-    logEngineError(page)
-    return []
-  }
-  const { rows } = page.output
-  const cards = await watchedCards(
-    engine,
-    rows.map((row) => ({ handle: row.person.handle, films: row.films })),
-    viewer,
-  )
-  return rows.map((row, at) => ({
-    person: row.person,
-    films: cards[at] ?? [],
-    total: row.total,
-  }))
 }
 
 /** The Feed for the app. */
 export const appFeedPage = (viewer: string, before?: string) =>
   feedPage(appEngine(), viewer, before)
-
-/** "Também viram" for the app. */
-export const appWatchedRows = (viewer: string) =>
-  watchedRows(appEngine(), viewer)

@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   createHousehold,
   exportMyData,
+  history,
   favoritesSet,
   importImdb,
   markEpisodes,
@@ -24,7 +25,6 @@ import {
   recommendSession,
   recordSeenBatch,
   restoreMyData,
-  diaryAdd,
   listCreate,
   signIn,
   subscribePush,
@@ -32,8 +32,9 @@ import {
   watchlistAdd,
   type RunOptions,
 } from '../../src/index.ts'
+import { legacyEntry, watch } from '../social/watch.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
-import { zipOf } from './zip.ts'
+import { unzipStored, zipOf } from './zip.ts'
 
 const VERA_CSV = readFileSync(join(ROOT, 'tests/fixture/imdb/vera.csv'))
 
@@ -167,11 +168,11 @@ const packageOf = async (fixture: Fixture, conta: Conta) =>
   (await fixture.ok(exportMyData({ account: conta.account }))).content
 
 describe('restoreMyData', () => {
-  test('counts her own Diário and Listas apart from the other kinds (#926)', async () => {
+  test('counts her own Listas apart from the other kinds (#926)', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'Ana')
     for (const film of ['tt9000101', 'tt9000102'])
-      await fixture.ok(diaryAdd({ film }), {}, ana.as)
+      await fixture.ok(watch(ana.person, { film }), {}, ana.as)
     await fixture.ok(listCreate({ title: 'Faróis' }), {}, ana.as)
     const zip = await packageOf(fixture, ana)
 
@@ -184,12 +185,60 @@ describe('restoreMyData', () => {
     expect(report.ignored).toEqual({
       sessions: 0,
       people: 0,
-      diary: 2,
       lists: 1,
       social: 0,
       households: 0,
       devices: 0,
     })
+  })
+
+  test('an old package with her Diário entries brings them back as watches (#1744)', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'Ana')
+    const members = unzipStored(await packageOf(fixture, ana))
+    const entry = `diary/${ana.person}/2026-11-10-1.md`
+    legacyEntry(
+      { write: (path, content) => members.set(path, Buffer.from(content)) },
+      ana.person,
+      '2026-11-10-1',
+      {
+        film: 'tt9000401',
+        watched: '2026-11-08',
+        rating: 8,
+        writeup: 'Lindo até o fim.',
+        spoiler: true,
+      },
+    )
+    const manifest = JSON.parse(members.get('manifest.json')!.toString()) as {
+      files: { path: string; kind: string }[]
+    }
+    manifest.files.push({ path: entry, kind: 'diary' })
+    members.set('manifest.json', Buffer.from(JSON.stringify(manifest)))
+    const zip = zipOf([...members.entries()])
+    const beto = await signUp(fixture, 'Beto')
+
+    await fixture.ok(
+      restoreMyData({ account: beto.account, zip, author: beto.author }),
+      {},
+      beto.as,
+    )
+
+    const watches = await fixture.ok(
+      history({ person: beto.person, viewer: beto.person }),
+      {},
+      beto.as,
+    )
+    expect(watches.items).toMatchObject([
+      {
+        film: 'tt9000401',
+        day: '2026-11-08',
+        rating: 8,
+        text: 'Lindo até o fim.',
+        spoiler: true,
+        visibility: 'public',
+        source: { kind: 'app' },
+      },
+    ])
   })
 
   test('a package restored into a fresh Conta brings her taste back', async () => {
@@ -213,7 +262,6 @@ describe('restoreMyData', () => {
       ignored: {
         sessions: 1,
         people: 0,
-        diary: 0,
         lists: 0,
         social: 0,
         households: 1,

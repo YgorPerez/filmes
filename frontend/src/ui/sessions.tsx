@@ -46,7 +46,7 @@ import {
   PENDING_FEEDBACK_PATH,
   sessionDeletePath,
 } from '#/content/session-paths'
-import { DIARY_PATH, groupStatsPath, titlePath } from '#/content/paths'
+import { groupStatsPath, titlePath } from '#/content/paths'
 import { sessionEditPath } from '#/content/session-edit'
 import { ownerPredictionBreakdown } from '#/content/film-page'
 import type { CartazPage } from '#/platform/billboard'
@@ -1482,10 +1482,9 @@ function returnedFilm(page: CartazPage) {
     chosen.title == null
       ? undefined
       : titlePath(chosen.id, show ? 'show' : 'film')
-  // The Diário takes films. A show Session's episodes are told already.
-  const diary = show
-    ? null
-    : `${DIARY_PATH}?${new URLSearchParams({ filme: chosen.id })}#registrar`
+  // Her Nota with its day, on the film's page (the Diário went into the
+  // Histórico, #1744); a show Session's episodes are told already.
+  const diary = show ? null : `${titlePath(chosen.id, 'film')}#sua-nota`
   return { title, filmPage, diary }
 }
 

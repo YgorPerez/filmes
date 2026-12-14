@@ -1,6 +1,5 @@
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
-import { isDiaryId } from './diary-form'
 import { within } from './form-fields'
 import { AS_FOLLOWER } from './paths'
 
@@ -38,19 +37,14 @@ export const PROFILE_HEADERS = { 'X-Robots-Tag': 'noindex' }
 export const asFollowerSearch = (value: unknown): boolean =>
   value === AS_FOLLOWER
 
-/** What a Perfil read takes: the handle, the page and whether it asks for
- * the follower's view. */
+/** What a Perfil read takes: the handle and whether it asks for the
+ * follower's view. */
 const profileRead = (data: unknown) => {
-  const { handle, page, asFollower } = (data ?? {}) as {
+  const { handle, asFollower } = (data ?? {}) as {
     handle?: unknown
-    page?: unknown
     asFollower?: unknown
   }
-  return {
-    handle: pathSlug(handle),
-    page: profilePageNumber(page),
-    asFollower: asFollower === true,
-  }
+  return { handle: pathSlug(handle), asFollower: asFollower === true }
 }
 
 /** The view a read gets: the follower's only on her own Perfil, so no one
@@ -70,68 +64,38 @@ export const readProfilePage = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appProfilePage } = await import('#/platform/profile')
     const viewer = context.owner?.person ?? null
-    return appProfilePage(data.handle, viewer, data.page, viewOf(data, viewer))
+    return appProfilePage(data.handle, viewer, viewOf(data, viewer))
   })
 
-/** A page after the first of the Diário on `/u/<handle>` (#895), as the
- * logged-in Pessoa (or nobody) sees it. */
-export const readProfileDiary = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator(profileRead)
-  .handler(async ({ context, data }) => {
-    const { appProfileDiaryPage } = await import('#/platform/profile')
-    const viewer = context.owner?.person ?? null
-    return appProfileDiaryPage(
-      data.handle,
-      viewer,
-      data.page,
-      viewOf(data, viewer),
-    )
-  })
+/** A watch's id: a fato_id, or the id of the Diário entry it was
+ * (#1744); or an import day's, `<kind>.<day>` (#1747). */
+const WATCH_ID = /^(?:[a-z_]+:[\w-]+|\d{4}-\d{2}-\d{2}-\d+)$/
+const DAY_ID = /^[a-z]+\.r?\d{4}-\d{2}-\d{2}$/
 
-/** One entry of her Diário with its Curtidas and comments (#602), as the
- * logged-in Pessoa (or nobody) sees it. */
-export const readDiaryEntryPage = createServerFn({ method: 'GET' })
+/** One watch of her Histórico, or one import day (#1747), with its
+ * Curtidas and comments (#602, #1743), as the logged-in Pessoa (or nobody)
+ * sees it. */
+export const readHistoryWatchPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((data: unknown) => {
     const { handle, id } = (data ?? {}) as { handle?: unknown; id?: unknown }
-    return { handle: pathSlug(handle), id: isDiaryId(id) ? id : null }
-  })
-  .handler(async ({ context, data }) => {
-    // No entry has an id like that.
-    if (data.id === null) return 'unknown' as const
-    const { appDiaryEntryPage } = await import('#/platform/profile')
-    return appDiaryEntryPage(
-      data.handle,
-      data.id,
-      context.owner?.person ?? null,
-    )
-  })
-
-/** A page of the Perfil's "Já viu" (#1681) after `after`, the cursor the
- * page before gave, as the logged-in Pessoa (or nobody) sees it. The
- * follower's view of her own Perfil reads the same: no private entry is in
- * it. */
-export const readProfileWatched = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator((data: unknown) => {
-    const { handle, after } = (data ?? {}) as {
-      handle?: unknown
-      after?: unknown
-    }
     return {
       handle: pathSlug(handle),
-      after: typeof after === 'string' && after !== '' ? after : undefined,
+      id:
+        typeof id === 'string' && (WATCH_ID.test(id) || DAY_ID.test(id))
+          ? id
+          : null,
     }
   })
   .handler(async ({ context, data }) => {
-    const { appProfileWatchedPage } = await import('#/platform/profile')
-    const page = await appProfileWatchedPage(
-      data.handle,
-      context.owner?.person ?? null,
-      data.after,
-    )
-    return page === 'unknown' ? null : page
+    // No watch has an id like that.
+    if (data.id === null) return 'unknown' as const
+    const { appHistoryDayPage, appHistoryWatchPage } =
+      await import('#/platform/profile')
+    const viewer = context.owner?.person ?? null
+    return DAY_ID.test(data.id)
+      ? appHistoryDayPage(data.handle, data.id, viewer)
+      : appHistoryWatchPage(data.handle, data.id, viewer)
   })
 
 /** Meu gosto's switch: whether her Perfil is open; null without a Conta. */

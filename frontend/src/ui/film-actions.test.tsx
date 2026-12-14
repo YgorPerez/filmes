@@ -37,14 +37,14 @@ const leadButton = () =>
     .querySelector<HTMLElement>('a, button')!
 
 describe('FilmLead', () => {
-  it('opens with "Quero ver" on a film she has not met, the Diário beside it', () => {
+  it('opens with "Quero ver" on a film she has not met, "Registrar que vi" beside it', () => {
     render(<FilmScreen page={FILM_PAGE_UNSEEN} />)
     const want = leadButton()
     expect(want.textContent).toBe(FILM_ACTIONS.want)
     expect(new FormData(want.closest('form')!).get('acao')).toBe('quero-ver')
     expect(
-      you().getByRole('link', { name: FILM_ACTIONS.logDiary }),
-    ).toHaveProperty('href', expect.stringContaining('/diario?filme='))
+      you().getByRole('link', { name: FILM_ACTIONS.logWatch }),
+    ).toHaveProperty('href', expect.stringContaining('#sua-nota'))
   })
 
   it('opens with a new Sessão like it once it is on a list of hers', () => {
@@ -57,7 +57,7 @@ describe('FilmLead', () => {
     expect(you().queryByRole('button', { name: FILM_ACTIONS.want })).toBeNull()
   })
 
-  it('opens with the Diário on a film she saw with no Nota', () => {
+  it('opens with "Registrar que vi" on a film she saw with no Nota', () => {
     render(
       <FilmScreen
         page={{
@@ -66,14 +66,14 @@ describe('FilmLead', () => {
         }}
       />,
     )
-    expect(leadButton().textContent).toBe(FILM_ACTIONS.logDiary)
+    expect(leadButton().textContent).toBe(FILM_ACTIONS.logWatch)
     expect(you().queryByRole('button', { name: FILM_ACTIONS.want })).toBeNull()
   })
 
-  it('has no velvet first button once she rated: the Diário is a compact one (#1592)', () => {
+  it('has no velvet first button once she rated: "Registrar que vi" is a compact one (#1592)', () => {
     render(<FilmScreen page={FILM_PAGE_RATED} />)
-    const diary = you().getByRole('link', { name: FILM_ACTIONS.logDiary })
-    expect(diary.className).not.toContain('w-full')
+    const logged = you().getByRole('link', { name: FILM_ACTIONS.logWatch })
+    expect(logged.className).not.toContain('w-full')
     expect(you().queryByRole('button', { name: FILM_ACTIONS.want })).toBeNull()
   })
 

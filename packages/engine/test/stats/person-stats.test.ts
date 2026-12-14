@@ -1,24 +1,25 @@
 import { expect, test, onTestFinished } from 'vite-plus/test'
 import {
+  browseCatalog,
+  type Engine,
   importLetterboxd,
+  makeEngine,
+  markEpisodes,
+  type Outcome,
   personCreate,
   personRate,
   personSeen,
   personStats,
-  type Vars,
-  makeEngine,
-  markEpisodes,
-  type Engine,
-  type Outcome,
   type PersonStatsRequest,
-  browseCatalog,
   publicStats,
+  reloadData,
+  type RunOptions,
   signIn,
+  type Vars,
   yearInReview,
   yearsInReview,
-  diaryAdd,
-  type RunOptions,
 } from '../../src/index.ts'
+import { legacyEntry, type LegacyEntry } from '../social/watch.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
 import { RECORDINGS } from '../sources/support.ts'
@@ -1020,10 +1021,10 @@ test('the Galeria of a creator includes her shows', async () => {
 
 // Diary viewings
 
-// Diário entries as Assistidas (#630, map #586): an entry with a watch day
-// is an Assistida on that day, its Revisão a Reprise; "não lembro" is a Já
-// visto only. A private entry counts in her own stats, not in the public
-// ones.
+// Diário entries as Assistidas (#630, map #586), as the watches of the
+// Histórico they became (#1744): an entry with a watch day is an Assistida
+// on that day, its Revisão a Reprise; "não lembro" is a Já visto only. A
+// private entry counts in her own stats, not in the public ones.
 
 const DIARY_VIEWINGS_AUTHOR = { name: 'Ana', email: 'ana@example.org' }
 
@@ -1045,16 +1046,21 @@ const signUp = async (fixture: Fixture, sub: string, name: string) => {
  * day. */
 const withAnaDiary = async (fixture: Fixture) => {
   const ana = await signUp(fixture, 'ana', 'Ana')
-  const add = (fields: Parameters<typeof diaryAdd>[0]) =>
-    fixture.ok(diaryAdd(fields), {}, ana.as)
-  await add({ film: 'tt9000101', watched: '2024-01-01', rating: 8 })
-  await add({ film: 'tt9000101', watched: '2024-03-05', rewatched: true })
-  await add({
+  const add = (id: string, fields: LegacyEntry) =>
+    legacyEntry(fixture.docs, ana.person, id, fields)
+  add('2024-01-01-1', { film: 'tt9000101', watched: '2024-01-01', rating: 8 })
+  add('2024-03-05-1', {
+    film: 'tt9000101',
+    watched: '2024-03-05',
+    rewatched: true,
+  })
+  add('2024-01-09-1', {
     film: 'tt9000102',
     watched: '2024-01-09',
-    visibility: 'private',
+    private: true,
   })
-  await add({ film: 'tt9000103', watched: null })
+  add('2024-01-10-1', { film: 'tt9000103', watched: null })
+  await fixture.ok(reloadData)
   return { fixture, person: ana.person }
 }
 
@@ -1113,7 +1119,7 @@ const anaLetterboxd = () =>
     ],
   ])
 
-test('a Diário entry without the Revisão on an imported film is the same viewing', async () => {
+test('a former Diário entry without the Revisão on an imported film is the same viewing', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   await fixture.ok(
@@ -1126,11 +1132,21 @@ test('a Diário entry without the Revisão on an imported film is the same viewi
     TMDB_ON,
     ana.as,
   )
-  const add = (fields: Parameters<typeof diaryAdd>[0]) =>
-    fixture.ok(diaryAdd(fields), {}, ana.as)
-  // She rates both on the site, the day left blank (today): no Revisão.
-  await add({ film: 'tt9000101', rating: 9 })
-  await add({ film: 'tt9000102', rating: 5 })
+  const add = async (id: string, fields: LegacyEntry) => {
+    legacyEntry(fixture.docs, ana.person, id, fields)
+    await fixture.ok(reloadData)
+  }
+  // She rated both in the Diário, the day left blank (today): no Revisão.
+  await add('2026-11-20-1', {
+    film: 'tt9000101',
+    watched: '2026-11-20',
+    rating: 9,
+  })
+  await add('2026-11-20-2', {
+    film: 'tt9000102',
+    watched: '2026-11-20',
+    rating: 5,
+  })
 
   const all = await fixture.ok(
     personStats({ person: ana.person, period: 'all' }),
@@ -1140,7 +1156,12 @@ test('a Diário entry without the Revisão on an imported film is the same viewi
   expect(all.totals).toMatchObject({ films: 2, minutes: 112 + 98 })
 
   // A Revisão is a second viewing, and a Reprise.
-  await add({ film: 'tt9000101', watched: '2024-06-01', rewatched: true })
+  await add('2026-11-20-3', {
+    film: 'tt9000101',
+    watched: '2024-06-01',
+    rewatched: true,
+    created: '2026-11-20',
+  })
   const again = await fixture.ok(
     personStats({ person: ana.person, period: 'all' }),
   )
@@ -1168,15 +1189,11 @@ test('a Calendário bar opens every film behind it, past [stats] max_films (#172
     'tt9000303',
     'tt9000401',
   ]
-  for (const [i, film] of films.entries())
-    await fixture.ok(
-      diaryAdd({
-        film,
-        watched: `2025-06-${String(i + 1).padStart(2, '0')}`,
-      }),
-      {},
-      ana.as,
-    )
+  for (const [i, film] of films.entries()) {
+    const day = `2025-06-${String(i + 1).padStart(2, '0')}`
+    legacyEntry(fixture.docs, ana.person, `${day}-1`, { film, watched: day })
+  }
+  await fixture.ok(reloadData)
 
   const { calendar } = await fixture.ok(
     personStats({ person: ana.person, period: { year: 2025 } }),
@@ -1193,7 +1210,6 @@ test('a Calendário bar opens every film behind it, past [stats] max_films (#172
       .toSorted(),
   ).toEqual(films)
 })
-
 // Crowd
 
 // The crowd section of the Estatísticas (#616, map #586): her Escala's

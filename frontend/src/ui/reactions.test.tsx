@@ -9,7 +9,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import type { ReactionsData } from '#/platform/reactions'
 import { Reactions } from './reactions'
-import { REACTIONS } from './diary-text'
+import { REACTIONS } from './reaction-text'
 
 afterEach(cleanup)
 

@@ -3,8 +3,9 @@ import { within } from './form-fields'
 
 // Curtidas and Comentários públicos on a page (#602, map #459): what their
 // forms post (`REACTIONS_SEND_PATH`) and what the page hears back in
-// `?reacao=`. The read a page's loader makes is in `reactions.ts`. An entry
-// of the Diário has them on `/u/<handle>/diario/<id>`; a Lista (#596) takes
+// `?reacao=`. The read a page's loader makes is in `reactions.ts`. A watch
+// that was an entry of the Diário has them on `/u/<handle>/historico/<id>`
+// (#1743, #1744; `/u/<handle>/diario/<id>` comes there); a Lista (#596) takes
 // them with `readReactions` in its loader and `<Reactions>` on its page.
 // Shared by the pages and the server (`platform/reactions.ts`), so nothing
 // here imports the engine outside a handler.
@@ -12,18 +13,34 @@ import { within } from './form-fields'
 /** Where the forms of Curtidas and comments post. */
 export const REACTIONS_SEND_PATH = '/reacoes/enviar'
 
-/** The public page of an entry of her Diário. */
-export const diaryEntryPath = (handle: string, id: string) =>
-  `/u/${encodeURIComponent(handle)}/diario/${encodeURIComponent(id)}`
+/** The public page of a watch of her Histórico (#1743), by its id or by
+ * the id of the Diário entry it was (#1744), or of an import day (#1747). */
+export const historyWatchPath = (handle: string, id: string) =>
+  `/u/${encodeURIComponent(handle)}/historico/${encodeURIComponent(id)}`
 
 /** The public page of a film she watched, from her Perfil's "Já viu"
  * (#1682, map #1676). */
 export const watchedPath = (handle: string, film: string) =>
   `/u/${encodeURIComponent(handle)}/viu/${encodeURIComponent(film)}`
 
-/** An item a Curtida or a comment is about: `diary:<id>`, `list:<id>` or
- * `seen:<slug>.<tconst>`, a film she watched (#1678). */
-const TARGET = /^(?:(?:diary|list):[0-9a-z-]+|seen:[0-9a-z-]+\.[0-9a-z]+)$/
+/** A watch's own page, where its Curtidas and comments are (#1747): by the
+ * id of the Diário entry it was (#1744), else by its own. */
+export const watchPagePath = (
+  handle: string,
+  watch: { readonly target: string; readonly id: string },
+) =>
+  historyWatchPath(
+    handle,
+    watch.target.startsWith('diary:')
+      ? watch.target.slice('diary:'.length)
+      : watch.id,
+  )
+
+/** An item a Curtida or a comment is about: `diary:<id>`, `list:<id>`,
+ * `seen:<slug>.<tconst>`, a film she watched (#1678), or
+ * `imports:<slug>.<kind>.<day>`, an import day (#1747). */
+const TARGET =
+  /^(?:(?:diary|list):[0-9a-z-]+|seen:[0-9a-z-]+\.[0-9a-z]+|imports:[0-9a-z-]+\.[a-z]+\.r?\d{4}-\d{2}-\d{2})$/
 
 const isReactionTarget = (value: unknown): value is string =>
   typeof value === 'string' && TARGET.test(value)
@@ -33,8 +50,9 @@ const isCommentId = (value: unknown): value is string =>
   typeof value === 'string' && /^\d{4}-\d{2}-\d{2}-\d+$/.test(value)
 
 /** A path of this site to go back to, with no query: never another
- * site's (`//host`). */
-const BACK = /^\/(?!\/)[\w.~/-]*$/
+ * site's (`//host`). The only escape is the `:` of a watch's id (`%3A`,
+ * #1747). */
+const BACK = /^\/(?!\/)(?:[\w.~/-]|%3A)*$/
 
 /** One post: a Curtida, its undoing, a comment, its edit, its removal. The
  * page it came from (`back`) is where the answer goes. */

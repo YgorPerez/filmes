@@ -1,6 +1,5 @@
 import {
   comment,
-  diaryAdd,
   heart,
   makeEngine,
   signIn,
@@ -12,6 +11,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
+import { watch } from '../../../packages/engine/test/social/watch.ts'
 import { writeupsPage } from './public-writeups'
 
 /** A new Conta and her own Pessoa. */
@@ -42,17 +42,17 @@ describe('the Resenhas tab (#1680)', () => {
     const ana = await signUp(fixture, 'ana', 'Ana')
     const beto = await signUp(fixture, 'beto', 'Beto')
     const liked = await fixture.ok(
-      diaryAdd({ film: 'tt9000101', rating: 8, writeup: 'Lindo.' }),
+      watch('beto', { film: 'tt9000101', rating: 8, text: 'Lindo.' }),
       {},
       beto,
     )
-    await fixture.ok(diaryAdd({ film: 'tt9000102', rating: 7 }), {}, beto)
+    await fixture.ok(watch('beto', { film: 'tt9000102', rating: 7 }), {}, beto)
     await fixture.ok(
-      diaryAdd({ film: 'tt9000103', writeup: 'Longo demais.' }),
+      watch('beto', { film: 'tt9000103', text: 'Longo demais.' }),
       {},
       beto,
     )
-    const target = `diary:${liked.id}`
+    const { target } = liked
     await fixture.ok(heart({ target }), {}, ana)
     await fixture.ok(comment({ target, text: 'Também.' }), {}, ana)
 
@@ -62,9 +62,9 @@ describe('the Resenhas tab (#1680)', () => {
     if (first === null) throw new Error('no page')
     expect(first.items).toHaveLength(1)
     expect(first.items[0]).toMatchObject({
-      kind: 'diary',
+      kind: 'watch',
       person: { handle: 'beto', name: 'Beto' },
-      entry: { film: 'tt9000101', rating: 8, writeup: 'Lindo.' },
+      watch: { film: 'tt9000101', rating: 8, text: 'Lindo.' },
       poster: null,
       counts: { hearts: 1, comments: 1 },
       popular: true,
@@ -74,7 +74,7 @@ describe('the Resenhas tab (#1680)', () => {
     const second = await withEngine(fixture, (engine) =>
       writeupsPage(engine, 'ana', first.next ?? undefined, 1),
     )
-    expect(second?.items.map((item) => item.entry.film)).toEqual(['tt9000103'])
+    expect(second?.items.map((item) => item.watch.film)).toEqual(['tt9000103'])
     expect(second?.items[0]?.popular).toBe(false)
     expect(second?.next).toBeNull()
   })

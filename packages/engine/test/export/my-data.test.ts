@@ -65,12 +65,10 @@ const zipOf = async (fixture: Fixture, account: string) => {
 }
 
 // exportMyData:
-test('her ZIP has her Pessoas, Session and diary, nothing of another Conta and no token', async () => {
+test('her ZIP has her Pessoas, Session and imports, nothing of another Conta and no token', async () => {
   const fixture = useFixture()
   const ana = await signUpWith(fixture, 'google-sub-ana-7f3c', 'Ana', 'Caio')
   const beto = await signUpWith(fixture, 'google-sub-beto-91aa', 'Beto', 'Duda')
-  fixture.docs.write('diary/ana/2026-11-20-tt0000001.md', 'entrada da Ana\n')
-  fixture.docs.write('diary/beto/2026-11-20-tt0000001.md', 'do Beto\n')
   fixture.docs.write('imports/ana/letterboxd-x.zip', 'zip da Ana')
   fixture.docs.write('imports/beto/letterboxd-y.zip', 'zip do Beto')
 
@@ -80,23 +78,19 @@ test('her ZIP has her Pessoas, Session and diary, nothing of another Conta and n
   expect([...members.keys()].sort()).toEqual([
     'LEIAME.txt',
     'account.json',
-    'diary/ana/2026-11-20-tt0000001.md',
     'imports/ana/letterboxd-x.zip',
     'manifest.json',
     'people/ana.md',
     'people/caio.md',
     `sessions/${ana.session}.md`,
   ])
-  expect(members.get('diary/ana/2026-11-20-tt0000001.md')?.toString()).toBe(
-    'entrada da Ana\n',
-  )
   const everything = [...members.values()].map(String).join('\n')
   for (const absent of [
     'google-sub-ana-7f3c',
     'google-sub-beto-91aa',
     'beto@example.org',
     beto.session,
-    'do Beto',
+    'zip do Beto',
   ])
     expect(everything).not.toContain(absent)
 
@@ -298,6 +292,10 @@ const BY_OTHER_RULE = new Set([
  * and the TMDB offers a Casa last saw, a cache (`household-offers/`). */
 const NO_ONES = new Set(['notifications', 'household-offers'])
 
+/** Folders the engine only reads, to move them elsewhere: the Diário's
+ * entries, which the start-up reload makes watches of her file (#1744). */
+const MIGRATED = new Set(['diary'])
+
 test('every folder the engine writes is in the export, or said here why not', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'sub-ana', 'Ana')
@@ -306,7 +304,7 @@ test('every folder the engine writes is in the export, or said here why not', as
   for (const known of ['people', 'episodes', 'push', ...NO_ONES])
     expect(folders).toContain(known)
   const byPerson = [...folders].filter(
-    (f) => !BY_OTHER_RULE.has(f) && !NO_ONES.has(f),
+    (f) => !BY_OTHER_RULE.has(f) && !NO_ONES.has(f) && !MIGRATED.has(f),
   )
   for (const folder of byPerson)
     fixture.docs.write(`${folder}/ana/audit-928.json`, '{}\n')
@@ -318,7 +316,6 @@ test('every folder the engine writes is in the export, or said here why not', as
   )
   expect(missing).toEqual([])
 })
-
 // Letterboxd lists
 
 // The other files Letterboxd imports (#1301): her current Watchlist,

@@ -13,7 +13,7 @@ import { SkeletonText } from './ds/skeleton'
 import { FlagDialog, ModerationDialog } from './comment-thread'
 import { REASON_OPTIONS, MODERATION, targetSubject } from './flag-reasons'
 import { Reactions } from './reactions'
-import { REACTIONS } from './diary-text'
+import { REACTIONS } from './reaction-text'
 import { SocialPage } from './social-page'
 
 const WATCHED_PAGE = {

@@ -17,7 +17,6 @@ import {
   castVotes,
   computePredictions,
   comment,
-  diaryAdd,
   dismissFlag,
   flag,
   follow,
@@ -39,6 +38,7 @@ import {
   yamlToJson,
   type RunOptions,
 } from '../../src/index.ts'
+import { legacyEntry, watch } from '../social/watch.ts'
 import { doc, onSqlite, ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
 
@@ -392,7 +392,7 @@ test.skipIf(!onSqlite)(
 )
 
 test.skipIf(!onSqlite)(
-  'her Diário, Listas, Seguir, Bloqueios and Denúncias go, and others’ stop naming her',
+  'her Histórico, Listas, Seguir, Bloqueios and Denúncias go, and others’ stop naming her',
   async () => {
     const fixture = useFixture()
     /** A Conta, logged in; an admin with `admin: true` in her file. */
@@ -412,7 +412,11 @@ test.skipIf(!onSqlite)(
     const carla = await user('carla', 'Carla')
     const dani = await user('dani', 'Dani', true)
     await fixture.ok(
-      diaryAdd({ film: 'tt9000101', watched: null, writeup: 'Ana chorou' }),
+      watch(ana.owner, {
+        film: 'tt9000101',
+        watched: null,
+        text: 'Ana chorou',
+      }),
       {},
       ana,
     )
@@ -453,7 +457,6 @@ test.skipIf(!onSqlite)(
     await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, ana)
 
     for (const path of [
-      'diary/ana',
       'lists/ana',
       'follows/ana.md',
       'blocks/ana.md',
@@ -479,7 +482,7 @@ test.skipIf(!onSqlite)(
     expect([
       ...rows(
         fixture.database,
-        'SELECT * FROM diary_entries WHERE person = ?',
+        'SELECT * FROM watch_notes WHERE person = ?',
         'ana',
       ),
       ...rows(
@@ -520,20 +523,24 @@ test.skipIf(!onSqlite)(
     const ana = await user('ana', 'Ana', true)
     const beto = await user('beto', 'Beto')
     const carla = await user('carla', 'Carla')
-    const hers = await fixture.ok(
-      diaryAdd({ film: 'tt9000101', writeup: 'O farol' }),
-      {},
-      ana,
-    )
+    // Her and his watches that were Diário entries keep `diary:` targets.
+    legacyEntry(fixture.docs, ana.owner, '2026-11-20-1', {
+      film: 'tt9000101',
+      watched: '2026-11-20',
+      writeup: 'O farol',
+    })
+    legacyEntry(fixture.docs, beto.owner, '2026-11-20-2', {
+      film: 'tt9000102',
+      watched: '2026-11-20',
+      writeup: 'A ponte',
+    })
+    await fixture.ok(reloadData)
+    const hers = { id: '2026-11-20-1' }
+    const his = { id: '2026-11-20-2' }
     const list = await fixture.ok(
       listCreate({ title: 'Faróis', items: [{ film: 'tt9000101' }] }),
       {},
       ana,
-    )
-    const his = await fixture.ok(
-      diaryAdd({ film: 'tt9000102', writeup: 'A ponte' }),
-      {},
-      beto,
     )
     const herEntry = `diary:${hers.id}`
     const herList = `list:${list.id}`

@@ -1,20 +1,21 @@
-// "Amigos que viram" (#600, map #459): on a film's page, what the Pessoas
-// she follows left public in the Diário about the film. One entry per
-// Pessoa, her latest in the Diário's order (the day she watched it, the
-// ones she does not remember last, then the order she wrote them), so a
-// Revisão replaces the first watch. The average of their Notas comes with
-// 2 or more. It reads the derived tables (`follows`, `diary_entries`) and
-// asks the visibility rule about each entry, like the Feed (#598): a
-// private entry, a closed Perfil and a Bloqueio keep it out.
+// "Amigos que viram" (#600, map #459; from the Histórico since #1744, map
+// #1740): on a film's page, the latest watch of the film in the Histórico of
+// each Pessoa she follows, as the viewer may see it (`history`, which asks
+// the visibility rule: a "só eu" watch, a closed Perfil, a Bloqueio, a
+// Histórico off the Perfil keep it out), so a Revisão replaces the first
+// watch. Newest first, the ones without a day last. The average of their
+// Notas comes with 2 or more.
 
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import type { FeedPerson } from './feed.ts'
-import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
+import { wholeHistory } from './history.ts'
+import type { HistoryItem } from './history.ts'
+import type { Viewer } from './visibility.ts'
 
 export interface FriendsWatchedInput {
   /** The film's Catalog id (tt...). */
@@ -24,11 +25,15 @@ export interface FriendsWatchedInput {
 }
 
 export interface FriendEntry {
+  /** A former Diário entry's id (#1744), else the watch's Fato: what its
+   * page names. */
   readonly id: string
+  /** What a Curtida or a comment names. */
+  readonly target: string
   readonly watched: string | null
   readonly rating: number | null
   readonly rewatched: boolean
-  /** The Resenha whole; the screen shows its start. */
+  /** What she wrote, whole; the screen shows its start. */
   readonly writeup: string | null
   readonly spoiler: boolean
 }
@@ -53,65 +58,23 @@ interface Row {
   readonly entry: FriendEntry
 }
 
-const text = (value: unknown) => (typeof value === 'string' ? value : null)
+const DIARY = 'diary:'
 
-/** The Diário's order, newest first: the watched day, then the number of
- * the id (the order she wrote them). */
-const keyOf = (watched: string | null, id: string) =>
-  `${watched ?? ''} ${id.replace(/\d+$/, (n) => n.padStart(9, '0'))}`
-
-const toRow = (row: Record<string, unknown>): Row => {
-  const id = String(row['id'])
-  const watched = text(row['watched'])
-  const rating = row['rating']
-  return {
-    owner: String(row['person']),
-    key: keyOf(watched, id),
-    entry: {
-      id,
-      watched,
-      rating: typeof rating === 'number' ? rating : null,
-      rewatched: row['rewatched'] === 1,
-      writeup: text(row['writeup']),
-      spoiler: row['spoiler'] === 1,
-    },
-  }
-}
-
-/** The entries of the film by whom the viewer follows that the rule lets
- * through, the latest of each Pessoa, newest first. */
-const latestVisible = (
-  db: Connection,
-  rule: Visibility,
-  viewer: string,
-  film: string,
-) =>
-  Effect.map(
-    db.all(
-      `SELECT d.id, d.person, d.watched, d.rating, d.rewatched, d.writeup,
-              d.spoiler, d.visibility
-         FROM diary_entries d
-         JOIN follows f ON f.followed = d.person AND f.follower = ?
-        WHERE d.film_id = ?`,
-      viewer,
-      film,
-    ),
-    (rows) => {
-      const seen = rows.filter((row) =>
-        rule.canSee({
-          owner: String(row['person']),
-          visibility: row['visibility'] === 'private' ? 'private' : 'public',
-          hidden: false,
-        }),
-      )
-      const latest = new Map<string, Row>()
-      for (const row of seen.map(toRow)) {
-        const kept = latest.get(row.owner)
-        if (kept === undefined || kept.key < row.key) latest.set(row.owner, row)
-      }
-      return [...latest.values()].toSorted((a, b) => (a.key < b.key ? 1 : -1))
-    },
-  )
+const toRow = (owner: string, item: HistoryItem): Row => ({
+  owner,
+  key: `${item.day ?? ''} ${item.recorded} ${item.id}`,
+  entry: {
+    id: item.target.startsWith(DIARY)
+      ? item.target.slice(DIARY.length)
+      : item.id,
+    target: item.target,
+    watched: item.day,
+    rating: item.rating,
+    rewatched: item.rewatch,
+    writeup: item.text,
+    spoiler: item.spoiler,
+  },
+})
 
 /** The average of the Notas, one decimal, with 2 or more. */
 const averageOf = (rows: readonly Row[]): number | null => {
@@ -134,11 +97,18 @@ export const friendsWatched = (
   Effect.gen(function* () {
     const { film, viewer } = input
     if (viewer === null) return { film, friends: [], average: null }
-    const rule = yield* visibilityFor(viewer)
-    const sqlite = yield* Sqlite
-    const rows = yield* sqlite.read((db) =>
-      latestVisible(db, rule, viewer, film),
+    const followed = yield* (yield* Sqlite).read((db) =>
+      db.all('SELECT followed FROM follows WHERE follower = ?', viewer),
     )
+    const rows: Row[] = []
+    for (const row of followed) {
+      const owner = String(row['followed'])
+      const latest = (yield* wholeHistory(owner, viewer)).find(
+        (item) => item.film === film,
+      )
+      if (latest !== undefined) rows.push(toRow(owner, latest))
+    }
+    rows.sort((a, b) => (a.key < b.key ? 1 : -1))
     const friends = yield* Effect.forEach(rows, (row) =>
       Effect.map(readPersonBySlug(row.owner), (person) => ({
         person: { handle: row.owner, name: person.name },

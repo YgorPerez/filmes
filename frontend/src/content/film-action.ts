@@ -4,6 +4,7 @@ import type { FilmActionInput } from '#/content/catalog-inputs'
 // Shared by the page and the server (`platform/film-actions.ts`), so nothing
 // here imports the engine.
 
+import { dayOf } from './watch-day'
 import { oneOf, within } from './form-fields'
 
 const FILM_ACTIONS = [
@@ -13,6 +14,7 @@ const FILM_ACTIONS = [
   'declarar',
   'quero-ver',
   'tirar-da-lista',
+  'vez',
 ] as const
 
 /** A Nota, a Veto on the film or one taken out, a Declarado about the
@@ -34,6 +36,24 @@ export type FilmAction =
     }
   | { kind: 'want' }
   | { kind: 'unwant' }
+  | ({ kind: 'watch'; id: string } & FilmWatch)
+
+/** What she says of the watch of her Nota (#1742): the day (`today`, a
+ * date, or null for "não lembro"), "já tinha visto", "o que achou" with
+ * its spoiler, and "só eu". */
+export type FilmWatch = {
+  readonly watched: string | null
+  readonly rewatch: boolean
+  readonly text: string | null
+  readonly spoiler: boolean
+  readonly private: boolean
+}
+
+/** The day of a watch when the form leaves it blank. */
+export const TODAY = 'today'
+
+/** The longest "o que achou", in letters, as the Diário's Resenha. */
+export const WATCH_TEXT_MAX = 20_000
 
 /** The Veto's text when the form leaves it empty, as the Cartaz's Nunca
  * mais (#400); the Pessoa's Veto too (#1275). */
@@ -104,6 +124,24 @@ const READERS: Record<(typeof FILM_ACTIONS)[number], Reader> = {
   },
   'quero-ver': () => ({ kind: 'want' }),
   'tirar-da-lista': () => ({ kind: 'unwant' }),
+  vez: (form) => {
+    const id = form.id?.trim() || undefined
+    if (!id || !FACT_ID.test(id)) return null
+    const typed = form.day?.trim() || undefined
+    const day = typed === undefined ? TODAY : dayOf(typed)
+    if (day === undefined) return null
+    const text = form.thought?.trim() || null
+    if (text !== null && text.length > WATCH_TEXT_MAX) return null
+    return {
+      kind: 'watch',
+      id,
+      watched: form.unknownDay === undefined ? day : null,
+      rewatch: form.rewatch !== undefined,
+      text,
+      spoiler: text !== null && form.spoiler !== undefined,
+      private: form.onlyMe !== undefined,
+    }
+  },
 }
 
 /** The form's action, or null when a field is missing or holds what the
@@ -119,6 +157,8 @@ const FILM_NOTICES = [
   'vetado',
   'veto-removido',
   'declarado',
+  // The day, the text or "só eu" of her watch changed (#1742).
+  'vez',
   // On her Lista do filmes, or off it (#970).
   'na-lista',
   'fora-da-lista',

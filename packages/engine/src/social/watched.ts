@@ -1,7 +1,7 @@
 // Everything she watched, on the public side (#1677, map #1676): every Já
 // visto of a Pessoa with a public Perfil and the switch on
-// (`profile.showWatched`), from any source (imports, the Cartaz, Dar notas,
-// the Diário, a Sessão), with her Nota of 1 to 10 when she has one. Two
+// (`profile.showHistory`), from any source (imports, the Cartaz, Dar notas,
+// the film page, a Sessão), with her Nota of 1 to 10 when she has one. Two
 // kinds of mark come out of it:
 //
 // - a Sessão pick: the film a told Sessão chose, or the Hoje é este a Dono
@@ -9,11 +9,10 @@
 //   names her and the film only, never the other Presentes nor the Sessão;
 //   the Feed shows it on its timeline.
 // - an undated mark: every other film she watched, newest recorded first. A
-//   film with a public Diário entry of hers, or a Sessão pick, is told there
-//   and left out here.
+//   film with a Sessão pick is told there and left out here.
 //
-// A Nota of the Perguntas par a par is no mark, and a private Diário entry
-// is neither a mark nor a Nota; the Nota shown is the one of her Escala
+// A Nota of the Perguntas par a par is no mark, and a "só eu" watch (#1742;
+// a private Diário entry since #1744) is neither a mark nor a Nota; the Nota shown is the one of her Escala
 // (Tipo nota, the latest). The switch off, a closed Perfil, a Bloqueio, an
 // Oculto Perfil and a Pessoa without her own Conta show nothing, through
 // `visibilityFor`.
@@ -63,7 +62,7 @@ export interface SessionPick {
 }
 
 /** Her public marks, as `marksOf` reads them. */
-export interface PublicMarks {
+interface PublicMarks {
   /** Newest first. */
   readonly picks: readonly SessionPick[]
   /** The undated marks, newest recorded first. */
@@ -88,9 +87,10 @@ const filmOf = (row: Record<string, unknown>): FilmRow => ({
 const tenOf = (value: unknown) =>
   typeof value === 'number' ? Math.round(value * 20) / 10 : null
 
-/** The Fatos no mark comes from: private Diário entries and Notas of the
- * Perguntas par a par. */
-const HIDDEN_FACTS = `(SELECT fato_id FROM diary_entries WHERE visibility = 'private'
+/** The Fatos no mark comes from: "só eu" watches (`private_facts`: an app
+ * watch's, #1742, a hidden Sessão's, map #1740) and Notas of the Perguntas
+ * par a par. */
+const HIDDEN_FACTS = `(SELECT fato_id FROM private_facts
                       UNION SELECT fato_id FROM notas WHERE par_a_par = 1)`
 
 /** Her Nota of the film on her Escala, without the hidden Fatos. */
@@ -110,14 +110,6 @@ const markRows = (db: Connection, people: string) =>
       WHERE v.pessoa IN (SELECT value FROM json_each(?))
         AND v.fato_id NOT IN ${HIDDEN_FACTS}
       GROUP BY v.pessoa, v.filme_id`,
-    people,
-  )
-
-/** The films of her public Diário entries, told on the Diário. */
-const diaryFilms = (db: Connection, people: string) =>
-  db.all(
-    `SELECT DISTINCT person, film_id AS film FROM diary_entries
-      WHERE visibility = 'public' AND person IN (SELECT value FROM json_each(?))`,
     people,
   )
 
@@ -221,7 +213,7 @@ const tonightPicks = (people: ReadonlySet<string>, peopleJson: string) =>
 const switchedOn = (slug: string) =>
   Effect.map(
     readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)),
-    (person) => person?.profile.showWatched ?? false,
+    (person) => person?.profile.showHistory ?? false,
   )
 
 /** Whose marks the viewer may see among `people`: a Perfil she sees, with
@@ -242,12 +234,8 @@ const computeMarksOfShown = (
     if (shown.length === 0) return []
     const json = JSON.stringify(shown)
     const sqlite = yield* Sqlite
-    const [marks, diary, told] = yield* sqlite.read((db) =>
-      Effect.all([
-        markRows(db, json),
-        diaryFilms(db, json),
-        toldPicks(db, json),
-      ]),
+    const [marks, told] = yield* sqlite.read((db) =>
+      Effect.all([markRows(db, json), toldPicks(db, json)]),
     )
     const picks: Owned<SessionPick>[] = [
       ...told.map((row) => ({
@@ -263,10 +251,9 @@ const computeMarksOfShown = (
     ].toSorted(({ item: a }, { item: b }) =>
       a.day === b.day ? (a.id < b.id ? 1 : -1) : a.day < b.day ? 1 : -1,
     )
-    const elsewhere = new Set([
-      ...diary.map((row) => ownedKey(row['person'], row['film'])),
-      ...picks.map(({ person, item }) => ownedKey(person, item.film)),
-    ])
+    const elsewhere = new Set(
+      picks.map(({ person, item }) => ownedKey(person, item.film)),
+    )
     const undated = marks
       .filter((row) => !elsewhere.has(ownedKey(row['person'], row['film'])))
       .map((row): Owned<WatchedMark> => ({
@@ -313,7 +300,7 @@ const marksOfShown = (
 
 /** The public marks of each of `people` the viewer may see; the others are
  * left out of the map. */
-export const marksOf = (
+const marksOf = (
   rule: Visibility,
   people: readonly string[],
 ): Effect.Effect<

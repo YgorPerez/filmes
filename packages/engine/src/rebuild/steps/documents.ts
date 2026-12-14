@@ -2,7 +2,6 @@ import { Effect } from 'effect'
 import { loadPerson } from '../../people/facts.ts'
 import { readPeople } from '../../people/people.ts'
 import type { Step } from './Step.ts'
-import { loadDiary } from '../../social/diary-database.ts'
 import { loadFollows } from '../../social/follows.ts'
 import { loadSessions } from '../../sessions/database.ts'
 import { loadEpisodes } from '../../episodes/facts.ts'
@@ -24,14 +23,6 @@ export const people: Step = {
         discard: true,
       }),
     ),
-}
-
-// `15_diario`: every Diário entry (#592), with its Fato. After the Pessoas,
-// whose sync never touches a Diário Fato.
-
-export const diary: Step = {
-  name: '15_diario',
-  load: loadDiary,
 }
 
 // Seguir (#597): every `follows/<slug>.md` of filmes-dados into `follows`.

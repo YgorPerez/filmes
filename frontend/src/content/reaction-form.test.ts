@@ -2,11 +2,12 @@ import { reactionsInput } from '#/content/social-inputs'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   commentParam,
-  diaryEntryPath,
+  historyWatchPath,
   isReactionAnswer,
   parseReactionForm,
   reactionsHref,
   watchedPath,
+  watchPagePath,
 } from './reaction-form'
 
 const form = (fields: Record<string, string>) => {
@@ -70,6 +71,43 @@ describe('reaction return paths and watched films', () => {
     expect(parseReactionForm(form({ acao: 'curtir', voltar: '/' }))).toBeNull()
   })
 
+  it('takes any watch and an import day, from its own page (#1747)', () => {
+    const watch = watchPagePath('ana', {
+      id: 'ja_visto:0123456789ab',
+      target: 'seen:ana.tt9000101',
+    })
+    expect(watch).toBe('/u/ana/historico/ja_visto%3A0123456789ab')
+    expect(
+      watchPagePath('ana', {
+        id: 'diario:ana:x',
+        target: 'diary:2026-11-20-1',
+      }),
+    ).toBe('/u/ana/historico/2026-11-20-1')
+    expect(
+      parseReactionForm(
+        form({ acao: 'curtir', alvo: 'seen:ana.tt9000101', voltar: watch }),
+      ),
+    ).toEqual({ kind: 'heart', target: 'seen:ana.tt9000101', back: watch })
+    const day = historyWatchPath('ana', 'letterboxd.2023-03-12')
+    for (const alvo of [
+      'imports:ana.letterboxd.2023-03-12',
+      'imports:ana.trakt.r2023-03-12',
+    ])
+      expect(
+        parseReactionForm(form({ acao: 'curtir', alvo, voltar: day })),
+      ).toEqual({ kind: 'heart', target: alvo, back: day })
+    for (const alvo of ['imports:ana', 'imports:ana.letterboxd.12-03-2023'])
+      expect(
+        parseReactionForm(form({ acao: 'curtir', alvo, voltar: day })),
+      ).toBeNull()
+    // A path with any other escape is no way back.
+    expect(
+      parseReactionForm(
+        form({ acao: 'curtir', alvo: 'list:x1', voltar: '/u/ana/%2F%2Fhost' }),
+      ),
+    ).toBeNull()
+  })
+
   it('takes a film she watched as a target, from its page (#1682)', () => {
     const back = watchedPath('ana', 'tt9000101')
     expect(back).toBe('/u/ana/viu/tt9000101')
@@ -95,8 +133,8 @@ describe('where a post goes back', () => {
         at: 'comentarios',
       }),
     ).toBe('/u/ana/diario/1?reacao=pedido&comentario=2026-11-20-1#comentarios')
-    expect(diaryEntryPath('ana', '2026-11-20-1')).toBe(
-      '/u/ana/diario/2026-11-20-1',
+    expect(historyWatchPath('ana', '2026-11-20-1')).toBe(
+      '/u/ana/historico/2026-11-20-1',
     )
     expect(isReactionAnswer('apagado')).toBe(true)
     expect(isReactionAnswer('x')).toBe(false)

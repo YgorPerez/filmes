@@ -1,6 +1,7 @@
 import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
+import { HISTORY_PATH } from '#/content/history-form'
 import { followerViewPath } from '#/content/paths'
 import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/my-taste-tabs'
 import { buttonClass } from './ds/button-class'
@@ -214,7 +215,7 @@ export function YouLanding({
         <LinkList
           title={you.record}
           items={[
-            { href: '/diario', ...you.diary },
+            { href: HISTORY_PATH, ...you.history },
             { href: '/listas', ...you.lists },
             { href: stats, ...you.stats },
             { href: `/u/${encodeURIComponent(handle)}`, ...you.profile },

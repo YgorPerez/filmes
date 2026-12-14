@@ -127,15 +127,18 @@ export const statementId = (
 const ratingValue = (rating: number | null): PyValue =>
   rating === null ? null : pyFloat(rating)
 
+/** A Já visto's id; a former Diário entry's is the entry's (#1744). */
 export const seenId = (slug: string, seen: Seen): string =>
-  factId(
-    'vistos',
-    slug,
-    seen.date,
-    seen.source,
-    seen.target,
-    ratingValue(seen.rating),
-  )
+  seen.entry !== undefined
+    ? factId('diario', slug, seen.entry)
+    : factId(
+        'vistos',
+        slug,
+        seen.date,
+        seen.source,
+        seen.target,
+        ratingValue(seen.rating),
+      )
 
 export const groupPickId = (slug: string, pick: GroupPick): string =>
   factId(
@@ -286,25 +289,30 @@ const insertStatements = (db: Connection, person: Person) =>
     }
   })
 
-/** The Já vistos of the body: a Nota when rated, a ja_visto row otherwise. */
+/** The Já vistos of the body: a Nota when rated, a ja_visto row otherwise.
+ * The day she watched it is the row's Assistida; what else the watch says
+ * (#1742) goes into `watch_notes`. */
 const insertSeen = (db: Connection, person: Person) =>
   Effect.gen(function* () {
     const slug = person.slug
     for (const seen of yield* items(person, 'seen')) {
       const id = seenId(slug, seen)
+      const watched = seen.watched ?? null
       if (seen.rating === null)
         yield* db.run(
-          "INSERT OR IGNORE INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte) VALUES (?, ?, ?, 'declarado', ?, ?)",
+          "INSERT OR IGNORE INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, assistida, reprise) VALUES (?, ?, ?, 'declarado', ?, ?, ?, ?)",
           id,
           slug,
           seen.target,
           seen.date,
           seen.source,
+          watched,
+          seen.rewatch === true ? 1 : 0,
         )
       // Every Nota is a Já visto too (view ja_vistos): no row in ja_visto.
       else
         yield* db.run(
-          "INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo, par_a_par) VALUES (?, ?, ?, ?, ?, ?, 'nota', ?)",
+          "INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo, par_a_par, assistida) VALUES (?, ?, ?, ?, ?, ?, 'nota', ?, ?)",
           id,
           slug,
           seen.target,
@@ -312,6 +320,24 @@ const insertSeen = (db: Connection, person: Person) =>
           seen.date,
           seen.source,
           seen.pairwise === true ? 1 : 0,
+          watched,
+        )
+      if (
+        seen.rewatch === true ||
+        seen.private === true ||
+        seen.spoiler === true ||
+        seen.text !== undefined ||
+        seen.entry !== undefined
+      )
+        yield* db.run(
+          'INSERT OR IGNORE INTO watch_notes (fato_id, person, rewatched, writeup, spoiler, visibility, entry) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          id,
+          slug,
+          seen.rewatch === true ? 1 : 0,
+          seen.text ?? null,
+          seen.spoiler === true ? 1 : 0,
+          seen.private === true ? 'private' : 'public',
+          seen.entry ?? null,
         )
     }
   })
@@ -348,6 +374,12 @@ export const loadPerson = (
     yield* insertSeen(db, person)
     yield* insertGroupPicks(db, person)
     yield* insertWatchlist(db, person)
+    for (const session of person.hiddenSessions ?? [])
+      yield* db.run(
+        'INSERT OR IGNORE INTO hidden_sessions (person, session) VALUES (?, ?)',
+        person.slug,
+        session,
+      )
   })
 
 /** The Pessoa tables that came after databases already built: a sync
@@ -387,8 +419,10 @@ const deleteRows = (db: Connection, slug: string | null) => {
   const params = slug === null ? [] : [slug]
   return Effect.forEach(
     [
-      `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%')`,
-      `DELETE FROM ja_visto WHERE ${of}fato_id LIKE 'vistos:%'`,
+      `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
+      `DELETE FROM ja_visto WHERE ${of}(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
+      `DELETE FROM watch_notes WHERE ${slug === null ? '' : 'person = ? AND '}(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
+      `DELETE FROM hidden_sessions${slug === null ? '' : ' WHERE person = ?'}`,
       `DELETE FROM declarados WHERE ${of}fato_id LIKE 'declarados:%'`,
       DELETE_WATCHLIST(slug !== null),
       ...[

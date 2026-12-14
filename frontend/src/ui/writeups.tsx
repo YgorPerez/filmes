@@ -10,10 +10,11 @@ import type { MorePages } from './more-button'
 import { LoadMoreFoot, PagedList } from './paged-list'
 
 // Amigos' two tabs and its Resenhas (#1680, map #1676). Seguindo is the
-// Feed; Resenhas the public entries of the Diário with a Resenha, from
-// anyone whose Perfil she sees (`publicWriteups`, #1679), as the Feed's
-// cards: who, the film, the Nota, the Resenha (folded behind its Spoiler),
-// the Curtidas and comments, and the way to the entry's page. "Populares
+// Feed; Resenhas the public watches with what she thought (the Diário's
+// Resenhas became them, #1744), from anyone whose Perfil she sees
+// (`publicWriteups`, #1679), as the Feed's cards: who, the film, the Nota,
+// the text (folded behind its Spoiler), the Curtidas and comments, and the
+// way to the watch's page. "Populares
 // da semana" heads the popular part and "Recentes" the rest. The list
 // grows as it scrolls, like the Feed. The tabs are links (`?aba=resenhas`),
 // working without the JavaScript.
@@ -45,7 +46,7 @@ export function FriendsTabs({ current }: { current: FriendsTab }) {
   )
 }
 
-const keyOf = (item: WriteupCard) => item.entry.id
+const keyOf = (item: WriteupCard) => item.watch.target
 
 /** The heading a row opens with: the first popular one's and the first
  * recent one's. */

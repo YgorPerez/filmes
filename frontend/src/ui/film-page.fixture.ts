@@ -113,6 +113,7 @@ export const FILM_PAGE_RATED: FilmPage = {
       text: '10',
       date: '2025-06-01',
       source: 'Letterboxd do Bruno',
+      watch: null,
     },
     seen: { date: '2025-06-01', source: 'Letterboxd do Bruno' },
     watchlist: null,

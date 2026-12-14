@@ -4,6 +4,10 @@
 // line; it gets `editado <today>`, which the fato_id leaves out, so the
 // fato_id changes only with what the item says.
 //
+// A Já visto given in the app is a watch of the Histórico (#1742): the edit
+// also changes its day, "o que achou" (`text`), spoiler, "só eu" and "já
+// tinha visto", none of which is in the fato_id.
+//
 // Only what came by a form is in her file: an imported item or a Feedback
 // comment is not found, as in `pessoa remover`, and cannot be edited.
 
@@ -42,6 +46,7 @@ import {
   type Veto,
 } from './Person.ts'
 import { tagGroupLabel } from './taste.ts'
+import { watchParts, withoutWatch, type WatchFields } from './watch.ts'
 
 /** What `person edit` corrects, by its option. */
 export const EDITABLE = ['stated', 'report', 'veto', 'seen'] as const
@@ -55,15 +60,16 @@ const WORDS: Readonly<Record<Editable, string>> = {
   seen: 'visto',
 }
 
-export interface EditInput extends WrittenBy {
+export interface EditInput extends WrittenBy, Omit<WatchFields, 'text'> {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   readonly kind: Editable
   /** The fato_id, or the target (tt..., Q..., a group) if only one item of
    * the kind has it. */
   readonly id: string
-  /** A field left out keeps what the item has; null clears it. */
-  readonly text?: string
+  /** A field left out keeps what the item has; null clears it. A Já
+   * visto's is "o que achou" (#1742). */
+  readonly text?: string | null
   /** A Declarado's, a Relato's or a Veto's: a film (tt...), an entity
    * (Q...) or, for a Veto, a tag group's key. A Já visto keeps its film. */
   readonly target?: string | null
@@ -224,7 +230,7 @@ const editVeto = (
     )
     const target = input.target ?? item.target
     const next: Veto = {
-      text: input.text === undefined ? item.text : yield* textOf(input.text),
+      text: input.text == null ? item.text : yield* textOf(input.text),
       target,
       label: target === item.target ? item.label : yield* vetoLabel(db, target),
       date: item.date,
@@ -268,9 +274,10 @@ const editSeen = (person: Person, input: EditInput, today: string) =>
         : input.rating === null
           ? null
           : (yield* readRating(input.rating)).rating
-    const { pairwise: _pairwise, edited: _edited, ...rest } = item
+    const { pairwise: _pairwise, edited: _edited, ...rest } = withoutWatch(item)
     const next: Seen = {
       ...rest,
+      ...(yield* watchParts(item, input, today)),
       source:
         input.source === undefined
           ? item.source

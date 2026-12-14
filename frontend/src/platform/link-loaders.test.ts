@@ -12,7 +12,7 @@ import { Route as Participate } from '#/routes/participar'
 import { Route as LinkFilms } from '#/routes/participar/index'
 import { Route as Vote } from '#/routes/participar/votar'
 import { JOIN_CODE } from '#/ui/guest-import-refusals'
-import { QUICK_REACTION } from '#/ui/diary-text'
+import { QUICK_REACTION } from '#/ui/reaction-text'
 import { PARTICIPATION } from '#/ui/session-names'
 
 const answers = vi.hoisted(() => ({

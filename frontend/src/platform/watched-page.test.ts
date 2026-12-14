@@ -4,10 +4,9 @@ import { reactionsInput } from '#/content/social-inputs'
 // for whoever sees it on her Perfil, with its Curtidas and comments, and
 // is the 404 everywhere else.
 import {
-  diaryAdd,
   makeEngine,
   personRate,
-  setShowWatched,
+  setShowHistory,
   signIn,
   type Engine,
   type RunOptions,
@@ -51,8 +50,7 @@ const withEngine = async <A>(
   }
 }
 
-/** Ana rated one film on Dar notas and wrote a Diário entry on another;
- * Beto is there to look and react. */
+/** Ana rated one film on Dar notas; Beto is there to look and react. */
 const scene = async (fixture: Fixture) => {
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
@@ -61,7 +59,6 @@ const scene = async (fixture: Fixture) => {
     {},
     ana.as,
   )
-  await fixture.ok(diaryAdd({ film: 'tt9000401', rating: 8 }), {}, ana.as)
   return { ana, beto }
 }
 
@@ -96,13 +93,12 @@ describe('the page of a film she watched', () => {
     const { ana } = await scene(fixture)
 
     for (const [handle, film] of [
-      ['ana', 'tt9000401'],
       ['ana', 'tt9000201'],
       ['ninguem', 'tt9000101'],
     ] as const)
       expect(await page(fixture, handle, film, 'beto')).toBe('unknown')
     await fixture.ok(
-      setShowWatched({
+      setShowHistory({
         person: 'ana',
         show: false,
         author: { name: 'Ana', email: 'ana@example.org' },

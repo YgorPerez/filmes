@@ -181,6 +181,58 @@ describe('person', () => {
     )
   })
 
+  test('seen gives the day watched, what she thought and "só eu"; edit changes them and keeps the factId', async () => {
+    const c = await connect(useFixture())
+    await person(c, { action: 'create', name: 'Ana', slug: 'ana' })
+
+    const today = await person(c, {
+      action: 'seen',
+      person: 'ana',
+      film: 'tt9000101',
+    })
+    const given = await person(c, {
+      action: 'seen',
+      person: 'ana',
+      film: 'tt9000601',
+      rating: '8/10',
+      watched: '2026-11-15',
+      text: 'Lindo.',
+      spoiler: true,
+      onlyMe: true,
+      seenBefore: true,
+    })
+    const edited = await person(c, {
+      action: 'edit',
+      person: 'ana',
+      edit: { kind: 'seen', id: given.seen.factId },
+      watched: null,
+      clear: ['text'],
+      onlyMe: false,
+    })
+
+    assert.equal(today.seen.watched, '2026-11-20')
+    assert.deepEqual(
+      [
+        given.seen.watched,
+        given.seen.text,
+        given.seen.spoiler,
+        given.seen.private,
+        given.seen.rewatch,
+      ],
+      ['2026-11-15', 'Lindo.', true, true, true],
+    )
+    assert.equal(edited.edited.factId, given.seen.factId)
+    assert.deepEqual(
+      [
+        edited.edited.watched,
+        edited.edited.text,
+        edited.edited.private,
+        edited.edited.rewatch,
+      ],
+      [undefined, undefined, undefined, true],
+    )
+  })
+
   test('removes a Veto by its factId and a Já visto by its film', async () => {
     const c = await connect(useFixture())
     const { veto } = await person(c, {

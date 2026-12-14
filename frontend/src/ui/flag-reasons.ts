@@ -25,7 +25,7 @@ export const MODERATION = {
     open: 'Bloquear',
     title: (name: string) => `Bloquear ${name}?`,
     lead: (name: string) =>
-      `Você e ${name} deixam de ver o Perfil, o Diário e as Listas um do outro, e quem seguia quem deixa de seguir. Para desbloquear, vá em Amigos, Bloqueados. O Seguir não volta.`,
+      `Você e ${name} deixam de ver o Perfil, o Histórico e as Listas um do outro, e quem seguia quem deixa de seguir. Para desbloquear, vá em Amigos, Bloqueados. O Seguir não volta.`,
     confirm: 'Bloquear',
     sending: 'Salvando…',
   },
@@ -98,9 +98,10 @@ const TARGET_KINDS: Readonly<
     label: (name) => `Perfil de ${name}`,
     subject: (name) => `o Perfil de ${name}`,
   },
+  // A watch that was an entry of the Diário keeps its target (#1744).
   diary: {
-    label: (name) => `Entrada do Diário de ${name}`,
-    subject: (name) => `a entrada do Diário de ${name}`,
+    label: (name) => `Vez no Histórico de ${name}`,
+    subject: (name) => `a vez no Histórico de ${name}`,
   },
   list: {
     label: (name) => `Lista de ${name}`,
@@ -109,6 +110,11 @@ const TARGET_KINDS: Readonly<
   seen: {
     label: (name) => `Filme que ${name} viu`,
     subject: (name) => `o filme que ${name} viu`,
+  },
+  // An import day of her Histórico (#1747).
+  imports: {
+    label: (name) => `Dia de import de ${name}`,
+    subject: (name) => `o dia de import de ${name}`,
   },
   comment: {
     label: (name) => `Comentário de ${name}`,
