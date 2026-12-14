@@ -27,7 +27,7 @@ afterEach(cleanup)
 // The Catálogo the targets' search finds (#273): a genre and a film,
 // whatever is typed; "Terror", the genre's whole name, after five films
 // called Terror, as the engine answers it (#447).
-vi.mock('./kit/film-search', () => {
+vi.mock('./film-search', () => {
   const film = (id: string, title: string, year: number, exact: boolean) => ({
     id,
     title,

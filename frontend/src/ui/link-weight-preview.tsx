@@ -81,7 +81,7 @@ function FilmList({ title, films }: { title: string; films: Film[] }) {
  * 10 now and with the new weight, the films that leave and enter marked,
  * then "Salvar" or "Cancelar". `preview` is `loading` while the engine
  * works and null when it could not answer: saving still works. */
-export function LinkWeightPreviewPanel({
+function LinkWeightPreviewPanel({
   preview,
   stepLabel,
   onSave,

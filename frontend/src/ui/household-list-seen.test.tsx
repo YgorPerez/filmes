@@ -8,7 +8,7 @@ import type { Describe } from './film-lookup'
 import { HouseholdListPanel } from './household-list'
 import { LIST_SECTION } from './household-list.fixture'
 
-vi.mock('./kit/film-search', () => ({
+vi.mock('./film-search', () => ({
   searchFilms: (query: string) =>
     Promise.resolve({
       query,

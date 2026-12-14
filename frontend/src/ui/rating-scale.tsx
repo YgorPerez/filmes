@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react'
 import { CHOSEN_CHECKED, CHOSEN_PRESSED } from './ds/chosen'
-import { Option } from './kit/option'
+import { Option } from './ds/option'
 import { RATING_SCALE } from './rating-scale.copy'
 
 // The one 1–10 scale of a Nota (#923; DESIGN.md, Escala de nota): Dar

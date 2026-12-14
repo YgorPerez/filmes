@@ -6,7 +6,6 @@ import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import { buttonVariants } from './kit/button-variants'
 import { useBack } from './came-from'
 import { FILM_LIST } from './film-list.copy'
 import { SocialPage } from './social-page'
@@ -200,63 +199,5 @@ export function FilmListSkeleton() {
         ))}
       </div>
     </SocialPage>
-  )
-}
-
-/** Her Listas in short: the title, how many films, whether numbered or
- * private, each a link to `href(list)`. */
-export function ListShelf({
-  lists,
-  href,
-  title = FILM_LIST.shelf.title,
-  empty = FILM_LIST.shelf.empty,
-  more,
-}: {
-  lists: readonly FilmListJson[]
-  href: (list: FilmListJson) => string
-  title?: string
-  empty?: string
-  /** A link after the title: "Suas Listas", to her. */
-  more?: { href: string; text: string }
-}) {
-  return (
-    <section aria-labelledby="listas" className="flex flex-col gap-lg">
-      <div className="flex flex-wrap items-baseline justify-between gap-md">
-        <h2 id="listas" className="font-display text-title">
-          {title}
-        </h2>
-        {more && (
-          <a href={more.href} className={buttonVariants({ variant: 'link' })}>
-            {more.text}
-          </a>
-        )}
-      </div>
-      {lists.length === 0 ? (
-        <p className="text-ink-2">{empty}</p>
-      ) : (
-        <ul className="flex flex-col">
-          {lists.map((list) => (
-            <li
-              key={list.id}
-              className="flex flex-col gap-xs border-t border-rule py-lg"
-            >
-              <a
-                href={href(list)}
-                className="font-display text-row-title text-balance underline-offset-3 hover:underline"
-              >
-                {list.title}
-              </a>
-              <p className="flex flex-wrap gap-x-md text-meta text-ink-2 tabular-nums">
-                <span>{FILM_LIST.films(list.items.length)}</span>
-                {list.ranked && <span>{FILM_LIST.ranked}</span>}
-                {list.visibility === 'private' && (
-                  <span>{FILM_LIST.private}</span>
-                )}
-              </p>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
   )
 }

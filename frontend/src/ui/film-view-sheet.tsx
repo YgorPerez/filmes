@@ -16,7 +16,7 @@ import { FILM_PAGE } from './film-page.copy'
 import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
 import { answerOf, filmViewQuery, type FilmViewData } from './film-view-query'
 import { stampPoster } from './gallery-query'
-import { PostAnswers } from './kit/post-form'
+import { PostAnswers } from './post-form'
 import { nameClicks, takeSheet } from './film-sheet-back'
 
 // The Galeria's film sheet (#990): a tap on a poster opens the film's page

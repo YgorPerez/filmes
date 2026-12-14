@@ -9,10 +9,9 @@ import type { MyPrograms } from '#/platform/programs'
 import type { SessionPreset } from '#/platform/sessions'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './preset-summary'
-import { buttonVariants } from './kit/button-variants'
-import { useFetchForm } from './kit/fetch-form'
-import { KitIcon as Icon } from './kit/icon'
-import { buttonClass } from './ds/button-class'
+import { useFetchForm } from './fetch-form'
+import { InlineIcon as Icon } from './ds/icons'
+import { buttonClass, formButtonClass } from './ds/button-class'
 import { Panel } from './ds/panel'
 import {
   Alert,
@@ -58,7 +57,7 @@ export function SaveProgram({
       className="scroll-mt-2xl open:basis-full"
     >
       <summary
-        className={buttonVariants({
+        className={formButtonClass({
           variant: 'option',
           className:
             'w-fit list-none gap-sm [&::-webkit-details-marker]:hidden',

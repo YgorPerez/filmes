@@ -3,7 +3,7 @@ import type { Billboard as BillboardModel } from '@filmes/engine'
 import { BILLBOARD } from './billboard.copy'
 import { useTitleKind } from './billboard-kind'
 import { useEffect, useRef } from 'react'
-import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
+import { closeOnOutside, HEAD_POPOVERS } from './ds/dismiss'
 import { Toast, ToastRegion } from './ds/toast'
 import { redoneSince } from './billboard-redone'
 import { AgainstMark, StrengthMark } from './ds/evidence-line'
@@ -15,7 +15,7 @@ import { AgainstMark, StrengthMark } from './ds/evidence-line'
 /** The three Forças in words, behind a "?" (#272): the Presentes are in
  * the page's head, and the key is for who asks. A tap outside or Esc
  * closes it, and so does opening another of the head's popovers
- * (`kit/dismiss.ts`). On a phone it spans the window less its gutters,
+ * (`ds/dismiss.ts`). On a phone it spans the window less its gutters,
  * under the "?": it never falls off the screen (#966). */
 export function Legend() {
   return (

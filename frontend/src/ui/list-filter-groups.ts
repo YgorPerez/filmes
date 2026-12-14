@@ -8,7 +8,7 @@ import {
 } from '#/content/list-filter-params'
 import { searchTagsFor } from '#/content/tag-search'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
-import { searchCatalog } from './kit/film-search'
+import { searchCatalog } from './film-search'
 import { LIST_FILTERS } from './list-filters.copy'
 
 // The groups of the list filters' sheet (#989), from the engine's options

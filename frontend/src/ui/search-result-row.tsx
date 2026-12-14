@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
-import { FilmCover } from './kit/film-cover'
-import { FilmTitle } from './kit/film-title'
+import { FilmCover } from './ds/film-cover'
+import { FilmTitle } from './ds/film-title'
 import type { SearchItem } from './search-items'
 
 // The row of a Catálogo search result (#924), the same in every search:

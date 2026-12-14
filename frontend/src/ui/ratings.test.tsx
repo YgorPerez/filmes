@@ -17,7 +17,7 @@ const searched = vi.hoisted(() => ({
   answer: null as SearchAnswer | null,
 }))
 
-vi.mock('./kit/film-search', () => ({
+vi.mock('./film-search', () => ({
   searchFilms: () => Promise.resolve(searched.answer),
 }))
 

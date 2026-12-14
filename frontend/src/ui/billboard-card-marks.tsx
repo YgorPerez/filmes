@@ -13,10 +13,10 @@ import type { FilmMarks } from './billboard-marks'
 import { CartazIcon } from './billboard-icons'
 import { SkipToSend } from './billboard-reply'
 import { buttonVariants } from './session-actions'
-import { FIELD } from './kit/field'
-import { MarkText, PRESSED_PILL } from './kit/option'
-import { Avatar } from './kit/person'
-import { KitIcon } from './kit/icon'
+import { FIELD } from './ds/field-class'
+import { MarkText, PRESSED_PILL } from './ds/option'
+import { Avatar } from './ds/avatar'
+import { InlineIcon } from './ds/icons'
 import { Sheet } from './ds/sheet'
 import { RatingScale } from './rating-scale'
 import { NEVER_AGAIN } from './never-again.copy'
@@ -36,7 +36,7 @@ import { titlePath } from '#/content/paths'
 // `billboard-marks.ts`) says why under the row (#326).
 
 /** An option that stays pressed, with the ✓ before the word, the same
- * width pressed or not (`kit/option.tsx`): pressing never wraps the row. */
+ * width pressed or not (`ds/option.tsx`): pressing never wraps the row. */
 function Toggle({
   pressed,
   onChange,
@@ -348,7 +348,7 @@ function SeenGroup(props: MarksProps) {
     <>
       {n > 0 && <CartazIcon name="check" className="size-3.5 shrink-0" />}
       <span>{copy.seenCount(n)}</span>
-      <KitIcon name="chevron" className="size-4 shrink-0 text-fg-2" />
+      <InlineIcon name="chevron" className="size-4 shrink-0 text-fg-2" />
     </>
   )
   if (!scripted)

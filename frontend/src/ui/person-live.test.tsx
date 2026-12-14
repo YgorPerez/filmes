@@ -33,7 +33,7 @@ afterEach(() => {
 
 // The Catálogo the Veto's target finds: one genre, whatever is typed; and
 // a film by its Brazilian title (#479).
-vi.mock('./kit/film-search', () => {
+vi.mock('./film-search', () => {
   const answer = (query: string) =>
     Promise.resolve({
       query,

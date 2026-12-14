@@ -14,7 +14,7 @@ import type { RatingModeSearch } from '#/content/gallery-rating'
 import type { GallerySearch } from '#/content/gallery-search'
 import type { GalleryPage, GalleryView, PosterMark } from '#/platform/gallery'
 import type { RatingModeView } from '#/platform/gallery-rating'
-import { cursorListQuery } from './kit/infinite-list'
+import { cursorListQuery } from './infinite-list'
 
 // The Galeria's pages as TanStack Query holds them (#894): one infinite
 // query per address, which the route's loader fills and the screen grows

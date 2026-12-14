@@ -25,7 +25,7 @@ import { FEEDBACK } from './feedback.copy'
 import { RATING_SCALE } from './rating-scale.copy'
 import { FeedbackScreen } from './feedback'
 
-vi.mock('./kit/film-search', () => ({
+vi.mock('./film-search', () => ({
   searchFilms: (query: string) =>
     Promise.resolve({
       query,

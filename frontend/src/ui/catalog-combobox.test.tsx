@@ -15,7 +15,7 @@ import type { SearchAnswer } from '#/platform/catalog-search'
 import { CatalogCombobox } from './catalog-combobox'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { filmOptions } from './search-items'
-import { SearchCoversProvider } from './kit/search-covers'
+import { SearchCoversProvider } from './search-covers'
 
 afterEach(cleanup)
 

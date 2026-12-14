@@ -295,7 +295,7 @@ describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
     expect(vpsPaths().hostFolders).toContain(cache.args[0])
     for (const path of [
       '/assets/index-abc123.js',
-      '/fonts/rubik-latin-500.woff2',
+      '/fonts/archivo-latin-var.woff2',
     ]) {
       const location = at(path)
       expect(named(location?.children, 'proxy_cache')[0]?.args).toEqual([zone])
@@ -304,7 +304,7 @@ describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
       ])
     }
     expect(
-      named(at('/fonts/rubik-latin-500.woff2')?.children, 'add_header').find(
+      named(at('/fonts/archivo-latin-var.woff2')?.children, 'add_header').find(
         (d) => d.args[0] === 'Cache-Control',
       )?.args[1],
     ).toContain('immutable')

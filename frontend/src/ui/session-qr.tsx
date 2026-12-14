@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
-import { useHydrated } from './kit/fetch-form'
-import { KitIcon as Icon } from './kit/icon'
+import { useHydrated } from './fetch-form'
+import { InlineIcon as Icon } from './ds/icons'
 import { buttonVariants } from './session-actions'
 import { SESSION_QR } from './session-link.copy'
 

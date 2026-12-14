@@ -1,7 +1,7 @@
 import type { Billboard as BillboardModel } from '@filmes/engine'
 import { REMOVED } from './billboard-removed.copy'
 import { buttonVariants } from './session-actions'
-import { KitIcon as Icon } from './kit/icon'
+import { InlineIcon as Icon } from './ds/icons'
 
 // What a tag Restrição took out of the top (#538), on an open Cartaz: a
 // folded strip per Restrição ("3 tirados por nada triste: 50/50

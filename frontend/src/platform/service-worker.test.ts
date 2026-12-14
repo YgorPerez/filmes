@@ -116,10 +116,10 @@ describe('the service worker, the build’s files', () => {
     const worker = await startWorker(ok)
     await worker.lifecycle('install')
 
-    await worker.get('/fonts/rubik-OFL.txt')
-    await worker.get('/fonts/rubik-OFL.txt')
+    await worker.get('/fonts/archivo-OFL.txt')
+    await worker.get('/fonts/archivo-OFL.txt')
 
-    expect(worker.fetched).toEqual(['/fonts/rubik-OFL.txt'])
+    expect(worker.fetched).toEqual(['/fonts/archivo-OFL.txt'])
   })
 
   it('does not keep a failed answer', async () => {

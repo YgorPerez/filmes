@@ -6,12 +6,12 @@ import { ACCOUNT_DELETION as COPY } from './account-deletion.copy'
 import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
 import { Panel } from './ds/panel'
-import { Alert } from './kit/status'
+import { Alert } from './ds/status'
 
 // "Excluir minha conta" (#606, research #590): what goes at once, what
 // stays for a while (the backups, with the date), what is not ours (Trakt),

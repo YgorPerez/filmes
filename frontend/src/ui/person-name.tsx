@@ -22,7 +22,7 @@ import { PERSON_NAME } from './person-name.copy'
 
 /** The field and its button; from the guide (`back="inicio"`), the answer
  * comes back home. */
-export function NameForm({
+function NameForm({
   slug,
   name,
   back,

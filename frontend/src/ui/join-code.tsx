@@ -1,12 +1,12 @@
 import { useEffect, useId, useState } from 'react'
 import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/join-code'
 import { buttonVariants } from './session-actions'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
-import { PostForm } from './kit/post-form'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { PostForm } from './post-form'
 import { JOIN_CODE } from './join-code.copy'
-import { BusyLabel } from './kit/busy-label'
-import { useHydrated } from './kit/fetch-form'
+import { BusyLabel } from './ds/busy-label'
+import { useHydrated } from './fetch-form'
 
 // "Tenho um código" (#646): on a TV browser or a borrowed phone, the
 // Session's six characters from under the Cartaz's QR instead of the long

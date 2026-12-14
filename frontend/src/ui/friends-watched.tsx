@@ -6,7 +6,7 @@ import { shortDate } from './dates'
 import { excerpt } from './excerpt'
 import { FEED } from './follow.copy'
 import { FRIENDS_WATCHED } from './friends-watched.copy'
-import { SpoilerFold } from './kit/spoiler-fold'
+import { SpoilerFold } from './spoiler-fold'
 
 // "Amigos que viram" (#600, map #459), on the film page: the latest public
 // Diário entry about the film of each Pessoa she follows (`friendsWatched`),

@@ -11,11 +11,11 @@ import {
 } from 'react'
 import { ratingField, type RatingRefusal } from '#/content/rating-form'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { useFetchForm, type Answered } from './kit/fetch-form'
-import { usePostedFeedback } from './kit/posted-feedback'
-import { Chip } from './kit/chip'
+import { useFetchForm, type Answered } from './fetch-form'
+import { usePostedFeedback } from './posted-feedback'
+import { Chip } from './ds/chip'
 import { Screen } from './ds/screen'
-import { PosterCover, TapeCase } from './kit/tape-case'
+import { PosterCover, TapeCase } from './ds/tape-case'
 import { Alert, Meta, PlainNotice, PostFailed } from './person-parts'
 import {
   lastTaken,
@@ -35,7 +35,7 @@ import { RatingDisc } from './person-marks'
 import { RatingScale } from './rating-scale'
 import { RatingSearch, type LoadRatings } from './rating-search'
 import { RATINGS } from './ratings.copy'
-import { FilmTitle } from './kit/film-title'
+import { FilmTitle } from './ds/film-title'
 import { foundTitle } from './search-items'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -541,7 +541,7 @@ function WrittenNote({
     <section className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
       <PlainNotice>{RATINGS.written(written)}</PlainNotice>
       {count >= goal && (
-        <p className="font-hand text-hand-large leading-tight text-ink">
+        <p className="font-ui text-hand-large leading-tight text-ink">
           {RATINGS.writtenNext}
         </p>
       )}
@@ -561,7 +561,7 @@ function WrittenNote({
 function GoalBlock({ goal, onMore }: { goal: number; onMore: () => void }) {
   return (
     <section className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
-      <p className="font-hand text-hand-large leading-tight text-ink">
+      <p className="font-ui text-hand-large leading-tight text-ink">
         {RATINGS.goal(goal)}
       </p>
       <p className="text-ink-2">{RATINGS.goalLead}</p>

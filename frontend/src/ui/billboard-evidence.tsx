@@ -6,14 +6,14 @@ import type {
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
 import { useId, type ReactNode } from 'react'
 import { BILLBOARD } from './billboard.copy'
-import { KitIcon } from './kit/icon'
+import { InlineIcon } from './ds/icons'
 import {
   AgainstMark,
   EvidenceDetails,
   EvidenceText,
   StrengthMark,
 } from './ds/evidence-line'
-import { Hint } from './kit/hint'
+import { Hint } from './ds/hint'
 import { noteWithConfidence } from './ds/nota'
 import { ExplainedPredicted } from './prediction-breakdown'
 import { usePredictionBreakdownLoader } from './prediction-breakdown-loader'
@@ -180,7 +180,7 @@ function MoreLines({
   return (
     <details className="group/more flex flex-col">
       <summary className="flex min-h-touch cursor-pointer list-none items-center gap-sm text-control-s text-fg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden">
-        <KitIcon
+        <InlineIcon
           name="chevron"
           className="size-4 shrink-0 text-fg-2 transition-[rotate] group-open/more:rotate-180 motion-reduce:transition-none"
         />

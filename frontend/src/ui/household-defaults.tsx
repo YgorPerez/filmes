@@ -5,8 +5,8 @@ import type {
 import { householdDefaultsPath } from '#/content/household-defaults'
 import type { DefaultsChoices } from '#/platform/household-defaults'
 import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { FoldRow } from './kit/fold-row'
-import { Alert, PlainNotice } from './kit/status'
+import { FoldRow } from './ds/fold-row'
+import { Alert, PlainNotice } from './ds/status'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './preset-summary'
 

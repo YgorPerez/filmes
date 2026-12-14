@@ -3,13 +3,13 @@ import type { ShowDone } from '#/content/show-progress'
 import { SEASONS_ANCHOR, SHOW_MARK_PATH } from '#/content/show-progress'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { PostForm } from './kit/post-form'
+import { PostForm } from './post-form'
 import { ShowDoneStatus, ShowFormFields } from './show-progress'
 import { personTarget } from './show-form-target'
 import { SHOW_SEASONS } from './show-seasons.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 import { MENU_ROW } from './ds/menu-row'
-import { RowMenu } from './kit/row-menu'
+import { RowMenu } from './ds/row-menu'
 
 // A Série de TV's seasons on its title page (#529): each season's episodes
 // (code, title, year and runtime), the ones the viewer watched marked, where

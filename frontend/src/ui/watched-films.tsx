@@ -4,7 +4,7 @@ import type { WatchedCard, WatchedRow } from '#/platform/feed'
 import { Icon } from './ds/icons'
 import { PosterCard } from './ds/poster-card'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
-import { MoreButton, type MorePages } from './kit/more-button'
+import { MoreButton, type MorePages } from './more-button'
 import { WATCHED } from './watched-films.copy'
 
 // What she watched outside the Diário (#1681, map #1676): every film of a

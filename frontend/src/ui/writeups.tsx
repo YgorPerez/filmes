@@ -6,8 +6,8 @@ import { EmptyState } from './ds/empty-state'
 import { SegmentedLinks } from './ds/segmented-links'
 import { CARD_ROW, FeedRow } from './feed'
 import { FEED_WORDS } from './follow.copy'
-import type { MorePages } from './kit/more-button'
-import { LoadMoreFoot, PagedList } from './kit/paged-list'
+import type { MorePages } from './more-button'
+import { LoadMoreFoot, PagedList } from './paged-list'
 import { WRITEUPS } from './writeups.copy'
 
 // Amigos' two tabs and its Resenhas (#1680, map #1676). Seguindo is the

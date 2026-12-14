@@ -3,9 +3,9 @@ import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { buttonVariants } from './session-actions'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { PostForm } from './kit/post-form'
+import { PostForm } from './post-form'
 import { STALE_SESSIONS } from './stale-sessions.copy'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 
 // Como foi? (#546): the open Sessões of the Dono from before today, each a
 // box asking how it went. "Contar como foi" opens the Feedback;

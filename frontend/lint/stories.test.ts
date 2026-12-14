@@ -26,27 +26,29 @@ describe('piecesWithoutStory', () => {
     expect(
       piecesWithoutStory(
         frontend({
-          'src/ui/badge.tsx': 'export const Badge = () => null',
-          'src/ui/button.tsx': 'export const Button = () => null',
-          'src/ui/button.stories.tsx': "import { Button } from './button'",
+          'src/ui/page.tsx': '',
+          'src/ui/page.stories.tsx': "import { Badge } from './ds/badge'",
+          'src/ui/ds/badge.tsx': 'export const Badge = () => null',
+          'src/ui/ds/button.tsx': 'export const Button = () => null',
+          'src/ui/ds/button.stories.tsx': "import { Button } from './button'",
         }),
       ),
-    ).toEqual(['src/ui/badge.tsx'])
+    ).toEqual(['src/ui/ds/badge.tsx'])
   })
 
   it('the story may live in another file and import through the `#/` alias', () => {
     expect(
       piecesWithoutStory(
         frontend({
-          'src/ui/guide.tsx': '',
-          'src/ui/section.tsx': '',
-          'src/ui/shadcn/button.tsx': '',
-          'src/ui/shelf.stories.tsx': [
-            "import { Guide } from '#/ui/guide'",
-            "import { Section } from '#/ui/section.tsx'",
+          'src/ui/ds/guide.tsx': '',
+          'src/ui/ds/section.tsx': '',
+          'src/ui/ds/shadcn/button.tsx': '',
+          'src/ui/ds/shelf.stories.tsx': [
+            "import { Guide } from '#/ui/ds/guide'",
+            "import { Section } from '#/ui/ds/section.tsx'",
           ].join('\n'),
-          'src/platform/storybook/controls.stories.tsx':
-            "import { Button } from '#/ui/shadcn/button'",
+          'src/ui/ds/controls.stories.tsx':
+            "import { Button } from '#/ui/ds/shadcn/button'",
         }),
       ),
     ).toEqual([])
@@ -56,13 +58,13 @@ describe('piecesWithoutStory', () => {
     expect(
       piecesWithoutStory(
         frontend({
-          'src/ui/a.tsx': "import { B } from './b'",
-          'src/ui/b.tsx': '',
-          'src/ui/b.test.tsx': "import { B } from './b'",
-          'src/ui/a.stories.tsx': "import { A } from './a'",
+          'src/ui/ds/a.tsx': "import { B } from './b'",
+          'src/ui/ds/b.tsx': '',
+          'src/ui/ds/b.test.tsx': "import { B } from './b'",
+          'src/ui/ds/a.stories.tsx': "import { A } from './a'",
         }),
       ),
-    ).toEqual(['src/ui/b.tsx'])
+    ).toEqual(['src/ui/ds/b.tsx'])
   })
 })
 
@@ -71,10 +73,10 @@ describe('piecesWithoutStory, on what needs no story', () => {
     expect(
       piecesWithoutStory(
         frontend({
-          'src/ui/brand.ts': '',
-          'src/ui/tokens.css': '',
-          'src/ui/x.test.tsx': '',
-          'src/ui/x.stories.tsx': '',
+          'src/ui/ds/brand.ts': '',
+          'src/ui/ds/tokens.css': '',
+          'src/ui/ds/x.test.tsx': '',
+          'src/ui/ds/x.stories.tsx': '',
         }),
       ),
     ).toEqual([])
@@ -84,14 +86,14 @@ describe('piecesWithoutStory, on what needs no story', () => {
     expect(
       piecesWithoutStory(
         frontend({
-          'src/ui/a.tsx': '',
-          'src/ui/a.stories.tsx': "import type { A } from './a'",
+          'src/ui/ds/a.tsx': '',
+          'src/ui/ds/a.stories.tsx': "import type { A } from './a'",
         }),
       ),
-    ).toEqual(['src/ui/a.tsx'])
+    ).toEqual(['src/ui/ds/a.tsx'])
   })
 
-  it('in the repository, every `src/ui/` piece has a story', () => {
+  it('in the repository, every `src/ui/ds/` piece has a story', () => {
     expect(piecesWithoutStory()).toEqual([])
   })
 })

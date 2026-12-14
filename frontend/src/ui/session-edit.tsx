@@ -9,7 +9,7 @@ import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { usePanel } from './dj-panel'
 import { chipMoods } from './dj-panel-moods'
 import { SessionFrame } from './session-frame'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './fetch-form'
 import {
   ACTION_BAR,
   STEP_FORM,

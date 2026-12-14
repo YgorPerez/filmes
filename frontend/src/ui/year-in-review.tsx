@@ -1,5 +1,5 @@
 import { titlePath } from '#/content/paths'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 import { StatsTitles } from './stats-ranking'
 import type {
   ReviewChoice,
@@ -21,10 +21,10 @@ import type {
 } from '#/platform/year-in-review'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './ds/film-cover'
 import { Screen } from './ds/screen'
 import { Panel } from './ds/panel'
-import { StatTile } from './kit/stat-tile'
+import { StatTile } from './ds/stat-tile'
 import { Alert } from './person-parts'
 import { hasShows } from './stats-kinds'
 import { StatsKindTabs } from './stats-tabs'
