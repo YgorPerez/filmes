@@ -141,7 +141,7 @@ test('she sees whom she follows on the film and logs that she saw it', async ({
   const friends = page.getByRole('region', { name: 'Amigos que viram' })
   await expect(
     friends.getByRole('link', { name: `${writer.name} viu` }),
-  ).toHaveAttribute('href', new RegExp(`^/u/${writer.slug}/viu/${FILM}$`))
+  ).toHaveAttribute('href', new RegExp(`^/u/${writer.slug}/historico/[^/]+$`))
   await expect(friends.getByText(WRITEUP)).toBeVisible()
   await expect(friends.getByLabel('nota 8 de 10')).toBeVisible()
   await snap(page, info, 'filme-amigos')

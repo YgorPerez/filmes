@@ -35,7 +35,7 @@ import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { TraktAccess } from '../sources/Trakt.ts'
 import { Sqlite, type Row, type SqliteError } from '../sqlite/Sqlite.ts'
-import { watchedTarget } from './targets.ts'
+import { watchedTarget } from './target-names.ts'
 import {
   hiddenNotice,
   visibilityFor,
@@ -521,3 +521,27 @@ export const historyWatch = (
       before = page.next
     }
   })
+
+/** Every watch of her Histórico the viewer sees; none of a Perfil the
+ * viewer does not see. */
+export const wholeHistory = (person: string, viewer: Viewer, before?: string) =>
+  Effect.gen(function* () {
+    const items: HistoryItem[] = []
+    let next = before
+    for (;;) {
+      const page = yield* history({
+        person,
+        viewer,
+        limit: HISTORY_PAGE_MAX,
+        ...(next !== undefined && { before: next }),
+      })
+      items.push(...page.items)
+      if (page.next === null) return items
+      next = page.next
+    }
+  }).pipe(
+    Effect.catchIf(
+      (error) => error._tag === 'EngineError' && error.code === 'not_found',
+      () => Effect.succeed([] as HistoryItem[]),
+    ),
+  )

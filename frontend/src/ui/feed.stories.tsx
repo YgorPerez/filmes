@@ -80,7 +80,7 @@ export const SessionPick: Story = {
     ).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Sal e Ferrugem' }),
-    ).toHaveAttribute('href', '/u/beto/viu/tt9000104')
+    ).toHaveAttribute('href', '/u/beto/historico/ja_visto%3Att9000104')
     await expect(page.getByText('0 curtidas · 1 comentário')).toBeVisible()
   },
 }
@@ -95,7 +95,7 @@ export const Watches: Story = {
     await expect(page.getByText(FEED.forgot)).toBeVisible()
     await expect(page.getByRole('link', { name: 'Cais 2' })).toHaveAttribute(
       'href',
-      '/u/caio/viu/tt9000201',
+      '/u/caio/historico/ja_visto%3Att9000201',
     )
     await expect(
       page.getByRole('link', { name: FEED.watchedMany('Beto', 3) }),
@@ -105,7 +105,10 @@ export const Watches: Story = {
     const film = page.getByRole('link', { name: 'Rio Abaixo' })
     await expect(film).not.toBeVisible()
     await userEvent.click(page.getByText(FEED.seeFilms(3)))
-    await expect(film).toHaveAttribute('href', '/u/beto/viu/tt9000303')
+    await expect(film).toHaveAttribute(
+      'href',
+      '/u/beto/historico/ja_visto%3Att9000303',
+    )
     await expect(page.getByLabelText(FEED.ratingLabel(6))).toBeVisible()
   },
 }

@@ -58,6 +58,13 @@ export const PROFILE = {
     of: 'Histórico de',
     private: 'Só você vê esta vez, e ninguém curte nem comenta.',
   },
+  /** An import day's page (#1747). */
+  importDay: {
+    private:
+      'Só você vê este dia: seu Histórico não aparece no Perfil, e ninguém curte nem comenta.',
+    /** The ones without a day, by the day they entered. */
+    entered: (date: string) => `sem dia, entraram em ${date}`,
+  },
 } as const
 
 export const PROFILE_SWITCH = {

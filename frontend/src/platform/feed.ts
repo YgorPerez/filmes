@@ -32,14 +32,14 @@ export type FeedScreenPage = {
 }
 
 /** The item a Curtida or a comment is about: a watch's own (the Diário
- * entry it was, #1744, or her watched mark of the film, #1678); an import
- * day has none until its page comes (#1747). */
-const targetOf = (item: FeedItem): string | null => {
+ * entry it was, #1744, or her watched mark of the film, #1678), an import
+ * day's (#1747). */
+const targetOf = (item: FeedItem): string => {
   switch (item.kind) {
     case 'list':
       return `list:${item.list.id}`
     case 'imports':
-      return null
+      return item.target
     default:
       return item.watch.target
   }
@@ -100,7 +100,7 @@ export async function feedPage(
       ? item.watches.map((watch) => watch.film)
       : (filmOf(item) ?? []),
   )
-  const targets = items.flatMap((item) => targetOf(item) ?? [])
+  const targets = items.map(targetOf)
   const [cards, counts] = await Promise.all([
     cardsById(engine, films),
     countsOf(engine, targets, viewer),
@@ -114,8 +114,7 @@ export async function feedPage(
     items: items.map((item): FeedCard => {
       const film = filmOf(item)
       const poster = (film && cards.get(film)?.poster) ?? null
-      const target = targetOf(item)
-      const count = target === null ? undefined : counts.get(target)
+      const count = counts.get(targetOf(item))
       const extra = { poster, ...(count && { counts: count }) }
       switch (item.kind) {
         case 'list':

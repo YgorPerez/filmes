@@ -20,7 +20,7 @@ import { Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import type { FeedPerson } from './feed.ts'
-import { watchedTarget } from './targets.ts'
+import { watchedTarget } from './target-names.ts'
 import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
 
 /** Items in a page when the request names no size. */

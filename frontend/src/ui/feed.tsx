@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
-import { watchedPath, watchPagePath } from '#/content/reaction-form'
+import { historyWatchPath, watchPagePath } from '#/content/reaction-form'
 import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
@@ -162,17 +162,15 @@ export function FeedRow({ item }: { item: FeedCard }) {
             {PROFILE.watch.reactions(counts.hearts, counts.comments)}
           </p>
         )}
-        {item.kind !== 'imports' && (
-          <a
-            href={href}
-            className={buttonClass({
-              variant: 'quiet',
-              className: '-ml-2 self-start',
-            })}
-          >
-            {item.kind === 'list' ? FEED.seeList : FEED.seeEntry}
-          </a>
-        )}
+        <a
+          href={href}
+          className={buttonClass({
+            variant: 'quiet',
+            className: '-ml-2 self-start',
+          })}
+        >
+          {item.kind === 'list' ? FEED.seeList : FEED.seeEntry}
+        </a>
       </div>
     </>
   )
@@ -229,15 +227,14 @@ const titleOf = (item: FeedCard) => {
   }
 }
 
-/** The page the card opens: the entry's, the Lista's, the watch's; an
- * import day's first film. */
+/** The page the card opens: the Lista's, the watch's, the import day's. */
 const hrefOf = (item: FeedCard) => {
   const { handle } = item.person
   switch (item.kind) {
     case 'list':
       return publicListPath(handle, item.list.id)
     case 'imports':
-      return watchedPath(handle, item.watches[0]?.film ?? '')
+      return historyWatchPath(handle, item.id)
     default:
       return watchPagePath(handle, item.watch)
   }

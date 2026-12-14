@@ -26,7 +26,14 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
 import { displayTitleSql } from '../catalog/title.ts'
-import { history, type HistoryItem, type HistorySource } from './history.ts'
+import {
+  history,
+  wholeHistory,
+  type HistoryItem,
+  type HistorySource,
+} from './history.ts'
+import { importDayId } from './history-day.ts'
+import { importDayTarget } from './target-names.ts'
 
 /** Items in a page of the Feed when the request names no size. */
 export const FEED_PAGE_SIZE = 20
@@ -117,6 +124,10 @@ export type FeedItem =
       readonly kind: 'imports'
       readonly at: string
       readonly person: FeedPerson
+      /** The import day's id (`historyDay`), what its page names. */
+      readonly id: string
+      /** What a Curtida or a comment names (`imports:...`). */
+      readonly target: string
       readonly source: HistorySource
       /** The day watched; `null` for the ones without ("não lembro"),
        * gathered by the day they entered. */
@@ -237,30 +248,6 @@ const followedBy = (viewer: string) =>
 
 const HISTORY_PAGE = 100
 
-/** Every watch of her Histórico the viewer sees; none of a Perfil the
- * viewer does not see. */
-export const wholeHistory = (person: string, viewer: string, before?: string) =>
-  Effect.gen(function* () {
-    const items: HistoryItem[] = []
-    let next = before
-    for (;;) {
-      const page = yield* history({
-        person,
-        viewer,
-        limit: HISTORY_PAGE,
-        ...(next !== undefined && { before: next }),
-      })
-      items.push(...page.items)
-      if (page.next === null) return items
-      next = page.next
-    }
-  }).pipe(
-    Effect.catchIf(
-      (error) => error._tag === 'EngineError' && error.code === 'not_found',
-      () => Effect.succeed([] as HistoryItem[]),
-    ),
-  )
-
 const watchOf = (item: HistoryItem): FeedWatch => ({
   id: item.id,
   film: item.film,
@@ -281,10 +268,6 @@ const watchOf = (item: HistoryItem): FeedWatch => ({
 
 /** Where a watch sits on the timeline. */
 const atOf = (item: HistoryItem) => item.day ?? item.recorded
-
-/** A source of hers that is an import, whose days gather. */
-const imported = (item: HistoryItem) =>
-  item.source.kind !== 'app' && item.source.kind !== 'session'
 
 const DIARY_TARGET = 'diary:'
 
@@ -393,8 +376,8 @@ const watchRows = (
             with: company,
           })),
       })
-    else if (imported(item)) {
-      const day = `${item.source.kind} ${item.source.name}\n${item.day ?? '-'} ${at}`
+    else if (importDayId(item) !== null) {
+      const day = importDayId(item) ?? ''
       days.set(day, [...(days.get(day) ?? []), item])
     } else
       rows.push({
@@ -404,14 +387,20 @@ const watchRows = (
           Effect.succeed({ kind: 'watch', at, person, watch: watchOf(item) }),
       })
   }
-  for (const [group, watches] of days) {
+  for (const [id, watches] of days) {
     const first = watches[0]!
     const at = atOf(first)
+    const target = importDayTarget(owner, id)
+    if (
+      watches.length > 1 &&
+      !rule.canSee({ owner, visibility: 'public', hidden: false, target })
+    )
+      continue
     rows.push({
       key:
         watches.length === 1
           ? keyOf(at, 'w', tieOf(owner, first))
-          : keyOf(at, 'i', `${owner} ${group.replace('\n', ' ')}`),
+          : keyOf(at, 'i', `${owner} ${id}`),
       owner,
       build: (person) =>
         Effect.succeed(
@@ -421,6 +410,8 @@ const watchRows = (
                 kind: 'imports',
                 at,
                 person,
+                id,
+                target,
                 source: { ...first.source, session: null },
                 day: first.day,
                 watches: watches.map(watchOf),

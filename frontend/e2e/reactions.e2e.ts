@@ -94,12 +94,12 @@ test('one Conta hearts and comments on another’s watch, which she removes', as
     // B's first login makes her Conta, and so her Perfil.
     await loginAs(bPage, b.email)
     await writeEntry(b.slug)
-    const path = `/u/${b.slug}/viu/tt9000101`
-
     await loginAs(page, a.email)
     await page.goto(`/u/${b.slug}`)
     await page.getByRole('link', { name: 'O Farol de Areia (2012)' }).click()
-    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    // The watch's own page (#1747).
+    await expect(page).toHaveURL(new RegExp(`/u/${b.slug}/historico/[^/?]+$`))
+    const path = new URL(page.url()).pathname
 
     const heart = page.getByRole('button', { name: /^Curtir · 0 curtidas/ })
     await heart.click()

@@ -127,6 +127,8 @@ export const FEED_IMPORTS: FeedCard = {
   at: '2023-03-12',
   person: BETO,
   poster: null,
+  id: 'letterboxd.2023-03-12',
+  target: 'imports:beto.letterboxd.2023-03-12',
   day: '2023-03-12',
   source: { kind: 'letterboxd', name: 'Letterboxd de Beto', session: null },
   watches: [

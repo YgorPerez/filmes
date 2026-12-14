@@ -1,4 +1,5 @@
 import {
+  history,
   makeEngine,
   signIn,
   type Engine,
@@ -13,6 +14,8 @@ import { watch } from '../../../packages/engine/test/social/watch.ts'
 import { Route as Switch } from '#/routes/perfil/publico'
 import type { Owner } from './owners'
 import {
+  historyDayPage,
+  historyWatchPage,
   profileAction,
   profilePage,
   profileSwitch,
@@ -87,6 +90,28 @@ it('shows anyone her name and counts her public Histórico, never a "só eu" wat
   })
   expect(page).not.toHaveProperty('diary')
   expect(JSON.stringify(page)).not.toContain('@')
+})
+
+it('opens any watch by its own id, and an import day only where there is one (#1747)', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await fixture.ok(watch('ana', { film: 'tt9000101', rating: 9 }), {}, ana.as)
+  const [item] = (await fixture.ok(history({ person: 'ana', viewer: null })))
+    .items
+
+  const page = await withEngine(fixture, (engine) =>
+    historyWatchPage(engine, 'ana', item!.id, null),
+  )
+  expect(page).toMatchObject({
+    kind: 'watch',
+    author: { handle: 'ana', name: 'Ana' },
+    watch: { film: 'tt9000101', target: 'seen:ana.tt9000101' },
+  })
+  expect(
+    await withEngine(fixture, (engine) =>
+      historyDayPage(engine, 'ana', 'letterboxd.2023-03-12', null),
+    ),
+  ).toBe('unknown')
 })
 
 it('is unknown for a handle with no Perfil, and for a closed one to others', async () => {

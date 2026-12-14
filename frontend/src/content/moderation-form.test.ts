@@ -91,6 +91,15 @@ describe('an admin’s Ocultar of an item', () => {
 describe('where the Moderação forms go back', () => {
   it('go back only to a page of the site that shows them', () => {
     expect(moderationBack(form({ voltar: '/u/beto' }))).toBe('/u/beto')
+    // A watch of the Histórico and an import day (#1747).
+    for (const voltar of [
+      '/u/beto/historico/ja_visto%3A0123456789ab',
+      '/u/beto/historico/letterboxd.2023-03-12',
+    ])
+      expect(moderationBack(form({ voltar }))).toBe(voltar)
+    expect(
+      moderationBack(form({ voltar: '/u/beto/historico/x%2F%2Fhost' })),
+    ).toBe('/meu-gosto')
     expect(moderationBack(form({ voltar: '/meu-gosto' }))).toBe('/meu-gosto')
     expect(moderationBack(form({ voltar: '/operacoes' }))).toBe('/operacoes')
     for (const voltar of [

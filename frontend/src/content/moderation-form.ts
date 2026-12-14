@@ -142,11 +142,12 @@ export function parseModeration(form: FormData): ModerationAction | undefined {
     : undefined
 }
 
-/** The pages a Moderação form goes back to: a Perfil, and the pages of an
- * entry of her Diário, of a Lista and of a film she watched (#1682), whose
- * comments it reports (#602), and Bloqueados (#993). */
+/** The pages a Moderação form goes back to: a Perfil, and the pages of a
+ * watch or an import day of her Histórico (#1747: a fato id, its `:` as
+ * `%3A`, or `<kind>.<day>`), of a Lista and of a film she watched (#1682),
+ * whose comments it reports (#602), and Bloqueados (#993). */
 const BACK =
-  /^\/(?:meu-gosto|operacoes|amigos\/bloqueados|u\/[a-z0-9-]+(?:\/(?:diario|historico|lista|viu)\/[0-9a-z-]+)?)$/
+  /^\/(?:meu-gosto|operacoes|amigos\/bloqueados|u\/[a-z0-9-]+(?:\/(?:diario|lista|viu)\/[0-9a-z-]+|\/historico\/[\w.-]+(?:%3A[\w.-]+)*)?)$/
 
 /** The page in `voltar`, when it is one of them; Meu gosto otherwise. */
 export const moderationBack = (form: FormData): string => {
