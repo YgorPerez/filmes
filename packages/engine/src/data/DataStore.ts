@@ -257,12 +257,12 @@ export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
               )
               .pipe(Effect.tap(() => pusher.kick))
           },
-          transactionFiles: (options, use) =>
+          transactionFiles: (options, body) =>
             Effect.gen(function* () {
               const paths = new Set<string>()
               const database = yield* env.path('database')
-              const run = (db: Parameters<typeof use>[0]) =>
-                withGitPaths(pusher.openRepo, options, paths, use(db))
+              const run = (db: Parameters<typeof body>[0]) =>
+                withGitPaths(pusher.openRepo, options, paths, body(db))
               if (yield* Effect.sync(() => existsSync(database)))
                 return yield* sqlite.writeScoped(() => paths, run)
               return yield* sqlite.exclusiveScoped(() => paths, run(null))
