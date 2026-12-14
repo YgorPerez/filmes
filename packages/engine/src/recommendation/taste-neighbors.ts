@@ -88,6 +88,9 @@ export interface TastePrediction {
   /** The standard deviation of each neighbour's calibrated percentile
    * read on her scale, 1 to 10: how uncertain `value` is. */
   readonly deviation: number
+  /** How far the Calibração misses her own Notas, 1 to 10 (#1723): the
+   * same for every film of hers. */
+  readonly residual: number
 }
 
 /** Her Notas, without a pairwise answer's: it says only which of two
@@ -437,6 +440,7 @@ export const predict = (
   scale: RatingScale,
   calibration: PredictionCalibration,
   raters: ReadonlyArray<Rater>,
+  residual = 0,
 ): TastePrediction | null => {
   if (raters.length < MIN_TASTE_RATERS) return null
   const percentiles = raters.map((r) => r.percentile)
@@ -456,7 +460,32 @@ export const predict = (
     deviation: deviation(
       percentiles.map((p) => onHerScale(scale, calibrate(calibration, p))!),
     ),
+    residual,
   }
+}
+
+/** How far the Calibração misses her own Notas (#1723): the root mean
+ * square, on her 1 to 10, of the calibrated prediction of each film she
+ * rated against twice her Nota, pulled toward `prior_deviation` as the
+ * neighbours' deviation is (`prediction-confidence.ts`); 0 with no film
+ * to measure it on. */
+const calibrationResidual = (
+  scale: RatingScale,
+  calibration: PredictionCalibration,
+  comparisons: ReadonlyArray<{ predicted: number; rating: number }>,
+  weights: Weights,
+): number => {
+  const n = comparisons.length
+  if (n === 0) return 0
+  const { prior_raters, prior_deviation } = weights.prediction_confidence
+  const squares = comparisons.map(({ predicted, rating }) => {
+    const value = onHerScale(scale, calibrate(calibration, predicted))
+    return value === null ? 0 : (value - 2 * rating) ** 2
+  })
+  return Math.sqrt(
+    (n * mean(squares) + prior_raters * prior_deviation ** 2) /
+      (n + prior_raters),
+  )
 }
 
 /** Her taste neighbours on the round's Candidates: her scale, her
@@ -465,6 +494,8 @@ export const predict = (
 export interface RoundRaters {
   readonly scale: RatingScale
   readonly calibration: PredictionCalibration
+  /** How far the calibration misses her own Notas, 1 to 10 (#1723). */
+  readonly residual: number
   readonly neighbors: number
   readonly byFilm: ReadonlyMap<string, ReadonlyArray<Rater>>
 }
@@ -511,11 +542,18 @@ export const roundRaters = (
       round.weights,
       round.today,
     )
+    const calibration = fitCalibration(
+      comparisons,
+      round.weights.prediction_calibration.pseudo_count,
+    )
     return {
       scale,
-      calibration: fitCalibration(
+      calibration,
+      residual: calibrationResidual(
+        scale,
+        calibration,
         comparisons,
-        round.weights.prediction_calibration.pseudo_count,
+        round.weights,
       ),
       neighbors: neighbors.length,
       byFilm: yield* ratedBy(round, neighbors),
@@ -540,10 +578,13 @@ export const predictRatings = (
     predictions.set(round, ofRound)
     const cached = ofRound.get(person)
     if (cached !== undefined) return cached
-    const { scale, calibration, byFilm } = yield* roundRaters(round, person)
+    const { scale, calibration, residual, byFilm } = yield* roundRaters(
+      round,
+      person,
+    )
     const out = new Map<string, TastePrediction>()
     for (const [film, raters] of byFilm) {
-      const prediction = predict(scale, calibration, raters)
+      const prediction = predict(scale, calibration, raters, residual)
       if (prediction !== null) out.set(film, prediction)
     }
     ofRound.set(person, out)

@@ -19,8 +19,18 @@
 // Lançamentos' and the Aposta shelf go by it; the Recomendação does not,
 // since the neighbours' Evidence already reads raters and agreement.
 //
-// Both read the deviation rounded to 2 places, as the Session keeps it, so
-// a Cartaz read from a version says what the Recomendação said.
+// The standard error says how well the neighbours' mean is known, not
+// where her own Nota falls: the Calibração's line misses her own Notas by
+// `residual` (the root mean square, on her 1 to 10, of what it predicted
+// for the films she rated), and that error stays with any number of
+// neighbours. The error the confidence and the safe score read is both,
+// √(standard error² + residual²) (#1723). Before, a calibration whose
+// slope fell to 0 gave every film the same Nota prevista with no spread,
+// and Explorar said "previsto 8,5 · 100%" on every card.
+//
+// Both read the deviation and the residual rounded to 2 places, as the
+// Session keeps them, so a Cartaz read from a version says what the
+// Recomendação said.
 
 import { pyRound } from '../compat/index.ts'
 import type { Weights } from '../runtime/Weights.ts'
@@ -35,6 +45,9 @@ export interface ConfidenceInput {
   readonly raters: number
   /** The standard deviation of their readings on her scale, 1 to 10. */
   readonly deviation: number
+  /** How far the Calibração misses her own Notas, 1 to 10; 0 (or absent,
+   * a version kept before #1723) with no film to measure it on. */
+  readonly residual?: number
 }
 
 export interface PredictionConfidence {
@@ -61,15 +74,16 @@ const erf = (x: number): number => {
 }
 
 const standardError = (
-  { raters, deviation }: ConfidenceInput,
+  { raters, deviation, residual = 0 }: ConfidenceInput,
   weights: ConfidenceWeights,
 ): number => {
   const { prior_raters, prior_deviation } = weights
   const d = pyRound(deviation, 2)
+  const r = pyRound(residual, 2)
   const variance =
     (raters * d * d + prior_raters * prior_deviation * prior_deviation) /
     (raters + prior_raters)
-  return Math.sqrt(variance / raters)
+  return Math.sqrt(variance / raters + r * r)
 }
 
 /** How sure a Nota prevista is, and its safe score. */

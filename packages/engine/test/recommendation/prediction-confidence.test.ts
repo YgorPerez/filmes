@@ -5,11 +5,14 @@
 // (1,71), which they put a little higher (6,87 against 6,8).
 //
 // The worked numbers, with `prior_raters = 1` and `prior_deviation = 2`:
-// Maré Baixa's spread is √((5 × 0,45² + 2²) / 6) = 0,914, its standard
-// error 0,914 / √5 = 0,409, its confidence erf(1 / (0,409 × √2)) = 0,99
-// and its safe score 6,8 − 0,41 = 6,39. Pequenos Milagres's spread is
-// √((5 × 1,71² + 2²) / 6) = 1,762, its error 0,788, its confidence
-// erf(1 / (0,788 × √2)) = 0,80 and its safe score 6,87 − 0,79 = 6,08.
+// Maré Baixa's spread is √((5 × 0,45² + 2²) / 6) = 0,914 and its standard
+// error 0,914 / √5 = 0,409. Pequenos Milagres's spread is
+// √((5 × 1,71² + 2²) / 6) = 1,762 and its standard error 0,788. Her
+// Calibração misses her own Notas by 1,61 (#1723), an error that stays
+// with any number of neighbours: Maré Baixa's error is
+// √(0,409² + 1,61²) = 1,661, its confidence erf(1 / (1,661 × √2)) = 0,45
+// and its safe score 6,8 − 1,66 = 5,14; Pequenos Milagres's is
+// √(0,788² + 1,61²) = 1,793, 0,42 and 6,87 − 1,79 = 5,08.
 import { describe, expect, test } from 'vite-plus/test'
 import {
   billboardModel,
@@ -43,11 +46,12 @@ describe('the confidence of the Nota prevista', () => {
       value: 6.8,
       raters: 5,
       deviation: 0.45,
-      confidence: 0.99,
+      residual: 1.61,
+      confidence: 0.45,
     })
     expect(
       film(out, 'Pequenos Milagres').predictedRating?.['iara'],
-    ).toMatchObject({ value: 6.87, raters: 5, confidence: 0.8 })
+    ).toMatchObject({ value: 6.87, raters: 5, confidence: 0.42 })
   })
 })
 
@@ -68,13 +72,14 @@ describe('the confidence of the Nota prevista', () => {
     expect(page.viewer?.predicted).toMatchObject({
       text: '6,8',
       raters: 5,
-      confidence: 0.99,
+      confidence: 0.45,
     })
     expect(prediction?.confidence).toEqual({
-      value: 0.99,
+      value: 0.45,
       deviation: 0.45,
+      residual: 1.61,
       margin: 1,
-      safe: 6.39,
+      safe: 5.14,
     })
   })
 
@@ -87,12 +92,13 @@ describe('the confidence of the Nota prevista', () => {
       { owner: 'iara' },
     )
 
-    // The neighbours gone, the version keeps its raters and deviation.
+    // The neighbours gone, the version keeps its raters, deviation and
+    // residual.
     const model = await fixture.ok(billboardModel({ session: session.id }))
 
     const card = model.films.find((f) => f.id === PEQUENOS_MILAGRES)
     expect(card?.predictedRatings).toEqual([
-      { person: 'iara', value: 6.87, text: '6,9', raters: 5, confidence: 0.8 },
+      { person: 'iara', value: 6.87, text: '6,9', raters: 5, confidence: 0.42 },
     ])
   })
 })
@@ -115,19 +121,19 @@ describe('the safe score', () => {
     const fixture = useFixture()
     const films = await predictedOrder(fixture, '1.0')
 
-    // 6,39 against 6,08: Maré Baixa first, though its prediction is lower.
+    // 5,14 against 5,08: Maré Baixa first, though its prediction is lower.
     expect(place(films, MARE_BAIXA)).toBeLessThan(
       place(films, PEQUENOS_MILAGRES),
     )
     expect(films.find((f) => f.id === MARE_BAIXA)).toMatchObject({
       predicted: 6.8,
-      confidence: 0.99,
-      safe: 6.39,
+      confidence: 0.45,
+      safe: 5.14,
     })
     expect(films.find((f) => f.id === PEQUENOS_MILAGRES)).toMatchObject({
       predicted: 6.87,
-      confidence: 0.8,
-      safe: 6.08,
+      confidence: 0.42,
+      safe: 5.08,
     })
     const safe = films.flatMap((f) => (f.safe == null ? [] : [f.safe]))
     expect(safe).toEqual(safe.toSorted((a, b) => b - a))

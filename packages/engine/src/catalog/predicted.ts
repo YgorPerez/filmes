@@ -53,7 +53,12 @@ export const predictedFor = (
         const predicted: Predicted = {
           value,
           ...predictionConfidence(
-            { value, raters: p.raters, deviation: p.deviation },
+            {
+              value,
+              raters: p.raters,
+              deviation: p.deviation,
+              residual: p.residual,
+            },
             weights.prediction_confidence,
           ),
         }

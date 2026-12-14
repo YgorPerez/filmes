@@ -44,14 +44,16 @@ export const BREAKDOWN = {
       return `${theirs} dão notas mais baixas que ${than}: somamos ${decimal(shift)}.`
     return `Com ${plural(films, 'filme', 'filmes')} para comparar, a Calibração não mexe nesta nota.`
   },
-  /** How sure the Nota prevista is (#1702), and why. */
+  /** How sure the Nota prevista is (#1702), and why: also how far the
+   * prediction misses her own Notas (#1723). */
   confidence: (
     who: string,
     confidence: number,
     deviation: number,
     margin: number,
+    residual = 0,
   ) =>
-    `Confiança: ${Math.round(confidence * 100)}%. É a chance de ${isYou(who) ? 'a sua nota' : `a nota de ${who}`} ficar a até ${margin.toLocaleString('pt-BR')} ${margin === 1 ? 'ponto' : 'pontos'} desta: sobe com mais vizinhos e quando eles concordam (as notas deles variam ${decimal(deviation)} para cima ou para baixo).`,
+    `Confiança: ${Math.round(confidence * 100)}%. É a chance de ${isYou(who) ? 'a sua nota' : `a nota de ${who}`} ficar a até ${margin.toLocaleString('pt-BR')} ${margin === 1 ? 'ponto' : 'pontos'} desta: sobe com mais vizinhos e quando eles concordam (as notas deles variam ${decimal(deviation)} para cima ou para baixo)${residual > 0 ? ` e cai quando a previsão erra ${isYou(who) ? 'as suas notas' : `as notas de ${who}`} (nos filmes ${isYou(who) ? 'a que você deu nota' : 'a que deu nota'}, ela erra ${decimal(residual)} em média).` : '.'}`,
   /** The safe score (#1702), the order of Explorar's Nota prevista. */
   safe: (safe: number) =>
     `Nota segura: ${decimal(safe)}, a prevista descontada a dúvida. É a ordem pela Nota prevista no Explorar.`,
