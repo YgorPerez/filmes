@@ -1,7 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import {
   createRootRouteWithContext,
+  Asset,
   HeadContent,
+  useTags,
   Outlet,
   Scripts,
   useLocation,
@@ -19,8 +21,8 @@ import { useServiceWorker } from '#/ui/service-worker'
 import { OutsideShell } from '#/ui/outside-shell'
 import { titleOf } from '#/ui/page-title'
 
-// The root route is never split: what it imports loads on every page,
-// `/entrar` too. The app shell (its search, menu and tabs) loads only when a
+// The root route is never split: what it imports loads on every hydrated
+// page. The app shell (its search, menu and tabs) loads only when a
 // Dono meets the 404 here; every other Dono page gets it from `_owner`'s
 // chunk (#898).
 const AppShell = lazy(async () => ({
@@ -82,18 +84,32 @@ function RootNotFound() {
   )
 }
 
+// A direct visit to Entrar only needs ordinary links. Keep the head (including
+// the manifest and CSS) and register the worker without booting the SPA.
+function LoginHead() {
+  return useTags().map((tag) =>
+    tag.tag === 'link' && tag.attrs?.rel === 'modulepreload' ? null : (
+      <Asset {...tag} key={JSON.stringify(tag)} />
+    ),
+  )
+}
+
 function Root() {
+  const { pathname } = useLocation()
+  const staticLogin = import.meta.env.SSR && pathname === '/entrar'
   useServiceWorker()
   useClientLinks()
   useTrackCameFrom()
   return (
     <html lang="pt-BR">
-      <head>
-        <HeadContent />
-      </head>
+      <head>{staticLogin ? <LoginHead /> : <HeadContent />}</head>
       <body>
         <Outlet />
-        <Scripts />
+        {staticLogin ? (
+          <script>{`if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
+        ) : (
+          <Scripts />
+        )}
       </body>
     </html>
   )
