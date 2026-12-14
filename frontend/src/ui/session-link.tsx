@@ -1,26 +1,518 @@
+import { joinCodeSubmit } from '#/content/link-mutations'
+import {
+  useEffect,
+  useId,
+  useState,
+  useRef,
+  type FormEvent,
+  type ReactNode,
+  Fragment,
+} from 'react'
+import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/join-code'
+import { buttonVariants, SESSIONS, TONIGHT } from './session-actions'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { ValidatedForm, MutationForm } from './post-form'
+import { JOIN_CODE, GUEST_IMPORT } from './guest-import-refusals'
+import { BusyLabel } from './ds/busy-label'
+import { useHydrated } from './mutation-submit'
 import { AppLink } from './ds/button'
-import { useId, type ReactNode } from 'react'
+import { attendeeEditSubmit } from '#/content/session-mutations'
+import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-search'
+import type { PersonCreateRefusal } from '#/content/person-action'
+import { sessionPath } from '#/content/session-paths'
+import type { SessionItem, SessionPerson } from '#/platform/sessions'
+import { AttendeeCombobox, AttendeeSelect } from './attendee-combobox'
+import { SessionFrame, SessionDate, Avatars } from './session-frame'
+import { Option } from './ds/option'
+import { Alert } from './ds/status'
+import { PEOPLE } from './people-labels'
+import { Section, ActionTextField } from './person-parts'
 import type { LinkPerson, SessionLinkView } from '#/platform/session-link'
 import { hasVoted } from './link-votes'
 import { weekdayDate } from './dates'
-import { buttonVariants } from './session-actions'
 import { ChipAgeRating } from './age-rating'
 import { Chip } from './ds/chip'
 import { Icon as DsIcon } from './ds/icons'
-import { GUEST_IMPORT } from './guest-link.copy'
 import { GuestTasteInvite } from './guest-link'
 import { Avatar } from './ds/avatar'
-import { ShelfLabel } from './session-marks'
-import { SessionDate } from './session-parts'
+import { ShelfLabel, FilmCover } from './session-marks'
 import { joinDurations } from './billboard-request'
-import { FilmCover } from './session-marks'
-import { NOMINATE } from './nominate.copy'
-import { PARTICIPATION } from './session-link.copy'
-import { sessionPath } from '#/content/session-paths'
+import { NOMINATE } from './seen-check-tiles'
+import { PARTICIPATION } from './session-names'
 import { SessionAllYes } from './session-all-yes'
 import { SessionTonight } from './session-tonight'
-import { TONIGHT } from './session-tonight.copy'
-import { VOTES } from './session-votes.copy'
+import { VOTES } from './vote-sides'
+import { personPath } from '#/content/paths'
+
+// "Tenho um código" (#646): on a TV browser or a borrowed phone, the
+// Session's six characters from under the Cartaz's QR instead of the long
+// link. A plain form: it works before the JavaScript. The field keeps one
+// width, empty or with its error under it (#1357).
+
+type JoinCodeFormProps = {
+  refusal?: JoinCodeRefusal
+  /** With `espera`, the seconds the field stays off (#1425). */
+  wait?: number
+  page?: boolean
+}
+
+/** A minute, when the address does not say the wait. */
+const MINUTE_S = 60
+
+/** Whether the wait of `espera` still runs: on from the page's first
+ * paint after the JavaScript, off when its seconds are up. Before the
+ * JavaScript, never: a field left off would stay off, and the server
+ * says the wait again anyway. */
+function useWaiting(refusal: JoinCodeRefusal | undefined, wait?: number) {
+  const hydrated = useHydrated()
+  const [over, setOver] = useState(false)
+  const seconds = refusal === 'espera' ? (wait ?? MINUTE_S) : 0
+  useEffect(() => {
+    if (seconds === 0) return
+    const timer = window.setTimeout(() => setOver(true), seconds * 1000)
+    return () => window.clearTimeout(timer)
+  }, [seconds])
+  return { waiting: hydrated && seconds > 0 && !over, over }
+}
+
+/** The field, with why the server sent the last code back. `page`: it is
+ * the whole page (no link at all), so its title is the page's. */
+export function JoinCodeForm({
+  refusal,
+  wait,
+  page = false,
+}: JoinCodeFormProps) {
+  const heading = useId()
+  // Too many wrong codes (#1425): the field and Entrar stay off for the
+  // rest of the minute, and the words go once it is up.
+  const { waiting, over } = useWaiting(refusal, wait)
+  const said = refusal === 'espera' && over ? undefined : refusal
+  const problem = useId()
+  const Title = page ? 'h1' : 'h2'
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-sm">
+      <Title
+        id={heading}
+        className={`${page ? 'text-display font-stretch-condensed' : 'text-title-s'}`}
+      >
+        {JOIN_CODE.title}
+      </Title>
+      <p className="max-w-[60ch] text-pretty text-fg-2">{JOIN_CODE.lead}</p>
+      <ValidatedForm
+        submit={joinCodeSubmit}
+        action={JOIN_CODE_ACTION}
+        label={JOIN_CODE.title}
+        className="flex flex-col gap-md"
+      >
+        {(busy) => (
+          <>
+            <FieldLabel
+              label={JOIN_CODE.label}
+              hint={JOIN_CODE.hint}
+              error={said && { id: problem, text: JOIN_CODE.refusals[said] }}
+            >
+              <input
+                type="text"
+                name="codigo"
+                required
+                maxLength={9}
+                autoComplete="off"
+                autoCapitalize="characters"
+                inputMode="text"
+                enterKeyHint="go"
+                autoCorrect="off"
+                spellCheck={false}
+                disabled={waiting}
+                aria-invalid={said ? true : undefined}
+                aria-describedby={said ? problem : undefined}
+                className={`${FIELD} w-[280px] max-w-full text-display font-stretch-condensed tracking-widest uppercase`}
+              />
+            </FieldLabel>
+            <button
+              type="submit"
+              disabled={busy || waiting}
+              className={buttonVariants({ className: 'self-start' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={JOIN_CODE.enter}
+                pending={JOIN_CODE.entering}
+              />
+            </button>
+          </>
+        )}
+      </ValidatedForm>
+    </section>
+  )
+}
+
+/** What "Acrescentar" under the Presentes came back with (#971): the slug
+ * of the Pessoa it made, or why not and the name typed. */
+export type PersonAdded = {
+  person?: string
+  refusal?: PersonCreateRefusal
+  typed?: string
+}
+
+/** The Presentes checked, kept as the Dono checks them: the links of
+ * "Poucas Notas" follow them (#971). */
+function useChecked(
+  people: readonly SessionPerson[],
+  selected: readonly string[] | undefined,
+) {
+  const attending = selected && new Set(selected)
+  const starts = (person: SessionPerson) =>
+    attending ? attending.has(person.person) : person.owner
+  const [checked, setChecked] = useState(
+    () => new Set(people.filter(starts).map((p) => p.person)),
+  )
+  const onChange = (event: FormEvent<HTMLDivElement>) => {
+    const input = event.target as HTMLInputElement
+    if (input.name !== 'presentes' || input.type !== 'checkbox') return
+    setChecked((now) => {
+      const next = new Set(now)
+      if (input.checked) next.add(input.value)
+      else next.delete(input.value)
+      return next
+    })
+  }
+  return { starts, checked, onChange }
+}
+
+/** The Pessoas the combobox gave, in the order picked (#1156): each
+ * becomes a chip, marked by a click of its own, so the form hears it as
+ * any other mark. */
+function usePicked() {
+  const [picked, setPicked] = useState<readonly string[]>([])
+  const chips = useRef<HTMLDivElement>(null)
+  const marked = useRef(new Set<string>())
+  const last = picked.at(-1)
+  useEffect(() => {
+    if (last === undefined || marked.current.has(last)) return
+    marked.current.add(last)
+    const input = [
+      ...(chips.current?.querySelectorAll<HTMLInputElement>(
+        'input[name="presentes"]',
+      ) ?? []),
+    ].find((chip) => chip.value === last)
+    if (input && !input.checked) input.click()
+    input?.focus()
+  }, [last])
+  const pick = (slug: string) =>
+    setPicked((now) => (now.includes(slug) ? now : [...now, slug]))
+  return { picked, chips, pick }
+}
+
+/** The Pessoas apart: the chips (the Dono, the `fixed` ones and whoever
+ * the combobox gave, in the order picked) and the rest, who wait in the
+ * combobox. */
+function splitPeople(
+  people: readonly SessionPerson[],
+  fixed: ReadonlySet<string>,
+  picked: readonly string[],
+) {
+  const shown = [
+    ...people.filter((p) => p.owner || fixed.has(p.person)),
+    ...picked.flatMap(
+      (slug) =>
+        people.find((p) => p.person === slug && !p.owner && !fixed.has(slug)) ??
+        [],
+    ),
+  ]
+  const chipped = new Set(shown.map((p) => p.person))
+  return { shown, rest: people.filter((p) => !chipped.has(p.person)) }
+}
+
+/** A Presente's chip: her name. The Dono looking gets no tag: it is her
+ * own chip, and "Dono" is jargon there (#1460). */
+function PersonChip({
+  person,
+  checked,
+}: {
+  person: SessionPerson
+  checked: boolean
+}) {
+  return (
+    <Option name="presentes" value={person.person} defaultChecked={checked}>
+      {person.name}
+    </Option>
+  )
+}
+
+type AttendeeOptionsProps = {
+  people: readonly SessionPerson[]
+  selected?: readonly string[]
+  /** The Casa's members, by slug: chips even when not marked. */
+  chips?: readonly string[]
+  /** The Casas to start from (Nova Sessão). */
+  household?: ReactNode
+  /** Nova Sessão's "Criar pessoa nova" (#971): a Pessoa made in place.
+   * Absent, nobody is made here. */
+  add?: PersonAdded
+  /** "Acrescentar" is running. */
+  busy?: boolean
+  /** On Nova Sessão's first step (#1480), whose question is the title:
+   * no card nor heading of its own. */
+  bare?: boolean
+}
+
+/** "Quem vai assistir?" (#1156): the chips are the Dono, the members of
+ * the Casa chosen (`chips`), who was already marked and whoever the
+ * combobox gave; everyone else of `people` waits in the combobox, a select
+ * before the JavaScript. `household` is the Casa's row, at the top. */
+export function AttendeeOptions({
+  people,
+  selected,
+  chips: members = [],
+  household,
+  add,
+  busy = false,
+  bare = false,
+}: AttendeeOptionsProps) {
+  const live = useHydrated()
+  const { starts, checked, onChange } = useChecked(people, selected)
+  const { picked, chips, pick } = usePicked()
+  const [creating, setCreating] = useState<string | null>(null)
+  const fixed = new Set([...members, ...(selected ?? [])])
+  if (add?.person) fixed.add(add.person)
+  const { shown, rest } = splitPeople(people, fixed, picked)
+  // With nobody left to call, the name field is there at once: a new
+  // account has only herself (#971).
+  const asksName =
+    add && (!live || creating !== null || add.refusal || rest.length === 0)
+  const body = (
+    <>
+      {household}
+      <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
+        {shown.map((person) => (
+          <PersonChip
+            key={person.person}
+            person={person}
+            checked={starts(person)}
+          />
+        ))}
+      </div>
+      {live ? (
+        rest.length > 0 && (
+          <AttendeeCombobox
+            options={rest}
+            onPick={pick}
+            onCreate={add && ((typed) => setCreating(typed))}
+          />
+        )
+      ) : (
+        <AttendeeSelect options={rest} />
+      )}
+      {asksName && (
+        <AddPerson
+          key={creating ?? ''}
+          add={add}
+          typed={creating ?? undefined}
+          focus={creating !== null}
+          busy={busy}
+        />
+      )}
+      {add && <Added people={people} add={add} />}
+      <FewRatings
+        people={people.filter((p) => p.ratingMode && checked.has(p.person))}
+      />
+    </>
+  )
+  return bare ? (
+    <div className="flex flex-col gap-xl">{body}</div>
+  ) : (
+    <Section id="presentes" title={SESSIONS.form.attendees}>
+      {body}
+    </Section>
+  )
+}
+
+/** "Criar pessoa nova" (#971): the name of a Pessoa to make right here, so
+ * a new account is not left with only herself to choose. Its button posts
+ * the whole form (`acrescentar-pessoa`), which comes back as it was with
+ * her checked; a refusal is said under the field, over the name typed. */
+function AddPerson({
+  add,
+  typed,
+  focus,
+  busy,
+}: {
+  add: PersonAdded
+  /** What the combobox had typed when "Criar pessoa nova" was taken. */
+  typed?: string
+  focus: boolean
+  busy: boolean
+}) {
+  const copy = SESSIONS.form.addPerson
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focus) field.current?.focus()
+  }, [focus])
+  return (
+    <div className="flex flex-wrap items-end gap-sm">
+      <div className="min-w-0 flex-1 basis-56">
+        <ActionTextField
+          name="pessoa-nova"
+          label={copy.label}
+          hint={copy.hint}
+          defaultValue={typed || (add.refusal ? add.typed : undefined)}
+          refusal={add.refusal && PEOPLE.create.refusals[add.refusal]}
+          inputRef={field}
+        />
+      </div>
+      <button
+        type="submit"
+        name="acrescentar-pessoa"
+        value="sim"
+        disabled={busy}
+        className={buttonVariants({ variant: 'commit' })}
+      >
+        <BusyLabel busy={busy} label={copy.submit} pending={copy.submitting} />
+      </button>
+    </div>
+  )
+}
+
+/** "Pronto: Quim vai assistir.", once the Pessoa was made. */
+function Added({
+  people,
+  add,
+}: {
+  people: readonly SessionPerson[]
+  add: PersonAdded
+}) {
+  const added = people.find((p) => p.person === add.person)
+  if (!added) return null
+  return (
+    <p role="status" className="text-caption font-semibold">
+      {SESSIONS.form.addPerson.added(added.name)}
+    </p>
+  )
+}
+
+/** Under the chips, apart from them (#933), in one block: the Presentes
+ * checked below the ruler's minimum, each with the rating mode for her, or
+ * for the Dono herself (#571); none for whom is not coming (#971). */
+function FewRatings({ people }: { people: readonly SessionPerson[] }) {
+  if (people.length === 0) return null
+  // Several of them (a Casa's members): one line of names, each still the
+  // whole sentence for the screen reader, not a column of sentences taller
+  // than the chips above it (#1158).
+  const many = people.length > 1
+  return (
+    <div className="flex flex-col gap-2xs rounded-md border border-line px-md py-sm text-caption">
+      <p className="text-fg-2">
+        {many ? SESSIONS.form.fewRatingsMany : SESSIONS.form.fewRatings}
+      </p>
+      <ul className="flex flex-wrap gap-x-xl">
+        {people.map((person) => {
+          const label = person.owner
+            ? SESSIONS.form.ratingModeOwnLabel
+            : SESSIONS.form.ratingModeLabel(person.name)
+          return (
+            <li key={person.person}>
+              <AppLink
+                href={
+                  person.owner
+                    ? RATING_MODE_PATH
+                    : ratingModeFor(person.person, person.childAge)
+                }
+                aria-label={many ? label : undefined}
+                className={buttonVariants({
+                  variant: 'link',
+                  className: 'px-0',
+                })}
+              >
+                {many
+                  ? person.owner
+                    ? SESSIONS.form.ratingModeOwnShort
+                    : person.name
+                  : label}
+              </AppLink>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+/** A redo form's posting (#1084): the form posts as it is, and until the
+ * next page comes its submit is off and a line says the list is being
+ * redone. A button with a name of its own ("Salvar como Programa") is
+ * not a redo. */
+export function useRedoing() {
+  const [redoing, setRedoing] = useState(false)
+  // Back to this page from the browser's cache: nothing is running.
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => {
+      if (event.persisted) setRedoing(false)
+    }
+    window.addEventListener('pageshow', shown)
+    return () => window.removeEventListener('pageshow', shown)
+  }, [])
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    if (!submitter?.hasAttribute('name')) setRedoing(true)
+  }
+  return { redoing, onSubmit }
+}
+
+/** "Refazendo a lista…", while a redo form posts. */
+function RedoingStatus({ redoing }: { redoing: boolean }) {
+  return (
+    <p role="status" className="text-caption text-pretty">
+      {redoing ? SESSIONS.editAttendees.redoing : ''}
+    </p>
+  )
+}
+
+export function SessionAttendees({
+  session,
+  people,
+  refusal,
+}: {
+  session: SessionItem
+  people: readonly SessionPerson[] | null
+  refusal?: 'vazio' | 'falha'
+}) {
+  const path = sessionPath(session.id)
+  const copy = SESSIONS.editAttendees
+  const { redoing, onSubmit } = useRedoing()
+  return (
+    <SessionFrame back={copy.back} backTo={path}>
+      <h1 className="text-display font-stretch-condensed">{copy.title}</h1>
+      {people === null ? (
+        <Alert>{SESSIONS.unavailable}</Alert>
+      ) : (
+        <MutationForm
+          submit={attendeeEditSubmit}
+          values={{ contada: !session.open ? 'sim' : undefined }}
+
+          action={`${path}/editar-presentes`}
+          className="flex flex-col gap-xl"
+          onSubmit={session.open ? onSubmit : undefined}
+        >
+          {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
+          <AttendeeOptions
+            people={people}
+            selected={session.attendees.map((a) => a.person)}
+          />
+          {/* The screen's one velvet button, as every primary (#1090). */}
+          <button
+            type="submit"
+            disabled={redoing}
+            className={buttonVariants({ variant: 'big' })}
+          >
+            {session.open ? copy.redo : copy.correct}
+          </button>
+          {session.open && <RedoingStatus redoing={redoing} />}
+        </MutationForm>
+      )}
+    </SessionFrame>
+  )
+}
 
 // The Presente's side of the Link da Sessão (#180, #275): the first screen
 // anyone outside the house sees. It lives in the same Locadora as the
@@ -700,3 +1192,64 @@ function QuestionsInvite({
     </aside>
   )
 }
+
+// Who is in the Session, on a line of its own under the Cartaz's date
+// (#1090): every name whole at 390px, wrapping instead of cut, the Dono
+// who looks as "Você", and each name a link to her page (Meu gosto for
+// the Dono herself). A Presente whose page the Conta cannot open (another
+// Conta's Pessoa, #516) is her name alone: a link there would be the 404.
+
+/** One Presente: her slug and name, her label on the Cartaz ("Você" for
+ * the Dono who looks) and whether she is that Dono. */
+export type HeadPerson = {
+  readonly slug: string
+  readonly name: string
+  readonly label: string
+  readonly self: boolean
+}
+
+const LINK =
+  'font-semibold text-fg underline decoration-line underline-offset-2 hover:decoration-fg'
+
+export function SessionPeople({
+  people,
+  pages,
+}: {
+  people: readonly HeadPerson[]
+  /** The slugs whose page the Conta opens; absent, every one. */
+  pages?: readonly string[]
+}) {
+  const opens = (person: HeadPerson) =>
+    person.self || pages === undefined || pages.includes(person.slug)
+  return (
+    <p className="flex items-start gap-sm text-caption text-fg-2">
+      <Avatars people={people} />
+      <span className="min-w-0">
+        <span className="sr-only">{SESSIONS.session.attendeesLabel} </span>
+        {people.map((person, index) => (
+          <Fragment key={person.slug}>
+            {separator(index, people.length)}
+            {opens(person) ? (
+              <AppLink
+                href={personPath(person.slug, person.self)}
+                className={LINK}
+              >
+                {spokenLabel(person, index)}
+              </AppLink>
+            ) : (
+              <span className="text-fg">{spokenLabel(person, index)}</span>
+            )}
+          </Fragment>
+        ))}
+      </span>
+    </p>
+  )
+}
+
+/** "Você, Iara e Teo": a comma between, "e" before the last. */
+const separator = (index: number, count: number) =>
+  index === 0 ? '' : index === count - 1 ? ' e ' : ', '
+
+/** "Iara e você", as the Cartaz says it (#277). */
+const spokenLabel = (person: HeadPerson, index: number) =>
+  person.self && index > 0 ? person.label.toLowerCase() : person.label

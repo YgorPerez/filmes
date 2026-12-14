@@ -11,10 +11,9 @@ import type { MyPrograms } from '#/platform/programs'
 import type { SessionPreset } from '#/platform/sessions'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './preset-summary'
-import { formButtonClass } from './ds/button-class'
+import { formButtonClass, buttonClass } from './ds/button-class'
 import { useMutationSubmit } from './mutation-submit'
 import { InlineIcon as Icon } from './ds/icons'
-import { buttonClass } from './ds/button-class'
 import { Panel } from './ds/panel'
 import {
   Alert,
@@ -25,7 +24,7 @@ import {
   Submit,
   ActionTextField,
 } from './person-parts'
-import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './programs.copy'
+import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './session-actions'
 
 // A Dono's Programas (#635): "Salvar como Programa" in the session forms,
 // and Meu gosto's list, where each is edited or taken out. The list has

@@ -1,13 +1,12 @@
-import type { LoginRefusal } from '#/content/login-refusal'
+import { EXAMPLE_PATH, MY_TASTE } from '#/content/paths'
+import { type LoginRefusal, googleLoginPath } from '#/content/login-back'
 import {
   TRAKT_CONNECT,
   TRAKT_DISCONNECT,
   type TraktError,
-} from '#/content/trakt-form'
-import { EXAMPLE_PATH, MY_TASTE } from '#/content/paths'
+} from '#/content/import-action'
 import { JOIN_PATH } from '#/content/join-code'
-import { googleLoginPath } from '#/content/login-back'
-import { LOGIN, TRAKT_SCREEN as TRAKT } from './login.copy'
+import { LOGIN, TRAKT_SCREEN as TRAKT } from './account-labels'
 import { Alert } from './ds/status'
 import { SiteFooter } from './site-footer'
 import { Slip } from './ds/slip'

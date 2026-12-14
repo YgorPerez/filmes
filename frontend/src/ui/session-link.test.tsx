@@ -6,9 +6,9 @@ import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FilmCover } from './session-marks'
 import { LinkFilms, LinkHeader, LinkPicker } from './session-link'
 import { buttonVariants } from './session-actions'
-import { PARTICIPATION } from './session-link.copy'
+import { PARTICIPATION } from './session-names'
 import { PEOPLE, VIEW, VOTED } from './session-link.fixture'
-import { VOTES } from './session-votes.copy'
+import { VOTES } from './vote-sides'
 
 afterEach(cleanup)
 

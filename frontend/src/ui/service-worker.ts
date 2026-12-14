@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { captureInstallPrompt } from './install-prompt'
+import { captureInstallPrompt } from './install-app'
 
 // The service worker of the installable app (`platform/pwa.ts`, #576),
 // registered once the page has loaded, so it never competes with the

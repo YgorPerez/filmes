@@ -5,10 +5,10 @@ import {
   UNSEEN_SHOWN,
   type SessionRequestForm,
 } from '#/content/session-request'
-import type { ChildPerson } from './youngest-present'
-import { ChildSelect } from './present-child'
-import { RatingElsewhere, SeenAndRating } from './seen-and-rating'
-import { SESSIONS } from './sessions.copy'
+import type { ChildPerson } from './new-session-draft'
+import { ChildSelect } from './new-session'
+import { RatingElsewhere, SeenAndRating } from './list-filters'
+import { SESSIONS } from './session-actions'
 
 // The Sessão's "Já vi?" and "Classificação" (#1294), the Galeria's block
 // in Ajustar's Filtros: "Só filmes que ninguém viu" as a choice of two

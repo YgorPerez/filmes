@@ -9,9 +9,8 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { RATING_SCALE } from './rating-scale.copy'
+import { RATING_SCALE, RATINGS } from './rating-draft'
 import { RatingScreen } from './ratings'
-import { RATINGS } from './ratings.copy'
 
 const searched = vi.hoisted(() => ({
   answer: null as SearchAnswer | null,

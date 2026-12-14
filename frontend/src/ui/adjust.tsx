@@ -6,14 +6,12 @@ import {
   type ListOptions,
   type ListState,
 } from '#/content/list-filter-params'
-import { ADJUST } from './adjust.copy'
+import { ADJUST } from './request-limits'
 import { FilterFields } from './ds/filter-fields'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
-import { FILTER_SHEET } from './ds/filter-sheet.copy'
-import { clearGroup, type FilterState } from './ds/filter-state'
+import { FILTER_SHEET, clearGroup, type FilterState } from './ds/filter-state'
 import { useHydrated } from './mutation-submit'
-import { LIST_FILTERS } from './list-filters.copy'
-import { listGroups } from './list-filter-groups'
+import { LIST_FILTERS, listGroups } from './list-filter-groups'
 import { useLearned } from './list-filters'
 
 // The list filters of Pedir filme and Editar o pedido (#1531, map #1503):

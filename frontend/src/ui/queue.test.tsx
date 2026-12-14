@@ -18,8 +18,8 @@ import {
   QUEUE_REFUSALS,
 } from '#/content/import-action'
 import type { QueuePage } from '#/platform/imports'
-import { QUEUE } from './queue.copy'
-import { RATINGS } from './ratings.copy'
+import { QUEUE } from './import-status'
+import { RATINGS } from './rating-draft'
 import { QueueScreen } from './queue'
 
 afterEach(() => {

@@ -12,8 +12,11 @@ import {
 } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { parseAction, type PersonAction } from '#/content/person-action'
-import type { NewPersonForm } from '#/content/person-create'
+import {
+  parseAction,
+  type PersonAction,
+  type NewPersonForm,
+} from '#/content/person-action'
 import type { Owner } from './owners'
 import { peopleDirectory } from './people-directory'
 import {

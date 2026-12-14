@@ -1,7 +1,7 @@
 import { operationsActionSubmit } from '#/content/operations-mutations'
 import type { ReactNode } from 'react'
 import { ValidatedForm } from './post-form'
-import { OPERATIONS } from './operations.copy'
+import { OPERATIONS } from './evaluation-report'
 import { Alert, Disclosure, Section, Submit } from './person-parts'
 
 // The form every Operações action posts: `/operacoes/acao`, with the

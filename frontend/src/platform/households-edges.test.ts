@@ -4,7 +4,7 @@
 import type { HouseholdJson, Outcome } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
 import { householdSearch } from '#/content/household-form'
-import { HOUSEHOLDS } from '#/ui/households.copy'
+import { HOUSEHOLDS } from '#/ui/household-settings'
 import { householdPage, householdsList, type Households } from './households'
 import type { Owner } from './owners'
 

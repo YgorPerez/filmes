@@ -5,7 +5,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { LinkSeenCheck } from './seen-check'
-import { SEEN_CHECK, VOCE } from './seen-check.copy'
+import { SEEN_CHECK, VOCE } from './seen-check-tiles'
 import { ROSA, TEO } from './seen-check.fixture'
 
 afterEach(cleanup)

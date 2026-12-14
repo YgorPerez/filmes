@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { postNominate } from './gallery-nominate'
-import { postSeen } from './gallery-seen'
-import { postWatchlist } from './gallery-watchlist'
+import { postNominate, postSeen, postWatchlist } from './gallery-marks'
 
 type GalleryAnswer = Awaited<
   ReturnType<typeof postSeen | typeof postWatchlist | typeof postNominate>

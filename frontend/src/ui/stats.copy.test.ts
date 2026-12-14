@@ -1,7 +1,7 @@
 // The words of the Estatísticas (#620, map #586): the singular and the
 // plural of each count, the signed differences and the shows' labels.
 import { expect, it } from 'vite-plus/test'
-import { languageName, monthName, STATS } from './stats.copy'
+import { languageName, monthName, STATS } from './stats-kinds'
 
 it('names a month, and keeps what is not one', () => {
   expect(monthName('2025-03')).toBe('mar.')

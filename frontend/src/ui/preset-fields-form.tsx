@@ -1,24 +1,22 @@
-import type { Submit } from './mutation-submit'
+import { type Submit as SubmitAction, useHydrated } from './mutation-submit'
 import { controlValues } from './control-values'
 import { useState, type ReactNode } from 'react'
-import type { HouseholdDefaults } from '#/content/household-defaults'
+import type { HouseholdDefaults } from '#/content/household-collection'
 import { MAX_CHILD_AGE, MOOD_SEAT } from '#/content/session-request'
 import type { DefaultsChoices } from '#/platform/household-defaults'
 import { DjPanel, PanelButton, usePanel } from './dj-panel'
 import { chipMoods } from './dj-panel-moods'
-import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
+import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { buttonClass } from './ds/button-class'
 import { FilterFields } from './ds/filter-fields'
-import { FILTER_SHEET } from './ds/filter-sheet.copy'
-import { cycle, type FilterState } from './ds/filter-state'
+import { FILTER_SHEET, cycle, type FilterState } from './ds/filter-state'
 import { TriChip } from './ds/tri-chip'
-import { useHydrated } from './mutation-submit'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { SelectField, ActionTextField } from './person-parts'
-import { ONLY_OURS } from './only-ours.copy'
+import { ONLY_OURS } from './only-ours-open'
 import { movedSteps } from './preset-summary'
-import { SESSIONS } from './sessions.copy'
+import { SESSIONS } from './session-actions'
 import { BusyLabel } from './ds/busy-label'
 
 // The form of what a Programa marks: a Casa's Padrões (#489) and a
@@ -277,7 +275,7 @@ export function PresetFieldsForm({
 }: {
   id: string
   values?: Record<string, string>
-  mutation: Submit
+  mutation: SubmitAction
   action: string
   label: string
   defaults: HouseholdDefaults

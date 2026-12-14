@@ -22,8 +22,8 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { parseFeedback } from '#/content/feedback-form'
 import type { FeedbackPage } from '#/platform/feedback'
-import { FEEDBACK } from './feedback.copy'
-import { RATING_SCALE } from './rating-scale.copy'
+import { FEEDBACK } from './session-feedback'
+import { RATING_SCALE } from './rating-draft'
 import { FeedbackScreen } from './feedback'
 
 vi.mock('./film-search', () => ({

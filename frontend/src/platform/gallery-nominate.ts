@@ -19,7 +19,7 @@ import {
   parseNominate,
   type NominateAnswer,
   type NominationSession,
-} from '#/content/gallery-nominate'
+} from '#/content/gallery-seen'
 import { appEngine, logEngineError } from './engine'
 import { nominationRefusals } from './nominate'
 import type { Viewer } from './gallery-rating'

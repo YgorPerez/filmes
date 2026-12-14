@@ -13,13 +13,17 @@ import {
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it } from 'vite-plus/test'
 import type { PhoneFilm } from '#/platform/phone-swipe'
-import { FILM_PAGE } from './film-page.copy'
+import { FILM_PAGE } from './film-sections'
 import { keptVote } from './film-sheet-back'
-import { savedVoting } from './phone-ask'
-import { keptPhone, savedTurnsOf, type SavedTurns } from './phone-saved'
+import {
+  savedVoting,
+  keptPhone,
+  savedTurnsOf,
+  type SavedTurns,
+} from './phone-turns'
 import { PhoneSwipe } from './phone-swipe'
 import { PEOPLE } from './session-link.fixture'
-import { VOTES } from './session-votes.copy'
+import { VOTES } from './vote-sides'
 import { OWNER_DECK, filmPagesClient } from './session-votes.fixture'
 
 const SESSION = '2026-11-20-iara'

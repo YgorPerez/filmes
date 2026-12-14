@@ -1,5 +1,5 @@
 import { formButtonClass } from './ds/button-class'
-import { OFFLINE } from './offline-page.copy'
+import { OFFLINE } from './account-labels'
 import { OutsideShell } from './outside-shell'
 
 // The page the service worker shows when a navigation finds no network

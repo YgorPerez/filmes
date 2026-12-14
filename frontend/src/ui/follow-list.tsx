@@ -6,10 +6,9 @@ import { LinkRow } from './ds/link-list'
 import type { MorePages } from './more-button'
 import { SkeletonText } from './ds/skeleton'
 import { LoadMoreFoot, PagedList } from './paged-list'
-import { FOLLOW_LIST } from './follow.copy'
-import { SocialPage } from './social-page'
+import { FOLLOW_LIST } from './social-labels'
+import { SocialPage, ProfileSearch } from './social-page'
 import { useBack } from './came-from'
-import { ProfileSearch } from './profile-search'
 
 // `/u/<handle>/seguidores` and `/u/<handle>/seguindo` (#599, map #459; on
 // the design system in #993): who follows a Perfil, or whom it follows,

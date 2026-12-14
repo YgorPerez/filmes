@@ -20,7 +20,7 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { PERSON_IMPORTS } from './imports.copy'
+import { PERSON_IMPORTS } from './import-status'
 import { doneOf, importsSearch } from '#/content/imports-search'
 import { PersonImportsScreen, type PersonImportsView } from './person-imports'
 

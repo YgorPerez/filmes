@@ -1,35 +1,973 @@
-import { householdActionSubmit } from '#/content/household-mutations'
-import { useId, type ComponentProps, type ReactNode } from 'react'
-import { personColors } from '@filmes/engine/person-colors'
 import {
+  type CollectionNotice,
+  type CollectionRefusal,
+  householdCollectionPath,
+  type HouseholdDefaults,
+  type HouseholdDefaultsRefusal,
+  householdDefaultsPath,
+} from '#/content/household-collection'
+import { WATCH, asHeld } from './service-ids'
+import {
+  householdCollectionSubmit,
+  householdDefaultsSubmit,
+  householdListSubmit,
+  householdActionSubmit,
+} from '#/content/household-mutations'
+import type { CollectionFilm } from '#/platform/household-collection'
+import { buttonClass } from './ds/button-class'
+import { RemoveFold } from './remove-fold'
+import { FoldSection } from './ds/fold-section'
+import { Option } from './ds/option'
+import { ValidatedForm } from './post-form'
+import { Alert, PlainNotice } from './ds/status'
+import { TargetField, type Describe } from './film-lookup'
+import { BusyLabel } from './ds/busy-label'
+import type { DefaultsChoices } from '#/platform/household-defaults'
+import { HOUSEHOLD_DEFAULTS, HISTORY, HOUSEHOLDS } from './household-settings'
+import { FoldRow } from './ds/fold-row'
+import { PresetFieldsForm } from './preset-fields-form'
+import { presetSummary } from './preset-summary'
+import { AppLink } from './ds/button'
+import {
+  useId,
+  useState,
+  useRef,
+  type RefObject,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
+import { householdYearInReviewPath } from '#/content/paths'
+import { sessionPath } from '#/content/session-paths'
+import type {
+  HouseholdHistoryView,
+  HouseholdReaction,
+  HouseholdServices,
+  HouseholdPage,
+  HouseholdPerson,
+} from '#/platform/households'
+import { weekdayDate, shortDate } from './dates'
+import { ReviewYears, GroupStatsSections } from './group-stats'
+import { Meta } from './person-parts'
+import {
+  householdListPath,
+  type HouseholdListNotice,
   householdActionPath,
+  householdShowsPath,
   type HouseholdNotice,
   type HouseholdRefusal,
 } from '#/content/household-form'
+import type { HouseholdListSection } from '#/platform/household-list'
+import { WANTED_COPY } from './household-list-wanted'
+import type { StreamingService } from '@filmes/engine'
+import { ARRIVALS_PATH } from '#/content/arrivals'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { useHydrated } from './mutation-submit'
+import { useMarkedAtHydration } from './marked-at-hydration'
+import { ServiceLogo } from './watch-providers'
+import type { ShowDone } from '#/content/show-progress'
+import type { HouseholdShowsView } from '#/platform/household-shows'
+import { ShowListSection } from './show-progress'
+import { type ShowFormTarget, SHOW_PROGRESS } from './show-form-target'
 import type { GroupStatsPage } from '#/platform/group-stats'
-import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
-import { shortDate } from './dates'
-import { HouseholdCollectionSection } from './household-collection'
-import { HouseholdDefaultsSection } from './household-defaults'
-import { HouseholdHistorySection } from './household-history'
-import { HouseholdServicesSection } from './household-services'
-import { HouseholdStatsSection } from './household-stats'
-import { HouseholdShows } from './household-shows'
-import { HouseholdListPanel } from './household-list'
-import { HOUSEHOLDS } from './households.copy'
-import { buttonClass } from './ds/button-class'
-import { RemoveFold } from './remove-fold'
+import { membersOf } from './group-members'
+import { personColors } from '@filmes/engine/person-colors'
 import { RowMenu } from './ds/row-menu'
 import { Icon } from './ds/icons'
 import { Screen } from './ds/screen'
-import { FIELD } from './ds/field-class'
-import { FieldLabel } from './ds/field-label'
-import { FoldRow } from './ds/fold-row'
 import { OwnerTag } from './owner-tag'
 import { Avatar } from './ds/avatar'
-import { ValidatedForm } from './post-form'
-import { Alert, PlainNotice } from './ds/status'
-import { BusyLabel } from './ds/busy-label'
+
+const COLLECTION = {
+  title: 'Coleção',
+  lead: 'Os filmes que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
+  empty: 'A Casa ainda não tem nenhum filme na Coleção.',
+  /** The folded section's line (#938); empty, what goes there, not one
+   * more "nenhum" on the page (#1239). */
+  count: (films: number) =>
+    films === 0
+      ? 'os filmes em disco ou arquivo'
+      : films === 1
+        ? '1 filme'
+        : `${films} filmes`,
+  /** The Coleção could not be read: the page says so, without the forms. */
+  unavailable:
+    'Não deu para abrir a Coleção agora. Tente de novo daqui a pouco.',
+  formats: { disc: 'disco', file: 'arquivo' },
+  format: 'Como a Casa tem',
+  formatChoices: { disco: 'Em disco (DVD, Blu-ray)', arquivo: 'Em arquivo' },
+  /** The search's field: the Casa's page has two (#924). */
+  film: 'Filme para a Coleção',
+  add: 'Pôr na Coleção',
+  adding: 'Salvando…',
+  addLabel: 'Pôr um filme na Coleção',
+  remove: 'Tirar',
+  removing: 'Salvando…',
+  removeLabel: (title: string) => `Tirar ${title} da Coleção`,
+  titled: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
+  notices: {
+    posto: 'Filme na Coleção.',
+    tirado: 'Filme fora da Coleção.',
+  } satisfies Record<CollectionNotice, string>,
+  refusals: {
+    filme: 'Escolha um filme da busca.',
+    catalogo: 'Esse filme não está no Catálogo.',
+    formato: 'Diga se a Casa tem o filme em disco ou em arquivo.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
+  } satisfies Record<CollectionRefusal, string>,
+} as const
+
+const SERVICES = {
+  title: 'Serviços',
+  lead: 'Os streamings que a Casa tem. O “só o que temos” deixa só os filmes que um deles tem.',
+  common: 'Os mais comuns',
+  search: 'Outro serviço',
+  searchHint: 'busque pelo nome',
+  searchPlaceholder: 'ex.: Looke, Telecine',
+  noMatch: (query: string) => `Nenhum serviço do Brasil com “${query}”.`,
+  /** TMDB's list did not open: the Casa can drop a service, not gain one. */
+  offline:
+    'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr.',
+  none: 'A Casa ainda não tem nenhum serviço.',
+  /** The folded section's line with none (#1239): what to do there. */
+  pick: 'escolha os streamings da Casa',
+  /** A Serviço of the Casa that TMDB's list does not give now. */
+  unknownName: (id: number) => `Serviço ${id}`,
+  /** The way to the Chegou page (#1176). */
+  arrivals: 'Ver o que chegou nestes serviços',
+  save: 'Salvar serviços',
+  saving: 'Salvando…',
+  attribution: WATCH.attribution,
+} as const
+
+const HOUSEHOLD_STATS = {
+  title: 'Estatísticas da Casa',
+  lead: 'Todas as Sessões desta Casa: o que pediram, o que viram e quem puxou a escolha. A Satisfação conta só as Sessões da Casa.',
+  /** The folded section's line (#938); with no Session there is no
+   * section (#1461). */
+  count: (sessions: number) =>
+    sessions === 1 ? '1 Sessão' : `${sessions} Sessões`,
+  unavailable:
+    'Não deu para carregar as estatísticas da Casa agora. Tente de novo daqui a pouco.',
+}
+
+// A Casa's Coleção (#656), on its page after the Serviços: the films it
+// has on disc or as a file, which Só o que temos lets through even with no
+// streaming offer. Each film says how the Casa has it and has its "Tirar";
+// under them the Catálogo search and disco or arquivo put one more in
+// (a film it has already only changes the format). Each form is a plain
+// post to `/casas/<slug>/colecao`, so it works before the JavaScript.
+// Folded by default (#938), with how many films it has; it opens when its
+// form came back.
+
+/** One film: its title, how the Casa has it, and "Tirar". */
+function FilmRow({
+  household,
+  film,
+}: {
+  household: string
+  film: CollectionFilm
+}) {
+  const title = COLLECTION.titled(film.title, film.year)
+  return (
+    <li className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t">
+      <span className="flex min-w-0 flex-1 basis-[200px] flex-wrap items-baseline gap-x-sm">
+        <span className="font-display text-row-title">{title}</span>
+        <span className="text-meta text-ink-2">
+          {COLLECTION.formats[film.format]}
+        </span>
+      </span>
+      <RemoveFold label={COLLECTION.remove} what={title}>
+        <ValidatedForm
+          submit={householdCollectionSubmit}
+          values={{ acao: 'tirar', filme: film.film }}
+          action={householdCollectionPath(household)}
+          label={COLLECTION.removeLabel(film.title)}
+        >
+          {(busy) => (
+            <>
+              <button
+                type="submit"
+                disabled={busy}
+                // The confirmation is the danger step (#1428).
+                className={buttonClass({ variant: 'danger' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={COLLECTION.removeLabel(film.title)}
+                  pending={COLLECTION.removing}
+                />
+              </button>
+            </>
+          )}
+        </ValidatedForm>
+      </RemoveFold>
+    </li>
+  )
+}
+
+/** The Catálogo search and the format: one more film. */
+function AddForm({ household }: { household: string }) {
+  return (
+    <ValidatedForm
+      submit={householdCollectionSubmit}
+      values={{ acao: 'por' }}
+      action={householdCollectionPath(household)}
+      label={COLLECTION.addLabel}
+      className="flex flex-col gap-lg border-t border-rule pt-lg"
+    >
+      {(busy) => (
+        <>
+          <TargetField name="filme" label={COLLECTION.film} scope="films" />
+          {/* The format and the button on one row (#1461): they wrap
+              only where the row is too narrow for both. */}
+          <div className="flex flex-wrap items-end justify-between gap-md">
+            <fieldset className="flex flex-col gap-sm">
+              <legend className="mb-sm font-display text-field-label">
+                {COLLECTION.format}
+              </legend>
+              <div className="flex flex-wrap gap-sm">
+                {(['disco', 'arquivo'] as const).map((value) => (
+                  <Option
+                    key={value}
+                    type="radio"
+                    name="formato"
+                    value={value}
+                    defaultChecked={value === 'disco'}
+                  >
+                    {COLLECTION.formatChoices[value]}
+                  </Option>
+                ))}
+              </div>
+            </fieldset>
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClass({ variant: 'secondary' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={COLLECTION.add}
+                pending={COLLECTION.adding}
+              />
+            </button>
+          </div>
+        </>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** The Coleção of the Casa `household`. `films` is null when it could not
+ * be read: the page says so, without the forms. */
+export function HouseholdCollectionSection({
+  household,
+  films,
+  notice,
+  refusal,
+}: {
+  household: string
+  films: readonly CollectionFilm[] | null
+  /** What the last post of the section did. */
+  notice?: CollectionNotice
+  refusal?: CollectionRefusal
+}) {
+  return (
+    <FoldSection
+      id="colecao"
+      title={COLLECTION.title}
+      summary={films === null ? undefined : COLLECTION.count(films.length)}
+    >
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {COLLECTION.lead}
+      </p>
+      {notice && <PlainNotice>{COLLECTION.notices[notice]}</PlainNotice>}
+      {refusal && <Alert>{COLLECTION.refusals[refusal]}</Alert>}
+      {films === null ? (
+        <Alert>{COLLECTION.unavailable}</Alert>
+      ) : (
+        <>
+          {films.length === 0 ? (
+            <p className="text-meta text-ink-2">{COLLECTION.empty}</p>
+          ) : (
+            <ul aria-label={COLLECTION.title} className="flex flex-col">
+              {films.map((film) => (
+                <FilmRow key={film.film} household={household} film={film} />
+              ))}
+            </ul>
+          )}
+          {/* A changed Coleção draws a new form: the film just put in
+              leaves the search, so it is not added twice (#1041). */}
+          <AddForm
+            key={films.map((f) => `${f.film}:${f.format}`).join(',')}
+            household={household}
+          />
+        </>
+      )}
+    </FoldSection>
+  )
+}
+
+// A Casa's Padrões (#489), a section of the Casa page: what a Session started
+// from the Casa marks, in one line, and the form that changes it, folded
+// (`PresetFieldsForm`, the fields of a Programa).
+
+const copy = HOUSEHOLD_DEFAULTS
+
+/** The Padrões of the Casa `slug`. `choices` is null when the engine
+ * cannot give the Climas: the line stays, the form does not. */
+export function HouseholdDefaultsSection({
+  slug,
+  defaults,
+  choices,
+  hasServices = false,
+  saved = false,
+  refusal,
+}: {
+  slug: string
+  defaults: HouseholdDefaults
+  choices: DefaultsChoices | null
+  /** The Casa has Serviços: Só o que temos can be a default (#500). */
+  hasServices?: boolean
+  saved?: boolean
+  refusal?: HouseholdDefaultsRefusal
+}) {
+  const summary = presetSummary(defaults, choices?.sliders)
+  return (
+    <section
+      id="padroes"
+      aria-labelledby="padroes-titulo"
+      className="flex scroll-mt-2xl flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    >
+      <div className="flex flex-col gap-xs">
+        <h2 id="padroes-titulo" className="font-display text-title">
+          {copy.title}
+        </h2>
+        <p className="text-meta text-ink-2">{copy.lead}</p>
+      </div>
+      {saved && <PlainNotice>{copy.saved}</PlainNotice>}
+      {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
+      <p className="font-medium text-pretty">{summary || copy.none}</p>
+      {choices === null ? (
+        <Alert>{copy.unavailable}</Alert>
+      ) : (
+        <FoldRow summary={copy.edit} open={refusal !== undefined}>
+          <PresetFieldsForm
+            mutation={householdDefaultsSubmit}
+            id="padroes"
+            action={householdDefaultsPath(slug)}
+            label={copy.edit}
+            defaults={defaults}
+            choices={choices}
+            hasServices={hasServices}
+            submit={{ idle: copy.submit, busy: copy.submitting }}
+          />
+        </FoldRow>
+      )}
+    </section>
+  )
+}
+
+// A Casa's Sessões (#492), on its page after the Serviços: the Satisfação
+// of each member over the Casa's own Sessions, which is what a Session of
+// the Casa weighs, and the Sessions that started from it, the latest
+// first, each a link to its page with the film and what each one said.
+
+/** What she said of the film, in words; null with no reaction. */
+const reactionText = (r: HouseholdReaction): string | null =>
+  r.rating !== null
+    ? HISTORY.rating(r.name, r.rating)
+    : r.report === null
+      ? null
+      : HISTORY.report[r.report](r.name)
+
+/** What each member has of the Satisfação over the Casa's Sessões. */
+function SatisfactionList({
+  satisfaction,
+}: {
+  satisfaction: HouseholdHistoryView['satisfaction']
+}) {
+  return satisfaction.length === 0 ? (
+    <p className="text-meta text-ink-2">{HISTORY.noSatisfaction}</p>
+  ) : (
+    <ul aria-label={HISTORY.satisfactionLabel} className="flex flex-col gap-xs">
+      {satisfaction.map((m) => (
+        <li key={m.person} className="text-body">
+          {HISTORY.satisfaction(m.name, m.value, m.sessions)}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+type HouseholdHistorySectionProps = {
+  /** The Casa's slug, for the links to its Retrospectivas (#625). */
+  household: string
+  history: HouseholdHistoryView | null
+}
+
+/** The Casa's Sessões; `history` null when they did not open. */
+function HouseholdHistorySection({
+  household,
+  history,
+}: HouseholdHistorySectionProps) {
+  const heading = useId()
+  return (
+    <section
+      aria-labelledby={heading}
+      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    >
+      <div className="flex flex-col gap-xs">
+        <h2 id={heading} className="font-display text-title">
+          {HISTORY.title}
+        </h2>
+        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+          {HISTORY.lead}
+        </p>
+        {history && (
+          <ReviewYears
+            years={history.reviewYears}
+            pathOf={(year) => householdYearInReviewPath(household, year)}
+          />
+        )}
+      </div>
+      {history === null ? (
+        <Alert>{HISTORY.unavailable}</Alert>
+      ) : history.sessions.length === 0 ? (
+        <div className="flex flex-col items-start gap-md">
+          <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+            {HISTORY.none}
+          </p>
+          <AppLink
+            href={`/sessoes/nova?${new URLSearchParams({ casa: household }).toString()}`}
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {HISTORY.start}
+          </AppLink>
+        </div>
+      ) : (
+        <>
+          <SatisfactionList satisfaction={history.satisfaction} />
+          <ul aria-label={HISTORY.title} className="flex flex-col">
+            {history.sessions.map((s) => (
+              <li key={s.id} className="border-rule not-first:border-t">
+                <AppLink
+                  href={sessionPath(s.id)}
+                  className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
+                >
+                  <span className="font-semibold">
+                    {s.open ? HISTORY.open : (s.film ?? HISTORY.nothingChosen)}
+                  </span>
+                  <Meta
+                    parts={[
+                      weekdayDate(s.date),
+                      ...s.reactions.map(reactionText),
+                    ]}
+                  />
+                </AppLink>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+// The Lista da Casa on the Casa's page (#502): the films the Casa wants to
+// see, the latest first, each with who put it there and Tirar; under them
+// the Catálogo search the Coleção has (#938: one search on the page, not a
+// GET search of its own), whose film goes on the list.
+
+const t = WANTED_COPY
+
+/** A film's Tirar. */
+function RemoveForm({
+  household,
+  film,
+  title,
+}: {
+  household: string
+  film: string
+  title: string
+}) {
+  return (
+    <RemoveFold label={t.remove} what={title}>
+      <ValidatedForm
+        submit={householdListSubmit}
+        values={{ acao: 'tirar', filme: film }}
+        action={householdListPath(household)}
+        label={t.removeLabel(title)}
+      >
+        {(busy) => (
+          <>
+            <button
+              type="submit"
+              disabled={busy}
+              // The confirmation is the danger step (#1428).
+              className={buttonClass({ variant: 'danger' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={t.removeLabel(title)}
+                pending={t.removing}
+              />
+            </button>
+          </>
+        )}
+      </ValidatedForm>
+    </RemoveFold>
+  )
+}
+
+/** The films on the list, each with who put it and Tirar. */
+function ListedFilms({
+  household,
+  films,
+}: {
+  household: string
+  films: HouseholdListSection['films']
+}) {
+  if (films.length === 0)
+    return <p className="text-meta text-ink-2">{t.empty}</p>
+  return (
+    <ul className="flex flex-col">
+      {films.map((film) => (
+        <li
+          key={film.film}
+          className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t"
+        >
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="font-display text-row-title">
+              {film.title}
+              <span className="font-body text-ink-2">{t.year(film.year)}</span>
+            </span>
+            <span className="text-meta text-ink-2">
+              {t.added(film.addedByName, shortDate(film.addedOn))}
+            </span>
+          </span>
+          <RemoveForm
+            household={household}
+            film={film.film}
+            title={film.title}
+          />
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** The Catálogo search, the same as the Coleção's: one more film. "Pôr na
+ * lista" is quiet until a film is picked, then the form's velvet (#1282). */
+function HouseholdListAddForm({
+  household,
+  describe,
+}: {
+  household: string
+  describe?: Describe
+}) {
+  const [picked, setPicked] = useState(false)
+  return (
+    <ValidatedForm
+      submit={householdListSubmit}
+      values={{ acao: 'por' }}
+      action={householdListPath(household)}
+      label={t.addForm}
+      className="flex flex-col gap-lg border-t border-rule pt-lg"
+    >
+      {(busy) => (
+        <>
+          <TargetField
+            name="filme"
+            label={t.film}
+            scope="films"
+            describe={describe}
+            onPick={(target) => setPicked(target !== null)}
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className={buttonClass({
+              variant: picked ? 'primary' : 'secondary',
+              className: 'self-start',
+            })}
+          >
+            <BusyLabel busy={busy} label={t.add} pending={t.adding} />
+          </button>
+        </>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** The section. `section` is null when the engine could not read the
+ * list. */
+export function HouseholdListPanel({
+  household,
+  section,
+  notice,
+  describe,
+}: {
+  household: string
+  section: HouseholdListSection | null
+  notice?: HouseholdListNotice
+  /** What the search says beside a film members saw (#1104). */
+  describe?: Describe
+}) {
+  const heading = useId()
+  return (
+    <section
+      id="lista"
+      aria-labelledby={heading}
+      className="flex scroll-mt-10 flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    >
+      <h2 id={heading} className="font-display text-title">
+        {t.title}
+      </h2>
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{t.lead}</p>
+      {notice &&
+        (notice === 'falha' || notice === 'filme' ? (
+          <Alert>{t.notices[notice]}</Alert>
+        ) : (
+          <PlainNotice>{t.notices[notice]}</PlainNotice>
+        ))}
+      {section === null ? (
+        <Alert>{t.failedList}</Alert>
+      ) : (
+        <>
+          <ListedFilms household={household} films={section.films} />
+          <HouseholdListAddForm household={household} describe={describe} />
+        </>
+      )}
+    </section>
+  )
+}
+
+// A Casa's Serviços (#494), on its page between "Quem está" and the bottom
+// folds: the streaming services it has, which Só o que temos reads. The
+// most common services of Brazil (TMDB's list, JustWatch's data, in its
+// order) are logo toggles; the rest come up by name in a search under
+// them. One form posts every marked one (`acao=servicos`, `servico` per
+// id), and "dados: JustWatch" goes wherever its data shows. Without the
+// list, the Casa's own are there to take out, and nothing to put in.
+// With Serviços, a link leads to the Chegou page (#1176): what arrived on
+// them. Folded by default (#938): a Casa sets them once, and its summary names
+// the ones it has; it opens when its form came back.
+
+/** How many of the list are toggles; the rest are found by name. */
+const COMMON_SERVICES = 12
+
+/** At most this many search results show at once. */
+const MATCHES = 8
+
+/** Lower case without accents, for the search. */
+const folded = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** One service as a toggle: its logo and name, marked when the Casa has
+ * it. */
+function Toggle({
+  service,
+  checked,
+  onChange,
+}: {
+  service: { id: number; name: string | null; logo: string | null }
+  checked: boolean
+  onChange: (checked: boolean) => void
+}) {
+  const name = service.name ?? SERVICES.unknownName(service.id)
+  return (
+    <li className="flex">
+      <label className="flex min-h-touch w-full cursor-pointer items-center gap-sm rounded-card border-(length:--border-width-stroke) border-rule bg-surface px-sm py-xs has-checked:border-2 has-checked:border-ink has-checked:bg-surface-2 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ink">
+        <input
+          type="checkbox"
+          name="servico"
+          value={service.id}
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="size-5 shrink-0 accent-ink"
+        />
+        <ServiceLogo name={name} logo={service.logo} />
+        <span className="min-w-0 font-display text-control text-ink">
+          {name}
+        </span>
+      </label>
+    </li>
+  )
+}
+
+const GRID = 'grid grid-cols-1 gap-sm min-[420px]:grid-cols-2 sm:grid-cols-3'
+
+type OthersProps = {
+  rest: readonly StreamingService[]
+  picked: ReadonlySet<number>
+  toggle: (id: number, on: boolean) => void
+}
+
+/** The services not among the common ones: the Casa's always, and the
+ * ones whose name has what was typed. */
+function Others({ rest, picked, toggle }: OthersProps) {
+  const [query, setQuery] = useState('')
+  // The search answers only with the JavaScript: until the page hydrates,
+  // what is typed would be lost, so it waits disabled (#984).
+  const live = useHydrated()
+  // The Casa's, and each one toggled here, stay in place when unmarked.
+  const [kept, setKept] = useState<ReadonlySet<number>>(
+    () => new Set(rest.filter((s) => picked.has(s.id)).map((s) => s.id)),
+  )
+  const typed = folded(query.trim())
+  const pattern = new RegExp(typed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  const found =
+    typed === '' ? [] : rest.filter((s) => pattern.test(folded(s.name)))
+  const matches = found.filter((s) => !kept.has(s.id)).slice(0, MATCHES)
+  const shown = [...rest.filter((s) => kept.has(s.id)), ...matches]
+  return (
+    <div className="flex flex-col gap-sm border-t border-rule pt-lg">
+      <FieldLabel label={SERVICES.search} hint={SERVICES.searchHint}>
+        <input
+          type="search"
+          value={query}
+          disabled={!live}
+          placeholder={SERVICES.searchPlaceholder}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.preventDefault()
+          }}
+          autoComplete="off"
+          enterKeyHint="search"
+          className={`${FIELD} w-full`}
+        />
+      </FieldLabel>
+      {typed !== '' && found.length === 0 && (
+        <p className="text-meta text-ink-2">{SERVICES.noMatch(query.trim())}</p>
+      )}
+      {shown.length > 0 && (
+        <ul aria-label={SERVICES.search} className={GRID}>
+          {shown.map((service) => (
+            <Toggle
+              key={service.id}
+              service={service}
+              checked={picked.has(service.id)}
+              onChange={(on) => {
+                setKept((now) => new Set(now).add(service.id))
+                toggle(service.id, on)
+              }}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** The Serviços picked on the form: the Casa's, then each pressed. A
+ * service marked or unmarked before the page hydrates counts as the box
+ * shows it, read under `boxes` (#984). */
+function usePicked(
+  services: HouseholdServices,
+  boxes: RefObject<HTMLElement | null>,
+) {
+  const { marked, mark } = useMarkedAtHydration(boxes, () =>
+    services.chosen.map((s) => String(s.id)),
+  )
+  const picked: ReadonlySet<number> = new Set([...marked].map(Number))
+  const toggle = (id: number, on: boolean) => mark(String(id), on)
+  return { picked, toggle }
+}
+
+/** The form's foot: Salvar, and the list's source when it came. */
+function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
+  return (
+    <div className="flex flex-wrap items-center gap-md">
+      <button
+        type="submit"
+        disabled={busy}
+        className={buttonClass({ variant: 'secondary' })}
+      >
+        <BusyLabel
+          busy={busy}
+          label={SERVICES.save}
+          pending={SERVICES.saving}
+        />
+      </button>
+      {listed && (
+        <span className="text-source text-ink-2">{SERVICES.attribution}</span>
+      )}
+    </div>
+  )
+}
+
+/** The fold's summary: the Casa's services, or what to do with none. */
+const summaryOf = (services: HouseholdServices) =>
+  services.chosen.length === 0
+    ? SERVICES.pick
+    : services.chosen
+        .map((s) => s.name ?? SERVICES.unknownName(s.id))
+        .join(', ')
+
+type HouseholdServicesSectionProps = {
+  /** The Casa's slug. */
+  household: string
+  services: HouseholdServices
+  /** Open from the start (#1044): the default. */
+  open?: boolean
+}
+
+export function HouseholdServicesSection({
+  household,
+  services,
+  open = true,
+}: HouseholdServicesSectionProps) {
+  const boxes = useRef<HTMLDivElement>(null)
+  const { picked, toggle } = usePicked(services, boxes)
+  // A service TMDB lists under another id shows under the Casa's (#938).
+  const held = new Set(services.chosen.map((s) => s.id))
+  const offered =
+    services.offered === null ? null : asHeld(services.offered, held)
+  const common = offered?.slice(0, COMMON_SERVICES) ?? []
+  const rest = offered?.slice(COMMON_SERVICES) ?? []
+  // The Casa's that the list does not give (or all, without it).
+  const listed = new Set(offered?.map((s) => s.id))
+  const unlisted = services.chosen.filter((s) => !listed.has(s.id))
+  return (
+    <FoldSection
+      id="servicos"
+      title={SERVICES.title}
+      summary={summaryOf(services)}
+      open={open}
+    >
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {SERVICES.lead}
+      </p>
+      <ValidatedForm
+        submit={householdActionSubmit}
+        values={{ acao: 'servicos' }}
+        action={householdActionPath(household)}
+        label={SERVICES.title}
+        className="flex flex-col gap-lg"
+      >
+        {(busy) => (
+          <>
+            {offered === null && (
+              <p className="text-meta text-ink-2">
+                {SERVICES.offline}
+                {unlisted.length === 0 && ` ${SERVICES.none}`}
+              </p>
+            )}
+            <div ref={boxes} className="flex flex-col gap-lg">
+              {common.length + unlisted.length > 0 && (
+                <ul
+                  aria-label={
+                    offered === null ? SERVICES.title : SERVICES.common
+                  }
+                  className={GRID}
+                >
+                  {[...common, ...unlisted].map((service) => (
+                    <Toggle
+                      key={service.id}
+                      service={service}
+                      checked={picked.has(service.id)}
+                      onChange={(on) => toggle(service.id, on)}
+                    />
+                  ))}
+                </ul>
+              )}
+              {rest.length > 0 && (
+                <Others rest={rest} picked={picked} toggle={toggle} />
+              )}
+            </div>
+            <ServicesSubmit busy={busy} listed={offered !== null} />
+          </>
+        )}
+      </ValidatedForm>
+      {services.chosen.length > 0 && (
+        <AppLink
+          href={ARRIVALS_PATH}
+          className="flex min-h-touch items-center self-start text-meta text-ink underline underline-offset-3"
+        >
+          {SERVICES.arrivals}
+        </AppLink>
+      )}
+    </FoldSection>
+  )
+}
+
+// The Progresso da Casa on a Casa's page (#526): Continuar assistindo with
+// the Casa's shows, each with its next episode, "Vimos", the marking sheet
+// and, after a marking, its undo; and the shows the Casa finished. The
+// forms are a Pessoa's list's, posted to the Casa's address: a marking
+// there marks each member too. Nothing when the Casa has no show.
+
+/** Where the Casa's forms post. */
+const householdTarget = (household: string): ShowFormTarget => ({
+  household,
+  action: householdShowsPath(household),
+  fields: {},
+  seen: SHOW_PROGRESS.seenTogether,
+})
+
+function HouseholdShows({
+  shows,
+  done,
+}: {
+  shows: HouseholdShowsView
+  /** What the last form did (`?serie=&resultado=`). */
+  done?: ShowDone
+}) {
+  if (shows.watching.length === 0 && shows.finished.length === 0 && !done)
+    return null
+  return (
+    <div className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl">
+      <ShowListSection
+        shows={shows}
+        target={householdTarget(shows.household)}
+        finished
+        {...(done && { done })}
+      />
+      <p className="text-meta text-ink-2">{SHOW_PROGRESS.together}</p>
+    </div>
+  )
+}
+
+// A Casa's Estatísticas (#626, map #586), on its page after the Sessões:
+// the group stats of its members over the Sessions that started from it,
+// the same slips as the group's page (#623). Each member keeps the colour
+// of her row in Membros, by her order in the Casa. It folds (#938) and
+// starts open (#1044): the line under the title says how many Sessions it
+// counts. With no Session yet it is not there (#1461): Sessões da Casa
+// already says none came out of the Casa, and the same line twice was a
+// whole empty section.
+
+/** The Casa's Estatísticas; `stats` null when they did not open. */
+function HouseholdStatsSection({ stats }: { stats: GroupStatsPage | null }) {
+  if (stats !== null && stats.stats.sessions === 0) return null
+  return (
+    <FoldSection
+      id="estatisticas"
+      title={HOUSEHOLD_STATS.title}
+      summary={
+        stats === null ? undefined : HOUSEHOLD_STATS.count(stats.stats.sessions)
+      }
+      boxed={false}
+    >
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {HOUSEHOLD_STATS.lead}
+      </p>
+      {stats === null ? (
+        <Alert>{HOUSEHOLD_STATS.unavailable}</Alert>
+      ) : (
+        <GroupStatsSections
+          stats={stats.stats}
+          covers={stats.covers}
+          members={membersOf(stats.people)}
+          names={stats.names}
+        />
+      )}
+    </FoldSection>
+  )
+}
 
 // A Casa's page (#487, `/casas/<slug>`): its name, who is in it, and, at the
 // bottom, renaming and deleting it. The page is the anchor the next tickets

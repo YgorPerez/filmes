@@ -9,21 +9,24 @@ import { FollowerViewBar } from '#/ui/follower-view-bar'
 import { useListPages } from '#/ui/infinite-list'
 import { PostAnswers } from '#/ui/post-form'
 import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
-import { ProfileLists, ProfileScreen, ProfileSkeleton } from '#/ui/profile'
+import {
+  ProfileLists,
+  ProfileScreen,
+  ProfileSkeleton,
+  ProfileModeration,
+} from '#/ui/profile'
 import { ProfileFavorites } from '#/ui/profile-favorites'
-import { ProfileModeration } from '#/ui/profile-moderation'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { SocialPage } from '#/ui/social-page'
 import { shortDate } from '#/ui/dates'
-import { PROFILE } from '#/ui/profile.copy'
+import { PROFILE, WATCHED } from '#/ui/social-labels'
 import {
   profileQuery,
   profileView,
   profileWatchedQuery,
   type ProfileView,
 } from '#/ui/social-queries'
-import { ProfileWatched } from '#/ui/watched-films'
-import { WATCHED } from '#/ui/watched-films.copy'
+import { ProfileWatched } from '#/ui/feed'
 import { myTastePath } from '#/content/my-taste-tabs'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:

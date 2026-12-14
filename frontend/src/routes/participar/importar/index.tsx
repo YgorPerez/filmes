@@ -12,8 +12,7 @@ import {
 } from '#/content/guest-taste'
 import { pairwisePath } from '#/content/pairwise-address'
 import type { SagaReaders } from '#/content/sagas'
-import { GuestImport } from '#/ui/guest-link'
-import { GuestMoreSources } from '#/ui/guest-more-sources'
+import { GuestImport, GuestMoreSources } from '#/ui/guest-link'
 import { moreRefusal } from '#/ui/guest-import-refusals'
 import { SagaPicker } from '#/ui/saga-picker'
 

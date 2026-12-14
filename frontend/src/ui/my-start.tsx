@@ -1,8 +1,8 @@
 import type { SetupView } from '#/platform/setup-guide'
-import { ConnectorBody, CopyAddress, StepList } from './home-parts'
+import { ConnectorBody, CopyAddress, StepList } from './home'
 import { guideSteps, isSkipped } from './setup-steps'
 import { Panel } from './ds/panel'
-import { MY_START } from './my-start.copy'
+import { MY_START } from './taste-labels'
 
 /** What Meu gosto shows of the setup guide: where she stands (null when
  * the engine cannot say) and the connector's address (null without

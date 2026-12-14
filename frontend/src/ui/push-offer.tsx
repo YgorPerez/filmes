@@ -11,7 +11,7 @@ import {
   turnOnForLink,
   type PushLink,
 } from './push-client'
-import { PUSH_OFFER as COPY } from './push-offer.copy'
+import { PUSH_OFFER as COPY } from './account-labels'
 import { BusyLabel } from './ds/busy-label'
 
 // The Session link's "Quer um lembrete amanhã pra dar a nota?" (#583, map

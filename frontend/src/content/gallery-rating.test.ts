@@ -6,7 +6,7 @@ import {
   parseRatingMode,
   ratingModeHref,
   ratingModeSearch,
-} from './gallery-rating'
+} from './gallery-search'
 import { markSeenInput } from './catalog-inputs'
 import { parseSeen } from './gallery-seen'
 

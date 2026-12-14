@@ -1,7 +1,7 @@
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { FOLLOWER_VIEW } from './follower-view-bar.copy'
+import { FOLLOWER_VIEW } from './tab-of'
 
 // "Como os outros me veem" (#1683, map #1676): the thin bar over her own
 // Perfil read as one of her followers reads it, saying so, with the way

@@ -2,7 +2,44 @@ import { AppLink } from './app-link'
 import type { ReactNode } from 'react'
 import { JOIN_PATH } from '#/content/join-code'
 import { buttonClass } from './ds/button-class'
-import { LOST } from './lost.copy'
+
+const LOST = {
+  brand: 'filmes',
+  home: 'filmes, início',
+  notFound: {
+    title: 'Não achamos esta página',
+    lead: 'O endereço pode ter mudado, ou o link veio cortado.',
+    home: 'Ir para o início',
+    sessions: 'Ver Sessões',
+  },
+  /** Logged out: no Sessão to have lost, and Entrar is the way in. */
+  notFoundAlone: {
+    lead: 'O endereço pode ter mudado, ou veio cortado.',
+    signIn: 'Entrar',
+    /** The guest who came for a Sessão (#1037). */
+    joinCode: 'Tenho um código de Sessão',
+  },
+  sessionNotFound: {
+    title: 'Não achamos esta Sessão',
+    lead: 'Ela pode ter sido excluída, ou o endereço veio cortado. As outras continuam em Sessões.',
+    home: 'Ir para o início',
+    sessions: 'Ver todas as Sessões',
+  },
+  /** A Casa the Dono is not in looks the same as one that does not exist
+   * (#485): the page never says which. */
+  householdNotFound: {
+    title: 'Não achamos esta Casa',
+    lead: 'Ela pode ter sido excluída, você pode não estar nela, ou o endereço veio cortado.',
+    home: 'Ir para o início',
+    sessions: 'Ver as Casas',
+  },
+  error: {
+    title: 'Esta página não abriu',
+    lead: 'Algo deu errado do nosso lado, e o erro ficou registrado. Tente de novo, ou volte ao início.',
+    retry: 'Tentar de novo',
+    home: 'Ir para o início',
+  },
+} as const
 
 // The pages for an address that leads nowhere (DESIGN.md, Página perdida,
 // #268): a 404 and the error of a page that failed to open, in the shop's

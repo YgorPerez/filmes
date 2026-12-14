@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { Billboard } from './billboard'
 import { MODEL } from './billboard.fixture'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD } from './billboard-lines'
 
 /** The card whose film's sheet is open, if any. */
 let sheetOf: number | null = null

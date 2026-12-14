@@ -16,7 +16,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { isRatingRefusal, writtenCount } from '#/content/rating-form'
 import { RatingScreen } from './ratings'
-import { RATINGS } from './ratings.copy'
+import { RATINGS } from './rating-draft'
 
 const film = (id: string, title: string, year: number) => ({
   id,

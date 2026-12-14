@@ -5,7 +5,7 @@ import { command, submitted } from '../../test/domain-command'
 import { makeEngine, readHousehold, type Outcome } from '@filmes/engine'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { householdDefaultsSearch } from '#/content/household-defaults'
+import { householdDefaultsSearch } from '#/content/household-collection'
 import {
   defaultsChoices,
   parseHouseholdDefaults,

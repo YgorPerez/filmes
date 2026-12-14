@@ -16,7 +16,7 @@ import {
   type PushFailure,
   nextKinds,
 } from './push-client'
-import { PUSH_SETTINGS as COPY } from './push-settings.copy'
+import { PUSH_SETTINGS as COPY } from './account-labels'
 import { BusyLabel } from './ds/busy-label'
 
 // Meu gosto's "Avisos neste aparelho" (#582, map #457): a switch for this

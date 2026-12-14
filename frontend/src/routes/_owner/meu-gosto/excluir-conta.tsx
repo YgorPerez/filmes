@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { readAccountDeletion } from '#/content/account-deletion'
 import { isAccountDeletionError } from '#/content/account-deletion-address'
-import { AccountDeletionScreen } from '#/ui/account-deletion'
+import { AccountDeletionScreen } from '#/ui/my-data'
 
 // "Excluir minha conta" (#606): what goes, what stays for a while, and her
 // handle typed to confirm.

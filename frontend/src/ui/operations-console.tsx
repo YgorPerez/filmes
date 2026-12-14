@@ -5,7 +5,7 @@ import type { ConsultAnswer } from '#/platform/operations'
 import { buttonClass } from './ds/button-class'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
-import { OPERATIONS } from './operations.copy'
+import { OPERATIONS } from './evaluation-report'
 import { Alert, Detail, Disclosure, Section, Submit } from './operations-parts'
 
 const COPY = OPERATIONS.consult

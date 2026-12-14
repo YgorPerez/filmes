@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { FilmListJson } from '@filmes/engine'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { FilmListEditor } from './film-list-editor'
+import { FilmListEditor } from './film-list'
 
 vi.mock('./film-search', () => ({
   searchFilms: (query: string) =>

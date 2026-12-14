@@ -2,7 +2,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useState } from 'react'
 import { expect, userEvent, within } from 'storybook/test'
-import { PERSON } from '../person.copy'
 import { Option, OptionHint } from './option'
 import { OwnerTag } from '../owner-tag'
 
@@ -168,7 +167,7 @@ export const ChosenHintInk: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    for (const text of [PERSON.owner, 'Aparece no seu Perfil.']) {
+    for (const text of ['Dono', 'Aparece no seu Perfil.']) {
       const part = canvas.getByText(text)
       const chip = part.closest('label')
       if (!chip) throw new Error('no option around the hint')

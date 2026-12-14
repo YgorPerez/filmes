@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { PublicStatsScreen } from './public-stats'
 import { PUBLIC_FULL } from './public-stats.fixture'
-import { CalendarSlip } from './stats-calendar'
+import { CalendarSlip } from './stats'
 import { FULL, YEAR } from './stats.fixture'
 
 afterEach(cleanup)

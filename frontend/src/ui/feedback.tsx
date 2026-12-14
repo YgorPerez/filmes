@@ -15,11 +15,21 @@ import type {
   FeedbackPage,
   QuickLink,
 } from '#/platform/feedback'
-import { FEEDBACK } from './feedback.copy'
-import { CopyAddress } from './home-parts'
-import { SessionFrame } from './session-frame'
-import { useMutationSubmit, useHydrated } from './mutation-submit'
-import { refusalOn, useRefusalInPlace } from './refusal-in-place'
+import { FEEDBACK } from './session-feedback'
+import { CopyAddress } from './home'
+import {
+  SessionFrame,
+  Avatars,
+  SessionDate,
+  PersonAvatar,
+  NightRequest,
+} from './session-frame'
+import {
+  useMutationSubmit,
+  useHydrated,
+  refusalOn,
+  useRefusalInPlace,
+} from './mutation-submit'
 import { buttonVariants } from './session-actions'
 import { Option } from './ds/option'
 import { PriceSticker } from './session-marks'
@@ -34,16 +44,10 @@ import {
   ActionTextField,
 } from './person-parts'
 import { SessionFilmLookup } from './film-lookup'
-import { QUICK_REACTION } from './quick-reaction.copy'
+import { QUICK_REACTION } from './diary-text'
 import { RatingScale } from './rating-scale'
 import { names } from './session-names'
 import { sessionLabel } from './billboard-request'
-import {
-  Avatars,
-  SessionDate,
-  PersonAvatar,
-  NightRequest,
-} from './session-parts'
 import { FilmTitle } from './ds/film-title'
 import { InlineIcon as Icon } from './ds/icons'
 import { BusyLabel } from './ds/busy-label'

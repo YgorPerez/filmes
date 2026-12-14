@@ -16,7 +16,7 @@
 import { randomBytes } from 'node:crypto'
 import type { ClaimByLink, GoogleIdentity } from '@filmes/engine'
 import { isClaimKey } from '#/content/claim-link-address'
-import { loginBack } from '#/content/login-back'
+import { loginBack, type LoginRefusal } from '#/content/login-back'
 import { claimLanding, claimsFromEngine } from './claim-link'
 import { openAuthDatabase, tokenHash as hash } from './auth-database'
 import {
@@ -30,7 +30,6 @@ import { OAuthServer } from './oauth-server'
 import { accountsFromEngine, type AccountDirectory, type Owner } from './owners'
 import { requestMemo, setRequestAccount } from './request-scope'
 import { serverEnv } from './server-env'
-import type { LoginRefusal } from '#/content/login-refusal'
 
 export type AuthOptions = {
   /** The site's own address: the Google redirect and the only origin a

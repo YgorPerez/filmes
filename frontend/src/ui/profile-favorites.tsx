@@ -2,7 +2,7 @@ import { AppLink } from './ds/button'
 import type { ProfileFavorite } from '#/platform/profile'
 import { titlePath } from '#/content/paths'
 import { Poster } from './ds/poster'
-import { PROFILE } from './profile.copy'
+import { PROFILE } from './social-labels'
 
 // Her Favoritos on the Perfil (#1174, map #1173): up to 4 posters in her
 // order, each a link to the film's page, the title under it. Public with

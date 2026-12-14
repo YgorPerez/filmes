@@ -7,7 +7,7 @@ import { type Result, identity, rejected, destination } from './form-post'
 // Session's Dono signs the change (ADR 0005). Server only.
 
 import type { Engine } from '@filmes/engine'
-import { parseHouseholdListForm } from '#/content/household-list-form'
+import { parseHouseholdListForm } from '#/content/household-form'
 import { fromThisSite } from './same-site'
 import {
   sessionLinkSearch,

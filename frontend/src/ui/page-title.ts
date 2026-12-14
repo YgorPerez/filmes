@@ -103,3 +103,6 @@ export function titleOf(matches: readonly Match[]): string {
   }
   return pageTitle(null)
 }
+
+export const yearInReviewTitle = (name: string, year: number) =>
+  `Retrospectiva de ${year} de ${name}`

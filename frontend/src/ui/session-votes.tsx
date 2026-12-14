@@ -1,3 +1,7 @@
+import { buttonVariants, REWATCH } from './session-actions'
+import { FIELD } from './ds/field-class'
+import { Option } from './ds/option'
+import { VOTE_ASK, VOTES, SIDE } from './vote-sides'
 import { AppLink } from './ds/button'
 import { votesSubmit } from '#/content/link-mutations'
 import { MutationForm } from '#/ui/post-form'
@@ -17,27 +21,23 @@ import {
   type VoteRefusal,
 } from '#/content/session-votes-address'
 import type { VoteDeck } from '#/platform/session-votes'
-import { buttonVariants } from './session-actions'
 import { useMutationSubmit, useHydrated } from './mutation-submit'
-import { InlineIcon as Icon } from './ds/icons'
+import { InlineIcon } from './ds/icons'
 import { Avatar } from './ds/avatar'
 import { Alert, PostFailed } from './ds/status'
 import { CHOSEN_PRESSED } from './ds/chosen'
-import { linkContentNotes } from '#/content/content-notes'
-import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
+import { linkContentNotes, linkPredictionBreakdown } from '#/content/film-page'
 import { ContentNotesLoader } from './content-notes-loader'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { SessionFilmSheet } from './session-film-sheet'
 import { takeSheet } from './film-sheet-back'
 import { SheetWantedToggle } from './household-list-toggle'
 import { RewatchToggle } from './film-sheet-rewatch'
-import { REWATCH } from './billboard-rewatch.copy'
 import { LinkFilmList, VotedOptions } from './session-link'
-import { VOTES } from './session-votes.copy'
 import { NeverAgainButton } from './never-again'
-import { NEVER_AGAIN } from './never-again.copy'
+import { NEVER_AGAIN } from './taste-labels'
 import { VoteCard } from './vote-card'
-import { draftKey, useDraft, writeDraft } from './vote-draft'
+import { draftKey, useDraft, writeDraft, refillDeck } from './vote-refill'
 import {
   cueOf,
   placed,
@@ -56,12 +56,71 @@ import {
   readVoteDeck,
   saveVoteNo,
 } from '#/content/session-link'
-import { refillDeck } from './deck-refill'
 import { useLiveVotes, type LiveVotes } from './vote-live'
-import { VoteAsk } from './vote-ask'
-import { VOTE_ASK } from './vote-ask.copy'
-import { SIDE } from './vote-sides'
 import { BusyLabel } from './ds/busy-label'
+
+// Nada agradou? on the swipe (#1586): her deck and then her batch of 5
+// ended with no sim, so the vote asks what she wants tonight instead of a
+// third batch, as the Cartaz does after two lists with nothing kept
+// (#549): the Clima chips and the request box. It sits in the deck's form,
+// above the recap: "Pedir outra lista" sends her answers with what she
+// asked for (`pedir-clima`, `pedido`), and the Session is redone with it.
+
+export function VoteAsk({
+  moods,
+  sending = false,
+}: {
+  /** The Climas offered (`moodChoices`). */
+  moods: readonly string[]
+  sending?: boolean
+}) {
+  return (
+    <section
+      aria-labelledby="pedir-votos"
+      className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
+    >
+      <h2
+        id="pedir-votos"
+        className="text-title-m font-stretch-condensed text-balance"
+      >
+        {VOTE_ASK.title}
+      </h2>
+      <p className="text-caption text-pretty text-fg-2">{VOTE_ASK.lead}</p>
+      {moods.length > 0 && (
+        <fieldset className="flex flex-col gap-xs">
+          <legend className="mb-xs text-control-s">
+            {VOTE_ASK.moods}{' '}
+            <span className="font-normal text-fg-2">{VOTE_ASK.moodsHint}</span>
+          </legend>
+          <div className="flex flex-wrap gap-sm">
+            {moods.map((mood) => (
+              <Option key={mood} name="pedir-clima" value={mood}>
+                {mood}
+              </Option>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <label className="flex flex-col gap-xs">
+        <span className="text-control-s">
+          {VOTE_ASK.request}{' '}
+          <span className="font-normal text-fg-2">{VOTE_ASK.requestHint}</span>
+        </span>
+        <textarea name="pedido" rows={2} className={FIELD} />
+      </label>
+      <button
+        type="submit"
+        disabled={sending}
+        className={buttonVariants({
+          variant: 'option',
+          className: 'self-start',
+        })}
+      >
+        {VOTE_ASK.send}
+      </button>
+    </section>
+  )
+}
 
 // The group swipe's deck (#182, #275, #377, #420): one film at a time
 // over the whole screen, Tinder-like: a card with the whole poster in its
@@ -84,7 +143,7 @@ import { BusyLabel } from './ds/busy-label'
 // add up: her latest on a film counts.
 
 /** The form field each answer posts in. */
-const FIELD = {
+const SESSION_VOTES_FIELD = {
   yes: 'sim',
   no: 'nao',
   like: 'gostei',
@@ -254,7 +313,7 @@ function deckValues({
   votes.forEach((vote, i) => {
     const id = films[i]?.id
     if (!id || (vote === 'no' && saved.has(id))) return
-    values.push([FIELD[vote], id])
+    values.push([SESSION_VOTES_FIELD[vote], id])
   })
   films.forEach((film, i) => {
     if (rewatch.has(film.id) && !isSeen(votes[i]))
@@ -817,7 +876,7 @@ function DeckBar({
             className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
           })}
         >
-          <Icon name="undo" className="size-5" />
+          <InlineIcon name="undo" className="size-5" />
           {VOTES.back}
         </button>
       )}
@@ -847,7 +906,7 @@ function DeckExit({
       aria-label={VOTES.leaveUnsent}
       className={look}
     >
-      <Icon name="home" className="size-6" />
+      <InlineIcon name="home" className="size-6" />
     </button>
   ) : (
     <AppLink
@@ -856,7 +915,7 @@ function DeckExit({
       aria-label={VOTES.leave}
       className={look}
     >
-      <Icon name="home" className="size-6" />
+      <InlineIcon name="home" className="size-6" />
     </AppLink>
   )
 }
@@ -1376,7 +1435,7 @@ function ButtonFace({
         style={{ opacity: lit }}
         className={`absolute inset-0 rounded-full ${side.fill}`}
       />
-      <Icon
+      <InlineIcon
         name={icon}
         className={`relative size-8 ${lit >= 0.5 ? side.on : ink}`}
       />
@@ -1690,7 +1749,7 @@ function RecapAnswer({
   return (
     <>
       <span className="inline-flex min-h-touch items-center gap-2xs rounded-md border-2 border-brand bg-brand-tint px-sm font-bold text-fg">
-        <Icon name={answer.icon} className="size-[18px]" />
+        <InlineIcon name={answer.icon} className="size-[18px]" />
         {answer.label}
       </span>
       <button
@@ -1730,7 +1789,7 @@ function RecapChoice({
       onClick={() => onChange(choice.vote)}
       className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 border-transparent px-2xs py-xs text-center text-caption leading-tight text-fg-2 hover:text-fg disabled:cursor-default disabled:opacity-60 aria-pressed:hover:text-fg ${CHOSEN_PRESSED}`}
     >
-      <Icon name={choice.icon} className="size-[18px]" />
+      <InlineIcon name={choice.icon} className="size-[18px]" />
       {choice.label}
     </button>
   )
@@ -1804,7 +1863,7 @@ type VoteSearch = {
   erro?: VoteRefusal | undefined
   mudar?: boolean | undefined
   fora?: string | undefined
-} & Partial<Record<(typeof FIELD)[Vote], string[] | undefined>>
+} & Partial<Record<(typeof SESSION_VOTES_FIELD)[Vote], string[] | undefined>>
 
 /** The post of the Votos: `retry` once a write failed that a new try may
  * fix; `lost`, the post that did not reach the server. A failed redo still needs a fresh deck: the server already counted
@@ -1898,8 +1957,10 @@ const votedOf = (deck: VoteDeck | null) =>
 /** Her answers so far in the deck's query, by film (#1038). */
 function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
   return new Map(
-    (Object.keys(FIELD) as Vote[]).flatMap((vote) =>
-      (search[FIELD[vote]] ?? []).map((film) => [film, vote] as const),
+    (Object.keys(SESSION_VOTES_FIELD) as Vote[]).flatMap((vote) =>
+      (search[SESSION_VOTES_FIELD[vote]] ?? []).map(
+        (film) => [film, vote] as const,
+      ),
     ),
   )
 }

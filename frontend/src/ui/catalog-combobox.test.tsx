@@ -13,9 +13,11 @@ import {
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { CatalogCombobox } from './catalog-combobox'
-import { CATALOG_SEARCH } from './catalog-search.copy'
-import { filmOptions } from './search-items'
-import { SearchCoversProvider } from './search-covers'
+import {
+  CATALOG_SEARCH,
+  filmOptions,
+  SearchCoversProvider,
+} from './search-items'
 
 afterEach(cleanup)
 

@@ -6,7 +6,7 @@ import {
   TRAKT_PATH as PAGE,
   TRAKT_CONNECT as CONNECT,
   TRAKT_DISCONNECT as DISCONNECT,
-} from '#/content/trakt-form'
+} from '#/content/import-action'
 import { authFromEnvironment } from './auth'
 import { appEngine } from './engine'
 import { peopleDirectory } from './people-directory'

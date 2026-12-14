@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import type { SessionLinkView } from '#/platform/session-link'
 import { reminderLink } from './push-client'
 import { PushOffer } from './push-offer'
-import { PUSH_OFFER as COPY } from './push-offer.copy'
+import { PUSH_OFFER as COPY } from './account-labels'
 
 const PHONE = 'https://push.example/phone'
 const LINK = {

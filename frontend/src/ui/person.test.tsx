@@ -11,15 +11,15 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { parseAction } from '#/content/person-action'
 import type { PersonPage } from '#/platform/people'
-import { PERSON } from './person.copy'
-import { RATING_SCALE } from './rating-scale.copy'
+import { PERSON } from './people-labels'
+import { RATING_SCALE } from './rating-draft'
 import {
   RATING_SCREEN_SOURCE,
   SETUP_STEPS,
   type SetupStep,
 } from '@filmes/engine'
 import type { SetupView } from '#/platform/setup-guide'
-import { MY_START } from './my-start.copy'
+import { MY_START } from './taste-labels'
 import type { MyStart } from './my-start'
 import { PersonScreen } from './person'
 

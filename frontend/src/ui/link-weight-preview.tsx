@@ -2,8 +2,21 @@ import type { LinkWeightPreview } from '@filmes/engine'
 import { useContext, useRef, useState } from 'react'
 import { LinkWeightPreviewer } from './link-weight-previewer'
 import { buttonClass } from './ds/button-class'
-import { LINK_WEIGHT_PREVIEW as COPY } from './link-weight-preview.copy'
 import { SkeletonText } from './ds/skeleton'
+
+// The preview of an elo weight on Como o app escolhe (#544, #1300).
+const LINK_WEIGHT_PREVIEW = {
+  title: 'O que muda no top 10',
+  loading: 'Vendo o que muda…',
+  failed: 'Não deu para ver o que muda. Dá para salvar assim mesmo.',
+  same: 'O top 10 continua igual.',
+  now: 'Agora',
+  after: (step: string) => `Com ${step}`,
+  in: 'entra',
+  out: 'sai',
+  save: 'Salvar',
+  cancel: 'Cancelar',
+}
 
 type Film = LinkWeightPreview['now'][number]
 
@@ -67,7 +80,7 @@ function FilmList({ title, films }: { title: string; films: Film[] }) {
             {film.change !== null && (
               <span className="ml-xs font-display font-bold">
                 {' '}
-                · {COPY[film.change]}
+                · {LINK_WEIGHT_PREVIEW[film.change]}
               </span>
             )}
           </li>
@@ -98,18 +111,23 @@ function LinkWeightPreviewPanel({
     preview.after.some((film) => film.change !== null)
   return (
     <section
-      aria-label={COPY.title}
+      aria-label={LINK_WEIGHT_PREVIEW.title}
       className="flex w-full flex-col gap-sm rounded-card border-(length:--border-width-stroke) border-rule p-md"
     >
       {preview === 'loading' && <PreviewSkeleton />}
-      {preview === null && <p className="text-meta">{COPY.failed}</p>}
+      {preview === null && (
+        <p className="text-meta">{LINK_WEIGHT_PREVIEW.failed}</p>
+      )}
       {preview !== null && preview !== 'loading' && !changed && (
-        <p className="text-meta">{COPY.same}</p>
+        <p className="text-meta">{LINK_WEIGHT_PREVIEW.same}</p>
       )}
       {changed && (
         <div className="flex flex-wrap gap-md">
-          <FilmList title={COPY.now} films={[...preview.now]} />
-          <FilmList title={COPY.after(stepLabel)} films={[...preview.after]} />
+          <FilmList title={LINK_WEIGHT_PREVIEW.now} films={[...preview.now]} />
+          <FilmList
+            title={LINK_WEIGHT_PREVIEW.after(stepLabel)}
+            films={[...preview.after]}
+          />
         </div>
       )}
       <div className="flex flex-wrap gap-sm">
@@ -118,7 +136,7 @@ function LinkWeightPreviewPanel({
           onClick={onSave}
           className={buttonClass({ variant: 'secondary' })}
         >
-          {COPY.save}
+          {LINK_WEIGHT_PREVIEW.save}
         </button>
         {/* Salvar outweighs Cancelar (#1239). */}
         <button
@@ -126,7 +144,7 @@ function LinkWeightPreviewPanel({
           onClick={onCancel}
           className={buttonClass({ variant: 'quiet' })}
         >
-          {COPY.cancel}
+          {LINK_WEIGHT_PREVIEW.cancel}
         </button>
       </div>
     </section>
@@ -139,9 +157,9 @@ function PreviewSkeleton() {
   return (
     <div aria-busy="true" className="flex flex-wrap gap-md">
       <p role="status" className="sr-only">
-        {COPY.loading}
+        {LINK_WEIGHT_PREVIEW.loading}
       </p>
-      {[COPY.now, COPY.after('')].map((title) => (
+      {[LINK_WEIGHT_PREVIEW.now, LINK_WEIGHT_PREVIEW.after('')].map((title) => (
         <div
           key={title}
           aria-hidden="true"

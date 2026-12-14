@@ -5,10 +5,9 @@ import type {
 import { EmptyState } from './ds/empty-state'
 import { SegmentedLinks } from './ds/segmented-links'
 import { CARD_ROW, FeedRow } from './feed'
-import { FEED_WORDS } from './follow.copy'
+import { FEED_WORDS, WRITEUPS } from './social-labels'
 import type { MorePages } from './more-button'
 import { LoadMoreFoot, PagedList } from './paged-list'
-import { WRITEUPS } from './writeups.copy'
 
 // Amigos' two tabs and its Resenhas (#1680, map #1676). Seguindo is the
 // Feed; Resenhas the public entries of the Diário with a Resenha, from

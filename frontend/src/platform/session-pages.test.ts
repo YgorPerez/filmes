@@ -1,7 +1,7 @@
 // The queries the Session pages keep and the Link da Sessão's title and
 // preview in a chat.
 import { describe, expect, it } from 'vite-plus/test'
-import { PARTICIPATION } from '#/ui/session-link.copy'
+import { PARTICIPATION } from '#/ui/session-names'
 import { VIEW } from '#/ui/session-link.fixture'
 import { Route as Feedback } from '#/routes/_owner/sessoes/$sessao/contar'
 import { Route as Session } from '#/routes/_owner/sessoes/$sessao/index'

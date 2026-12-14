@@ -1,5 +1,6 @@
 import { AppLink } from './ds/button'
-import { SITE_FOOTER } from './site-footer.copy'
+
+const SITE_FOOTER = { credits: 'Créditos das fontes' } as const
 
 // The footer with the link to the sources' credits (#292), only where
 // someone without the app's tabs lands: `/entrar` and the Session link's

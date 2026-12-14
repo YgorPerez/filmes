@@ -1,7 +1,7 @@
 import { AppLink } from './ds/button'
 import type { StaleSession } from '@filmes/engine'
 import { PENDING_FEEDBACK_PATH, feedbackPath } from '#/content/session-paths'
-import { STALE_SESSIONS } from './stale-sessions.copy'
+import { STALE_SESSIONS } from './setup-steps'
 
 // Como foi? on step 1 of Pedir filme (#1655): one thin line, not the
 // cards, which Hoje shows (`stale-sessions.tsx`) and which pushed Quem

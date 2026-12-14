@@ -14,11 +14,11 @@ import {
   type ChoiceRefusal,
 } from '#/content/choice-settings'
 import { personPath } from '#/content/paths'
-import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './choice-settings.copy'
+import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './taste-labels'
 import { formatNumber } from './ds/format-number'
 import { Screen } from './ds/screen'
 import { LinkList } from './ds/link-list'
-import { YOU_BACK } from './tab-landings.copy'
+import { YOU_BACK } from './navigation'
 import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/status'
 import { Section, SelectField, Submit } from './person-parts'

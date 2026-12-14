@@ -6,13 +6,13 @@
 import { render, fireEvent } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vite-plus/test'
-import { CATALOG_SEARCH } from './catalog-search.copy'
-import { DJ_PANEL } from './dj-panel.copy'
+import { CATALOG_SEARCH } from './search-items'
+import { DJ_PANEL } from './dj-panel-moods'
 import { POPULARITY } from './dj-panel.fixture'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { NewSession } from './new-session'
-import { SESSIONS } from './sessions.copy'
+import { SESSIONS } from './session-actions'
 import {
   MOOD_SEAT,
   ONLY_THESE_MOODS,

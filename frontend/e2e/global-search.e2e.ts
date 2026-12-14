@@ -47,8 +47,23 @@ test('with nothing left, “Buscar sem os filtros” keeps only the title', asyn
 }) => {
   await loginAsBruno(page)
   // Today is 2026 and the fixture's newest film is of 2024.
-  await page.goto('/explorar?q=farol&ano=passado')
-  await page.getByRole('link', { name: 'Buscar sem os filtros' }).click()
+  // Press the server-rendered link and release it after hydration. The
+  // active filter chips used to move the link out from under the pointer.
+  const scripts = Promise.withResolvers<void>()
+  await page.route('**/assets/*.js', async (route) => {
+    await scripts.promise
+    await route.continue()
+  })
+  await page.goto('/explorar?q=farol&ano=passado', { waitUntil: 'commit' })
+  const clear = page.getByRole('link', { name: 'Buscar sem os filtros' })
+  await expect(clear).toHaveAttribute('href', '/explorar?q=farol')
+  await clear.hover()
+  await page.mouse.down()
+  scripts.resolve()
+  await expect(
+    page.getByRole('button', { name: /^Mais filtros/ }),
+  ).toBeVisible()
+  await page.mouse.up()
   await expect(page).toHaveURL(/\/explorar\?q=farol$/)
   await expect(
     page.getByRole('link', { name: 'O Farol de Areia (2012)' }),

@@ -4,7 +4,7 @@ import { command } from '../../test/domain-command'
 // back, nothing written; another site's form or no Dono is refused.
 import type { Outcome } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import type { RequestCount } from '#/content/request-count'
+import type { RequestCount } from '#/content/session-request'
 import { sessionCountAction, type CountRun } from './session-count'
 
 const ORIGIN = 'http://localhost'

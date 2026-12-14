@@ -28,12 +28,11 @@ import {
 } from 'vite-plus/test'
 import type { CartazPage } from '#/platform/billboard'
 import type { SessionItem } from '#/platform/sessions'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD } from './billboard-lines'
 import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
-import { SESSION_EDIT } from './session-edit.copy'
-import { SESSIONS } from './sessions.copy'
-import { saveVoting } from './phone-ask'
+import { SESSION_EDIT, SESSIONS } from './session-actions'
+import { saveVoting } from './phone-turns'
 
 afterEach(() => {
   cleanup()

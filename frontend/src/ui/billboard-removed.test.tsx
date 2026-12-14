@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { Billboard } from './billboard'
 import { CLOSED, MODEL } from './billboard.fixture'
 import { emptyMarks, parseMarks, replyText } from './billboard-marks'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD } from './billboard-lines'
 
 const SAD = 'tt9000601'
 const WITH_REMOVED = {

@@ -15,7 +15,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect } from 'react'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { useLeaveQuestion } from './leave-guard'
+import { useLeaveQuestion } from './leave'
 
 afterEach(() => {
   cleanup()

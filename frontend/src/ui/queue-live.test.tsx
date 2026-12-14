@@ -22,7 +22,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { queueSearch } from '#/content/queue-search'
 import type { QueuePage } from '#/platform/imports'
-import { QUEUE } from './queue.copy'
+import { QUEUE } from './import-status'
 import { QueueScreen } from './queue'
 
 afterEach(() => {

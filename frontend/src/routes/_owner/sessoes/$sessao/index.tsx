@@ -19,10 +19,9 @@ import {
 } from '#/content/sessions'
 import { CardWanted } from '#/ui/household-list-wanted'
 import { NotFound } from '#/ui/lost'
-import { SessionAttendees } from '#/ui/session-attendees'
-import { SessionScreen } from '#/ui/sessions'
+import { SessionAttendees } from '#/ui/session-link'
+import { SessionScreen, type Surprise } from '#/ui/sessions'
 import { sessionNoteQuery, surpriseQuery } from '#/ui/session-queries'
-import type { Surprise } from '#/ui/session-surprise'
 import { pendingShape } from '#/ui/page-pending'
 import { readPhoneDeal } from '#/content/phone-swipe'
 import {
@@ -30,9 +29,11 @@ import {
   onOpenVoting,
   phoneAsked,
   savedVoting,
-} from '#/ui/phone-ask'
+  keptPhone,
+  savedTurnsOf,
+  type SavedTurns,
+} from '#/ui/phone-turns'
 import { PhoneSwipe, type PhonePost } from '#/ui/phone-swipe'
-import { keptPhone, savedTurnsOf, type SavedTurns } from '#/ui/phone-saved'
 
 const isAttendeeEditRefusal = within(['vazio', 'falha'] as const)
 

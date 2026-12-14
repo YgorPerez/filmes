@@ -10,7 +10,7 @@ import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { ValidatedForm } from './post-form'
 import { Alert, Section } from './person-parts'
-import { MODERATION, targetLabel } from './moderation.copy'
+import { MODERATION, targetLabel } from './flag-reasons'
 import { BusyLabel } from './ds/busy-label'
 
 // Denúncias, in Operações (#604, map #459): the open ones, oldest first,

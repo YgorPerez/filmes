@@ -18,8 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { parseMarks } from './billboard-marks'
-import { BILLBOARD } from './billboard.copy'
-import { CHOSEN as CHOSEN_COPY } from './billboard-chosen.copy'
+import { BILLBOARD, CHOSEN as CHOSEN_COPY } from './billboard-lines'
 
 const KEY = 'filmes-cartaz:2026-11-20-iara:v2'
 

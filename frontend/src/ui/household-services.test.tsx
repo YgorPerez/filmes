@@ -12,9 +12,8 @@ import {
 import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { HouseholdServicesSection } from './household-services'
+import { HouseholdServicesSection, HouseholdScreen } from './household'
 import { HOUSEHOLD, STREAMING_SERVICES } from './households.fixture'
-import { HouseholdScreen } from './household'
 
 afterEach(cleanup)
 

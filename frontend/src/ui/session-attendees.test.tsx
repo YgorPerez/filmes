@@ -4,9 +4,9 @@
 // (#571, #971), and Nova Sessão makes a Pessoa in place (#971).
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { AttendeeOptions, SessionAttendees } from './session-attendees'
-import { PEOPLE as PEOPLE_COPY } from './people.copy'
-import { SESSIONS } from './sessions.copy'
+import { AttendeeOptions, SessionAttendees } from './session-link'
+import { PEOPLE as PEOPLE_COPY } from './people-labels'
+import { SESSIONS } from './session-actions'
 
 afterEach(cleanup)
 

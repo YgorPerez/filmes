@@ -1,7 +1,7 @@
+import { WATCH } from './service-ids'
 import { AppLink } from './ds/button'
 import { filmPath } from '#/content/releases-address'
 import type { ArrivalCard, ArrivalsScreenPage } from '#/platform/arrivals'
-import { ARRIVALS } from './arrivals.copy'
 import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
@@ -9,9 +9,49 @@ import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 import type { MorePages } from './more-button'
 import { LoadMoreFoot, PagedList } from './paged-list'
-import { ServiceLogo } from './service-logo'
+import { ServiceLogo } from './watch-providers'
 import { SocialPage } from './social-page'
 import { ExploreTabs } from './explore-tabs'
+
+const ARRIVALS = {
+  title: 'Chegou',
+  lead: 'Os filmes das listas de vocês que chegaram a um serviço da Casa. O filmes confere todo dia.',
+  /** "Chegou na Netflix". */
+  on: (service: string) => `Chegou na ${service}`,
+  /** The list of services did not open: the service has no name. */
+  onSome: 'Chegou a um serviço da Casa',
+  /** The Casa's name, when she has more than one. */
+  household: (name: string) => `em ${name}`,
+  see: 'Ver o filme',
+  end: 'É tudo o que chegou até agora.',
+  empty: {
+    /** She has no Casa. */
+    noHousehold: {
+      title: 'Crie uma Casa primeiro',
+      body: 'O Chegou olha os serviços de uma Casa. Crie a sua e diga quais streamings ela tem.',
+      action: 'Criar uma Casa',
+    },
+    /** None of her Casas has Serviços. */
+    noServices: {
+      title: 'Diga os serviços da Casa',
+      body: 'Marque na Casa os streamings que vocês têm. Quando um filme das listas chegar a um deles, ele aparece aqui.',
+      action: 'Ver suas Casas',
+    },
+    /** Nothing arrived yet. */
+    nothing: {
+      title: 'Nada chegou ainda',
+      body: 'Ponha filmes na sua lista ou no Queremos ver da Casa. O filmes confere os serviços uma vez por dia e mostra aqui o que chegar.',
+      action: 'Procurar filmes na Galeria',
+    },
+  },
+  pages: {
+    more: 'Mais filmes',
+    loading: 'Carregando…',
+    failed: 'Não deu para trazer mais filmes.',
+    retry: 'Tentar de novo',
+  },
+  attribution: WATCH.attribution,
+} as const
 
 // `/chegou` (#1176, map #1173): the films of the members' Watchlists and
 // of Queremos ver that arrived on a Serviço of one of the Dono's Casas,

@@ -1,14 +1,14 @@
 import type { QueueActionCommand } from './imports-input'
 import type { MutationFields } from '#/content/form-fields'
+import type { CsvMapping } from '@filmes/engine'
+import { csvMappingOf } from './csv-map'
+import { field, within } from './form-fields'
+
 // What the Imports pages can ask and what they hear back in their query.
 // A Pessoa's imports page posts to `/importar/<slug>/acao` (an upload, the
 // RSS, removing an import); the resolution queue posts to `/fila/acao`.
 // Shared by the pages and the server (`platform/imports.ts`), so nothing
 // here imports the engine.
-
-import type { CsvMapping } from '@filmes/engine'
-import { csvMappingOf } from './csv-map'
-import { field, within } from './form-fields'
 
 /** A file as uploaded (a ZIP, IMDb's CSV or Simkl's JSON): its name and its
  * bytes. */
@@ -96,7 +96,7 @@ function traktUser(typed: string): string | null {
 const DEFAULT_DISCARD_REASON = 'ignorar'
 
 /** Why an import form cannot run, before the engine sees it. */
-export type ImportFormError =
+type ImportFormError =
   | 'pedido'
   | 'arquivo'
   | 'consentimento'
@@ -385,3 +385,12 @@ export const changesOf = (value: unknown): ChangedRating[] =>
       })
 
 export { IMPORT_NOTICES, IMPORT_REFUSALS, QUEUE_NOTICES, QUEUE_REFUSALS }
+
+export const TRAKT_PATH = '/trakt'
+export const TRAKT_CONNECT = '/trakt/conectar'
+export const TRAKT_DISCONNECT = '/trakt/desconectar'
+
+const ERRORS = ['login', 'trakt', 'consentimento'] as const
+export type TraktError = (typeof ERRORS)[number]
+export const isTraktError = (value: unknown): value is TraktError =>
+  (ERRORS as readonly unknown[]).includes(value)

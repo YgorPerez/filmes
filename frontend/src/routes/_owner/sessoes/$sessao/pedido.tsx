@@ -3,7 +3,7 @@ import { isNoteToken } from '#/content/billboard-reply'
 import { isSessionEditRefusal } from '#/content/session-edit'
 import { filterWords, readSessionEdit } from '#/content/session-edit-page'
 import { SessionEditScreen } from '#/ui/session-edit'
-import { isStepScreen } from '#/content/request-steps'
+import { isStepScreen } from '#/content/session-request'
 
 export const Route = createFileRoute('/_owner/sessoes/$sessao/pedido')({
   validateSearch: (search) => ({

@@ -4,11 +4,9 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { YearInReviewScreen } from './year-in-review'
 import { FULL_YEAR, SHOWS_ONLY_YEAR } from './year-in-review.fixture'
-import { PublicYearInReviewScreen } from './public-year-in-review'
-import { PublicStatsScreen } from './public-stats'
+import { PublicYearInReviewScreen, PublicStatsScreen } from './public-stats'
 import { PUBLIC_FULL, PUBLIC_FULL_YEAR } from './public-stats.fixture'
-import { ProgressSlip } from './stats-progress'
-import { RankingSlip, StatsTitles } from './stats-ranking'
+import { ProgressSlip, RankingSlip, StatsTitles } from './stats'
 import { FULL } from './stats.fixture'
 
 afterEach(cleanup)

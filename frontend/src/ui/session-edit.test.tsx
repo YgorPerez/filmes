@@ -13,12 +13,12 @@ import { afterEach, expect, it } from 'vite-plus/test'
 import { POPULARITY } from './dj-panel.fixture'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
-import { REQUEST_CHOICES } from './request-choices.copy'
-import { REQUEST_STEPS } from './request-steps.copy'
+import { REQUEST_CHOICES } from './request-draft'
+import { REQUEST_STEPS } from './request-step-events'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { parseSessionEdit } from '#/content/session-request'
 import { SessionEditScreen } from './session-edit'
-import { SESSION_EDIT } from './session-edit.copy'
+import { SESSION_EDIT } from './session-actions'
 
 afterEach(cleanup)
 

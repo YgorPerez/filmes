@@ -8,7 +8,7 @@ import type {
   NamePageViewer,
   NameRole,
 } from '@filmes/engine'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD } from './billboard-lines'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
@@ -17,11 +17,11 @@ import { PageHeader } from './ds/page-header'
 import { PosterCard } from './ds/poster-card'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { Segmented } from './ds/segmented'
-import { NAME_PAGE } from './name-page.copy'
+import { NAME_PAGE } from './film-declared'
 import { CHOICE_PATH } from '#/content/choice-settings'
 import { useBack, useVoteBack } from './came-from'
-import { FILM_PAGE } from './film-page.copy'
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { FILM_PAGE } from './film-sections'
+import { BACK_TO_EXPLORE } from './navigation'
 
 // The name page (#474), `/nome/<id>`: a director's, writer's or actor's
 // films, newest first or, by the switch, the most voted first: one list,

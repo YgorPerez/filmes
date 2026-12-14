@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import { Panel } from './ds/panel'
 import { FoldRow } from './ds/fold-row'
 import { Meta } from './person-parts'
-import { COMPATIBILITY } from './person-compatibility.copy'
+import { COMPATIBILITY } from './taste-labels'
 
 type CompatibilitySectionProps = {
   /** Hers, the Pessoa of the page. */

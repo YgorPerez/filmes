@@ -3,9 +3,78 @@ import { useState, type ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
 import { Icon, type IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
-import { browserIntent, type InstallPath, type StepsPath } from './install-app'
-import { INSTALL_APP as COPY } from './install-app.copy'
-import { promptInstall, useInstallPath } from './install-prompt'
+import {
+  browserIntent,
+  type InstallPath,
+  type StepsPath,
+  promptInstall,
+  useInstallPath,
+} from './install-app'
+import { openStorage } from './billboard-marks'
+
+const COPY = {
+  action: 'Instalar o app',
+  /** The row in Você, under "Conta e aparelhos". */
+  rowHint: 'O filmes na tela de início',
+  invite: {
+    title: 'O filmes na tela de início',
+    lead: 'Instalado, ele abre como um app, com um toque, sem a barra do navegador.',
+    later: 'Agora não',
+  },
+  sheet: {
+    title: 'Instalar o app',
+    ios: 'No Safari do iPhone ou do iPad, são três toques.',
+    androidMenu: 'O navegador guarda o instalar no menu dele.',
+    inApp:
+      'Dentro do Instagram, do WhatsApp ou do Facebook o celular não instala apps. Abra esta página no navegador e instale de lá.',
+  },
+  /** Each step: what to tap, and where it is. */
+  steps: {
+    share: {
+      title: 'Toque em Compartilhar',
+      detail: 'O quadrado com a seta para cima, na barra do Safari.',
+      picture: 'Compartilhar',
+    },
+    addToHome: {
+      title: 'Escolha Adicionar à Tela de Início',
+      detail: 'Se não estiver na lista, role para baixo.',
+      picture: 'Adicionar à Tela de Início',
+    },
+    confirmIos: {
+      title: 'Toque em Adicionar',
+      detail: 'O filmes aparece entre os seus apps.',
+      picture: 'Adicionar',
+    },
+    androidMenu: {
+      title: 'Abra o menu do navegador',
+      detail: 'Os três pontos no canto de cima da tela.',
+      picture: 'Menu',
+    },
+    androidInstall: {
+      title: 'Escolha Instalar app',
+      detail: 'Em alguns navegadores, Adicionar à tela inicial.',
+      picture: 'Instalar app',
+    },
+    confirmAndroid: {
+      title: 'Confirme em Instalar',
+      detail: 'O filmes aparece entre os seus apps.',
+      picture: 'Instalar',
+    },
+    inAppMenu: {
+      title: 'Abra o menu do app',
+      detail: 'Os três pontos, no canto de cima ou de baixo da tela.',
+      picture: 'Menu',
+    },
+    inAppOpen: {
+      title: 'Escolha Abrir no navegador',
+      detail: 'Ou Abrir no Safari. Lá, toque de novo em Instalar o app.',
+      picture: 'Abrir no navegador',
+    },
+  },
+  openInBrowser: 'Abrir no navegador',
+  copyLink: 'Copiar o link',
+  copied: 'Link copiado. Cole no Safari e instale de lá.',
+} as const
 
 // The sheet of "Instalar o app" (#1302, map #1209): the steps of each
 // phone, each with a small drawing of what she taps (the Safari's
@@ -204,7 +273,7 @@ function InstallSheet({
 
 /** "Instalar o app" for a piece that offers it: the path of this browser,
  * what a tap does (the browser's prompt, or the sheet) and the sheet. */
-export function useInstall(): {
+function useInstall(): {
   path: InstallPath
   start: () => void
   sheet: ReactNode
@@ -230,4 +299,134 @@ export function useInstall(): {
       />
     )
   return { path, start, sheet }
+}
+
+// The invite to install the app on Início (#1302, map #1209): once, on a
+// phone's browser that can install it. "Instalar o app" opens the
+// browser's prompt or the steps (`install-sheet.tsx`); "Agora não" hides
+// it for good on this browser (localStorage). Nothing shows in the
+// installed app, on the computer, or before the browser has said.
+
+const LATER_KEY = 'filmes:instalar-agora-nao'
+
+// Storage can be missing or refuse (a private window): then "Agora não"
+// hides it only until the page reloads.
+function saidLater(): boolean {
+  try {
+    return openStorage()?.getItem(LATER_KEY) != null
+  } catch {
+    return false
+  }
+}
+
+function sayLater() {
+  try {
+    openStorage()?.setItem(LATER_KEY, '1')
+  } catch {
+    // A full storage keeps nothing either.
+  }
+}
+
+/** The card as it shows; `InstallInvite` runs it. */
+function InstallInvitePanel({
+  onInstall,
+  onLater,
+}: {
+  onInstall: () => void
+  onLater: () => void
+}) {
+  return (
+    <aside
+      aria-labelledby="instalar-o-app"
+      className="flex gap-4 rounded-md border border-line bg-raised p-4 font-ui text-fg"
+    >
+      <Icon name="install" size={28} className="mt-0.5 shrink-0 text-fg-2" />
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        <div>
+          <h2 id="instalar-o-app" className="text-title-s">
+            {COPY.invite.title}
+          </h2>
+          <p className="mt-1 max-w-[60ch] text-body-m text-pretty text-fg-2">
+            {COPY.invite.lead}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onInstall}
+            className={buttonClass({ variant: 'secondary' })}
+          >
+            {COPY.action}
+          </button>
+          <button
+            type="button"
+            onClick={onLater}
+            className={buttonClass({ variant: 'quiet' })}
+          >
+            {COPY.invite.later}
+          </button>
+        </div>
+      </div>
+    </aside>
+  )
+}
+
+/** The invite, run against the browser; hidden where it has no use. */
+export function InstallInvite() {
+  const { path, start, sheet } = useInstall()
+  const [later, setLater] = useState(false)
+  if (path === 'none' || later || saidLater()) return null
+  return (
+    <>
+      <InstallInvitePanel
+        onInstall={start}
+        onLater={() => {
+          sayLater()
+          setLater(true)
+        }}
+      />
+      {sheet}
+    </>
+  )
+}
+
+// "Instalar o app" in Você (#1302, map #1209), the last row of "Conta e
+// aparelhos": the same browser's prompt or steps as the invite on Início,
+// any time. Only on a phone's browser that can install it; drawn once the
+// browser has said, so the server's page has no row.
+
+/** The row as it shows; `InstallRow` runs it. A `<li>` of the list, with
+ * the sheet it opens inside. */
+function InstallRowButton({
+  onInstall,
+  children,
+}: {
+  onInstall: () => void
+  children?: ReactNode
+}) {
+  return (
+    <li className="not-first:border-t not-first:border-line">
+      <button
+        type="button"
+        onClick={onInstall}
+        className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-fg transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-title-s">{COPY.action}</span>
+          <span className="mt-0.5 block text-caption text-fg-2">
+            {COPY.rowHint}
+          </span>
+        </span>
+        <Icon name="install" size={20} className="shrink-0 text-fg-2" />
+      </button>
+      {children}
+    </li>
+  )
+}
+
+/** The row, run against the browser; nothing where it has no use. */
+export function InstallRow() {
+  const { path, start, sheet } = useInstall()
+  if (path === 'none') return null
+  return <InstallRowButton onInstall={start}>{sheet}</InstallRowButton>
 }

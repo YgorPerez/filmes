@@ -1,8 +1,20 @@
 import { AppLink } from './ds/button'
 import { useState } from 'react'
 import { formButtonClass } from './ds/button-class'
-import { InlineIcon as Icon } from './ds/icons'
-import { TRAILER } from './trailer-player.copy'
+import { InlineIcon } from './ds/icons'
+
+const TRAILER = {
+  /** The button that loads the player. */
+  play: 'Ver o trailer',
+  /** Its name, for a screen reader: the film's. */
+  playLabel: (title: string) => `Ver o trailer de ${title}`,
+  /** The player's frame, for a screen reader. */
+  frame: (title: string) => `Trailer de ${title}`,
+  close: 'Fechar o trailer',
+  closeLabel: (title: string) => `Fechar o trailer de ${title}`,
+  /** The small link out, beside the button and the player. */
+  youtube: 'Abrir no YouTube',
+} as const
 
 // The film's trailer played in place (#636): a button, "Ver o trailer",
 // that only when tapped swaps in YouTube's player from the nocookie host,
@@ -78,7 +90,7 @@ export function TrailerPlayer({
           onClick={() => setPlaying(true)}
           className={formButtonClass({ variant: 'option' })}
         >
-          <Icon name="play" className="size-[18px]" />
+          <InlineIcon name="play" className="size-[18px]" />
           {TRAILER.play}
         </button>
         <YoutubeLink trailer={trailer} />
@@ -111,7 +123,7 @@ export function TrailerPlayer({
           onClick={close}
           className={formButtonClass({ variant: 'option' })}
         >
-          <Icon name="close" className="size-[18px]" />
+          <InlineIcon name="close" className="size-[18px]" />
           {TRAILER.close}
         </button>
         <YoutubeLink trailer={trailer} />

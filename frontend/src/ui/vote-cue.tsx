@@ -1,5 +1,4 @@
-import { VOTES } from './session-votes.copy'
-import { SIDE } from './vote-sides'
+import { VOTES, SIDE } from './vote-sides'
 import type { Cue, Vote } from './vote-swipe'
 
 // What the swipe shows of an answer (#1340): the whole screen in the

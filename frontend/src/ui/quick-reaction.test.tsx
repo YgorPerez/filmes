@@ -3,8 +3,8 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { QuickReaction } from './quick-reaction'
-import { GUEST_IMPORT } from './guest-link.copy'
-import { QUICK_REACTION } from './quick-reaction.copy'
+import { GUEST_IMPORT } from './guest-import-refusals'
+import { QUICK_REACTION } from './diary-text'
 
 afterEach(cleanup)
 

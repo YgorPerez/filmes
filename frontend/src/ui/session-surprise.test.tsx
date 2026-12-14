@@ -18,8 +18,8 @@ import {
 } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { SURPRISE } from './session-tonight.copy'
-import { SessionSurprise, type Surprise } from './session-surprise'
+import { SURPRISE } from './session-actions'
+import { SessionSurprise, type Surprise } from './sessions'
 
 afterEach(() => {
   cleanup()

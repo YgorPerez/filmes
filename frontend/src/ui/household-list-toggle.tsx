@@ -1,14 +1,13 @@
-import { householdListSubmit } from '#/content/household-mutations'
-import { linkListSubmit } from '#/content/household-mutations'
+import {
+  householdListSubmit,
+  linkListSubmit,
+} from '#/content/household-mutations'
 import { controlValues } from './control-values'
 import { useContext, useState, type MouseEvent, type ReactNode } from 'react'
-import {
-  householdListPath,
-  LINK_LIST_PATH,
-} from '#/content/household-list-form'
+import { householdListPath, LINK_LIST_PATH } from '#/content/household-form'
 import type { WantedList } from '#/platform/household-list-wanted'
-import { WANTED_COPY } from './household-list.copy'
 import {
+  WANTED_COPY,
   CardWanted,
   InReplyForm,
   SheetWanted,

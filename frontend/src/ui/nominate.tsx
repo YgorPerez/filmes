@@ -12,9 +12,9 @@ import { readNominateCheck } from '#/content/nominate-check'
 import { readNominateSearch } from '#/content/session-link'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import { buttonVariants } from './session-actions'
-import { useLiveSearch } from './live-search'
+import { useLiveSearch } from './search-items'
 import { Alert } from './ds/status'
-import { NOMINATE } from './nominate.copy'
+import { NOMINATE } from './seen-check-tiles'
 import {
   NominateButton,
   NominateField,

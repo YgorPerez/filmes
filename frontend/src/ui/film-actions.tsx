@@ -1,7 +1,7 @@
 import { AppLink } from './ds/button'
 import { filmActionSubmit } from '#/content/catalog-mutations'
 import { useId, useState, type ReactNode } from 'react'
-import { declaredOf } from './film-declared'
+import { declaredOf, FILM_ACTIONS } from './film-declared'
 import type { FilmPageViewer } from '@filmes/engine'
 import {
   filmActionPath,
@@ -22,8 +22,7 @@ import { CHOSEN_CHECKED } from './ds/chosen'
 import { useHydrated } from './mutation-submit'
 import { ValidatedForm } from './post-form'
 import { RatingScale } from './rating-scale'
-import { FILM_ACTIONS } from './film-actions.copy'
-import { FILM_PAGE } from './film-page.copy'
+import { FILM_PAGE } from './film-sections'
 import { shortDate } from './dates'
 
 // The film page's actions (#473): the logged-in Dono gives or changes her
