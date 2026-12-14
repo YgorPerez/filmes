@@ -157,7 +157,9 @@ describe('FilmSheetHost', () => {
     expect(read.gallery).toBe(0)
     expect(client.getQueryState(unseen)?.isInvalidated).toBe(false)
   })
+})
 
+describe('FilmSheetHost navigation', () => {
   it('reads no mark when no Galeria holds the film', async () => {
     renderHost()
     await postInSheet(`/filme/${FILM_PAGE_SAMPLE.id}?feito=nota`)

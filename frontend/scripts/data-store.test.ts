@@ -60,7 +60,9 @@ describe('data-store', () => {
       readFileSync(join(fixture.data, someone)),
     )
   })
+})
 
+describe('nightly data export', () => {
   it('the nightly right after an import changes nothing in the clone and prints no content (#483)', async () => {
     const fixture = useFixture()
     git(fixture.data, 'init', '--quiet', '-b', 'master')
@@ -105,7 +107,9 @@ describe('data-store', () => {
     expect(git(fixture.data, 'status', '--porcelain')).toBe('')
     expect(readdirSync(backups)).toEqual(['users-2026-11-20.sqlite'])
   })
+})
 
+describe('one-off data transfer', () => {
   it('the one-off counts, applies with --apply and prints counts only (#1152)', async () => {
     const fixture = useFixture()
     git(fixture.data, 'init', '--quiet', '-b', 'master')
@@ -159,7 +163,9 @@ describe('data-store', () => {
     ])
     expect(printed.join('\n')).not.toMatch(/bruno|vera|iara|rosa|example/)
   })
+})
 
+describe('data-store arguments', () => {
   it('the one-off needs a part it knows, a slug for the keepers and FILMES_USERS_DB', async () => {
     const env = { FILMES_USERS_DB: '/nowhere/users.sqlite' }
     const code = (argv: string[], vars: Record<string, string> = env) =>

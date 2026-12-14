@@ -14,12 +14,6 @@ import {
   readRating,
   pyFloat,
   pyInt,
-} from '../../src/index.ts'
-import { useFixture, ROOT } from '../fixture.ts'
-import { AUTHOR, makeAdmin, signUp, quotas } from './accounts.ts'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import {
   isMapping,
   parseYaml,
   pyDate,
@@ -31,7 +25,11 @@ import {
   yamlToJson,
   YamlError,
   type YamlValue,
-} from '../../src/data/yaml.ts'
+} from '../../src/index.ts'
+import { useFixture, ROOT } from '../fixture.ts'
+import { AUTHOR, makeAdmin, signUp, quotas } from './accounts.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 // Limits
 

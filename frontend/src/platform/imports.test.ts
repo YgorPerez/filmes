@@ -322,7 +322,9 @@ describe('importAction', () => {
       },
     ])
   })
+})
 
+describe('importAction results', () => {
   it('carries the Notas an import replaced, by name (#274)', async () => {
     const { imports } = fakeImports({
       exitCode: 0,
@@ -363,7 +365,9 @@ describe('importAction', () => {
     expect(changesOf('x~11~1|~1~2|só')).toEqual([])
     expect(changesOf(undefined)).toEqual([])
   })
+})
 
+describe('Trakt import results', () => {
   it('carries the Trakt films left out, and its shows and episodes', async () => {
     const { imports } = fakeImports({
       exitCode: 0,
@@ -747,7 +751,9 @@ describe('the pages', () => {
       own: false,
     })
   })
+})
 
+describe('import page engine results', () => {
   it('give what the engine read, unknown, or null when it cannot run', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { imports } = fakeImports()

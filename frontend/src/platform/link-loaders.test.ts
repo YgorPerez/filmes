@@ -176,7 +176,9 @@ describe('the link’s films page', () => {
     ])
     expect(await films('feito')).toEqual([])
   })
+})
 
+describe('shared film grid loading', () => {
   it('leaves the grid to the screen in the browser, so her films come first (#1059)', async () => {
     vi.stubGlobal('window', {})
     try {

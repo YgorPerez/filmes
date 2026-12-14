@@ -117,7 +117,9 @@ describe('sessionEditPage', () => {
     const form = page !== null && typeof page === 'object' ? page : null
     expect(form?.sliders.map((s) => s.name)).toContain('popularity')
   })
+})
 
+describe('sessionEditPage attendees and lists', () => {
   it('names the Presentes and every Pessoa to choose from', async () => {
     const fixture = useFixture()
     const id = await open(fixture, ['bruno', 'iara'])
@@ -169,7 +171,9 @@ describe('sessionEditPage', () => {
       page !== null && typeof page === 'object' && page.fields,
     ).not.toHaveProperty('maxDuration')
   })
+})
 
+describe('sessionEditPage when editing is unavailable', () => {
   it('says why there is no form', async () => {
     const fixture = useFixture()
     const { id, told } = await openAndTold(fixture)
@@ -244,7 +248,9 @@ describe('sessionEditAction', () => {
     )
     expect(page).toMatchObject({ attendees: ['bruno', 'iara', 'teo'] })
   })
+})
 
+describe('sessionEditAction refusals', () => {
   it('goes back to the form saying why not', async () => {
     const fixture = useFixture()
     const { id, told } = await openAndTold(fixture)

@@ -191,7 +191,9 @@ describe('showAction', () => {
       ['mark', expect.objectContaining({ upTo: 'tt12', date: '2026-11-20' })],
     ])
   })
+})
 
+describe('undoing episode progress', () => {
   it('undoes on her page: another Pessoa, or Meu gosto for the Dono', async () => {
     const { shelf, calls } = fakeShelf()
     const other = await showAction(
@@ -225,7 +227,9 @@ describe('showAction', () => {
     )
     expect(own.to).toMatch(/^\/meu-gosto\?/)
   })
+})
 
+describe('showAction refusals', () => {
   it('comes back refused when the form or the engine says no', async () => {
     const { shelf, calls } = fakeShelf({ mark: async () => DOWN })
     const failed = await showAction(
@@ -273,7 +277,9 @@ describe('showAction', () => {
     expect(nobody.to).toBe('/')
     log.mockRestore()
   })
+})
 
+describe('showAction login', () => {
   it('sends whoever is not a Dono to the login, and refuses another site', async () => {
     const { shelf, calls } = fakeShelf()
     const fields = { pessoa: 'bruno', serie: 'tt1', ate: 'tt12' }

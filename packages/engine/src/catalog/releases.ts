@@ -324,15 +324,9 @@ const passesMarks = (
  * the filters. */
 const computeReleases = (
   request: ReleasesRequest,
+  viewer: string | undefined,
 ): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
-    yield* checkDate('from', request.from)
-    yield* checkDate('to', request.to)
-    yield* checkFilters(request)
-    const viewer =
-      request.viewer === undefined && !asksCatalog(request)
-        ? undefined
-        : (yield* resolvePerson(request.viewer ?? 'dono')).slug
     const run = yield* Run
     const films = yield* listedIn(windowOf(request, run.today))
     // Her stored set when it is fresh (#1703), else computed here.
@@ -401,9 +395,21 @@ const computeReleases = (
 export const releases = (
   request: ReleasesRequest,
 ): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
-  cachedRead(
-    'releases',
-    request,
-    { perViewer: true, scope: { viewer: true } },
-    computeReleases(request),
-  )
+  Effect.gen(function* () {
+    yield* checkDate('from', request.from)
+    yield* checkDate('to', request.to)
+    yield* checkFilters(request)
+    const viewer =
+      request.viewer === undefined && !asksCatalog(request)
+        ? undefined
+        : (yield* resolvePerson(request.viewer ?? 'dono')).slug
+    return yield* cachedRead(
+      'releases',
+      request,
+      {
+        perViewer: true,
+        scope: { catalog: true, people: viewer === undefined ? [] : [viewer] },
+      },
+      computeReleases(request, viewer),
+    )
+  })

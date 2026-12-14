@@ -69,29 +69,23 @@ const NO_CACHE = {
   headers: { 'cache-control': 'no-cache' },
 } as const
 
-/** One attempt: the lines of what passed and live-perf timings, or a `Failure`
- * with what went wrong and what came. */
-async function checkOnce(
+async function checkPage(
   fetch: Fetch,
-  host: string,
+  base: string,
   mark: string,
   now: () => number,
 ) {
-  const base = `https://${host}/`
-  const lines: string[] = []
-
   const coldStart = now()
   const page = await fetch(`${base}?check=${mark}`, {
     ...NO_CACHE,
     signal: AbortSignal.timeout(15_000),
   })
   const coldTtfbMs = Math.max(0, Math.round(now() - coldStart))
-  const html = await page.text()
   if (page.status !== 200) throw new Failure(`/ answered ${page.status}`)
   const pageType = page.headers.get('content-type') ?? '(no content-type)'
   if (!/^text\/html\b/i.test(pageType))
     throw new Failure(`/ arrived as ${pageType}, not as HTML`)
-  lines.push(`${host}: / arrives as ${pageType}`)
+  const html = await page.text()
 
   const warmStart = now()
   const warmPage = await fetch(base, {
@@ -102,6 +96,16 @@ async function checkOnce(
   if (warmPage.status !== 200)
     throw new Failure(`warm / answered ${warmPage.status}`)
 
+  return { html, pageType, coldTtfbMs, warmTtfbMs }
+}
+
+async function checkAssets(
+  fetch: Fetch,
+  host: string,
+  html: string,
+  lines: string[],
+) {
+  const base = `https://${host}/`
   const assets = [...new Set(html.match(ASSET))]
   if (!assets.some((a) => a.endsWith('.js')))
     throw new Failure(`the HTML of / cites no /assets/*.js: ${excerpt(html)}`)
@@ -139,6 +143,28 @@ async function checkOnce(
     lines.push(`${host}: ${path} arrives as ${type}`)
     assetPerfs.push(perf)
   }
+  return assetPerfs
+}
+
+/** One attempt: the lines of what passed and live-perf timings, or a `Failure`
+ * with what went wrong and what came. */
+async function checkOnce(
+  fetch: Fetch,
+  host: string,
+  mark: string,
+  now: () => number,
+) {
+  const base = `https://${host}/`
+  const lines: string[] = []
+
+  const { html, pageType, coldTtfbMs, warmTtfbMs } = await checkPage(
+    fetch,
+    base,
+    mark,
+    now,
+  )
+  lines.push(`${host}: / arrives as ${pageType}`)
+  const assetPerfs = await checkAssets(fetch, host, html, lines)
 
   const health = await fetch(`${base}saude`, {
     ...NO_CACHE,

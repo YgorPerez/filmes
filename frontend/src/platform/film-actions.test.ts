@@ -99,7 +99,9 @@ describe('filmAction', () => {
     expect(removed.locations[1]).toBe(`/filme/${FILM}?feito=veto-removido`)
     expect(removed.viewer?.vetoes).toEqual([])
   })
+})
 
+describe('filmAction declarations', () => {
   it('records a Declarado on the film, for or against', async () => {
     const stated = await act(useFixture(), {
       acao: 'declarar',
@@ -137,7 +139,9 @@ describe('filmAction', () => {
       { text: 'longo, e valeu cada minuto', reaction: 'like' },
     ])
   })
+})
 
+describe('filmAction watchlist', () => {
   it('puts the film on her Lista do filmes, again changes nothing, and takes it off (#970)', async () => {
     const listed = await act(
       useFixture(),
@@ -163,7 +167,9 @@ describe('filmAction', () => {
     ])
     expect(off.viewer?.watchlist).toBeNull()
   })
+})
 
+describe('filmAction invalid requests', () => {
   it('refuses a form the page never sends, and a Veto already gone', async () => {
     const { locations } = await act(
       useFixture(),

@@ -87,7 +87,9 @@ describe('sessionEditCountAction', () => {
     )
     expect((response.value as RequestCount).total).toBe(7)
   })
+})
 
+describe('sessionEditCountAction refusals', () => {
   it('counts nothing for a Session she does not see', async () => {
     const count = counting()
 

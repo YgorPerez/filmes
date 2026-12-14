@@ -47,7 +47,9 @@ describe('timedEngine', () => {
       await base.dispose()
     }
   })
+})
 
+describe('server timing parts and request boundaries', () => {
   it('keeps each part a call names, as the caller’s, after the call', async () => {
     const fixture = useFixture()
     const base = makeEngine(fixture.vars)

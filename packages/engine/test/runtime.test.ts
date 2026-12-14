@@ -1,3 +1,4 @@
+import { RECORDED } from './sources/support.ts'
 import * as names from './python-names.ts'
 import {
   readFileSync,
@@ -23,6 +24,10 @@ import {
   engineError,
   makeEngine,
   browseCatalog,
+  browseCount,
+  releases,
+  watchlistAdd,
+  personRate,
   browseOptions,
   personSeen,
   reloadData,
@@ -583,6 +588,64 @@ test('a cache of 0 MB keeps nothing', async () => {
   addMood(fixture)
 
   expect(await moods(engine)).toContain('novo')
+})
+
+test.each([
+  { person: 'Bruno', viewer: 'bruno' },
+  { person: 'eu', viewer: 'eu' },
+  { person: undefined, viewer: undefined },
+])(
+  'watchlist reads follow writes for person $person and viewer $viewer',
+  async ({ person, viewer }) => {
+    const engine = engineOf(useFixture(), RECORDED)
+    const film = 'tt9000601'
+    const filter = { person, onWatchlist: true }
+    const read = async () => ({
+      releases: valueOf(
+        await engine.run(
+          releases({
+            viewer,
+            onWatchlist: true,
+          }),
+        ),
+      ).items.map((item) => item.filmId),
+      gallery: valueOf(await engine.run(browseCatalog(filter))).films.map(
+        (item) => item.id,
+      ),
+      count: valueOf(await engine.run(browseCount(filter))).total,
+    })
+    const empty = { releases: [], gallery: [], count: 0 }
+    expect(await read()).toEqual(empty)
+    valueOf(await engine.run(watchlistAdd({ person: 'bruno', film })))
+    expect(await read()).toEqual({
+      releases: [film],
+      gallery: [film],
+      count: 1,
+    })
+    valueOf(await engine.run(personSeen({ person: 'bruno', film })))
+    expect(await read()).toEqual(empty)
+  },
+)
+
+test('a rating updates cached seen filters for an alias', async () => {
+  const engine = engineOf(useFixture(), RECORDED)
+  const filter = { person: 'eu', seen: 'seen' as const }
+  const read = async () => [
+    valueOf(await engine.run(releases({ viewer: 'eu', seen: 'seen' }))).items
+      .length,
+    valueOf(await engine.run(browseCatalog(filter))).total,
+    valueOf(await engine.run(browseCount(filter))).total,
+  ]
+  const before = await read()
+  valueOf(
+    await engine.run(
+      personRate({
+        person: 'bruno',
+        ratings: [{ film: 'tt9000601', rating: 8 }],
+      }),
+    ),
+  )
+  expect(await read()).toEqual(before.map((n) => n + 1))
 })
 
 test('a scoped write invalidates that person without flushing catalog or other people', async () => {

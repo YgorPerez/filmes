@@ -393,12 +393,11 @@ const checkedDurations = (
     : invalid('a duração é um número inteiro de minutos, 1 ou mais')
 
 /** The request's checks and its cursor. */
+type BrowseWindow = { sort: BrowseSort; limit: number; after: Cursor | null }
+
 const checked = (
   request: BrowseRequest,
-): Effect.Effect<
-  { sort: BrowseSort; limit: number; after: Cursor | null },
-  EngineError
-> =>
+): Effect.Effect<BrowseWindow, EngineError> =>
   Effect.gen(function* () {
     const sort = request.sort ?? 'votes'
     if (!BROWSE_SORTS.includes(sort))
@@ -869,12 +868,8 @@ const peopleOf = (q: string | undefined) =>
 
 /** The WHERE of the request's filters, with its parameters, and the
  * services part, which no WHERE can hold. */
-const whereOf = (request: BrowseRequest) =>
+const whereOf = (request: BrowseRequest, person: string | null) =>
   Effect.gen(function* () {
-    const person =
-      request.seen !== undefined || request.onWatchlist === true
-        ? (yield* resolvePerson(request.person ?? 'dono')).slug
-        : null
     const lists = yield* (yield* Sqlite).read((db) =>
       listFilterClauses(
         db,
@@ -926,18 +921,19 @@ const ratingFloor = (
  * one. */
 const computeBrowseCatalog = (
   request: BrowseRequest,
+  { sort, limit, after }: BrowseWindow,
+  person: string | null,
 ): Effect.Effect<
   BrowsePage,
   EngineError | SqliteError,
   Sqlite | DataStore | Environment | Tmdb | Run | ResultCache | PredictionStore
 > =>
   Effect.gen(function* () {
-    const { sort, limit, after } = yield* checked(request)
-    const { where, params, services } = yield* whereOf(request)
+    const { where, params, services } = yield* whereOf(request, person)
     yield* ratingFloor(sort, request, where, params)
     const viewer =
       sort === 'predicted'
-        ? (yield* resolvePerson(request.person ?? 'dono')).slug
+        ? (person ?? (yield* resolvePerson(request.person ?? 'dono')).slug)
         : null
     // Her stored set (#1703); a page that began as Mais votados goes on so.
     const set =
@@ -998,14 +994,15 @@ export interface BrowseCountRequest extends Omit<
  * vote floor (#1700). */
 const computeBrowseCount = (
   request: BrowseCountRequest,
+  { sort }: BrowseWindow,
+  person: string | null,
 ): Effect.Effect<
   { readonly total: number },
   EngineError | SqliteError,
   Sqlite | DataStore | Environment | Run
 > =>
   Effect.gen(function* () {
-    const { sort } = yield* checked(request)
-    const { where, params } = yield* whereOf(request)
+    const { where, params } = yield* whereOf(request, person)
     yield* ratingFloor(sort, request, where, params)
     if (request.candidates === true) {
       const { catalog } = (yield* Environment).weights
@@ -1079,56 +1076,52 @@ const computeBrowseOptions: Effect.Effect<
   return { ...counted, moods, services }
 })
 
-const browseScope = (request: BrowseCountRequest) => {
-  const scope: {
-    people?: readonly string[]
-    viewer?: boolean
-    social?: boolean
-  } = {}
-  if (request.person !== undefined) scope.people = [request.person]
-  if (request.seen !== undefined || request.onWatchlist === true)
-    scope.viewer = true
-  if (request.filmList !== undefined) scope.social = true
-  return Object.keys(scope).length > 0 ? scope : { catalog: true }
-}
-
-/** One page of the Galeria, from the cache of results when the data did
- * not change (#890). Per viewer only when a filter reads a Pessoa's Já
- * vistos, watchlist or Listas. Fails as `computeBrowseCatalog`. */
-export const browseCatalog = (request: BrowseRequest) =>
-  // The Nota prevista order reads the cache database, which the derived
-  // one's version does not follow: it keeps its ranking itself (#1703).
-  request.sort === 'predicted'
-    ? computeBrowseCatalog(request)
-    : cachedRead(
-        'browseCatalog',
-        request,
-        {
-          perViewer:
-            request.filmList !== undefined ||
-            request.person !== undefined ||
-            request.seen !== undefined ||
-            request.onWatchlist === true,
-          scope: browseScope(request),
+// Resolve the filter once so the SQL and the cache follow the same Pessoa,
+// including aliases and the default Dono when there is no login.
+const browseRead = <A, R>(
+  name: 'browseCatalog' | 'browseCount',
+  request: BrowseRequest,
+  compute: (
+    page: BrowseWindow,
+    person: string | null,
+  ) => Effect.Effect<A, EngineError | SqliteError, R>,
+) =>
+  Effect.gen(function* () {
+    const page = yield* checked(request)
+    const person =
+      request.seen !== undefined || request.onWatchlist === true
+        ? (yield* resolvePerson(request.person ?? 'dono')).slug
+        : null
+    const read = compute(page, person)
+    // The prediction store has its own generation key (#1703).
+    if (name === 'browseCatalog' && page.sort === 'predicted')
+      return yield* read
+    const social = request.filmList !== undefined
+    return yield* cachedRead(
+      name,
+      request,
+      {
+        perViewer: social || person !== null,
+        scope: {
+          catalog: true,
+          social,
+          people: person === null ? [] : [person],
         },
-        computeBrowseCatalog(request),
-      )
+      },
+      read,
+    )
+  })
 
-/** How many titles pass the filters (#988), from the cache of results,
- * per viewer as `browseCatalog`. Fails as `browseCatalog`. */
+/** One page of the Galeria, cached by the filters and their dependencies. */
+export const browseCatalog = (request: BrowseRequest) =>
+  browseRead('browseCatalog', request, (page, person) =>
+    computeBrowseCatalog(request, page, person),
+  )
+
+/** How many titles pass the same filters, without fetching a page. */
 export const browseCount = (request: BrowseCountRequest) =>
-  cachedRead(
-    'browseCount',
-    request,
-    {
-      perViewer:
-        request.filmList !== undefined ||
-        request.person !== undefined ||
-        request.seen !== undefined ||
-        request.onWatchlist === true,
-      scope: browseScope(request),
-    },
-    computeBrowseCount(request),
+  browseRead('browseCount', request, (page, person) =>
+    computeBrowseCount(request, page, person),
   )
 
 /** The Galeria's filter values, from the cache of results (#890). */

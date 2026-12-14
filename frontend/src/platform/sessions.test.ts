@@ -143,7 +143,9 @@ describe('parseSessionRequest, the Restrições', () => {
       },
     })
   })
+})
 
+describe('parseSessionRequest combined restrictions', () => {
   it('reads every Restrição into the engine’s request', () => {
     expect(
       parse([

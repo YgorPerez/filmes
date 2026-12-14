@@ -172,7 +172,9 @@ describe('the Cartaz shows', () => {
     )
     expect(within(again!).getAllByRole('article')).toEqual([cards()[1]])
   })
+})
 
+describe('Cartaz titles and other choices', () => {
   it("a title cut to its elo when every reason goes through it, and the engine's title otherwise (#1644)", () => {
     const [hours] = MODEL.films
     const line = {

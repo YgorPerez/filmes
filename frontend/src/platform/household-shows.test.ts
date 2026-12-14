@@ -178,7 +178,9 @@ describe('householdShowAction', () => {
       ['unmark', { household: CASA, show: 'tt1', episodes: ['tt11', 'tt12'] }],
     ])
   })
+})
 
+describe('householdShowAction refusals', () => {
   it('says a refusal, and sends a Casa she cannot see to the list', async () => {
     const refused = await householdShowAction(
       post({ serie: 'tt1', ate: 'tt12' }),
@@ -226,7 +228,9 @@ describe('householdShowAction', () => {
     expect(calls).toEqual([])
     log.mockRestore()
   })
+})
 
+describe('householdShowAction login', () => {
   it('refuses without a Dono', async () => {
     const { shelf, calls } = fakeShelf()
     const response = await householdShowAction(

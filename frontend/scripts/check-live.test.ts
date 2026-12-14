@@ -71,6 +71,25 @@ const check = (answers: Record<string, Answer>) =>
     ...noWait(),
   })
 
+it.each([502, 200])(
+  'rejects invalid page headers before reading the body (%i)',
+  async (status) => {
+    const response = new Response('unexpected', {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })
+    const result = await checkLive({
+      host: 'example.org',
+      mark: 'test',
+      fetch: async () => response,
+      deadlineMs: 0,
+      ...noWait(),
+    })
+    expect(result.ok).toBe(false)
+    expect(response.bodyUsed).toBe(false)
+  },
+)
+
 describe('checkLive', () => {
   it('passes when the page, its assets and https are right', async () => {
     const { fetch, requests } = site(LIVE)
@@ -121,7 +140,9 @@ describe('checkLive', () => {
     // The same asset cited twice is requested once.
     expect(requests.filter((p) => p.endsWith('.js'))).toHaveLength(1)
   })
+})
 
+describe('checkLive performance report', () => {
   it('reports cold/warm TTFB and asset cache/compression headers', async () => {
     let clock = 1000
     const { fetch: baseFetch } = site({
@@ -181,7 +202,9 @@ describe('checkLive', () => {
       '| Assets compressed (`br`/`gzip`/`zstd`) | 2/2 |',
     )
   })
+})
 
+describe('checkLive asset types', () => {
   it('fails if an asset comes as HTML', async () => {
     const r = await check({
       ...LIVE,
@@ -246,7 +269,9 @@ describe('checkLive, on what the page cites and answers', () => {
 
     expect(!r.ok && r.reason).toContain('/ answered 502')
   })
+})
 
+describe('checkLive health and redirect checks', () => {
   it('fails if /saude says the user data does not answer (#483)', async () => {
     const r = await check({
       ...LIVE,
