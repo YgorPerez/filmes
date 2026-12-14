@@ -72,12 +72,24 @@ const READINGS: ReadonlyArray<readonly [RegExp, ReasonKind]> = [
     ),
     'film',
   ],
-  [/^escolheu o grupo de .+?; das [\d.]+ pessoas que deram 8 ou mais a (.+), \d+% fizeram o mesmo com este$/u, 'film'],
+  [
+    /^escolheu o grupo de .+?; das [\d.]+ pessoas que deram 8 ou mais a (.+), \d+% fizeram o mesmo com este$/u,
+    'film',
+  ],
   [/^[\d.]+ pessoas de gosto parecido deram /u, 'taste'],
-  [new RegExp(String.raw`^${SEED} .+, (?:${SEED_LINK_WORDS}) (.+)$`, 'u'), 'entity'],
-  [new RegExp(String.raw`^(?:${NODE_LINK_WORDS}) (.+?), ${HIGH}`, 'u'), 'entity'],
+  [
+    new RegExp(String.raw`^${SEED} .+, (?:${SEED_LINK_WORDS}) (.+)$`, 'u'),
+    'entity',
+  ],
+  [
+    new RegExp(String.raw`^(?:${NODE_LINK_WORDS}) (.+?), ${HIGH}`, 'u'),
+    'entity',
+  ],
   [new RegExp(String.raw`^com (.+?) no elenco, ${HIGH}`, 'u'), 'entity'],
-  [/^(?:disse|segundo o Dono,) ".*"; (?:dirigido por (.+)|com (.+) no elenco|do gênero (.+)|[^:]+: (.+))$/u, 'entity'],
+  [
+    /^(?:disse|segundo o Dono,) ".*"; (?:dirigido por (.+)|com (.+) no elenco|do gênero (.+)|[^:]+: (.+))$/u,
+    'entity',
+  ],
 ]
 
 /** The Motivo a line reads as, without who: `kind` and `name`. */
@@ -107,14 +119,22 @@ export type ReasonLink =
   | 'producer'
   | 'genre'
 
-const SEED_LINE = new RegExp(String.raw`^${SEED} (.+?)${OWN}, (${SEED_LINK_WORDS}) .+$`, 'u')
-const NODE_LINE = new RegExp(String.raw`^(${NODE_LINK_WORDS}) .+?, ${HIGH}`, 'u')
+const SEED_LINE = new RegExp(
+  String.raw`^${SEED} (.+?)${OWN}, (${SEED_LINK_WORDS}) .+$`,
+  'u',
+)
+const NODE_LINE = new RegExp(
+  String.raw`^(${NODE_LINK_WORDS}) .+?, ${HIGH}`,
+  'u',
+)
 const CAST_LINE = new RegExp(String.raw`^com .+? no elenco, ${HIGH}`, 'u')
 const STATED_LINE = /^(?:disse|segundo o Dono,) "/u
 
 /** The link of an entity Motivo's line and, for a seed line, the film it
  * starts from ("Corra! (2017)"); null for any other line. */
-export const readLink = (text: string): { readonly link: ReasonLink; readonly seed?: string } | null => {
+export const readLink = (
+  text: string,
+): { readonly link: ReasonLink; readonly seed?: string } | null => {
   if (STATED_LINE.test(text)) return { link: 'stated' }
   const seed = SEED_LINE.exec(text)
   if (seed !== null) {
@@ -129,14 +149,19 @@ export const readLink = (text: string): { readonly link: ReasonLink; readonly se
   return CAST_LINE.test(text) ? { link: 'cast' } : null
 }
 
-export const sameReason = (a: Omit<FilmReason, 'people'>, b: Omit<FilmReason, 'people'>) => a.kind === b.kind && a.name === b.name
+export const sameReason = (
+  a: Omit<FilmReason, 'people'>,
+  b: Omit<FilmReason, 'people'>,
+) => a.kind === b.kind && a.name === b.name
 
 const genreAggregate = (text: string) => readLink(text)?.link === 'genre'
 
 /** The film's Motivo from each Presente's Evidence (by slug, in the
  * Presentes' order, the strongest first), or null when no line for the
  * film reads as one. */
-export const filmReason = (evidence: Readonly<Record<string, ReadonlyArray<Line>>>): FilmReason | null => {
+export const filmReason = (
+  evidence: Readonly<Record<string, ReadonlyArray<Line>>>,
+): FilmReason | null => {
   const read = Object.entries(evidence).flatMap(([person, lines]) =>
     lines.flatMap((line) => {
       if (line.kind === 'guess' || line.contribution <= 0) return []
@@ -159,9 +184,15 @@ export const filmReason = (evidence: Readonly<Record<string, ReadonlyArray<Line>
   const telling = read.filter((r) => !genreAggregate(r.text))
   let strongest: (typeof read)[number] | undefined
   for (const candidate of telling.length > 0 ? telling : read)
-    if (strongest === undefined || candidate.contribution > strongest.contribution) strongest = candidate
+    if (
+      strongest === undefined ||
+      candidate.contribution > strongest.contribution
+    )
+      strongest = candidate
   if (strongest === undefined) return null
   const { reason } = strongest
-  const people = Object.keys(evidence).filter((person) => read.some((r) => r.person === person && sameReason(r.reason, reason)))
+  const people = Object.keys(evidence).filter((person) =>
+    read.some((r) => r.person === person && sameReason(r.reason, reason)),
+  )
   return { ...reason, people }
 }

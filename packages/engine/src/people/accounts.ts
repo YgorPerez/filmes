@@ -34,12 +34,31 @@ import {
   eraseAccountRows,
   scrubWords,
 } from '../data/DataStore.ts'
-import { engineError, type EngineError, Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import { AccountAccess, Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
-import { yamlToJson, dropKeeper, keepersOf, isMapping, isSequence, type YamlMapping, type YamlValue } from '../data/yaml.ts'
-import { readAnySession, readSessionFile, sessionIds, sessionRelative, SESSIONS_FOLDER, writeSession } from '../sessions/file.ts'
+import {
+  yamlToJson,
+  dropKeeper,
+  keepersOf,
+  isMapping,
+  isSequence,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
+import {
+  readAnySession,
+  readSessionFile,
+  sessionIds,
+  sessionRelative,
+  SESSIONS_FOLDER,
+  writeSession,
+} from '../sessions/file.ts'
 import {
   writePerson,
   type PersonServices,
@@ -84,7 +103,11 @@ export interface PersonCounts {
 /** The database when it exists, else null: the counts read it only then. */
 const readIfBuilt = <A>(
   use: (db: Connection) => Effect.Effect<A, SqliteError>,
-): Effect.Effect<A | null, EngineError | SqliteError, Environment | Sqlite | DataStore> =>
+): Effect.Effect<
+  A | null,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
   Effect.gen(function* () {
     const path = yield* (yield* Environment).path('database')
     if (!(yield* Effect.sync(() => existsSync(path)))) return null
@@ -150,7 +173,11 @@ const NO_SESSIONS: PersonSessions = {
 export const personSessions = (
   name: string,
   limit = 3,
-): Effect.Effect<PersonSessions, EngineError | SqliteError, Environment | Sqlite | DataStore> =>
+): Effect.Effect<
+  PersonSessions,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(name)
     const { weights } = yield* Environment
@@ -179,7 +206,9 @@ export const personSessions = (
                 },
           reaction: row.reacao === null ? null : Number(row.reacao),
         }))
-        const reacted = sessions.flatMap((s) => (s.reaction === null ? [] : [s.reaction])).slice(0, weights.satisfaction.window)
+        const reacted = sessions
+          .flatMap((s) => (s.reaction === null ? [] : [s.reaction]))
+          .slice(0, weights.satisfaction.window)
         return {
           sessions,
           listed: sessions.map((s) => s.id),
@@ -241,8 +270,11 @@ const PERSON_TABLES = [
 const inSomeSession = (slug: string) =>
   Effect.gen(function* () {
     for (const id of yield* sessionIds) {
-      const attendees = yamlToJson((yield* readSessionFile(id)).frontmatter.get('attendees') ?? null)
-      if (Array.isArray(attendees) && attendees.map(String).includes(slug)) return true
+      const attendees = yamlToJson(
+        (yield* readSessionFile(id)).frontmatter.get('attendees') ?? null,
+      )
+      if (Array.isArray(attendees) && attendees.map(String).includes(slug))
+        return true
     }
     return false
   })
@@ -250,15 +282,30 @@ const inSomeSession = (slug: string) =>
 /** Takes a Pessoa out of filmes-dados and the database: one made by
  * mistake, whom no Session and no import names. A Dono, a Pessoa in a
  * Session or one with an import stays, with the reason. */
-export const personDelete = (input: PersonDeleteInput): Effect.Effect<PersonDeleteResult, PersonWriteError, PersonServices> =>
+export const personDelete = (
+  input: PersonDeleteInput,
+): Effect.Effect<PersonDeleteResult, PersonWriteError, PersonServices> =>
   writePerson(input, `pessoa remover ${input.person}`, (db) =>
     Effect.gen(function* () {
       const person = yield* resolvePerson(input.person)
-      if (person.owner) return yield* engineError('invalid_usage', `${person.slug} é Dono: tire o acesso antes`, 'is_owner')
+      if (person.owner)
+        return yield* engineError(
+          'invalid_usage',
+          `${person.slug} é Dono: tire o acesso antes`,
+          'is_owner',
+        )
       if (person.imports.length > 0)
-        return yield* engineError('invalid_usage', `${person.slug} tem histórico importado`, 'has_imports')
+        return yield* engineError(
+          'invalid_usage',
+          `${person.slug} tem histórico importado`,
+          'has_imports',
+        )
       if (yield* inSomeSession(person.slug))
-        return yield* engineError('invalid_usage', `${person.slug} está numa Sessão`, 'in_session')
+        return yield* engineError(
+          'invalid_usage',
+          `${person.slug} está numa Sessão`,
+          'in_session',
+        )
       const store = yield* DataStore
       yield* store.ready
       yield* store.remove(personFile(person.slug))
@@ -306,40 +353,52 @@ export interface PersonLogin {
 }
 
 /** An e-mail as the login compares it. */
-export const normalizeEmail = (email: string): string => email.trim().toLowerCase()
+export const normalizeEmail = (email: string): string =>
+  email.trim().toLowerCase()
 
 /** The Pessoa in the file, or null when the engine refuses it. */
-const readable = (path: string) => readPerson(path).pipe(Effect.orElseSucceed(() => null))
+const readable = (path: string) =>
+  readPerson(path).pipe(Effect.orElseSucceed(() => null))
 
 /** The e-mail of a Pessoa, when it is an address. */
 const emailOf = (person: Person): string | null =>
-  person.email !== null && person.email.includes('@') ? normalizeEmail(person.email) : null
+  person.email !== null && person.email.includes('@')
+    ? normalizeEmail(person.email)
+    : null
 
 /** Every readable Pessoa with an e-mail; none without filmes-dados. */
-const withEmail: Effect.Effect<ReadonlyArray<{ person: Person; email: string }>, EngineError, DataStore> = Effect.gen(
-  function* () {
-    const store = yield* DataStore
-    const present = yield* store.ready.pipe(
-      Effect.as(true),
-      Effect.catchIf(
-        (error) => error.code === 'missing_data',
-        () => Effect.succeed(false),
-      ),
-    )
-    if (!present) return []
-    const prefix = `${PEOPLE_FOLDER}/`
-    const files = (yield* store.list(PEOPLE_FOLDER)).filter(
-      (path) => path.endsWith('.md') && !path.slice(prefix.length).includes('/'),
-    )
-    const people = yield* Effect.forEach(files, readable)
-    return people.flatMap((person) => {
-      const email = person === null ? null : emailOf(person)
-      return person === null || email === null ? [] : [{ person, email }]
-    })
-  },
-)
+const withEmail: Effect.Effect<
+  ReadonlyArray<{ person: Person; email: string }>,
+  EngineError,
+  DataStore
+> = Effect.gen(function* () {
+  const store = yield* DataStore
+  const present = yield* store.ready.pipe(
+    Effect.as(true),
+    Effect.catchIf(
+      (error) => error.code === 'missing_data',
+      () => Effect.succeed(false),
+    ),
+  )
+  if (!present) return []
+  const prefix = `${PEOPLE_FOLDER}/`
+  const files = (yield* store.list(PEOPLE_FOLDER)).filter(
+    (path) => path.endsWith('.md') && !path.slice(prefix.length).includes('/'),
+  )
+  const people = yield* Effect.forEach(files, readable)
+  return people.flatMap((person) => {
+    const email = person === null ? null : emailOf(person)
+    return person === null || email === null ? [] : [{ person, email }]
+  })
+})
 
-const loginOf = ({ person, email }: { person: Person; email: string }): PersonLogin => ({
+const loginOf = ({
+  person,
+  email,
+}: {
+  person: Person
+  email: string
+}): PersonLogin => ({
   person: person.slug,
   name: person.name,
   email,
@@ -347,7 +406,10 @@ const loginOf = ({ person, email }: { person: Person; email: string }): PersonLo
 })
 
 /** The one Pessoa among `people` with this e-mail, or null. */
-const only = (people: ReadonlyArray<{ person: Person; email: string }>, email: string): PersonLogin | null => {
+const only = (
+  people: ReadonlyArray<{ person: Person; email: string }>,
+  email: string,
+): PersonLogin | null => {
   const wanted = normalizeEmail(email)
   const found = people.filter((p) => p.email === wanted)
   return found.length === 1 && found[0] ? loginOf(found[0]) : null
@@ -355,12 +417,16 @@ const only = (people: ReadonlyArray<{ person: Person; email: string }>, email: s
 
 /** The Pessoa whose e-mail is this one, Dono or not (the Trakt login,
  * #295), or null. */
-export const personByEmail = (email: string): Effect.Effect<PersonLogin | null, EngineError, DataStore> =>
+export const personByEmail = (
+  email: string,
+): Effect.Effect<PersonLogin | null, EngineError, DataStore> =>
   Effect.map(withEmail, (people) => only(people, email))
 
 /** The Dono whose e-mail is this one, or null: no Pessoa has it, the one
  * who has it is not Dono, or two Donos have it. */
-export const ownerByEmail = (email: string): Effect.Effect<PersonLogin | null, EngineError, DataStore> =>
+export const ownerByEmail = (
+  email: string,
+): Effect.Effect<PersonLogin | null, EngineError, DataStore> =>
   Effect.map(withEmail, (people) =>
     only(
       people.filter((p) => p.person.owner),
@@ -370,7 +436,9 @@ export const ownerByEmail = (email: string): Effect.Effect<PersonLogin | null, E
 
 /** The Pessoa of this slug, only while her e-mail is hers alone (the
  * Trakt connection of a Pessoa, #269). */
-export const personByLoginSlug = (slug: string): Effect.Effect<PersonLogin | null, EngineError, DataStore> =>
+export const personByLoginSlug = (
+  slug: string,
+): Effect.Effect<PersonLogin | null, EngineError, DataStore> =>
   Effect.gen(function* () {
     if (!/^[\w-]+$/.test(slug)) return null
     const people = yield* withEmail
@@ -429,10 +497,13 @@ export interface ClaimLinkState {
   readonly live: { readonly expiresOn: string } | null
 }
 
-const hashOf = (token: string) => createHash('sha256').update(token).digest('base64url')
+const hashOf = (token: string) =>
+  createHash('sha256').update(token).digest('base64url')
 
 const addDays = (iso: string, days: number) =>
-  new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+  new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10)
 
 interface LinkRow {
   readonly person: string
@@ -442,7 +513,11 @@ interface LinkRow {
 }
 
 const linkRow = (db: DatabaseSync, hash: string): LinkRow | null => {
-  const row = db.prepare('SELECT person, expires_on, used_on, revoked_on FROM claim_links WHERE token_hash = ?').get(hash)
+  const row = db
+    .prepare(
+      'SELECT person, expires_on, used_on, revoked_on FROM claim_links WHERE token_hash = ?',
+    )
+    .get(hash)
   return row === undefined
     ? null
     : {
@@ -453,14 +528,18 @@ const linkRow = (db: DatabaseSync, hash: string): LinkRow | null => {
       }
 }
 
-const statusOf = (row: LinkRow | null, today: string): ClaimLinkClosed | 'valid' => {
+const statusOf = (
+  row: LinkRow | null,
+  today: string,
+): ClaimLinkClosed | 'valid' => {
   if (row === null) return 'unknown'
   if (row.used) return 'used'
   if (row.revoked) return 'revoked'
   return row.expiresOn <= today ? 'expired' : 'valid'
 }
 
-const REVOKE_LIVE = 'UPDATE claim_links SET revoked_on = ? WHERE person = ? AND used_on IS NULL AND revoked_on IS NULL'
+const REVOKE_LIVE =
+  'UPDATE claim_links SET revoked_on = ? WHERE person = ? AND used_on IS NULL AND revoked_on IS NULL'
 
 /** A Pessoa that is not the request's own, has no Conta and is not Dono:
  * only she can be handed over. */
@@ -469,8 +548,15 @@ const claimable = (input: { readonly person: string }) =>
     const person = yield* resolvePerson(input.person)
     const access = yield* AccountAccess
     if (access !== null && access.self === person.slug)
-      return yield* engineError('invalid_usage', 'a própria Pessoa não se entrega por link')
-    if (person.owner) return yield* engineError('invalid_usage', `${person.slug} já entra com a própria conta`)
+      return yield* engineError(
+        'invalid_usage',
+        'a própria Pessoa não se entrega por link',
+      )
+    if (person.owner)
+      return yield* engineError(
+        'invalid_usage',
+        `${person.slug} já entra com a própria conta`,
+      )
     return { person, access }
   })
 
@@ -489,7 +575,9 @@ export const createClaimLink = (input: { readonly person: string }) =>
     const taken = yield* writeAccounts((db) => {
       if (accountByPerson(db, person.slug) !== null) return true
       db.prepare(REVOKE_LIVE).run(today, person.slug)
-      db.prepare('INSERT INTO claim_links VALUES (?, ?, ?, ?, ?, NULL, NULL)').run(
+      db.prepare(
+        'INSERT INTO claim_links VALUES (?, ?, ?, ?, ?, NULL, NULL)',
+      ).run(
         hashOf(token),
         person.slug,
         access?.account ?? null,
@@ -498,7 +586,11 @@ export const createClaimLink = (input: { readonly person: string }) =>
       )
       return false
     })
-    if (taken) return yield* engineError('invalid_usage', `${person.slug} já tem a própria conta`)
+    if (taken)
+      return yield* engineError(
+        'invalid_usage',
+        `${person.slug} já tem a própria conta`,
+      )
     return link
   })
 
@@ -507,7 +599,9 @@ export const revokeClaimLinks = (input: { readonly person: string }) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(input.person)
     const { today } = yield* Run
-    const revoked = yield* writeAccounts((db) => db.prepare(REVOKE_LIVE).run(today, person.slug).changes)
+    const revoked = yield* writeAccounts(
+      (db) => db.prepare(REVOKE_LIVE).run(today, person.slug).changes,
+    )
     return { person: person.slug, revoked: Number(revoked) }
   })
 
@@ -524,7 +618,8 @@ export const claimLinkState = (slug: string) =>
         .get(person.slug, today)
       return {
         claimable: !person.owner && accountByPerson(db, person.slug) === null,
-        live: row === undefined ? null : { expiresOn: String(row['expires_on']) },
+        live:
+          row === undefined ? null : { expiresOn: String(row['expires_on']) },
       }
     })
   })
@@ -536,7 +631,9 @@ export const readClaimLink = (token: string) =>
     const { today } = yield* Run
     const row = yield* readAccounts((db) => liveLink(db, hashOf(token), today))
     if (typeof row === 'string') return closed(row)
-    const person = yield* readPersonBySlug(row.person).pipe(Effect.orElseSucceed(() => null))
+    const person = yield* readPersonBySlug(row.person).pipe(
+      Effect.orElseSucceed(() => null),
+    )
     return person === null ? closed('unknown') : valid(person.slug, person.name)
   })
 
@@ -548,19 +645,31 @@ const valid = (person: string, name: string): ClaimLinkRead => ({
 })
 
 /** The link's row while it still gives its Pessoa, or why not. */
-const liveLink = (db: DatabaseSync, hash: string, today: string): LinkRow | ClaimLinkClosed => {
+const liveLink = (
+  db: DatabaseSync,
+  hash: string,
+  today: string,
+): LinkRow | ClaimLinkClosed => {
   const row = linkRow(db, hash)
   const status = statusOf(row, today)
-  if (status !== 'valid' || row === null) return status === 'valid' ? 'unknown' : status
+  if (status !== 'valid' || row === null)
+    return status === 'valid' ? 'unknown' : status
   return accountByPerson(db, row.person) === null ? row : 'used'
 }
 
-const refused = (reason: Extract<ClaimByLink, { kind: 'refused' }>['reason']): ClaimByLink => ({
+const refused = (
+  reason: Extract<ClaimByLink, { kind: 'refused' }>['reason'],
+): ClaimByLink => ({
   kind: 'refused',
   reason,
 })
 
-const ITEM_SECTIONS: readonly Section[] = ['stated', 'reports', 'seen', 'group_picks']
+const ITEM_SECTIONS: readonly Section[] = [
+  'stated',
+  'reports',
+  'seen',
+  'group_picks',
+]
 
 /** Nothing names the Pessoa but her file: no item, import or Nota. */
 const isEmpty = (person: Person) =>
@@ -573,7 +682,8 @@ const isEmpty = (person: Person) =>
       person.openQuestions.length > 0
     )
       return false
-    for (const section of ITEM_SECTIONS) if ((yield* items(person, section)).length > 0) return false
+    for (const section of ITEM_SECTIONS)
+      if ((yield* items(person, section)).length > 0) return false
     return !(yield* hasRatings(person))
   })
 
@@ -596,8 +706,12 @@ const takeOver = (
   const row = liveLink(db, hash, today)
   if (typeof row === 'string') return row
   const { known, person } = next
-  if (known === null && accountByEmail(db, next.email) !== null) return 'email_taken'
-  db.prepare('UPDATE claim_links SET used_on = ? WHERE token_hash = ?').run(today, hash)
+  if (known === null && accountByEmail(db, next.email) !== null)
+    return 'email_taken'
+  db.prepare('UPDATE claim_links SET used_on = ? WHERE token_hash = ?').run(
+    today,
+    hash,
+  )
   if (known === null) {
     const account: Account = {
       id: randomUUID(),
@@ -609,41 +723,56 @@ const takeOver = (
     insertAccount(db, account)
     return account
   }
-  db.prepare('UPDATE accounts SET person = ? WHERE id = ?').run(person, known.id)
-  db.prepare("UPDATE person_access SET role = 'keeper' WHERE account = ? AND person = ?").run(known.id, known.person)
-  db.prepare("INSERT INTO person_access VALUES (?, ?, 'self') ON CONFLICT (person, account) DO UPDATE SET role = 'self'").run(
+  db.prepare('UPDATE accounts SET person = ? WHERE id = ?').run(
     person,
     known.id,
   )
+  db.prepare(
+    "UPDATE person_access SET role = 'keeper' WHERE account = ? AND person = ?",
+  ).run(known.id, known.person)
+  db.prepare(
+    "INSERT INTO person_access VALUES (?, ?, 'self') ON CONFLICT (person, account) DO UPDATE SET role = 'self'",
+  ).run(person, known.id)
   return { ...known, person }
 }
 
 /** The Pessoa as Dono with the account's e-mail, in her file. */
 const makeOwner = (person: Person, email: string) =>
-  writePerson({ author: { name: person.name, email } }, `pessoa reivindicar ${person.slug}`, (db) =>
-    savePersonAndSync(db, { ...person, owner: true, email, admin: false }),
+  writePerson(
+    { author: { name: person.name, email } },
+    `pessoa reivindicar ${person.slug}`,
+    (db) =>
+      savePersonAndSync(db, { ...person, owner: true, email, admin: false }),
   )
 
 /** The account's old Pessoa, no longer hers: out when nothing names her,
  * otherwise kept by the account, no longer Dono. */
 const leave = (slug: string, email: string) =>
   Effect.gen(function* () {
-    const old = yield* readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null))
+    const old = yield* readPersonBySlug(slug).pipe(
+      Effect.orElseSucceed(() => null),
+    )
     if (old === null) return
     const empty = yield* isEmpty(old)
-    yield* writePerson({ author: { name: old.name, email } }, `pessoa reivindicar: ${slug} deixa de ser Dono`, (db) =>
-      savePersonAndSync(db, {
-        ...old,
-        owner: false,
-        email: null,
-        admin: false,
-      }),
+    yield* writePerson(
+      { author: { name: old.name, email } },
+      `pessoa reivindicar: ${slug} deixa de ser Dono`,
+      (db) =>
+        savePersonAndSync(db, {
+          ...old,
+          owner: false,
+          email: null,
+          admin: false,
+        }),
     )
     if (empty) yield* personDelete({ person: slug }).pipe(Effect.ignore)
   })
 
 /** The Google account opens the link: it becomes the Pessoa, as above. */
-export const claimByLink = (input: { readonly token: string; readonly identity: GoogleIdentity }) =>
+export const claimByLink = (input: {
+  readonly token: string
+  readonly identity: GoogleIdentity
+}) =>
   Effect.gen(function* () {
     const { today } = yield* Run
     const { identity } = input
@@ -652,14 +781,20 @@ export const claimByLink = (input: { readonly token: string; readonly identity: 
     const known = yield* readAccounts((db) => accountBySub(db, identity.sub))
     const first = yield* readAccounts((db) => liveLink(db, hash, today))
     if (typeof first === 'string') return refused(first)
-    const target = yield* readPersonBySlug(first.person).pipe(Effect.orElseSucceed(() => null))
+    const target = yield* readPersonBySlug(first.person).pipe(
+      Effect.orElseSucceed(() => null),
+    )
     if (target === null) return refused('unknown')
     if (known === null) {
       const other = yield* personByEmail(email)
-      if (other !== null && other.person !== target.slug) return refused('email_taken')
+      if (other !== null && other.person !== target.slug)
+        return refused('email_taken')
     } else {
-      const own = yield* readPersonBySlug(known.person).pipe(Effect.orElseSucceed(() => null))
-      if (own !== null && (yield* hasRatings(own))) return refused('has_ratings')
+      const own = yield* readPersonBySlug(known.person).pipe(
+        Effect.orElseSucceed(() => null),
+      )
+      if (own !== null && (yield* hasRatings(own)))
+        return refused('has_ratings')
     }
     const taken = yield* writeAccounts((db) =>
       takeOver(db, hash, today, {
@@ -695,8 +830,10 @@ export const claimByLink = (input: { readonly token: string; readonly identity: 
 
 /** Her file made Dono, signed by herself. */
 const claimMakeOwner = (person: Person, email: string) =>
-  writePerson({ author: { name: person.name, email } }, `pessoa reivindicar ${person.slug}`, (db) =>
-    savePersonAndSync(db, { ...person, owner: true, email }),
+  writePerson(
+    { author: { name: person.name, email } },
+    `pessoa reivindicar ${person.slug}`,
+    (db) => savePersonAndSync(db, { ...person, owner: true, email }),
   )
 
 /** The Conta `account` (built by the caller) claims the Pessoa `slug`:
@@ -704,14 +841,22 @@ const claimMakeOwner = (person: Person, email: string) =>
 const claimByEmail = (account: Account) =>
   Effect.gen(function* () {
     const claimed = yield* writeAccounts((db) => {
-      if (personTaken(db, account.person) || accountByEmail(db, account.email) !== null) return null
+      if (
+        personTaken(db, account.person) ||
+        accountByEmail(db, account.email) !== null
+      )
+        return null
       insertAccount(db, account)
       return account
     })
     if (claimed === null) return null
     const person = yield* readPersonBySlug(claimed.person)
     yield* claimMakeOwner(person, claimed.email).pipe(
-      Effect.tapError(() => writeAccounts((db) => db.prepare('DELETE FROM accounts WHERE id = ?').run(claimed.id))),
+      Effect.tapError(() =>
+        writeAccounts((db) =>
+          db.prepare('DELETE FROM accounts WHERE id = ?').run(claimed.id),
+        ),
+      ),
     )
     return claimed
   })
@@ -734,7 +879,10 @@ const herself = (name: string) =>
     const person = yield* resolvePerson(name)
     const access = yield* AccountAccess
     if (access !== null && access.self !== person.slug)
-      return yield* engineError('invalid_usage', 'só a própria Pessoa vê e tira quem cuida dela')
+      return yield* engineError(
+        'invalid_usage',
+        'só a própria Pessoa vê e tira quem cuida dela',
+      )
     return person
   })
 
@@ -768,7 +916,9 @@ export interface RemoveKeeperInput {
 export const removeKeeper = (input: RemoveKeeperInput) =>
   Effect.gen(function* () {
     const person = yield* herself(input.person)
-    const removed = yield* writeAccounts((db) => dropKeeper(db, person.slug, input.keeper))
+    const removed = yield* writeAccounts((db) =>
+      dropKeeper(db, person.slug, input.keeper),
+    )
     return { removed }
   })
 
@@ -797,9 +947,16 @@ const dropPeopleRows = (db: Connection, slugs: readonly string[]) =>
   Effect.gen(function* () {
     if (slugs.length === 0) return
     for (const table of yield* personTables(db))
-      yield* db.run(`DELETE FROM "${table}" WHERE pessoa IN (${marks(slugs.length)})`, ...slugs)
+      yield* db.run(
+        `DELETE FROM "${table}" WHERE pessoa IN (${marks(slugs.length)})`,
+        ...slugs,
+      )
     const them = marks(slugs.length)
-    yield* db.run(`DELETE FROM follows WHERE follower IN (${them}) OR followed IN (${them})`, ...slugs, ...slugs)
+    yield* db.run(
+      `DELETE FROM follows WHERE follower IN (${them}) OR followed IN (${them})`,
+      ...slugs,
+      ...slugs,
+    )
     yield* db.run(
       `DELETE FROM hearts WHERE person IN (${them}) OR target IN
        (SELECT 'diary:' || entry FROM watch_notes WHERE person IN (${them})
@@ -827,7 +984,10 @@ const dropPeopleRows = (db: Connection, slugs: readonly string[]) =>
     )
     yield* db.run(`DELETE FROM film_lists WHERE owner IN (${them})`, ...slugs)
     yield* db.run(`DELETE FROM watch_notes WHERE person IN (${them})`, ...slugs)
-    yield* db.run(`DELETE FROM hidden_sessions WHERE person IN (${them})`, ...slugs)
+    yield* db.run(
+      `DELETE FROM hidden_sessions WHERE person IN (${them})`,
+      ...slugs,
+    )
     yield* db.run(`DELETE FROM favorites WHERE person IN (${them})`, ...slugs)
     yield* db.run(`DELETE FROM pessoas WHERE slug IN (${them})`, ...slugs)
   })
@@ -837,7 +997,9 @@ const dropPeopleRows = (db: Connection, slugs: readonly string[]) =>
 export const keepPeopleRows = (db: Connection, slugs: readonly string[]) =>
   Effect.gen(function* () {
     const keep = new Set(slugs)
-    const absent = (yield* db.all('SELECT slug FROM pessoas')).map((row) => String(row['slug'])).filter((slug) => !keep.has(slug))
+    const absent = (yield* db.all('SELECT slug FROM pessoas'))
+      .map((row) => String(row['slug']))
+      .filter((slug) => !keep.has(slug))
     yield* dropPeopleRows(db, absent)
   })
 
@@ -895,7 +1057,9 @@ export interface SignInOptions {
 
 /** The login of a Pessoa read from her file, if she is Dono. */
 const accountsLoginOf = (person: Person, email: string): PersonLogin | null =>
-  person.owner ? { person: person.slug, name: person.name, email, admin: person.admin } : null
+  person.owner
+    ? { person: person.slug, name: person.name, email, admin: person.admin }
+    : null
 
 /** The e-mail's local part as a name (#1109): its dots and underscores
  * are spaces, and each word starts in capital ("nova.pessoa" is "Nova
@@ -908,7 +1072,8 @@ const nameOfEmail = (email: string) =>
     .join(' ')
 
 /** The name for her Pessoa: Google's, or her e-mail's local part. */
-const baseName = (identity: GoogleIdentity) => pyStrip(identity.name ?? '') || nameOfEmail(identity.email) || 'Pessoa'
+const baseName = (identity: GoogleIdentity) =>
+  pyStrip(identity.name ?? '') || nameOfEmail(identity.email) || 'Pessoa'
 
 /** The `n`th name and slug to try: `Ana`, `ana`; `Ana 2`, `ana-2`. */
 const candidate = (base: string, n: number) => {
@@ -917,9 +1082,16 @@ const candidate = (base: string, n: number) => {
 }
 
 /** The first name and slug no Pessoa and no account has. */
-const freeName = (base: string, people: readonly Person[], reserved: (slug: string) => boolean) => {
-  const names = new Set(people.flatMap((p) => [p.slug, p.name, ...p.aliases].map(casefold)))
-  const free = (text: string) => casefold(text) !== 'dono' && !names.has(casefold(text))
+const freeName = (
+  base: string,
+  people: readonly Person[],
+  reserved: (slug: string) => boolean,
+) => {
+  const names = new Set(
+    people.flatMap((p) => [p.slug, p.name, ...p.aliases].map(casefold)),
+  )
+  const free = (text: string) =>
+    casefold(text) !== 'dono' && !names.has(casefold(text))
   for (let n = 1; ; n++) {
     const next = candidate(base, n)
     if (free(next.name) && free(next.slug) && !reserved(next.slug)) return next
@@ -944,17 +1116,29 @@ const createOwn = (slug: string, identity: GoogleIdentity, email: string) =>
 const ownPerson = (account: Account, identity: GoogleIdentity) =>
   Effect.gen(function* () {
     const store = yield* DataStore
-    if ((yield* store.read(personFile(account.person))) === null) yield* createOwn(account.person, identity, account.email)
+    if ((yield* store.read(personFile(account.person))) === null)
+      yield* createOwn(account.person, identity, account.email)
     return yield* readPersonBySlug(account.person)
   })
 
-const signedIn = (account: Account, person: Person, created: boolean): SignIn => {
+const signedIn = (
+  account: Account,
+  person: Person,
+  created: boolean,
+): SignIn => {
   const login = accountsLoginOf(person, account.email)
-  return login === null ? CLAIM : { kind: 'account', account: account.id, login, created }
+  return login === null
+    ? CLAIM
+    : { kind: 'account', account: account.id, login, created }
 }
 
 /** A new account, built inside users.sqlite's lock. */
-const newAccount = (identity: GoogleIdentity, email: string, today: string, person: string): Account => ({
+const newAccount = (
+  identity: GoogleIdentity,
+  email: string,
+  today: string,
+  person: string,
+): Account => ({
   id: randomUUID(),
   googleSub: identity.sub,
   email,
@@ -969,9 +1153,12 @@ const linkOwner = (identity: GoogleIdentity, email: string, slug: string) =>
     const { today } = yield* Run
     const people = (yield* readPeople).map((p) => p.slug)
     const account = yield* writeAccounts((db) => {
-      if (personTaken(db, slug) || accountByEmail(db, email) !== null) return null
+      if (personTaken(db, slug) || accountByEmail(db, email) !== null)
+        return null
       const created = newAccount(identity, email, today, slug)
-      const kept = people.filter((other) => other !== slug && keptBeforeSignUp(db, other))
+      const kept = people.filter(
+        (other) => other !== slug && keptBeforeSignUp(db, other),
+      )
       insertAccount(db, created, true)
       for (const other of kept) grantRole(db, created.id, other, 'keeper')
       return created
@@ -987,25 +1174,35 @@ const signUp = (identity: GoogleIdentity, email: string) =>
     const people = yield* readPeople
     const account = yield* writeAccounts((db) => {
       if (accountByEmail(db, email) !== null) return null
-      const { slug } = freeName(baseName(identity), people, (s) => personTaken(db, s))
+      const { slug } = freeName(baseName(identity), people, (s) =>
+        personTaken(db, s),
+      )
       const created = newAccount(identity, email, today, slug)
       insertAccount(db, created)
       return created
     })
     if (account === null) return CLAIM
     const person = yield* ownPerson(account, identity).pipe(
-      Effect.tapError(() => writeAccounts((db) => db.prepare('DELETE FROM accounts WHERE id = ?').run(account.id))),
+      Effect.tapError(() =>
+        writeAccounts((db) =>
+          db.prepare('DELETE FROM accounts WHERE id = ?').run(account.id),
+        ),
+      ),
     )
     return signedIn(account, person, true)
   })
 
 /** The account of this Google login, made at the first one. */
-export const signIn = (identity: GoogleIdentity, { newAccounts = true }: SignInOptions = {}) =>
+export const signIn = (
+  identity: GoogleIdentity,
+  { newAccounts = true }: SignInOptions = {},
+) =>
   Effect.gen(function* () {
     const email = normalizeEmail(identity.email)
     const known = yield* readAccounts((db) => accountBySub(db, identity.sub))
     if (known !== null) {
-      if (known.email !== email) yield* writeAccounts((db) => updateEmail(db, known.id, email))
+      if (known.email !== email)
+        yield* writeAccounts((db) => updateEmail(db, known.id, email))
       const account = yield* readAccounts((db) => accountById(db, known.id))
       if (account === null) return CLAIM
       const person = yield* ownPerson(account, identity)
@@ -1019,7 +1216,9 @@ export const signIn = (identity: GoogleIdentity, { newAccounts = true }: SignInO
       return yield* signUp(identity, email)
     }
     const { today } = yield* Run
-    const claimed = yield* claimByEmail(newAccount(identity, email, today, found.person))
+    const claimed = yield* claimByEmail(
+      newAccount(identity, email, today, found.person),
+    )
     if (claimed === null) return CLAIM
     return signedIn(claimed, yield* readPersonBySlug(claimed.person), false)
   })
@@ -1047,10 +1246,16 @@ export const accountLogin = (id: string) =>
     if (!slug || !email) return null
     // Folder documents can change independently of users.sqlite.
     const store = yield* DataStore
-    const file = store.fileVersion ? yield* store.fileVersion(personFile(slug)).pipe(Effect.orElseSucceed(() => null)) : null
+    const file = store.fileVersion
+      ? yield* store
+          .fileVersion(personFile(slug))
+          .pipe(Effect.orElseSucceed(() => null))
+      : null
     if (store.fileVersion && !file) return null
     if (hit && hit.file === file) return { ...hit.login }
-    const person = yield* readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null))
+    const person = yield* readPersonBySlug(slug).pipe(
+      Effect.orElseSucceed(() => null),
+    )
     const login = person === null ? null : accountsLoginOf(person, email)
     if (login) cache.set(id, version, { login: { ...login }, file })
     return login
@@ -1058,10 +1263,12 @@ export const accountLogin = (id: string) =>
 
 /** The account Google's e-mail names, for a login cookie from before
  * accounts, which kept only the e-mail. */
-export const accountIdByEmail = (email: string) => readAccounts((db) => accountByEmail(db, normalizeEmail(email))?.id ?? null)
+export const accountIdByEmail = (email: string) =>
+  readAccounts((db) => accountByEmail(db, normalizeEmail(email))?.id ?? null)
 
 /** The Pessoas an account may see and edit, `self` first. */
-export const accountAccess = (id: string) => readAccounts((db): ReadonlyArray<PersonAccess> => accessOf(db, id))
+export const accountAccess = (id: string) =>
+  readAccounts((db): ReadonlyArray<PersonAccess> => accessOf(db, id))
 
 // "Excluir minha conta" (#606, LGPD art. 18, research #590): the request's Conta deletes herself, at once and
 // without undo.
@@ -1119,18 +1326,29 @@ const plan = Effect.gen(function* () {
             )
             .all(account.id)
             .map((row) => String(row['person']))
-          const beforeSignUp = db.prepare('SELECT before_sign_up AS b FROM accounts WHERE id = ?').get(account.id)?.['b'] === 1
+          const beforeSignUp =
+            db
+              .prepare('SELECT before_sign_up AS b FROM accounts WHERE id = ?')
+              .get(account.id)?.['b'] === 1
           return { account, kept, beforeSignUp }
         })
   // No Conta (a script, the Session link), or one users.sqlite lacks.
-  if (found === null) return yield* engineError('invalid_usage', 'Só uma Conta logada exclui a si mesma.')
+  if (found === null)
+    return yield* engineError(
+      'invalid_usage',
+      'Só uma Conta logada exclui a si mesma.',
+    )
   const { account, kept, beforeSignUp } = found
   const people = yield* readPeople
   const otherOwners = people.some((p) => p.owner && p.slug !== account.person)
   // A Pessoa she keeps goes unless she is a Dono, or she is of before
   // sign-up while another Dono may still log in to keep her.
   const keptGoing =
-    beforeSignUp && otherOwners ? [] : people.filter((p) => kept.includes(p.slug) && p.slug !== account.person && !p.owner)
+    beforeSignUp && otherOwners
+      ? []
+      : people.filter(
+          (p) => kept.includes(p.slug) && p.slug !== account.person && !p.owner,
+        )
   const self = people.find((p) => p.slug === account.person)
   const gone: Gone[] = [
     { slug: account.person, name: self?.name ?? account.person },
@@ -1155,11 +1373,14 @@ export interface AccountDeletion {
   readonly backupsUntil: string
 }
 
-export const accountDeletion = Effect.map(plan, ({ account, keptGoing, backupsUntil }): AccountDeletion => ({
-  handle: account.person,
-  people: keptGoing,
-  backupsUntil,
-}))
+export const accountDeletion = Effect.map(
+  plan,
+  ({ account, keptGoing, backupsUntil }): AccountDeletion => ({
+    handle: account.person,
+    people: keptGoing,
+    backupsUntil,
+  }),
+)
 
 export interface DeleteMyAccountInput {
   /** Her handle, typed: it must be her own Pessoa's slug. */
@@ -1181,13 +1402,16 @@ export interface DeletedAccount {
  * (`social/forget.ts` takes her out of it). */
 const ownedBy = (path: string, slugs: ReadonlySet<string>): boolean => {
   const parts = path.split('/')
-  if (parts[0] === SESSIONS_FOLDER || parts[0] === MODERATION_FOLDER) return false
+  if (parts[0] === SESSIONS_FOLDER || parts[0] === MODERATION_FOLDER)
+    return false
   const stem = (parts.at(-1) ?? '').split('.')[0] ?? ''
   return parts.slice(0, -1).some((part) => slugs.has(part)) || slugs.has(stem)
 }
 
 const textList = (value: YamlValue | undefined): string[] =>
-  isSequence(value) ? value.filter((v): v is string => typeof v === 'string') : []
+  isSequence(value)
+    ? value.filter((v): v is string => typeof v === 'string')
+    : []
 
 /** The Dono and every Presente a Session ever had. */
 const sessionPeople = (front: YamlMapping): Set<string> => {
@@ -1196,7 +1420,8 @@ const sessionPeople = (front: YamlMapping): Set<string> => {
   if (typeof owner === 'string') people.add(owner)
   const versions = front.get('versions')
   for (const version of isSequence(versions) ? versions : [])
-    if (isMapping(version)) for (const slug of textList(version.get('attendees'))) people.add(slug)
+    if (isMapping(version))
+      for (const slug of textList(version.get('attendees'))) people.add(slug)
   return people
 }
 
@@ -1231,27 +1456,34 @@ export const deleteMyAccount = (input: DeleteMyAccountInput) =>
   Effect.gen(function* () {
     const { account, gone, backupsUntil } = yield* plan
     if (input.confirm !== account.person)
-      return yield* engineError('invalid_usage', `Para excluir, digite ${account.person}.`, 'wrong_handle')
+      return yield* engineError(
+        'invalid_usage',
+        `Para excluir, digite ${account.person}.`,
+        'wrong_handle',
+      )
     const store = yield* DataStore
     const slugs = new Set(gone.map((p) => p.slug))
     const names = gone.map((p) => p.name)
     const removed: string[] = []
-    const sessions = yield* store.transaction({ author: ENGINE_AUTHOR, message: DELETION_MESSAGE }, (db) =>
-      Effect.gen(function* () {
-        for (const path of yield* store.list(''))
-          if (ownedBy(path, slugs)) {
-            yield* store.remove(path)
-            removed.push(path)
+    const sessions = yield* store.transaction(
+      { author: ENGINE_AUTHOR, message: DELETION_MESSAGE },
+      (db) =>
+        Effect.gen(function* () {
+          for (const path of yield* store.list(''))
+            if (ownedBy(path, slugs)) {
+              yield* store.remove(path)
+              removed.push(path)
+            }
+          const sessions = yield* sessionsOf(db, gone, removed)
+          removed.push(...(yield* forgetSocial(db, slugs, removed)))
+          for (const person of yield* readPeople) {
+            const body = scrubWords(person.body, names)
+            if (body !== person.body)
+              yield* savePersonAndSync(db, { ...person, body })
           }
-        const sessions = yield* sessionsOf(db, gone, removed)
-        removed.push(...(yield* forgetSocial(db, slugs, removed)))
-        for (const person of yield* readPeople) {
-          const body = scrubWords(person.body, names)
-          if (body !== person.body) yield* savePersonAndSync(db, { ...person, body })
-        }
-        yield* dropPeopleRows(db, [...slugs])
-        return sessions
-      }),
+          yield* dropPeopleRows(db, [...slugs])
+          return sessions
+        }),
     )
     // Her Notas previstas, kept in the cache database outside the store.
     yield* (yield* PredictionStore).forget([...slugs])

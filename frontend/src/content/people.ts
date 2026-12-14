@@ -2,7 +2,11 @@ import { createServerFn } from '@tanstack/react-start'
 import { csvPreviewRequest, type CsvPreviewer } from './gallery-search'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 import { requestContext } from '#/platform/form-post'
-import type { ChoiceSettingsJson, LinkWeightPreview, SeedGridFilters } from '@filmes/engine'
+import type {
+  ChoiceSettingsJson,
+  LinkWeightPreview,
+  SeedGridFilters,
+} from '@filmes/engine'
 import { CHOICE_LINKS, type ChoiceLink } from './person-action'
 import { oneOf } from './form-fields'
 import type { SeedAnswer, SeedExpansionAnswer } from '#/platform/people'
@@ -39,7 +43,8 @@ const previewCsvFile = createServerFn({ method: 'POST' })
   })
 
 /** The mapper's previewer: the server function, by its data. */
-export const previewCsv: CsvPreviewer = (request) => previewCsvFile({ data: request })
+export const previewCsv: CsvPreviewer = (request) =>
+  previewCsvFile({ data: request })
 
 /** What `/pessoas` lists (`peopleList`). A request with no Dono is refused:
  * the page gate does not protect a server function. */
@@ -100,7 +105,8 @@ export const readFilmCard = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const film = (value ?? {}) as Record<string, unknown>
-    if (typeof film.id !== 'string' || !/^tt\d+$/.test(film.id)) throw new Error('film id required')
+    if (typeof film.id !== 'string' || !/^tt\d+$/.test(film.id))
+      throw new Error('film id required')
     return { id: film.id }
   })
   .handler(async ({ context, data }) => {
@@ -125,7 +131,11 @@ export const readMyRatings = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const films = (value ?? {}) as Record<string, unknown>
-    if (!Array.isArray(films.ids) || films.ids.length > 100 || !films.ids.every((id) => typeof id === 'string' && /^tt\d+$/.test(id)))
+    if (
+      !Array.isArray(films.ids) ||
+      films.ids.length > 100 ||
+      !films.ids.every((id) => typeof id === 'string' && /^tt\d+$/.test(id))
+    )
       throw new Error('film ids required')
     return { ids: films.ids as string[] }
   })
@@ -160,7 +170,8 @@ export const readAccountDeletion = createServerFn({ method: 'GET' })
 
 export const deleteAccount = createServerFn({ method: 'POST' })
   .validator((data: { confirm: string }) => {
-    if (typeof data?.confirm !== 'string') throw new Error('Missing confirmation')
+    if (typeof data?.confirm !== 'string')
+      throw new Error('Missing confirmation')
     return { confirm: data.confirm }
   })
   .handler(async ({ data }) => {
@@ -173,7 +184,9 @@ export const deleteAccount = createServerFn({ method: 'POST' })
  * server's action reads. */
 export const readChoiceSettings = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((person: unknown) => (typeof person === 'string' && person !== '' ? person : undefined))
+  .validator((person: unknown) =>
+    typeof person === 'string' && person !== '' ? person : undefined,
+  )
   .handler(async ({ context, data }): Promise<ChoiceSettingsJson | null> => {
     requireOwner(context.owner)
     const { appChoiceSettings } = await import('#/platform/people')
@@ -187,7 +200,13 @@ type LinkWeightAsk = { person: string; link: ChoiceLink; weight: number }
 const ask = (value: unknown): LinkWeightAsk => {
   const { person, link, weight } = (value ?? {}) as Record<string, unknown>
   const l = oneOf(CHOICE_LINKS, typeof link === 'string' ? link : undefined)
-  if (typeof person !== 'string' || person === '' || !l || typeof weight !== 'number' || !Number.isFinite(weight))
+  if (
+    typeof person !== 'string' ||
+    person === '' ||
+    !l ||
+    typeof weight !== 'number' ||
+    !Number.isFinite(weight)
+  )
     throw new Error('person, link and weight required')
   return { person, link: l, weight }
 }
@@ -213,7 +232,11 @@ const SLUG = /^[\p{L}\p{N}_-]+$/u
 
 /** A list of strings that match `pattern`, at most `max`; else a throw. */
 function listOf(value: unknown, pattern: RegExp, max: number): string[] {
-  if (!Array.isArray(value) || value.length > max || !value.every((item) => typeof item === 'string' && pattern.test(item)))
+  if (
+    !Array.isArray(value) ||
+    value.length > max ||
+    !value.every((item) => typeof item === 'string' && pattern.test(item))
+  )
     throw new Error('bad list')
   return value as string[]
 }
@@ -237,14 +260,22 @@ const GENRE = /^[A-Za-z][A-Za-z -]{0,39}$/
 function filtersOf(value: unknown): { filters?: SeedGridFilters } {
   if (value === undefined) return {}
   const data = record(value)
-  const seen = data.seen === 'seen' || data.seen === 'unseen' ? data.seen : undefined
+  const seen =
+    data.seen === 'seen' || data.seen === 'unseen' ? data.seen : undefined
   if (data.seen !== undefined && seen === undefined) throw new Error('bad seen')
   const genres = listOf(data.genres ?? [], GENRE, 30)
   const decades: unknown = data.decades ?? []
   if (
     !Array.isArray(decades) ||
     decades.length > 20 ||
-    !decades.every((d: unknown) => typeof d === 'number' && Number.isInteger(d) && d >= 1870 && d <= 2090 && d % 10 === 0)
+    !decades.every(
+      (d: unknown) =>
+        typeof d === 'number' &&
+        Number.isInteger(d) &&
+        d >= 1870 &&
+        d <= 2090 &&
+        d % 10 === 0,
+    )
   )
     throw new Error('bad decades')
   const filters: SeedGridFilters = {
@@ -306,17 +337,23 @@ const readSeedExpansion = createServerFn({ method: 'GET' })
 const readSeedCovers = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator(seedCoversParams)
-  .handler(async ({ context, data }): Promise<Record<string, string | null>> => {
-    requireOwner(context.owner)
-    const { appSeedCovers } = await import('#/platform/people')
-    return appSeedCovers(data.films)
-  })
+  .handler(
+    async ({ context, data }): Promise<Record<string, string | null>> => {
+      requireOwner(context.owner)
+      const { appSeedCovers } = await import('#/platform/people')
+      return appSeedCovers(data.films)
+    },
+  )
 
 export type SeedLoaders = {
   grid: (request: ReturnType<typeof seedGridParams>) => Promise<SeedAnswer>
   /** The films' covers, null for a film with none. */
-  covers: (request: ReturnType<typeof seedCoversParams>) => Promise<Record<string, string | null>>
-  expand: (request: ReturnType<typeof seedExpansionParams>) => Promise<SeedExpansionAnswer>
+  covers: (
+    request: ReturnType<typeof seedCoversParams>,
+  ) => Promise<Record<string, string | null>>
+  expand: (
+    request: ReturnType<typeof seedExpansionParams>,
+  ) => Promise<SeedExpansionAnswer>
 }
 
 /** The grid's calls to the server. */

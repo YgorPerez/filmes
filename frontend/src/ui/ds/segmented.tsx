@@ -47,7 +47,14 @@ export function Segmented<V extends string>({
               on ? 'bg-lifted font-bold text-fg' : 'text-fg-2 hover:text-fg',
             )}
           >
-            <input type="radio" className="sr-only" name={name ?? fallback} value={o.value} checked={on} onChange={() => onChange(o.value)} />
+            <input
+              type="radio"
+              className="sr-only"
+              name={name ?? fallback}
+              value={o.value}
+              checked={on}
+              onChange={() => onChange(o.value)}
+            />
             {o.label}
           </label>
         )
@@ -104,7 +111,10 @@ export function SegmentedLinks({
       aria-label={label}
       data-more={edges || undefined}
       style={fadeOf(edges)}
-      className={cx('flex w-full rounded-md bg-sunken p-1 font-ui', scroll && 'overflow-x-auto')}
+      className={cx(
+        'flex w-full rounded-md bg-sunken p-1 font-ui',
+        scroll && 'overflow-x-auto',
+      )}
     >
       {options.map((o) => (
         <AppLink
@@ -174,7 +184,9 @@ export function TabBar({
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-raised pb-safe-bottom font-ui min-[900px]:sticky min-[900px]:top-0 min-[900px]:bottom-auto min-[900px]:border-t-0 min-[900px]:border-b min-[900px]:pb-0"
     >
       <div className="mx-auto flex max-w-[1040px] min-[900px]:h-16 min-[900px]:items-center min-[900px]:gap-2 min-[900px]:px-4">
-        <span className="hidden pr-6 text-title-m text-brand-ink font-stretch-condensed min-[900px]:block">filmes</span>
+        <span className="hidden pr-6 text-title-m text-brand-ink font-stretch-condensed min-[900px]:block">
+          filmes
+        </span>
         <ul className="grid flex-1 grid-cols-4 min-[900px]:flex min-[900px]:flex-none min-[900px]:gap-1">
           {TABS.map((tab) => {
             const here = tab.id === current
@@ -195,8 +207,17 @@ export function TabBar({
                         'text-fg-2 min-[900px]:hover:text-fg',
                   )}
                 >
-                  {here && <span aria-hidden="true" className="absolute top-0 h-[3px] w-8 rounded-b-full bg-brand-ink min-[900px]:hidden" />}
-                  <Icon name={tab.icon} size={24} className="min-[900px]:size-5" />
+                  {here && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0 h-[3px] w-8 rounded-b-full bg-brand-ink min-[900px]:hidden"
+                    />
+                  )}
+                  <Icon
+                    name={tab.icon}
+                    size={24}
+                    className="min-[900px]:size-5"
+                  />
                   {tab.label}
                 </AppLink>
               </li>
@@ -214,7 +235,15 @@ export function TabBar({
 // foot. The Cartaz's Nunca mais and the film sheet's Já vi, mas reveria are
 // both.
 
-export function PressedPill({ pressed, onChange, children }: { pressed: boolean; onChange: (pressed: boolean) => void; children: string }) {
+export function PressedPill({
+  pressed,
+  onChange,
+  children,
+}: {
+  pressed: boolean
+  onChange: (pressed: boolean) => void
+  children: string
+}) {
   return (
     <button
       type="button"
@@ -232,11 +261,19 @@ export function PressedPill({ pressed, onChange, children }: { pressed: boolean;
 }
 
 /** A button with what it does under it; no hint, no line. */
-export function ActionHint({ hint, children }: { hint: string | null; children: ReactNode }) {
+export function ActionHint({
+  hint,
+  children,
+}: {
+  hint: string | null
+  children: ReactNode
+}) {
   return (
     <div className="flex flex-col items-center gap-xs">
       {children}
-      {hint !== null && <p className="text-center text-meta text-case-ink-2">{hint}</p>}
+      {hint !== null && (
+        <p className="text-center text-meta text-case-ink-2">{hint}</p>
+      )}
     </div>
   )
 }

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { feedbackDraftFor, withCorrection, draftFor, listedSessions, sessionPageInput, surpriseInput, surpriseParam, toldSession } from './sessions'
+import {
+  feedbackDraftFor,
+  withCorrection,
+  draftFor,
+  listedSessions,
+  sessionPageInput,
+  surpriseInput,
+  surpriseParam,
+  toldSession,
+} from './sessions'
 import { rateModeInput, programsInput } from '#/content/form-fields'
 import {
   parseRatingMode,
@@ -18,9 +27,21 @@ import {
 import { markSeenInput } from './gallery'
 import { requestInput } from '#/content/session-mutations'
 import { movedPart, myTastePath, myTasteTab, myTasteTabParam } from './paths'
-import { noteToken, ownerView, pathSlug, requireAdmin, requireOwner } from './owner'
+import {
+  noteToken,
+  ownerView,
+  pathSlug,
+  requireAdmin,
+  requireOwner,
+} from './owner'
 import { childLimitOf, plainWarnings, input } from './form-fields'
-import { countRequestOf, dropped, listDone, listRefusal, reorderFilms } from './session-request'
+import {
+  countRequestOf,
+  dropped,
+  listDone,
+  listRefusal,
+  reorderFilms,
+} from './session-request'
 import { showActionInput } from '#/content/gallery'
 import {
   parseShowMarking,
@@ -78,13 +99,17 @@ describe('sessions', () => {
       nothing: false,
     })
     // What the search kept, and the film it picked, win.
-    expect(withCorrection('unknown', { bruno: 'nota:3' }, told, 'tt2')).toMatchObject({
+    expect(
+      withCorrection('unknown', { bruno: 'nota:3' }, told, 'tt2'),
+    ).toMatchObject({
       draft: { bruno: 'nota:3' },
       noted: true,
       film: 'tt2',
     })
     // "Não vimos nada" told comes marked.
-    expect(withCorrection('unknown', null, { ...told, film: null }, undefined)).toMatchObject({ film: undefined, nothing: true })
+    expect(
+      withCorrection('unknown', null, { ...told, film: null }, undefined),
+    ).toMatchObject({ film: undefined, nothing: true })
   })
 
   it('a Feedback only Como foi wrote fills the form without correcting it (#1074)', () => {
@@ -120,14 +145,22 @@ describe('sessions', () => {
         pessoa: 'teo',
         erro: 'dono',
       })
-      expect(ratingModeSearch({ pessoa: 'Não É Slug', erro: 'xpto' })).toEqual({})
+      expect(ratingModeSearch({ pessoa: 'Não É Slug', erro: 'xpto' })).toEqual(
+        {},
+      )
     })
 
     it('keeps the Sagas shelf (#1508), which the browse never reads', () => {
-      const search = ratingModeSearch({ sagas: 'sim', pessoa: 'teo', q: 'cais' })
+      const search = ratingModeSearch({
+        sagas: 'sim',
+        pessoa: 'teo',
+        q: 'cais',
+      })
       expect(search).toEqual({ sagas: 'sim', pessoa: 'teo', q: 'cais' })
       expect(ratingModeSearch({ sagas: 'nao' })).toEqual({})
-      expect(ratingModeHref({ pessoa: 'teo', sagas: 'sim' })).toBe('/galeria/avaliar?pessoa=teo&sagas=sim')
+      expect(ratingModeHref({ pessoa: 'teo', sagas: 'sim' })).toBe(
+        '/galeria/avaliar?pessoa=teo&sagas=sim',
+      )
     })
   })
 
@@ -149,14 +182,21 @@ describe('sessions', () => {
     })
 
     it('refuses a field the page never sends, a file, or nothing', () => {
-      expect(parseRatingMode(rateModeInput.read(formOf([['outro', '8']])))).toBeNull()
-      expect(() => rateModeInput.read(formOf([['nota.tt9000101', new Blob(['8'])]]))).toThrow('Expected text')
-      expect(parseRatingMode(rateModeInput.read(formOf([['nota.tt9000101', '11']])))).toBeNull()
+      expect(
+        parseRatingMode(rateModeInput.read(formOf([['outro', '8']]))),
+      ).toBeNull()
+      expect(() =>
+        rateModeInput.read(formOf([['nota.tt9000101', new Blob(['8'])]])),
+      ).toThrow('Expected text')
+      expect(
+        parseRatingMode(rateModeInput.read(formOf([['nota.tt9000101', '11']]))),
+      ).toBeNull()
       expect(parseRatingMode(rateModeInput.read(formOf([])))).toBeNull()
     })
   })
 
-  const markOf = (fields: [string, string][]) => markSeenInput.read(formOf(fields))
+  const markOf = (fields: [string, string][]) =>
+    markSeenInput.read(formOf(fields))
 
   describe('parseSeen', () => {
     it('reads "Vi, sem nota", "reveria" and a Nota', () => {
@@ -224,7 +264,9 @@ describe('sessions', () => {
 
   describe('programSaveAsked', () => {
     it('is its button, or Enter with a name typed', () => {
-      expect(programSaveAsked(requestInput.read(form([['salvar-programa', 'sim']])))).toBe(true)
+      expect(
+        programSaveAsked(requestInput.read(form([['salvar-programa', 'sim']]))),
+      ).toBe(true)
       expect(
         programSaveAsked(
           requestInput.read(
@@ -245,11 +287,14 @@ describe('sessions', () => {
           ),
         ),
       ).toBe(false)
-      expect(programSaveAsked(requestInput.read(form([['programa-nome', 'Sexta']])))).toBe(false)
+      expect(
+        programSaveAsked(requestInput.read(form([['programa-nome', 'Sexta']]))),
+      ).toBe(false)
     })
   })
 
-  const actionForm = (fields: [string, string][]) => programsInput.read(form(fields))
+  const actionForm = (fields: [string, string][]) =>
+    programsInput.read(form(fields))
   describe('parseProgramAction', () => {
     it('reads an edit, a removal and a restore, and nothing else', () => {
       expect(
@@ -331,8 +376,12 @@ describe('sessions', () => {
       expect(movedPart('?aba=dados')).toBe('/meu-gosto/dados')
       expect(movedPart('?aba=conta')).toBe('/meu-gosto/conta')
       expect(movedPart('?aba=avisos')).toBe('/meu-gosto/conta')
-      expect(movedPart('?feito=gravado&em=nome')).toBe('/meu-gosto/conta?feito=gravado&em=nome')
-      expect(movedPart('?restauro=feito')).toBe('/meu-gosto/dados?restauro=feito')
+      expect(movedPart('?feito=gravado&em=nome')).toBe(
+        '/meu-gosto/conta?feito=gravado&em=nome',
+      )
+      expect(movedPart('?restauro=feito')).toBe(
+        '/meu-gosto/dados?restauro=feito',
+      )
       expect(movedPart('')).toBeNull()
       expect(movedPart('?aba=disse')).toBeNull()
       expect(movedPart('?em=vistos&feito=gravado')).toBeNull()
@@ -376,23 +425,33 @@ describe('sessions', () => {
   // The child's rule in the Cartaz's strip (#1212): ClassInd's steps, as the
   // cards' badges, and the age.
 
-  const OMDB = 'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); filmes sem classificação local saem da Sessão com criança'
+  const OMDB =
+    'OMDb sem chave de API (defina FILMES_OMDB_CHAVE); filmes sem classificação local saem da Sessão com criança'
 
-  const rule = (childMaxRating?: string, childAge?: number) => plainWarnings([OMDB], childLimitOf({ childMaxRating, childAge }))
+  const rule = (childMaxRating?: string, childAge?: number) =>
+    plainWarnings([OMDB], childLimitOf({ childMaxRating, childAge }))
 
   it('says the limit in ClassInd steps, with the age', () => {
-    expect(rule('12', 13)).toEqual(['Criança de 13 anos: só entram filmes com classificação conhecida até 12.'])
-    expect(rule('L', 4)).toEqual(['Criança de 4 anos: só entram filmes livres, com classificação conhecida.'])
+    expect(rule('12', 13)).toEqual([
+      'Criança de 13 anos: só entram filmes com classificação conhecida até 12.',
+    ])
+    expect(rule('L', 4)).toEqual([
+      'Criança de 4 anos: só entram filmes livres, com classificação conhecida.',
+    ])
   })
 
   it('never writes a 6, which ClassInd does not have', () => {
     const [line] = rule('6', 8)
-    expect(line).toBe('Criança de 8 anos: só entram filmes livres ou que outro país libera a partir de 6 anos, com classificação conhecida.')
+    expect(line).toBe(
+      'Criança de 8 anos: só entram filmes livres ou que outro país libera a partir de 6 anos, com classificação conhecida.',
+    )
     expect(line).not.toMatch(/até 6/u)
   })
 
   it('a child with no age has only free films', () => {
-    expect(rule('L', 0)).toEqual(['Só entram filmes livres, com classificação conhecida.'])
+    expect(rule('L', 0)).toEqual([
+      'Só entram filmes livres, com classificação conhecida.',
+    ])
     expect(rule()).toEqual(['Só entram filmes com classificação conhecida.'])
   })
 
@@ -465,7 +524,13 @@ describe('sessions', () => {
       })
 
       expect(asked.request).toEqual({ candidates: true })
-      expect(asked.uncounted).toEqual(['services', 'child', 'themes', 'lists', 'similar'])
+      expect(asked.uncounted).toEqual([
+        'services',
+        'child',
+        'themes',
+        'lists',
+        'similar',
+      ])
       expect(asked.narrowing).toEqual([])
     })
   })
@@ -489,7 +554,9 @@ describe('sessions', () => {
   describe('the Sessions server functions', () => {
     it('lists every Session, or only the open ones for “para contar”', () => {
       expect(listedSessions(SESSIONS, false)).toBe(SESSIONS)
-      expect(listedSessions(SESSIONS, true)?.map((s) => s.id)).toEqual(['aberta'])
+      expect(listedSessions(SESSIONS, true)?.map((s) => s.id)).toEqual([
+        'aberta',
+      ])
       expect(listedSessions(null, true)).toBeNull()
       expect(listedSessions(null, false)).toBeNull()
     })
@@ -528,7 +595,10 @@ describe('sessions', () => {
         title: 'Fronteira',
         mine: true,
       })
-      expect(toldSession(SESSIONS, 'nada')).toEqual({ title: null, mine: false })
+      expect(toldSession(SESSIONS, 'nada')).toEqual({
+        title: null,
+        mine: false,
+      })
       expect(toldSession(SESSIONS, 'aberta')).toBeUndefined()
       expect(toldSession(null, 'vimos')).toBeUndefined()
     })
@@ -543,16 +613,21 @@ describe('sessions', () => {
 
   const showProgressForm = (fields: Record<string, string | string[]>) => {
     const body = new FormData()
-    for (const [name, value] of Object.entries(fields)) for (const one of [value].flat()) body.append(name, one)
+    for (const [name, value] of Object.entries(fields))
+      for (const one of [value].flat()) body.append(name, one)
     return showActionInput.read(body)
   }
 
   describe('parseShowMarking', () => {
     it('needs the show and, for a marking, the episode it goes up to', () => {
       expect(parseShowMarking(showProgressForm({ ate: 'tt12' }))).toBeNull()
-      expect(parseShowMarking(showProgressForm({ serie: 'Vila', ate: 'tt12' }))).toBeNull()
+      expect(
+        parseShowMarking(showProgressForm({ serie: 'Vila', ate: 'tt12' })),
+      ).toBeNull()
       expect(parseShowMarking(showProgressForm({ serie: 'tt1' }))).toBeNull()
-      expect(parseShowMarking(showProgressForm({ serie: 'tt1', ate: 'tt12' }))).toEqual({
+      expect(
+        parseShowMarking(showProgressForm({ serie: 'tt1', ate: 'tt12' })),
+      ).toEqual({
         kind: 'mark',
         show: 'tt1',
         upTo: 'tt12',
@@ -561,7 +636,9 @@ describe('sessions', () => {
     })
 
     it('undoes only episodes it can name', () => {
-      expect(parseShowMarking(showProgressForm({ serie: 'tt1', acao: 'desfazer' }))).toBe(null)
+      expect(
+        parseShowMarking(showProgressForm({ serie: 'tt1', acao: 'desfazer' })),
+      ).toBe(null)
       expect(
         parseShowMarking(
           showProgressForm({
@@ -585,12 +662,20 @@ describe('sessions', () => {
 
   describe('the query a marking comes back with', () => {
     it('keeps what it can read and drops the rest', () => {
-      expect(showSearch({ serie: 'tt1', resultado: 'marcado', marcados: 'tt11,tt12' })).toEqual({
+      expect(
+        showSearch({
+          serie: 'tt1',
+          resultado: 'marcado',
+          marcados: 'tt11,tt12',
+        }),
+      ).toEqual({
         serie: 'tt1',
         resultado: 'marcado',
         marcados: 'tt11,tt12',
       })
-      expect(showSearch({ serie: 'Vila', resultado: 'talvez', marcados: 'T1E1' })).toEqual({
+      expect(
+        showSearch({ serie: 'Vila', resultado: 'talvez', marcados: 'T1E1' }),
+      ).toEqual({
         serie: undefined,
         resultado: undefined,
         marcados: undefined,
@@ -603,7 +688,8 @@ describe('sessions', () => {
     })
 
     it('reads back each result, and nothing without the show or the result', () => {
-      const back = (done: ShowDone) => readShowDone(showSearch(showDoneQuery(done)))
+      const back = (done: ShowDone) =>
+        readShowDone(showSearch(showDoneQuery(done)))
       const done: ShowDone[] = [
         { kind: 'marked', show: 'tt1', episodes: ['tt11', 'tt12'] },
         { kind: 'undone', show: 'tt1' },
@@ -631,7 +717,10 @@ describe('csv-map', () => {
   describe('csvColumnsOf', () => {
     it.each([
       ['Title,Year,Rating\nA,2001,8', ['Title', 'Year', 'Rating']],
-      ['Título;Ano;"Nota; 1 a 10"\r\nA;2001;8', ['Título', 'Ano', 'Nota; 1 a 10']],
+      [
+        'Título;Ano;"Nota; 1 a 10"\r\nA;2001;8',
+        ['Título', 'Ano', 'Nota; 1 a 10'],
+      ],
       ['id\twhen\n', ['id', 'when']],
       ['"Say ""hi""",,x', ['Say "hi"', 'x']],
       ['', []],
@@ -675,14 +764,20 @@ describe('csv-map', () => {
           }),
         ),
       ).toEqual({ kind: 'watchlist', imdb: 'Const', date: 'Created' })
-      expect(csvMappingOf(form({ tipo: 'vistos', 'col-nota': 'n', escala: '100' }))).toMatchObject({
+      expect(
+        csvMappingOf(form({ tipo: 'vistos', 'col-nota': 'n', escala: '100' })),
+      ).toMatchObject({
         kind: 'seen',
         rating: 'n',
         scale: 100,
       })
     })
 
-    it.each<Record<string, string>>([{}, { tipo: 'x' }, { tipo: 'notas', escala: '7' }])('refuses %o', (fields) => {
+    it.each<Record<string, string>>([
+      {},
+      { tipo: 'x' },
+      { tipo: 'notas', escala: '7' },
+    ])('refuses %o', (fields) => {
       expect(csvMappingOf(form(fields))).toBeNull()
     })
   })
@@ -709,7 +804,9 @@ describe('csv-map', () => {
       { ...good, mapping: { kind: 'other' } },
       { ...good, mapping: { kind: 'seen', scale: 7 } },
     ])('throws on %o', (value) => {
-      expect(() => csvPreviewRequest(value)).toThrow('CSV preview request required')
+      expect(() => csvPreviewRequest(value)).toThrow(
+        'CSV preview request required',
+      )
     })
   })
 
@@ -766,8 +863,14 @@ describe('csv-map', () => {
         items,
         query: 'farol',
       })
-      expect(() => listEdit(Object.assign({}, data, { items: [{ film: 'tt1', note: false }] }))).toThrow('Expected list text')
-      expect(() => listEdit(Object.assign({}, data, { visibility: 'other' }))).toThrow('Invalid visibility')
+      expect(() =>
+        listEdit(
+          Object.assign({}, data, { items: [{ film: 'tt1', note: false }] }),
+        ),
+      ).toThrow('Expected list text')
+      expect(() =>
+        listEdit(Object.assign({}, data, { visibility: 'other' })),
+      ).toThrow('Invalid visibility')
     })
   })
 
@@ -794,25 +897,65 @@ describe('csv-map', () => {
         reason: 'other',
         text: 'só links',
       })
-      expect(parseModeration(moderationFormForm({ acao: 'denunciar', alvo: 'profile:beto' }))).toBeUndefined()
-      expect(parseModeration(moderationFormForm({ acao: 'denunciar', alvo: 'beto', motivo: 'spam' }))).toBeUndefined()
+      expect(
+        parseModeration(
+          moderationFormForm({ acao: 'denunciar', alvo: 'profile:beto' }),
+        ),
+      ).toBeUndefined()
+      expect(
+        parseModeration(
+          moderationFormForm({
+            acao: 'denunciar',
+            alvo: 'beto',
+            motivo: 'spam',
+          }),
+        ),
+      ).toBeUndefined()
     })
 
     it('read a block, an unblock and the admins’ three answers', () => {
-      expect(parseModeration(moderationFormForm({ acao: 'bloquear', perfil: 'beto' }))).toEqual({ kind: 'block', handle: 'beto' })
-      expect(parseModeration(moderationFormForm({ acao: 'desbloquear', perfil: 'beto' }))).toEqual({
+      expect(
+        parseModeration(
+          moderationFormForm({ acao: 'bloquear', perfil: 'beto' }),
+        ),
+      ).toEqual({ kind: 'block', handle: 'beto' })
+      expect(
+        parseModeration(
+          moderationFormForm({ acao: 'desbloquear', perfil: 'beto' }),
+        ),
+      ).toEqual({
         kind: 'unblock',
         handle: 'beto',
       })
-      expect(parseModeration(moderationFormForm({ acao: 'bloquear' }))).toBeUndefined()
-      expect(parseModeration(moderationFormForm({ acao: 'ocultar', denuncia: '000001' }))).toEqual({ kind: 'hide', id: '000001' })
-      expect(parseModeration(moderationFormForm({ acao: 'manter', denuncia: '000001' }))).toEqual({ kind: 'dismiss', id: '000001' })
-      expect(parseModeration(moderationFormForm({ acao: 'ocultar-perfil', denuncia: '000001' }))).toEqual({
+      expect(
+        parseModeration(moderationFormForm({ acao: 'bloquear' })),
+      ).toBeUndefined()
+      expect(
+        parseModeration(
+          moderationFormForm({ acao: 'ocultar', denuncia: '000001' }),
+        ),
+      ).toEqual({ kind: 'hide', id: '000001' })
+      expect(
+        parseModeration(
+          moderationFormForm({ acao: 'manter', denuncia: '000001' }),
+        ),
+      ).toEqual({ kind: 'dismiss', id: '000001' })
+      expect(
+        parseModeration(
+          moderationFormForm({ acao: 'ocultar-perfil', denuncia: '000001' }),
+        ),
+      ).toEqual({
         kind: 'profile-hide',
         id: '000001',
       })
-      expect(parseModeration(moderationFormForm({ acao: 'manter', denuncia: '../x' }))).toBe(undefined)
-      expect(parseModeration(moderationFormForm({ acao: 'apagar' }))).toBeUndefined()
+      expect(
+        parseModeration(
+          moderationFormForm({ acao: 'manter', denuncia: '../x' }),
+        ),
+      ).toBe(undefined)
+      expect(
+        parseModeration(moderationFormForm({ acao: 'apagar' })),
+      ).toBeUndefined()
     })
   })
 
@@ -844,26 +987,54 @@ describe('csv-map', () => {
 
   describe('where the Moderação forms go back', () => {
     it('go back only to a page of the site that shows them', () => {
-      expect(moderationBack(moderationFormForm({ voltar: '/u/beto' }))).toBe('/u/beto')
+      expect(moderationBack(moderationFormForm({ voltar: '/u/beto' }))).toBe(
+        '/u/beto',
+      )
       // A watch of the Histórico and an import day (#1747).
-      for (const voltar of ['/u/beto/historico/ja_visto%3A0123456789ab', '/u/beto/historico/letterboxd.2023-03-12'])
+      for (const voltar of [
+        '/u/beto/historico/ja_visto%3A0123456789ab',
+        '/u/beto/historico/letterboxd.2023-03-12',
+      ])
         expect(moderationBack(moderationFormForm({ voltar }))).toBe(voltar)
-      expect(moderationBack(moderationFormForm({ voltar: '/u/beto/historico/x%2F%2Fhost' }))).toBe('/meu-gosto')
-      expect(moderationBack(moderationFormForm({ voltar: '/meu-gosto' }))).toBe('/meu-gosto')
-      expect(moderationBack(moderationFormForm({ voltar: '/operacoes' }))).toBe('/operacoes')
-      for (const voltar of ['/u/ana/diario/2026-11-20-1', '/u/ana/lista/0a1b2c3d4e', '/u/ana/viu/tt9000101'])
+      expect(
+        moderationBack(
+          moderationFormForm({ voltar: '/u/beto/historico/x%2F%2Fhost' }),
+        ),
+      ).toBe('/meu-gosto')
+      expect(moderationBack(moderationFormForm({ voltar: '/meu-gosto' }))).toBe(
+        '/meu-gosto',
+      )
+      expect(moderationBack(moderationFormForm({ voltar: '/operacoes' }))).toBe(
+        '/operacoes',
+      )
+      for (const voltar of [
+        '/u/ana/diario/2026-11-20-1',
+        '/u/ana/lista/0a1b2c3d4e',
+        '/u/ana/viu/tt9000101',
+      ])
         expect(moderationBack(moderationFormForm({ voltar }))).toBe(voltar)
-      for (const voltar of ['//evil.example', 'https://evil.example', '/sair', '/u/ana/sessoes/1'])
-        expect(moderationBack(moderationFormForm({ voltar }))).toBe('/meu-gosto')
+      for (const voltar of [
+        '//evil.example',
+        'https://evil.example',
+        '/sair',
+        '/u/ana/sessoes/1',
+      ])
+        expect(moderationBack(moderationFormForm({ voltar }))).toBe(
+          '/meu-gosto',
+        )
       expect(moderationBack(moderationFormForm({}))).toBe('/meu-gosto')
     })
 
     it('keep only a notice or a reason the pages know', () => {
-      expect(moderationSearch({ moderacao: 'bloqueado', 'moderacao-erro': 'texto' })).toEqual({
+      expect(
+        moderationSearch({ moderacao: 'bloqueado', 'moderacao-erro': 'texto' }),
+      ).toEqual({
         moderacao: 'bloqueado',
         'moderacao-erro': 'texto',
       })
-      expect(moderationSearch({ moderacao: '<b>', 'moderacao-erro': 3 })).toEqual({
+      expect(
+        moderationSearch({ moderacao: '<b>', 'moderacao-erro': 3 }),
+      ).toEqual({
         moderacao: undefined,
         'moderacao-erro': undefined,
       })
@@ -908,13 +1079,23 @@ describe('csv-map', () => {
       ratings: { 'nota-tt1': ['8', '9'] },
     })
     expect(ballot.decode(data).ratings['nota-tt1']).toEqual(['8', '9'])
-    expect(() => ballot.decode({ ...data, ratings: { presente: ['bruno'] } })).toThrow('Duplicate input')
-    expect(() => ballot.decode(Object.assign({}, data, { yes: [4] }))).toThrow('Expected text')
-    expect(() => ballot.decode(Object.assign({}, data, { person: false }))).toThrow('Expected text')
+    expect(() =>
+      ballot.decode({ ...data, ratings: { presente: ['bruno'] } }),
+    ).toThrow('Duplicate input')
+    expect(() => ballot.decode(Object.assign({}, data, { yes: [4] }))).toThrow(
+      'Expected text',
+    )
+    expect(() =>
+      ballot.decode(Object.assign({}, data, { person: false })),
+    ).toThrow('Expected text')
   })
 
   it('only forwards declared properties and rejects malformed repeated controls', () => {
-    const request = input({ rule: 'regra' }, { attendees: 'presentes' }, 'filters')
+    const request = input(
+      { rule: 'regra' },
+      { attendees: 'presentes' },
+      'filters',
+    )
     const data = {
       attendees: ['ana'],
       filters: { genero: ['Drama'] },
@@ -924,8 +1105,12 @@ describe('csv-map', () => {
       attendees: ['ana'],
       filters: { genero: ['Drama'] },
     })
-    expect(() => request.decode(Object.assign({}, data, { filters: { genero: 'Drama' } }))).toThrow('Expected a list')
-    expect(() => request.decode(Object.assign({}, data, { filters: null }))).toThrow('Expected an object')
+    expect(() =>
+      request.decode(Object.assign({}, data, { filters: { genero: 'Drama' } })),
+    ).toThrow('Expected a list')
+    expect(() =>
+      request.decode(Object.assign({}, data, { filters: null })),
+    ).toThrow('Expected an object')
   })
 
   const reactionFormForm = (fields: Record<string, string>) => {
@@ -937,7 +1122,15 @@ describe('csv-map', () => {
   describe('the forms of Curtidas and comments', () => {
     it('reads each post, with the page it goes back to', () => {
       const back = '/u/ana/diario/2026-11-20-1'
-      expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo: 'list:00ab12', voltar: back }))).toEqual({
+      expect(
+        parseReactionForm(
+          reactionFormForm({
+            acao: 'curtir',
+            alvo: 'list:00ab12',
+            voltar: back,
+          }),
+        ),
+      ).toEqual({
         kind: 'heart',
         target: 'list:00ab12',
         back,
@@ -989,9 +1182,20 @@ describe('csv-map', () => {
 
   describe('reaction return paths and watched films', () => {
     it('refuses a way back to another site and fields the page never sends', () => {
-      for (const voltar of ['//evil.example', 'https://evil.example', '/u?x=1', ''])
-        expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo: 'list:1', voltar }))).toBeNull()
-      expect(parseReactionForm(reactionFormForm({ acao: 'curtir', voltar: '/' }))).toBeNull()
+      for (const voltar of [
+        '//evil.example',
+        'https://evil.example',
+        '/u?x=1',
+        '',
+      ])
+        expect(
+          parseReactionForm(
+            reactionFormForm({ acao: 'curtir', alvo: 'list:1', voltar }),
+          ),
+        ).toBeNull()
+      expect(
+        parseReactionForm(reactionFormForm({ acao: 'curtir', voltar: '/' })),
+      ).toBeNull()
     })
 
     it('takes any watch and an import day, from its own page (#1747)', () => {
@@ -1006,18 +1210,45 @@ describe('csv-map', () => {
           target: 'diary:2026-11-20-1',
         }),
       ).toBe('/u/ana/historico/2026-11-20-1')
-      expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo: 'seen:ana.tt9000101', voltar: watch }))).toEqual({
+      expect(
+        parseReactionForm(
+          reactionFormForm({
+            acao: 'curtir',
+            alvo: 'seen:ana.tt9000101',
+            voltar: watch,
+          }),
+        ),
+      ).toEqual({
         kind: 'heart',
         target: 'seen:ana.tt9000101',
         back: watch,
       })
       const day = historyWatchPath('ana', 'letterboxd.2023-03-12')
-      for (const alvo of ['imports:ana.letterboxd.2023-03-12', 'imports:ana.trakt.r2023-03-12'])
-        expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo, voltar: day }))).toEqual({ kind: 'heart', target: alvo, back: day })
+      for (const alvo of [
+        'imports:ana.letterboxd.2023-03-12',
+        'imports:ana.trakt.r2023-03-12',
+      ])
+        expect(
+          parseReactionForm(
+            reactionFormForm({ acao: 'curtir', alvo, voltar: day }),
+          ),
+        ).toEqual({ kind: 'heart', target: alvo, back: day })
       for (const alvo of ['imports:ana', 'imports:ana.letterboxd.12-03-2023'])
-        expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo, voltar: day }))).toBeNull()
+        expect(
+          parseReactionForm(
+            reactionFormForm({ acao: 'curtir', alvo, voltar: day }),
+          ),
+        ).toBeNull()
       // A path with any other escape is no way back.
-      expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo: 'list:x1', voltar: '/u/ana/%2F%2Fhost' }))).toBeNull()
+      expect(
+        parseReactionForm(
+          reactionFormForm({
+            acao: 'curtir',
+            alvo: 'list:x1',
+            voltar: '/u/ana/%2F%2Fhost',
+          }),
+        ),
+      ).toBeNull()
     })
 
     it('takes a film she watched as a target, from its page (#1682)', () => {
@@ -1033,7 +1264,11 @@ describe('csv-map', () => {
         ),
       ).toEqual({ kind: 'heart', target: 'seen:ana.tt9000101', back })
       for (const alvo of ['seen:ana', 'seen:ana.tt1.tt2', 'seen:.tt1'])
-        expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo, voltar: back }))).toBeNull()
+        expect(
+          parseReactionForm(
+            reactionFormForm({ acao: 'curtir', alvo, voltar: back }),
+          ),
+        ).toBeNull()
     })
   })
 
@@ -1046,8 +1281,12 @@ describe('csv-map', () => {
           editing: '2026-11-20-1',
           at: 'comentarios',
         }),
-      ).toBe('/u/ana/diario/1?reacao=pedido&comentario=2026-11-20-1#comentarios')
-      expect(historyWatchPath('ana', '2026-11-20-1')).toBe('/u/ana/historico/2026-11-20-1')
+      ).toBe(
+        '/u/ana/diario/1?reacao=pedido&comentario=2026-11-20-1#comentarios',
+      )
+      expect(historyWatchPath('ana', '2026-11-20-1')).toBe(
+        '/u/ana/historico/2026-11-20-1',
+      )
       expect(isReactionAnswer('apagado')).toBe(true)
       expect(isReactionAnswer('x')).toBe(false)
       expect(commentParam('2026-11-20-1')).toBe('2026-11-20-1')

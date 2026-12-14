@@ -1,10 +1,25 @@
 import { compareTuple, pyRound, pySum } from '../compat/text.ts'
-import { type Weights, Environment, type EngineError, type EnvironmentShape } from '../runtime/EngineError.ts'
-import { LINK_PREDICATE, text, num, numOrNull, textOrNull } from '../sqlite/row.ts'
+import {
+  type Weights,
+  Environment,
+  type EngineError,
+  type EnvironmentShape,
+} from '../runtime/EngineError.ts'
+import {
+  LINK_PREDICATE,
+  text,
+  num,
+  numOrNull,
+  textOrNull,
+} from '../sqlite/row.ts'
 import { Effect, Clock } from 'effect'
 import { similarityTo } from '../recommendation/similarity.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
-import { STRENGTHS as strengthSTRENGTHS, type Strength, HIGH_RATING } from '../evidence/ruler.ts'
+import {
+  STRENGTHS as strengthSTRENGTHS,
+  type Strength,
+  HIGH_RATING,
+} from '../evidence/ruler.ts'
 import { type RecommendedFilm, rank } from '../recommendation/ranking.ts'
 import {
   predictionConfidence,
@@ -49,16 +64,25 @@ const HALF_LIFE_YEARS = [2.5, 5, 10, 20] as const
 /** The Forças, weakest first (Python's `FORCAS`). */
 const STRENGTHS = ['weak', 'moderate', 'strong'] as const
 
-type Section = 'path.weight' | 'strength.multiplier' | 'utility' | 'rating_decay'
+type Section =
+  | 'path.weight'
+  | 'strength.multiplier'
+  | 'utility'
+  | 'rating_decay'
 
 /** The values tried, by section and key (`valores`). Keys are the EN
  * config keys. */
-type GridSpace = Readonly<Record<Section, ReadonlyMap<string, readonly number[]>>>
+type GridSpace = Readonly<
+  Record<Section, ReadonlyMap<string, readonly number[]>>
+>
 
 const variations = (value: number): readonly number[] =>
-  value === 0 ? [0, 0.25, 0.5] : [pyRound(0.75 * value, 12), value, pyRound(1.25 * value, 12)]
+  value === 0
+    ? [0, 0.25, 0.5]
+    : [pyRound(0.75 * value, 12), value, pyRound(1.25 * value, 12)]
 
-const portugueseName = (link: string): string => (LINK_PREDICATE as Readonly<Record<string, string>>)[link] ?? link
+const portugueseName = (link: string): string =>
+  (LINK_PREDICATE as Readonly<Record<string, string>>)[link] ?? link
 
 const gridSpace = (weights: Weights): GridSpace => ({
   'path.weight': new Map(
@@ -66,12 +90,19 @@ const gridSpace = (weights: Weights): GridSpace => ({
       .sort((a, b) => compareTuple([portugueseName(a)], [portugueseName(b)]))
       .map((link) => [link, variations(weights.path.weight[link]!)]),
   ),
-  'strength.multiplier': new Map(STRENGTHS.map((s) => [s, variations(weights.strength.multiplier[s])])),
+  'strength.multiplier': new Map(
+    STRENGTHS.map((s) => [s, variations(weights.strength.multiplier[s])]),
+  ),
   utility: new Map([['decay', DECAY]]),
   rating_decay: new Map([['half_life_years', HALF_LIFE_YEARS]]),
 })
 
-const withValue = (weights: Weights, section: Section, key: string, value: number): Weights => {
+const withValue = (
+  weights: Weights,
+  section: Section,
+  key: string,
+  value: number,
+): Weights => {
   switch (section) {
     case 'path.weight':
       return {
@@ -100,17 +131,32 @@ const withValue = (weights: Weights, section: Section, key: string, value: numbe
 }
 
 const sameMultipliers = (a: Weights, b: Weights): boolean =>
-  (['strong', 'moderate', 'weak', 'guess'] as const).every((s) => a.strength.multiplier[s] === b.strength.multiplier[s])
+  (['strong', 'moderate', 'weak', 'guess'] as const).every(
+    (s) => a.strength.multiplier[s] === b.strength.multiplier[s],
+  )
 
 /** Deep equality of two weight sets (Python's `config == pesos`). */
 const sameWeights = (a: unknown, b: unknown): boolean => {
   if (a === b) return true
-  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false
+  if (
+    typeof a !== 'object' ||
+    typeof b !== 'object' ||
+    a === null ||
+    b === null
+  )
+    return false
   const keysA = Object.keys(a)
   const keysB = Object.keys(b)
   return (
     keysA.length === keysB.length &&
-    keysA.every((k) => Object.hasOwn(b, k) && sameWeights((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]))
+    keysA.every(
+      (k) =>
+        Object.hasOwn(b, k) &&
+        sameWeights(
+          (a as Record<string, unknown>)[k],
+          (b as Record<string, unknown>)[k],
+        ),
+    )
   )
 }
 
@@ -129,13 +175,27 @@ const combinations = (weights: Weights, space: GridSpace): Weights[] => {
       // The decay and the half-life each vary alone.
       const aloneChanged =
         Number(config.utility.decay !== weights.utility.decay) +
-        Number(config.rating_decay.half_life_years !== weights.rating_decay.half_life_years)
-      if (aloneChanged > 1 || (aloneChanged === 1 && (pathsChanged || !sameMultipliers(config, weights)))) return
-      if (strengths.weak <= strengths.moderate && strengths.moderate <= strengths.strong && pathsChanged <= 1) out.push(config)
+        Number(
+          config.rating_decay.half_life_years !==
+            weights.rating_decay.half_life_years,
+        )
+      if (
+        aloneChanged > 1 ||
+        (aloneChanged === 1 &&
+          (pathsChanged || !sameMultipliers(config, weights)))
+      )
+        return
+      if (
+        strengths.weak <= strengths.moderate &&
+        strengths.moderate <= strengths.strong &&
+        pathsChanged <= 1
+      )
+        out.push(config)
       return
     }
     const { section, key, options } = parameters[at]!
-    for (const value of options) walk(at + 1, withValue(config, section, key, value))
+    for (const value of options)
+      walk(at + 1, withValue(config, section, key, value))
   }
   walk(0, weights)
   return out
@@ -160,14 +220,20 @@ interface GridEntry {
   readonly offline: OfflineResult | Record<string, never>
 }
 
-const meanOf = (offline: OfflineResult | Record<string, never>, metric: 'recall50' | 'coverageTop5'): number | null => {
+const meanOf = (
+  offline: OfflineResult | Record<string, never>,
+  metric: 'recall50' | 'coverageTop5',
+): number | null => {
   const values = Object.values(offline)
     .map((m) => m[metric])
     .filter((v): v is number => v !== null)
   return values.length ? pySum(values) / values.length : null
 }
 
-const entry = (config: Weights, offline: OfflineResult | Record<string, never>): GridEntry => ({
+const entry = (
+  config: Weights,
+  offline: OfflineResult | Record<string, never>,
+): GridEntry => ({
   weights: {
     'path.weight': config.path.weight,
     'strength.multiplier': config.strength.multiplier,
@@ -183,12 +249,21 @@ const entry = (config: Weights, offline: OfflineResult | Record<string, never>):
 
 /** `melhores`: the three best by mean Recall@50 across the samples, then
  * mean coverage in the top 5, then fewest changed weights. */
-const best = (weights: Weights, results: ReadonlyArray<readonly [Weights, OfflineResult]>): GridEntry[] => {
-  const original = entry(weights, {}).weights as unknown as Record<string, Record<string, number>>
+const best = (
+  weights: Weights,
+  results: ReadonlyArray<readonly [Weights, OfflineResult]>,
+): GridEntry[] => {
+  const original = entry(weights, {}).weights as unknown as Record<
+    string,
+    Record<string, number>
+  >
   const key = (e: GridEntry) => {
     let changed = 0
-    for (const [section, values] of Object.entries(e.weights) as Array<[string, Record<string, number>]>)
-      for (const [name, value] of Object.entries(values)) if (value !== original[section]![name]) changed += 1
+    for (const [section, values] of Object.entries(e.weights) as Array<
+      [string, Record<string, number>]
+    >)
+      for (const [name, value] of Object.entries(values))
+        if (value !== original[section]![name]) changed += 1
     return [-(e.recall50 ?? -1), -(e.coverageTop5 ?? -1), changed]
   }
   return results
@@ -210,9 +285,15 @@ const best = (weights: Weights, results: ReadonlyArray<readonly [Weights, Offlin
 
 /** The mean similarity of the pairs of a list, or `null` with fewer than
  * two films. */
-type ListSimilarity = (films: ReadonlyArray<string>) => Effect.Effect<number | null, SqliteError>
+type ListSimilarity = (
+  films: ReadonlyArray<string>,
+) => Effect.Effect<number | null, SqliteError>
 
-const listSimilarity = (db: Connection, config: Weights['similar'], model: Weights['model_tags']): ListSimilarity => {
+const listSimilarity = (
+  db: Connection,
+  config: Weights['similar'],
+  model: Weights['model_tags'],
+): ListSimilarity => {
   /** `from → to` similarity, for the pairs measured so far. */
   const known = new Map<string, number>()
   const key = (from: string, to: string) => `${from}\0${to}`
@@ -220,7 +301,14 @@ const listSimilarity = (db: Connection, config: Weights['similar'], model: Weigh
   const oneWay = (from: string, others: ReadonlyArray<string>) =>
     Effect.gen(function* () {
       if (others.every((to) => known.has(key(from, to)))) return
-      for (const [to, value] of yield* similarityTo(db, from, others, config, model)) known.set(key(from, to), value)
+      for (const [to, value] of yield* similarityTo(
+        db,
+        from,
+        others,
+        config,
+        model,
+      ))
+        known.set(key(from, to), value)
     })
 
   return (films) =>
@@ -243,9 +331,13 @@ const listSimilarity = (db: Connection, config: Weights['similar'], model: Weigh
 }
 
 /** The mean over the lists that have a similarity. */
-const meanSimilarity = (values: ReadonlyArray<number | null>): number | null => {
+const meanSimilarity = (
+  values: ReadonlyArray<number | null>,
+): number | null => {
   const measured = values.filter((v): v is number => v !== null)
-  return measured.length ? measured.reduce((a, b) => a + b, 0) / measured.length : null
+  return measured.length
+    ? measured.reduce((a, b) => a + b, 0) / measured.length
+    : null
 }
 
 // Força calibration (#171): how often a held-out Nota was high (4 or more), by the Força the engine gave the film
@@ -266,7 +358,9 @@ interface HitRate {
   readonly hitRate: number | null
 }
 
-export interface StrengthCalibration extends Readonly<Record<CalibrationBucket, HitRate>> {
+export interface StrengthCalibration extends Readonly<
+  Record<CalibrationBucket, HitRate>
+> {
   readonly rises: boolean | null
 }
 
@@ -287,7 +381,9 @@ interface Scored {
 /** The strongest Força in favour of `film` among `person`'s Evidence. */
 const bucketOf = (film: RecommendedFilm, person: string): CalibrationBucket => {
   const inFavour = new Set(
-    (film.evidence[person] ?? []).filter((e) => e.kind !== 'guess' && e.contribution > 0).map((e) => e.strength),
+    (film.evidence[person] ?? [])
+      .filter((e) => e.kind !== 'guess' && e.contribution > 0)
+      .map((e) => e.strength),
   )
   return strengthSTRENGTHS.findLast((s) => inFavour.has(s)) ?? 'none'
 }
@@ -309,22 +405,33 @@ const calibrate = (scored: ReadonlyArray<Scored>): StrengthCalibration => {
       ]
     }),
   ) as Record<CalibrationBucket, HitRate>
-  const measured = strengthSTRENGTHS.map((s) => rates[s].hitRate).filter((rate): rate is number => rate !== null)
+  const measured = strengthSTRENGTHS
+    .map((s) => rates[s].hitRate)
+    .filter((rate): rate is number => rate !== null)
   return {
     ...rates,
-    rises: measured.length < 2 ? null : measured.every((rate, i) => i === 0 || rate >= measured[i - 1]!),
+    rises:
+      measured.length < 2
+        ? null
+        : measured.every((rate, i) => i === 0 || rate >= measured[i - 1]!),
   }
 }
 
 /** The calibration of a sample, with the Pessoas in slug order when
  * `perPerson`. */
-const calibration = (scored: ReadonlyArray<Scored>, perPerson: boolean): Calibration => ({
+const calibration = (
+  scored: ReadonlyArray<Scored>,
+  perPerson: boolean,
+): Calibration => ({
   overall: calibrate(scored),
   people: perPerson
     ? Object.fromEntries(
         [...new Set(scored.map((s) => s.person))]
           .sort()
-          .map((person) => [person, calibrate(scored.filter((s) => s.person === person))]),
+          .map((person) => [
+            person,
+            calibrate(scored.filter((s) => s.person === person)),
+          ]),
       )
     : {},
 })
@@ -402,12 +509,21 @@ const predictedRating = (
  * Cartaz's Já vi. */
 const onTenScale = (rating: number): number => 2 * rating
 
-const meanError = (pairs: ReadonlyArray<PredictedPair>, of: (pair: PredictedPair) => number): number | null =>
-  pairs.length ? pairs.reduce((sum, pair) => sum + Math.abs(of(pair) - pair.rating), 0) / pairs.length : null
+const meanError = (
+  pairs: ReadonlyArray<PredictedPair>,
+  of: (pair: PredictedPair) => number,
+): number | null =>
+  pairs.length
+    ? pairs.reduce((sum, pair) => sum + Math.abs(of(pair) - pair.rating), 0) /
+      pairs.length
+    : null
 
 /** The share of pairs of one Pessoa's films with different Notas that
  * `key` puts in the Notas' order, a tie counting half; null with none. */
-const inOrder = (pairs: ReadonlyArray<PredictedPair>, key: (pair: PredictedPair) => number): number | null => {
+const inOrder = (
+  pairs: ReadonlyArray<PredictedPair>,
+  key: (pair: PredictedPair) => number,
+): number | null => {
   let compared = 0
   let agreed = 0
   for (const [i, a] of pairs.entries())
@@ -420,19 +536,26 @@ const inOrder = (pairs: ReadonlyArray<PredictedPair>, key: (pair: PredictedPair)
   return compared ? agreed / compared : null
 }
 
-const share = (pairs: ReadonlyArray<PredictedPair>, of: (pair: PredictedPair) => number): number =>
-  pairs.reduce((sum, pair) => sum + of(pair), 0) / pairs.length
+const share = (
+  pairs: ReadonlyArray<PredictedPair>,
+  of: (pair: PredictedPair) => number,
+): number => pairs.reduce((sum, pair) => sum + of(pair), 0) / pairs.length
 
 /** The error over the held-out films, calibrated and raw, and how the
  * confidence and the safe score did. */
-const predictedRatingError = (pairs: ReadonlyArray<PredictedPair>, weights: ConfidenceWeights): PredictedRatingError => ({
+const predictedRatingError = (
+  pairs: ReadonlyArray<PredictedPair>,
+  weights: ConfidenceWeights,
+): PredictedRatingError => ({
   films: pairs.length,
   meanAbsoluteError: meanError(pairs, (pair) => pair.predicted),
   rawMeanAbsoluteError: meanError(pairs, (pair) => pair.raw),
   ...(pairs.length > 0 && {
     confidence: {
       mean: share(pairs, (pair) => pair.confidence),
-      withinMargin: share(pairs, (pair) => (Math.abs(pair.predicted - pair.rating) <= weights.margin ? 1 : 0)),
+      withinMargin: share(pairs, (pair) =>
+        Math.abs(pair.predicted - pair.rating) <= weights.margin ? 1 : 0,
+      ),
       pairsInOrder: {
         predicted: inOrder(pairs, (pair) => pair.predicted),
         safe: inOrder(pairs, (pair) => pair.safe),
@@ -467,8 +590,11 @@ const prepareOffline = (
       CREATE TEMP TABLE cortes (pessoa TEXT PRIMARY KEY, data TEXT);
       CREATE TEMP TABLE retidos (pessoa TEXT, filme_id TEXT, PRIMARY KEY (pessoa, filme_id));
     `)
-    for (const p of people) yield* db.run('INSERT INTO cortes VALUES (?, ?)', p.person, p.cut)
-    for (const p of people) for (const film of p.heldOut) yield* db.run('INSERT INTO retidos VALUES (?, ?)', p.person, film)
+    for (const p of people)
+      yield* db.run('INSERT INTO cortes VALUES (?, ?)', p.person, p.cut)
+    for (const p of people)
+      for (const film of p.heldOut)
+        yield* db.run('INSERT INTO retidos VALUES (?, ?)', p.person, film)
     yield* db.exec(`
       CREATE TEMP TABLE treino_movielens AS SELECT * FROM main.notas WHERE 0;
       CREATE INDEX temp.treino_por_pessoa ON treino_movielens(pessoa, filme_id);
@@ -481,7 +607,8 @@ const prepareOffline = (
           ...rating,
         )
     for (const [table, target] of CUT_TABLES) {
-      const movielens = table === 'notas' ? 'UNION ALL SELECT * FROM treino_movielens' : ''
+      const movielens =
+        table === 'notas' ? 'UNION ALL SELECT * FROM treino_movielens' : ''
       yield* db.exec(`
         CREATE TEMP VIEW ${table} AS
         SELECT f.* FROM main.${table} f
@@ -494,11 +621,21 @@ const prepareOffline = (
     }
     // A view of the main schema reads the main tables, past the TEMP views
     // above: each one that reads a cut table is shadowed by a TEMP copy.
-    const view = yield* db.get("SELECT sql FROM main.sqlite_schema WHERE name = 'notas_vigentes'")
-    yield* db.exec(text(view!, 'sql').replace('CREATE VIEW', 'CREATE TEMP TABLE'))
-    const seen = yield* db.get("SELECT sql FROM main.sqlite_schema WHERE name = 'ja_vistos'")
-    yield* db.exec(text(seen!, 'sql').replace('CREATE VIEW', 'CREATE TEMP VIEW'))
-    yield* db.exec('CREATE INDEX temp.vigentes_por_pessoa ON notas_vigentes(pessoa, filme_id)')
+    const view = yield* db.get(
+      "SELECT sql FROM main.sqlite_schema WHERE name = 'notas_vigentes'",
+    )
+    yield* db.exec(
+      text(view!, 'sql').replace('CREATE VIEW', 'CREATE TEMP TABLE'),
+    )
+    const seen = yield* db.get(
+      "SELECT sql FROM main.sqlite_schema WHERE name = 'ja_vistos'",
+    )
+    yield* db.exec(
+      text(seen!, 'sql').replace('CREATE VIEW', 'CREATE TEMP VIEW'),
+    )
+    yield* db.exec(
+      'CREATE INDEX temp.vigentes_por_pessoa ON notas_vigentes(pessoa, filme_id)',
+    )
   })
 
 /** What one sample measured (`Medidas`, EN keys of the output). */
@@ -542,7 +679,10 @@ const backed = (film: RecommendedFilm): boolean =>
  * Candidates, most votes first as in `prepareSelection`. It walks only
  * those films: the Catálogo is large, and this runs for every Pessoa of
  * every set of the grid. */
-const heldOutSelection = (selection: CandidateSelection, rated: ReadonlyMap<string, number>): CandidateSelection => {
+const heldOutSelection = (
+  selection: CandidateSelection,
+  rated: ReadonlyMap<string, number>,
+): CandidateSelection => {
   const films = new Map(
     [...rated.keys()].flatMap((id) => {
       const film = selection.films.get(id)
@@ -551,7 +691,9 @@ const heldOutSelection = (selection: CandidateSelection, rated: ReadonlyMap<stri
   )
   return {
     films,
-    popular: [...films.values()].sort((a, b) => compareTuple([-a.votes, a.id], [-b.votes, b.id])).map((film) => film.id),
+    popular: [...films.values()]
+      .sort((a, b) => compareTuple([-a.votes, a.id], [-b.votes, b.id]))
+      .map((film) => film.id),
   }
 }
 
@@ -604,7 +746,11 @@ const emptyTally = (): Tally => ({
 })
 
 /** Adds one Pessoa's top 50 (and its top 5) to the tally. */
-const countTop = (tally: Tally, person: MeasuredPerson, films: ReadonlyArray<RecommendedFilm>): void => {
+const countTop = (
+  tally: Tally,
+  person: MeasuredPerson,
+  films: ReadonlyArray<RecommendedFilm>,
+): void => {
   const top = films.slice(0, 5)
   tally.measured += 1
   tally.retrieved += films.filter((film) => person.targets.has(film.id)).length
@@ -613,7 +759,11 @@ const countTop = (tally: Tally, person: MeasuredPerson, films: ReadonlyArray<Rec
   tally.filmsTop5 += top.length
 }
 
-const measuresOf = (tally: Tally, perPerson: boolean, confidence: ConfidenceWeights): Measures => {
+const measuresOf = (
+  tally: Tally,
+  perPerson: boolean,
+  confidence: ConfidenceWeights,
+): Measures => {
   const { retrieved, heldOut4Plus, withEvidence, filmsTop5 } = tally
   return {
     people: tally.measured,
@@ -639,7 +789,11 @@ const measure = <R>(
   selection: CandidateSelection,
   advance: Effect.Effect<void, never, R>,
   options: MeasureOptions,
-): Effect.Effect<Measures, EngineError | SqliteError, EngineServices | Run | R> =>
+): Effect.Effect<
+  Measures,
+  EngineError | SqliteError,
+  EngineServices | Run | R
+> =>
   Effect.gen(function* () {
     const env = yield* Environment
     const run = yield* Run
@@ -660,9 +814,16 @@ const measure = <R>(
       const films = yield* ranked(50, selection)
       const heldOut = heldOutSelection(selection, person.heldOutRatings)
       if (heldOut.films.size > 0)
-        scoreHeldOut(tally, person, yield* ranked(heldOut.films.size, heldOut), weights.prediction_confidence)
+        scoreHeldOut(
+          tally,
+          person,
+          yield* ranked(heldOut.films.size, heldOut),
+          weights.prediction_confidence,
+        )
       const top = films.slice(0, 5)
-      tally.similarities.push(yield* options.similarity(top.map((film) => film.id)))
+      tally.similarities.push(
+        yield* options.similarity(top.map((film) => film.id)),
+      )
       countTop(tally, person, films)
       yield* advance
     }
@@ -702,7 +863,11 @@ export const progressTo =
 /** Where `evaluate` writes its reports (`FILMES_AVALIACOES`), or
  * `missing_config`: an edge asks before a run, since `evaluate` asks only
  * after measuring. */
-export const evaluationsFolder: Effect.Effect<string, EngineError, Environment> = Effect.gen(function* () {
+export const evaluationsFolder: Effect.Effect<
+  string,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
   return yield* (yield* Environment).path('evaluations')
 })
 
@@ -741,23 +906,37 @@ export interface Evaluation {
 /** Sessions in the online window. */
 const WINDOW = 10
 
-const camelCase = (name: string) => name.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())
+const camelCase = (name: string) =>
+  name.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())
 
 /** A value with every key camelCased, as the output gives config keys. */
 const camelKeys = (value: unknown): ReportValue => {
   if (Array.isArray(value)) return value.map(camelKeys)
   if (typeof value === 'object' && value !== null)
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [camelCase(k), camelKeys(v)]))
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [camelCase(k), camelKeys(v)]),
+    )
   return value as ReportValue
 }
 
 /** The grid's sections keep their flat names (`path.weight`); the keys
  * inside are camelCased. */
-const gridSections = (sections: Readonly<Record<string, unknown>>): ReportValue =>
-  Object.fromEntries(Object.entries(sections).map(([name, keys]) => [name, camelKeys(keys)]))
+const gridSections = (
+  sections: Readonly<Record<string, unknown>>,
+): ReportValue =>
+  Object.fromEntries(
+    Object.entries(sections).map(([name, keys]) => [name, camelKeys(keys)]),
+  )
 
 const spaceToJson = (space: GridSpace): ReportValue =>
-  gridSections(Object.fromEntries(Object.entries(space).map(([section, values]) => [section, Object.fromEntries(values)])))
+  gridSections(
+    Object.fromEntries(
+      Object.entries(space).map(([section, values]) => [
+        section,
+        Object.fromEntries(values),
+      ]),
+    ),
+  )
 
 const entryToJson = (entry: GridEntry): ReportValue => ({
   weights: gridSections(entry.weights),
@@ -787,7 +966,9 @@ const online = (db: Connection): Effect.Effect<OnlineMeasures, SqliteError> =>
       .slice(0, WINDOW)
       .map(({ row }) => row)
     const withFilm = sessions.filter((s) => s.chosen !== null).length
-    const chosenTop5 = sessions.filter((s) => 1 <= (s.chosenPosition ?? 0) && (s.chosenPosition ?? 0) <= 5).length
+    const chosenTop5 = sessions.filter(
+      (s) => 1 <= (s.chosenPosition ?? 0) && (s.chosenPosition ?? 0) <= 5,
+    ).length
     const reactions = yield* db.get(
       `SELECT avg(valor) AS media, count(*) AS reacoes FROM reacoes WHERE sessao IN (${sessions.map(() => '?').join(',')})`,
       ...sessions.map((s) => s.id),
@@ -823,7 +1004,10 @@ const makeTicker = (total: number, progress: Progress) =>
         done += 1
         const now = MEASURE_FROM + (MEASURE_SPAN * done) / total
         const clock = yield* Clock.currentTimeMillis
-        if (Math.trunc(now) > Math.trunc(percent) || clock - lastNotice >= NOTIFY_EVERY_MS) {
+        if (
+          Math.trunc(now) > Math.trunc(percent) ||
+          clock - lastNotice >= NOTIFY_EVERY_MS
+        ) {
           percent = now
           lastNotice = clock
           yield* progress(now, ticker.message)
@@ -848,7 +1032,13 @@ const readingConfigOnce = (env: EnvironmentShape): EnvironmentShape => {
         read.set(name, bySchema)
         return bySchema.has(schema)
           ? Effect.succeed(bySchema.get(schema) as (typeof schema)['Type'])
-          : env.readConfig(name, schema).pipe(Effect.tap((value) => Effect.sync(() => void bySchema.set(schema, value))))
+          : env
+              .readConfig(name, schema)
+              .pipe(
+                Effect.tap((value) =>
+                  Effect.sync(() => void bySchema.set(schema, value)),
+                ),
+              )
       }),
   }
 }
@@ -872,7 +1062,8 @@ const measureAll = (
     const similarity = listSimilarity(db, weights.similar, weights.model_tags)
     const space = withGrid ? gridSpace(weights) : null
     const configs = space && count ? combinations(weights, space) : []
-    const total = count * (1 + configs.filter((c) => !sameWeights(c, weights)).length)
+    const total =
+      count * (1 + configs.filter((c) => !sameWeights(c, weights)).length)
     const ticker = yield* makeTicker(total, progress)
     const advance = ticker.advance
 
@@ -895,7 +1086,11 @@ const measureAll = (
     if (!withGrid || space === null) return { current, grid: null }
     ticker.message = 'Comparando as combinações de pesos'
     const results: Array<readonly [Weights, OfflineResult]> = []
-    for (const config of configs) results.push([config, sameWeights(config, weights) ? current : yield* measureWith(config)])
+    for (const config of configs)
+      results.push([
+        config,
+        sameWeights(config, weights) ? current : yield* measureWith(config),
+      ])
     return {
       current,
       grid: {
@@ -924,14 +1119,25 @@ const measureInRead = (
     const onlineMeasures = yield* online(db)
     const people = yield* measuredPeople(db, options.today)
     yield* progress(10, 'Sorteando a amostra do MovieLens')
-    const sample = yield* readSample(movielensFolder, options.manifest, progress)
+    const sample = yield* readSample(
+      movielensFolder,
+      options.manifest,
+      progress,
+    )
     const sampled = sample?.measured ?? []
     yield* prepareOffline(db, people, sampled)
     if (sample) {
       yield* progress(20, 'Calculando vizinhos sem os usuários sorteados')
       yield* prepareSample(db, movielensFolder, sample, progress)
     }
-    const result = yield* measureAll(db, options.weights, people, sampled, options.grid, progress)
+    const result = yield* measureAll(
+      db,
+      options.weights,
+      people,
+      sampled,
+      options.grid,
+      progress,
+    )
     return { onlineMeasures, sample, ...result }
   })
 
@@ -939,14 +1145,22 @@ const measureInRead = (
  * Força that does not rise. */
 const warningsOf = (sample: Sample | null, current: OfflineResult) => {
   const warnings: string[] = []
-  if (sample === null) warnings.push('A amostra offline do MovieLens exige ml-32m/ratings.csv e ml-32m/links.csv no Catálogo.')
-  else if (sample.users.size < SAMPLE_SIZE) warnings.push(`O MovieLens tinha só ${sample.users.size} usuários para sortear.`)
+  if (sample === null)
+    warnings.push(
+      'A amostra offline do MovieLens exige ml-32m/ratings.csv e ml-32m/links.csv no Catálogo.',
+    )
+  else if (sample.users.size < SAMPLE_SIZE)
+    warnings.push(
+      `O MovieLens tinha só ${sample.users.size} usuários para sortear.`,
+    )
   for (const [name, measures] of [
     ['Pessoas', current.people],
     ['MovieLens', current.movielens],
   ] as const)
     if (measures.calibration.overall.rises === false)
-      warnings.push(`Na amostra ${name}, a Força não sobe de fraca para forte: uma Força acerta menos que outra mais fraca.`)
+      warnings.push(
+        `Na amostra ${name}, a Força não sobe de fraca para forte: uma Força acerta menos que outra mais fraca.`,
+      )
   return warnings
 }
 
@@ -959,7 +1173,9 @@ export const evaluate = (
     const sqlite = yield* Sqlite
     const run = yield* Run
     const progress: Progress = (value, message) =>
-      request.onProgress ? request.onProgress({ progress: value, total: 100, message }) : Effect.void
+      request.onProgress
+        ? request.onProgress({ progress: value, total: 100, message })
+        : Effect.void
     yield* progress(0, 'Lendo o Feedback e os diários')
     const catalog = yield* env.path('catalog')
     const manifest = yield* env.path('versions')
@@ -987,7 +1203,10 @@ export const evaluate = (
       date: run.today,
       offline: current,
       online: onlineMeasures,
-      priority: onlineMeasures.sessions >= WINDOW ? ('online' as const) : ('offline' as const),
+      priority:
+        onlineMeasures.sessions >= WINDOW
+          ? ('online' as const)
+          : ('offline' as const),
       weights: camelKeys(env.weights),
       versions: dataVersions(catalog, manifest),
       warnings: warningsOf(sample, current),
@@ -1000,7 +1219,9 @@ export const evaluate = (
         ...result,
         versions: result.versions as ReportValue,
         offline: current,
-        ...(grid ? { grid: { combinations: grid.combinations, best: grid.best } } : {}),
+        ...(grid
+          ? { grid: { combinations: grid.combinations, best: grid.best } }
+          : {}),
       }),
     )
     yield* progress(100, 'Relatório gravado')

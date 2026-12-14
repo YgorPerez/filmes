@@ -44,7 +44,13 @@ const fromWorker = <A>(outcome: () => Promise<Outcome<A>>) =>
   Effect.flatMap(Effect.promise(outcome), (done) =>
     done.exitCode === 0
       ? Effect.succeed(done.output)
-      : Effect.fail(engineError(done.output.error.code, done.output.error.message, done.output.error.reason)),
+      : Effect.fail(
+          engineError(
+            done.output.error.code,
+            done.output.error.message,
+            done.output.error.reason,
+          ),
+        ),
   )
 
 export const evaluateTool = defineTool({
@@ -64,7 +70,12 @@ export const evaluateTool = defineTool({
     'notificações de progresso de 0 a 100. Com replaySessions, só repete as Sessões, sem relatório e sem gravar nada. ' +
     'Quem não tem admin: true recebe admin_only.',
   input: z.object({
-    grid: z.boolean().optional().describe('compara também os pesos da grade e devolve os três melhores conjuntos'),
+    grid: z
+      .boolean()
+      .optional()
+      .describe(
+        'compara também os pesos da grade e devolve os três melhores conjuntos',
+      ),
     replaySessions: z
       .boolean()
       .optional()
@@ -78,7 +89,10 @@ export const evaluateTool = defineTool({
   // In the app, the run goes to the admin worker (#1032), and the call
   // waits on it; a second call joins the running one.
   run: ({ grid, replaySessions: replay }, { progress, adminJobs }) => {
-    if (adminJobs === undefined) return replay ? replaySessions : evaluate({ grid: grid ?? false, onProgress: progress })
+    if (adminJobs === undefined)
+      return replay
+        ? replaySessions
+        : evaluate({ grid: grid ?? false, onProgress: progress })
     return replay
       ? fromWorker(() => adminJobs.replaySessions())
       : fromWorker(() =>
@@ -135,11 +149,30 @@ export const importQueueTool = defineTool({
     'de uma Pessoa ou de todas. A decisão vale para todas as Pessoas com o mesmo filme e é um commit em nome do Dono. ' +
     'Mostre os candidatos e só confirme com o sim do Dono.',
   input: z.object({
-    action: z.enum(['view', 'confirm', 'discard', 'reprocess']).describe('view, confirm, discard ou reprocess'),
-    id: z.string().trim().min(1).optional().describe('confirm, discard: o id do item, como view devolve'),
-    film: z.string().trim().min(1).optional().describe('confirm: tconst ou link do filme no IMDb ou no TMDB'),
-    reason: z.string().trim().min(1).optional().describe('discard: por que não entra'),
-    person: personName('reprocess: slug, nome ou apelido da Pessoa; sem ela, todas').optional(),
+    action: z
+      .enum(['view', 'confirm', 'discard', 'reprocess'])
+      .describe('view, confirm, discard ou reprocess'),
+    id: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe('confirm, discard: o id do item, como view devolve'),
+    film: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe('confirm: tconst ou link do filme no IMDb ou no TMDB'),
+    reason: z
+      .string()
+      .trim()
+      .min(1)
+      .optional()
+      .describe('discard: por que não entra'),
+    person: personName(
+      'reprocess: slug, nome ou apelido da Pessoa; sem ela, todas',
+    ).optional(),
   }),
   run: (i) =>
     Effect.gen(function* () {
@@ -150,14 +183,16 @@ export const importQueueTool = defineTool({
           person: i.person,
           author,
         })
-      if (i.id === undefined) return yield* invalidUsage(`import_queue ${i.action} precisa de id`)
+      if (i.id === undefined)
+        return yield* invalidUsage(`import_queue ${i.action} precisa de id`)
       if (i.action === 'discard')
         return yield* discardQueueItem({
           id: i.id,
           reason: i.reason ?? IGNORE,
           author,
         })
-      if (i.film === undefined) return yield* invalidUsage('import_queue confirm precisa de film')
+      if (i.film === undefined)
+        return yield* invalidUsage('import_queue confirm precisa de film')
       return yield* confirmQueueItem({ id: i.id, film: i.film, author })
     }),
 })
@@ -193,7 +228,9 @@ export const importTool = defineTool({
     '(filme sem ID do IMDb, para import_queue) e `outsideCatalog`; na Netflix, os Fatos novos, `series` e `queue`; com remove, o import tirado e os Fatos que saíram. Usuário ou arquivo errado ' +
     'é erro com código.',
   input: z.object({
-    person: personName('slug, nome ou apelido da Pessoa; com remove, opcional').optional(),
+    person: personName(
+      'slug, nome ou apelido da Pessoa; com remove, opcional',
+    ).optional(),
     letterboxdRss: z
       .string()
       .regex(/^[A-Za-z0-9_]+$/, 'usuário do Letterboxd: letras, dígitos e _')
@@ -203,12 +240,16 @@ export const importTool = defineTool({
       .string()
       .min(1)
       .optional()
-      .describe('o texto inteiro do CSV de avaliações ou da Watchlist do IMDb que a Pessoa mandou'),
+      .describe(
+        'o texto inteiro do CSV de avaliações ou da Watchlist do IMDb que a Pessoa mandou',
+      ),
     simklJson: z
       .string()
       .min(1)
       .optional()
-      .describe('o texto inteiro do SimklBackup.json que a Pessoa mandou (o JSON de dentro do SimklBackup.zip)'),
+      .describe(
+        'o texto inteiro do SimklBackup.json que a Pessoa mandou (o JSON de dentro do SimklBackup.zip)',
+      ),
     tvtimeJson: z
       .string()
       .min(1)
@@ -220,27 +261,43 @@ export const importTool = defineTool({
       .string()
       .min(1)
       .optional()
-      .describe('o texto inteiro do NetflixViewingHistory.csv que a Pessoa mandou (colunas Title e Date)'),
-    consent: z.literal(true).optional().describe('letterboxdRss: a Pessoa disse sim a baixar o RSS dela'),
+      .describe(
+        'o texto inteiro do NetflixViewingHistory.csv que a Pessoa mandou (colunas Title e Date)',
+      ),
+    consent: z
+      .literal(true)
+      .optional()
+      .describe('letterboxdRss: a Pessoa disse sim a baixar o RSS dela'),
     remove: z
       .string()
       .trim()
       .min(1)
       .optional()
-      .describe('o arquivo do import, como person view mostra em imports (imports/<pessoa>/...), ou só o nome dele'),
+      .describe(
+        'o arquivo do import, como person view mostra em imports (imports/<pessoa>/...), ou só o nome dele',
+      ),
   }),
   run: (i) =>
     Effect.gen(function* () {
       const author = yield* ownerAuthor
       const { person } = i
-      const asked = [i.letterboxdRss, i.imdbCsv, i.simklJson, i.tvtimeJson, i.netflixCsv, i.remove].filter(
-        (value) => value !== undefined,
-      )
+      const asked = [
+        i.letterboxdRss,
+        i.imdbCsv,
+        i.simklJson,
+        i.tvtimeJson,
+        i.netflixCsv,
+        i.remove,
+      ].filter((value) => value !== undefined)
       if (asked.length !== 1)
-        return yield* invalidUsage('mande letterboxdRss, imdbCsv, simklJson, tvtimeJson, netflixCsv ou remove, um só')
-      if (i.remove !== undefined) return yield* removeImport({ file: i.remove, person, author })
+        return yield* invalidUsage(
+          'mande letterboxdRss, imdbCsv, simklJson, tvtimeJson, netflixCsv ou remove, um só',
+        )
+      if (i.remove !== undefined)
+        return yield* removeImport({ file: i.remove, person, author })
       if (i.imdbCsv !== undefined) {
-        if (person === undefined) return yield* invalidUsage('o CSV do IMDb precisa de person')
+        if (person === undefined)
+          return yield* invalidUsage('o CSV do IMDb precisa de person')
         return yield* importImdb({
           person,
           original: `${person}-imdb-ratings.csv`,
@@ -249,7 +306,8 @@ export const importTool = defineTool({
         })
       }
       if (i.simklJson !== undefined) {
-        if (person === undefined) return yield* invalidUsage('o backup do Simkl precisa de person')
+        if (person === undefined)
+          return yield* invalidUsage('o backup do Simkl precisa de person')
         return yield* importSimkl({
           person,
           original: 'SimklBackup.json',
@@ -258,7 +316,8 @@ export const importTool = defineTool({
         })
       }
       if (i.tvtimeJson !== undefined) {
-        if (person === undefined) return yield* invalidUsage('o backup do TV Time precisa de person')
+        if (person === undefined)
+          return yield* invalidUsage('o backup do TV Time precisa de person')
         return yield* importTvTime({
           person,
           original: 'movies.json',
@@ -267,7 +326,8 @@ export const importTool = defineTool({
         })
       }
       if (i.netflixCsv !== undefined) {
-        if (person === undefined) return yield* invalidUsage('o histórico da Netflix precisa de person')
+        if (person === undefined)
+          return yield* invalidUsage('o histórico da Netflix precisa de person')
         return yield* importNetflix({
           person,
           original: 'NetflixViewingHistory.csv',
@@ -275,8 +335,12 @@ export const importTool = defineTool({
           author,
         })
       }
-      if (person === undefined) return yield* invalidUsage('o RSS precisa de person')
-      if (i.consent !== true) return yield* invalidUsage('o RSS só com o consentimento da Pessoa: pergunte e mande consent: true')
+      if (person === undefined)
+        return yield* invalidUsage('o RSS precisa de person')
+      if (i.consent !== true)
+        return yield* invalidUsage(
+          'o RSS só com o consentimento da Pessoa: pergunte e mande consent: true',
+        )
       return yield* importLetterboxdRss({
         person,
         user: i.letterboxdRss!,

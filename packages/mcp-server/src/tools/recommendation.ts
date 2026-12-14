@@ -27,7 +27,9 @@ import {
 /** `result` with `seenCheck`, the Quem já viu? list of `session`, when a
  * Presente is below the Nota minimum (#542). */
 export const withSeenCheck = <A extends object>(result: A, session: string) =>
-  Effect.map(seenCheck(session), (check) => (check.people.length === 0 ? result : { ...result, seenCheck: check }))
+  Effect.map(seenCheck(session), (check) =>
+    check.people.length === 0 ? result : { ...result, seenCheck: check },
+  )
 
 /** The Climas of `config/moods.toml`; a test keeps them equal. */
 export const MOODS = [
@@ -47,7 +49,9 @@ export const MOODS = [
 /** `result` with `askRequest: true` when the two versions before the
  * Session's current one had every film Trocado or Já vi (#549). */
 export const withAskRequest = <A extends object>(result: A, session: string) =>
-  Effect.map(sessionAsksRequest(session), (asks) => (asks ? { ...result, askRequest: true as const } : result))
+  Effect.map(sessionAsksRequest(session), (asks) =>
+    asks ? { ...result, askRequest: true as const } : result,
+  )
 /** The Painel of `config/panel.toml`, each step's label in order; a test
  * keeps it equal to `panelSliders`. */
 export const PANEL = [
@@ -55,7 +59,13 @@ export const PANEL = [
     name: 'popularity',
     label: 'Conhecido ↔ Desconhecido',
     defaultStep: 3,
-    steps: ['bem conhecido', 'conhecido', 'tanto faz', 'desconhecido', 'bem desconhecido'],
+    steps: [
+      'bem conhecido',
+      'conhecido',
+      'tanto faz',
+      'desconhecido',
+      'bem desconhecido',
+    ],
   },
   {
     name: 'tone',
@@ -67,7 +77,13 @@ export const PANEL = [
     name: 'era',
     label: 'Novo ↔ Clássico',
     defaultStep: 3,
-    steps: ['de 2015 pra cá', 'de 2000 pra cá', 'tanto faz', 'até 1999', 'até 1979'],
+    steps: [
+      'de 2015 pra cá',
+      'de 2000 pra cá',
+      'tanto faz',
+      'até 1999',
+      'até 1979',
+    ],
   },
   {
     name: 'request',
@@ -79,19 +95,37 @@ export const PANEL = [
     name: 'acclaim',
     label: 'Aclamado ↔ Tanto faz',
     defaultStep: 3,
-    steps: ['bem aclamado', 'mais aclamado', 'normal', 'menos aclamado', 'tanto faz'],
+    steps: [
+      'bem aclamado',
+      'mais aclamado',
+      'normal',
+      'menos aclamado',
+      'tanto faz',
+    ],
   },
   {
     name: 'fairness',
     label: 'Justo com o grupo ↔ Maioria',
     defaultStep: 3,
-    steps: ['bem justo', 'mais justo', 'equilibrado', 'mais a maioria', 'a maioria'],
+    steps: [
+      'bem justo',
+      'mais justo',
+      'equilibrado',
+      'mais a maioria',
+      'a maioria',
+    ],
   },
   {
     name: 'discovery',
     label: 'Conhecido do gosto ↔ Descoberta',
     defaultStep: 3,
-    steps: ['só o conhecido', '10% de apostas', '20% de apostas', '40% de apostas', '60% de apostas'],
+    steps: [
+      'só o conhecido',
+      '10% de apostas',
+      '20% de apostas',
+      '40% de apostas',
+      '60% de apostas',
+    ],
   },
 ] as const
 
@@ -100,7 +134,9 @@ export const PANEL = [
  * engine's message. */
 const panelStep = z.number()
 
-const person = z.string().regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
+const person = z
+  .string()
+  .regex(/^[^-\s]/, "nome de Pessoa não pode começar com '-' nem espaço")
 
 /** `asked` with the names in `withPeople` as QIDs (#649), and the list
  * filters' names as the engine's ids (#988). */
@@ -194,7 +230,9 @@ export const recommendTool = defineTool({
       .array(person)
       .min(1)
       .optional()
-      .describe('Presentes da Sessão, ex.: ["dono", "ana"]; sem eles, só com household, que põe os membros da Casa'),
+      .describe(
+        'Presentes da Sessão, ex.: ["dono", "ana"]; sem eles, só com household, que põe os membros da Casa',
+      ),
     household: z
       .string()
       .min(1)
@@ -218,7 +256,11 @@ export const recommendTool = defineTool({
         'Regra de escolha: default (menor utilidade entre os Presentes, desempate pela média; é o padrão), ' +
           'average (média simples, "tanto faz") ou by (só o gosto de uma Pessoa, "hoje é a vez da Ana")',
       ),
-    by: person.optional().describe('na Regra "by", a Pessoa cujo gosto ordena; precisa estar entre os Presentes'),
+    by: person
+      .optional()
+      .describe(
+        'na Regra "by", a Pessoa cujo gosto ordena; precisa estar entre os Presentes',
+      ),
     moods: z
       .array(z.string())
       .optional()
@@ -236,8 +278,13 @@ export const recommendTool = defineTool({
       .min(1)
       .max(100)
       .optional()
-      .describe('tamanho da lista; padrão 5, e no refazer o tamanho da versão anterior'),
-    request: z.string().optional().describe('o pedido do Dono como ele disse, guardado na Sessão'),
+      .describe(
+        'tamanho da lista; padrão 5, e no refazer o tamanho da versão anterior',
+      ),
+    request: z
+      .string()
+      .optional()
+      .describe('o pedido do Dono como ele disse, guardado na Sessão'),
     session: sessionId(
       'ID da Sessão aberta a refazer quando o pedido muda antes de verem algo (outro tempo, Restrição, ' +
         'Presente ou Já visto); a versão anterior fica no histórico. Sem ele, abre uma Sessão nova',
@@ -270,13 +317,17 @@ export const recommendTool = defineTool({
     refillComments: z
       .array(z.string())
       .optional()
-      .describe('Textos dos comentários da resposta do Cartaz que pediu este refazer. O motor lê e aplica só às vagas.'),
+      .describe(
+        'Textos dos comentários da resposta do Cartaz que pediu este refazer. O motor lê e aplica só às vagas.',
+      ),
     maxDuration: z
       .number()
       .int()
       .min(1)
       .optional()
-      .describe('tempo disponível, em minutos; "umas 2h30" ou "cerca de 2h" vira o tempo e mais 15 minutos (165, 135)'),
+      .describe(
+        'tempo disponível, em minutos; "umas 2h30" ou "cerca de 2h" vira o tempo e mais 15 minutos (165, 135)',
+      ),
     minDuration: z
       .number()
       .int()
@@ -285,25 +336,47 @@ export const recommendTool = defineTool({
       .describe(
         'Duração mínima, em minutos: "nada curto", "filme longo" ou "não quero filme curto" é 90; "pelo menos 2h", "mais de 1h30" é o tempo dito. Filme sem duração no Catálogo passa',
       ),
-    since: z.number().int().optional().describe('ano de lançamento mínimo, inclusive: "de 1990 em diante" é 1990'),
+    since: z
+      .number()
+      .int()
+      .optional()
+      .describe(
+        'ano de lançamento mínimo, inclusive: "de 1990 em diante" é 1990',
+      ),
     until: z
       .number()
       .int()
       .optional()
-      .describe('ano de lançamento máximo, inclusive: "até 2005" é 2005; "anos 90" é since 1990 e until 1999'),
-    language: z.string().min(1).optional().describe('idioma original exigido, só quando pedido: "pt", "português" ou o QID'),
+      .describe(
+        'ano de lançamento máximo, inclusive: "até 2005" é 2005; "anos 90" é since 1990 e until 1999',
+      ),
+    language: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        'idioma original exigido, só quando pedido: "pt", "português" ou o QID',
+      ),
     child: z
       .boolean()
       .optional()
       .describe(
         'true: "tem criança" sem idade, vale livre (L). false: sem limite de idade nesta noite, mesmo com uma criança entre os Presentes, que liga a Restrição sozinha pela idade dela',
       ),
-    childAge: z.number().int().min(0).max(17).optional().describe('idade da criança mais nova'),
+    childAge: z
+      .number()
+      .int()
+      .min(0)
+      .max(17)
+      .optional()
+      .describe('idade da criança mais nova'),
     triggers: z
       .array(z.string().min(1))
       .min(1)
       .optional()
-      .describe('temas do Does the Dog Die a evitar, em inglês como o site escreve, ex.: ["a dog dies"]'),
+      .describe(
+        'temas do Does the Dog Die a evitar, em inglês como o site escreve, ex.: ["a dog dies"]',
+      ),
     unseen: z
       .boolean()
       .optional()
@@ -416,8 +489,12 @@ export const recommendTool = defineTool({
       .object({
         include: listFilterInput
           .optional()
-          .describe('os valores a incluir: fica o filme de um deles em cada campo (OU dentro do campo, E entre campos)'),
-        exclude: listFilterInput.optional().describe('os valores a excluir: sai o filme com qualquer um deles'),
+          .describe(
+            'os valores a incluir: fica o filme de um deles em cada campo (OU dentro do campo, E entre campos)',
+          ),
+        exclude: listFilterInput
+          .optional()
+          .describe('os valores a excluir: sai o filme com qualquer um deles'),
       })
       .optional()
       .describe(
@@ -425,7 +502,12 @@ export const recommendTool = defineTool({
           'Gênero do IMDb, Clima, tag, país, idioma original, década, serviço de streaming, prêmio, lista curada, pessoa, Saga, compositor e estúdio, cada um com valores a incluir e a excluir. ' +
           'Nunca afrouxa. Com session, fica nos refazeres seguintes sem repetir; filtros novos substituem, e `{}` tira',
       ),
-    noWithPeople: z.boolean().optional().describe('com session: tira o filtro de pessoas (withPeople) que a Sessão trazia'),
+    noWithPeople: z
+      .boolean()
+      .optional()
+      .describe(
+        'com session: tira o filtro de pessoas (withPeople) que a Sessão trazia',
+      ),
     bringBack: z
       .array(imdbId)
       .min(1)
@@ -462,7 +544,10 @@ export const recommendTool = defineTool({
               .optional()
               .describe(
                 `${slider.label}: ${slider.steps
-                  .map((label, i) => `${i + 1} ${label}${i + 1 === slider.defaultStep ? ' (padrão)' : ''}`)
+                  .map(
+                    (label, i) =>
+                      `${i + 1} ${label}${i + 1 === slider.defaultStep ? ' (padrão)' : ''}`,
+                  )
                   .join(', ')}`,
               ),
           ]),
@@ -506,7 +591,9 @@ export const recommendTool = defineTool({
     noSimilar: z
       .boolean()
       .optional()
-      .describe('com session: tira o filtro de parecido que a Sessão trazia (o Dono pediu outra coisa)'),
+      .describe(
+        'com session: tira o filtro de parecido que a Sessão trazia (o Dono pediu outra coisa)',
+      ),
     program: z
       .string()
       .trim()
@@ -520,7 +607,8 @@ export const recommendTool = defineTool({
   }),
   run: ({ child, childAge, request, program, attendees, ...rest }, context) =>
     Effect.gen(function* () {
-      if (attendees === undefined && rest.household === undefined) return yield* invalidUsage('informe attendees ou household')
+      if (attendees === undefined && rest.household === undefined)
+        return yield* invalidUsage('informe attendees ou household')
       const asked = yield* withPersonIds({
         ...rest,
         attendees: attendees ?? [],
@@ -533,14 +621,19 @@ export const recommendTool = defineTool({
               ? { child: false as const }
               : {}),
       })
-      const output = yield* recommendSession(program === undefined ? asked : yield* withProgram(program, asked))
+      const output = yield* recommendSession(
+        program === undefined ? asked : yield* withProgram(program, asked),
+      )
       const result = yield* withWatchProviders({
         ...output,
         films: yield* withFilmFacts(output.films),
       })
       const session = output.session.id
       return yield* withAskRequest(
-        yield* withSeenCheck(yield* withSessionLink(result, session, context.sessionLink), session),
+        yield* withSeenCheck(
+          yield* withSessionLink(result, session, context.sessionLink),
+          session,
+        ),
         session,
       )
     }),
@@ -564,7 +657,9 @@ export const shelvesTool = defineTool({
     'gravado. Cada filme: {id, title, year, predicted (Nota prevista de 1 a 10, ou null), lines (as Evidências mais ' +
     'fortes dela), filmLines}.',
   input: z.object({
-    person: personName('de quem são as Prateleiras; sem isto, de quem está logado').optional(),
+    person: personName(
+      'de quem são as Prateleiras; sem isto, de quem está logado',
+    ).optional(),
   }),
   run: ({ person }) =>
     Effect.map(shelves({ person: person ?? 'dono' }), (out) => ({
@@ -580,7 +675,9 @@ export const shelvesTool = defineTool({
           title: film.title,
           year: film.year,
           predicted: film.predictedRating?.[out.person]?.value ?? null,
-          lines: (film.evidence[out.person] ?? []).slice(0, LINES).map((e) => e.text),
+          lines: (film.evidence[out.person] ?? [])
+            .slice(0, LINES)
+            .map((e) => e.text),
           filmLines: film.filmLines.map((e) => e.text),
         })),
       })),
@@ -603,8 +700,13 @@ export const surpriseTool = defineTool({
     'Só um Dono entre os Presentes sorteia; outro recebe `invalid_usage`, e uma Sessão contada, `closed_session`. ' +
     'Devolve `draw`: `film`, `title` e `left` (quantos o "Outro" ainda pode sortear), ou null quando todos já saíram.',
   input: z.object({
-    session: sessionId('ID da Sessão aberta, como open_sessions ou recommend devolvem'),
-    after: z.array(imdbId).optional().describe('IDs do IMDb dos filmes já sorteados nesta Sessão'),
+    session: sessionId(
+      'ID da Sessão aberta, como open_sessions ou recommend devolvem',
+    ),
+    after: z
+      .array(imdbId)
+      .optional()
+      .describe('IDs do IMDb dos filmes já sorteados nesta Sessão'),
   }),
   run: ({ session, after }) =>
     asRequestOwner(
@@ -635,15 +737,31 @@ export const tipTool = defineTool({
     '`reason` (o Motivo: `kind` e `name`, ou null) e `left` (quantos o "Outra" ainda pode sortear). ' +
     'Se ela quiser o filme, `person` com `watchlist_add` o põe na lista dela; para ver com alguém, abra uma Sessão com `recommend` e o filme em `similar`.',
   input: z.object({
-    person: personName('para quem é a Dica; sem isto, para quem está logado').optional(),
-    kind: z.enum(['film', 'show']).optional().describe('filme (o padrão) ou Série de TV'),
-    mood: z.string().optional().describe('um Clima de `config/moods.toml`; sem isto, tanto faz'),
-    services: z.array(z.number().int().positive()).optional().describe('ids de provedor do TMDB onde o filme tem de estar'),
+    person: personName(
+      'para quem é a Dica; sem isto, para quem está logado',
+    ).optional(),
+    kind: z
+      .enum(['film', 'show'])
+      .optional()
+      .describe('filme (o padrão) ou Série de TV'),
+    mood: z
+      .string()
+      .optional()
+      .describe('um Clima de `config/moods.toml`; sem isto, tanto faz'),
+    services: z
+      .array(z.number().int().positive())
+      .optional()
+      .describe('ids de provedor do TMDB onde o filme tem de estar'),
     household: z
       .string()
       .optional()
-      .describe('slug de uma Casa dela: vale o que os Serviços ou a Coleção da Casa têm, no lugar de `services`'),
-    after: z.array(imdbId).optional().describe('IDs do IMDb dos filmes que a Dica já deu nesta conversa'),
+      .describe(
+        'slug de uma Casa dela: vale o que os Serviços ou a Coleção da Casa têm, no lugar de `services`',
+      ),
+    after: z
+      .array(imdbId)
+      .optional()
+      .describe('IDs do IMDb dos filmes que a Dica já deu nesta conversa'),
   }),
   run: ({ person, ...asked }) =>
     Effect.gen(function* () {
@@ -664,13 +782,18 @@ export const tipTool = defineTool({
                 title: film.title,
                 year: film.year,
                 predicted: film.predictedRating?.[out.person]?.value ?? null,
-                lines: (film.evidence[out.person] ?? []).slice(0, TipLINES).map((e) => e.text),
+                lines: (film.evidence[out.person] ?? [])
+                  .slice(0, TipLINES)
+                  .map((e) => e.text),
                 filmLines: film.filmLines.map((e) => e.text),
                 ...(film.watchProviders !== undefined && {
                   watchProviders: film.watchProviders,
                 }),
               },
-        reason: out.reason === null ? null : { kind: out.reason.kind, name: out.reason.name ?? null },
+        reason:
+          out.reason === null
+            ? null
+            : { kind: out.reason.kind, name: out.reason.name ?? null },
         left: out.left,
         warnings,
       }

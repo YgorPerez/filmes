@@ -28,15 +28,19 @@ export type ButtonSize = 'md' | 'lg'
 
 const BASE =
   'inline-flex cursor-pointer select-none items-center justify-center gap-2 font-ui no-underline transition-[border-color,transform] duration-(--duration-state) ease-(--ease-house) active:scale-[0.98] disabled:cursor-default disabled:opacity-50 disabled:active:scale-100'
-const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+const FOCUS =
+  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
 const VARIANTS: Record<ButtonVariant, string> = {
   // Disabled, the velvet goes: a faded velvet read as a light velvet, the
   // chosen look, so the action that cannot run yet is neutral (#1350).
-  primary: 'rounded-md bg-brand text-on-brand hover:brightness-110 disabled:bg-sunken disabled:text-fg-2 disabled:hover:brightness-100',
-  secondary: 'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised text-fg hover:border-fg',
+  primary:
+    'rounded-md bg-brand text-on-brand hover:brightness-110 disabled:bg-sunken disabled:text-fg-2 disabled:hover:brightness-100',
+  secondary:
+    'rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised text-fg hover:border-fg',
   quiet: 'rounded-sm px-2 text-brand-ink underline-offset-4 hover:underline',
-  danger: 'rounded-md border-(length:--border-width-stroke) border-error bg-raised text-error hover:bg-sunken',
+  danger:
+    'rounded-md border-(length:--border-width-stroke) border-error bg-raised text-error hover:bg-sunken',
 }
 
 const SIZES: Record<ButtonSize, string> = {
@@ -54,7 +58,14 @@ export function buttonClass({
   size = 'md',
   className,
 }: { variant?: ButtonVariant; size?: ButtonSize; className?: string } = {}) {
-  return cx(BASE, FOCUS, SIZES[size], VARIANTS[variant], variant === 'quiet' && 'min-h-11 px-2', className)
+  return cx(
+    BASE,
+    FOCUS,
+    SIZES[size],
+    VARIANTS[variant],
+    variant === 'quiet' && 'min-h-11 px-2',
+    className,
+  )
 }
 
 // Form controls and links share the button base. Their secondary action can also stay pressed, or commit a change in
@@ -86,7 +97,8 @@ export const formButtonClass = withMergedClasses(variants)
 // (`field-label.tsx`).
 /** A search field's lens, drawn at its start (#1458); the field takes
  * `FIELD_LENS_ROOM` so the text clears it. */
-export const SEARCH_LENS = 'pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-fg-2'
+export const SEARCH_LENS =
+  'pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 text-fg-2'
 export const FIELD_LENS_ROOM = 'pl-10'
 
 export const FIELD_BOX =
@@ -97,7 +109,8 @@ export const FIELD = `min-h-touch py-[9px] ${FIELD_BOX}`
 // One row of a small menu in the design system (#992): 44px tall at least, the words from the left edge, a long one
 // wrapping, the whole width a target; the menu sits on the raised tone with a 1px line (`MENU_PANEL`).
 
-const ROW = 'flex min-h-11 w-full cursor-pointer items-center justify-start text-left font-ui no-underline'
+const ROW =
+  'flex min-h-11 w-full cursor-pointer items-center justify-start text-left font-ui no-underline'
 
 export const MENU_ROW = `${ROW} gap-3 rounded-sm px-3 py-2 text-control-m text-fg transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink`
 

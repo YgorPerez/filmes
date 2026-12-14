@@ -1,6 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within, waitFor, userEvent } from 'storybook/test'
-import { Poster, PosterCard, PosterCardSkeleton, ShelfRowSkeleton } from './poster'
+import {
+  Poster,
+  PosterCard,
+  PosterCardSkeleton,
+  ShelfRowSkeleton,
+} from './poster'
 import { dark, light, SAMPLE_FILMS } from './theme-decorators'
 import { PosterCover, TapeCase } from './film-cover'
 import { TmdbImage } from './tmdb-image'
@@ -59,12 +64,20 @@ export const PosterMissingNarrow: PosterStory = {
   render: (args) => <posterMeta.component {...args} />,
   parameters: posterMeta.parameters,
   decorators: posterMeta.decorators,
-  args: { ...posterMeta.args, title: 'O Agente da U.N.C.L.E.: Noir essencial', className: 'w-16' },
+  args: {
+    ...posterMeta.args,
+    title: 'O Agente da U.N.C.L.E.: Noir essencial',
+    className: 'w-16',
+  },
   play: async ({ canvasElement }) => {
     const title = within(canvasElement).getByText(/U\.N\.C\.L\.E\./)
     await expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
-    const box = canvasElement.querySelector('.aspect-\\[2\\/3\\]')?.getBoundingClientRect()
-    await expect(title.getBoundingClientRect().top - (box?.top ?? 0)).toBeLessThanOrEqual(10)
+    const box = canvasElement
+      .querySelector('.aspect-\\[2\\/3\\]')
+      ?.getBoundingClientRect()
+    await expect(
+      title.getBoundingClientRect().top - (box?.top ?? 0),
+    ).toBeLessThanOrEqual(10)
   },
 }
 
@@ -95,11 +108,16 @@ export const PosterCardWithConfidence: PosterCardStory = {
   render: (args) => <posterCardMeta.component {...args} />,
   parameters: posterCardMeta.parameters,
   decorators: posterCardMeta.decorators,
-  args: { ...posterCardMeta.args, film: { ...SAMPLE_FILMS[2]!, confidence: 0.8 } },
+  args: {
+    ...posterCardMeta.args,
+    film: { ...SAMPLE_FILMS[2]!, confidence: 0.8 },
+  },
   play: async ({ canvasElement }) => {
     const card = within(canvasElement).getByRole('link')
     await expect(card).toHaveTextContent('previsto 8,9 · 80%')
-    await expect(card).toHaveTextContent('previsto 8,9 para você, 80% de confiança')
+    await expect(card).toHaveTextContent(
+      'previsto 8,9 para você, 80% de confiança',
+    )
   },
 }
 
@@ -117,7 +135,9 @@ export const PosterCardWithBadge: PosterCardStory = {
   decorators: posterCardMeta.decorators,
   args: { ...posterCardMeta.args, badge: '♥ 3', facts: '9 de 10' },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('link')).toHaveTextContent('♥ 3')
+    await expect(within(canvasElement).getByRole('link')).toHaveTextContent(
+      '♥ 3',
+    )
   },
 }
 
@@ -136,7 +156,12 @@ export const PosterCardGridDark: PosterCardStory = {
   render: () => (
     <div className="grid grid-cols-3 gap-x-3 gap-y-5">
       {SAMPLE_FILMS.slice(0, 3).map((film, i) => (
-        <PosterCard key={film.id} film={film} href="#" seal={i === 0 ? 'Novo' : undefined} />
+        <PosterCard
+          key={film.id}
+          film={film}
+          href="#"
+          seal={i === 0 ? 'Novo' : undefined}
+        />
       ))}
       <PosterCardSkeleton />
       <PosterCardSkeleton />
@@ -171,17 +196,32 @@ export const TapeCaseWithTitle: TapeCaseStory = {
   render: (args) => <tapeCaseMeta.component {...args} />,
   args: tapeCaseMeta.args,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Um Sonho de Liberdade')).toBeVisible()
+    await expect(
+      within(canvasElement).getByText('Um Sonho de Liberdade'),
+    ).toBeVisible()
   },
 }
 
-export const TapeCaseEmpty: TapeCaseStory = { render: (args) => <tapeCaseMeta.component {...args} />, args: tapeCaseMeta.args }
+export const TapeCaseEmpty: TapeCaseStory = {
+  render: (args) => <tapeCaseMeta.component {...args} />,
+  args: tapeCaseMeta.args,
+}
 
 /** A poster that does not load: the title on the cover, never the
  * broken-image glyph (#274), and never a blank while it tries (#968). */
 export const TapeCaseBrokenPoster: TapeCaseStory = {
   render: (args) => <tapeCaseMeta.component {...args} />,
-  args: { ...tapeCaseMeta.args, cover: <PosterCover src="/nao-existe.jpg" title="Vento Norte" alt="Cartaz de Vento Norte" sizes="120px" /> },
+  args: {
+    ...tapeCaseMeta.args,
+    cover: (
+      <PosterCover
+        src="/nao-existe.jpg"
+        title="Vento Norte"
+        alt="Cartaz de Vento Norte"
+        sizes="120px"
+      />
+    ),
+  },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('Vento Norte')).toBeVisible()
     await waitFor(() => expect(canvasElement.querySelector('img')).toBeNull())
@@ -193,9 +233,16 @@ export const TapeCaseBrokenPoster: TapeCaseStory = {
  * (#274). */
 export const TapeCaseSmall: TapeCaseStory = {
   render: (args) => <tapeCaseMeta.component {...args} />,
-  args: { ...tapeCaseMeta.args, cover: 'Vento Norte (2020)', small: true, className: 'w-20' },
+  args: {
+    ...tapeCaseMeta.args,
+    cover: 'Vento Norte (2020)',
+    small: true,
+    className: 'w-20',
+  },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Vento Norte (2020)')).toBeVisible()
+    await expect(
+      within(canvasElement).getByText('Vento Norte (2020)'),
+    ).toBeVisible()
   },
 }
 
@@ -332,7 +379,9 @@ export const ExplorePreviewLight: ExplorePreviewStory = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await userEvent.click(page.getAllByRole('button', { name: /^Filtros/ })[0]!)
-    const sheet = within(within(document.body).getByRole('dialog', { name: 'Filtros' }))
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Filtros' }),
+    )
     await userEvent.click(sheet.getByRole('button', { name: /^Brasil/ }))
     await userEvent.click(sheet.getByRole('button', { name: 'Ver 4 filmes' }))
     await expect(page.getByText('4 filmes')).toBeVisible()
@@ -382,7 +431,9 @@ export const ExplorePreviewClosedWithoutVer: ExplorePreviewStory = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await userEvent.click(page.getByRole('button', { name: /^Filtros · 1/ }))
-    const sheet = within(within(document.body).getByRole('dialog', { name: 'Filtros' }))
+    const sheet = within(
+      within(document.body).getByRole('dialog', { name: 'Filtros' }),
+    )
     await userEvent.click(sheet.getByRole('button', { name: /^Brasil/ }))
     await userEvent.click(sheet.getByRole('button', { name: 'Fechar' }))
     await expect(page.getByText('10 filmes')).toBeVisible()
@@ -401,8 +452,12 @@ export const ExplorePreviewLoading: ExplorePreviewStory = {
     ),
   ],
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Carregando filmes')).toBeInTheDocument()
-    await expect(canvasElement.querySelector('[aria-busy="true"]')).not.toBeNull()
+    await expect(
+      within(canvasElement).getByText('Carregando filmes'),
+    ).toBeInTheDocument()
+    await expect(
+      canvasElement.querySelector('[aria-busy="true"]'),
+    ).not.toBeNull()
   },
 }
 
@@ -441,7 +496,9 @@ export const ExplorePreviewEmpty: ExplorePreviewStory = {
   // The empty state clears the filters.
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('heading', { name: 'Nenhum filme com esses filtros' })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: 'Nenhum filme com esses filtros' }),
+    ).toBeVisible()
     await userEvent.click(page.getByRole('button', { name: 'Limpar filtros' }))
     await expect(page.getByText('15 filmes')).toBeVisible()
   },

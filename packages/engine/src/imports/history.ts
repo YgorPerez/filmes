@@ -1,10 +1,18 @@
 import { Effect } from 'effect'
-import { type ImportedEpisode, mergeImportedEpisodes } from '../episodes/facts.ts'
+import {
+  type ImportedEpisode,
+  mergeImportedEpisodes,
+} from '../episodes/facts.ts'
 import { Run } from '../runtime/Run.ts'
 import type { EngineError, Environment } from '../runtime/EngineError.ts'
 import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
-import { type Connection, type Row, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  type Row,
+  type SqliteError,
+  Sqlite,
+} from '../sqlite/Sqlite.ts'
 import {
   type TvTimeEpisode,
   type TvTimeShow,
@@ -70,7 +78,12 @@ import {
   type ImdbFactCounts,
 } from './ratings.ts'
 import { isMapping, pyStrValue, type YamlValue } from '../data/yaml.ts'
-import { requireImportTables, traktFactCounts, traktLeftOut, type TraktFactCounts } from './trakt.ts'
+import {
+  requireImportTables,
+  traktFactCounts,
+  traktLeftOut,
+  type TraktFactCounts,
+} from './trakt.ts'
 
 // The Séries de TV of a TV Time backup in the Catálogo (#517, research #508). A show resolves by the Liberator's
 // IMDb id, else by its TheTVDB id through Wikidata's P4835, offline, else through TMDB's /find; what none places is
@@ -100,12 +113,16 @@ interface TvTimeShowsResolved {
   readonly unresolved: readonly TvTimeUnresolvedShow[]
 }
 
-const showKey = (show: TvTimeShow) => show.tvdb ?? show.resolved ?? show.imdb ?? show.name ?? ''
+const showKey = (show: TvTimeShow) =>
+  show.tvdb ?? show.resolved ?? show.imdb ?? show.name ?? ''
 
 const isShow = (db: Connection, tconst: string | null) =>
   tconst === null
     ? Effect.succeed(false)
-    : Effect.map(db.get("SELECT 1 FROM filmes WHERE id = ? AND kind = 'show'", tconst), (row) => row !== undefined)
+    : Effect.map(
+        db.get("SELECT 1 FROM filmes WHERE id = ? AND kind = 'show'", tconst),
+        (row) => row !== undefined,
+      )
 
 /** The one show of the Catálogo Wikidata gives the TheTVDB id. */
 const byP4835 = (db: Connection, tvdb: string) =>
@@ -120,9 +137,13 @@ const byP4835 = (db: Connection, tvdb: string) =>
     (rows) => (rows.length === 1 ? text(rows[0]!, 'id') : null),
   )
 
-const resolveShow = (db: Connection, show: TvTimeShow): Effect.Effect<string | null, EngineError | SqliteError, Tmdb | Run> =>
+const resolveShow = (
+  db: Connection,
+  show: TvTimeShow,
+): Effect.Effect<string | null, EngineError | SqliteError, Tmdb | Run> =>
   Effect.gen(function* () {
-    for (const tconst of [show.resolved, show.imdb]) if (yield* isShow(db, tconst)) return tconst
+    for (const tconst of [show.resolved, show.imdb])
+      if (yield* isShow(db, tconst)) return tconst
     if (show.tvdb === null) return null
     const wikidata = yield* byP4835(db, show.tvdb)
     if (wikidata !== null) return wikidata
@@ -130,13 +151,18 @@ const resolveShow = (db: Connection, show: TvTimeShow): Effect.Effect<string | n
     return (yield* isShow(db, tmdb)) ? tmdb : null
   })
 
-const showsOf = ({ episodes, listed }: TvTimeShows) => [...episodes, ...listed].map((e) => e.show)
+const showsOf = ({ episodes, listed }: TvTimeShows) =>
+  [...episodes, ...listed].map((e) => e.show)
 
 /** Each show of the backup, placed once. */
 const resolveTvTimeShows = (
   db: Connection,
   backup: TvTimeShows,
-): Effect.Effect<TvTimeShowsResolved & { readonly byKey: ReadonlyMap<string, string> }, EngineError | SqliteError, Tmdb | Run> =>
+): Effect.Effect<
+  TvTimeShowsResolved & { readonly byKey: ReadonlyMap<string, string> },
+  EngineError | SqliteError,
+  Tmdb | Run
+> =>
   Effect.gen(function* () {
     const byKey = new Map<string, string | null>()
     const unresolved: TvTimeUnresolvedShow[] = []
@@ -147,11 +173,14 @@ const resolveTvTimeShows = (
       byKey.set(key, tconst)
       if (tconst === null) unresolved.push({ name: show.name, tvdb: show.tvdb })
     }
-    const found = new Map([...byKey].flatMap(([k, v]) => (v === null ? [] : [[k, v] as const])))
+    const found = new Map(
+      [...byKey].flatMap(([k, v]) => (v === null ? [] : [[k, v] as const])),
+    )
     const byTvdb = new Map<string, string>()
     for (const show of showsOf(backup)) {
       const tconst = found.get(showKey(show))
-      if (show.tvdb !== null && tconst !== undefined) byTvdb.set(show.tvdb, tconst)
+      if (show.tvdb !== null && tconst !== undefined)
+        byTvdb.set(show.tvdb, tconst)
     }
     return {
       byKey: found,
@@ -165,14 +194,27 @@ const SELECT = `SELECT e.id, e.serie_id, e.temporada, e.numero, e.titulo,
   f.titulo AS serie FROM episodios e
   JOIN filmes f ON f.id = e.serie_id AND f.kind = 'show'`
 
-const findEpisode = (db: Connection, show: string, e: TvTimeEpisode): Effect.Effect<Row | undefined, SqliteError> =>
+const findEpisode = (
+  db: Connection,
+  show: string,
+  e: TvTimeEpisode,
+): Effect.Effect<Row | undefined, SqliteError> =>
   Effect.gen(function* () {
     if (e.imdb !== null) {
-      const direct = yield* db.get(`${SELECT} WHERE e.id = ? AND e.serie_id = ?`, e.imdb, show)
+      const direct = yield* db.get(
+        `${SELECT} WHERE e.id = ? AND e.serie_id = ?`,
+        e.imdb,
+        show,
+      )
       if (direct !== undefined) return direct
     }
     if (e.season === null || e.number === null) return undefined
-    const placed = yield* db.all(`${SELECT} WHERE e.serie_id = ? AND e.temporada = ? AND e.numero = ?`, show, e.season, e.number)
+    const placed = yield* db.all(
+      `${SELECT} WHERE e.serie_id = ? AND e.temporada = ? AND e.numero = ?`,
+      show,
+      e.season,
+      e.number,
+    )
     return placed.length === 1 ? placed[0] : undefined
   })
 
@@ -180,17 +222,25 @@ const labelOf = (found: Row): string => {
   const season = numOrNull(found, 'temporada')
   const number = numOrNull(found, 'numero')
   const title = text(found, 'titulo')
-  return season === null || number === null ? title : `T${season}E${number} ${title}`
+  return season === null || number === null
+    ? title
+    : `T${season}E${number} ${title}`
 }
 
 /** One episode from its watches: the first day, else no day (`today`,
  * undated), and the latest rating. */
-const merged = (found: Row, watches: readonly TvTimeEpisode[], today: string): ImportedEpisode => {
+const merged = (
+  found: Row,
+  watches: readonly TvTimeEpisode[],
+  today: string,
+): ImportedEpisode => {
   const dated = watches
     .map((w) => w.date)
     .filter((d): d is string => d !== null)
     .sort()
-  const byTime = [...watches].sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''))
+  const byTime = [...watches].sort((a, b) =>
+    (a.date ?? '').localeCompare(b.date ?? ''),
+  )
   return {
     show: text(found, 'serie_id'),
     showLabel: text(found, 'serie'),
@@ -221,7 +271,8 @@ const resolveTvTimeEpisodes = (
     const unresolved = new Map<string, TvTimeUnresolvedEpisode>()
     for (const e of episodes) {
       const show = shows.get(showKey(e.show))
-      const row = show === undefined ? undefined : yield* findEpisode(db, show, e)
+      const row =
+        show === undefined ? undefined : yield* findEpisode(db, show, e)
       if (row === undefined) {
         const missing = {
           show: e.show.name,
@@ -259,9 +310,13 @@ const resolveTvTimeEpisodes = (
 // Removing the backup takes the watchlist and keeps the history, which is her file's.
 
 /** The rows of every backup the Pessoa has stored, in record order. */
-const personTvTimeRows = (person: Person): Effect.Effect<LetterboxdRow[], EngineError, Environment | DataStore> =>
+const personTvTimeRows = (
+  person: Person,
+): Effect.Effect<LetterboxdRow[], EngineError, Environment | DataStore> =>
   Effect.map(
-    storedImports(person, TVTIME_KIND, (path, content) => attempt(() => readTvTimeBackup(basename(path), content))),
+    storedImports(person, TVTIME_KIND, (path, content) =>
+      attempt(() => readTvTimeBackup(basename(path), content)),
+    ),
     (files) => files.flat(),
   )
 
@@ -271,11 +326,18 @@ export interface TvTimeOutside {
   readonly title: string | null
 }
 
-const outsideCatalog = (db: Connection, rows: readonly LetterboxdRow[]): Effect.Effect<TvTimeOutside[], SqliteError> =>
+const outsideCatalog = (
+  db: Connection,
+  rows: readonly LetterboxdRow[],
+): Effect.Effect<TvTimeOutside[], SqliteError> =>
   Effect.gen(function* () {
     const outside = new Map<string, TvTimeOutside>()
     for (const row of rows)
-      if (row.imdb && !outside.has(row.imdb) && !(yield* inCatalog(db, row.imdb)))
+      if (
+        row.imdb &&
+        !outside.has(row.imdb) &&
+        !(yield* inCatalog(db, row.imdb))
+      )
         outside.set(row.imdb, { film: row.imdb, title: row.name || null })
     return [...outside.values()]
   })
@@ -285,7 +347,11 @@ const outsideCatalog = (db: Connection, rows: readonly LetterboxdRow[]): Effect.
 const tvTimeLeftOut = (
   db: Connection,
   person: Person,
-): Effect.Effect<LeftOutFilm[], EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  LeftOutFilm[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const rows = yield* personTvTimeRows(person)
     const years = new Map(rows.map((row) => [row.imdb, row.year]))
@@ -314,7 +380,10 @@ const countKind = (
   )
 
 /** Her TV Time Fatos on films: a Série de TV is not a film (#517). */
-const tvTimeFactCounts = (db: Connection, slug: string): Effect.Effect<FactCounts, SqliteError> =>
+const tvTimeFactCounts = (
+  db: Connection,
+  slug: string,
+): Effect.Effect<FactCounts, SqliteError> =>
   Effect.gen(function* () {
     return {
       ratings: yield* countKind(db, slug, 'notas', 'film'),
@@ -328,7 +397,10 @@ const tvTimeFactCounts = (db: Connection, slug: string): Effect.Effect<FactCount
  * the watchlist. */
 type TvTimeShowCounts = Readonly<Record<'watchlist', number>>
 
-const tvTimeShowCounts = (db: Connection, slug: string): Effect.Effect<TvTimeShowCounts, SqliteError> =>
+const tvTimeShowCounts = (
+  db: Connection,
+  slug: string,
+): Effect.Effect<TvTimeShowCounts, SqliteError> =>
   Effect.map(countKind(db, slug, 'watchlist', 'show'), (watchlist) => ({
     watchlist,
   }))
@@ -383,7 +455,11 @@ export interface TvTimeImportInput {
  * import Fatos and puts its episodes into her history. */
 export const importTvTime = (
   input: TvTimeImportInput,
-): Effect.Effect<TvTimeImport, EngineError | SqliteError | GitError, Environment | Sqlite | Run | Tmdb | DataStore> =>
+): Effect.Effect<
+  TvTimeImport,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | Tmdb | DataStore
+> =>
   Effect.gen(function* () {
     const zip = yield* attempt(() => tvTimeZip(input.original, input.content))
     // Read first: a file that does not read is refused before anything.
@@ -404,14 +480,34 @@ export const importTvTime = (
           const showsBefore = yield* tvTimeShowCounts(db, person.slug)
           const taste = yield* tasteSnapshot(db, person.slug)
           const placed = yield* resolveTvTimeShows(db, shows)
-          const kept = yield* attempt(() => keptTvTimeBackup(input.original, zip, placed.byTvdb))
-          const rows = yield* attempt(() => readTvTimeBackup(input.original, kept))
+          const kept = yield* attempt(() =>
+            keptTvTimeBackup(input.original, zip, placed.byTvdb),
+          )
+          const rows = yield* attempt(() =>
+            readTvTimeBackup(input.original, kept),
+          )
           const all = [...(yield* personTvTimeRows(person)), ...rows]
           const { resolutions, usedTmdb } = yield* recordTmdbAnswers(db, all)
-          const stored = yield* storeImport(person, TVTIME_KIND, input.original, kept, 'zip')
+          const stored = yield* storeImport(
+            person,
+            TVTIME_KIND,
+            input.original,
+            kept,
+            'zip',
+          )
           yield* loadLetterboxd(db, resolutions)
-          const episodes = yield* resolveTvTimeEpisodes(db, shows.episodes, placed.byKey, today)
-          const merged = yield* mergeImportedEpisodes(db, person.slug, `TV Time de ${person.name}`, episodes.episodes)
+          const episodes = yield* resolveTvTimeEpisodes(
+            db,
+            shows.episodes,
+            placed.byKey,
+            today,
+          )
+          const merged = yield* mergeImportedEpisodes(
+            db,
+            person.slug,
+            `TV Time de ${person.name}`,
+            episodes.episodes,
+          )
           const after = yield* tvTimeFactCounts(db, person.slug)
           const showsAfter = yield* tvTimeShowCounts(db, person.slug)
           const ids = new Set(all.filter((r) => !r.imdb).map(rowKey))
@@ -423,7 +519,10 @@ export const importTvTime = (
             facts: after,
             changes: yield* tasteChange(db, person.slug, TVTIME_KIND, taste),
             newFacts: Object.fromEntries(
-              Object.entries(after).map(([k, n]) => [k, n - before[k as keyof FactCounts]]),
+              Object.entries(after).map(([k, n]) => [
+                k,
+                n - before[k as keyof FactCounts],
+              ]),
             ) as FactCounts,
             outsideCatalog: yield* outsideCatalog(db, all),
             shows: { resolved: placed.resolved, unresolved: placed.unresolved },
@@ -437,7 +536,8 @@ export const importTvTime = (
               unresolved: episodes.unresolved,
             },
             warnings: yield* (yield* Run).warnings,
-            attributions: usedTmdb || report.resolved.tmdb > 0 ? [TMDB_ATTRIBUTION] : [],
+            attributions:
+              usedTmdb || report.resolved.tmdb > 0 ? [TMDB_ATTRIBUTION] : [],
           }
         }),
     )
@@ -526,7 +626,10 @@ export interface CsvImportInput {
  * title, and the original when it differs. */
 const filmOf = (db: Connection, id: string) =>
   Effect.map(
-    db.get(`SELECT f.id, f.ano, ${titleColumnsSql('f')} FROM filmes f WHERE f.id = ?`, id),
+    db.get(
+      `SELECT f.id, f.ano, ${titleColumnsSql('f')} FROM filmes f WHERE f.id = ?`,
+      id,
+    ),
     (row) =>
       row && {
         id: String(row.id),
@@ -536,25 +639,40 @@ const filmOf = (db: Connection, id: string) =>
   )
 
 /** Each row's film by its id or its title, offline. */
-const previewRows = (db: Connection, rows: readonly CsvMappedRow[]): Effect.Effect<PreviewRow[], SqliteError> =>
+const previewRows = (
+  db: Connection,
+  rows: readonly CsvMappedRow[],
+): Effect.Effect<PreviewRow[], SqliteError> =>
   Effect.gen(function* () {
     const titled = rows.flatMap((row) =>
-      row.imdb === null && row.title !== null && row.year !== null ? [{ title: row.title, year: row.year }] : [],
+      row.imdb === null && row.title !== null && row.year !== null
+        ? [{ title: row.title, year: row.year }]
+        : [],
     )
     const byTitle = yield* filmsByTitle(db, titled)
     return yield* Effect.forEach(rows, (row) =>
       Effect.gen(function* () {
         const id =
           row.imdb ??
-          (row.title !== null && row.year !== null ? byTitle.get(titledKey({ title: row.title, year: row.year })) : undefined)
+          (row.title !== null && row.year !== null
+            ? byTitle.get(titledKey({ title: row.title, year: row.year }))
+            : undefined)
         const film = id === undefined ? null : yield* filmOf(db, id)
-        const status: PreviewStatus = film !== null && film !== undefined ? 'resolved' : row.imdb === null ? 'queued' : 'outside'
+        const status: PreviewStatus =
+          film !== null && film !== undefined
+            ? 'resolved'
+            : row.imdb === null
+              ? 'queued'
+              : 'outside'
         return { ...row, film: film ?? null, status }
       }),
     )
   })
 
-const previewOf = (db: Connection, rows: readonly CsvMappedRow[]): Effect.Effect<CsvPreview, SqliteError> =>
+const previewOf = (
+  db: Connection,
+  rows: readonly CsvMappedRow[],
+): Effect.Effect<CsvPreview, SqliteError> =>
   Effect.map(previewRows(db, rows), (all) => ({
     rows: all.slice(0, PREVIEW_ROWS),
     total: all.length,
@@ -565,11 +683,18 @@ const previewOf = (db: Connection, rows: readonly CsvMappedRow[]): Effect.Effect
     },
   }))
 
-const outsideOf = (db: Connection, rows: readonly CsvMappedRow[]): Effect.Effect<CsvOutside[], SqliteError> =>
+const outsideOf = (
+  db: Connection,
+  rows: readonly CsvMappedRow[],
+): Effect.Effect<CsvOutside[], SqliteError> =>
   Effect.gen(function* () {
     const outside = new Map<string, CsvOutside>()
     for (const row of rows)
-      if (row.imdb && !outside.has(row.imdb) && !(yield* inCatalog(db, row.imdb)))
+      if (
+        row.imdb &&
+        !outside.has(row.imdb) &&
+        !(yield* inCatalog(db, row.imdb))
+      )
         outside.set(row.imdb, { film: row.imdb, title: row.title })
     return [...outside.values()]
   })
@@ -586,7 +711,11 @@ const write = (
   input: CsvImportInput,
   document: CsvDocument,
   rows: readonly CsvMappedRow[],
-): Effect.Effect<CsvImported, EngineError | SqliteError | GitError, Environment | Sqlite | Run | Tmdb | DataStore> =>
+): Effect.Effect<
+  CsvImported,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | Tmdb | DataStore
+> =>
   Effect.flatMap(DataStore, (writer) =>
     writer.transaction(
       {
@@ -602,7 +731,13 @@ const write = (
           const fresh = rows.map((row) => letterboxdRowOf(row, document))
           const all = [...(yield* personLetterboxdRows(person)), ...fresh]
           const { resolutions, usedTmdb } = yield* recordTmdbAnswers(db, all)
-          const stored = yield* storeImport(person, CSV_KIND, input.original, encodeCsvDocument(document), 'json')
+          const stored = yield* storeImport(
+            person,
+            CSV_KIND,
+            input.original,
+            encodeCsvDocument(document),
+            'json',
+          )
           yield* loadLetterboxd(db, resolutions)
           const after = yield* countFacts(db, person.slug, CSV_KIND)
           const ids = new Set(fresh.filter((r) => !r.imdb).map(rowKey))
@@ -618,7 +753,8 @@ const write = (
             changes: yield* tasteChange(db, person.slug, CSV_KIND, taste),
             outsideCatalog: yield* outsideOf(db, rows),
             warnings: yield* (yield* Run).warnings,
-            attributions: usedTmdb || report.resolved.tmdb > 0 ? [TMDB_ATTRIBUTION] : [],
+            attributions:
+              usedTmdb || report.resolved.tmdb > 0 ? [TMDB_ATTRIBUTION] : [],
           }
         }),
     ),
@@ -628,7 +764,11 @@ const write = (
  * its first rows resolved. */
 export const importMappedCsv = (
   input: CsvImportInput,
-): Effect.Effect<CsvImported | CsvDryRun, EngineError | SqliteError | GitError, Environment | Sqlite | Run | Tmdb | DataStore> =>
+): Effect.Effect<
+  CsvImported | CsvDryRun,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | Tmdb | DataStore
+> =>
   Effect.gen(function* () {
     const document: CsvDocument = {
       name: input.original,
@@ -648,14 +788,22 @@ export const importMappedCsv = (
 const csvLeftOut = (
   db: Connection,
   person: Person,
-): Effect.Effect<LeftOutFilm[], EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  LeftOutFilm[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const documents = yield* storedImports(person, CSV_KIND, (path, content) =>
       attempt(() => decodeCsvDocument(basename(path), content)),
     )
-    const rows = yield* attempt(() => newestByName(documents).flatMap(readCsvDocument))
+    const rows = yield* attempt(() =>
+      newestByName(documents).flatMap(readCsvDocument),
+    )
     const years = new Map(rows.map((row) => [row.imdb, row.year]))
-    return (yield* outsideOf(db, rows)).map(({ film, title }) => leftOutFilm({ name: title, year: years.get(film), imdb: film }))
+    return (yield* outsideOf(db, rows)).map(({ film, title }) =>
+      leftOutFilm({ name: title, year: years.get(film), imdb: film }),
+    )
   })
 
 // The Netflix import (#644): a profile's viewing history (`netflix-history.ts`). Its films go through the
@@ -672,16 +820,24 @@ export interface NetflixFactCounts extends FactCounts {
 }
 
 /** Her newest Netflix history, the one in force; null without one. */
-const newestHistory = (person: Person): Effect.Effect<NetflixHistory | null, EngineError, Environment | DataStore> =>
+const newestHistory = (
+  person: Person,
+): Effect.Effect<NetflixHistory | null, EngineError, Environment | DataStore> =>
   Effect.map(
-    storedImports(person, NETFLIX_KIND, (path, content) => attempt(() => readNetflixHistory(basename(path), content))),
+    storedImports(person, NETFLIX_KIND, (path, content) =>
+      attempt(() => readNetflixHistory(basename(path), content)),
+    ),
     (files) => files.at(-1) ?? null,
   )
 
 const netflixFactCounts = (
   db: Connection,
   person: Person,
-): Effect.Effect<NetflixFactCounts, EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  NetflixFactCounts,
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const facts = yield* countFacts(db, person.slug, NETFLIX_KIND)
     const history = yield* newestHistory(person)
@@ -714,7 +870,10 @@ export interface NetflixImportInput {
   readonly author: Author
 }
 
-const netflixDifference = (after: FactCounts, before: FactCounts): FactCounts => ({
+const netflixDifference = (
+  after: FactCounts,
+  before: FactCounts,
+): FactCounts => ({
   ratings: after.ratings - before.ratings,
   seen: after.seen - before.seen,
   stated: after.stated - before.stated,
@@ -727,9 +886,15 @@ const netflixDifference = (after: FactCounts, before: FactCounts): FactCounts =>
  * to decide in the queue. */
 export const importNetflix = (
   input: NetflixImportInput,
-): Effect.Effect<NetflixImport, EngineError | SqliteError | GitError, Environment | Sqlite | Run | Tmdb | DataStore> =>
+): Effect.Effect<
+  NetflixImport,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | Tmdb | DataStore
+> =>
   Effect.gen(function* () {
-    const history = yield* attempt(() => readNetflixHistory(input.original, input.content))
+    const history = yield* attempt(() =>
+      readNetflixHistory(input.original, input.content),
+    )
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -743,7 +908,13 @@ export const importNetflix = (
           const before = yield* countFacts(db, person.slug, NETFLIX_KIND)
           const taste = yield* tasteSnapshot(db, person.slug)
           const { resolutions } = yield* recordTmdbAnswers(db, history.rows)
-          const stored = yield* storeImport(person, NETFLIX_KIND, input.original, input.content, 'csv')
+          const stored = yield* storeImport(
+            person,
+            NETFLIX_KIND,
+            input.original,
+            input.content,
+            'csv',
+          )
           yield* loadLetterboxd(db, resolutions)
           const after = yield* countFacts(db, person.slug, NETFLIX_KIND)
           const ids = new Set(history.rows.map(rowKey))
@@ -804,7 +975,13 @@ export interface PersonImports {
 }
 
 /** The sites whose Fatos `films` counts by film. */
-export type FilmSource = 'trakt' | 'imdb' | 'simkl' | 'tvtime' | 'csv' | 'netflix'
+export type FilmSource =
+  | 'trakt'
+  | 'imdb'
+  | 'simkl'
+  | 'tvtime'
+  | 'csv'
+  | 'netflix'
 
 /** A site's films (#274): with a Nota from it, seen in it without one, and
  * only on its watchlist. A rated film is not a Já visto too, though some
@@ -818,16 +995,25 @@ export interface SourceFilms {
 
 /** Her films of the source whose Fatos' ids start with `kind:`; her
  * Séries de TV are not counted. */
-const sourceFilms = (db: Connection, slug: string, kind: FilmSource): Effect.Effect<SourceFilms, SqliteError> =>
+const sourceFilms = (
+  db: Connection,
+  slug: string,
+  kind: FilmSource,
+): Effect.Effect<SourceFilms, SqliteError> =>
   Effect.gen(function* () {
     const prefix = `${kind}:%`
     // Films only: a Série de TV is not a film (#514).
     const of = (table: string) =>
       `SELECT filme_id FROM ${table} WHERE pessoa = ? AND fato_id LIKE ?
        AND filme_id NOT IN (SELECT id FROM filmes WHERE kind = 'show')`
-    const count = (sql: string, ...params: string[]) => Effect.map(db.get(sql, ...params), (row) => Number(row?.n ?? 0))
+    const count = (sql: string, ...params: string[]) =>
+      Effect.map(db.get(sql, ...params), (row) => Number(row?.n ?? 0))
     return {
-      rated: yield* count(`SELECT count(DISTINCT filme_id) AS n FROM (${of('notas')})`, slug, prefix),
+      rated: yield* count(
+        `SELECT count(DISTINCT filme_id) AS n FROM (${of('notas')})`,
+        slug,
+        prefix,
+      ),
       seen: yield* count(
         `SELECT count(DISTINCT filme_id) AS n FROM (${of('ja_visto')})
          WHERE filme_id NOT IN (${of('notas')})`,
@@ -858,7 +1044,11 @@ const field = (record: ReadonlyMap<string, YamlValue>, key: string) => {
 /** The Pessoa's imports and what they gave. */
 export const personImports = (
   name: string,
-): Effect.Effect<PersonImports, EngineError | SqliteError, Environment | Sqlite | DataStore> =>
+): Effect.Effect<
+  PersonImports,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(name)
     const imports = person.imports.filter(isMapping).map((record) => ({

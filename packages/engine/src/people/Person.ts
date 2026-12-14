@@ -76,7 +76,12 @@ export const LINKS = [
 ] as const satisfies readonly Link[]
 
 /** An old Ajuste's nível [level]; `normal` is never written to the file. */
-export const LEVELS = ['none', 'low', 'normal', 'high'] as const satisfies readonly Level[]
+export const LEVELS = [
+  'none',
+  'low',
+  'normal',
+  'high',
+] as const satisfies readonly Level[]
 
 /** How a Declarado or a Relato feels about its target. */
 export const STATEMENT_REACTIONS = ['love', 'like', 'dislike', 'hate'] as const
@@ -221,7 +226,10 @@ export const CHILD_AGE_MAX = 17
 
 /** The age she has surely turned by `today`; null from 18 on, or with no
  * year. */
-export const childAgeOn = (birthYear: number | undefined, today: string): number | null => {
+export const childAgeOn = (
+  birthYear: number | undefined,
+  today: string,
+): number | null => {
   if (birthYear === undefined) return null
   const age = Math.max(0, Number(today.slice(0, 4)) - birthYear - 1)
   return age > CHILD_AGE_MAX ? null : age
@@ -239,15 +247,21 @@ export interface Profile {
 /** The same open question: the same subject when both have one; otherwise
  * the same text, ignoring case. */
 export const sameQuestion = (a: OpenQuestion, b: OpenQuestion): boolean =>
-  a.subject && b.subject ? a.subject === b.subject : casefold(a.text) === casefold(b.text)
+  a.subject && b.subject
+    ? a.subject === b.subject
+    : casefold(a.text) === casefold(b.text)
 
 /** Two field values equal; a list, item by item. */
 const sameValue = (x: unknown, y: unknown): boolean =>
-  Array.isArray(x) && Array.isArray(y) ? x.length === y.length && x.every((item, i) => item === y[i]) : x === y
+  Array.isArray(x) && Array.isArray(y)
+    ? x.length === y.length && x.every((item, i) => item === y[i])
+    : x === y
 
 /** Python's `==` on the frozen dataclasses: every field equal. */
 const equal = <A extends object>(a: A, b: A): boolean =>
-  (Object.keys(a) as Array<keyof A>).every((key) => sameValue(a[key], b[key])) && Object.keys(a).length === Object.keys(b).length
+  (Object.keys(a) as Array<keyof A>).every((key) =>
+    sameValue(a[key], b[key]),
+  ) && Object.keys(a).length === Object.keys(b).length
 
 // --- body lines ----------------------------------------------------------
 
@@ -259,10 +273,13 @@ const REACTION_WORDS: Readonly<Record<StatementReaction, string>> = {
   hate: 'odeia',
 }
 
-const REACTION_BY_WORDS: ReadonlyMap<string, StatementReaction | null> = new Map([
-  ...Object.entries(REACTION_WORDS).map(([reaction, words]) => [words, reaction as StatementReaction] as const),
-  ['sobre', null],
-])
+const REACTION_BY_WORDS: ReadonlyMap<string, StatementReaction | null> =
+  new Map([
+    ...Object.entries(REACTION_WORDS).map(
+      ([reaction, words]) => [words, reaction as StatementReaction] as const,
+    ),
+    ['sobre', null],
+  ])
 
 const NOT_SPACE_OR_PARENS = `[^()${PY_SPACE_CLASS}]`
 
@@ -311,7 +328,8 @@ const EDITED_MARK = 'editado'
 /** The body line of a Já visto. */
 export const seenLine = (s: Seen): string => {
   const fields = [s.date, s.source, `${s.label} (${s.target})`]
-  if (s.rating !== null) fields.push(`nota ${pyFormatG(s.rating).replace('.', ',')}`)
+  if (s.rating !== null)
+    fields.push(`nota ${pyFormatG(s.rating).replace('.', ',')}`)
   if (s.rating !== null && s.pairwise === true) fields.push(PAIRWISE_MARK)
   if (s.watched !== undefined) fields.push(`visto em ${s.watched}`)
   if (s.rewatch === true) fields.push('já tinha visto')
@@ -334,7 +352,10 @@ const statement = (g: Groups): Statement => ({
   source: g.source ?? '',
   specific: g.specificity === 'específico',
   text: g.text ?? '',
-  reaction: g.reaction === undefined ? null : (REACTION_BY_WORDS.get(g.reaction) ?? null),
+  reaction:
+    g.reaction === undefined
+      ? null
+      : (REACTION_BY_WORDS.get(g.reaction) ?? null),
   target: g.target ?? null,
   label: g.label ?? null,
   ...(g.edited === undefined ? {} : { edited: g.edited }),
@@ -345,7 +366,8 @@ const seen = (g: Groups): Seen => ({
   source: g.source ?? '',
   target: g.target ?? '',
   label: g.label ?? '',
-  rating: g.rating === undefined ? null : pyParseFloat(g.rating.replace(',', '.')),
+  rating:
+    g.rating === undefined ? null : pyParseFloat(g.rating.replace(',', '.')),
   ...(g.pairwise === undefined ? {} : { pairwise: true }),
   ...(g.watched === undefined ? {} : { watched: g.watched }),
   ...(g.rewatch === undefined ? {} : { rewatch: true as const }),
@@ -383,23 +405,41 @@ export type SectionItem<S extends Section> = SectionItems[S]
 interface SectionRules<A> {
   readonly read: (person: Person) => Effect.Effect<readonly A[], EngineError>
   /** The person with the item, or null when it was already there. */
-  readonly add: (person: Person, item: A) => Effect.Effect<Person | null, EngineError>
-  readonly remove: (person: Person, item: A) => Effect.Effect<Person, EngineError>
+  readonly add: (
+    person: Person,
+    item: A,
+  ) => Effect.Effect<Person | null, EngineError>
+  readonly remove: (
+    person: Person,
+    item: A,
+  ) => Effect.Effect<Person, EngineError>
   /** The person with `next` where `item` was. */
-  readonly replace: (person: Person, item: A, next: A) => Effect.Effect<Person, EngineError>
+  readonly replace: (
+    person: Person,
+    item: A,
+    next: A,
+  ) => Effect.Effect<Person, EngineError>
 }
 
-const notFound = () => Effect.die(pythonError('ValueError', 'list.remove(x): x not in list'))
+const notFound = () =>
+  Effect.die(pythonError('ValueError', 'list.remove(x): x not in list'))
 
 /** Removes the first item equal to `item`, as `list.remove`. */
-const without = <A extends object>(items: readonly A[], item: A): Effect.Effect<A[]> => {
+const without = <A extends object>(
+  items: readonly A[],
+  item: A,
+): Effect.Effect<A[]> => {
   const index = items.findIndex((other) => equal(other, item))
   if (index === -1) return notFound()
   return Effect.succeed(items.filter((_, i) => i !== index))
 }
 
 /** `next` in the place of the first item equal to `item`. */
-const swapped = <A extends object>(items: readonly A[], item: A, next: A): Effect.Effect<A[]> => {
+const swapped = <A extends object>(
+  items: readonly A[],
+  item: A,
+  next: A,
+): Effect.Effect<A[]> => {
   const index = items.findIndex((other) => equal(other, item))
   if (index === -1) return notFound()
   return Effect.succeed(items.map((it, i) => (i === index ? next : it)))
@@ -409,7 +449,11 @@ const vetoes: SectionRules<Veto> = {
   read: (person) => Effect.succeed(person.vetoes),
   // One per target.
   add: (person, veto) =>
-    Effect.succeed(person.vetoes.some((v) => v.target === veto.target) ? null : { ...person, vetoes: [...person.vetoes, veto] }),
+    Effect.succeed(
+      person.vetoes.some((v) => v.target === veto.target)
+        ? null
+        : { ...person, vetoes: [...person.vetoes, veto] },
+    ),
   remove: (person, veto) =>
     Effect.map(without(person.vetoes, veto), (rest) => ({
       ...person,
@@ -488,7 +532,8 @@ const withLine = (body: string, title: string, added: string): string => {
     let end = lines.findIndex((l, i) => i >= start && l.startsWith('#'))
     if (end === -1) end = lines.length
     let last = start
-    for (let i = start; i < end; i++) if (pyStrip(lines[i] ?? '') !== '') last = i
+    for (let i = start; i < end; i++)
+      if (pyStrip(lines[i] ?? '') !== '') last = i
     lines.splice(last + 1, 0, added)
   }
   return `${lines.join('\n')}\n`
@@ -503,13 +548,19 @@ const bodySection = <A extends object>(
 ): SectionRules<A> => {
   const indexed = (person: Person) => indexedLines(person, title, format, item)
 
-  const read = (person: Person) => Effect.map(indexed(person), (found) => found.map(([, it]) => it))
+  const read = (person: Person) =>
+    Effect.map(indexed(person), (found) => found.map(([, it]) => it))
 
   /** The body with `edit` applied to the line of `item`. */
-  const atLine = (person: Person, item: A, edit: (lines: string[], index: number) => void) =>
+  const atLine = (
+    person: Person,
+    item: A,
+    edit: (lines: string[], index: number) => void,
+  ) =>
     Effect.flatMap(indexed(person), (found) => {
       const at = found.find(([, it]) => equal(it, item))
-      if (!at) return Effect.die(pythonError('ValueError', 'item not in section'))
+      if (!at)
+        return Effect.die(pythonError('ValueError', 'item not in section'))
       const lines = pySplitlines(person.body)
       edit(lines, at[0])
       return Effect.succeed({ ...person, body: `${lines.join('\n')}\n` })
@@ -519,9 +570,12 @@ const bodySection = <A extends object>(
     read,
     add: (person, added) =>
       Effect.map(read(person), (present) =>
-        present.some((it) => equal(it, added)) ? null : { ...person, body: withLine(person.body, title, line(added)) },
+        present.some((it) => equal(it, added))
+          ? null
+          : { ...person, body: withLine(person.body, title, line(added)) },
       ),
-    remove: (person, removed) => atLine(person, removed, (lines, index) => lines.splice(index, 1)),
+    remove: (person, removed) =>
+      atLine(person, removed, (lines, index) => lines.splice(index, 1)),
     replace: (person, item, next) =>
       atLine(person, item, (lines, index) => {
         lines[index] = line(next)
@@ -535,11 +589,19 @@ const SECTIONS: { readonly [S in Section]: SectionRules<SectionItems[S]> } = {
   stated: bodySection('Declarados', STATEMENT_LINE, statement, statementLine),
   reports: bodySection('Relatos', STATEMENT_LINE, statement, statementLine),
   seen: bodySection('Já vistos', SEEN_LINE, seen, seenLine),
-  group_picks: bodySection('Escolhas de grupo', GROUP_PICK_LINE, groupPick, groupPickLine),
+  group_picks: bodySection(
+    'Escolhas de grupo',
+    GROUP_PICK_LINE,
+    groupPick,
+    groupPickLine,
+  ),
 }
 
 /** The items of a section. A body line out of format is `invalid_data`. */
-export const items = <S extends Section>(person: Person, section: S): Effect.Effect<readonly SectionItems[S][], EngineError> =>
+export const items = <S extends Section>(
+  person: Person,
+  section: S,
+): Effect.Effect<readonly SectionItems[S][], EngineError> =>
   SECTIONS[section].read(person)
 
 /** The person with the item in the section (a missing body section is
@@ -548,7 +610,10 @@ export const addItem = <S extends Section>(
   person: Person,
   section: S,
   item: SectionItems[S],
-): Effect.Effect<{ readonly person: Person; readonly added: boolean }, EngineError> =>
+): Effect.Effect<
+  { readonly person: Person; readonly added: boolean },
+  EngineError
+> =>
   Effect.map(SECTIONS[section].add(person, item), (updated) => ({
     person: updated ?? person,
     added: updated !== null,
@@ -569,7 +634,8 @@ export const replaceItem = <S extends Section>(
   section: S,
   item: SectionItems[S],
   next: SectionItems[S],
-): Effect.Effect<Person, EngineError> => SECTIONS[section].replace(person, item, next)
+): Effect.Effect<Person, EngineError> =>
+  SECTIONS[section].replace(person, item, next)
 
 /** Keeps a skipped question, counting the skip when it was already open
  * (`pessoas.pular`): the question with its new count, and whether it left
@@ -591,7 +657,9 @@ export const skipQuestion = (
       dropped: false,
     }
   // The subject comes from either: it may have been skipped without one.
-  const [subject, label] = previous.subject ? [previous.subject, previous.label] : [question.subject, question.label]
+  const [subject, label] = previous.subject
+    ? [previous.subject, previous.label]
+    : [question.subject, question.label]
   const current: OpenQuestion = {
     text: previous.text,
     date: question.date,

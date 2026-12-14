@@ -4,25 +4,32 @@ import type { ImportSource, GallerySearch } from '#/content/gallery-search'
 import type { BillboardReaction } from '@filmes/engine'
 import { ratingText } from './ds/nota'
 
-export type ControlValues = [string, string][] | Record<string, string | number | undefined | null | readonly string[]>
+export type ControlValues =
+  | [string, string][]
+  | Record<string, string | number | undefined | null | readonly string[]>
 
 /** Collect a custom control's current value with the native controls, including
  * when a preview reads the form. React removes the listener on unmount. */
-export const controlValues = (values: ControlValues | (() => ControlValues)) => (element: HTMLElement | null) => {
-  const form = element?.closest('form')
-  if (!element || !form) return
-  const add = ({ formData }: FormDataEvent) => {
-    if (element.closest('fieldset[disabled]')) return
-    const data = typeof values === 'function' ? values() : values
-    for (const [name, value] of Array.isArray(data) ? data : Object.entries(data)) {
-      if (value == null) continue
-      if (typeof value === 'object') for (const entry of value) formData.append(name, entry)
-      else formData.append(name, String(value))
+export const controlValues =
+  (values: ControlValues | (() => ControlValues)) =>
+  (element: HTMLElement | null) => {
+    const form = element?.closest('form')
+    if (!element || !form) return
+    const add = ({ formData }: FormDataEvent) => {
+      if (element.closest('fieldset[disabled]')) return
+      const data = typeof values === 'function' ? values() : values
+      for (const [name, value] of Array.isArray(data)
+        ? data
+        : Object.entries(data)) {
+        if (value == null) continue
+        if (typeof value === 'object')
+          for (const entry of value) formData.append(name, entry)
+        else formData.append(name, String(value))
+      }
     }
+    form.addEventListener('formdata', add)
+    return () => form.removeEventListener('formdata', add)
   }
-  form.addEventListener('formdata', add)
-  return () => form.removeEventListener('formdata', add)
-}
 
 export const SEEN_AND_RATING = {
   label: 'Já vistos e classificação',
@@ -45,7 +52,10 @@ type Variant = 'primary' | 'big' | 'option' | 'commit' | 'link'
 
 const PRESSED = `aria-pressed:border-2 ${CHOSEN_PRESSED}`
 
-export function buttonVariants({ variant = 'primary', className }: { variant?: Variant; className?: string } = {}) {
+export function buttonVariants({
+  variant = 'primary',
+  className,
+}: { variant?: Variant; className?: string } = {}) {
   const base =
     variant === 'big'
       ? buttonClass({ size: 'lg' })
@@ -55,7 +65,10 @@ export function buttonVariants({ variant = 'primary', className }: { variant?: V
           ? buttonClass({ variant: 'quiet', className: 'justify-start px-0' })
           : buttonClass({
               variant: 'secondary',
-              className: cx('bg-raised text-fg', variant === 'commit' ? 'font-bold' : PRESSED),
+              className: cx(
+                'bg-raised text-fg',
+                variant === 'commit' ? 'font-bold' : PRESSED,
+              ),
             })
   return cx(base, 'disabled:cursor-default disabled:opacity-60', className)
 }
@@ -64,7 +77,8 @@ export function buttonVariants({ variant = 'primary', className }: { variant?: V
 // reads.
 
 export const BRING_TASTE = {
-  title: (name: string, self: boolean) => (self ? 'Traga o seu gosto' : `Traga o gosto de ${name}`),
+  title: (name: string, self: boolean) =>
+    self ? 'Traga o seu gosto' : `Traga o gosto de ${name}`,
   text: (name: string, self: boolean) =>
     self
       ? 'Traga as notas e os filmes que você já viu de outro site: cada um entra direto no seu gosto.'
@@ -92,10 +106,14 @@ export const BRING_TASTE = {
   orRate: 'Não usa nenhum desses? Dê nota ao que você já viu.',
   /** On Avaliar, above the grid. */
   orRateBelow: (name: string, self: boolean) =>
-    self ? 'Não usa nenhum desses? Dê nota abaixo ao que você já viu.' : `Não usa nenhum desses? Dê nota abaixo ao que ${name} já viu.`,
+    self
+      ? 'Não usa nenhum desses? Dê nota abaixo ao que você já viu.'
+      : `Não usa nenhum desses? Dê nota abaixo ao que ${name} já viu.`,
   /** Once she has a Nota or an import: one discreet line. */
   line: (name: string, self: boolean) =>
-    self ? 'Usa outro site de filmes? Dá para trazer o seu histórico de lá.' : `${name} usa outro site de filmes? Dá para trazer o histórico de lá.`,
+    self
+      ? 'Usa outro site de filmes? Dá para trazer o seu histórico de lá.'
+      : `${name} usa outro site de filmes? Dá para trazer o histórico de lá.`,
   lineLink: 'Importar',
 } as const
 
@@ -121,30 +139,60 @@ type Setup<K extends string = string> = {
 /** A step the guide shows. */
 export type GuideStep = Step<'taste' | 'connector'>
 
-const shown = <K extends string>(step: Step<K>): step is Step<K> & GuideStep => step.step === 'taste' || step.step === 'connector'
+const shown = <K extends string>(step: Step<K>): step is Step<K> & GuideStep =>
+  step.step === 'taste' || step.step === 'connector'
 
 /** The steps the guide shows, in order. */
-export const guideSteps = <K extends string>(setup: Setup<K>): GuideStep[] => setup.steps.filter(shown)
+export const guideSteps = <K extends string>(setup: Setup<K>): GuideStep[] =>
+  setup.steps.filter(shown)
 
 /** Done wins over skipped: a step she skipped and did anyway is done. */
-export const setupState = (step: Step): 'done' | 'skipped' | 'pending' => (step.done ? 'done' : step.skipped ? 'skipped' : 'pending')
+export const setupState = (step: Step): 'done' | 'skipped' | 'pending' =>
+  step.done ? 'done' : step.skipped ? 'skipped' : 'pending'
 
 /** She has a Nota, or an import made Meu gosto done (#1109). */
-export const hasNotas = (setup: Setup) => setup.ratings > 0 || setup.steps.some((s) => s.step === 'taste' && s.done)
+export const hasNotas = (setup: Setup) =>
+  setup.ratings > 0 || setup.steps.some((s) => s.step === 'taste' && s.done)
 
 /** The steps the home shows: the connector waits for her Notas (#1109). */
-export const homeSteps = <K extends string>(setup: Setup<K>): GuideStep[] => guideSteps(setup).filter((s) => s.step === 'taste' || hasNotas(setup))
+export const homeSteps = <K extends string>(setup: Setup<K>): GuideStep[] =>
+  guideSteps(setup).filter((s) => s.step === 'taste' || hasNotas(setup))
 
 /** Before her first Nota, with Meu gosto pending: the home is the guide
  * alone, with one call to action (#1109). */
-export const isFirstVisit = (setup: Setup) => !hasNotas(setup) && homeSteps(setup).some((s) => s.step === 'taste' && setupState(s) === 'pending')
+export const isFirstVisit = (setup: Setup) =>
+  !hasNotas(setup) &&
+  homeSteps(setup).some(
+    (s) => s.step === 'taste' && setupState(s) === 'pending',
+  )
 
 /** A step she skipped and has not done: Meu gosto resumes it from here
  * once the home has no guide. */
 export const isSkipped = (step: Step) => setupState(step) === 'skipped'
 
-const WEEKDAYS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
-const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
+const WEEKDAYS = [
+  'Domingo',
+  'Segunda',
+  'Terça',
+  'Quarta',
+  'Quinta',
+  'Sexta',
+  'Sábado',
+]
+const MONTHS = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+]
 
 const DAY_MS = 86_400_000
 
@@ -173,7 +221,10 @@ const day = (iso: string, today: string | null) => {
 }
 
 /** "Você e Teo", "Você, Teo e Ana". */
-const together = (names: readonly string[]) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`)
+const together = (names: readonly string[]) =>
+  names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 export const HOME = {
   request: 'Pedir filme',
@@ -185,7 +236,8 @@ export const HOME = {
   },
   guide: {
     title: 'Para começar',
-    firstPayoff: 'Comece pelos filmes que você já viu: com as suas notas, cada filme que o filmes sugerir vem com o seu motivo.',
+    firstPayoff:
+      'Comece pelos filmes que você já viu: com as suas notas, cada filme que o filmes sugerir vem com o seu motivo.',
     state: { done: 'feito', skipped: 'pulado', pending: 'falta fazer' },
     skip: 'Pular',
     skipping: 'Pulando…',
@@ -195,7 +247,8 @@ export const HOME = {
     quick: 'Leva uns 2 minutos.',
     /** The one count and goal every screen says (#923). */
     counter: (n: number, goal: number) => `${Math.min(n, goal)} de ${goal}`,
-    counterLabel: (n: number, goal: number) => `${Math.min(n, goal)} de ${goal} Notas`,
+    counterLabel: (n: number, goal: number) =>
+      `${Math.min(n, goal)} de ${goal} Notas`,
     copied: 'Copiado',
     pasteIt: 'Copiado. Cole no Claude, em Conectores.',
     copyAddress: 'Copiar endereço',
@@ -219,7 +272,10 @@ export const HOME = {
         title: 'Conector no Claude',
         text: 'Para pedir filme conversando com o Claude, também no celular.',
       },
-    } satisfies Record<GuideStep['step'], { name: string; title: string; text: string; [action: string]: unknown }>,
+    } satisfies Record<
+      GuideStep['step'],
+      { name: string; title: string; text: string; [action: string]: unknown }
+    >,
     how: [
       'Abra o claude.ai no navegador (ou o app do computador) e vá em Configurações, Conectores.',
       'Escolha Adicionar conector personalizado e cole o endereço.',
@@ -231,13 +287,15 @@ export const HOME = {
     title: 'Última Sessão',
     /** Its title on the night it was opened: nothing to tell yet (#936). */
     tonight: 'Sessão de hoje',
-    when: (date: string, today: string | null, names: readonly string[]) => `${day(date, today)} · ${together(names)}`,
+    when: (date: string, today: string | null, names: readonly string[]) =>
+      `${day(date, today)} · ${together(names)}`,
     you: 'Você',
     films: 'Filmes da Sessão',
     open: 'Falta contar como foi',
     openText: 'Viram algum? Conte qual e o que cada um achou.',
     feedback: 'Contar como foi',
-    chosen: (title: string | null) => (title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`),
+    chosen: (title: string | null) =>
+      title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
     nothing: 'Não viram nada',
     back: 'Voltar para a Sessão',
     /** The counted Sessão's way to its page (#1459). */
@@ -245,7 +303,8 @@ export const HOME = {
     /** The counted Sessão's lines, one per Presente (#1459). */
     reactions: 'O que cada um achou',
     again: 'Refazer com:',
-    againWhat: (names: readonly string[], constraints: readonly string[]) => [together(names), ...constraints].join(', '),
+    againWhat: (names: readonly string[], constraints: readonly string[]) =>
+      [together(names), ...constraints].join(', '),
     none: 'Sua primeira Sessão aparece aqui.',
   },
 } as const
@@ -281,7 +340,10 @@ export const SHELVES = {
 /** The shelf's own page (#1479). */
 export const SHELF_PAGE = {
   back: 'Hoje',
-  lead: (total: number) => (total === 1 ? '1 filme, na ordem do seu gosto.' : `${total} filmes, na ordem do seu gosto.`),
+  lead: (total: number) =>
+    total === 1
+      ? '1 filme, na ordem do seu gosto.'
+      : `${total} filmes, na ordem do seu gosto.`,
   grid: (title: string) => `Filmes de ${title}`,
   pages: {
     more: 'Mais filmes',
@@ -305,7 +367,8 @@ const midDay = (date: string, today: string | null) => {
 
 export const STALE_SESSIONS = {
   label: 'Sessões para contar',
-  title: (film: string | null, date: string, today: string | null) => `Como foi ${film ?? `a Sessão de ${midDay(date, today)}`}?`,
+  title: (film: string | null, date: string, today: string | null) =>
+    `Como foi ${film ?? `a Sessão de ${midDay(date, today)}`}?`,
   text: 'Viram algum filme? Contar ajuda a acertar nas próximas. Se não viram, a Sessão sai, e o gosto que ela gravou fica.',
   feedback: 'Contar como foi',
   nothing: 'Não vimos nada: excluir a Sessão',
@@ -339,9 +402,13 @@ const CHOSEN = {
   /** Her Nota on the Já vi's scale, said with it (#272). */
   rating: (rating: string) => `deu ${ratingText(rating)}`,
   reaction: { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' },
-  line: (name: string, parts: readonly string[]) => `${name}: ${parts.join(' · ')}`,
+  line: (name: string, parts: readonly string[]) =>
+    `${name}: ${parts.join(' · ')}`,
 } as const
-export const reactionLine = (name: string, reaction: BillboardReaction): string =>
+export const reactionLine = (
+  name: string,
+  reaction: BillboardReaction,
+): string =>
   CHOSEN.line(
     name,
     [

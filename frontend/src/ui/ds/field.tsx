@@ -1,5 +1,10 @@
 import { FIELD_BOX } from './button-class'
-import { useId, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import {
+  useId,
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from 'react'
 import { cx } from './cx'
 import { Icon, type IconName } from './icons'
 
@@ -32,7 +37,10 @@ function Frame({
 }) {
   return (
     <div className="font-ui text-fg">
-      <label htmlFor={id} className={hideLabel ? 'sr-only' : 'mb-1.5 block text-control-s'}>
+      <label
+        htmlFor={id}
+        className={hideLabel ? 'sr-only' : 'mb-1.5 block text-control-s'}
+      >
         {label}
       </label>
       {children}
@@ -42,7 +50,10 @@ function Frame({
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1 text-caption text-error">
+        <p
+          id={`${id}-error`}
+          className="mt-1.5 flex items-start gap-1 text-caption text-error"
+        >
           <Icon name="alert" size={16} className="shrink-0" />
           {error}
         </p>
@@ -51,7 +62,8 @@ function Frame({
   )
 }
 
-const describedBy = (id: string, hint?: string, error?: string) => (error ? `${id}-error` : hint ? `${id}-hint` : undefined)
+const describedBy = (id: string, hint?: string, error?: string) =>
+  error ? `${id}-error` : hint ? `${id}-hint` : undefined
 
 export function TextField({
   label,
@@ -73,9 +85,21 @@ export function TextField({
 }) {
   const id = useId()
   return (
-    <Frame id={id} label={label} hint={hint} error={error} hideLabel={hideLabel}>
+    <Frame
+      id={id}
+      label={label}
+      hint={hint}
+      error={error}
+      hideLabel={hideLabel}
+    >
       <div className="relative">
-        {icon && <Icon name={icon} size={20} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-2" />}
+        {icon && (
+          <Icon
+            name={icon}
+            size={20}
+            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-fg-2"
+          />
+        )}
         <input
           id={id}
           aria-invalid={error ? true : undefined}
@@ -106,7 +130,13 @@ export function TextArea({
 }) {
   const id = useId()
   return (
-    <Frame id={id} label={label} hint={hint} error={error} hideLabel={hideLabel}>
+    <Frame
+      id={id}
+      label={label}
+      hint={hint}
+      error={error}
+      hideLabel={hideLabel}
+    >
       <textarea
         id={id}
         rows={rows}
@@ -149,7 +179,11 @@ export function Select({
             </option>
           ))}
         </select>
-        <Icon name="chevronDown" size={20} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-2" />
+        <Icon
+          name="chevronDown"
+          size={20}
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-fg-2"
+        />
       </div>
     </Frame>
   )
@@ -176,7 +210,10 @@ export function Choices({
       <legend className="mb-1.5 text-control-s">{legend}</legend>
       <div className="flex flex-col">
         {options.map((option) => (
-          <label key={option.value} className="flex min-h-11 cursor-pointer items-center gap-3 text-body-m">
+          <label
+            key={option.value}
+            className="flex min-h-11 cursor-pointer items-center gap-3 text-body-m"
+          >
             <input
               type="radio"
               name={name}

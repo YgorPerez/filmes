@@ -70,7 +70,10 @@ const inlineIconMeta = {
 
 type InlineIconStory = StoryObj<typeof inlineIconMeta>
 
-export const InlineIconOne: InlineIconStory = { render: (args) => <inlineIconMeta.component {...args} />, args: inlineIconMeta.args }
+export const InlineIconOne: InlineIconStory = {
+  render: (args) => <inlineIconMeta.component {...args} />,
+  args: inlineIconMeta.args,
+}
 
 export const InlineIconAll: InlineIconStory = {
   args: inlineIconMeta.args,
@@ -85,7 +88,9 @@ export const InlineIconAll: InlineIconStory = {
     </ul>
   ),
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getAllByRole('listitem')).toHaveLength(NAMES.length)
+    await expect(within(canvasElement).getAllByRole('listitem')).toHaveLength(
+      NAMES.length,
+    )
   },
 }
 
@@ -130,7 +135,9 @@ export const SpecimenLight: SpecimenStory = {
   decorators: [light],
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByText('Poltrona: ação principal, incluído')).toBeVisible()
+    await expect(
+      page.getByText('Poltrona: ação principal, incluído'),
+    ).toBeVisible()
     await expect(page.getByText('Ainda Estou Aqui')).toBeVisible()
   },
 }

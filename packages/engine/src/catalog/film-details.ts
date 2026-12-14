@@ -2,18 +2,59 @@ import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { Effect } from 'effect'
 import { pyParseFloat, factId } from '../compat/text.ts'
-import { Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
-import { Tmdb, TMDB_NAME, type Extras, type TmdbCollection, type TmdbKeyword, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
-import { type Connection, type SqliteError, Sqlite, type Row } from '../sqlite/Sqlite.ts'
-import { tsvColumns, dumpPath, IMDB_BASICS, IMDB_RATINGS, TMDB_TITLES, type Dump, TMDB_EXTRAS } from './dumps.ts'
+import {
+  Tmdb,
+  TMDB_NAME,
+  type Extras,
+  type TmdbCollection,
+  type TmdbKeyword,
+  TMDB_ATTRIBUTION,
+} from '../sources/Tmdb.ts'
+import {
+  type Connection,
+  type SqliteError,
+  Sqlite,
+  type Row,
+} from '../sqlite/Sqlite.ts'
+import {
+  tsvColumns,
+  dumpPath,
+  IMDB_BASICS,
+  IMDB_RATINGS,
+  TMDB_TITLES,
+  type Dump,
+  TMDB_EXTRAS,
+} from './dumps.ts'
 import { text, numOrNull } from '../sqlite/row.ts'
-import { CLASSIND, TMDB_CLASSIND, CLASSIND_BADGES, classIndBadge, type ClassIndRating } from './credits.ts'
-import { GENOME_MIN_RELEVANCE, MOVIELENS_TAG_MIN_USERS } from '../evidence/ruler.ts'
+import {
+  CLASSIND,
+  TMDB_CLASSIND,
+  CLASSIND_BADGES,
+  classIndBadge,
+  type ClassIndRating,
+} from './credits.ts'
+import {
+  GENOME_MIN_RELEVANCE,
+  MOVIELENS_TAG_MIN_USERS,
+} from '../evidence/ruler.ts'
 import { sessionDuration } from '../sessions/file.ts'
-import { searchKey, keywordLabeller, tagLabels, type TagLabels } from './title.ts'
-import { convertedRatings, type ChildRating } from '../recommendation/constraints/filters.ts'
+import {
+  searchKey,
+  keywordLabeller,
+  tagLabels,
+  type TagLabels,
+} from './title.ts'
+import {
+  convertedRatings,
+  type ChildRating,
+} from '../recommendation/constraints/filters.ts'
 
 // The TMDB pt-BR titles of the Candidatos (#468): `update` asks TMDB's /find in pt-BR for every film of
 // title.basics with the Candidato's votes and IMDb rating, through the sources' cache (6 months), and pins the
@@ -47,8 +88,14 @@ interface ImdbDumps {
 const rated = async (dumps: ImdbDumps, minVotes: number, minRating: number) => {
   const ids = new Set<string>()
   const path = dumpPath(dumps.catalog, IMDB_RATINGS, dumps.ratings)
-  for await (const rows of tsvColumns(path, ['tconst', 'averageRating', 'numVotes']))
-    for (const [id, rating, votes] of rows) if (Number(votes) >= minVotes && pyParseFloat(rating!) >= minRating) ids.add(id!)
+  for await (const rows of tsvColumns(path, [
+    'tconst',
+    'averageRating',
+    'numVotes',
+  ]))
+    for (const [id, rating, votes] of rows)
+      if (Number(votes) >= minVotes && pyParseFloat(rating!) >= minRating)
+        ids.add(id!)
   return ids
 }
 
@@ -62,8 +109,13 @@ const candidateIds = (dumps: ImdbDumps) =>
       const ids = await rated(dumps, min_votes, min_imdb_rating)
       const films: string[] = []
       const path = dumpPath(dumps.catalog, IMDB_BASICS, dumps.basics)
-      for await (const rows of tsvColumns(path, ['tconst', 'titleType', 'isAdult']))
-        for (const [id, type, adult] of rows) if (type === 'movie' && adult === '0' && ids.has(id!)) films.push(id!)
+      for await (const rows of tsvColumns(path, [
+        'tconst',
+        'titleType',
+        'isAdult',
+      ]))
+        for (const [id, type, adult] of rows)
+          if (type === 'movie' && adult === '0' && ids.has(id!)) films.push(id!)
       return films
     })
   })
@@ -73,12 +125,18 @@ const candidateIds = (dumps: ImdbDumps) =>
  * with a warning. */
 export const prefetchTmdbTitles = (
   dumps: ImdbDumps,
-): Effect.Effect<string | undefined, EngineError | SqliteError, Environment | Run | Tmdb> =>
+): Effect.Effect<
+  string | undefined,
+  EngineError | SqliteError,
+  Environment | Run | Tmdb
+> =>
   Effect.gen(function* () {
     const { sourceKeys } = yield* Environment
     const run = yield* Run
     if (sourceKeys.FILMES_TMDB_CHAVE === undefined) {
-      yield* run.warn('TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os títulos em português do TMDB não foram baixados')
+      yield* run.warn(
+        'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os títulos em português do TMDB não foram baixados',
+      )
       return undefined
     }
     const tmdb = yield* Tmdb
@@ -126,11 +184,21 @@ export const loadTmdbTitles = (
 ): Effect.Effect<void, EngineError | SqliteError> =>
   Effect.gen(function* () {
     if (dump === undefined)
-      return yield* Effect.logWarning(`${TMDB_TITLES} ausente no manifesto: o rebuild segue sem os títulos do TMDB`)
+      return yield* Effect.logWarning(
+        `${TMDB_TITLES} ausente no manifesto: o rebuild segue sem os títulos do TMDB`,
+      )
     const records = yield* Effect.try({
-      try: () => parseTmdbTitles(gunzipSync(readFileSync(dumpPath(catalog, TMDB_TITLES, dump))).toString('utf8')),
+      try: () =>
+        parseTmdbTitles(
+          gunzipSync(
+            readFileSync(dumpPath(catalog, TMDB_TITLES, dump)),
+          ).toString('utf8'),
+        ),
       catch: (error) =>
-        engineError('invalid_catalog', `${TMDB_TITLES}: ${error instanceof Error ? error.message : String(error)}`),
+        engineError(
+          'invalid_catalog',
+          `${TMDB_TITLES}: ${error instanceof Error ? error.message : String(error)}`,
+        ),
     })
     yield* db.run(
       `INSERT OR IGNORE INTO titulos (filme_id, titulo, fonte)
@@ -197,7 +265,10 @@ interface CollectionLine extends TmdbCollection {
 }
 
 /** What the Ficha técnica reads of the extras (#563). */
-type FilmDetailsExtras = Pick<Extras, 'cast' | 'certificationBr' | 'backdrop' | 'alternativeTitlesBr'>
+type FilmDetailsExtras = Pick<
+  Extras,
+  'cast' | 'certificationBr' | 'backdrop' | 'alternativeTitlesBr'
+>
 
 const lineOf = (
   tconst: string,
@@ -246,20 +317,32 @@ interface PrefetchedExtras {
 const collectionParts = (found: ReadonlyArray<readonly [string, Extras]>) =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
-    const ids = [...new Set(found.flatMap(([, extras]) => extras.collection?.id ?? []))]
-    const parts = yield* Effect.forEach(ids, (id) => Effect.map(tmdb.collectionParts(id), (films) => [id, films] as const), {
-      concurrency: ON_DEMAND_CONCURRENCY,
-    })
+    const ids = [
+      ...new Set(found.flatMap(([, extras]) => extras.collection?.id ?? [])),
+    ]
+    const parts = yield* Effect.forEach(
+      ids,
+      (id) =>
+        Effect.map(tmdb.collectionParts(id), (films) => [id, films] as const),
+      {
+        concurrency: ON_DEMAND_CONCURRENCY,
+      },
+    )
     return new Map(parts)
   })
 
 /** The tconst of each TMDB id the extras name (the recommendations, the
  * collections' films): the Candidatos' own, then `external_ids` for the
  * rest, 8 at a time. */
-const tconstsOfTmdbIds = (found: ReadonlyArray<readonly [string, Extras]>, named: Iterable<number>) =>
+const tconstsOfTmdbIds = (
+  found: ReadonlyArray<readonly [string, Extras]>,
+  named: Iterable<number>,
+) =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
-    const tconsts = new Map<number, string | undefined>(found.map(([tconst, extras]) => [extras.tmdbId, tconst]))
+    const tconsts = new Map<number, string | undefined>(
+      found.map(([tconst, extras]) => [extras.tmdbId, tconst]),
+    )
     const others = [...new Set(named)].filter((id) => !tconsts.has(id))
     yield* Effect.forEach(
       others,
@@ -269,14 +352,22 @@ const tconstsOfTmdbIds = (found: ReadonlyArray<readonly [string, Extras]>, named
         }),
       { concurrency: ON_DEMAND_CONCURRENCY, discard: true },
     )
-    return (ids: ReadonlyArray<number>) => [...new Set(ids.map((id) => tconsts.get(id)).filter((id) => id !== undefined))]
+    return (ids: ReadonlyArray<number>) => [
+      ...new Set(
+        ids.map((id) => tconsts.get(id)).filter((id) => id !== undefined),
+      ),
+    ]
   })
 
 /** The extras of each Candidato TMDB knows, asked 8 at a time through the
  * cache. `undefined` without the TMDB key (the titles already warn). */
 export const prefetchTmdbExtras = (
   dumps: ImdbDumps,
-): Effect.Effect<PrefetchedExtras | undefined, EngineError | SqliteError, Environment | Run | Tmdb> =>
+): Effect.Effect<
+  PrefetchedExtras | undefined,
+  EngineError | SqliteError,
+  Environment | Run | Tmdb
+> =>
   Effect.gen(function* () {
     const { sourceKeys } = yield* Environment
     if (sourceKeys.FILMES_TMDB_CHAVE === undefined) return undefined
@@ -305,10 +396,20 @@ export const prefetchTmdbExtras = (
     const collectionOf = (extras: Extras): CollectionLine | null => {
       if (extras.collection === null) return null
       const films = parts.get(extras.collection.id)
-      return films == null ? extras.collection : { ...extras.collection, films: tconstsOf(films) }
+      return films == null
+        ? extras.collection
+        : { ...extras.collection, films: tconstsOf(films) }
     }
     const text = found
-      .map(([tconst, extras]) => lineOf(tconst, extras, tconstsOf(extras.recommendations), collectionOf(extras), today))
+      .map(([tconst, extras]) =>
+        lineOf(
+          tconst,
+          extras,
+          tconstsOf(extras.recommendations),
+          collectionOf(extras),
+          today,
+        ),
+      )
       .map((line) => `${JSON.stringify(line)}\n`)
       .join('')
     return { text, refreshed }
@@ -333,8 +434,17 @@ const parseLines = (text: string): ExtrasLine[] =>
 
 const readLines = (catalog: string, dump: Dump) =>
   Effect.try({
-    try: () => parseLines(gunzipSync(readFileSync(dumpPath(catalog, TMDB_EXTRAS, dump))).toString('utf8')),
-    catch: (error) => engineError('invalid_catalog', `${TMDB_EXTRAS}: ${error instanceof Error ? error.message : String(error)}`),
+    try: () =>
+      parseLines(
+        gunzipSync(readFileSync(dumpPath(catalog, TMDB_EXTRAS, dump))).toString(
+          'utf8',
+        ),
+      ),
+    catch: (error) =>
+      engineError(
+        'invalid_catalog',
+        `${TMDB_EXTRAS}: ${error instanceof Error ? error.message : String(error)}`,
+      ),
   })
 
 /** The BR certification of a film of the Catálogo with no Wikidata
@@ -342,9 +452,19 @@ const readLines = (catalog: string, dump: Dump) =>
 const loadCertification = (db: Connection, line: ExtrasLine) =>
   Effect.gen(function* () {
     if (line.certification_br === null) return
-    const classInd = yield* db.get('SELECT 1 FROM classificacoes WHERE filme_id = ? AND propriedade = ?', line.tconst, CLASSIND)
+    const classInd = yield* db.get(
+      'SELECT 1 FROM classificacoes WHERE filme_id = ? AND propriedade = ?',
+      line.tconst,
+      CLASSIND,
+    )
     if (classInd !== undefined) return
-    const values = [line.tconst, TMDB_CLASSIND, line.certification_br, TMDB_NAME, line.fetched_on]
+    const values = [
+      line.tconst,
+      TMDB_CLASSIND,
+      line.certification_br,
+      TMDB_NAME,
+      line.fetched_on,
+    ]
     yield* db.run(
       `INSERT INTO classificacoes (fato_id, filme_id, propriedade, rotulo, fonte, data)
        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
@@ -375,7 +495,11 @@ const insertFact = (
  * Catálogo at their place in TMDB's list, and the collection, with each of
  * its films in the Catálogo (#1408); a film in two lines' collections stays
  * in the first. */
-const loadSimilarity = (db: Connection, films: ReadonlySet<string>, line: ExtrasLine) =>
+const loadSimilarity = (
+  db: Connection,
+  films: ReadonlySet<string>,
+  line: ExtrasLine,
+) =>
   Effect.gen(function* () {
     const day = line.fetched_on
     for (const keyword of line.keywords)
@@ -399,7 +523,13 @@ const loadSimilarity = (db: Connection, films: ReadonlySet<string>, line: Extras
     if (collection !== null)
       for (const film of new Set([line.tconst, ...(collection.films ?? [])]))
         if (films.has(film))
-          yield* insertFact(db, 'colecoes_tmdb', ['filme_id', 'colecao_id', 'nome'], [film, collection.id, collection.name], day)
+          yield* insertFact(
+            db,
+            'colecoes_tmdb',
+            ['filme_id', 'colecao_id', 'nome'],
+            [film, collection.id, collection.name],
+            day,
+          )
   })
 
 /** Loads the pinned dump for the films of the Catálogo. Without the dump,
@@ -411,8 +541,12 @@ export const loadTmdbExtras = (
 ): Effect.Effect<void, EngineError | SqliteError> =>
   Effect.gen(function* () {
     if (dump === undefined)
-      return yield* Effect.logWarning(`${TMDB_EXTRAS} ausente no manifesto: o rebuild segue sem os extras do TMDB`)
-    const films = new Set((yield* db.all('SELECT id FROM filmes')).map((row) => text(row, 'id')))
+      return yield* Effect.logWarning(
+        `${TMDB_EXTRAS} ausente no manifesto: o rebuild segue sem os extras do TMDB`,
+      )
+    const films = new Set(
+      (yield* db.all('SELECT id FROM filmes')).map((row) => text(row, 'id')),
+    )
     for (const line of yield* readLines(catalog, dump)) {
       if (!films.has(line.tconst)) continue
       yield* db.run(
@@ -435,8 +569,17 @@ export const loadTmdbExtras = (
 /** Prefetched extras by film, absent when the dump had none. */
 const storedExtras = (db: Connection, films: readonly string[]) =>
   Effect.map(
-    db.all('SELECT filme_id,json FROM tmdb_extras WHERE filme_id IN (SELECT value FROM json_each(?))', JSON.stringify(films)),
-    (rows) => new Map(rows.map((row) => [text(row, 'filme_id'), JSON.parse(text(row, 'json')) as FilmDetailsExtras])),
+    db.all(
+      'SELECT filme_id,json FROM tmdb_extras WHERE filme_id IN (SELECT value FROM json_each(?))',
+      JSON.stringify(films),
+    ),
+    (rows) =>
+      new Map(
+        rows.map((row) => [
+          text(row, 'filme_id'),
+          JSON.parse(text(row, 'json')) as FilmDetailsExtras,
+        ]),
+      ),
   )
 
 // The Ficha técnica of a film (#558): runtime, countries, original languages, studios, distributors, crew by role,
@@ -536,7 +679,8 @@ const entity = (row: Row): DetailEntity => ({
   name: text(row, 'name'),
 })
 
-const byFilm = (rows: readonly Row[]) => Map.groupBy(rows, (row) => text(row, 'filme_id'))
+const byFilm = (rows: readonly Row[]) =>
+  Map.groupBy(rows, (row) => text(row, 'filme_id'))
 
 const edgesOf = (rows: readonly Row[]) => {
   const byRole = new Map<Role, DetailEntity[]>()
@@ -563,17 +707,25 @@ const ageRatingOf = (rows: readonly Row[]) => {
   for (const row of rows) {
     const rating = classIndBadge(text(row, 'rotulo'))
     if (rating === null) continue
-    if (best === null || CLASSIND_BADGES.indexOf(rating) > CLASSIND_BADGES.indexOf(best)) best = rating
+    if (
+      best === null ||
+      CLASSIND_BADGES.indexOf(rating) > CLASSIND_BADGES.indexOf(best)
+    )
+      best = rating
   }
   return best
 }
 
-const tagsOf = (rows: readonly Row[], labelOf: (tag: string) => string | undefined) => {
+const tagsOf = (
+  rows: readonly Row[],
+  labelOf: (tag: string) => string | undefined,
+) => {
   const tags: FilmTag[] = []
   for (const row of rows) {
     const tag = text(row, 'tag')
     const label = labelOf(tag)
-    if (label !== undefined && !tags.some((t) => t.label === label)) tags.push({ tag, label })
+    if (label !== undefined && !tags.some((t) => t.label === label))
+      tags.push({ tag, label })
   }
 
   return tags.slice(0, TAGS_MAX)
@@ -586,7 +738,10 @@ interface CatalogDetails extends Omit<FilmDetails, 'cast'> {
 
 const within = 'IN (SELECT value FROM json_each(?))'
 
-const detailRatings = Effect.fnUntraced(function* (db: Connection, films: readonly string[]) {
+const detailRatings = Effect.fnUntraced(function* (
+  db: Connection,
+  films: readonly string[],
+) {
   const ratings = byFilm(
     yield* db.all(
       `SELECT filme_id,rotulo FROM classificacoes WHERE filme_id ${within} AND propriedade = ?`,
@@ -609,7 +764,10 @@ const detailRatings = Effect.fnUntraced(function* (db: Connection, films: readon
   }
 })
 
-const detailRows = Effect.fnUntraced(function* (db: Connection, films: readonly string[]) {
+const detailRows = Effect.fnUntraced(function* (
+  db: Connection,
+  films: readonly string[],
+) {
   const ids = JSON.stringify(films)
   const info = byFilm(
     yield* db.all(
@@ -696,19 +854,32 @@ const detailTags = Effect.fnUntraced(function* (
   const keyword = keywordLabeller(labels)
   return (film: string) => {
     const own = tags.get(film) ?? []
-    return own.length ? tagsOf(own, (tag) => labels.labels.get(tag.toLowerCase())) : tagsOf(keywords.get(film) ?? [], keyword)
+    return own.length
+      ? tagsOf(own, (tag) => labels.labels.get(tag.toLowerCase()))
+      : tagsOf(keywords.get(film) ?? [], keyword)
   }
 })
 
-const catalogDetails = (db: Connection, films: readonly string[], labels: TagLabels) =>
+const catalogDetails = (
+  db: Connection,
+  films: readonly string[],
+  labels: TagLabels,
+) =>
   Effect.gen(function* () {
-    const { info, roles, principals, languages, ratingFor } = yield* detailRows(db, films)
+    const { info, roles, principals, languages, ratingFor } = yield* detailRows(
+      db,
+      films,
+    )
     const tagsFor = yield* detailTags(db, films, info, labels)
     const extras = yield* storedExtras(db, films)
     return yield* Effect.forEach(films, (film) =>
       Effect.gen(function* () {
         const row = info.get(film)?.[0]
-        if (!row) return yield* engineError('unknown_target', `${film} não está no Catálogo`)
+        if (!row)
+          return yield* engineError(
+            'unknown_target',
+            `${film} não está no Catálogo`,
+          )
         const minutes = numOrNull(row, 'duracao_min')
         const edges = edgesOf(roles.get(film) ?? [])
         const role = (name: Role) => edges.get(name) ?? []
@@ -739,7 +910,10 @@ const catalogDetails = (db: Connection, films: readonly string[], labels: TagLab
 
 /** TMDB's cast, each actor linked to the Catálogo entity of the film with
  * the same folded name (the first one, in the Catálogo's order). */
-const tmdbCast = (catalog: ReadonlyArray<DetailEntity>, extras: FilmDetailsExtras): ReadonlyArray<CastMember> => {
+const tmdbCast = (
+  catalog: ReadonlyArray<DetailEntity>,
+  extras: FilmDetailsExtras,
+): ReadonlyArray<CastMember> => {
   const byName = new Map<string, DetailEntity>()
   for (const member of catalog) {
     const key = searchKey(member.name)
@@ -756,22 +930,37 @@ const tmdbCast = (catalog: ReadonlyArray<DetailEntity>, extras: FilmDetailsExtra
   })
 }
 
-const catalogCast = (catalog: ReadonlyArray<DetailEntity>): ReadonlyArray<CastMember> =>
-  catalog.slice(0, CAST_MAX).map((member) => ({ ...member, photo: null, character: null }))
+const catalogCast = (
+  catalog: ReadonlyArray<DetailEntity>,
+): ReadonlyArray<CastMember> =>
+  catalog
+    .slice(0, CAST_MAX)
+    .map((member) => ({ ...member, photo: null, character: null }))
 
 /** The Catálogo's Ficha with TMDB's extras over it. */
-const withExtras = (details: CatalogDetails, extras: FilmDetailsExtras | null): FilmDetails => {
-  const cast = extras !== null && extras.cast.length > 0 ? tmdbCast(details.cast, extras) : catalogCast(details.cast)
-  const certification = details.ageRating === null ? (extras?.certificationBr ?? null) : null
+const withExtras = (
+  details: CatalogDetails,
+  extras: FilmDetailsExtras | null,
+): FilmDetails => {
+  const cast =
+    extras !== null && extras.cast.length > 0
+      ? tmdbCast(details.cast, extras)
+      : catalogCast(details.cast)
+  const certification =
+    details.ageRating === null ? (extras?.certificationBr ?? null) : null
   const backdrop = extras?.backdrop ?? null
   // TMDB's BR certification is ClassInd: no converted one beside it.
   const { convertedRating: _converted, ...withoutConverted } = details
   const fromTmdb =
-    cast.some((member) => member.photo !== null || member.character !== null) || certification !== null || backdrop !== null
+    cast.some((member) => member.photo !== null || member.character !== null) ||
+    certification !== null ||
+    backdrop !== null
   return {
     ...(certification === null ? details : withoutConverted),
     cast,
-    ...(certification === null ? {} : { ageRating: certification, ageRatingSource: 'TMDB' as const }),
+    ...(certification === null
+      ? {}
+      : { ageRating: certification, ageRatingSource: 'TMDB' as const }),
     backdrop,
     attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
   }
@@ -781,15 +970,22 @@ const withExtras = (details: CatalogDetails, extras: FilmDetailsExtras | null): 
  * `unknown_target` on an id out of the Catalog. */
 export const filmDetails = (
   request: FilmDetailsRequest,
-): Effect.Effect<ReadonlyArray<FilmDetails>, EngineError | SqliteError, Sqlite | Environment | Tmdb | Run> =>
+): Effect.Effect<
+  ReadonlyArray<FilmDetails>,
+  EngineError | SqliteError,
+  Sqlite | Environment | Tmdb | Run
+> =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     const tmdb = yield* Tmdb
     const labels = yield* tagLabels
-    const found = yield* sqlite.read((db) => catalogDetails(db, request.films, labels))
+    const found = yield* sqlite.read((db) =>
+      catalogDetails(db, request.films, labels),
+    )
     return yield* Effect.forEach(found, ([details, stored]) =>
-      Effect.map(stored === undefined ? tmdb.extras(details.id) : Effect.succeed(stored), (extras) =>
-        withExtras(details, extras),
+      Effect.map(
+        stored === undefined ? tmdb.extras(details.id) : Effect.succeed(stored),
+        (extras) => withExtras(details, extras),
       ),
     )
   })

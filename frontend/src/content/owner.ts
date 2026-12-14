@@ -54,7 +54,8 @@ export type ReplyRefusal = (typeof REPLY_REFUSALS)[number]
 export const isReplyRefusal = within(REPLY_REFUSALS)
 
 /** A note's token: what `rememberNote` gave. */
-export const isNoteToken = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,64}$/.test(value)
+export const isNoteToken = (value: unknown): value is string =>
+  typeof value === 'string' && /^[\w-]{1,64}$/.test(value)
 
 /** The request-scoped Owner: whoever is logged in, looked up again on each
  * request (`platform/auth.ts`). A server function that acts as the Dono
@@ -64,11 +65,13 @@ export const isNoteToken = (value: unknown): value is string => typeof value ===
  *
  * The import is inside the handler, so the browser bundle never sees
  * `node:sqlite` nor filmes-dados. */
-export const ownerMiddleware = createMiddleware({ type: 'function' }).server(async ({ next }) => {
-  const { currentOwner } = await import('#/platform/owners')
-  setResponseHeader('Cache-Control', 'private, no-store')
-  return next({ context: { owner: await currentOwner(getRequest()) } })
-})
+export const ownerMiddleware = createMiddleware({ type: 'function' }).server(
+  async ({ next }) => {
+    const { currentOwner } = await import('#/platform/owners')
+    setResponseHeader('Cache-Control', 'private, no-store')
+    return next({ context: { owner: await currentOwner(getRequest()) } })
+  },
+)
 
 /** What the pages may know of the Dono: the name, her Pessoa (Meu gosto),
  * whether admin, and the Google e-mail she entered with, which her account
@@ -91,7 +94,9 @@ export const ownerQuery = {
 }
 
 /** `readOwner`'s answer: the Dono's public fields, or null without one. */
-export const ownerView = (owner: { name: string; person: string; admin: boolean; email: string } | null) =>
+export const ownerView = (
+  owner: { name: string; person: string; admin: boolean; email: string } | null,
+) =>
   owner
     ? {
         name: owner.name,
@@ -110,7 +115,8 @@ export function requireOwner<O>(owner: O | null): asserts owner is O {
 /** The slug a Dono page names in its path (a Pessoa, a Session): a
  * non-empty string, or the server function refuses the call. */
 export function pathSlug(value: unknown): string {
-  if (typeof value !== 'string' || value === '') throw new Error('slug required')
+  if (typeof value !== 'string' || value === '')
+    throw new Error('slug required')
   return value
 }
 
@@ -123,7 +129,9 @@ export function noteToken(value: unknown): string {
 
 /** As `requireOwner`, for the admin screens: a Dono without `admin: true`
  * is refused too. */
-export function requireAdmin<O extends { admin: boolean }>(owner: O | null): asserts owner is O {
+export function requireAdmin<O extends { admin: boolean }>(
+  owner: O | null,
+): asserts owner is O {
   requireOwner(owner)
   if (!owner.admin) throw new Error('admin required')
 }
@@ -136,7 +144,8 @@ export function requireAdmin<O extends { admin: boolean }>(owner: O | null): ass
 const MAX_QUERY = 60
 
 /** `?pessoa=` of `/feed`: the text, trimmed; '' for none. */
-export const profileQueryText = (value: unknown): string => (typeof value === 'string' ? value.trim().slice(0, MAX_QUERY) : '')
+export const profileQueryText = (value: unknown): string =>
+  typeof value === 'string' ? value.trim().slice(0, MAX_QUERY) : ''
 
 // Only fetch missing first pages. A search must preserve scrolled lists.
 export const readFriendsLanding = createServerFn({ method: 'GET' })
@@ -152,7 +161,8 @@ export const readFriendsLanding = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const viewer = context.owner.person
-    const { appProfileSearch, appFeedPage, appWriteupsPage } = await import('#/platform/lists')
+    const { appProfileSearch, appFeedPage, appWriteupsPage } =
+      await import('#/platform/lists')
     const [people, feed, writeups] = await Promise.all([
       appProfileSearch(viewer, data.query),
       data.feed ? appFeedPage(viewer) : undefined,
@@ -165,12 +175,19 @@ export const readFriendsLanding = createServerFn({ method: 'GET' })
 // nothing here imports the engine outside a handler.
 
 /** What the switch's POST says back, in `?perfil=`. */
-const PROFILE_NOTICES = ['aberto', 'fechado', 'mostra', 'esconde', 'falha'] as const
+const PROFILE_NOTICES = [
+  'aberto',
+  'fechado',
+  'mostra',
+  'esconde',
+  'falha',
+] as const
 
 export type ProfileNotice = (typeof PROFILE_NOTICES)[number]
 
 /** `?perfil=` when it is one the page knows. */
-export const profileNotice = (value: unknown): ProfileNotice | undefined => (within(PROFILE_NOTICES)(value) ? value : undefined)
+export const profileNotice = (value: unknown): ProfileNotice | undefined =>
+  within(PROFILE_NOTICES)(value) ? value : undefined
 
 /** A page number a server function takes: a whole number from 1, else
  * the first. */
@@ -184,7 +201,8 @@ export const PROFILE_HEADERS = { 'X-Robots-Tag': 'noindex' }
 
 /** Whether `?como=` asks for the follower's view of her own Perfil
  * (#1683, map #1676). */
-export const asFollowerSearch = (value: unknown): boolean => value === AS_FOLLOWER
+export const asFollowerSearch = (value: unknown): boolean =>
+  value === AS_FOLLOWER
 
 /** What a Perfil read takes: the handle and whether it asks for the follower's view. */
 const profileRead = (data: unknown) => {
@@ -197,8 +215,13 @@ const profileRead = (data: unknown) => {
 
 /** The view a read gets: the follower's only on her own Perfil, so no one
  * reads another's as anyone but himself. */
-const viewOf = (data: { handle: string; asFollower: boolean }, viewer: string | null) =>
-  data.asFollower && viewer !== null && viewer === data.handle ? ('follower' as const) : ('self' as const)
+const viewOf = (
+  data: { handle: string; asFollower: boolean },
+  viewer: string | null,
+) =>
+  data.asFollower && viewer !== null && viewer === data.handle
+    ? ('follower' as const)
+    : ('self' as const)
 
 /** What `/u/<handle>` shows, as the logged-in Pessoa (or nobody) sees it. */
 export const readProfilePage = createServerFn({ method: 'GET' })
@@ -222,15 +245,21 @@ export const readHistoryWatchPage = createServerFn({ method: 'GET' })
     const { handle, id } = (data ?? {}) as { handle?: unknown; id?: unknown }
     return {
       handle: pathSlug(handle),
-      id: typeof id === 'string' && (WATCH_ID.test(id) || DAY_ID.test(id)) ? id : null,
+      id:
+        typeof id === 'string' && (WATCH_ID.test(id) || DAY_ID.test(id))
+          ? id
+          : null,
     }
   })
   .handler(async ({ context, data }) => {
     // No watch has an id like that.
     if (data.id === null) return 'unknown' as const
-    const { appHistoryDayPage, appHistoryWatchPage } = await import('#/platform/lists')
+    const { appHistoryDayPage, appHistoryWatchPage } =
+      await import('#/platform/lists')
     const viewer = context.owner?.person ?? null
-    return DAY_ID.test(data.id) ? appHistoryDayPage(data.handle, data.id, viewer) : appHistoryWatchPage(data.handle, data.id, viewer)
+    return DAY_ID.test(data.id)
+      ? appHistoryDayPage(data.handle, data.id, viewer)
+      : appHistoryWatchPage(data.handle, data.id, viewer)
   })
 
 /** Meu gosto's switch: whether her Perfil is open; null without a Conta. */
@@ -251,7 +280,8 @@ const FOLLOW_NOTICES = ['seguindo', 'deixou', 'falha'] as const
 export type FollowNotice = (typeof FOLLOW_NOTICES)[number]
 
 /** `?seguir=` when it is one the page knows. */
-export const followNotice = (value: unknown): FollowNotice | undefined => (within(FOLLOW_NOTICES)(value) ? value : undefined)
+export const followNotice = (value: unknown): FollowNotice | undefined =>
+  within(FOLLOW_NOTICES)(value) ? value : undefined
 
 /** Whether the logged-in Pessoa follows the Perfil; null without a button. */
 export const readFollowState = createServerFn({ method: 'GET' })
@@ -275,13 +305,19 @@ export const readFollowList = createServerFn({ method: 'GET' })
     }
     return {
       handle: pathSlug(handle),
-      side: side === 'following' ? ('following' as const) : ('followers' as const),
+      side:
+        side === 'following' ? ('following' as const) : ('followers' as const),
       page: profilePageNumber(page),
     }
   })
   .handler(async ({ context, data }) => {
     const { appFollowListPage } = await import('#/platform/lists')
-    return appFollowListPage(data.handle, context.owner?.person ?? null, data.side, data.page)
+    return appFollowListPage(
+      data.handle,
+      context.owner?.person ?? null,
+      data.side,
+      data.page,
+    )
   })
 
 // What the Moderação screens read (#604, map #459): the admins' queue in Operações, her Bloqueados and her own
@@ -303,7 +339,10 @@ export const readMyModeration = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appBlocked, appProfile } = await import('#/platform/lists')
     const { person } = context.owner
-    const [blocked, profile] = await Promise.all([appBlocked(), appProfile(person, person)])
+    const [blocked, profile] = await Promise.all([
+      appBlocked(),
+      appProfile(person, person),
+    ])
     return { blocked, hidden: profile?.hidden ?? null }
   })
 

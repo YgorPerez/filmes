@@ -1,10 +1,24 @@
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import { type Environment, type EngineError, engineError } from '../runtime/EngineError.ts'
+import {
+  type Environment,
+  type EngineError,
+  engineError,
+} from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { type FeedPerson, profileWatchedMarks, type WatchedMark } from './watched.ts'
-import { visibilityFor, type Viewer, type Visibility, hiddenNotice, type HiddenNotice } from './visibility.ts'
+import {
+  type FeedPerson,
+  profileWatchedMarks,
+  type WatchedMark,
+} from './watched.ts'
+import {
+  visibilityFor,
+  type Viewer,
+  type Visibility,
+  hiddenNotice,
+  type HiddenNotice,
+} from './visibility.ts'
 import { wholeHistory, type HistoryItem } from './history.ts'
 import { Run, type ResultCache } from '../runtime/Run.ts'
 import { displayTitleSql } from '../catalog/title.ts'
@@ -41,7 +55,12 @@ export interface FavoritedBy {
 
 /** The Pessoas with the film among their Favoritos whose Perfil the rule
  * lets through, the followed ones first, then by slug. */
-const visiblePeople = (db: Connection, rule: Visibility, viewer: Viewer, film: string) =>
+const visiblePeople = (
+  db: Connection,
+  rule: Visibility,
+  viewer: Viewer,
+  film: string,
+) =>
   Effect.map(
     db.all(
       `SELECT v.person,
@@ -66,12 +85,18 @@ const visiblePeople = (db: Connection, rule: Visibility, viewer: Viewer, film: s
 /** Who has `film` among the Favoritos, as `viewer` may see. */
 export const favoritedBy = (
   input: FavoritedByInput,
-): Effect.Effect<FavoritedBy, EngineError | SqliteError, DataStore | Environment | Sqlite> =>
+): Effect.Effect<
+  FavoritedBy,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.gen(function* () {
     const { film, viewer } = input
     const rule = yield* visibilityFor(viewer)
     const sqlite = yield* Sqlite
-    const all = yield* sqlite.read((db) => visiblePeople(db, rule, viewer, film))
+    const all = yield* sqlite.read((db) =>
+      visiblePeople(db, rule, viewer, film),
+    )
     const named = (people: typeof all) =>
       Effect.map(
         Effect.forEach(people, (p) =>
@@ -80,10 +105,21 @@ export const favoritedBy = (
             name: person.name,
           })),
         ),
-        (list) => list.toSorted((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.handle.localeCompare(b.handle)),
+        (list) =>
+          list.toSorted(
+            (a, b) =>
+              a.name.localeCompare(b.name, 'pt-BR') ||
+              a.handle.localeCompare(b.handle),
+          ),
       )
-    const friends = yield* named(all.filter((p) => p.followed).slice(0, FAVORITED_BY_MAX))
-    const others = yield* named(all.filter((p) => !p.followed).slice(0, FAVORITED_BY_MAX - friends.length))
+    const friends = yield* named(
+      all.filter((p) => p.followed).slice(0, FAVORITED_BY_MAX),
+    )
+    const others = yield* named(
+      all
+        .filter((p) => !p.followed)
+        .slice(0, FAVORITED_BY_MAX - friends.length),
+    )
     return {
       film,
       total: all.length,
@@ -143,7 +179,9 @@ const toRow = (owner: string, item: HistoryItem): Row => ({
   owner,
   key: `${item.day ?? ''} ${item.recorded} ${item.id}`,
   entry: {
-    id: item.target.startsWith(DIARY) ? item.target.slice(DIARY.length) : item.id,
+    id: item.target.startsWith(DIARY)
+      ? item.target.slice(DIARY.length)
+      : item.id,
     target: item.target,
     watched: item.day,
     rating: item.rating,
@@ -155,7 +193,9 @@ const toRow = (owner: string, item: HistoryItem): Row => ({
 
 /** The average of the Notas, one decimal, with 2 or more. */
 const averageOf = (rows: readonly Row[]): number | null => {
-  const ratings = rows.flatMap((row) => (row.entry.rating === null ? [] : [row.entry.rating]))
+  const ratings = rows.flatMap((row) =>
+    row.entry.rating === null ? [] : [row.entry.rating],
+  )
   if (ratings.length < 2) return null
   const sum = ratings.reduce((a, b) => a + b, 0)
   return Math.round((sum / ratings.length) * 10) / 10
@@ -164,15 +204,23 @@ const averageOf = (rows: readonly Row[]): number | null => {
 /** What the Pessoas the viewer follows left public about `film`. */
 export const friendsWatched = (
   input: FriendsWatchedInput,
-): Effect.Effect<FriendsWatched, EngineError | SqliteError, DataStore | Environment | Sqlite> =>
+): Effect.Effect<
+  FriendsWatched,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.gen(function* () {
     const { film, viewer } = input
     if (viewer === null) return { film, friends: [], average: null }
-    const followed = yield* (yield* Sqlite).read((db) => db.all('SELECT followed FROM follows WHERE follower = ?', viewer))
+    const followed = yield* (yield* Sqlite).read((db) =>
+      db.all('SELECT followed FROM follows WHERE follower = ?', viewer),
+    )
     const rows: Row[] = []
     for (const row of followed) {
       const owner = String(row['followed'])
-      const latest = (yield* wholeHistory(owner, viewer)).find((item) => item.film === film)
+      const latest = (yield* wholeHistory(owner, viewer)).find(
+        (item) => item.film === film,
+      )
       if (latest !== undefined) rows.push(toRow(owner, latest))
     }
     rows.sort((a, b) => (a.key < b.key ? 1 : -1))
@@ -275,16 +323,24 @@ const daysBefore = (day: string, days: number) => {
 }
 
 /** Each digit `d` as `9 - d`: a string that sorts the other way. */
-const reversed = (digits: string) => digits.replace(/\d/g, (d) => String(9 - Number(d)))
+const reversed = (digits: string) =>
+  digits.replace(/\d/g, (d) => String(9 - Number(d)))
 
 /** The order of the tab, one string per watch that sorts ascending: the popular ones first, by more reactions, then every
  * watch newest by the day it was written, the day watched (none last) and the number of a Diário entry's id (the order it
  * was written); the id ends a tie. */
-const keyOf = (score: number, created: string, watched: string | null, id: string) => {
+const keyOf = (
+  score: number,
+  created: string,
+  watched: string | null,
+  id: string,
+) => {
   const number = /-(\d+)$/.exec(id)?.[1]?.padStart(9, '0') ?? '000000000'
   const day = (watched ?? '0000-00-00').replaceAll('-', '')
   const newest = `${reversed(`${created.replaceAll('-', '')}${day}${number}`)} ${id}`
-  return score > 0 ? `0 ${reversed(String(score).padStart(9, '0'))} ${newest}` : `1 ${newest}`
+  return score > 0
+    ? `0 ${reversed(String(score).padStart(9, '0'))} ${newest}`
+    : `1 ${newest}`
 }
 
 /** The Curtidas and comments on each entry, from whom the viewer sees. */
@@ -318,7 +374,9 @@ const reactionsOf = (db: Connection, rule: Visibility) =>
         id: String(row['id']),
       }))
       .filter((said) => sees(said.by, `comment:${said.id}`))
-    const byTarget = <A extends { readonly target: string }>(list: readonly A[]): ReadonlyMap<string, readonly A[]> =>
+    const byTarget = <A extends { readonly target: string }>(
+      list: readonly A[],
+    ): ReadonlyMap<string, readonly A[]> =>
       Map.groupBy(list, (item) => item.target)
     return { hearts: byTarget(hearts), comments: byTarget(comments) }
   })
@@ -340,14 +398,22 @@ const WRITTEN_SQL = `
    WHERE w.visibility = 'public' AND trim(coalesce(w.writeup, '')) <> ''`
 
 /** Every watch with a text the viewer may read, in the tab's order. `shown` says whose Histórico is on her Perfil. */
-const visibleRows = (db: Connection, rule: Visibility, today: string, shown: (owner: string) => boolean) =>
+const visibleRows = (
+  db: Connection,
+  rule: Visibility,
+  today: string,
+  shown: (owner: string) => boolean,
+) =>
   Effect.gen(function* () {
     const since = daysBefore(today, POPULAR_DAYS - 1)
     const reactions = yield* reactionsOf(db, rule)
-    const recent = (list: readonly Reaction[]) => list.filter((it) => it.on >= since && it.on <= today).length
+    const recent = (list: readonly Reaction[]) =>
+      list.filter((it) => it.on >= since && it.on <= today).length
     const targetOf = (row: Record<string, unknown>) => {
       const entry = text(row['entry'])
-      return entry === null ? watchedTarget(String(row['person']), String(row['film'])) : `diary:${entry}`
+      return entry === null
+        ? watchedTarget(String(row['person']), String(row['film']))
+        : `diary:${entry}`
     }
     return (yield* db.all(WRITTEN_SQL))
       .filter((row) => {
@@ -384,7 +450,10 @@ const visibleRows = (db: Connection, rule: Visibility, today: string, shown: (ow
               year: typeof row['year'] === 'number' ? row['year'] : null,
               kind: row['kind'] === 'show' ? 'show' : 'film',
               watched: text(row['watched']),
-              rating: typeof rating === 'number' ? Math.round(rating * 20) / 10 : null,
+              rating:
+                typeof rating === 'number'
+                  ? Math.round(rating * 20) / 10
+                  : null,
               rewatched: row['rewatched'] === 1,
               writeup: String(row['writeup']),
               spoiler: row['spoiler'] === 1,
@@ -410,11 +479,18 @@ const personOf = (handle: string) =>
  * reactions stay the same, paging never repeats nor skips one. */
 export const publicWriteups = (
   input: PublicWriteupsInput,
-): Effect.Effect<PublicWriteupsPage, EngineError | SqliteError, DataStore | Environment | Sqlite | Run> =>
+): Effect.Effect<
+  PublicWriteupsPage,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | Run
+> =>
   Effect.gen(function* () {
     const limit = input.limit ?? PUBLIC_REVIEWS_PAGE_SIZE
     if (!Number.isInteger(limit) || limit < 1 || limit > PAGE_MAX)
-      return yield* engineError('invalid_usage', `o tamanho da página vai de 1 a ${PAGE_MAX}: ${limit}`)
+      return yield* engineError(
+        'invalid_usage',
+        `o tamanho da página vai de 1 a ${PAGE_MAX}: ${limit}`,
+      )
     if (input.viewer === null) return { items: [], next: null }
     const rule = yield* visibilityFor(input.viewer)
     const today = (yield* Run).today
@@ -434,12 +510,17 @@ export const publicWriteups = (
       )
       if (person) shown.add(owner)
     }
-    const rows = yield* sqlite.read((db) => visibleRows(db, rule, today, (owner) => shown.has(owner)))
+    const rows = yield* sqlite.read((db) =>
+      visibleRows(db, rule, today, (owner) => shown.has(owner)),
+    )
     const cursor = input.cursor
-    const after = cursor === undefined ? rows : rows.filter((row) => row.key > cursor)
+    const after =
+      cursor === undefined ? rows : rows.filter((row) => row.key > cursor)
     const page = after.slice(0, limit)
     return {
-      items: yield* Effect.forEach(page, (row) => Effect.map(personOf(row.owner), row.build)),
+      items: yield* Effect.forEach(page, (row) =>
+        Effect.map(personOf(row.owner), row.build),
+      ),
       next: after.length > limit ? (page.at(-1)?.key ?? null) : null,
     }
   })
@@ -475,7 +556,11 @@ export interface WatchedMarkPage extends WatchedMark {
  * someone else's) is `not_found`, like the Perfil. */
 export const watchedMark = (
   input: WatchedMarkInput,
-): Effect.Effect<WatchedMarkPage, EngineError | SqliteError, DataStore | Environment | Sqlite | ResultCache | Run> =>
+): Effect.Effect<
+  WatchedMarkPage,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | ResultCache | Run
+> =>
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer)
     const films = yield* profileWatchedMarks(rule, input.handle)
@@ -490,12 +575,17 @@ export const watchedMark = (
         target,
       })
     )
-      return yield* engineError('not_found', `'${input.handle}' não mostra '${input.film}' como visto`)
+      return yield* engineError(
+        'not_found',
+        `'${input.handle}' não mostra '${input.film}' como visto`,
+      )
     const name = yield* readPersonBySlug(input.handle).pipe(
       Effect.map((person) => person.name),
       Effect.orElseSucceed(() => input.handle),
     )
-    const counts = yield* (yield* Sqlite).read((db) => countOf(db, rule, target))
+    const counts = yield* (yield* Sqlite).read((db) =>
+      countOf(db, rule, target),
+    )
     return {
       ...found,
       handle: input.handle,

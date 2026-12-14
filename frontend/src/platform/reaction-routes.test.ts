@@ -15,7 +15,10 @@ vi.mock('#/content/owner', async (actual) => ({
   readHistoryWatchPage: reads.entry,
 }))
 vi.mock('#/content/lists', () => ({ readPublicList: reads.list }))
-vi.mock('#/content/household-collection', async (original) => ({ ...(await original<object>()), readReactions: reads.reactions }))
+vi.mock('#/content/household-collection', async (original) => ({
+  ...(await original<object>()),
+  readReactions: reads.reactions,
+}))
 
 const { Route: Entry } = await import('#/routes/u/$handle/historico/$id')
 const { Route: List } = await import('#/routes/u/$handle/lista/$id')

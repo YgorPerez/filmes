@@ -1,5 +1,12 @@
 import { PARTICIPATION } from './billboard-lines'
-import { useEffect, useRef, useState, type PointerEvent, useEffectEvent, useSyncExternalStore } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent,
+  useEffectEvent,
+  useSyncExternalStore,
+} from 'react'
 import type { DeckFilm, PhoneFilm } from '#/platform/session-votes'
 import { openStorage } from './billboard-marks'
 import { VOTE_BATCH_SIZE } from '#/content/paths'
@@ -12,7 +19,8 @@ import { peekSheet } from './came-from'
 // not after.
 const { who } = PARTICIPATION
 
-const count = (n: number, one: string, many: string) => (n === 0 ? `nenhum ${one}` : `${n} ${n === 1 ? one : many}`)
+const count = (n: number, one: string, many: string) =>
+  n === 0 ? `nenhum ${one}` : `${n} ${n === 1 ? one : many}`
 
 export const VOTES = {
   title: 'Sim ou não?',
@@ -67,7 +75,8 @@ export const VOTES = {
     },
     /** The rule, said on the last step. Starts with "Um", as the old
      * legend did (#967). */
-    ruleText: 'Um não tira o filme da noite para todo mundo. Quando todos dão sim ao mesmo filme, deu match.',
+    ruleText:
+      'Um não tira o filme da noite para todo mundo. Quando todos dão sim ao mesmo filme, deu match.',
     next: 'Próximo',
     start: 'Começar',
     skip: 'Pular',
@@ -80,7 +89,8 @@ export const VOTES = {
   predicted: (text: string) => `previsto pra você ${text}`,
   of: (n: number, total: number) => `Filme ${n} de ${total}`,
   /** What a screen reader hears when the card changes. */
-  now: (n: number, total: number, title: string) => `Filme ${n} de ${total}: ${title}`,
+  now: (n: number, total: number, title: string) =>
+    `Filme ${n} de ${total}: ${title}`,
   wentBack: (title: string) => `Voltou: ${title}`,
   no: 'Não',
   yes: 'Sim',
@@ -102,11 +112,16 @@ export const VOTES = {
   leave: 'Sair e ver a lista',
   leaveUnsent: 'Sair sem enviar os votos e ver a lista',
   /** Sair asks first with answers on the screen: they are not sent. */
-  leaveAsk: (n: number) => `Sair sem enviar? ${n === 1 ? 'Seu voto se perde' : `Seus ${n} votos se perdem`}.`,
+  leaveAsk: (n: number) =>
+    `Sair sem enviar? ${n === 1 ? 'Seu voto se perde' : `Seus ${n} votos se perdem`}.`,
   leaveYes: 'Sair sem enviar',
   leaveNo: 'Continuar votando',
   summary: (yes: number, no: number, seen = 0) =>
-    [count(yes, 'sim', 'sins'), count(no, 'não', 'nãos'), ...(seen > 0 ? [count(seen, 'já visto', 'já vistos')] : [])].join(' · '),
+    [
+      count(yes, 'sim', 'sins'),
+      count(no, 'não', 'nãos'),
+      ...(seen > 0 ? [count(seen, 'já visto', 'já vistos')] : []),
+    ].join(' · '),
   recap: 'Toque em outro voto pra mudar antes de enviar.',
   /** Mudar votos: the recap opens on her earlier Votos (#340). */
   kept: 'Seus votos de antes estão marcados. Mude o que quiser e envie.',
@@ -118,17 +133,20 @@ export const VOTES = {
   /** A recap row shows only her answer; this opens the four (#1457). */
   change: 'mudar',
   changeOn: (title: string) => `Mudar o voto em ${title}`,
-  leaving: (titles: readonly string[]) => `Vai sair da noite: ${titles.join(', ')}.`,
+  leaving: (titles: readonly string[]) =>
+    `Vai sair da noite: ${titles.join(', ')}.`,
   send: 'Enviar votos',
   sending: 'Enviando votos…',
   restart: 'Recomeçar',
   /** Recomeçar asks first: it erases every answer on the screen. */
-  restartAsk: (n: number) => `Apagar ${n === 1 ? 'a resposta' : `as ${n} respostas`} e começar de novo?`,
+  restartAsk: (n: number) =>
+    `Apagar ${n === 1 ? 'a resposta' : `as ${n} respostas`} e começar de novo?`,
   restartYes: 'Apagar e recomeçar',
   restartNo: 'Manter',
   sent: 'Votos enviados',
   /** Her next round, right after she sent one (#1529, #1530). */
-  nextRound: 'Seus votos contaram. Mais uma rodada: primeiro os filmes a que os outros deram sim.',
+  nextRound:
+    'Seus votos contaram. Mais uma rodada: primeiro os filmes a que os outros deram sim.',
   /** Her round had no sim: more films, in the same turn. */
   moreFilms: 'Nenhum sim ainda: mais filmes. Dê pelo menos um sim.',
   /** The title over a failure she cannot fix. */
@@ -147,7 +165,8 @@ export const VOTES = {
   questions: 'Responder perguntas (1\u00a0min)',
   /** Her sim on films another Presente's não had already taken out, on an
    * older deck: the engine skipped them (pass 4 F3). */
-  stale: (titles: readonly string[]) => `Já tinha saído da noite antes do seu sim: ${titles.join(', ')}.`,
+  stale: (titles: readonly string[]) =>
+    `Já tinha saído da noite antes do seu sim: ${titles.join(', ')}.`,
   notices: {
     votado: 'Pronto, seus votos contaram.',
     atualizada: 'Pronto, seus votos contaram e a lista da noite já mudou.',
@@ -157,9 +176,12 @@ export const VOTES = {
     pedido: 'Pronto, a lista foi refeita com o seu pedido.',
   },
   refusals: {
-    regerar: (owner: string | null) => `Seus votos foram contados, mas a lista não foi refeita. Fale com ${who(owner)}.`,
-    indisponivel: () => 'Não deu para enviar os votos agora. Tente de novo daqui a pouco.',
-    falha: (owner: string | null) => `Deu um problema do nosso lado. Fale com ${who(owner)}.`,
+    regerar: (owner: string | null) =>
+      `Seus votos foram contados, mas a lista não foi refeita. Fale com ${who(owner)}.`,
+    indisponivel: () =>
+      'Não deu para enviar os votos agora. Tente de novo daqui a pouco.',
+    falha: (owner: string | null) =>
+      `Deu um problema do nosso lado. Fale com ${who(owner)}.`,
   },
 } as const
 
@@ -258,7 +280,9 @@ export const GROW = `transform ${EXIT_MS}ms cubic-bezier(0.16, 1, 0.3, 1)`
 
 /** No motion: the visitor asked for it, or there is no window. */
 const still = () =>
-  typeof window === 'undefined' || typeof window.matchMedia !== 'function' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  typeof window === 'undefined' ||
+  typeof window.matchMedia !== 'function' ||
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The answer of a drag of `d` pixels along `axis`. */
 const answerOf = (axis: 'x' | 'y', d: number): Vote => {
@@ -282,18 +306,31 @@ const along = (raw: Point, axis: 'x' | 'y' | null): Point => {
 
 /** The speed along `axis` at time `t`, position `at`, from the oldest of
  * `samples` in the last `FLICK_WINDOW` milliseconds; none, no speed. */
-const speedOf = (samples: readonly (Point & { t: number })[], axis: 'x' | 'y', at: Point, t: number) => {
+const speedOf = (
+  samples: readonly (Point & { t: number })[],
+  axis: 'x' | 'y',
+  at: Point,
+  t: number,
+) => {
   const from = samples.find((s) => t - s.t <= FLICK_WINDOW)
   if (!from || t <= from.t) return 0
   return (at[axis] - from[axis]) / (t - from.t)
 }
 
 /** What a lift ends in: the answer the drag reached, or none. */
-function released(raw: Point, axis: 'x' | 'y' | null, width: number, speed: number): Vote | null {
+function released(
+  raw: Point,
+  axis: 'x' | 'y' | null,
+  width: number,
+  speed: number,
+): Vote | null {
   if (!axis) return null
   const d = raw[axis]
   const far = Math.abs(d) >= width * LINE
-  const flick = Math.abs(d) >= FLICK_MIN && Math.abs(speed) >= FLICK_SPEED && Math.sign(speed) === Math.sign(d)
+  const flick =
+    Math.abs(d) >= FLICK_MIN &&
+    Math.abs(speed) >= FLICK_SPEED &&
+    Math.sign(speed) === Math.sign(d)
   return far || flick ? answerOf(axis, d) : null
 }
 
@@ -314,7 +351,9 @@ const rawOf = (event: PointerEvent, at: Gesture) => {
 function liftOf(event: PointerEvent, at: Gesture) {
   const raw = rawOf(event, at)
   if (!at.axis) at.axis = lockOf(raw)
-  const speed = at.axis ? speedOf(at.samples, at.axis, pointOf(event), event.nativeEvent.timeStamp) : 0
+  const speed = at.axis
+    ? speedOf(at.samples, at.axis, pointOf(event), event.nativeEvent.timeStamp)
+    : 0
   return { raw, vote: released(raw, at.axis, at.width, speed) }
 }
 
@@ -337,7 +376,8 @@ function startOf(event: PointerEvent): Gesture {
 function follow(event: PointerEvent, at: Gesture): Point {
   const raw = rawOf(event, at)
   if (!at.axis) at.axis = lockOf(raw)
-  if (Math.hypot(raw.x, raw.y) >= TAP) event.currentTarget.setPointerCapture?.(event.pointerId)
+  if (Math.hypot(raw.x, raw.y) >= TAP)
+    event.currentTarget.setPointerCapture?.(event.pointerId)
   at.samples.push({ ...pointOf(event), t: event.nativeEvent.timeStamp })
   return along(raw, at.axis)
 }
@@ -357,7 +397,8 @@ function nearness(drag: Point, width: number) {
 
 /** A short buzz, where the browser has one and lets the page use it. */
 const buzz = () => {
-  if (typeof navigator !== 'undefined' && 'vibrate' in navigator) navigator.vibrate(12)
+  if (typeof navigator !== 'undefined' && 'vibrate' in navigator)
+    navigator.vibrate(12)
 }
 
 type Gesture = {
@@ -438,7 +479,9 @@ export function useSwipe({ card, answer, tap, enabled }: SwipeOptions) {
 /** Where a card dragged to `drag` sits, turned by how far it went
  * sideways; under reduced motion, where it was. */
 export const placed = (drag: Point) =>
-  (drag.x === 0 && drag.y === 0) || still() ? undefined : `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x * TURN}deg)`
+  (drag.x === 0 && drag.y === 0) || still()
+    ? undefined
+    : `translate(${drag.x}px, ${drag.y}px) rotate(${drag.x * TURN}deg)`
 
 /** Where a card thrown for `vote` from `from` ends: well past the
  * screen, in the Voto's direction, turning. */
@@ -463,7 +506,10 @@ type Leaving = { vote: Vote; from: Point }
 export type Cue = { vote: Vote; near: number }
 
 /** The cue of a card on the deck: the one thrown, else the one dragged. */
-export const cueOf = (swipe: { stamp: Vote | null; progress: number }, toss: { cue: Cue | null }): Cue | null =>
+export const cueOf = (
+  swipe: { stamp: Vote | null; progress: number },
+  toss: { cue: Cue | null },
+): Cue | null =>
   toss.cue ?? (swipe.stamp ? { vote: swipe.stamp, near: swipe.progress } : null)
 
 /** The Voto on its way out: `fling` throws the card, and the Voto counts
@@ -501,7 +547,9 @@ export function useThrow(cast: (vote: Vote) => void) {
     /** The thrown card's cue: its Voto, whole. */
     cue: leaving ? { vote: leaving.vote, near: 1 } : null,
     /** The thrown card's transform and transition, if it is flying. */
-    style: leaving ? { transform: thrown(leaving.vote, leaving.from), transition: THROW } : null,
+    style: leaving
+      ? { transform: thrown(leaving.vote, leaving.from), transition: THROW }
+      : null,
   }
 }
 
@@ -547,10 +595,17 @@ export function refillDeck<F extends Pick<DeckFilm, 'id' | 'mine' | 'match'>>(
 // that throws or is missing keeps nothing, and the deck works as before.
 // Code, not a piece.
 
-const VALID_VOTES: ReadonlySet<string> = new Set(['yes', 'no', 'like', 'dislike', 'never'])
+const VALID_VOTES: ReadonlySet<string> = new Set([
+  'yes',
+  'no',
+  'like',
+  'dislike',
+  'never',
+])
 
 /** The key of one Presente's draft on one Session. */
-export const draftKey = (session: string, person: string, revote: boolean) => `filmes-votos:${session}:${person}${revote ? ':mudar' : ''}`
+export const draftKey = (session: string, person: string, revote: boolean) =>
+  `filmes-votos:${session}:${person}${revote ? ':mudar' : ''}`
 
 /** What a draft gives back: the Votos, as the deck's answers, and the
  * films she said she would rewatch (#401). */
@@ -562,7 +617,8 @@ const NO_DRAFT: Draft = { votes: [], rewatch: [] }
  * marked the reveria (the vote may be missing: marked on the card she is
  * on, before she answers it). */
 function entryOf(kept: unknown): { vote?: Vote; rewatch: boolean } {
-  const isVote = (v: unknown): v is Vote => typeof v === 'string' && VALID_VOTES.has(v)
+  const isVote = (v: unknown): v is Vote =>
+    typeof v === 'string' && VALID_VOTES.has(v)
   if (isVote(kept)) return { vote: kept, rewatch: false }
   if (typeof kept !== 'object' || kept === null) return { rewatch: false }
   const { vote, rewatch } = kept as Record<string, unknown>
@@ -593,7 +649,12 @@ export function readDraft(key: string, films: readonly string[]): Draft {
 
 /** Keeps `votes` on `films`, and the reveria on `rewatch`, under `key`;
  * none of either, the draft goes. */
-export function writeDraft(key: string, films: readonly string[], votes: readonly Vote[], rewatch: ReadonlySet<string> = new Set()): void {
+export function writeDraft(
+  key: string,
+  films: readonly string[],
+  votes: readonly Vote[],
+  rewatch: ReadonlySet<string> = new Set(),
+): void {
   try {
     const store = openStorage()
     const marked = films.filter((film) => rewatch.has(film))
@@ -601,10 +662,13 @@ export function writeDraft(key: string, films: readonly string[], votes: readonl
       store?.removeItem(key)
       return
     }
-    const byFilm: Record<string, unknown> = Object.fromEntries(votes.map((vote, i) => [films[i], vote]))
+    const byFilm: Record<string, unknown> = Object.fromEntries(
+      votes.map((vote, i) => [films[i], vote]),
+    )
     for (const film of marked) {
       const vote = byFilm[film]
-      byFilm[film] = vote === undefined ? { rewatch: true } : { vote, rewatch: true }
+      byFilm[film] =
+        vote === undefined ? { rewatch: true } : { vote, rewatch: true }
     }
     store?.setItem(key, JSON.stringify(byFilm))
   } catch {
@@ -635,7 +699,8 @@ export function useDraft(
     if (kept.votes.length > 0 || kept.rewatch.length > 0) restore(kept)
   }
   useEffect(() => {
-    if (key !== null && read === `${key}|${ids}`) writeDraft(key, ids.split(','), votes, rewatch)
+    if (key !== null && read === `${key}|${ids}`)
+      writeDraft(key, ids.split(','), votes, rewatch)
   }, [key, ids, votes, rewatch, read])
 }
 
@@ -652,22 +717,34 @@ export const BATCH_SIZE = VOTE_BATCH_SIZE
 /** What comes once she answered her last card: send (she gave a sim),
  * a batch (her first deck had none), or Nada agradou? (her batch had
  * none either). Without saving each não (no `live`), always send. */
-export function afterDeck(votes: readonly Vote[], batched: boolean): 'send' | 'batch' | 'ask' {
+export function afterDeck(
+  votes: readonly Vote[],
+  batched: boolean,
+): 'send' | 'batch' | 'ask' {
   if (votes.includes('yes')) return 'send'
   return batched ? 'ask' : 'batch'
 }
 
 /** The batch out of her next round, up to `BATCH_SIZE` films she does not
  * have yet, in the round's order. */
-export function batchOf<F extends { id: string }>(round: readonly F[], held: readonly { id: string }[]): F[] {
+export function batchOf<F extends { id: string }>(
+  round: readonly F[],
+  held: readonly { id: string }[],
+): F[] {
   const have = new Set(held.map((film) => film.id))
   return round.filter((film) => !have.has(film.id)).slice(0, BATCH_SIZE)
 }
 
 /** Her nãos to save and to take back: the nãos she has now against those
  * already saved. A Nunca mais is no não here: it goes when she sends. */
-export function noChanges(films: readonly { id: string }[], votes: readonly Vote[], saved: ReadonlySet<string>): { save: string[]; undo: string[] } {
-  const now = new Set(films.filter((_, i) => votes[i] === 'no').map((film) => film.id))
+export function noChanges(
+  films: readonly { id: string }[],
+  votes: readonly Vote[],
+  saved: ReadonlySet<string>,
+): { save: string[]; undo: string[] } {
+  const now = new Set(
+    films.filter((_, i) => votes[i] === 'no').map((film) => film.id),
+  )
   return {
     save: [...now].filter((film) => !saved.has(film)),
     undo: [...saved].filter((film) => !now.has(film)),
@@ -683,7 +760,8 @@ export function afterUndo<F extends { id: string }>(
   batchAt: number | null,
   replacements: readonly string[],
 ): { films: readonly F[]; batchAt: number | null } {
-  if (batchAt !== null && reached < batchAt) return { films: films.slice(0, batchAt), batchAt: null }
+  if (batchAt !== null && reached < batchAt)
+    return { films: films.slice(0, batchAt), batchAt: null }
   const gone = new Set(replacements)
   const next = films.filter((film, i) => i < reached || !gone.has(film.id))
   return {
@@ -721,7 +799,10 @@ const SETTLED: Promise<unknown> = Promise.resolve()
  * her deck ends with no sim. `saved`: the nãos the server has, which the
  * form leaves out; `asking`: Nada agradou?; `dealing`: the batch is on
  * its way. */
-export function useLiveVotes<F extends { id: string }>(live: LiveVotes<F> | null, { films, setFilms, votes }: LiveState<F>) {
+export function useLiveVotes<F extends { id: string }>(
+  live: LiveVotes<F> | null,
+  { films, setFilms, votes }: LiveState<F>,
+) {
   const chain = useRef<Promise<unknown>>(SETTLED)
   const wanted = useRef<ReadonlySet<string>>(new Set())
   const dealt = useRef(false)
@@ -743,22 +824,26 @@ export function useLiveVotes<F extends { id: string }>(live: LiveVotes<F> | null
       setSpent(false)
     }
   })
-  const sync = useEffectEvent((deck: readonly F[], answers: readonly Vote[]) => {
-    if (!live) return
-    const { save, undo } = noChanges(deck, answers, wanted.current)
-    if (save.length === 0 && undo.length === 0) return
-    const undoing = new Set(undo)
-    wanted.current = new Set([...wanted.current, ...save].filter((f) => !undoing.has(f)))
-    for (const film of save)
-      queue(async () => {
-        if (await live.no(film)) setSaved((s) => new Set([...s, film]))
-      })
-    for (const film of undo)
-      queue(async () => {
-        const came = await live.undo(film)
-        if (came !== null) undone(film, came)
-      })
-  })
+  const sync = useEffectEvent(
+    (deck: readonly F[], answers: readonly Vote[]) => {
+      if (!live) return
+      const { save, undo } = noChanges(deck, answers, wanted.current)
+      if (save.length === 0 && undo.length === 0) return
+      const undoing = new Set(undo)
+      wanted.current = new Set(
+        [...wanted.current, ...save].filter((f) => !undoing.has(f)),
+      )
+      for (const film of save)
+        queue(async () => {
+          if (await live.no(film)) setSaved((s) => new Set([...s, film]))
+        })
+      for (const film of undo)
+        queue(async () => {
+          const came = await live.undo(film)
+          if (came !== null) undone(film, came)
+        })
+    },
+  )
   useEffect(() => {
     sync(films, votes)
   }, [films, votes])
@@ -799,7 +884,12 @@ const KEY = 'filmes-escolher'
 export function askPhoneSwipe(to: string) {
   const url = new URL(to, window.location.origin)
   const opened = /^\/sessoes\/([^/]+)$/u.exec(url.pathname)?.[1]
-  if (!opened || opened === 'nova' || url.searchParams.get('feito') !== 'aberta') return
+  if (
+    !opened ||
+    opened === 'nova' ||
+    url.searchParams.get('feito') !== 'aberta'
+  )
+    return
   try {
     sessionStorage.setItem(KEY, decodeURIComponent(opened))
   } catch {
@@ -862,7 +952,8 @@ export function savedVoting(session: string): unknown {
   }
 }
 
-const changed = (session: string) => window.dispatchEvent(new CustomEvent(SAVED_EVENT, { detail: session }))
+const changed = (session: string) =>
+  window.dispatchEvent(new CustomEvent(SAVED_EVENT, { detail: session }))
 
 /** Keeps the turns of `session`, or forgets them (`null`). */
 export function saveVoting(session: string, saved: unknown) {
@@ -940,7 +1031,15 @@ export function useVotingKept(session: string): boolean {
 /** The film a turn needs: its id and who said yes to it before her. */
 export type TurnFilm = { id: string; yes: readonly string[] }
 
-type TurnsScreen = 'deal' | 'handoff' | 'cards' | 'ask' | 'match' | 'most' | 'out' | 'closed'
+type TurnsScreen =
+  | 'deal'
+  | 'handoff'
+  | 'cards'
+  | 'ask'
+  | 'match'
+  | 'most'
+  | 'out'
+  | 'closed'
 
 export type Turns<F extends TurnFilm = TurnFilm> = {
   /** Who takes turns, in order. */
@@ -1002,7 +1101,9 @@ const here = (t: Turns<TurnFilm>) => {
 }
 
 /** Before the first deal: the Dono's phone, so no hand-off before hers. */
-export function startTurns<F extends TurnFilm>(people: readonly string[]): Turns<F> {
+export function startTurns<F extends TurnFilm>(
+  people: readonly string[],
+): Turns<F> {
   return {
     people,
     away: [],
@@ -1020,7 +1121,8 @@ export function startTurns<F extends TurnFilm>(people: readonly string[]): Turns
 
 /** Whether a deal is asked for: before the first one, and between turns
  * while the hand-off shows. Turns kept before #1584 have no `waiting`. */
-export const asking = (t: Turns<TurnFilm>) => t.screen === 'deal' || t.waiting === true
+export const asking = (t: Turns<TurnFilm>) =>
+  t.screen === 'deal' || t.waiting === true
 
 /** Who the phone guesses goes next after `after`, as the server's turn
  * order does: around the sofa, skipping who is away. The server may still
@@ -1037,14 +1139,20 @@ export const together = (t: Turns<TurnFilm>) => here(t).length > 1
 
 /** The deal came: her deck, or how the voting ended. Null: the Session no
  * longer opens on this phone. */
-export function dealt<F extends TurnFilm>(t: Turns<F>, deal: Deal<F> | null): Turns<F> {
+export function dealt<F extends TurnFilm>(
+  t: Turns<F>,
+  deal: Deal<F> | null,
+): Turns<F> {
   if (!asking(t)) return t
   const done = { ...t, waiting: false }
   if (deal === null) return { ...done, screen: 'closed' }
-  if (deal.tonight) return { ...done, screen: 'match', film: deal.tonight, confirmed: true }
+  if (deal.tonight)
+    return { ...done, screen: 'match', film: deal.tonight, confirmed: true }
   if (deal.person === null) {
     if (deal.match) return { ...done, screen: 'match', film: deal.match }
-    return deal.most ? { ...done, screen: 'most', film: deal.most } : { ...done, screen: 'out' }
+    return deal.most
+      ? { ...done, screen: 'most', film: deal.most }
+      : { ...done, screen: 'out' }
   }
   const turn = {
     ...done,
@@ -1064,14 +1172,16 @@ export function dealt<F extends TurnFilm>(t: Turns<F>, deal: Deal<F> | null): Tu
     }
   // The hand-off (or her cards, loading) already shows: she keeps it,
   // with her deck. The server dealt someone else: the hand-off names her.
-  if (deal.person === t.person && t.screen !== 'deal') return { ...turn, screen: t.screen }
+  if (deal.person === t.person && t.screen !== 'deal')
+    return { ...turn, screen: t.screen }
   if (turn.again) return { ...turn, screen: 'cards' }
   return { ...turn, screen: 'handoff' }
 }
 
 /** Her answers so far, to send: her nãos went as she tapped them. */
 function postOf<F extends TurnFilm>(t: Turns<F>): TurnPost {
-  const of = (vote: Vote) => t.deck.filter((_, i) => t.answers[i] === vote).map((f) => f.id)
+  const of = (vote: Vote) =>
+    t.deck.filter((_, i) => t.answers[i] === vote).map((f) => f.id)
   return {
     person: t.person ?? '',
     deck: t.deck.map((f) => f.id),
@@ -1086,7 +1196,8 @@ function postOf<F extends TurnFilm>(t: Turns<F>): TurnPost {
 /** Her answer to the card she is on. */
 export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   const film = t.deck[t.answers.length]
-  if (t.screen !== 'cards' || film === undefined || t.person === null) return { turns: t, post: null, no: null }
+  if (t.screen !== 'cards' || film === undefined || t.person === null)
+    return { turns: t, post: null, no: null }
   const person = t.person
   const turns = { ...t, answers: [...t.answers, vote] }
   const no = vote === 'no' ? film.id : null
@@ -1104,7 +1215,8 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
   // her cards loading, on a batch of 5 (#1586); else the hand-off to the
   // next one here. A batch with no sim either asks what she wants.
   const again = !turns.answers.includes('yes')
-  if (again && t.again) return { turns: { ...turns, screen: 'ask' }, post: postOf(turns), no }
+  if (again && t.again)
+    return { turns: { ...turns, screen: 'ask' }, post: postOf(turns), no }
   return {
     turns: {
       ...turns,
@@ -1113,7 +1225,9 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
       answers: [],
       again,
       screen: again ? 'cards' : 'handoff',
-      ask: again ? { after: person, again, batch: true } : { after: person, again },
+      ask: again
+        ? { after: person, again, batch: true }
+        : { after: person, again },
       waiting: true,
     },
     post: postOf(turns),
@@ -1125,7 +1239,9 @@ export function answer<F extends TurnFilm>(t: Turns<F>, vote: Vote): Step<F> {
  * when her last answer of this turn is no não. */
 export function undoneNo<F extends TurnFilm>(t: Turns<F>): string | null {
   const at = t.answers.length - 1
-  return t.screen === 'cards' && !t.waiting && t.answers[at] === 'no' ? (t.deck[at]?.id ?? null) : null
+  return t.screen === 'cards' && !t.waiting && t.answers[at] === 'no'
+    ? (t.deck[at]?.id ?? null)
+    : null
 }
 
 /** Nada agradou? sent (#1586): her fresh turn, her cards loading from the
@@ -1173,11 +1289,14 @@ export function pass<F extends TurnFilm>(t: Turns<F>): Turns<F> {
 
 /** Desfazer: takes back her last answer of this turn. */
 export function undo<F extends TurnFilm>(t: Turns<F>): Turns<F> {
-  return t.screen === 'cards' && !t.waiting && t.answers.length > 0 ? { ...t, answers: t.answers.slice(0, -1) } : t
+  return t.screen === 'cards' && !t.waiting && t.answers.length > 0
+    ? { ...t, answers: t.answers.slice(0, -1) }
+    : t
 }
 
 /** The hand-off's "Começar": her deck. */
-export const begin = <F extends TurnFilm>(t: Turns<F>): Turns<F> => (t.screen === 'handoff' ? { ...t, screen: 'cards' } : t)
+export const begin = <F extends TurnFilm>(t: Turns<F>): Turns<F> =>
+  t.screen === 'handoff' ? { ...t, screen: 'cards' } : t
 
 /** "Iara não está aqui": she skips her turn and votes by the Link. Only
  * while someone else is here. The hand-off goes to the next one at once,
@@ -1198,10 +1317,15 @@ export function skip<F extends TurnFilm>(t: Turns<F>): Turns<F> {
 }
 
 /** Whether the voting is still going: "Voltar à votação" reopens it. */
-export const unfinished = (t: Turns<TurnFilm>) => t.screen === 'deal' || t.screen === 'handoff' || t.screen === 'cards' || t.screen === 'ask'
+export const unfinished = (t: Turns<TurnFilm>) =>
+  t.screen === 'deal' ||
+  t.screen === 'handoff' ||
+  t.screen === 'cards' ||
+  t.screen === 'ask'
 
 /** Her cards are asked and not here yet: "Começar" came first. */
-export const loading = (t: Turns<TurnFilm>) => t.screen === 'cards' && t.waiting === true
+export const loading = (t: Turns<TurnFilm>) =>
+  t.screen === 'cards' && t.waiting === true
 
 // What the same-phone swipe (`phone-swipe.tsx`) leaves behind while its flow is closed: the turns this browser keeps,
 // and the mark Back from a name follows to the swipe (#1530, #1534).

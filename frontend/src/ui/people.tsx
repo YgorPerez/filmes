@@ -1,8 +1,23 @@
 import { AppLink, Button, BusyLabel } from './ds/button'
 import { personCreateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers, ValidatedForm } from './post-form'
-import { useMutationSubmit, refusalOn, useRefusalInPlace, usePostedFeedback } from './mutation-submit'
-import { useEffect, useRef, useState, type ReactNode, createContext, useContext, type KeyboardEvent, useId, type Ref } from 'react'
+import {
+  useMutationSubmit,
+  refusalOn,
+  useRefusalInPlace,
+  usePostedFeedback,
+} from './mutation-submit'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  createContext,
+  useContext,
+  type KeyboardEvent,
+  useId,
+  type Ref,
+} from 'react'
 import {
   isPersonCreateRefusal,
   type PersonCreateRefusal,
@@ -48,7 +63,15 @@ import {
 } from '#/content/paths'
 import { HOUSEHOLDS_PATH } from '#/content/session-request'
 import { formButtonClass, buttonClass, FIELD } from './ds/button-class'
-import { PEOPLE, PERSON, PERSON_NAME, MY_START, PERSON_CHILD_AGE, COMPATIBILITY, ROW_ACTION } from './account-labels'
+import {
+  PEOPLE,
+  PERSON,
+  PERSON_NAME,
+  MY_START,
+  PERSON_CHILD_AGE,
+  COMPATIBILITY,
+  ROW_ACTION,
+} from './account-labels'
 import {
   OwnerTag,
   Alert,
@@ -104,7 +127,14 @@ import { importActionSubmit } from '#/content/operations'
 import { FieldLabel } from './ds/chip'
 import { FilePicker } from './ds/file-picker'
 import { useBack } from './came-from'
-import { CsvMapper, ServiceGuides, TraktReadNow, TraktSync, type TraktLinkView, type ExportList } from './imports'
+import {
+  CsvMapper,
+  ServiceGuides,
+  TraktReadNow,
+  TraktSync,
+  type TraktLinkView,
+  type ExportList,
+} from './imports'
 import { PERSON_IMPORTS, rssUser, type Resolved } from './import-status'
 
 /** The create form as it comes back: why it was refused, what was typed. */
@@ -127,16 +157,25 @@ const FIELD_OF: Partial<Record<PersonCreateRefusal, Field>> = {
 }
 
 /** The logged-in Dono first; the others in the engine's order. */
-const selfFirst = (people: PersonEntry[], self?: string) => [...people.filter((p) => p.person === self), ...people.filter((p) => p.person !== self)]
+const selfFirst = (people: PersonEntry[], self?: string) => [
+  ...people.filter((p) => p.person === self),
+  ...people.filter((p) => p.person !== self),
+]
 
 /** Her aliases on her row: on the logged-in Dono's, "eu", how she says
  * herself in the chat, is no name to show beside "Meu gosto" (#273). */
-const aliasesOf = (aliases: readonly string[], self: boolean) => (self ? aliases.filter((alias) => alias.trim().toLowerCase() !== 'eu') : aliases)
+const aliasesOf = (aliases: readonly string[], self: boolean) =>
+  self
+    ? aliases.filter((alias) => alias.trim().toLowerCase() !== 'eu')
+    : aliases
 
 /** What the filmes knows of her, on her row (#273): "4 Notas · 1 Veto",
  * or "falta conhecer". Without a database, only the Vetos. */
 const knownOf = ({ ratings, vetoes }: PersonEntry) => {
-  const parts = [ratings ? PEOPLE.ratings(ratings) : null, vetoes > 0 ? PEOPLE.vetoes(vetoes) : null].filter((part) => part !== null)
+  const parts = [
+    ratings ? PEOPLE.ratings(ratings) : null,
+    vetoes > 0 ? PEOPLE.vetoes(vetoes) : null,
+  ].filter((part) => part !== null)
   return parts.length > 0 || ratings === null ? parts : [PEOPLE.unknown]
 }
 
@@ -160,7 +199,9 @@ function PersonRow({ entry, mine }: { entry: PersonEntry; mine: boolean }) {
             parts={[
               mine ? PEOPLE.myTaste : null,
               aliases.length > 0 ? PEOPLE.aliases(aliases) : null,
-              entry.childAge === undefined ? null : PEOPLE.child(entry.childAge),
+              entry.childAge === undefined
+                ? null
+                : PEOPLE.child(entry.childAge),
               ...knownOf(entry),
             ]}
           />
@@ -222,7 +263,11 @@ export function PeopleList({
       ) : (
         <ul className="flex flex-col gap-xs" aria-label={PEOPLE.title}>
           {selfFirst(people, self).map((entry) => (
-            <PersonRow key={entry.person} entry={entry} mine={entry.person === self} />
+            <PersonRow
+              key={entry.person}
+              entry={entry}
+              mine={entry.person === self}
+            />
           ))}
         </ul>
       )}
@@ -234,7 +279,10 @@ export function PeopleList({
 /** The post by `fetch`. A refusal about one field is said under it, the
  * field marked and focused; typing takes the mark away (#347). */
 function useCreatePost(refusal: CreateState['refusal']) {
-  const { refused, refusals, alert, onAnswer } = useRefusalInPlace(refusal, refusalOn(isPersonCreateRefusal))
+  const { refused, refusals, alert, onAnswer } = useRefusalInPlace(
+    refusal,
+    refusalOn(isPersonCreateRefusal),
+  )
   const post = useMutationSubmit(onAnswer)
   const field = refused === undefined ? undefined : FIELD_OF[refused]
   const [clearedAt, setClearedAt] = useState<number | null>(null)
@@ -245,7 +293,10 @@ function useCreatePost(refusal: CreateState['refusal']) {
     if (focusAt !== null) focused.current?.focus()
   }, [focusAt])
   const fieldProps = (name: Field) => ({
-    refusal: clearedAt !== refusals && refused !== undefined && field === name ? PEOPLE.create.refusals[refused] : undefined,
+    refusal:
+      clearedAt !== refusals && refused !== undefined && field === name
+        ? PEOPLE.create.refusals[refused]
+        : undefined,
     onInput: () => setClearedAt(refusals),
     inputRef: field === name ? focused : undefined,
   })
@@ -257,7 +308,13 @@ function useCreatePost(refusal: CreateState['refusal']) {
 function OwnerBox({ checked }: { checked: boolean | undefined }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-center gap-md">
-      <input type="checkbox" name="dono" value="sim" defaultChecked={checked} className="size-5 shrink-0 accent-ink" />
+      <input
+        type="checkbox"
+        name="dono"
+        value="sim"
+        defaultChecked={checked}
+        className="size-5 shrink-0 accent-ink"
+      />
       <span className="font-semibold">{PEOPLE.create.owner}</span>
     </label>
   )
@@ -270,7 +327,8 @@ function OwnerBox({ checked }: { checked: boolean | undefined }) {
 function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
   const { create } = PEOPLE
   const typed = state?.typed ?? {}
-  const { refused, field, alert, onSubmit, busy, failed, fieldProps } = useCreatePost(state?.refusal)
+  const { refused, field, alert, onSubmit, busy, failed, fieldProps } =
+    useCreatePost(state?.refusal)
   return (
     <Disclosure summary={create.title} open={state?.refusal !== undefined}>
       <MutationForm
@@ -286,8 +344,19 @@ function CreateForm({ state, admin }: { state?: CreateState; admin: boolean }) {
           </div>
         )}
         <PostFailed failed={failed} />
-        <ActionTextField name="nome" label={create.name} required defaultValue={typed.name} {...fieldProps('nome')} />
-        <ActionTextField name="apelidos" label={create.aliases} hint={create.aliasesHint} defaultValue={typed.aliases} />
+        <ActionTextField
+          name="nome"
+          label={create.name}
+          required
+          defaultValue={typed.name}
+          {...fieldProps('nome')}
+        />
+        <ActionTextField
+          name="apelidos"
+          label={create.aliases}
+          hint={create.aliasesHint}
+          defaultValue={typed.aliases}
+        />
         {/* A child's birth year (#1222), only while "É Dono" is not
             marked: a Dono is no child. */}
         <div className="flex flex-col group-has-checked/new:hidden">
@@ -352,7 +421,11 @@ function NameForm({
       problem={problem}
       className="flex flex-col gap-md"
     >
-      <ActionTextField name="nome" label={PERSON_NAME.label} defaultValue={name} />
+      <ActionTextField
+        name="nome"
+        label={PERSON_NAME.label}
+        defaultValue={name}
+      />
       <Submit>{PERSON_NAME.save}</Submit>
     </ActionForm>
   )
@@ -360,7 +433,17 @@ function NameForm({
 
 /** Meu gosto's "Seu nome": what the name is for, what the last post did
  * (`status`) and the form. */
-function NameSlip({ slug, name, status, problem }: { slug: string; name: string; status?: ReactNode; problem?: FieldProblem | null }) {
+function NameSlip({
+  slug,
+  name,
+  status,
+  problem,
+}: {
+  slug: string
+  name: string
+  status?: ReactNode
+  problem?: FieldProblem | null
+}) {
   return (
     <Panel id="nome" title={PERSON_NAME.title} lead={PERSON_NAME.lead}>
       {status}
@@ -388,8 +471,16 @@ export function GuideName({
     <div className="flex flex-col gap-sm border-b border-rule pb-lg">
       <h3 className="font-display text-row-title">{PERSON_NAME.guide}</h3>
       <p className="text-meta text-ink-2">{PERSON_NAME.guideLead}</p>
-      {refusal && refusal !== 'pedido' && <Alert>{PERSON.refusals(name)[refusal]}</Alert>}
-      {!refusal && notice && <PlainNotice>{notice === 'gravado' ? PERSON_NAME.saved : PERSON.notices(name)[notice]}</PlainNotice>}
+      {refusal && refusal !== 'pedido' && (
+        <Alert>{PERSON.refusals(name)[refusal]}</Alert>
+      )}
+      {!refusal && notice && (
+        <PlainNotice>
+          {notice === 'gravado'
+            ? PERSON_NAME.saved
+            : PERSON.notices(name)[notice]}
+        </PlainNotice>
+      )}
       <NameForm slug={slug} name={name} back="inicio" problem={problem} />
     </div>
   )
@@ -404,14 +495,26 @@ type MyStart = { setup: SetupView | null; mcpUrl: string | null }
  * each with its "Retomar", and the connector's address. A skipped
  * connector shows its address behind its "Retomar", so the address is on
  * the page once. */
-function MyStartSections({ start: { setup, mcpUrl }, person }: { start: MyStart; person: string }) {
+function MyStartSections({
+  start: { setup, mcpUrl },
+  person,
+}: {
+  start: MyStart
+  person: string
+}) {
   const skipped = setup ? guideSteps(setup).filter(isSkipped) : []
   const connector = setup?.steps.find((s) => s.step === 'connector')
   return (
     <>
-      {mcpUrl && !(connector && isSkipped(connector)) && <Connector url={mcpUrl} done={connector?.done ?? false} />}
+      {mcpUrl && !(connector && isSkipped(connector)) && (
+        <Connector url={mcpUrl} done={connector?.done ?? false} />
+      )}
       {setup && skipped.length > 0 && (
-        <Panel id="pulados" title={MY_START.skipped.title} lead={MY_START.skipped.lead}>
+        <Panel
+          id="pulados"
+          title={MY_START.skipped.title}
+          lead={MY_START.skipped.lead}
+        >
           <StepList setup={setup} person={person} mcpUrl={mcpUrl} skippedOnly />
         </Panel>
       )}
@@ -424,7 +527,12 @@ function MyStartSections({ start: { setup, mcpUrl }, person }: { start: MyStart;
 function Connector({ url, done }: { url: string; done: boolean }) {
   const { connector } = MY_START
   return (
-    <Panel id="conector" title={connector.title} aside={done ? connector.state.done : connector.state.pending} lead={connector.lead}>
+    <Panel
+      id="conector"
+      title={connector.title}
+      aside={done ? connector.state.done : connector.state.pending}
+      lead={connector.lead}
+    >
       <ConnectorBody url={url} done={done} />
       {done && <p className="text-evidence">{connector.done}</p>}
       <div className="flex flex-wrap items-center gap-xs">
@@ -479,13 +587,33 @@ type ChildAgeSlipProps = {
   problem?: FieldProblem | null
 }
 
-function ChildAgeSlip({ slug, name, birthYear, age, status, problem }: ChildAgeSlipProps) {
+function ChildAgeSlip({
+  slug,
+  name,
+  birthYear,
+  age,
+  status,
+  problem,
+}: ChildAgeSlipProps) {
   const copy = PERSON_CHILD_AGE
   return (
-    <Panel id="idade" title={copy.title} lead={copy.lead(name, birthYear !== undefined && age != null)}>
+    <Panel
+      id="idade"
+      title={copy.title}
+      lead={copy.lead(name, birthYear !== undefined && age != null)}
+    >
       {status}
-      {birthYear !== undefined && <p>{age == null ? copy.grown(name) : copy.age(name, age)}</p>}
-      <ActionForm slug={slug} action="nascimento" label={copy.title} busy={copy.saving} problem={problem} className="flex flex-col gap-md">
+      {birthYear !== undefined && (
+        <p>{age == null ? copy.grown(name) : copy.age(name, age)}</p>
+      )}
+      <ActionForm
+        slug={slug}
+        action="nascimento"
+        label={copy.title}
+        busy={copy.saving}
+        problem={problem}
+        className="flex flex-col gap-md"
+      >
         <ActionTextField
           name="ano"
           type="number"
@@ -498,7 +626,13 @@ function ChildAgeSlip({ slug, name, birthYear, age, status, problem }: ChildAgeS
         <Submit variant="commit">{copy.save}</Submit>
       </ActionForm>
       {birthYear !== undefined && (
-        <ActionForm values={{ tirar: 'sim' }} slug={slug} action="nascimento" label={copy.remove} busy={copy.saving}>
+        <ActionForm
+          values={{ tirar: 'sim' }}
+          slug={slug}
+          action="nascimento"
+          label={copy.remove}
+          busy={copy.saving}
+        >
           <Submit variant="link">{copy.remove}</Submit>
         </ActionForm>
       )}
@@ -517,7 +651,11 @@ type CompatibilitySectionProps = {
   compatibility: Compatibility
 }
 
-function CompatibilitySection({ name, viewer, compatibility }: CompatibilitySectionProps) {
+function CompatibilitySection({
+  name,
+  viewer,
+  compatibility,
+}: CompatibilitySectionProps) {
   const { person, others, minShared } = compatibility
   // Her own page speaks to her (#972).
   const own = person === viewer
@@ -532,7 +670,18 @@ function CompatibilitySection({ name, viewer, compatibility }: CompatibilitySect
       {others.length === 0 ? (
         <p className="text-ink-2">{COMPATIBILITY.none(said, minShared)}</p>
       ) : (
-        <TopOthers others={others} row={(other) => <OtherRow key={other.person} other={other} person={person} viewer={viewer} said={said} />} />
+        <TopOthers
+          others={others}
+          row={(other) => (
+            <OtherRow
+              key={other.person}
+              other={other}
+              person={person}
+              viewer={viewer}
+              said={said}
+            />
+          )}
+        />
       )}
     </Panel>
   )
@@ -544,7 +693,13 @@ type Other = Compatibility['others'][number]
  * (#1364): with their films, each ran hundreds of pixels. */
 const OTHERS_OPEN = 5
 
-function TopOthers({ others, row }: { others: readonly Other[]; row: (other: Other) => ReactNode }) {
+function TopOthers({
+  others,
+  row,
+}: {
+  others: readonly Other[]
+  row: (other: Other) => ReactNode
+}) {
   const first = others.slice(0, OTHERS_OPEN)
   const rest = others.slice(OTHERS_OPEN)
   return (
@@ -561,17 +716,35 @@ function TopOthers({ others, row }: { others: readonly Other[]; row: (other: Oth
 
 /** One Pessoa: her name, the agreement, Comparar, and, folded (#1364), the
  * films where the two agree and diverge most. */
-function OtherRow({ other, person, viewer, said }: { other: Other; person: string; viewer: string; said: string | null }) {
+function OtherRow({
+  other,
+  person,
+  viewer,
+  said,
+}: {
+  other: Other
+  person: string
+  viewer: string
+  said: string | null
+}) {
   // The Dono who looks is "Você" on another's page too (#1299).
   const theirs = other.person === viewer ? COMPATIBILITY.you : other.name
   const names = [said ?? COMPATIBILITY.you, theirs] as const
   return (
     <li className="flex flex-col border-rule py-sm not-first:border-t">
       <p className="flex flex-wrap items-center gap-x-sm">
-        <AppLink href={personPath(other.person, other.person === viewer)} className="inline-flex min-h-11 items-center font-semibold text-ink">
+        <AppLink
+          href={personPath(other.person, other.person === viewer)}
+          className="inline-flex min-h-11 items-center font-semibold text-ink"
+        >
           {theirs}
         </AppLink>
-        <Meta parts={[COMPATIBILITY.agreement(other.agreement), COMPATIBILITY.shared(other.shared)]} />
+        <Meta
+          parts={[
+            COMPATIBILITY.agreement(other.agreement),
+            COMPATIBILITY.shared(other.shared),
+          ]}
+        />
         <AppLink
           href={comparePath(person, other.person)}
           aria-label={COMPATIBILITY.compareLabel(other.name)}
@@ -582,15 +755,31 @@ function OtherRow({ other, person, viewer, said }: { other: Other; person: strin
       </p>
       {other.agree.length + other.diverge.length > 0 && (
         <FoldRow summary={COMPATIBILITY.films}>
-          <Films title={COMPATIBILITY.agree} films={other.agree} names={names} />
-          <Films title={COMPATIBILITY.diverge} films={other.diverge} names={names} />
+          <Films
+            title={COMPATIBILITY.agree}
+            films={other.agree}
+            names={names}
+          />
+          <Films
+            title={COMPATIBILITY.diverge}
+            films={other.diverge}
+            names={names}
+          />
         </FoldRow>
       )}
     </li>
   )
 }
 
-function Films({ title, films, names: [mine, theirs] }: { title: string; films: readonly CompatibilityFilm[]; names: readonly [string, string] }) {
+function Films({
+  title,
+  films,
+  names: [mine, theirs],
+}: {
+  title: string
+  films: readonly CompatibilityFilm[]
+  names: readonly [string, string]
+}) {
   if (films.length === 0) return null
   return (
     <div className="flex flex-col gap-2xs">
@@ -599,7 +788,11 @@ function Films({ title, films, names: [mine, theirs] }: { title: string; films: 
         {films.map((film) => (
           <li key={film.filmId} className="flex flex-wrap gap-x-sm">
             <span>{COMPATIBILITY.film(film.title, film.year)}</span>
-            <Meta parts={[COMPATIBILITY.ratings(mine, film.mine, theirs, film.theirs)]} />
+            <Meta
+              parts={[
+                COMPATIBILITY.ratings(mine, film.mine, theirs, film.theirs),
+              ]}
+            />
           </li>
         ))}
       </ul>
@@ -621,7 +814,8 @@ const FAVORITES = {
   down: (title: string) => `Descer ${title}`,
   remove: (title: string) => `Tirar ${title} dos Favoritos`,
   removeShort: 'Tirar',
-  titled: (title: string, year: number | null) => (year === null ? title : `${title} (${year})`),
+  titled: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
 } as const
 
 // Meu gosto's "Quem cuida de você" (#518): the Contas that kept her before she claimed her Pessoa.
@@ -630,7 +824,8 @@ const KEEPERS = {
   title: (n: number) => `Quem cuida de você (${n})`,
   lead: 'Estas contas criaram ou cuidavam da sua Pessoa antes de você entrar. Elas veem e editam o seu gosto e as Sessões em que vocês estiveram juntos.',
   remove: 'Tirar',
-  warning: (name: string) => `${name} deixa de ver e editar a sua Pessoa e as suas Notas.`,
+  warning: (name: string) =>
+    `${name} deixa de ver e editar a sua Pessoa e as suas Notas.`,
   confirm: (name: string) => `Tirar ${name}`,
   busy: 'Tirando…',
 } as const
@@ -638,16 +833,19 @@ const KEEPERS = {
 /** A Nota or a mean of 0,5 to 5, on the scale of 1 to 10, with one
  * decimal at most: "8,5". */
 
-const films = (n: number) => (n === 1 ? '1 filme' : `${n.toLocaleString('pt-BR')} filmes`)
+const films = (n: number) =>
+  n === 1 ? '1 filme' : `${n.toLocaleString('pt-BR')} filmes`
 
 const TASTE_ANALYSIS = {
-  title: (own: boolean, name: string) => (own ? 'Do que você mais gosta' : `Do que ${name} mais gosta`),
+  title: (own: boolean, name: string) =>
+    own ? 'Do que você mais gosta' : `Do que ${name} mais gosta`,
   /** What the slip holds and the median it measures from. */
   lead: (own: boolean, name: string, median: number, ratings: number) => {
     const who = own ? 'você dá' : `${name} dá`
     return `Gêneros, diretores, atores e décadas a que ${who} nota acima da própria mediana (${ratingFromFive(median)}), nas ${ratings.toLocaleString('pt-BR')} Notas.`
   },
-  empty: 'Nenhum gênero, diretor, ator ou década passa da mediana em dois filmes ou mais.',
+  empty:
+    'Nenhum gênero, diretor, ator ou década passa da mediana em dois filmes ou mais.',
   groups: {
     genres: 'Gêneros',
     directors: 'Diretores',
@@ -658,8 +856,10 @@ const TASTE_ANALYSIS = {
   /** The fold of the items past the first five (#1364). */
   seeAll: (n: number) => `Ver todos (${n.toLocaleString('pt-BR')})`,
   /** An item's fold: "Drama · média 9 em 3 filmes". */
-  item: (label: string, mean: number, count: number) => `${label} · média ${ratingFromFive(mean)} em ${films(count)}`,
-  film: (title: string, year: number | null) => (year === null ? title : `${title} (${year})`),
+  item: (label: string, mean: number, count: number) =>
+    `${label} · média ${ratingFromFive(mean)} em ${films(count)}`,
+  film: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
   rating: (rating: number) => `nota ${ratingFromFive(rating)}`,
   /** Under the list, the films an item has beyond the ones shown. */
   more: (n: number) => `e mais ${films(n)}`,
@@ -696,7 +896,12 @@ function FavoritesSlip({
   status?: ReactNode
 }) {
   return (
-    <Panel id="favoritos" title={FAVORITES.title} aside={`${favorites.length}/${FAVORITES_MAX}`} lead={own ? FAVORITES.ownLead : FAVORITES.lead}>
+    <Panel
+      id="favoritos"
+      title={FAVORITES.title}
+      aside={`${favorites.length}/${FAVORITES_MAX}`}
+      lead={own ? FAVORITES.ownLead : FAVORITES.lead}
+    >
       {status}
       {favorites.length === 0 ? (
         <p className="text-ink-2">{FAVORITES.empty}</p>
@@ -727,14 +932,26 @@ function FavoritesEditor({ slug, favorites }: FavoritesEditorProps) {
       {favorites.length > 0 && (
         <ul className="flex flex-col">
           {favorites.map((f, i) => (
-            <FavoriteRow key={f.film} slug={slug} favorite={f} index={i} films={films} />
+            <FavoriteRow
+              key={f.film}
+              slug={slug}
+              favorite={f}
+              index={i}
+              films={films}
+            />
           ))}
         </ul>
       )}
       {favorites.length < FAVORITES_MAX ? (
         // A new list draws a new form: the film just saved leaves the
         // search, so it is not added twice (#1041).
-        <ActionForm values={{ filmes: films.join(','), adicionar: 'sim' }} key={films.join(',')} slug={slug} action="favoritos" label={FAVORITES.add}>
+        <ActionForm
+          values={{ filmes: films.join(','), adicionar: 'sim' }}
+          key={films.join(',')}
+          slug={slug}
+          action="favoritos"
+          label={FAVORITES.add}
+        >
           <TargetField name="filme" label={FAVORITES.film} scope="films" />
           <Submit variant="commit">{FAVORITES.save}</Submit>
         </ActionForm>
@@ -746,22 +963,46 @@ function FavoritesEditor({ slug, favorites }: FavoritesEditorProps) {
 }
 
 /** One Favorito: its title, then up, down and out. */
-function FavoriteRow({ slug, favorite: f, index: i, films }: { slug: string; favorite: Favorite; index: number; films: readonly string[] }) {
+function FavoriteRow({
+  slug,
+  favorite: f,
+  index: i,
+  films,
+}: {
+  slug: string
+  favorite: Favorite
+  index: number
+  films: readonly string[]
+}) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-sm border-rule py-sm not-first:border-t">
-      <span className="min-w-0 flex-1 basis-[200px]">{FAVORITES.titled(f.title, f.year)}</span>
+      <span className="min-w-0 flex-1 basis-[200px]">
+        {FAVORITES.titled(f.title, f.year)}
+      </span>
       <span className="flex flex-wrap gap-xs">
         {i > 0 && (
-          <Change slug={slug} films={moved(films, i, i - 1)} label={FAVORITES.up(f.title)}>
+          <Change
+            slug={slug}
+            films={moved(films, i, i - 1)}
+            label={FAVORITES.up(f.title)}
+          >
             ↑
           </Change>
         )}
         {i < films.length - 1 && (
-          <Change slug={slug} films={moved(films, i, i + 1)} label={FAVORITES.down(f.title)}>
+          <Change
+            slug={slug}
+            films={moved(films, i, i + 1)}
+            label={FAVORITES.down(f.title)}
+          >
             ↓
           </Change>
         )}
-        <Change slug={slug} films={films.filter((film) => film !== f.film)} label={FAVORITES.remove(f.title)}>
+        <Change
+          slug={slug}
+          films={films.filter((film) => film !== f.film)}
+          label={FAVORITES.remove(f.title)}
+        >
           {FAVORITES.removeShort}
         </Change>
       </span>
@@ -770,9 +1011,25 @@ function FavoriteRow({ slug, favorite: f, index: i, films }: { slug: string; fav
 }
 
 /** One button that posts the list as it would be after it. */
-function Change({ slug, films, label, children }: { slug: string; films: readonly string[]; label: string; children: ReactNode }) {
+function Change({
+  slug,
+  films,
+  label,
+  children,
+}: {
+  slug: string
+  films: readonly string[]
+  label: string
+  children: ReactNode
+}) {
   return (
-    <ActionForm values={{ filmes: films.join(',') }} slug={slug} action="favoritos" label={label} className="">
+    <ActionForm
+      values={{ filmes: films.join(',') }}
+      slug={slug}
+      action="favoritos"
+      label={label}
+      className=""
+    >
       <Submit aria-label={label}>{children}</Submit>
     </ActionForm>
   )
@@ -803,13 +1060,17 @@ function KeepersFold({
         <p className="text-meta text-ink-2">{KEEPERS.lead}</p>
         <ul className="flex flex-col gap-sm">
           {keepers.map((keeper) => (
-            <li key={keeper.person} className="flex flex-wrap items-start justify-between gap-sm">
+            <li
+              key={keeper.person}
+              className="flex flex-wrap items-start justify-between gap-sm"
+            >
               <span className="min-h-touch content-center">{keeper.name}</span>
               <details className="group">
                 <summary
                   className={buttonClass({
                     variant: 'secondary',
-                    className: 'list-none group-open:border-2 group-open:border-ink [&::-webkit-details-marker]:hidden',
+                    className:
+                      'list-none group-open:border-2 group-open:border-ink [&::-webkit-details-marker]:hidden',
                   })}
                 >
                   {KEEPERS.remove}
@@ -867,11 +1128,17 @@ function TasteAnalysisSlip({
   name: string
 }) {
   const copy = TASTE_ANALYSIS
-  const entries = GROUPS.flatMap((group) => analysis[group].map((item) => ({ group, item })))
+  const entries = GROUPS.flatMap((group) =>
+    analysis[group].map((item) => ({ group, item })),
+  )
   const first = entries.slice(0, ITEMS_OPEN)
   const rest = entries.slice(ITEMS_OPEN)
   return (
-    <Panel id="analise-do-gosto" title={copy.title(own, name)} lead={copy.lead(own, name, analysis.median, analysis.ratings)}>
+    <Panel
+      id="analise-do-gosto"
+      title={copy.title(own, name)}
+      lead={copy.lead(own, name, analysis.median, analysis.ratings)}
+    >
       {entries.length === 0 && <p className="text-ink-2">{copy.empty}</p>}
       <Groups entries={first} at="" />
       {rest.length > 0 && (
@@ -903,7 +1170,12 @@ function Groups({ entries, at }: { entries: readonly Entry[]; at: string }) {
           {copy.groups[group]}
         </h3>
         {items.map(({ item }, i) => (
-          <TasteFold key={item.key} item={item} label={group === 'decades' ? copy.decade(item.label) : item.label} first={i === 0} />
+          <TasteFold
+            key={item.key}
+            item={item}
+            label={group === 'decades' ? copy.decade(item.label) : item.label}
+            first={i === 0}
+          />
         ))}
       </section>
     )
@@ -911,7 +1183,15 @@ function Groups({ entries, at }: { entries: readonly Entry[]; at: string }) {
 }
 
 /** One item: its mean and count on the fold, its films inside. */
-function TasteFold({ item, label, first }: { item: TasteItem; label: string; first: boolean }) {
+function TasteFold({
+  item,
+  label,
+  first,
+}: {
+  item: TasteItem
+  label: string
+  first: boolean
+}) {
   const copy = TASTE_ANALYSIS
   const hidden = item.count - item.films.length
   return (
@@ -924,7 +1204,9 @@ function TasteFold({ item, label, first }: { item: TasteItem; label: string; fir
           </Item>
         ))}
       </ul>
-      {hidden > 0 && <p className="text-meta text-ink-2">{copy.more(hidden)}</p>}
+      {hidden > 0 && (
+        <p className="text-meta text-ink-2">{copy.more(hidden)}</p>
+      )}
     </FoldRow>
   )
 }
@@ -962,9 +1244,13 @@ function useRefusedField(id: string): FieldProblem | null {
 
 /** What a save or a Tirar did, by the ficha that posted it: "Veto
  * gravado.". */
-const noticeIn = (spot: string | undefined, notice: PersonNotice): string | undefined => {
+const noticeIn = (
+  spot: string | undefined,
+  notice: PersonNotice,
+): string | undefined => {
   if (spot === undefined) return undefined
-  const words: Partial<Record<string, Partial<Record<PersonNotice, string>>>> = PERSON.savedIn
+  const words: Partial<Record<string, Partial<Record<PersonNotice, string>>>> =
+    PERSON.savedIn
   return words[spot]?.[notice]
 }
 
@@ -979,8 +1265,12 @@ function useSourceHint(fallback: string) {
 function useAnswerText() {
   const { name, spot, problem } = useContext(PostedAt)
   return {
-    notice: (notice: PersonNotice) => noticeIn(spot, notice) ?? PERSON.notices(name)[notice],
-    refusal: (refusal: PersonRefusal) => (refusal === 'pedido' && problem ? PERSON.fieldProblem(problem) : PERSON.refusals(name)[refusal]),
+    notice: (notice: PersonNotice) =>
+      noticeIn(spot, notice) ?? PERSON.notices(name)[notice],
+    refusal: (refusal: PersonRefusal) =>
+      refusal === 'pedido' && problem
+        ? PERSON.fieldProblem(problem)
+        : PERSON.refusals(name)[refusal],
   }
 }
 
@@ -1091,15 +1381,21 @@ export function PersonScreen({
       className={`ds-bridge mx-auto flex max-w-page flex-col gap-6 bg-canvas px-4 pt-2 pb-10 font-ui text-fg min-[900px]:pt-6 ${own ? '' : 'min-[900px]:max-w-wide'}`}
     >
       {banner}
-      <ScreenBackLink back={own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }} />
+      <ScreenBackLink
+        back={own ? YOU_BACK : { href: '/pessoas', label: PERSON.back }}
+      />
       {shown === null ? (
         <Alert>{PERSON.unavailable}</Alert>
       ) : (
-        <PostedAt.Provider value={{ spot, notice, refusal, problem, name: shown.name, own }}>
+        <PostedAt.Provider
+          value={{ spot, notice, refusal, problem, name: shown.name, own }}
+        >
           <ActionForms name={shown.name}>
             <EditingItem initial={editing} saved={saved}>
               <PersonHeader slug={slug} page={shown} own={own} part={tab} />
-              {own && (tab === 'gosto' || tab === 'disse') && <MyTasteTabs current={tab} />}
+              {own && (tab === 'gosto' || tab === 'disse') && (
+                <MyTasteTabs current={tab} />
+              )}
               <PersonColumns
                 slug={slug}
                 page={shown}
@@ -1109,7 +1405,17 @@ export function PersonScreen({
                 trakt={trakt}
                 pending={pending}
                 taste={taste}
-                shows={shows && <ShowProgress shows={shows} where="pessoa" done={showDone} finished slip={own} />}
+                shows={
+                  shows && (
+                    <ShowProgress
+                      shows={shows}
+                      where="pessoa"
+                      done={showDone}
+                      finished
+                      slip={own}
+                    />
+                  )
+                }
                 programs={programs}
                 stremio={stremio}
                 profile={profile}
@@ -1130,7 +1436,9 @@ export function PersonScreen({
 /** A child under 13 is not asked the taste questions (#1299): she does
  * not read them, and a Dono answering for her would only guess. */
 function askable(page: PersonPage): PersonPage {
-  return page.childAge != null && page.childAge < 13 ? { ...page, openQuestions: [] } : page
+  return page.childAge != null && page.childAge < 13
+    ? { ...page, openQuestions: [] }
+    : page
 }
 
 type PersonColumnsProps = {
@@ -1190,7 +1498,15 @@ function PersonColumns({
       status={<SpotStatus id="favoritos" />}
     />
   )
-  const notes = <NotesAndCompatibility slug={slug} page={page} own={own} pending={pending} trakt={trakt} />
+  const notes = (
+    <NotesAndCompatibility
+      slug={slug}
+      page={page}
+      own={own}
+      pending={pending}
+      trakt={trakt}
+    />
+  )
   if (own)
     return (
       <OwnTab
@@ -1210,7 +1526,12 @@ function PersonColumns({
         push={push}
         keepers={
           page.keepers && (
-            <KeepersFold slug={slug} keepers={page.keepers} open={posted === 'cuidam' || undefined} status={<SpotStatus id="cuidam" />} />
+            <KeepersFold
+              slug={slug}
+              keepers={page.keepers}
+              open={posted === 'cuidam' || undefined}
+              status={<SpotStatus id="cuidam" />}
+            />
           )
         }
       >
@@ -1223,7 +1544,13 @@ function PersonColumns({
         <div className={column}>
           {favorites}
           {!page.owner && (
-            <ChildAgeSlip slug={slug} name={page.name} birthYear={page.birthYear} age={page.childAge} status={<SpotStatus id="idade" />} />
+            <ChildAgeSlip
+              slug={slug}
+              name={page.name}
+              birthYear={page.birthYear}
+              age={page.childAge}
+              status={<SpotStatus id="idade" />}
+            />
           )}
           <Taste slug={slug} page={page} />
           {stremio}
@@ -1234,7 +1561,11 @@ function PersonColumns({
           {notes}
         </div>
       </div>
-      <Refine slug={slug} page={page} open={posted !== undefined && REFINE.has(posted)} />
+      <Refine
+        slug={slug}
+        page={page}
+        open={posted !== undefined && REFINE.has(posted)}
+      />
       {!page.owner && <ClaimLinkRow slug={slug} name={page.name} />}
       <RemovePerson slug={slug} page={page} />
     </>
@@ -1297,7 +1628,15 @@ function OwnTab(props: OwnTabProps) {
 }
 
 /** Meu gosto's Gosto (#926). */
-function TasteTab({ slug, page, pending, taste, favorites, notes, programs }: OwnTabProps) {
+function TasteTab({
+  slug,
+  page,
+  pending,
+  taste,
+  favorites,
+  notes,
+  programs,
+}: OwnTabProps) {
   // Her shows are Hoje's Continuar assistindo, not here too (#1419).
   return (
     <div className={column}>
@@ -1313,11 +1652,23 @@ function TasteTab({ slug, page, pending, taste, favorites, notes, programs }: Ow
 
 /** Meu gosto's Conta (#926), with her Avisos (#1364): Excluir minha conta
  * closes it, apart. */
-function AccountTab({ slug, name, profile, push, keepers, children }: OwnTabProps & { name: string }) {
+function AccountTab({
+  slug,
+  name,
+  profile,
+  push,
+  keepers,
+  children,
+}: OwnTabProps & { name: string }) {
   const problem = useRefusedField('nome')
   return (
     <div className={column}>
-      <NameSlip slug={slug} name={name} status={<SpotStatus id="nome" />} problem={problem} />
+      <NameSlip
+        slug={slug}
+        name={name}
+        status={<SpotStatus id="nome" />}
+        problem={problem}
+      />
       {profile}
       {push !== undefined && <PushSettings initial={push} />}
       {keepers}
@@ -1344,9 +1695,27 @@ function NotesAndCompatibility({
 }) {
   return (
     <>
-      <Notes slug={slug} own={own} page={page} pending={own ? pending : 0} trakt={own ? trakt : null} />
-      {page.tasteAnalysis && <TasteAnalysisSlip analysis={page.tasteAnalysis} own={own} name={page.name} />}
-      {page.compatibility && <CompatibilitySection name={page.name} viewer={page.viewer.person} compatibility={page.compatibility} />}
+      <Notes
+        slug={slug}
+        own={own}
+        page={page}
+        pending={own ? pending : 0}
+        trakt={own ? trakt : null}
+      />
+      {page.tasteAnalysis && (
+        <TasteAnalysisSlip
+          analysis={page.tasteAnalysis}
+          own={own}
+          name={page.name}
+        />
+      )}
+      {page.compatibility && (
+        <CompatibilitySection
+          name={page.name}
+          viewer={page.viewer.person}
+          compatibility={page.compatibility}
+        />
+      )}
     </>
   )
 }
@@ -1358,7 +1727,10 @@ function TraktStatus({ state }: { state: 'connected' | 'disconnected' }) {
   return (
     <p className="text-meta text-ink-2">
       {trakt.state(state === 'connected')} ·{' '}
-      <AppLink href={TRAKT_PATH} className="text-ink underline underline-offset-3">
+      <AppLink
+        href={TRAKT_PATH}
+        className="text-ink underline underline-offset-3"
+      >
         {trakt.link(state === 'connected')}
       </AppLink>
     </p>
@@ -1417,10 +1789,18 @@ function PersonHeader({
         {/* The sticker beside the h1, not in it: the heading is her name
             alone (#273). */}
         <div className="flex flex-wrap items-center gap-sm">
-          <h1 className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">{own ? ownTitle(part) : page.name}</h1>
+          <h1 className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide">
+            {own ? ownTitle(part) : page.name}
+          </h1>
           {!own && page.owner && <OwnerTag />}
         </div>
-        {own ? ownTitle(part) === PERSON.myTaste && <Meta parts={[PERSON.ownName(page.name, page.aliases)]} /> : <Summary slug={slug} page={page} />}
+        {own ? (
+          ownTitle(part) === PERSON.myTaste && (
+            <Meta parts={[PERSON.ownName(page.name, page.aliases)]} />
+          )
+        ) : (
+          <Summary slug={slug} page={page} />
+        )}
       </div>
       {here && refusal && (
         <Alert>
@@ -1434,7 +1814,12 @@ function PersonHeader({
 }
 
 /** Her own page's title: Meu gosto, or the page Dados or Conta (#1419). */
-const ownTitle = (part: MyTastePart) => (part === 'dados' ? PERSON.myDataPage : part === 'conta' ? PERSON.accountPage : PERSON.myTaste)
+const ownTitle = (part: MyTastePart) =>
+  part === 'dados'
+    ? PERSON.myDataPage
+    : part === 'conta'
+      ? PERSON.accountPage
+      : PERSON.myTaste
 
 /** After a CSV that did not come, the two downloads again, inside the
  * alert that says so (#276). */
@@ -1467,7 +1852,9 @@ function summaryCounts(page: PersonPage) {
   return [
     notes > 0 ? summary.notes(notes) : null,
     page.vetoes.length > 0 ? summary.vetoes(page.vetoes.length) : null,
-    page.openQuestions.length > 0 ? summary.questions(page.openQuestions.length) : null,
+    page.openQuestions.length > 0
+      ? summary.questions(page.openQuestions.length)
+      : null,
     page.sessions.total > 0 ? summary.sessions(page.sessions.total) : null,
   ].filter((part) => part !== null)
 }
@@ -1495,10 +1882,20 @@ function Summary({ slug, page }: { slug: string; page: PersonPage }) {
 /** The page's one next step (#273): its label, and its button. On another
  * Pessoa's page it is the screen's velvet; in Meu gosto's glance, a ficha
  * among the page's own, it is the secondary (#1350). */
-function NextStep({ step, href, variant = 'primary' }: { step: string; href: string; variant?: 'primary' | 'secondary' }) {
+function NextStep({
+  step,
+  href,
+  variant = 'primary',
+}: {
+  step: string
+  href: string
+  variant?: 'primary' | 'secondary'
+}) {
   return (
     <div className="mt-sm flex flex-col items-start gap-xs">
-      <span className="font-display text-label text-ink-2 uppercase">{PERSON.summary.next}</span>
+      <span className="font-display text-label text-ink-2 uppercase">
+        {PERSON.summary.next}
+      </span>
       <AppLink href={href} className={buttonClass({ variant })}>
         {step}
       </AppLink>
@@ -1516,7 +1913,8 @@ const HIGH_NOTE = 4
 function likesOf(page: PersonPage): string | null {
   const { summary } = PERSON
   const { genres = [], directors = [] } = page.likes ?? {}
-  if (genres.length + directors.length > 0) return summary.likes(page.name, genres, directors)
+  if (genres.length + directors.length > 0)
+    return summary.likes(page.name, genres, directors)
   const titles = (page.ratings ?? [])
     .filter((r) => r.rating >= HIGH_NOTE && r.title !== null)
     .toSorted((a, b) => b.rating - a.rating)
@@ -1532,12 +1930,18 @@ function nextStep(slug: string, page: PersonPage): [string, string] | null {
   const { steps } = PERSON.summary
   // Without an account (no Dono) and without history (#1101): someone
   // keeps her, and rates what she saw for her.
-  if (page.ratings?.length === 0 && page.ratingMode && !page.imported) return [steps.rate(page.name), ratingModeFor(slug, page.childAge ?? undefined)]
-  if (page.ratings?.length === 0) return [steps.import(page.name), importsPath(slug, false)]
+  if (page.ratings?.length === 0 && page.ratingMode && !page.imported)
+    return [
+      steps.rate(page.name),
+      ratingModeFor(slug, page.childAge ?? undefined),
+    ]
+  if (page.ratings?.length === 0)
+    return [steps.import(page.name), importsPath(slug, false)]
   // The open questions are the first ficha right below, with their own
   // answers: a button to them would be a second call for the same thing.
   if (page.openQuestions.length > 0) return null
-  if (page.vetoes.length === 0) return [steps.veto(page.name), '#acrescentar-veto']
+  if (page.vetoes.length === 0)
+    return [steps.veto(page.name), '#acrescentar-veto']
   const attendees = new URLSearchParams({
     presentes: [page.viewer.person, slug].join(','),
   })
@@ -1555,7 +1959,15 @@ function SessionsWith({ page }: { page: PersonPage }) {
       id="sessoes"
       title={copy.title(page.name)}
       aside={String(total)}
-      lead={satisfaction === null ? copy.noReaction(page.name) : copy.satisfaction(page.name, satisfaction.value, satisfaction.sessions)}
+      lead={
+        satisfaction === null
+          ? copy.noReaction(page.name)
+          : copy.satisfaction(
+              page.name,
+              satisfaction.value,
+              satisfaction.sessions,
+            )
+      }
     >
       <ul className="flex flex-col">
         {recent.map((s) => (
@@ -1564,8 +1976,17 @@ function SessionsWith({ page }: { page: PersonPage }) {
               href={sessionPath(s.id)}
               className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
             >
-              <span className="font-semibold">{s.chosen === null ? copy.nothingChosen : (s.chosen.title ?? copy.outsideCatalog)}</span>
-              <Meta parts={[weekdayDate(s.date), s.chosen ? copy.reaction(s.reaction) : null]} />
+              <span className="font-semibold">
+                {s.chosen === null
+                  ? copy.nothingChosen
+                  : (s.chosen.title ?? copy.outsideCatalog)}
+              </span>
+              <Meta
+                parts={[
+                  weekdayDate(s.date),
+                  s.chosen ? copy.reaction(s.reaction) : null,
+                ]}
+              />
             </AppLink>
           </li>
         ))}
@@ -1590,12 +2011,19 @@ function Notes({ slug, own, page, pending, trakt }: NotesProps) {
   const { notes } = PERSON
   const { ratings } = page
   return (
-    <Panel id="notas" title={notes.title} aside={notesCount(page)} lead={notesApart(page, own)}>
+    <Panel
+      id="notas"
+      title={notes.title}
+      aside={notesCount(page)}
+      lead={notesApart(page, own)}
+    >
       {pending > 0 && <Pending pending={pending} />}
       <NotesStatus page={page} own={own} />
       <NotesLinks slug={slug} own={own} page={page} />
       {trakt && <TraktStatus state={trakt} />}
-      {ratings !== null && ratings.length > 0 && <NotesList slug={slug} own={own} page={page} ratings={ratings} />}
+      {ratings !== null && ratings.length > 0 && (
+        <NotesList slug={slug} own={own} page={page} ratings={ratings} />
+      )}
     </Panel>
   )
 }
@@ -1623,10 +2051,16 @@ function NotesStatus({ page, own }: { page: PersonPage; own: boolean }) {
   return (
     <>
       {ratings === null && <p className="text-ink-2">{notes.noDatabase}</p>}
-      {ratings?.length === 0 && <p className="text-ink-2">{notes.empty(own, page.name)}</p>}
+      {ratings?.length === 0 && (
+        <p className="text-ink-2">{notes.empty(own, page.name)}</p>
+      )}
       {predictionError && (
         <p className="text-meta text-ink-2">
-          {notes.predictionError(predictionError.meanAbsoluteError, predictionError.films, own ? null : page.name)}
+          {notes.predictionError(
+            predictionError.meanAbsoluteError,
+            predictionError.films,
+            own ? null : page.name,
+          )}
         </p>
       )}
     </>
@@ -1635,7 +2069,15 @@ function NotesStatus({ page, own }: { page: PersonPage; own: boolean }) {
 
 /** Where her Notas come from and go: Dar notas, the rating mode, the
  * Diário, the import and her Estatísticas. */
-function NotesLinks({ slug, own, page }: { slug: string; own: boolean; page: PersonPage }) {
+function NotesLinks({
+  slug,
+  own,
+  page,
+}: {
+  slug: string
+  own: boolean
+  page: PersonPage
+}) {
   const { notes } = PERSON
   const option = buttonClass({ variant: 'secondary' })
   // Meu gosto keeps Dar notas and the import (#1419, #1456): the Diário
@@ -1655,7 +2097,10 @@ function NotesLinks({ slug, own, page }: { slug: string; own: boolean; page: Per
   return (
     <div className="flex flex-wrap items-center gap-xs">
       {page.ratingMode && (
-        <AppLink href={ratingModeFor(slug, page.childAge ?? undefined)} className={option}>
+        <AppLink
+          href={ratingModeFor(slug, page.childAge ?? undefined)}
+          className={option}
+        >
           {notes.ratingMode(page.name)}
         </AppLink>
       )}
@@ -1676,7 +2121,10 @@ function Pending({ pending }: { pending: number }) {
     // A plain notice, not an orange pill (#1299): orange is no state here.
     <Notice>
       <span>{notes.pending(pending)}</span>{' '}
-      <AppLink href={QUEUE_PATH} className="text-fg underline underline-offset-3">
+      <AppLink
+        href={QUEUE_PATH}
+        className="text-fg underline underline-offset-3"
+      >
         {notes.resolve}
       </AppLink>
     </Notice>
@@ -1688,7 +2136,17 @@ function Pending({ pending }: { pending: number }) {
  * holds (Dar notas, a Já visto with a Nota) can be taken out, and the one
  * it covered, if any, counts again. An imported one leaves with its
  * import (#274). */
-function NotesList({ slug, own, page, ratings }: { slug: string; own: boolean; page: PersonPage; ratings: NonNullable<PersonPage['ratings']> }) {
+function NotesList({
+  slug,
+  own,
+  page,
+  ratings,
+}: {
+  slug: string
+  own: boolean
+  page: PersonPage
+  ratings: NonNullable<PersonPage['ratings']>
+}) {
   const { notes } = PERSON
   const inFile = new Set(page.seen.map((s) => s.factId))
   return (
@@ -1710,12 +2168,25 @@ function NotesList({ slug, own, page, ratings }: { slug: string; own: boolean; p
                       {notes.change}
                     </AppLink>
                   )}
-                  {inFile.has(r.factId) && <RemoveForm slug={slug} what="seen" id={r.factId} label={notes.removeWhat(title)} />}
+                  {inFile.has(r.factId) && (
+                    <RemoveForm
+                      slug={slug}
+                      what="seen"
+                      id={r.factId}
+                      label={notes.removeWhat(title)}
+                    />
+                  )}
                 </span>
               }
             >
               <FilmTitle title={title} />
-              <Meta parts={[PERSON.ratingText(r.rating), shortDate(r.date), PERSON.ratingSource(r.rating, r.source, page.name)]} />
+              <Meta
+                parts={[
+                  PERSON.ratingText(r.rating),
+                  shortDate(r.date),
+                  PERSON.ratingSource(r.rating, r.source, page.name),
+                ]}
+              />
             </Item>
           )
         })}
@@ -1730,11 +2201,13 @@ function NotesList({ slug, own, page, ratings }: { slug: string; own: boolean; p
 const SITE_RATINGS = 'notas no site'
 
 /** The Já vistos her page lists: what she said she saw, not her Notas. */
-const seenOf = (page: PersonPage) => page.seen.filter((s) => s.source !== SITE_RATINGS || s.rating === null)
+const seenOf = (page: PersonPage) =>
+  page.seen.filter((s) => s.source !== SITE_RATINGS || s.rating === null)
 
 /** Relatos have a ficha where a form can add one or one was told: not on
  * the Dono's own page until another Dono tells something. */
-const hasReports = (page: PersonPage) => page.person !== page.viewer.person || page.reports.length > 0
+const hasReports = (page: PersonPage) =>
+  page.person !== page.viewer.person || page.reports.length > 0
 
 /** The fichas of her taste with how many each holds: what Meu gosto's
  * glance and contents count. */
@@ -1743,7 +2216,9 @@ function tasteParts(page: PersonPage) {
     ['perguntas', PERSON.questions.title, page.openQuestions.length],
     ['vetos', PERSON.vetoes.title, page.vetoes.length],
     ['declarados', PERSON.stated.title, page.stated.length],
-    ...(hasReports(page) ? [['relatos', PERSON.reports.title, page.reports.length] as const] : []),
+    ...(hasReports(page)
+      ? [['relatos', PERSON.reports.title, page.reports.length] as const]
+      : []),
     ['vistos', PERSON.seen.title, seenOf(page).length],
   ] as const
 }
@@ -1752,7 +2227,12 @@ function tasteParts(page: PersonPage) {
  * the queue, then Notas to the goal, then the open questions, else a
  * Sessão. The connector is not here (#1044): someone who comes to log
  * films would read it as the page's main step. Dados e apps offers it. */
-function nextStepOf(page: PersonPage, pending: number, notes: number, goal: number | undefined): readonly [string, string] {
+function nextStepOf(
+  page: PersonPage,
+  pending: number,
+  notes: number,
+  goal: number | undefined,
+): readonly [string, string] {
   const { steps } = PERSON.glance
   if (pending > 0) return [steps.queue(pending), QUEUE_PATH]
   if (goal !== undefined && notes < goal) return [steps.rate, RATING_MODE_PATH]
@@ -1779,7 +2259,15 @@ function NotesCount({ notes, goal }: { notes: number; goal?: number }) {
 /** Meu gosto's opening ficha: how many Notas (and how many to the goal), what
  * they say she likes, and the one next step. What she said of her taste is
  * the row of counts under it, not a line here too (#1364). */
-function Glance({ page, pending, taste }: { page: PersonPage; pending: number; taste: TasteSummary | null }) {
+function Glance({
+  page,
+  pending,
+  taste,
+}: {
+  page: PersonPage
+  pending: number
+  taste: TasteSummary | null
+}) {
   const { glance } = PERSON
   // The count of her scale, as every screen says it (#923).
   const notes = page.progress?.rated ?? page.ratings?.length ?? 0
@@ -1788,7 +2276,9 @@ function Glance({ page, pending, taste }: { page: PersonPage; pending: number; t
   return (
     <Panel id="olhada" title={glance.title}>
       <NotesCount notes={notes} goal={goal} />
-      {taste && taste.genres.length + taste.directors.length > 0 && <p>{glance.likes(taste.genres, taste.directors)}</p>}
+      {taste && taste.genres.length + taste.directors.length > 0 && (
+        <p>{glance.likes(taste.genres, taste.directors)}</p>
+      )}
       <NextStep step={step} href={href} variant="secondary" />
     </Panel>
   )
@@ -1823,8 +2313,12 @@ function Contents({ page }: { page: PersonPage }) {
  * the tab they are in (#1419). */
 function contentsOf(page: PersonPage) {
   const parts = tasteParts(page).filter(([, , n]) => n > 0)
-  const said = parts.filter(([id]) => SAID.has(id)).reduce((sum, [, , n]) => sum + n, 0)
-  const here: (readonly [string, string, number])[] = parts.filter(([id]) => !SAID.has(id))
+  const said = parts
+    .filter(([id]) => SAID.has(id))
+    .reduce((sum, [, , n]) => sum + n, 0)
+  const here: (readonly [string, string, number])[] = parts.filter(
+    ([id]) => !SAID.has(id),
+  )
   return said > 0 ? [...here, ['disse', PERSON.said, said] as const] : here
 }
 
@@ -1837,14 +2331,24 @@ const SAID = new Set(['vetos', 'declarados', 'relatos'])
 /** What the Dono acts on, in that order (#273): the open questions (only
  * when there is one), the Vetos (always: the strongest thing she can say;
  * on Meu gosto, in O que você disse), the Já vistos without a Nota. */
-function Taste({ slug, page, vetoes = true }: { slug: string; page: PersonPage; vetoes?: boolean }) {
+function Taste({
+  slug,
+  page,
+  vetoes = true,
+}: {
+  slug: string
+  page: PersonPage
+  vetoes?: boolean
+}) {
   const { spot } = useContext(PostedAt)
   const posted = spot
   return (
     <>
       {/* Only with a question, or right after the last one left: it
           says so there. */}
-      {(page.openQuestions.length > 0 || posted === 'perguntas') && <OpenQuestions slug={slug} page={page} />}
+      {(page.openQuestions.length > 0 || posted === 'perguntas') && (
+        <OpenQuestions slug={slug} page={page} />
+      )}
       {vetoes && <Vetoes slug={slug} page={page} />}
       {/* A plain slip even while empty, like the Vetos: its add fold is
           the one step to a Já visto (#273). */}
@@ -1855,7 +2359,15 @@ function Taste({ slug, page, vetoes = true }: { slug: string; page: PersonPage; 
 
 /** "Afinar", folded: the Declarados, Relatos, Como o app escolhe and
  * Acesso, each with how many it holds on the fold's summary. */
-function Refine({ slug, page, open }: { slug: string; page: PersonPage; open: boolean }) {
+function Refine({
+  slug,
+  page,
+  open,
+}: {
+  slug: string
+  page: PersonPage
+  open: boolean
+}) {
   const own = page.person === page.viewer.person
   const access = !own && page.viewer.admin && page.access !== undefined
   const reports = hasReports(page)
@@ -1865,7 +2377,13 @@ function Refine({ slug, page, open }: { slug: string; page: PersonPage; open: bo
     ...(access ? [[PERSON.access.title, 0] as const] : []),
   ]
   return (
-    <FoldRow id="afinar" summary={PERSON.refine(refine.map(([title, n]) => (n > 0 ? `${title} (${n})` : title)))} open={open || undefined}>
+    <FoldRow
+      id="afinar"
+      summary={PERSON.refine(
+        refine.map(([title, n]) => (n > 0 ? `${title} (${n})` : title)),
+      )}
+      open={open || undefined}
+    >
       <div className="grid gap-2xl min-[900px]:grid-cols-2 min-[900px]:items-start">
         <RefineParts slug={slug} page={page} />
       </div>
@@ -1883,9 +2401,21 @@ function RefineParts({ slug, page }: Part) {
     <>
       {!own && <ChoiceSettingsRow page={page} />}
       <div className="flex min-w-0 flex-col gap-2xl">
-        <Statements slug={slug} kind="stated" own={own} items={page.stated} source={PERSON.stated.source} />
+        <Statements
+          slug={slug}
+          kind="stated"
+          own={own}
+          items={page.stated}
+          source={PERSON.stated.source}
+        />
         {hasReports(page) && (
-          <Statements slug={slug} kind="report" own={own} items={page.reports} source={own ? null : PERSON.reports.source(page.viewer.name)} />
+          <Statements
+            slug={slug}
+            kind="report"
+            own={own}
+            items={page.reports}
+            source={own ? null : PERSON.reports.source(page.viewer.name)}
+          />
         )}
         {access && <Access slug={slug} page={page} />}
       </div>
@@ -1904,7 +2434,9 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
   const { choice } = PERSON
   return (
     <div className="flex flex-col items-start">
-      <p className="text-meta text-pretty text-ink-2">{own ? choice.ownText : choice.text(page.name)}</p>
+      <p className="text-meta text-pretty text-ink-2">
+        {own ? choice.ownText : choice.text(page.name)}
+      </p>
       <AppLink
         href={own ? CHOICE_PATH : choicePathOf(page.person)}
         className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
@@ -1924,7 +2456,11 @@ const countOf = (items: readonly unknown[]) => String(items.length)
 function OpenQuestions({ slug, page }: Part) {
   const { questions } = PERSON
   return (
-    <Panel id="perguntas" title={questions.title} aside={countOf(page.openQuestions)}>
+    <Panel
+      id="perguntas"
+      title={questions.title}
+      aside={countOf(page.openQuestions)}
+    >
       <SpotStatus id="perguntas" />
       <Items empty={questions.empty}>
         {page.openQuestions.map((q) => (
@@ -1940,7 +2476,15 @@ type OpenQuestion = PersonPage['openQuestions'][number]
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** One tap's answer to a question: "Curte" or "Não curte". */
-function QuickAnswer({ slug, q, reaction }: { slug: string; q: OpenQuestion; reaction: 'like' | 'dislike' }) {
+function QuickAnswer({
+  slug,
+  q,
+  reaction,
+}: {
+  slug: string
+  q: OpenQuestion
+  reaction: 'like' | 'dislike'
+}) {
   const { questions } = PERSON
   const about = q.label ?? null
   const like = reaction === 'like'
@@ -1948,7 +2492,9 @@ function QuickAnswer({ slug, q, reaction }: { slug: string; q: OpenQuestion; rea
     <ActionForm
       values={{
         pergunta: q.factId,
-        texto: like ? questions.likesText(about) : questions.dislikesText(about),
+        texto: like
+          ? questions.likesText(about)
+          : questions.dislikesText(about),
         reacao: q.subject?.startsWith('Q') === true ? reaction : undefined,
       }}
       slug={slug}
@@ -1956,14 +2502,24 @@ function QuickAnswer({ slug, q, reaction }: { slug: string; q: OpenQuestion; rea
       className="flex"
       label={`${like ? questions.likes : questions.dislikes}: ${q.text}`}
     >
-      <Submit className="">{like ? questions.likes : questions.dislikes}</Submit>
+      <Submit className="">
+        {like ? questions.likes : questions.dislikes}
+      </Submit>
     </ActionForm>
   )
 }
 
 /** An open question: the quick answers, "Pular" and, folded, the answer
  * in words. */
-function Question({ slug, name, q }: { slug: string; name: string; q: OpenQuestion }) {
+function Question({
+  slug,
+  name,
+  q,
+}: {
+  slug: string
+  name: string
+  q: OpenQuestion
+}) {
   const { questions } = PERSON
   return (
     <Item>
@@ -1998,14 +2554,36 @@ function Question({ slug, name, q }: { slug: string; name: string; q: OpenQuesti
 
 /** The answer in words, folded, with the reaction when the question is
  * about an entity. */
-function LongAnswer({ slug, name, q }: { slug: string; name: string; q: OpenQuestion }) {
+function LongAnswer({
+  slug,
+  name,
+  q,
+}: {
+  slug: string
+  name: string
+  q: OpenQuestion
+}) {
   const { questions } = PERSON
   return (
     <FoldRow summary={questions.answer}>
-      <ActionForm values={{ pergunta: q.factId }} slug={slug} action="responder" label={`${questions.answer}: ${q.text}`}>
-        <ActionTextField name="texto" label={questions.answerText(name)} required />
+      <ActionForm
+        values={{ pergunta: q.factId }}
+        slug={slug}
+        action="responder"
+        label={`${questions.answer}: ${q.text}`}
+      >
+        <ActionTextField
+          name="texto"
+          label={questions.answerText(name)}
+          required
+        />
         {q.subject?.startsWith('Q') === true && (
-          <SelectField name="reacao" label={PERSON.reaction} hint={q.label ?? q.subject ?? undefined} options={REACTION_OPTIONS} />
+          <SelectField
+            name="reacao"
+            label={PERSON.reaction}
+            hint={q.label ?? q.subject ?? undefined}
+            options={REACTION_OPTIONS}
+          />
         )}
         <Submit variant="commit">{PERSON.save}</Submit>
       </ActionForm>
@@ -2037,10 +2615,29 @@ function Vetoes({ slug, page }: Part) {
         ))}
       </TopList>
       {!editingIn(page.vetoes) && (
-        <FoldRow id="acrescentar-veto" summary={vetoes.add} open={refused !== null || undefined}>
-          <ActionForm slug={slug} action="vetar" label={vetoes.add} problem={refused}>
-            <ActionTextField name="texto" label={vetoes.text} hint={vetoes.textHint} placeholder={vetoes.placeholder} />
-            <TargetField name="alvo" label={PERSON.target} scope="all" groups={page.tagGroups} />
+        <FoldRow
+          id="acrescentar-veto"
+          summary={vetoes.add}
+          open={refused !== null || undefined}
+        >
+          <ActionForm
+            slug={slug}
+            action="vetar"
+            label={vetoes.add}
+            problem={refused}
+          >
+            <ActionTextField
+              name="texto"
+              label={vetoes.text}
+              hint={vetoes.textHint}
+              placeholder={vetoes.placeholder}
+            />
+            <TargetField
+              name="alvo"
+              label={PERSON.target}
+              scope="all"
+              groups={page.tagGroups}
+            />
             {/* Below a rule, apart from the group pills (#273). */}
             <div className="border-t border-rule pt-xl">
               <Submit variant="primary">{vetoes.save}</Submit>
@@ -2054,8 +2651,11 @@ function Vetoes({ slug, page }: Part) {
 
 /** Where a Declarado or Relato lives: her file, an import or a Feedback. */
 function originOf(kind: 'stated' | 'report', s: Statement) {
-  if (s.factId.startsWith(kind === 'stated' ? 'declarados:' : 'relatos:')) return 'file'
-  return s.factId.startsWith('feedback:') ? PERSON.fromFeedback : PERSON.imported
+  if (s.factId.startsWith(kind === 'stated' ? 'declarados:' : 'relatos:'))
+    return 'file'
+  return s.factId.startsWith('feedback:')
+    ? PERSON.fromFeedback
+    : PERSON.imported
 }
 
 /** What the Declarado is about, in words, its title the link to the film
@@ -2063,7 +2663,9 @@ function originOf(kind: 'stated' | 'report', s: Statement) {
  * Lia Couto", "só menciona a tag “chuva”". */
 function StatementTarget({ s }: { s: Statement }) {
   if (s.target === null) return null
-  const reaction = s.reaction ? PERSON.reactions[s.reaction as Reaction] : PERSON.about
+  const reaction = s.reaction
+    ? PERSON.reactions[s.reaction as Reaction]
+    : PERSON.about
   // A film stays in the app; an entity leaves for the Wikidata.
   const away = !s.target.startsWith('tt')
   return (
@@ -2102,21 +2704,41 @@ function Statements({
   const refused = useRefusedField(id)
   const editingIn = useEditingIn()
   return (
-    <Panel id={id} title={copy.title} aside={countOf(items)} lead={own ? copy.ownLead : copy.lead(name)}>
+    <Panel
+      id={id}
+      title={copy.title}
+      aside={countOf(items)}
+      lead={own ? copy.ownLead : copy.lead(name)}
+    >
       <SpotStatus id={id} />
       <TopList items={items} spot={id} empty={copy.empty}>
         {items.map((s) => (
           <StatementItem key={s.factId} slug={slug} kind={kind} s={s} />
         ))}
       </TopList>
-      {source !== null && !editingIn(items) && <AddStatement slug={slug} kind={kind} source={source} refused={refused} />}
+      {source !== null && !editingIn(items) && (
+        <AddStatement
+          slug={slug}
+          kind={kind}
+          source={source}
+          refused={refused}
+        />
+      )}
     </Panel>
   )
 }
 
 /** A Declarado or Relato: its text, Força, target and source; "Tirar"
  * when it came by a form, the file's word when it did not. */
-function StatementItem({ slug, kind, s }: { slug: string; kind: 'stated' | 'report'; s: Statement }) {
+function StatementItem({
+  slug,
+  kind,
+  s,
+}: {
+  slug: string
+  kind: 'stated' | 'report'
+  s: Statement
+}) {
   const origin = originOf(kind, s)
   const body = (
     <>
@@ -2137,8 +2759,12 @@ function StatementItem({ slug, kind, s }: { slug: string; kind: 'stated' | 'repo
       <Item
         actions={
           <span className="flex shrink-0 flex-col items-end gap-2xs text-right">
-            <span className="font-display text-label text-ink-2 uppercase">{origin}</span>
-            <span className="text-meta text-ink-2">{PERSON.edit.readOnly(origin === PERSON.fromFeedback)}</span>
+            <span className="font-display text-label text-ink-2 uppercase">
+              {origin}
+            </span>
+            <span className="text-meta text-ink-2">
+              {PERSON.edit.readOnly(origin === PERSON.fromFeedback)}
+            </span>
           </span>
         }
       >
@@ -2160,15 +2786,39 @@ function StatementItem({ slug, kind, s }: { slug: string; kind: 'stated' | 'repo
 }
 
 /** The form that adds a Declarado or a Relato, folded. */
-function AddStatement({ slug, kind, source, refused }: { slug: string; kind: 'stated' | 'report'; source: string; refused: FieldProblem | null }) {
+function AddStatement({
+  slug,
+  kind,
+  source,
+  refused,
+}: {
+  slug: string
+  kind: 'stated' | 'report'
+  source: string
+  refused: FieldProblem | null
+}) {
   const copy = kind === 'stated' ? PERSON.stated : PERSON.reports
   const hint = useSourceHint(source)
   return (
     <FoldRow summary={copy.add} open={refused !== null || undefined}>
-      <ActionForm slug={slug} action={kind === 'stated' ? 'declarar' : 'relatar'} label={copy.add} problem={refused}>
+      <ActionForm
+        slug={slug}
+        action={kind === 'stated' ? 'declarar' : 'relatar'}
+        label={copy.add}
+        problem={refused}
+      >
         <ActionTextField name="texto" label={PERSON.text} required />
-        <TargetField name="alvo" label={PERSON.statementTarget} hint={PERSON.targetHint} scope="all" />
-        <SelectField name="reacao" label={PERSON.reaction} options={REACTION_OPTIONS} />
+        <TargetField
+          name="alvo"
+          label={PERSON.statementTarget}
+          hint={PERSON.targetHint}
+          scope="all"
+        />
+        <SelectField
+          name="reacao"
+          label={PERSON.reaction}
+          options={REACTION_OPTIONS}
+        />
         <ActionTextField name="fonte" label={PERSON.source} hint={hint} />
         <Submit variant="commit">{PERSON.save}</Submit>
       </ActionForm>
@@ -2196,14 +2846,19 @@ function Seen({ slug, page }: Part) {
             context={[s.title, shortDate(s.date)]}
             form={<SeenFields s={s} />}
           >
-            <AppLink href={PERSON.targetUrl(s.film)} className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink">
+            <AppLink
+              href={PERSON.targetUrl(s.film)}
+              className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
+            >
               {s.title}
             </AppLink>
             <Meta
               parts={[
                 s.rating === null ? null : PERSON.ratingText(s.rating),
                 ...dates(s),
-                s.rating === null ? PERSON.sourceText(s.source) : PERSON.ratingSource(s.rating, s.source),
+                s.rating === null
+                  ? PERSON.sourceText(s.source)
+                  : PERSON.ratingSource(s.rating, s.source),
               ]}
             />
           </EditableItem>
@@ -2211,9 +2866,18 @@ function Seen({ slug, page }: Part) {
       </TopList>
       {!editingIn(items) && (
         <FoldRow summary={seen.add} open={refused !== null || undefined}>
-          <ActionForm slug={slug} action="visto" label={seen.add} problem={refused}>
+          <ActionForm
+            slug={slug}
+            action="visto"
+            label={seen.add}
+            problem={refused}
+          >
             <TargetField name="filme" label={PERSON.film} scope="films" />
-            <RatingScale name="nota" formValue={(n) => `${n}/10`} none={PERSON.noRating} />
+            <RatingScale
+              name="nota"
+              formValue={(n) => `${n}/10`}
+              none={PERSON.noRating}
+            />
             <ActionTextField name="fonte" label={PERSON.source} hint={hint} />
             <Submit variant="commit">{PERSON.save}</Submit>
           </ActionForm>
@@ -2231,13 +2895,27 @@ const LIST_OPEN = 5
 /** A ficha's list, its first five open and the rest folded, the fold open
  * when one of those is being edited or was just saved, or the ficha's form
  * just came back (`spot`). */
-function TopList({ items, spot, empty, children }: { items: readonly { factId: string }[]; spot: string; empty: string; children: ReactNode[] }) {
+function TopList({
+  items,
+  spot,
+  empty,
+  children,
+}: {
+  items: readonly { factId: string }[]
+  spot: string
+  empty: string
+  children: ReactNode[]
+}) {
   const editingIn = useEditingIn()
   const { saved } = useContext(Editing)
   const { spot: posted } = useContext(PostedAt)
-  if (children.length <= LIST_OPEN) return <Items empty={empty}>{children}</Items>
+  if (children.length <= LIST_OPEN)
+    return <Items empty={empty}>{children}</Items>
   const rest = items.slice(LIST_OPEN)
-  const open = editingIn(rest) || rest.some((item) => item.factId === saved) || posted === spot
+  const open =
+    editingIn(rest) ||
+    rest.some((item) => item.factId === saved) ||
+    posted === spot
   return (
     <>
       <Items empty={empty}>{children.slice(0, LIST_OPEN)}</Items>
@@ -2250,13 +2928,22 @@ function TopList({ items, spot, empty, children }: { items: readonly { factId: s
 
 /** A step that asks first (#273): the button opens what it does and the
  * confirm, as an import's Tirar. */
-function Confirm({ open, warning, children }: { open: string; warning: string; children: ReactNode }) {
+function Confirm({
+  open,
+  warning,
+  children,
+}: {
+  open: string
+  warning: string
+  children: ReactNode
+}) {
   return (
     <details className="group">
       <summary
         className={buttonClass({
           variant: 'secondary',
-          className: 'list-none group-open:border-2 group-open:border-ink group-open:bg-surface-2 [&::-webkit-details-marker]:hidden',
+          className:
+            'list-none group-open:border-2 group-open:border-ink group-open:bg-surface-2 [&::-webkit-details-marker]:hidden',
         })}
       >
         {open}
@@ -2284,7 +2971,12 @@ function Access({ slug, page }: { slug: string; page: PersonPage }) {
         <>
           <p>{copy.owner(access.email)}</p>
           <Confirm open={copy.revoke} warning={copy.revokeWarning(page.name)}>
-            <ActionForm slug={slug} action="tirar-acesso" label={copy.revoke} busy={copy.revoking}>
+            <ActionForm
+              slug={slug}
+              action="tirar-acesso"
+              label={copy.revoke}
+              busy={copy.revoking}
+            >
               <Submit>{copy.revokeConfirm(page.name)}</Submit>
             </ActionForm>
           </Confirm>
@@ -2293,7 +2985,13 @@ function Access({ slug, page }: { slug: string; page: PersonPage }) {
         <>
           <p>{copy.none}</p>
           <ActionForm slug={slug} action="dar-acesso" label={copy.grant}>
-            <ActionTextField type="email" name="email" label={copy.email} defaultValue={access.email ?? undefined} required />
+            <ActionTextField
+              type="email"
+              name="email"
+              label={copy.email}
+              defaultValue={access.email ?? undefined}
+              required
+            />
             <p className="text-meta text-ink-2">{copy.testUsers}</p>
             <Submit>{copy.grant}</Submit>
           </ActionForm>
@@ -2318,7 +3016,11 @@ function RemovePerson({ slug, page }: { slug: string; page: PersonPage }) {
         ? copy.imported(page.name)
         : null
   return (
-    <FoldRow id="remover-pessoa" summary={copy.title} open={spot === 'remover-pessoa' || undefined}>
+    <FoldRow
+      id="remover-pessoa"
+      summary={copy.title}
+      open={spot === 'remover-pessoa' || undefined}
+    >
       <div className="flex flex-col gap-md">
         <SpotStatus id="remover-pessoa" />
         {why === null ? (
@@ -2326,7 +3028,12 @@ function RemovePerson({ slug, page }: { slug: string; page: PersonPage }) {
             <p className="text-meta text-ink-2">
               {copy.lead(page.name)} {copy.warning(page.name)}
             </p>
-            <ActionForm slug={slug} action="remover-pessoa" label={copy.open(page.name)} busy={copy.busy}>
+            <ActionForm
+              slug={slug}
+              action="remover-pessoa"
+              label={copy.open(page.name)}
+              busy={copy.busy}
+            >
               <Submit>{copy.confirm(page.name)}</Submit>
             </ActionForm>
           </>
@@ -2389,7 +3096,15 @@ const Editing = createContext<{
   free: () => true,
 })
 
-function EditingItem({ initial, saved, children }: { initial?: string; saved?: string; children: ReactNode }) {
+function EditingItem({
+  initial,
+  saved,
+  children,
+}: {
+  initial?: string
+  saved?: string
+  children: ReactNode
+}) {
   const [state, setState] = useState<EditState>({
     ...CLOSED,
     open: initial ?? null,
@@ -2400,16 +3115,30 @@ function EditingItem({ initial, saved, children }: { initial?: string; saved?: s
     held: was.held + 1,
     warned: true,
   })
-  const holding = (id: string) => state.open !== null && state.dirty && state.open !== id
+  const holding = (id: string) =>
+    state.open !== null && state.dirty && state.open !== id
   return (
     <Editing.Provider
       value={{
         state,
         saved,
-        open: (id) => setState((was) => (was.open !== null && was.dirty && was.open !== id ? hold(was) : { ...CLOSED, open: id, closed: was.open })),
+        open: (id) =>
+          setState((was) =>
+            was.open !== null && was.dirty && was.open !== id
+              ? hold(was)
+              : { ...CLOSED, open: id, closed: was.open },
+          ),
         close,
-        leave: () => setState((was) => (was.dirty ? hold(was) : { ...CLOSED, closed: was.open })),
-        touch: () => setState((was) => (was.dirty && !was.warned ? was : { ...was, dirty: true, warned: false })),
+        leave: () =>
+          setState((was) =>
+            was.dirty ? hold(was) : { ...CLOSED, closed: was.open },
+          ),
+        touch: () =>
+          setState((was) =>
+            was.dirty && !was.warned
+              ? was
+              : { ...was, dirty: true, warned: false },
+          ),
         free: (id) => {
           if (!holding(id)) return true
           setState(hold)
@@ -2426,13 +3155,16 @@ function EditingItem({ initial, saved, children }: { initial?: string; saved?: s
  * out of the way meanwhile, not to read as the same form. */
 function useEditingIn() {
   const { open } = useContext(Editing).state
-  return (items: readonly { factId: string }[]) => open !== null && items.some((item) => item.factId === open)
+  return (items: readonly { factId: string }[]) =>
+    open !== null && items.some((item) => item.factId === open)
 }
 
 /** An item's date, and the day of its last edit when it has one. */
 const dates = (item: { date: string; edited?: string }) => [
   unbroken(shortDate(item.date)),
-  item.edited === undefined ? null : unbroken(PERSON.edit.on(shortDate(item.edited))),
+  item.edited === undefined
+    ? null
+    : unbroken(PERSON.edit.on(shortDate(item.edited))),
 ]
 
 /** A date that does not break across lines: "editado 27 nov 2026" whole. */
@@ -2476,13 +3208,24 @@ function EditableItem({
       actions={
         <span className="flex shrink-0 flex-wrap items-center gap-xs">
           {editing.saved === id && !asking && (
-            <span role="status" className="inline-flex items-center gap-2xs font-display text-row-title text-ink motion-safe:animate-stick">
+            <span
+              role="status"
+              className="inline-flex items-center gap-2xs font-display text-row-title text-ink motion-safe:animate-stick"
+            >
               <InlineIcon name="check" className="size-[18px]" />
               {PERSON.edit.saved}
             </span>
           )}
           {!asking && <EditOpen id={id} label={label} />}
-          <RemoveForm slug={slug} what={what} id={id} label={label} onAsking={setAsking} mayAsk={() => editing.free(id)} quiet />
+          <RemoveForm
+            slug={slug}
+            what={what}
+            id={id}
+            label={label}
+            onAsking={setAsking}
+            mayAsk={() => editing.free(id)}
+            quiet
+          />
         </span>
       }
     >
@@ -2494,7 +3237,9 @@ function EditableItem({
 /** The first field a person types in, in the open item. */
 const firstField = (item: HTMLElement | null) =>
   // A scale's chosen radio, not its first one ("sem Nota").
-  item?.querySelector<HTMLElement>('input:not([type=hidden]):not([type=radio]), input[type=radio]:checked, select, textarea') ?? null
+  item?.querySelector<HTMLElement>(
+    'input:not([type=hidden]):not([type=radio]), input[type=radio]:checked, select, textarea',
+  ) ?? null
 
 const LINK = buttonClass({ variant: 'quiet' })
 
@@ -2511,12 +3256,22 @@ function EditOpen({ id, label }: { id: string; label: string }) {
   }, [back])
   if (!hydrated)
     return (
-      <AppLink href={`?editar=${encodeURIComponent(id)}#${itemAnchor(id)}`} aria-label={PERSON.edit.label(label)} className={ROW_ACTION}>
+      <AppLink
+        href={`?editar=${encodeURIComponent(id)}#${itemAnchor(id)}`}
+        aria-label={PERSON.edit.label(label)}
+        className={ROW_ACTION}
+      >
         {PERSON.edit.open}
       </AppLink>
     )
   return (
-    <button ref={button} type="button" aria-label={PERSON.edit.label(label)} onClick={() => editing.open(id)} className={ROW_ACTION}>
+    <button
+      ref={button}
+      type="button"
+      aria-label={PERSON.edit.label(label)}
+      onClick={() => editing.open(id)}
+      className={ROW_ACTION}
+    >
       {PERSON.edit.open}
     </button>
   )
@@ -2548,7 +3303,11 @@ function EditForm({
     if (held >= 0) firstField(item.current)?.focus()
   }, [held])
   return (
-    <li ref={item} id={itemAnchor(id)} className="scroll-mt-2xl border-rule py-sm not-first:border-t">
+    <li
+      ref={item}
+      id={itemAnchor(id)}
+      className="scroll-mt-2xl border-rule py-sm not-first:border-t"
+    >
       <ActionForm
         values={{ tipo: what, id: id }}
         slug={slug}
@@ -2558,12 +3317,19 @@ function EditForm({
         className="flex flex-col gap-xl rounded-field border-2 border-ink p-lg min-[480px]:p-xl"
       >
         <div className="flex flex-col gap-2xs">
-          <p className="font-display text-row-title">{PERSON.edit.heading(PERSON.edit.kinds[what])}</p>
+          <p className="font-display text-row-title">
+            {PERSON.edit.heading(PERSON.edit.kinds[what])}
+          </p>
           <Meta parts={context} />
         </div>
         {warned && <Alert>{PERSON.edit.held}</Alert>}
 
-        <div className="flex flex-col gap-xl" onInput={editing.touch} onChange={editing.touch} onKeyDown={editKeys(editing.leave)}>
+        <div
+          className="flex flex-col gap-xl"
+          onInput={editing.touch}
+          onChange={editing.touch}
+          onKeyDown={editKeys(editing.leave)}
+        >
           {children}
         </div>
         <EditButtons id={id} close={editing.close} />
@@ -2608,19 +3374,43 @@ function EditButtons({ id, close }: { id: string; close: () => void }) {
 
 /** What a Declarado is about, as its line says it: "ama Sofia Rangel". */
 const statementAbout = (s: Statement) =>
-  s.target === null ? null : `${s.reaction ? PERSON.reactions[s.reaction as Reaction] : PERSON.about} ${PERSON.plainLabel(s.label ?? s.target)}`
+  s.target === null
+    ? null
+    : `${s.reaction ? PERSON.reactions[s.reaction as Reaction] : PERSON.about} ${PERSON.plainLabel(s.label ?? s.target)}`
 
 /** The target the search shows picked: the item's, with its label. */
-const targetOf = (id: string | null, label: string | null): Target | null => (id === null ? null : { id, label: PERSON.plainLabel(label ?? id) })
+const targetOf = (id: string | null, label: string | null): Target | null =>
+  id === null ? null : { id, label: PERSON.plainLabel(label ?? id) }
 
 /** A Declarado's or a Relato's fields, as the add form has them. */
 function StatementFields({ s }: { s: Statement }) {
   return (
     <>
-      <ActionTextField name="texto" label={PERSON.text} required defaultValue={s.text} />
-      <TargetField name="alvo" label={PERSON.statementTarget} hint={PERSON.targetHint} scope="all" initial={targetOf(s.target, s.label)} />
-      <SelectField name="reacao" label={PERSON.reaction} options={REACTION_OPTIONS} defaultValue={s.reaction ?? ''} />
-      <ActionTextField name="fonte" label={PERSON.source} hint={PERSON.edit.sourceHint} defaultValue={s.source} />
+      <ActionTextField
+        name="texto"
+        label={PERSON.text}
+        required
+        defaultValue={s.text}
+      />
+      <TargetField
+        name="alvo"
+        label={PERSON.statementTarget}
+        hint={PERSON.targetHint}
+        scope="all"
+        initial={targetOf(s.target, s.label)}
+      />
+      <SelectField
+        name="reacao"
+        label={PERSON.reaction}
+        options={REACTION_OPTIONS}
+        defaultValue={s.reaction ?? ''}
+      />
+      <ActionTextField
+        name="fonte"
+        label={PERSON.source}
+        hint={PERSON.edit.sourceHint}
+        defaultValue={s.source}
+      />
     </>
   )
 }
@@ -2628,11 +3418,22 @@ function StatementFields({ s }: { s: Statement }) {
 /** A Veto to an id or to a tag group, which the pills mark. */
 const isId = (target: string) => /^(?:tt|Q)\d+$/.test(target)
 
-function VetoFields({ v, groups }: { v: Veto; groups: PersonPage['tagGroups'] }) {
+function VetoFields({
+  v,
+  groups,
+}: {
+  v: Veto
+  groups: PersonPage['tagGroups']
+}) {
   const { vetoes } = PERSON
   return (
     <>
-      <ActionTextField name="texto" label={vetoes.text} hint={vetoes.textHint} defaultValue={v.text} />
+      <ActionTextField
+        name="texto"
+        label={vetoes.text}
+        hint={vetoes.textHint}
+        defaultValue={v.text}
+      />
       <TargetField
         name="alvo"
         label={PERSON.target}
@@ -2660,7 +3461,12 @@ function SeenFields({ s }: { s: SeenItem }) {
         defaultValue={s.rating === null ? null : Math.round(s.rating * 2)}
         none={PERSON.noRating}
       />
-      <ActionTextField name="fonte" label={PERSON.source} hint={PERSON.edit.sourceHint} defaultValue={s.source} />
+      <ActionTextField
+        name="fonte"
+        label={PERSON.source}
+        hint={PERSON.edit.sourceHint}
+        defaultValue={s.source}
+      />
     </>
   )
 }
@@ -2747,7 +3553,15 @@ export function PersonImportsScreen({
   })
   return (
     <PostAnswers onAnswer={onAnswer}>
-      <Screen title={COPY.title(name, own)} lead={typeof page === 'object' && page !== null ? COPY.lead(name, own) : undefined} back={back}>
+      <Screen
+        title={COPY.title(name, own)}
+        lead={
+          typeof page === 'object' && page !== null
+            ? COPY.lead(name, own)
+            : undefined
+        }
+        back={back}
+      >
         {page === null || page === 'unknown' ? (
           <Alert>{page === null ? COPY.unavailable : COPY.unknown}</Alert>
         ) : (
@@ -2782,20 +3596,46 @@ type ImportsPageProps = {
 
 /** The page of a Pessoa there is: the head, the feedback of the last post
  * and, once something came in, the results before the forms. */
-function ImportsPage({ slug, page, done, refusal, refusedIn, opened, feedback, previewCsv, sagas }: ImportsPageProps) {
+function ImportsPage({
+  slug,
+  page,
+  done,
+  refusal,
+  refusedIn,
+  opened,
+  feedback,
+  previewCsv,
+  sagas,
+}: ImportsPageProps) {
   const inForm = refusal ? refusedForm(refusal, refusedIn) : undefined
   /** The refusal of `form`, when it is the one refused. */
   const refusedOf = (form: FormName) => (inForm === form ? refusal : undefined)
   const sources = (
-    <Sources slug={slug} page={page} refusedOf={refusedOf} opened={opened} feedback={inForm ? feedback : undefined} previewCsv={previewCsv} />
+    <Sources
+      slug={slug}
+      page={page}
+      refusedOf={refusedOf}
+      opened={opened}
+      feedback={inForm ? feedback : undefined}
+      previewCsv={previewCsv}
+    />
   )
   return (
     <>
-      <PageFeedback refusal={inForm ? undefined : refusal} done={done} feedback={feedback} notes={`${personPath(slug, page.own)}#notas`} />
+      <PageFeedback
+        refusal={inForm ? undefined : refusal}
+        done={done}
+        feedback={feedback}
+        notes={`${personPath(slug, page.own)}#notas`}
+      />
       {page.imports.length > 0 && <Results slug={slug} page={page} />}
       {/* Right after an import, the result and its queue are the page;
           the sources wait folded (#1421). */}
-      {done ? <FoldRow summary={COPY.sources.more}>{sources}</FoldRow> : sources}
+      {done ? (
+        <FoldRow summary={COPY.sources.more}>{sources}</FoldRow>
+      ) : (
+        sources
+      )}
       {sagas}
       {page.imports.length > 0 && <Files slug={slug} page={page} />}
       <AppLink
@@ -2836,7 +3676,10 @@ function PageFeedback({
           {(done.changed ?? 0) > 0 && (
             <>
               {' '}
-              <AppLink href={notes} className="text-ink underline underline-offset-3">
+              <AppLink
+                href={notes}
+                className="text-ink underline underline-offset-3"
+              >
                 {COPY.changedLink}
               </AppLink>
             </>
@@ -2885,21 +3728,38 @@ type SourcesProps = {
 /** "De onde vêm as suas notas?" (#1421): one row per source, each opening
  * its own steps, one at a time; the one whose form came back refused
  * opens. */
-function Sources({ slug, page, refusedOf, opened, feedback, previewCsv }: SourcesProps) {
+function Sources({
+  slug,
+  page,
+  refusedOf,
+  opened,
+  feedback,
+  previewCsv,
+}: SourcesProps) {
   const { sources } = COPY
-  const refused = (Object.keys(SOURCE_OF) as FormName[]).find((form) => refusedOf(form) !== undefined)
+  const refused = (Object.keys(SOURCE_OF) as FormName[]).find(
+    (form) => refusedOf(form) !== undefined,
+  )
   // A refused form opens its row; else the source a guide card named.
   const asked = opened === undefined ? undefined : ROW_OF[opened]
   const open = refused === undefined ? asked?.row : SOURCE_OF[refused]
   const csvRefused = refusedOf('csv')
   const traktRefused = refusedOf('trakt')
   return (
-    <section aria-labelledby="de-onde" className="flex flex-col gap-xs rounded-card border border-rule bg-surface p-xl">
+    <section
+      aria-labelledby="de-onde"
+      className="flex flex-col gap-xs rounded-card border border-rule bg-surface p-xl"
+    >
       <h2 id="de-onde" className="font-display text-title">
         {sources.title(page.name, page.own)}
       </h2>
       <div ref={feedback} className="flex flex-col">
-        <FoldRow name="fonte" summary={sources.letterboxd} rule={false} open={open === 'letterboxd'}>
+        <FoldRow
+          name="fonte"
+          summary={sources.letterboxd}
+          rule={false}
+          open={open === 'letterboxd'}
+        >
           <LetterboxdGuide slug={slug} page={page} refusedOf={refusedOf} />
         </FoldRow>
         <FoldRow name="fonte" summary={sources.trakt} open={open === 'trakt'}>
@@ -2920,15 +3780,27 @@ function Sources({ slug, page, refusedOf, opened, feedback, previewCsv }: Source
           />
         </FoldRow>
         <FoldRow name="fonte" summary={sources.other} open={open === 'outro'}>
-          <OtherSites slug={slug} refused={refusedOf('outro')} guide={refused === undefined ? asked?.service : undefined} />
-          {previewCsv && <CsvMapper slug={slug} preview={previewCsv} refused={csvRefused && COPY.refusals[csvRefused]} plain />}
+          <OtherSites
+            slug={slug}
+            refused={refusedOf('outro')}
+            guide={refused === undefined ? asked?.service : undefined}
+          />
+          {previewCsv && (
+            <CsvMapper
+              slug={slug}
+              preview={previewCsv}
+              refused={csvRefused && COPY.refusals[csvRefused]}
+              plain
+            />
+          )}
         </FoldRow>
       </div>
     </section>
   )
 }
 
-const actionOf = (slug: string, form?: FormName) => `/importar/${encodeURIComponent(slug)}/acao${form ? `?de=${form}` : ''}`
+const actionOf = (slug: string, form?: FormName) =>
+  `/importar/${encodeURIComponent(slug)}/acao${form ? `?de=${form}` : ''}`
 
 /** A form of this page: a POST, multipart when it sends a file, by `fetch`
  * once the JavaScript is in (#240). `form` names it in the action, so a
@@ -2967,7 +3839,17 @@ function ImportForm({
 type PersonImportsPart = { slug: string; page: PersonImports }
 
 /** "Tirar" opens, under the file, what goes with it and the confirm. */
-function RemoveImport({ slug, file, original, gone }: { slug: string; file: string; original: string; gone: SourceFilms | null }) {
+function RemoveImport({
+  slug,
+  file,
+  original,
+  gone,
+}: {
+  slug: string
+  file: string
+  original: string
+  gone: SourceFilms | null
+}) {
   const { files } = COPY
   return (
     <details className="group shrink-0">
@@ -2975,7 +3857,8 @@ function RemoveImport({ slug, file, original, gone }: { slug: string; file: stri
         aria-label={files.removeLabel(original)}
         className={buttonClass({
           variant: 'secondary',
-          className: 'list-none group-open:border-2 group-open:border-ink group-open:bg-surface-2 [&::-webkit-details-marker]:hidden',
+          className:
+            'list-none group-open:border-2 group-open:border-ink group-open:bg-surface-2 [&::-webkit-details-marker]:hidden',
         })}
       >
         {files.remove}
@@ -2985,8 +3868,17 @@ function RemoveImport({ slug, file, original, gone }: { slug: string; file: stri
         <ImportForm values={{ arquivo: file }} slug={slug} action="remover">
           {(busy) => (
             <>
-              <Button type="submit" variant="secondary" disabled={busy} className="self-start">
-                <BusyLabel busy={busy} label={files.removeConfirm} pending={files.removeBusy} />
+              <Button
+                type="submit"
+                variant="secondary"
+                disabled={busy}
+                className="self-start"
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={files.removeConfirm}
+                  pending={files.removeBusy}
+                />
               </Button>
             </>
           )}
@@ -3020,17 +3912,40 @@ const goneWith = (page: PersonImports, kind: string) => {
 function Files({ slug, page }: PersonImportsPart) {
   const { files } = COPY
   return (
-    <Panel id="arquivos" title={files.title} aside={String(page.imports.length)} lead={files.lead}>
+    <Panel
+      id="arquivos"
+      title={files.title}
+      aside={String(page.imports.length)}
+      lead={files.lead}
+    >
       <Items empty="">
         {page.imports.map((record) => (
           <Item
             key={record.file}
-            actions={<RemoveImport slug={slug} file={record.file} original={record.original} gone={goneWith(page, record.kind)} />}
+            actions={
+              <RemoveImport
+                slug={slug}
+                file={record.file}
+                original={record.original}
+                gone={goneWith(page, record.kind)}
+              />
+            }
           >
             <span className="font-display text-row-title">
-              <Breakable text={record.kind === 'letterboxd-rss' ? (rssUser(record.original) ?? record.original) : record.original} />
+              <Breakable
+                text={
+                  record.kind === 'letterboxd-rss'
+                    ? (rssUser(record.original) ?? record.original)
+                    : record.original
+                }
+              />
             </span>
-            <Meta parts={[files.kind(record.kind, record.original), files.on(record.date)]} />
+            <Meta
+              parts={[
+                files.kind(record.kind, record.original),
+                files.on(record.date),
+              ]}
+            />
           </Item>
         ))}
       </Items>
@@ -3038,20 +3953,29 @@ function Files({ slug, page }: PersonImportsPart) {
   )
 }
 
-const total = (counts: Readonly<Record<string, number>>) => Object.values(counts).reduce((a, b) => a + b, 0)
+const total = (counts: Readonly<Record<string, number>>) =>
+  Object.values(counts).reduce((a, b) => a + b, 0)
 
 /** The films of her export that wait in the queue, on the card stock,
  * with the way to them: the one next step (#1363). From another Pessoa's
  * page, the queue knows whose (`?de=`) and its back pill comes back here
  * (#274). */
-function Waiting({ report, queue }: { report: PersonImports['letterboxd']; queue: string }) {
+function Waiting({
+  report,
+  queue,
+}: {
+  report: PersonImports['letterboxd']
+  queue: string
+}) {
   const { results } = COPY
   return (
     <div className="flex flex-col gap-md rounded-field bg-surface-2 p-lg text-ink">
       <p className="text-meta">{results.queuedLead}</p>
       <ul className="flex flex-col gap-2xs text-meta">
         {report.queue.map((item) => (
-          <li key={item.id}>{item.year === null ? item.name : `${item.name} (${item.year})`}</li>
+          <li key={item.id}>
+            {item.year === null ? item.name : `${item.name} (${item.year})`}
+          </li>
         ))}
       </ul>
       <AppLink
@@ -3076,14 +4000,25 @@ function resolvedFrom(page: PersonImports): Resolved {
   // Only another CSV's titles went through it (#645), or only Netflix's
   // (#644).
   if (kinds.has('csv') && !letterboxd && !kinds.has('tvtime')) return 'csv'
-  if (kinds.has('netflix') && !letterboxd && !kinds.has('tvtime')) return 'netflix'
+  if (kinds.has('netflix') && !letterboxd && !kinds.has('tvtime'))
+    return 'netflix'
   if (!kinds.has('tvtime')) return 'letterboxd'
-  return kinds.has('letterboxd') || kinds.has('letterboxd-rss') ? 'both' : 'tvtime'
+  return kinds.has('letterboxd') || kinds.has('letterboxd-rss')
+    ? 'both'
+    : 'tvtime'
 }
 
 /** Her Letterboxd (and TV Time) films: what came in, what was left out
  * (which, and why) and what waits, in one unit with the way to the queue. */
-function LetterboxdResult({ report, from, queue }: { report: PersonImports['letterboxd']; from: Resolved; queue: string }) {
+function LetterboxdResult({
+  report,
+  from,
+  queue,
+}: {
+  report: PersonImports['letterboxd']
+  from: Resolved
+  queue: string
+}) {
   const { results } = COPY
   const outside = report.discardedItems.map((item) => ({
     key: item.id,
@@ -3093,7 +4028,9 @@ function LetterboxdResult({ report, from, queue }: { report: PersonImports['lett
   }))
   return (
     <div className="flex flex-col gap-lg">
-      <h3 className="font-display text-step-title-small">{results.letterboxd(report.films, from)}</h3>
+      <h3 className="font-display text-step-title-small">
+        {results.letterboxd(report.films, from)}
+      </h3>
       {/* One sentence, only the counts there are: a "0 achados" read
           as nothing found (#1363). */}
       <p className="text-ink">
@@ -3127,8 +4064,12 @@ function LeftOut({ films }: { films: readonly LeftOutView[] }) {
       <ul className="flex flex-col gap-2xs text-meta">
         {films.map((film) => (
           <li key={film.key}>
-            <span className="font-semibold">{film.year === null ? film.name : `${film.name} (${film.year})`}</span>
-            {film.reason && <span className="text-ink-2"> · {film.reason}</span>}
+            <span className="font-semibold">
+              {film.year === null ? film.name : `${film.name} (${film.year})`}
+            </span>
+            {film.reason && (
+              <span className="text-ink-2"> · {film.reason}</span>
+            )}
           </li>
         ))}
       </ul>
@@ -3137,12 +4078,23 @@ function LeftOut({ films }: { films: readonly LeftOutView[] }) {
 }
 
 /** The latest import of a kind, if any. */
-const latest = (page: PersonImports, kind: string) => page.imports.findLast((record) => record.kind === kind)
+const latest = (page: PersonImports, kind: string) =>
+  page.imports.findLast((record) => record.kind === kind)
 
 /** A source kept in sync (#274): what it reads, when, and the way to read
  * it now. The Trakt one is read at each new Session; the Letterboxd
  * profile when she asks. */
-function SyncStatus({ who, how, date, children }: { who: string; how: string; date: string; children?: ReactNode }) {
+function SyncStatus({
+  who,
+  how,
+  date,
+  children,
+}: {
+  who: string
+  how: string
+  date: string
+  children?: ReactNode
+}) {
   const { sync } = COPY.results
   return (
     <div className="flex flex-wrap items-center justify-between gap-sm">
@@ -3202,7 +4154,15 @@ function TraktOff() {
 
 /** The Letterboxd profile kept in sync: when it was read and "Ler agora",
  * the same verb as Trakt's row (#274). */
-function RssSync({ slug, own, rss }: { slug: string; own: boolean; rss: NonNullable<ReturnType<typeof latest>> }) {
+function RssSync({
+  slug,
+  own,
+  rss,
+}: {
+  slug: string
+  own: boolean
+  rss: NonNullable<ReturnType<typeof latest>>
+}) {
   const { sync } = COPY.results
   const user = rssUser(rss.original)
   return (
@@ -3218,7 +4178,11 @@ function RssSync({ slug, own, rss }: { slug: string; own: boolean; rss: NonNulla
           {(busy) => (
             <>
               <Submit disabled={busy}>
-                <BusyLabel busy={busy} label={sync.now} pending={COPY.rss.busy} />
+                <BusyLabel
+                  busy={busy}
+                  label={sync.now}
+                  pending={COPY.rss.busy}
+                />
               </Submit>
             </>
           )}
@@ -3238,24 +4202,33 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
   if (!letterboxd && lines.length === 0) return null
   const rss = latest(page, 'letterboxd-rss')
   const traktApi = latest(page, 'trakt-api')
-  const traktOff = page.own && page.traktLink?.available === true && !page.traktLink.connected
+  const traktOff =
+    page.own && page.traktLink?.available === true && !page.traktLink.connected
   return (
     <Panel id="resultado" title={results.title}>
       {letterboxd && (
         <LetterboxdResult
           report={page.letterboxd}
           from={resolvedFrom(page)}
-          queue={page.own ? QUEUE_PATH : `${QUEUE_PATH}?de=${encodeURIComponent(slug)}`}
+          queue={
+            page.own
+              ? QUEUE_PATH
+              : `${QUEUE_PATH}?de=${encodeURIComponent(slug)}`
+          }
         />
       )}
       {rss && <RssSync slug={slug} own={page.own} rss={rss} />}
       {lines.length > 0 && (
-        <div className={`flex flex-col gap-xs ${letterboxd ? 'border-t border-rule pt-lg' : ''}`}>
+        <div
+          className={`flex flex-col gap-xs ${letterboxd ? 'border-t border-rule pt-lg' : ''}`}
+        >
           <p className="text-meta text-ink-2">{results.siteLead}</p>
           <ul className="flex flex-col gap-xs">
             {lines.map(({ line, leftOut }) => (
               <li key={line} className="flex flex-col gap-xs">
-                <span className="font-display text-step-title-small">{line}</span>
+                <span className="font-display text-step-title-small">
+                  {line}
+                </span>
                 <LeftOut films={leftOut} />
               </li>
             ))}
@@ -3263,8 +4236,18 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
         </div>
       )}
       {traktApi && (
-        <SyncStatus who={traktApi.original} how={results.sync.trakt} date={traktApi.date}>
-          {page.traktLink?.available && <TraktReadNow slug={slug} label={results.sync.now} name={results.sync.traktLabel} />}
+        <SyncStatus
+          who={traktApi.original}
+          how={results.sync.trakt}
+          date={traktApi.date}
+        >
+          {page.traktLink?.available && (
+            <TraktReadNow
+              slug={slug}
+              label={results.sync.now}
+              name={results.sync.traktLabel}
+            />
+          )}
         </SyncStatus>
       )}
       {traktOff && <TraktOff />}
@@ -3274,7 +4257,15 @@ function Results({ slug, page }: { slug: string; page: PersonImportsView }) {
 
 /** A step of the guided flow: its number in a ring, as the home's guide
  * marks a step to do, its title and what it holds. */
-function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+function Step({
+  n,
+  title,
+  children,
+}: {
+  n: number
+  title: string
+  children: ReactNode
+}) {
   return (
     <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-rule">
       <span
@@ -3284,7 +4275,9 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
         {n}
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-sm">
-        <h3 className="flex min-h-7 items-center font-display text-step-title-small">{title}</h3>
+        <h3 className="flex min-h-7 items-center font-display text-step-title-small">
+          {title}
+        </h3>
         {children}
       </div>
     </li>
@@ -3295,10 +4288,24 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
  * the account, so the page walks her through its data page, takes the ZIP
  * for the whole history, and keeps it current from the public profile.
  * Its upload is the screen's one orange button. */
-function LetterboxdGuide({ slug, page, refusedOf }: { slug: string; page: PersonImportsView; refusedOf: Refused }) {
+function LetterboxdGuide({
+  slug,
+  page,
+  refusedOf,
+}: {
+  slug: string
+  page: PersonImportsView
+  refusedOf: Refused
+}) {
   const { letterboxd: guide } = COPY
   return (
-    <Section id="letterboxd" title={guide.title} lead={guide.lead} plain titleHidden>
+    <Section
+      id="letterboxd"
+      title={guide.title}
+      lead={guide.lead}
+      plain
+      titleHidden
+    >
       <ol className="flex flex-col">
         <Step n={1} title={guide.open.title}>
           <p className="text-evidence text-ink-2">{guide.open.text}</p>
@@ -3322,7 +4329,9 @@ function LetterboxdGuide({ slug, page, refusedOf }: { slug: string; page: Person
           <LetterboxdUpload slug={slug} refused={refusedOf('letterboxd')} />
         </Step>
         <Step n={4} title={guide.profile.title}>
-          <p className="text-evidence text-ink-2">{guide.profile.text(lastProfile(page) !== null)}</p>
+          <p className="text-evidence text-ink-2">
+            {guide.profile.text(lastProfile(page) !== null)}
+          </p>
           <Rss slug={slug} page={page} refused={refusedOf('perfil')} />
         </Step>
       </ol>
@@ -3332,11 +4341,23 @@ function LetterboxdGuide({ slug, page, refusedOf }: { slug: string; page: Person
 
 /** The ZIP of her Letterboxd export. Its button is the guide's one velvet
  * once a ZIP is picked, quiet before (#1282). */
-function LetterboxdUpload({ slug, refused }: { slug: string; refused?: ImportRefusal }) {
+function LetterboxdUpload({
+  slug,
+  refused,
+}: {
+  slug: string
+  refused?: ImportRefusal
+}) {
   const { letterboxd: guide, picker } = COPY
   const [picked, setPicked] = useState(false)
   return (
-    <ImportForm slug={slug} action="arquivo" form="letterboxd" label={guide.send.title} upload>
+    <ImportForm
+      slug={slug}
+      action="arquivo"
+      form="letterboxd"
+      label={guide.send.title}
+      upload
+    >
       {(busy) => (
         <>
           <FilePicker
@@ -3349,8 +4370,17 @@ function LetterboxdUpload({ slug, refused }: { slug: string; refused?: ImportRef
             error={refused && COPY.refusals[refused]}
             onPick={(file) => setPicked(file !== null)}
           />
-          <Button type="submit" variant={picked ? 'primary' : 'secondary'} className="self-start" disabled={busy}>
-            <BusyLabel busy={busy} label={guide.send.submit} pending={guide.send.busy} />
+          <Button
+            type="submit"
+            variant={picked ? 'primary' : 'secondary'}
+            className="self-start"
+            disabled={busy}
+          >
+            <BusyLabel
+              busy={busy}
+              label={guide.send.submit}
+              pending={guide.send.busy}
+            />
           </Button>
         </>
       )}
@@ -3361,7 +4391,13 @@ function LetterboxdUpload({ slug, refused }: { slug: string; refused?: ImportRef
 /** The Trakt ZIP: its steps and its upload, inside the Trakt slip. It
  * posts like the other sites' upload: the server tells Trakt by what the
  * ZIP holds. */
-function TraktZip({ slug, refused }: { slug: string; refused?: ImportRefusal }) {
+function TraktZip({
+  slug,
+  refused,
+}: {
+  slug: string
+  refused?: ImportRefusal
+}) {
   const { trakt, picker } = COPY
   return (
     <div className="flex flex-col gap-lg">
@@ -3369,7 +4405,12 @@ function TraktZip({ slug, refused }: { slug: string; refused?: ImportRefusal }) 
         {trakt.steps.map((step, index) => (
           <li key={step}>
             {index === 0 ? (
-              <AppLink href={trakt.href} target="_blank" rel="noreferrer" className="underline underline-offset-3">
+              <AppLink
+                href={trakt.href}
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-3"
+              >
                 {step}
               </AppLink>
             ) : (
@@ -3378,7 +4419,13 @@ function TraktZip({ slug, refused }: { slug: string; refused?: ImportRefusal }) 
           </li>
         ))}
       </ol>
-      <ImportForm slug={slug} action="arquivo" form="trakt-zip" label={trakt.file} upload>
+      <ImportForm
+        slug={slug}
+        action="arquivo"
+        form="trakt-zip"
+        label={trakt.file}
+        upload
+      >
         {(busy) => (
           <>
             <FilePicker
@@ -3391,7 +4438,11 @@ function TraktZip({ slug, refused }: { slug: string; refused?: ImportRefusal }) 
               error={refused && COPY.refusals[refused]}
             />
             <Submit disabled={busy}>
-              <BusyLabel busy={busy} label={trakt.submit} pending={trakt.busy} />
+              <BusyLabel
+                busy={busy}
+                label={trakt.submit}
+                pending={trakt.busy}
+              />
             </Submit>
           </>
         )}
@@ -3417,7 +4468,13 @@ function OtherSites({
   return (
     <Section id="outros" title={other.title} lead={other.lead} plain>
       <ServiceGuides open={guide} />
-      <ImportForm slug={slug} action="arquivo" form="outro" label={other.title} upload>
+      <ImportForm
+        slug={slug}
+        action="arquivo"
+        form="outro"
+        label={other.title}
+        upload
+      >
         {(busy) => (
           <>
             <FilePicker
@@ -3430,7 +4487,11 @@ function OtherSites({
               error={refused && COPY.refusals[refused]}
             />
             <Submit disabled={busy}>
-              <BusyLabel busy={busy} label={other.submit} pending={other.busy} />
+              <BusyLabel
+                busy={busy}
+                label={other.submit}
+                pending={other.busy}
+              />
             </Submit>
           </>
         )}
@@ -3452,7 +4513,15 @@ const lastProfile = (page: PersonImports) =>
  * asks for the yes again, folds under it. The server reads the user out of
  * a name, an @name or the profile's address. Another Pessoa's diary needs
  * her yes; on the Dono's own page there is nothing to ask. */
-function Rss({ slug, page, refused }: { slug: string; page: PersonImportsView; refused?: ImportRefusal }) {
+function Rss({
+  slug,
+  page,
+  refused,
+}: {
+  slug: string
+  page: PersonImportsView
+  refused?: ImportRefusal
+}) {
   const { rss } = COPY
   const last = lastProfile(page)
   const consent = !page.own && <Consent name={page.name} />
@@ -3482,7 +4551,11 @@ function Rss({ slug, page, refused }: { slug: string; page: PersonImportsView; r
         {(busy) => (
           <>
             <Submit disabled={busy}>
-              <BusyLabel busy={busy} label={rss.update(last)} pending={rss.busy} />
+              <BusyLabel
+                busy={busy}
+                label={rss.update(last)}
+                pending={rss.busy}
+              />
             </Submit>
           </>
         )}
@@ -3498,7 +4571,13 @@ function Rss({ slug, page, refused }: { slug: string; page: PersonImportsView; r
 function Consent({ name }: { name: string }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-start gap-md rounded-field bg-surface-2 p-lg">
-      <input type="checkbox" name="consentimento" value="sim" required className="mt-0.5 size-5 shrink-0 accent-ink" />
+      <input
+        type="checkbox"
+        name="consentimento"
+        value="sim"
+        required
+        className="mt-0.5 size-5 shrink-0 accent-ink"
+      />
       <span>{COPY.rss.consent(name)}</span>
     </label>
   )
@@ -3525,7 +4604,11 @@ function UserField({ refused }: { refused?: ImportRefusal }) {
         />
       </FieldLabel>
       {refused && (
-        <p id={id} role="alert" className="flex items-start gap-2xs text-meta text-ink">
+        <p
+          id={id}
+          role="alert"
+          className="flex items-start gap-2xs text-meta text-ink"
+        >
           <Icon name="alert" className="mt-px size-4 shrink-0" />
           {COPY.refusals[refused]}
         </p>

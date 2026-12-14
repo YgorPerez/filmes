@@ -54,7 +54,8 @@ function Row() {
   )
 }
 
-const repeat = (count: number, piece: () => ReactNode) => Array.from({ length: count }, (_, index) => <div key={index}>{piece()}</div>)
+const repeat = (count: number, piece: () => ReactNode) =>
+  Array.from({ length: count }, (_, index) => <div key={index}>{piece()}</div>)
 
 function Shelf() {
   return (
@@ -117,7 +118,9 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
     <>
       <Title width="40%" />
       <Skeleton className="mt-4 h-11 rounded-md" />
-      <div className="mt-4 grid grid-cols-3 gap-3 min-[600px]:grid-cols-4 min-[900px]:grid-cols-5">{repeat(9, Poster)}</div>
+      <div className="mt-4 grid grid-cols-3 gap-3 min-[600px]:grid-cols-4 min-[900px]:grid-cols-5">
+        {repeat(9, Poster)}
+      </div>
     </>
   ),
   film: () => (
@@ -190,7 +193,10 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
 /** The page of `shape` while it opens, in the width of the page. */
 export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
   return (
-    <main aria-busy="true" className="mx-auto w-full max-w-page px-2xl py-2xl min-[900px]:max-w-wide">
+    <main
+      aria-busy="true"
+      className="mx-auto w-full max-w-page px-2xl py-2xl min-[900px]:max-w-wide"
+    >
       <p role="status" className="sr-only">
         {OPENING}
       </p>

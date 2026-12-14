@@ -4,7 +4,12 @@ import type { Connection, SqliteError, Row } from '../sqlite/Sqlite.ts'
 import { casefold } from '../compat/text.ts'
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { Environment, engineError, type EngineError, type EnvironmentShape } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+  type EnvironmentShape,
+} from '../runtime/EngineError.ts'
 
 // The IMDb genres in Portuguese and in Wikidata, by fixed table (`catalogo/generos.py`). The keys are the 28 genres
 // `title.basics` uses.
@@ -69,10 +74,14 @@ export const WIKIDATA_GENRE: ReadonlyMap<string, string> = new Map([
 
 /** The genre in Portuguese; one the table does not know stays as the IMDb
  * wrote it, so it does not vanish from the card. */
-export const genreInPortuguese = (genre: string): string => PORTUGUESE[genre] ?? genre
+export const genreInPortuguese = (genre: string): string =>
+  PORTUGUESE[genre] ?? genre
 
 /** Each film's IMDb genres, in Portuguese, in the IMDb's order. */
-export const imdbGenresOf = (db: Connection, ids: readonly string[]): Effect.Effect<Map<string, string[]>, SqliteError> =>
+export const imdbGenresOf = (
+  db: Connection,
+  ids: readonly string[],
+): Effect.Effect<Map<string, string[]>, SqliteError> =>
   Effect.map(
     db.all(
       `SELECT filme_id, genero FROM generos_imdb WHERE filme_id IN (${ids.map(() => '?').join(', ')}) ORDER BY filme_id, ordem`,
@@ -82,7 +91,10 @@ export const imdbGenresOf = (db: Connection, ids: readonly string[]): Effect.Eff
       const genres = new Map<string, string[]>()
       for (const row of rows) {
         const id = text(row, 'filme_id')
-        genres.set(id, [...(genres.get(id) ?? []), genreInPortuguese(text(row, 'genero'))])
+        genres.set(id, [
+          ...(genres.get(id) ?? []),
+          genreInPortuguese(text(row, 'genero')),
+        ])
       }
       return genres
     },
@@ -102,7 +114,15 @@ export const searchKey = (name: string): string =>
 /** Where `query` is in the key: whole, at the start, at a word, anywhere
  * (as `searchCatalog`'s rank); null when it is not. */
 export const rankOf = (key: string, query: string): number | null =>
-  key === query ? 0 : key.startsWith(query) ? 1 : ` ${key}`.includes(` ${query}`) ? 2 : key.includes(query) ? 3 : null
+  key === query
+    ? 0
+    : key.startsWith(query)
+      ? 1
+      : ` ${key}`.includes(` ${query}`)
+        ? 2
+        : key.includes(query)
+          ? 3
+          : null
 
 // The title a film shows (#470, map #451): the Brazilian one first, the original as the secondary line. Every
 // output that names a film takes it from here, so the rule lives in one place.
@@ -124,11 +144,17 @@ interface FilmTitles {
 
 /** The display rule: `titulo_br`, else the pt-BR title TMDB gave where the
  * screen already asked it, else the original. */
-export const filmTitles = (names: CatalogTitles, tmdbTitle: string | null = null): FilmTitles => {
+export const filmTitles = (
+  names: CatalogTitles,
+  tmdbTitle: string | null = null,
+): FilmTitles => {
   const title = names.brTitle ?? (tmdbTitle || names.originalTitle)
   return {
     title,
-    originalTitle: searchKey(names.originalTitle) === searchKey(title) ? null : names.originalTitle,
+    originalTitle:
+      searchKey(names.originalTitle) === searchKey(title)
+        ? null
+        : names.originalTitle,
   }
 }
 
@@ -144,7 +170,8 @@ export const titleColumnsSql = (alias: string): string =>
 export const titlesOfRow = (row: Row): FilmTitles =>
   filmTitles({
     brTitle: textOrNull(row, 'titulo_br'),
-    originalTitle: textOrNull(row, 'titulo_original') ?? textOrNull(row, 'titulo') ?? '',
+    originalTitle:
+      textOrNull(row, 'titulo_original') ?? textOrNull(row, 'titulo') ?? '',
   })
 
 /** The display title of each film of `ids` the Catálogo has: a label a
@@ -162,11 +189,15 @@ export const displayTitlesOf = (
             WHERE f.id IN (SELECT value FROM json_each(?))`,
           JSON.stringify([...new Set(ids)]),
         ),
-        (rows) => new Map(rows.map((row) => [text(row, 'id'), text(row, 'titulo')])),
+        (rows) =>
+          new Map(rows.map((row) => [text(row, 'id'), text(row, 'titulo')])),
       )
 
 /** The Brazilian title (`titulo_br`) of each film of `ids` that has one. */
-export const brTitlesOf = (db: Connection, ids: readonly string[]): Effect.Effect<ReadonlyMap<string, string>, SqliteError> =>
+export const brTitlesOf = (
+  db: Connection,
+  ids: readonly string[],
+): Effect.Effect<ReadonlyMap<string, string>, SqliteError> =>
   ids.length === 0
     ? Effect.succeed(new Map())
     : Effect.map(
@@ -176,7 +207,8 @@ export const brTitlesOf = (db: Connection, ids: readonly string[]): Effect.Effec
               AND f.id IN (SELECT value FROM json_each(?))`,
           JSON.stringify([...new Set(ids)]),
         ),
-        (rows) => new Map(rows.map((row) => [text(row, 'id'), text(row, 'titulo_br')])),
+        (rows) =>
+          new Map(rows.map((row) => [text(row, 'id'), text(row, 'titulo_br')])),
       )
 
 // `config/tag_labels.toml` (#560): the pt-BR label of each Tag Genome tag a screen may show, keyed by the tag as
@@ -200,10 +232,14 @@ export interface TagLabels {
 }
 
 /** Why an entry is wrong, or undefined. */
-const problem = (tag: string, entry: { readonly label?: string; readonly hidden?: boolean }): string | undefined => {
+const problem = (
+  tag: string,
+  entry: { readonly label?: string; readonly hidden?: boolean },
+): string | undefined => {
   if (tag !== tag.toLowerCase()) return 'a chave tem maiúscula'
   const hasLabel = entry.label !== undefined && entry.label.trim() !== ''
-  if (hasLabel === (entry.hidden === true) || entry.hidden === false) return 'precisa de label ou de hidden = true, um só'
+  if (hasLabel === (entry.hidden === true) || entry.hidden === false)
+    return 'precisa de label ou de hidden = true, um só'
   return undefined
 }
 
@@ -213,16 +249,17 @@ const problem = (tag: string, entry: { readonly label?: string; readonly hidden?
  * keyword labels of #1404), `evaluate` hundreds of times, and the file
  * holds a label for every TMDB keyword of a Candidato: it is read again
  * only when it changes, as `genreLabels` does. */
-export const tagLabels: Effect.Effect<TagLabels, EngineError, Environment> = Effect.gen(function* () {
-  const env = yield* Environment
-  const file = join(env.config, 'tag_labels.toml')
-  const stamp = stampOf(file)
-  const known = cached.get(file)
-  if (known?.stamp === stamp) return known.labels
-  const labels = yield* readTagLabels(file)
-  cached.set(file, { stamp, labels })
-  return labels
-})
+export const tagLabels: Effect.Effect<TagLabels, EngineError, Environment> =
+  Effect.gen(function* () {
+    const env = yield* Environment
+    const file = join(env.config, 'tag_labels.toml')
+    const stamp = stampOf(file)
+    const known = cached.get(file)
+    if (known?.stamp === stamp) return known.labels
+    const labels = yield* readTagLabels(file)
+    cached.set(file, { stamp, labels })
+    return labels
+  })
 
 /** A file's modification time and size, or `-` when it is missing. */
 const stampOf = (path: string): string => {
@@ -238,15 +275,23 @@ const stampOf = (path: string): string => {
  * fails is never kept, so it fails again until it is fixed. */
 const cached = new Map<string, { stamp: string; labels: TagLabels }>()
 
-const readTagLabels = (file: string): Effect.Effect<TagLabels, EngineError, Environment> =>
+const readTagLabels = (
+  file: string,
+): Effect.Effect<TagLabels, EngineError, Environment> =>
   Effect.gen(function* () {
     const env = yield* Environment
     const labels = new Map<string, string>()
     const hidden = new Set<string>()
     if (!existsSync(file)) return { labels, hidden }
-    for (const [tag, entry] of Object.entries(yield* env.readConfig('tag_labels', TagLabelsToml))) {
+    for (const [tag, entry] of Object.entries(
+      yield* env.readConfig('tag_labels', TagLabelsToml),
+    )) {
       const wrong = problem(tag, entry)
-      if (wrong !== undefined) return yield* engineError('invalid_config', `${file}: ${JSON.stringify(tag)}: ${wrong}`)
+      if (wrong !== undefined)
+        return yield* engineError(
+          'invalid_config',
+          `${file}: ${JSON.stringify(tag)}: ${wrong}`,
+        )
       if (entry.label === undefined) hidden.add(tag)
       else labels.set(tag, entry.label)
     }
@@ -256,7 +301,9 @@ const readTagLabels = (file: string): Effect.Effect<TagLabels, EngineError, Envi
 /** A TMDB keyword's label (#1404), by the search key of its name, as the
  * tag vocabulary joins them: "feel good" reads "feel-good"'s. Undefined for
  * a hidden key or one with no label: such a keyword never shows. */
-export const keywordLabeller = (labels: TagLabels): ((keyword: string) => string | undefined) => {
+export const keywordLabeller = (
+  labels: TagLabels,
+): ((keyword: string) => string | undefined) => {
   const known = labellers.get(labels)
   if (known !== undefined) return known
   const labeller = makeKeywordLabeller(labels)
@@ -265,12 +312,18 @@ export const keywordLabeller = (labels: TagLabels): ((keyword: string) => string
 }
 
 /** The labeller of each labels object `tagLabels` keeps. */
-const labellers = new WeakMap<TagLabels, (keyword: string) => string | undefined>()
+const labellers = new WeakMap<
+  TagLabels,
+  (keyword: string) => string | undefined
+>()
 
-const makeKeywordLabeller = (labels: TagLabels): ((keyword: string) => string | undefined) => {
+const makeKeywordLabeller = (
+  labels: TagLabels,
+): ((keyword: string) => string | undefined) => {
   const hidden = new Set([...labels.hidden].map(searchKey))
   const byKey = new Map<string, string>()
-  for (const [tag, label] of labels.labels) if (!byKey.has(searchKey(tag))) byKey.set(searchKey(tag), label)
+  for (const [tag, label] of labels.labels)
+    if (!byKey.has(searchKey(tag))) byKey.set(searchKey(tag), label)
   return (keyword) => {
     const key = searchKey(keyword)
     return hidden.has(key) ? undefined : byKey.get(key)
@@ -280,7 +333,11 @@ const makeKeywordLabeller = (labels: TagLabels): ((keyword: string) => string | 
 /** `keywordLabeller` over the file, for a line's words: a file `pnpm
  * tag-labels` would refuse labels nothing, and a line's words never stop a
  * Recomendação (as `genreLabels`). */
-export const keywordLabels: Effect.Effect<(keyword: string) => string | undefined, never, Environment> = tagLabels.pipe(
+export const keywordLabels: Effect.Effect<
+  (keyword: string) => string | undefined,
+  never,
+  Environment
+> = tagLabels.pipe(
   Effect.map(keywordLabeller),
   Effect.orElseSucceed(() => () => undefined),
 )
@@ -313,7 +370,10 @@ const FILM_OF = /^filmes? d[eoa]s? (?=\S)/iu
 
 /** `config/genre_labels.toml`: the pt-BR label of a Wikidata genre that has
  * none on Wikidata, keyed by its English label in lower case (ADR 0002). */
-const GenreLabelsToml = Schema.Record(Schema.String, Schema.Struct({ label: Schema.String }))
+const GenreLabelsToml = Schema.Record(
+  Schema.String,
+  Schema.Struct({ label: Schema.String }),
+)
 
 /** A genre's label and whether it is Portuguese → its screen words, or
  * null when it has none in Portuguese. */
@@ -336,20 +396,21 @@ const keyed = (entries: Iterable<readonly [string, string]>) =>
 /** The genre labeller. A file `pnpm tag-labels` would refuse, or a broken
  * `genre_labels.toml`, labels nothing: a line's words never stop a
  * Recomendação. */
-export const genreLabels: Effect.Effect<GenreLabel, never, Environment> = Effect.gen(function* () {
-  const env = yield* Environment
-  // Every Recomendação asks, and `evaluate` asks hundreds of times: the
-  // two files are read again only when one of them changes.
-  const stamp = [
-    genreLabelStampOf(join(env.config, 'tag_labels.toml')),
-    genreLabelStampOf(join(env.config, 'genre_labels.toml')),
-  ].join('|')
-  const known = genreLabelCached.get(env.config)
-  if (known?.stamp === stamp) return known.label
-  const label = yield* readGenreLabels(env)
-  genreLabelCached.set(env.config, { stamp, label })
-  return label
-})
+export const genreLabels: Effect.Effect<GenreLabel, never, Environment> =
+  Effect.gen(function* () {
+    const env = yield* Environment
+    // Every Recomendação asks, and `evaluate` asks hundreds of times: the
+    // two files are read again only when one of them changes.
+    const stamp = [
+      genreLabelStampOf(join(env.config, 'tag_labels.toml')),
+      genreLabelStampOf(join(env.config, 'genre_labels.toml')),
+    ].join('|')
+    const known = genreLabelCached.get(env.config)
+    if (known?.stamp === stamp) return known.label
+    const label = yield* readGenreLabels(env)
+    genreLabelCached.set(env.config, { stamp, label })
+    return label
+  })
 
 /** A file's modification time and size, or `-` when it is missing. */
 const genreLabelStampOf = (path: string): string => {
@@ -365,19 +426,32 @@ const genreLabelStampOf = (path: string): string => {
  * at. */
 const genreLabelCached = new Map<string, { stamp: string; label: GenreLabel }>()
 
-const readGenreLabels = (env: EnvironmentShape): Effect.Effect<GenreLabel, never, Environment> =>
+const readGenreLabels = (
+  env: EnvironmentShape,
+): Effect.Effect<GenreLabel, never, Environment> =>
   Effect.gen(function* () {
-    const tags = keyed((yield* tagLabels.pipe(Effect.orElseSucceed(() => ({ labels: new Map<string, string>() })))).labels)
+    const tags = keyed(
+      (yield* tagLabels.pipe(
+        Effect.orElseSucceed(() => ({ labels: new Map<string, string>() })),
+      )).labels,
+    )
     const genres = existsSync(join(env.config, 'genre_labels.toml'))
       ? keyed(
-          Object.entries(yield* env.readConfig('genre_labels', GenreLabelsToml).pipe(Effect.orElseSucceed(() => ({})))).map(
-            ([genre, { label }]) => [genre, label] as const,
-          ),
+          Object.entries(
+            yield* env
+              .readConfig('genre_labels', GenreLabelsToml)
+              .pipe(Effect.orElseSucceed(() => ({}))),
+          ).map(([genre, { label }]) => [genre, label] as const),
         )
       : new Map<string, string>()
     return (label, portuguese) => {
       const key = searchKey(label)
       const bare = key.replace(SUFFIX, '')
-      return genres.get(key) ?? tags.get(key) ?? tags.get(bare) ?? (portuguese ? label.replace(FILM_OF, '') : null)
+      return (
+        genres.get(key) ??
+        tags.get(key) ??
+        tags.get(bare) ??
+        (portuguese ? label.replace(FILM_OF, '') : null)
+      )
     }
   })

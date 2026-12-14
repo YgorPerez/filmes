@@ -28,12 +28,21 @@ import {
   zipMember,
   MODEL_TAGS,
 } from './dumps.ts'
-import { computeNeighbors, predictedFor, type Predicted, freshPredictions } from './predicted.ts'
+import {
+  computeNeighbors,
+  predictedFor,
+  type Predicted,
+  freshPredictions,
+} from './predicted.ts'
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { readMoods } from '../recommendation/preferences.ts'
 import { readTagGroups } from '../recommendation/vetoes.ts'
-import { Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { Run, cachedRead } from '../runtime/Run.ts'
 import {
   DDD_ATTRIBUTION,
@@ -56,7 +65,12 @@ import { resolvePerson } from '../people/people.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { passesServices, withAliases } from './list-filters.ts'
-import { posterUrl, Tmdb, type ReleaseList, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
+import {
+  posterUrl,
+  Tmdb,
+  type ReleaseList,
+  TMDB_ATTRIBUTION,
+} from '../sources/Tmdb.ts'
 
 // `catalogo/review.py`: the GroupLens dumps behind the Review Signals. From ml-32m, the item-item neighbourhood of
 // the 4+ ratings, the tags counted by distinct user and every rating counted by value (the population's scale the
@@ -75,12 +89,19 @@ export const countTags = (
   map: ReadonlyMap<string, string>,
   excluded: ReadonlySet<number> = new Set(),
 ): Array<readonly [string, string, number]> => {
-  const users = new Map<string, { film: string; tag: string; ids: Set<number> }>()
+  const users = new Map<
+    string,
+    { film: string; tag: string; ids: Set<number> }
+  >()
   for (const [userId, movieId, rawTag] of rows) {
     const film = map.get(movieId)
     const tag = pyStrip(rawTag).toLowerCase()
     const user = pyParseInt(userId)
-    if (user === null) throw pythonError('ValueError', `invalid literal for int() with base 10: ${pyReprStr(userId)}`)
+    if (user === null)
+      throw pythonError(
+        'ValueError',
+        `invalid literal for int() with base 10: ${pyReprStr(userId)}`,
+      )
     if (film && tag && !excluded.has(user)) {
       const key = `${film}\0${tag}`
       const entry = users.get(key) ?? { film, tag, ids: new Set<number>() }
@@ -102,7 +123,9 @@ function* reviewFactRows(
 ): Generator<Array<string | number>> {
   for (const row of rows) {
     const values = [...row, source, date]
-    const typed: PyValue[] = values.map((v) => (typeof v === 'number' ? pyInt(v) : v))
+    const typed: PyValue[] = values.map((v) =>
+      typeof v === 'number' ? pyInt(v) : v,
+    )
     yield [factId(table, ...typed), ...values]
   }
 }
@@ -112,37 +135,41 @@ export const reviewFacts = (
   table: string,
   rows: Iterable<ReadonlyArray<string | number>>,
   sourceAndDate: readonly [string, string],
-): Array<Array<string | number>> => [...reviewFactRows(table, rows, sourceAndDate)]
+): Array<Array<string | number>> => [
+  ...reviewFactRows(table, rows, sourceAndDate),
+]
 
 /** `FONTES`: each GroupLens dump's Fonte, date and URL. The dumps never
  * change, so `atualizar` pins them with this date. */
-export const GROUPLENS_SOURCES: ReadonlyMap<string, { readonly source: string; readonly date: string; readonly url: string }> =
-  new Map([
-    [
-      MOVIELENS,
-      {
-        source: 'MovieLens ml-32m',
-        date: '2023-10-13',
-        url: 'https://files.grouplens.org/datasets/movielens/ml-32m.zip',
-      },
-    ],
-    [
-      GENOME,
-      {
-        source: 'Tag Genome 2021',
-        date: '2021-12-30',
-        url: 'https://files.grouplens.org/datasets/tag-genome-2021/genome_2021.zip',
-      },
-    ],
-    [
-      ML_LATEST,
-      {
-        source: 'MovieLens ml-latest',
-        date: '2023-07-20',
-        url: 'https://files.grouplens.org/datasets/movielens/ml-latest.zip',
-      },
-    ],
-  ])
+export const GROUPLENS_SOURCES: ReadonlyMap<
+  string,
+  { readonly source: string; readonly date: string; readonly url: string }
+> = new Map([
+  [
+    MOVIELENS,
+    {
+      source: 'MovieLens ml-32m',
+      date: '2023-10-13',
+      url: 'https://files.grouplens.org/datasets/movielens/ml-32m.zip',
+    },
+  ],
+  [
+    GENOME,
+    {
+      source: 'Tag Genome 2021',
+      date: '2021-12-30',
+      url: 'https://files.grouplens.org/datasets/tag-genome-2021/genome_2021.zip',
+    },
+  ],
+  [
+    ML_LATEST,
+    {
+      source: 'MovieLens ml-latest',
+      date: '2023-07-20',
+      url: 'https://files.grouplens.org/datasets/movielens/ml-latest.zip',
+    },
+  ],
+])
 
 const MOVIELENS_MEMBERS = {
   links: 'ml-32m/links.csv',
@@ -169,7 +196,8 @@ const MEMBERS = new Map<string, readonly string[]>([
 /** `validar_zip`: reads every member the loading reads to its end, so a
  * download cut short or corrupt fails here, before it is pinned. */
 export const validateZip = async (path: string, name: string) => {
-  for (const member of MEMBERS.get(name)!) for await (const chunk of zipMember(path, member)) void chunk
+  for (const member of MEMBERS.get(name)!)
+    for await (const chunk of zipMember(path, member)) void chunk
 }
 
 type Lookup = (column: string) => string | null
@@ -189,7 +217,11 @@ async function* csvRows(zip: string, member: string): AsyncGenerator<Lookup[]> {
 
 /** A column a row lacks is Python's `None`, which the next step refuses. */
 const present = (value: string | null, column: string): string => {
-  if (value === null) throw pythonError('TypeError', `column ${pyReprStr(column)} is None in a short row`)
+  if (value === null)
+    throw pythonError(
+      'TypeError',
+      `column ${pyReprStr(column)} is None in a short row`,
+    )
   return value
 }
 
@@ -214,13 +246,20 @@ const RATING_STEPS = 10
 
 /** `(film, ratings, entropy)` of each film with a rating: the entropy, in
  * bits, of its ratings' histogram by half step (`entropia_movielens`). */
-function* spreadRows(films: readonly string[], spread: Int32Array): Generator<readonly [string, number, number]> {
+function* spreadRows(
+  films: readonly string[],
+  spread: Int32Array,
+): Generator<readonly [string, number, number]> {
   for (const [index, film] of films.entries()) {
-    const counts = spread.subarray(index * RATING_STEPS, (index + 1) * RATING_STEPS)
+    const counts = spread.subarray(
+      index * RATING_STEPS,
+      (index + 1) * RATING_STEPS,
+    )
     const total = counts.reduce((sum, count) => sum + count, 0)
     if (total === 0) continue
     let entropy = 0
-    for (const count of counts) if (count > 0) entropy += (count / total) * Math.log2(total / count)
+    for (const count of counts)
+      if (count > 0) entropy += (count / total) * Math.log2(total / count)
     yield [film, total, entropy]
   }
 }
@@ -230,12 +269,20 @@ const HIGH_STEP = Math.round(HIGH_RATING * 2) - 1
 
 /** `(film, ratings, high)` of each film with a rating: how many ratings it
  * has and how many are 4 or more, its base rate (`altas_movielens`, #519). */
-function* highShareRows(films: readonly string[], spread: Int32Array): Generator<readonly [string, number, number]> {
+function* highShareRows(
+  films: readonly string[],
+  spread: Int32Array,
+): Generator<readonly [string, number, number]> {
   for (const [index, film] of films.entries()) {
-    const counts = spread.subarray(index * RATING_STEPS, (index + 1) * RATING_STEPS)
+    const counts = spread.subarray(
+      index * RATING_STEPS,
+      (index + 1) * RATING_STEPS,
+    )
     const total = counts.reduce((sum, count) => sum + count, 0)
     if (total === 0) continue
-    const high = counts.subarray(HIGH_STEP).reduce((sum, count) => sum + count, 0)
+    const high = counts
+      .subarray(HIGH_STEP)
+      .reduce((sum, count) => sum + count, 0)
     yield [film, total, high]
   }
 }
@@ -264,8 +311,11 @@ class TasteRatings {
     this.size += 1
   }
 
-  *rows(films: readonly string[]): Generator<readonly [number, string, number]> {
-    for (let i = 0; i < this.size; i++) yield [this.users[i]!, films[this.items[i]!]!, this.ratings[i]!]
+  *rows(
+    films: readonly string[],
+  ): Generator<readonly [number, string, number]> {
+    for (let i = 0; i < this.size; i++)
+      yield [this.users[i]!, films[this.items[i]!]!, this.ratings[i]!]
   }
 }
 
@@ -323,7 +373,8 @@ const readLinks = (zip: string, member: string) =>
       Effect.sync(() => {
         for (const row of rows) {
           const imdb = imdbId(row('imdbId'))
-          if (imdb !== undefined) map.set(present(row('movieId'), 'movieId'), imdb)
+          if (imdb !== undefined)
+            map.set(present(row('movieId'), 'movieId'), imdb)
         }
       }),
     )
@@ -332,7 +383,8 @@ const readLinks = (zip: string, member: string) =>
 
 const scanRating = (scan: RatingsScan, row: Lookup): void => {
   const rating = pyParseFloat(present(row('rating'), 'rating'))
-  if (rating >= 0.5 && rating <= 5) scan.population.set(rating, (scan.population.get(rating) ?? 0) + 1)
+  if (rating >= 0.5 && rating <= 5)
+    scan.population.set(rating, (scan.population.get(rating) ?? 0) + 1)
   const movieId = row('movieId')
   const item = movieId === null ? undefined : scan.byMovieId.get(movieId)
   if (item === undefined) return
@@ -340,44 +392,84 @@ const scanRating = (scan: RatingsScan, row: Lookup): void => {
   const bin = Math.min(RATING_STEPS - 1, Math.max(0, step))
   scan.spread[item * RATING_STEPS + bin]! += 1
   const sampled = row('userId')
-  if (sampled !== null && /^\d+$/.test(sampled) && Number(sampled) % TASTE_SAMPLE_STRIDE === 0 && rating >= 0.5 && rating <= 5)
+  if (
+    sampled !== null &&
+    /^\d+$/.test(sampled) &&
+    Number(sampled) % TASTE_SAMPLE_STRIDE === 0 &&
+    rating >= 0.5 &&
+    rating <= 5
+  )
     scan.taste.push(Number(sampled), item, rating)
   if (!(rating >= HIGH_RATING)) return
   const user = pyParseInt(present(row('userId'), 'userId'))
-  if (user === null) throw pythonError('ValueError', `invalid literal for int() with base 10: ${pyReprStr(row('userId')!)}`)
+  if (user === null)
+    throw pythonError(
+      'ValueError',
+      `invalid literal for int() with base 10: ${pyReprStr(row('userId')!)}`,
+    )
   scan.high.push(item, user)
 }
 
-const writeRatings = (db: Connection, films: readonly string[], scan: RatingsScan, sourceAndDate: readonly [string, string]) =>
+const writeRatings = (
+  db: Connection,
+  films: readonly string[],
+  scan: RatingsScan,
+  sourceAndDate: readonly [string, string],
+) =>
   Effect.gen(function* () {
     yield* db.runMany(
       'INSERT INTO notas_movielens VALUES (?, ?)',
       [...scan.population].sort(([a], [b]) => a - b),
     )
     // Two movieIds may link to the same film: the later rating stays.
-    yield* db.runMany('INSERT OR REPLACE INTO notas_gosto_movielens VALUES (?, ?, ?)', scan.taste.rows(films))
+    yield* db.runMany(
+      'INSERT OR REPLACE INTO notas_gosto_movielens VALUES (?, ?, ?)',
+      scan.taste.rows(films),
+    )
     yield* db.run(
       `DELETE FROM notas_gosto_movielens WHERE usuario IN (
          SELECT usuario FROM notas_gosto_movielens
          GROUP BY usuario HAVING count(*) < ?)`,
       TASTE_SAMPLE_MIN_RATINGS,
     )
-    yield* db.run('INSERT INTO fonte_gosto_movielens VALUES (?, ?)', ...sourceAndDate)
+    yield* db.run(
+      'INSERT INTO fonte_gosto_movielens VALUES (?, ?)',
+      ...sourceAndDate,
+    )
     yield* db.runMany(
       'INSERT INTO vizinhos VALUES (?, ?, ?, ?, ?, ?, ?)',
-      reviewFactRows('vizinhos', computeNeighbors(films, scan.high.items, scan.high.users), sourceAndDate),
+      reviewFactRows(
+        'vizinhos',
+        computeNeighbors(films, scan.high.items, scan.high.users),
+        sourceAndDate,
+      ),
     )
-    yield* db.runMany('INSERT INTO entropia_movielens VALUES (?, ?, ?)', spreadRows(films, scan.spread))
-    yield* db.runMany('INSERT INTO altas_movielens VALUES (?, ?, ?)', highShareRows(films, scan.spread))
+    yield* db.runMany(
+      'INSERT INTO entropia_movielens VALUES (?, ?, ?)',
+      spreadRows(films, scan.spread),
+    )
+    yield* db.runMany(
+      'INSERT INTO altas_movielens VALUES (?, ?, ?)',
+      highShareRows(films, scan.spread),
+    )
   })
 
-const loadTags = (db: Connection, zip: string, map: ReadonlyMap<string, string>, sourceAndDate: readonly [string, string]) =>
+const loadTags = (
+  db: Connection,
+  zip: string,
+  map: ReadonlyMap<string, string>,
+  sourceAndDate: readonly [string, string],
+) =>
   Effect.gen(function* () {
     const tagRows: Array<readonly [string, string, string]> = []
     yield* forEachBatch(csvRows(zip, MOVIELENS_MEMBERS.tags), (rows) =>
       Effect.sync(() => {
         for (const row of rows)
-          tagRows.push([present(row('userId'), 'userId'), present(row('movieId'), 'movieId'), present(row('tag'), 'tag')])
+          tagRows.push([
+            present(row('userId'), 'userId'),
+            present(row('movieId'), 'movieId'),
+            present(row('tag'), 'tag'),
+          ])
       }),
     )
     yield* db.runMany(
@@ -392,10 +484,14 @@ const loadMovielens = (db: Connection, zip: string, dump: Dump) =>
   Effect.gen(function* () {
     const sourceAndDate = sourceOf(dump)
     const map = yield* readLinks(zip, MOVIELENS_MEMBERS.links)
-    const films = [...new Set(map.values())].sort((a, b) => compareTuple([a], [b]))
+    const films = [...new Set(map.values())].sort((a, b) =>
+      compareTuple([a], [b]),
+    )
     const index = new Map(films.map((film, i) => [film, i] as const))
     const scan: RatingsScan = {
-      byMovieId: new Map([...map].map(([movieId, film]) => [movieId, index.get(film)!] as const)),
+      byMovieId: new Map(
+        [...map].map(([movieId, film]) => [movieId, index.get(film)!] as const),
+      ),
       spread: new Int32Array(films.length * RATING_STEPS),
       population: new Map<number, number>(),
       taste: new TasteRatings(),
@@ -412,7 +508,9 @@ const loadMovielens = (db: Connection, zip: string, dump: Dump) =>
 
 /** The lines of a binary stream split on "\n" only (Python iterating a
  * binary file), decoded. */
-async function* binaryLines(bytes: AsyncIterable<Buffer>): AsyncGenerator<string[]> {
+async function* binaryLines(
+  bytes: AsyncIterable<Buffer>,
+): AsyncGenerator<string[]> {
   let pending = ''
   for await (const text of utf8Text(bytes)) {
     const parts = (pending + text).split('\n')
@@ -428,14 +526,16 @@ const loadGenome = (db: Connection, zip: string, dump: Dump) =>
   Effect.gen(function* () {
     const sourceAndDate = sourceOf(dump)
     const map = new Map<string, string>()
-    yield* forEachBatch(binaryLines(zipMember(zip, GENOME_MEMBERS.metadata)), (lines) =>
-      Effect.sync(() => {
-        for (const line of lines) {
-          const row = JSON.parse(line) as Record<string, unknown>
-          const imdb = imdbId(row['imdbId'])
-          if (imdb !== undefined) map.set(String(row['item_id']), imdb)
-        }
-      }),
+    yield* forEachBatch(
+      binaryLines(zipMember(zip, GENOME_MEMBERS.metadata)),
+      (lines) =>
+        Effect.sync(() => {
+          for (const line of lines) {
+            const row = JSON.parse(line) as Record<string, unknown>
+            const imdb = imdbId(row['imdbId'])
+            if (imdb !== undefined) map.set(String(row['item_id']), imdb)
+          }
+        }),
     )
     yield* forEachBatch(csvRows(zip, GENOME_MEMBERS.scores), (rows) =>
       db.runMany(
@@ -449,7 +549,12 @@ const loadGenome = (db: Connection, zip: string, dump: Dump) =>
             const film = itemId === null ? undefined : map.get(itemId)
             const tag = pyStrip(present(row('tag'), 'tag')).toLowerCase()
             if (film === undefined || tag === '') continue
-            yield genomeRow(film, tag, present(row('score'), 'score'), sourceAndDate)
+            yield genomeRow(
+              film,
+              tag,
+              present(row('score'), 'score'),
+              sourceAndDate,
+            )
           }
         })(),
       ),
@@ -458,7 +563,12 @@ const loadGenome = (db: Connection, zip: string, dump: Dump) =>
 
 /** The genome Fato of one score, its `fato_id` hashing the score as
  * written, not the float. */
-const genomeRow = (film: string, tag: string, score: string, [source, date]: readonly [string, string]) => [
+const genomeRow = (
+  film: string,
+  tag: string,
+  score: string,
+  [source, date]: readonly [string, string],
+) => [
   factId('genoma', film, tag, score, source, date),
   film,
   tag,
@@ -473,8 +583,16 @@ const genomeRow = (film: string, tag: string, score: string, [source, date]: rea
 const fillGenome = (db: Connection, zip: string, dump: Dump) =>
   Effect.gen(function* () {
     const sourceAndDate = sourceOf(dump)
-    const covered = new Set((yield* db.all('SELECT DISTINCT filme_id FROM genoma')).map((row) => String(row['filme_id'])))
-    const vocabulary = new Set((yield* db.all('SELECT DISTINCT tag FROM genoma')).map((row) => String(row['tag'])))
+    const covered = new Set(
+      (yield* db.all('SELECT DISTINCT filme_id FROM genoma')).map((row) =>
+        String(row['filme_id']),
+      ),
+    )
+    const vocabulary = new Set(
+      (yield* db.all('SELECT DISTINCT tag FROM genoma')).map((row) =>
+        String(row['tag']),
+      ),
+    )
     const links = yield* readLinks(zip, ML_LATEST_MEMBERS.links)
     const tags = new Map<string, string>()
     yield* forEachBatch(csvRows(zip, ML_LATEST_MEMBERS.tags), (rows) =>
@@ -497,8 +615,14 @@ const fillGenome = (db: Connection, zip: string, dump: Dump) =>
             const film = movieId === null ? undefined : links.get(movieId)
             const tagId = row('tagId')
             const tag = tagId === null ? undefined : tags.get(tagId)
-            if (film === undefined || tag === undefined || covered.has(film)) continue
-            yield genomeRow(film, tag, present(row('relevance'), 'relevance'), sourceAndDate)
+            if (film === undefined || tag === undefined || covered.has(film))
+              continue
+            yield genomeRow(
+              film,
+              tag,
+              present(row('relevance'), 'relevance'),
+              sourceAndDate,
+            )
           }
         })(),
       ),
@@ -507,7 +631,11 @@ const fillGenome = (db: Connection, zip: string, dump: Dump) =>
 
 /** `carregar`: nothing without ml-32m in the manifest (the manifest check
  * already asked for both GroupLens dumps together). */
-export const loadReview = (db: Connection, catalog: string, dumps: Dumps): Effect.Effect<void, SqliteError> =>
+export const loadReview = (
+  db: Connection,
+  catalog: string,
+  dumps: Dumps,
+): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
     const movielens = dumps.get(MOVIELENS)
     if (movielens === undefined) return
@@ -515,7 +643,8 @@ export const loadReview = (db: Connection, catalog: string, dumps: Dumps): Effec
     const genome = dumps.get(GENOME)!
     yield* loadGenome(db, dumpPath(catalog, GENOME, genome), genome)
     const latest = dumps.get(ML_LATEST)
-    if (latest !== undefined) yield* fillGenome(db, dumpPath(catalog, ML_LATEST, latest), latest)
+    if (latest !== undefined)
+      yield* fillGenome(db, dumpPath(catalog, ML_LATEST, latest), latest)
   })
 
 // The model tags dump (#390, ADR 0009): the tone of the films without a genome, as Claude Code subagents read it
@@ -557,20 +686,30 @@ export interface ModelTagsRecord {
 
 const IMDB_ID = /^tt[0-9]+$/
 
-const isConfidence = (value: unknown): value is number => typeof value === 'number' && value > 0 && value <= 1
+const isConfidence = (value: unknown): value is number =>
+  typeof value === 'number' && value > 0 && value <= 1
 
 /** One line as a record, or the reason it is not one. */
 const recordOf = (value: unknown): ModelTagsRecord | string => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'não é um objeto'
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return 'não é um objeto'
   const line = value as Record<string, unknown>
   const { imdb_id: imdbId, input, rubric, date, tags } = line
-  if (typeof imdbId !== 'string' || !IMDB_ID.test(imdbId)) return 'imdb_id inválido'
-  if (input !== null && !(typeof input === 'string' && INPUTS.has(input))) return 'input inválido'
+  if (typeof imdbId !== 'string' || !IMDB_ID.test(imdbId))
+    return 'imdb_id inválido'
+  if (input !== null && !(typeof input === 'string' && INPUTS.has(input)))
+    return 'input inválido'
   if (typeof rubric !== 'string' || rubric === '') return 'rubric inválida'
   if (typeof date !== 'string' || !isIsoDate(date)) return 'date inválida'
-  if (typeof tags !== 'object' || tags === null || Array.isArray(tags)) return 'tags inválidas'
+  if (typeof tags !== 'object' || tags === null || Array.isArray(tags))
+    return 'tags inválidas'
   const entries = Object.entries(tags as Record<string, unknown>)
-  if (entries.some(([tag, v]) => tag !== tag.trim().toLowerCase() || !isConfidence(v))) return 'tag ou confiança inválida'
+  if (
+    entries.some(
+      ([tag, v]) => tag !== tag.trim().toLowerCase() || !isConfidence(v),
+    )
+  )
+    return 'tag ou confiança inválida'
   if (input === null && entries.length > 0) return 'tags sem input'
   return {
     imdbId,
@@ -583,7 +722,9 @@ const recordOf = (value: unknown): ModelTagsRecord | string => {
 
 /** The records of the dump's text; a line out of the format, or a film
  * twice, throws with the line's number. */
-export const parseModelTags = (text: string): ReadonlyArray<ModelTagsRecord> => {
+export const parseModelTags = (
+  text: string,
+): ReadonlyArray<ModelTagsRecord> => {
   const out: ModelTagsRecord[] = []
   const seen = new Set<string>()
   for (const [index, raw] of text.split('\n').entries()) {
@@ -595,8 +736,12 @@ export const parseModelTags = (text: string): ReadonlyArray<ModelTagsRecord> => 
       throw new Error(`${MODEL_TAGS_SOURCE}, linha ${index + 1}: não é JSON`)
     }
     const record = recordOf(parsed)
-    if (typeof record === 'string') throw new Error(`${MODEL_TAGS_SOURCE}, linha ${index + 1}: ${record}`)
-    if (seen.has(record.imdbId)) throw new Error(`${MODEL_TAGS_SOURCE}, linha ${index + 1}: ${record.imdbId} repetido`)
+    if (typeof record === 'string')
+      throw new Error(`${MODEL_TAGS_SOURCE}, linha ${index + 1}: ${record}`)
+    if (seen.has(record.imdbId))
+      throw new Error(
+        `${MODEL_TAGS_SOURCE}, linha ${index + 1}: ${record.imdbId} repetido`,
+      )
     seen.add(record.imdbId)
     out.push(record)
   }
@@ -605,21 +750,32 @@ export const parseModelTags = (text: string): ReadonlyArray<ModelTagsRecord> => 
 
 /** The dump's text: one line per film, sorted by IMDb id, the tags in the
  * order given. */
-export const formatModelTags = (records: ReadonlyArray<ModelTagsRecord>): string =>
+export const formatModelTags = (
+  records: ReadonlyArray<ModelTagsRecord>,
+): string =>
   [...records]
     .sort((a, b) => Number(a.imdbId > b.imdbId) - Number(a.imdbId < b.imdbId))
-    .map((r) => `${JSON.stringify({ imdb_id: r.imdbId, input: r.input, rubric: r.rubric, date: r.date, tags: r.tags })}\n`)
+    .map(
+      (r) =>
+        `${JSON.stringify({ imdb_id: r.imdbId, input: r.input, rubric: r.rubric, date: r.date, tags: r.tags })}\n`,
+    )
     .join('')
 
 /** The tags a model may give: those of the Climas (`moods.toml`), then
  * those of the tag groups (`tag_vetoes.toml`), each once, in file order. */
-const modelTagVocabulary: Effect.Effect<ReadonlyArray<string>, EngineError, Environment> = Effect.gen(function* () {
+const modelTagVocabulary: Effect.Effect<
+  ReadonlyArray<string>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
   const moods = yield* readMoods
   const groups = yield* readTagGroups
   return [
     ...new Set([
       ...moods.flatMap((mood) => mood.tags),
-      ...[...groups.values()].flatMap((group) => group.tags.map((tag) => tag.toLowerCase())),
+      ...[...groups.values()].flatMap((group) =>
+        group.tags.map((tag) => tag.toLowerCase()),
+      ),
     ]),
   ]
 })
@@ -651,13 +807,26 @@ export const modelTagsPlan: Effect.Effect<
 
 /** Loads the pinned dump into `tags_do_modelo`: only films of the Catálogo
  * with no genome row, since the genome wins. */
-export const loadModelTags = (db: Connection, catalog: string, dumps: Dumps): Effect.Effect<void, EngineError | SqliteError> =>
+export const loadModelTags = (
+  db: Connection,
+  catalog: string,
+  dumps: Dumps,
+): Effect.Effect<void, EngineError | SqliteError> =>
   Effect.gen(function* () {
     const dump = dumps.get(MODEL_TAGS)
     if (dump === undefined) return
     const records = yield* Effect.try({
-      try: () => parseModelTags(gunzipSync(readFileSync(dumpPath(catalog, MODEL_TAGS, dump))).toString('utf8')),
-      catch: (error) => engineError('invalid_catalog', error instanceof Error ? error.message : String(error)),
+      try: () =>
+        parseModelTags(
+          gunzipSync(
+            readFileSync(dumpPath(catalog, MODEL_TAGS, dump)),
+          ).toString('utf8'),
+        ),
+      catch: (error) =>
+        engineError(
+          'invalid_catalog',
+          error instanceof Error ? error.message : String(error),
+        ),
     })
     const tagged = new Set(
       (yield* db.all(
@@ -671,7 +840,8 @@ export const loadModelTags = (db: Connection, catalog: string, dumps: Dumps): Ef
       (function* () {
         for (const record of records)
           if (tagged.has(record.imdbId))
-            for (const [tag, confidence] of Object.entries(record.tags)) yield [record.imdbId, tag, confidence]
+            for (const [tag, confidence] of Object.entries(record.tags))
+              yield [record.imdbId, tag, confidence]
       })(),
     )
   })
@@ -728,7 +898,9 @@ const WITHOUT_IT = 'as notas de conteúdo ficam sem informação'
 const inCatalog = (film: string) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
-    return yield* sqlite.read((db) => db.get('SELECT 1 AS found FROM filmes WHERE id = ?', film))
+    return yield* sqlite.read((db) =>
+      db.get('SELECT 1 AS found FROM filmes WHERE id = ?', film),
+    )
   })
 
 const note = (
@@ -739,7 +911,11 @@ const note = (
   topics: Topics | undefined,
 ): ContentNote => {
   const found: Topic | undefined =
-    topics === undefined ? undefined : theme.topics.map((name) => findTopic(topics, name)).find((topic) => topic !== undefined)
+    topics === undefined
+      ? undefined
+      : theme.topics
+          .map((name) => findTopic(topics, name))
+          .find((topic) => topic !== undefined)
   if (found === undefined)
     return {
       topic: theme.topics[0],
@@ -762,18 +938,35 @@ const note = (
  * unclear, `source` is null and the request warns. */
 export const contentNotes = (
   request: ContentNotesRequest,
-): Effect.Effect<ContentNotes, EngineError | SqliteError, Sqlite | Environment | DoesTheDogDie | Run> =>
+): Effect.Effect<
+  ContentNotes,
+  EngineError | SqliteError,
+  Sqlite | Environment | DoesTheDogDie | Run
+> =>
   Effect.gen(function* () {
     if ((yield* inCatalog(request.film)) === undefined)
-      return yield* engineError('unknown_target', `${request.film} não está no Catálogo`)
-    const { themes } = yield* (yield* Environment).readConfig('content_notes', ContentNotesToml)
-    const topics = yield* (yield* DoesTheDogDie).topics(request.film, WITHOUT_IT)
+      return yield* engineError(
+        'unknown_target',
+        `${request.film} não está no Catálogo`,
+      )
+    const { themes } = yield* (yield* Environment).readConfig(
+      'content_notes',
+      ContentNotesToml,
+    )
+    const topics = yield* (yield* DoesTheDogDie).topics(
+      request.film,
+      WITHOUT_IT,
+    )
     const run = yield* Run
-    const unasked = topics === undefined && (yield* run.isSourceDisabled(DDD_SOURCE_ID))
+    const unasked =
+      topics === undefined && (yield* run.isSourceDisabled(DDD_SOURCE_ID))
     return {
       film: request.film,
       notes: themes.map((theme) => note(theme, topics)),
-      source: topics === undefined ? null : { name: DDD_NAME, attribution: DDD_ATTRIBUTION, date: topics.date },
+      source:
+        topics === undefined
+          ? null
+          : { name: DDD_NAME, attribution: DDD_ATTRIBUTION, date: topics.date },
       line: topics === undefined && !unasked ? UNKNOWN_FILM : null,
       warnings: yield* run.warnings,
     }
@@ -897,7 +1090,8 @@ const windowOf = (request: ReleasesRequest, today: string) => {
   const from = shift(today, -RELEASES_BEFORE)
   const to = shift(today, RELEASES_AFTER)
   return {
-    from: request.from !== undefined && request.from > from ? request.from : from,
+    from:
+      request.from !== undefined && request.from > from ? request.from : from,
     to: request.to !== undefined && request.to < to ? request.to : to,
   }
 }
@@ -920,7 +1114,8 @@ const listed = (film: unknown): Listed | undefined => {
   const id = field(film, 'id')
   const date = jsonText(field(film, 'release_date'))
   const title = jsonText(field(film, 'title'))
-  if (!Number.isSafeInteger(id) || !DATE.test(date) || title === '') return undefined
+  if (!Number.isSafeInteger(id) || !DATE.test(date) || title === '')
+    return undefined
   return {
     tmdbId: id as number,
     title,
@@ -939,9 +1134,12 @@ const listedIn = (window: { from: string; to: string }) =>
       for (const film of list(yield* tmdb.releases(which))) {
         const item = listed(film)
         if (item === undefined || byId.has(item.tmdbId)) continue
-        if (item.date >= window.from && item.date <= window.to) byId.set(item.tmdbId, item)
+        if (item.date >= window.from && item.date <= window.to)
+          byId.set(item.tmdbId, item)
       }
-    return [...byId.values()].sort((a, b) => a.date.localeCompare(b.date) || a.tmdbId - b.tmdbId)
+    return [...byId.values()].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.tmdbId - b.tmdbId,
+    )
   })
 
 /** The Catálogo's film for each listed one, by TMDB id. */
@@ -953,42 +1151,69 @@ const releasesInCatalog = (db: Connection, films: ReadonlyArray<Listed>) =>
       (film) =>
         Effect.gen(function* () {
           const tconst = yield* tmdb.releaseImdbId(film.tmdbId)
-          const candidate = tconst === undefined ? undefined : yield* catalogFilm(db, tconst)
+          const candidate =
+            tconst === undefined ? undefined : yield* catalogFilm(db, tconst)
           return [film.tmdbId, candidate] as const
         }),
       { concurrency: ON_DEMAND_CONCURRENCY },
     )
     const out = new Map<number, Candidate>()
-    for (const [id, candidate] of found) if (candidate !== undefined) out.set(id, candidate)
+    for (const [id, candidate] of found)
+      if (candidate !== undefined) out.set(id, candidate)
     return out
   })
 
 /** By the safe score of the Nota prevista (#1702), the highest first;
  * a film with none last. */
-const byPredicted = (a: Release, b: Release) => (b.safe ?? -Infinity) - (a.safe ?? -Infinity)
+const byPredicted = (a: Release, b: Release) =>
+  (b.safe ?? -Infinity) - (a.safe ?? -Infinity)
 
 /** Whether the request filters by something only the Catálogo's films
  * have for her. */
 const asksCatalog = (request: ReleasesRequest) =>
-  request.onWatchlist === true || request.seen !== undefined || request.minPredicted !== undefined
+  request.onWatchlist === true ||
+  request.seen !== undefined ||
+  request.minPredicted !== undefined
 
 const checkFilters = (request: ReleasesRequest) =>
   Effect.gen(function* () {
     const genres = Object.values(TMDB_GENRES)
     if (request.genres?.some((genre) => !genres.includes(genre)))
-      return yield* engineError('invalid_usage', `cada gênero é um de: ${genres.join(', ')}`)
-    if (request.where?.some((where) => where !== 'cinema' && !(Number.isSafeInteger(where) && where > 0)))
-      return yield* engineError('invalid_usage', 'onde assistir é cinema ou o id de um serviço do TMDB')
-    if (request.minPredicted !== undefined && !RELEASE_MIN_PREDICTED.includes(request.minPredicted))
-      return yield* engineError('invalid_usage', `a Nota prevista mínima é uma de: ${RELEASE_MIN_PREDICTED.join(', ')}`)
-    if (request.seen !== undefined && request.seen !== 'seen' && request.seen !== 'unseen')
+      return yield* engineError(
+        'invalid_usage',
+        `cada gênero é um de: ${genres.join(', ')}`,
+      )
+    if (
+      request.where?.some(
+        (where) =>
+          where !== 'cinema' && !(Number.isSafeInteger(where) && where > 0),
+      )
+    )
+      return yield* engineError(
+        'invalid_usage',
+        'onde assistir é cinema ou o id de um serviço do TMDB',
+      )
+    if (
+      request.minPredicted !== undefined &&
+      !RELEASE_MIN_PREDICTED.includes(request.minPredicted)
+    )
+      return yield* engineError(
+        'invalid_usage',
+        `a Nota prevista mínima é uma de: ${RELEASE_MIN_PREDICTED.join(', ')}`,
+      )
+    if (
+      request.seen !== undefined &&
+      request.seen !== 'seen' &&
+      request.seen !== 'unseen'
+    )
       return yield* engineError('invalid_usage', 'já vi é seen ou unseen')
   })
 
 /** Her Já vistos and current Watchlist among the Catálogo's `ids`. */
 const marksOf = (db: Connection, viewer: string, ids: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    if (ids.length === 0) return { seen: new Set<string>(), listed: new Set<string>() }
+    if (ids.length === 0)
+      return { seen: new Set<string>(), listed: new Set<string>() }
     const marks = ids.map(() => '?').join(', ')
     const seen = yield* db.all(
       `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ? AND filme_id IN (${marks})`,
@@ -1008,14 +1233,21 @@ const marksOf = (db: Connection, viewer: string, ids: ReadonlyArray<string>) =>
 
 /** Whether a release passes the Onde assistir filter: in cinemas now, or
  * on one of the services. */
-const passesWhere = (item: Release, today: string, where: ReleasesRequest['where']) =>
+const passesWhere = (
+  item: Release,
+  today: string,
+  where: ReleasesRequest['where'],
+) =>
   Effect.gen(function* () {
     if (where === undefined || where.length === 0) return true
     if (where.includes('cinema') && item.date <= today) return true
     const services = where.filter((w): w is number => w !== 'cinema')
     if (services.length === 0) return false
     const offers = yield* (yield* Tmdb).releaseWatchProviders(item.tmdbId)
-    return passesServices(offers, yield* withAliases({ include: new Set(services), exclude: null }))
+    return passesServices(
+      offers,
+      yield* withAliases({ include: new Set(services), exclude: null }),
+    )
   })
 
 /** The filters about the viewer, on a release of the Catálogo. */
@@ -1026,9 +1258,20 @@ const passesMarks = (
 ) => {
   const id = item.filmId
   if (id === null) return false
-  if (request.seen !== undefined && marks.seen.has(id) !== (request.seen === 'seen')) return false
-  if (request.onWatchlist === true && (!marks.listed.has(id) || marks.seen.has(id))) return false
-  return request.minPredicted === undefined || (item.predicted !== null && item.predicted >= request.minPredicted)
+  if (
+    request.seen !== undefined &&
+    marks.seen.has(id) !== (request.seen === 'seen')
+  )
+    return false
+  if (
+    request.onWatchlist === true &&
+    (!marks.listed.has(id) || marks.seen.has(id))
+  )
+    return false
+  return (
+    request.minPredicted === undefined ||
+    (item.predicted !== null && item.predicted >= request.minPredicted)
+  )
 }
 
 /** The Lançamentos in the window, by date or by the viewer's Nota prevista
@@ -1042,12 +1285,16 @@ const computeReleases = (
     const run = yield* Run
     const films = yield* listedIn(windowOf(request, run.today))
     // Her stored set when it is fresh (#1703), else computed here.
-    const stored = viewer === undefined ? undefined : yield* freshPredictions(viewer)
+    const stored =
+      viewer === undefined ? undefined : yield* freshPredictions(viewer)
     const { items, marks } = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const catalog = yield* releasesInCatalog(db, films)
         const predicted: ReadonlyMap<string, Predicted> =
-          viewer === undefined ? new Map() : (stored?.films ?? (yield* predictedFor(db, viewer, [...catalog.values()])))
+          viewer === undefined
+            ? new Map()
+            : (stored?.films ??
+              (yield* predictedFor(db, viewer, [...catalog.values()])))
         const all = films.map((film): Release => {
           const filmId = catalog.get(film.tmdbId)?.id ?? null
           const prediction = filmId === null ? undefined : predicted.get(filmId)
@@ -1071,13 +1318,25 @@ const computeReleases = (
         return { items: all, marks }
       }),
     )
-    const genres = [...new Set(items.flatMap((item) => item.genres))].sort((a, b) => a.localeCompare(b, 'pt'))
+    const genres = [...new Set(items.flatMap((item) => item.genres))].sort(
+      (a, b) => a.localeCompare(b, 'pt'),
+    )
     const asked = request.genres ?? []
-    const byGenre = items.filter((item) => asked.length === 0 || item.genres.some((g) => asked.includes(g)))
-    const placed = yield* Effect.filter(byGenre, (item) => passesWhere(item, run.today, request.where), {
-      concurrency: ON_DEMAND_CONCURRENCY,
-    })
-    const kept = marks === null ? placed : placed.filter((item) => passesMarks(item, request, marks))
+    const byGenre = items.filter(
+      (item) =>
+        asked.length === 0 || item.genres.some((g) => asked.includes(g)),
+    )
+    const placed = yield* Effect.filter(
+      byGenre,
+      (item) => passesWhere(item, run.today, request.where),
+      {
+        concurrency: ON_DEMAND_CONCURRENCY,
+      },
+    )
+    const kept =
+      marks === null
+        ? placed
+        : placed.filter((item) => passesMarks(item, request, marks))
     return {
       items: request.sort === 'predicted' ? kept.toSorted(byPredicted) : kept,
       warnings: yield* run.warnings,
@@ -1090,13 +1349,17 @@ const computeReleases = (
 
 /** The Lançamentos, from the cache of results for the day when the data
  * did not change (#890). A list that warned is never kept. */
-export const releases = (request: ReleasesRequest): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
+export const releases = (
+  request: ReleasesRequest,
+): Effect.Effect<Releases, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
     yield* checkDate('from', request.from)
     yield* checkDate('to', request.to)
     yield* checkFilters(request)
     const viewer =
-      request.viewer === undefined && !asksCatalog(request) ? undefined : (yield* resolvePerson(request.viewer ?? 'dono')).slug
+      request.viewer === undefined && !asksCatalog(request)
+        ? undefined
+        : (yield* resolvePerson(request.viewer ?? 'dono')).slug
     return yield* cachedRead(
       'releases',
       request,
@@ -1122,7 +1385,9 @@ export interface FilmWatchProviders {
   /** null when TMDB did not answer or does not know the film. */
   readonly watchProviders: WatchProviders | null
   /** TMDB's and JustWatch's notices, when a value came. */
-  readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION | typeof JUSTWATCH_ATTRIBUTION>
+  readonly attributions: ReadonlyArray<
+    typeof TMDB_ATTRIBUTION | typeof JUSTWATCH_ATTRIBUTION
+  >
   readonly warnings: ReadonlyArray<string>
 }
 
@@ -1130,17 +1395,28 @@ export interface FilmWatchProviders {
  * Catalog. */
 export const watchProviders = (
   request: WatchProvidersRequest,
-): Effect.Effect<FilmWatchProviders, EngineError | SqliteError, Sqlite | Tmdb | Run> =>
+): Effect.Effect<
+  FilmWatchProviders,
+  EngineError | SqliteError,
+  Sqlite | Tmdb | Run
+> =>
   Effect.gen(function* () {
-    const known = yield* (yield* Sqlite).read((db) => db.get('SELECT 1 FROM filmes WHERE id = ?', request.film))
-    if (known === undefined) return yield* engineError('unknown_target', `${request.film} não está no Catálogo`)
+    const known = yield* (yield* Sqlite).read((db) =>
+      db.get('SELECT 1 FROM filmes WHERE id = ?', request.film),
+    )
+    if (known === undefined)
+      return yield* engineError(
+        'unknown_target',
+        `${request.film} não está no Catálogo`,
+      )
     const run = yield* Run
     const before = (yield* run.warnings).length
     const providers = yield* (yield* Tmdb).watchProviders(request.film)
     return {
       film: request.film,
       watchProviders: providers,
-      attributions: providers === null ? [] : [TMDB_ATTRIBUTION, JUSTWATCH_ATTRIBUTION],
+      attributions:
+        providers === null ? [] : [TMDB_ATTRIBUTION, JUSTWATCH_ATTRIBUTION],
       warnings: (yield* run.warnings).slice(before),
     }
   })
@@ -1158,7 +1434,11 @@ export const withWatchProviders = <
   },
 >(
   recommendation: R,
-): Effect.Effect<R & { readonly films: ReadonlyArray<WithProviders<F>> }, EngineError | SqliteError, Tmdb | Run> =>
+): Effect.Effect<
+  R & { readonly films: ReadonlyArray<WithProviders<F>> },
+  EngineError | SqliteError,
+  Tmdb | Run
+> =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
     const run = yield* Run

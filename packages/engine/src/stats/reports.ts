@@ -1,4 +1,9 @@
-import { batchReads, Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
+import {
+  batchReads,
+  Sqlite,
+  type SqliteError,
+  type Connection,
+} from '../sqlite/Sqlite.ts'
 import {
   TOP_RATED,
   filmSet,
@@ -14,10 +19,23 @@ import {
 } from './film-set.ts'
 import { withMarkdown, type DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
-import { AwardsToml, CuratedListsToml } from '../recommendation/signals/index.ts'
+import {
+  AwardsToml,
+  CuratedListsToml,
+} from '../recommendation/signals/index.ts'
 import { resolvePerson, readPeople } from '../people/people.ts'
-import { type EngineError, Environment, engineError } from '../runtime/EngineError.ts'
-import { cachedRead, type ResultCache, Run, Owner, AccountAccess } from '../runtime/Run.ts'
+import {
+  type EngineError,
+  Environment,
+  engineError,
+} from '../runtime/EngineError.ts'
+import {
+  cachedRead,
+  type ResultCache,
+  Run,
+  Owner,
+  AccountAccess,
+} from '../runtime/Run.ts'
 import { Timing, timedPart } from '../runtime/Engine.ts'
 import {
   filmSections,
@@ -34,17 +52,40 @@ import {
   shows,
   type StatsShows,
 } from './sections/index.ts'
-import { isMapping, isSequence, pyStrValue, type YamlMapping, type YamlValue, yamlToJson, pyTruthy } from '../data/yaml.ts'
-import { onScreen, sessionVersions, sessionAttendees, readSession } from '../sessions/file.ts'
+import {
+  isMapping,
+  isSequence,
+  pyStrValue,
+  type YamlMapping,
+  type YamlValue,
+  yamlToJson,
+  pyTruthy,
+} from '../data/yaml.ts'
+import {
+  onScreen,
+  sessionVersions,
+  sessionAttendees,
+  readSession,
+} from '../sessions/file.ts'
 import { personCompatibility, readRatingScale } from '../people/facts.ts'
 import { compareTuple, pyRound } from '../compat/text.ts'
 import { latestRanking, storedVotes, betCounts } from '../sessions/votes.ts'
-import { billboardSource, readableReactions, type ReportLevel, REPORT_LEVELS } from '../sessions/facts.ts'
+import {
+  billboardSource,
+  readableReactions,
+  type ReportLevel,
+  REPORT_LEVELS,
+} from '../sessions/facts.ts'
 import { text, num } from '../sqlite/row.ts'
 import { satisfactionHistory } from '../recommendation/header.ts'
 import { displayTitlesOf } from '../catalog/title.ts'
 import { readHousehold } from '../households/households.ts'
-import { contextLabels, contextOf, listSessions, type SessionSummary } from '../sessions/directory.ts'
+import {
+  contextLabels,
+  contextOf,
+  listSessions,
+  type SessionSummary,
+} from '../sessions/directory.ts'
 import { publicProfile } from '../social/profile.ts'
 import type { Viewer } from '../social/visibility.ts'
 
@@ -106,7 +147,11 @@ const reportTimes = (
 
 /** Her set with no film, read from nothing: the film sections of a page
  * that counts only the Séries de TV, whose section reads her episodes. */
-const noFilms = (person: string, period: StatsPeriod, audience: StatsAudience): FilmSet => ({
+const noFilms = (
+  person: string,
+  period: StatsPeriod,
+  audience: StatsAudience,
+): FilmSet => ({
   person,
   audience,
   year: period === 'all' ? null : period.year,
@@ -132,14 +177,19 @@ const statsSections = (
     const environment = yield* Environment
     const tuning = environment.weights.stats
     const config = {
-      curatedLists: yield* environment.readConfig('curated_lists', CuratedListsToml),
+      curatedLists: yield* environment.readConfig(
+        'curated_lists',
+        CuratedListsToml,
+      ),
       awards: yield* environment.readConfig('awards', AwardsToml),
     }
     return yield* (yield* Sqlite).read((connection) =>
       Effect.gen(function* () {
         const db = batchReads(connection, TOP_RATED)
         const all =
-          kind === 'shows' ? noFilms(slug, period, audience) : yield* timedPart('filmSet', filmSet(db, slug, period, audience))
+          kind === 'shows'
+            ? noFilms(slug, period, audience)
+            : yield* timedPart('filmSet', filmSet(db, slug, period, audience))
         const set = list === null ? all : narrowTo(all, list)
         const sections = filmSections(db, set, tuning, config, filmLists)
         const report = yield* Timing
@@ -147,10 +197,17 @@ const statsSections = (
         const [films, shows] = yield* Effect.all(
           [
             Effect.all(sections, { concurrency: 'unbounded' }),
-            kind === 'films' ? Effect.succeed(noShows(set)) : showSection(db, set, tuning),
+            kind === 'films'
+              ? Effect.succeed(noShows(set))
+              : showSection(db, set, tuning),
           ],
           { concurrency: 'unbounded' },
-        ).pipe(Effect.provideService(Timing, report && ((name, ms) => times.set(name, ms))))
+        ).pipe(
+          Effect.provideService(
+            Timing,
+            report && ((name, ms) => times.set(name, ms)),
+          ),
+        )
         reportTimes(report, times, Object.keys(sections))
         const presence =
           kind === 'films'
@@ -160,7 +217,9 @@ const statsSections = (
                 years: shows.years.map((y) => y.year),
               }
         const tabs: StatsTabs = {
-          years: [...new Set([...films.calendar.years, ...presence.years])].toSorted((a, b) => a - b),
+          years: [
+            ...new Set([...films.calendar.years, ...presence.years]),
+          ].toSorted((a, b) => a - b),
           shows: presence.any || presence.years.length > 0,
         }
         return { ...films, shows, tabs }
@@ -171,7 +230,10 @@ const statsSections = (
 const computePersonStats = (request: PersonStatsRequest) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
-    const list = request.list === undefined ? null : yield* listInView(person.slug, request.list)
+    const list =
+      request.list === undefined
+        ? null
+        : yield* listInView(person.slug, request.list)
     const kind = request.kind ?? 'all'
     const computed = yield* statsSections(
       person.slug,
@@ -184,7 +246,10 @@ const computePersonStats = (request: PersonStatsRequest) =>
     return {
       person: person.slug,
       period: request.period,
-      list: list === null ? null : { id: list.id, title: list.title, owner: list.owner },
+      list:
+        list === null
+          ? null
+          : { id: list.id, title: list.title, owner: list.owner },
       kind,
       ...computed,
     }
@@ -196,12 +261,19 @@ const computePersonStats = (request: PersonStatsRequest) =>
  * does, and `not_found` on a Lista she or the asker may not see. */
 export const personStats = (
   request: PersonStatsRequest,
-): Effect.Effect<PersonStats, EngineError | SqliteError, Sqlite | DataStore | Environment | ResultCache | Run> =>
+): Effect.Effect<
+  PersonStats,
+  EngineError | SqliteError,
+  Sqlite | DataStore | Environment | ResultCache | Run
+> =>
   cachedRead(
     'personStats',
     request,
     { perViewer: true, scope: { people: [request.person], sessions: true } },
-    withMarkdown(['people', 'lists', 'blocks', 'moderation'], computePersonStats(request)),
+    withMarkdown(
+      ['people', 'lists', 'blocks', 'moderation'],
+      computePersonStats(request),
+    ),
   )
 
 // The films of a Session's versions, as the group stats read them.
@@ -214,12 +286,15 @@ export const personStats = (
 const sessionAccess = Effect.gen(function* () {
   const viewer = yield* Owner
   const people = yield* readPeople
-  const dono = viewer === null || people.some((p) => p.slug === viewer && p.owner)
-  return (attendees: ReadonlyArray<string>): boolean => dono || (viewer !== null && attendees.includes(viewer))
+  const dono =
+    viewer === null || people.some((p) => p.slug === viewer && p.owner)
+  return (attendees: ReadonlyArray<string>): boolean =>
+    dono || (viewer !== null && attendees.includes(viewer))
 })
 
 /** The mappings of a list field, or none. */
-const mappingsOf = (value: YamlValue | undefined): YamlMapping[] => (isSequence(value) ? value.filter(isMapping) : [])
+const mappingsOf = (value: YamlValue | undefined): YamlMapping[] =>
+  isSequence(value) ? value.filter(isMapping) : []
 
 /** The films of a version the Dono saw, by id. */
 const screenOf = (version: YamlMapping): string[] =>
@@ -232,7 +307,9 @@ const screenOf = (version: YamlMapping): string[] =>
 const titleIn = (front: YamlMapping, film: string): string | null => {
   for (const version of sessionVersions(front).toReversed())
     for (const field of ['shown', 'recommendation']) {
-      const item = mappingsOf(version.get(field)).find((f) => pyStrValue(f.get('id') ?? null) === film)
+      const item = mappingsOf(version.get(field)).find(
+        (f) => pyStrValue(f.get('id') ?? null) === film,
+      )
       const title = item?.get('title_pt') ?? item?.get('title')
       if (typeof title === 'string') return title
     }
@@ -298,23 +375,36 @@ const tally = (names: ReadonlyArray<string>): StatsCount[] => {
 // Ties count for each. A film from outside every version, or a version from before the utilities were kept, has
 // nobody.
 
-const byOrdem = (front: YamlMapping, screen: ReadonlyArray<string>, chosen: string): string[] =>
+const byOrdem = (
+  front: YamlMapping,
+  screen: ReadonlyArray<string>,
+  chosen: string,
+): string[] =>
   sessionAttendees(front).filter(
-    (person) => (latestRanking(front, person) ?? []).find((film) => screen.includes(film)) === chosen,
+    (person) =>
+      (latestRanking(front, person) ?? []).find((film) =>
+        screen.includes(film),
+      ) === chosen,
   )
 
 const byUtility = (version: YamlMapping, chosen: string): string[] => {
-  const item = mappingsOf(version.get('recommendation')).find((film) => pyStrValue(film.get('id') ?? null) === chosen)
+  const item = mappingsOf(version.get('recommendation')).find(
+    (film) => pyStrValue(film.get('id') ?? null) === chosen,
+  )
   const utility = yamlToJson(item?.get('utility') ?? null)
   if (utility === null || typeof utility !== 'object') return []
-  const known = Object.entries(utility).filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+  const known = Object.entries(utility).filter(
+    (entry): entry is [string, number] => typeof entry[1] === 'number',
+  )
   const top = Math.max(...known.map(([, value]) => value))
   return known.filter(([, value]) => value === top).map(([person]) => person)
 }
 
 /** Who Puxou a escolha of `chosen` in the Session. */
 const pickedBy = (front: YamlMapping, chosen: string): string[] => {
-  const from = sessionVersions(front).findLast((version) => screenOf(version).includes(chosen))
+  const from = sessionVersions(front).findLast((version) =>
+    screenOf(version).includes(chosen),
+  )
   if (from === undefined) return []
   const ordem = byOrdem(front, screenOf(from), chosen)
   return ordem.length > 0 ? ordem : byUtility(from, chosen)
@@ -337,7 +427,9 @@ const sequence = (version: YamlMapping, key: string) => {
 }
 
 const swappedIds = (versions: ReadonlyArray<YamlMapping>): Set<string> =>
-  new Set(versions.flatMap((version) => sequence(version, 'swapped').map(pyStrValue)))
+  new Set(
+    versions.flatMap((version) => sequence(version, 'swapped').map(pyStrValue)),
+  )
 
 /** The films some version dropped as a Já vi. */
 const seenIds = (versions: ReadonlyArray<YamlMapping>): Set<string> =>
@@ -374,14 +466,21 @@ const cartazSeen = (sessions: ReadonlyArray<string>) =>
 
 /** The Session's Trocados, each with who swapped it; `seenOnCartaz`, the
  * films its Cartaz recorded a Já visto of. */
-const sessionSwaps = (front: YamlMapping, seenOnCartaz: ReadonlySet<string> = new Set()): SessionSwap[] => {
+const sessionSwaps = (
+  front: YamlMapping,
+  seenOnCartaz: ReadonlySet<string> = new Set(),
+): SessionSwap[] => {
   const versions = sessionVersions(front)
-  const noes = versions.flatMap(storedVotes).filter((vote) => vote.vote === 'no')
+  const noes = versions
+    .flatMap(storedVotes)
+    .filter((vote) => vote.vote === 'no')
   const seen = new Set([...seenIds(versions), ...seenOnCartaz])
   const owner = front.get('owner')
   const dono = pyTruthy(owner) ? [pyStrValue(owner ?? null)] : []
   return [...swappedIds(versions)].flatMap((film) => {
-    const voters = [...new Set(noes.filter((v) => v.film === film).map((v) => v.person))]
+    const voters = [
+      ...new Set(noes.filter((v) => v.film === film).map((v) => v.person)),
+    ]
     if (voters.length > 0) return [{ film, by: voters }]
     return seen.has(film) ? [] : [{ film, by: dono }]
   })
@@ -410,10 +509,16 @@ const betHitRates = (
       Effect.gen(function* () {
         const scales = new Map(
           yield* Effect.forEach(people, (person) =>
-            Effect.map(readRatingScale(db, person, weights), (scale) => [person, scale] as const),
+            Effect.map(
+              readRatingScale(db, person, weights),
+              (scale) => [person, scale] as const,
+            ),
           ),
         )
-        return yield* betCounts({ db, today, attendees: people, scales }, sessions)
+        return yield* betCounts(
+          { db, today, attendees: people, scales },
+          sessions,
+        )
       }),
     )
     return people.map((person): BetHitRate => {
@@ -449,16 +554,27 @@ export interface SatisfactionPoint {
   readonly disagreement: number | null
 }
 
-const rounded = (value: number | null): number | null => (value === null ? null : pyRound(value, 4))
+const rounded = (value: number | null): number | null =>
+  value === null ? null : pyRound(value, 4)
 
 /** The series, the oldest first; none for a single Pessoa, who is behind
  * nobody. With a Casa's slug, its window is the Casa's Sessions (#492). */
-const satisfactionOverTime = (people: ReadonlyArray<string>, sessions: ReadonlySet<string>, household: string | null = null) =>
+const satisfactionOverTime = (
+  people: ReadonlyArray<string>,
+  sessions: ReadonlySet<string>,
+  household: string | null = null,
+) =>
   Effect.gen(function* () {
     if (people.length < 2) return []
     const { weights } = yield* Environment
     const after = yield* (yield* Sqlite).read((db) =>
-      satisfactionHistory(db, people, weights.satisfaction.window, sessions, household),
+      satisfactionHistory(
+        db,
+        people,
+        weights.satisfaction.window,
+        sessions,
+        household,
+      ),
     )
     return after.map(({ session, group }): SatisfactionPoint => ({
       session: text(session, 'id'),
@@ -541,13 +657,16 @@ interface GroupSession {
   readonly front: YamlMapping
 }
 
-const attendeesOf = (summary: SessionSummary): string[] => (Array.isArray(summary.attendees) ? summary.attendees.map(String) : [])
+const attendeesOf = (summary: SessionSummary): string[] =>
+  Array.isArray(summary.attendees) ? summary.attendees.map(String) : []
 
-const inPeriod = (date: string, period: GroupPeriod): boolean => period === 'all' || date.slice(0, 4) === String(period.year)
+const inPeriod = (date: string, period: GroupPeriod): boolean =>
+  period === 'all' || date.slice(0, 4) === String(period.year)
 
 const slugsOf = (names: ReadonlyArray<string>) =>
   Effect.gen(function* () {
-    if (names.length === 0) return yield* engineError('invalid_usage', 'diga de quais Pessoas')
+    if (names.length === 0)
+      return yield* engineError('invalid_usage', 'diga de quais Pessoas')
     const slugs: string[] = []
     for (const name of names) slugs.push((yield* resolvePerson(name)).slug)
     return [...new Set(slugs)]
@@ -562,7 +681,8 @@ interface Group {
 }
 
 const inGroup = (group: Group, summary: SessionSummary): boolean => {
-  if (group.household !== null) return summary.household?.household === group.household
+  if (group.household !== null)
+    return summary.household?.household === group.household
   const attendees = attendeesOf(summary)
   return group.people.every((p) => attendees.includes(p))
 }
@@ -577,7 +697,11 @@ const groupOf = (request: GroupStatsRequest) =>
         people: yield* slugsOf(request.people ?? []),
         household: null,
       } satisfies Group
-    if (request.people !== undefined) return yield* engineError('invalid_usage', 'diga as Pessoas ou a Casa, não as duas')
+    if (request.people !== undefined)
+      return yield* engineError(
+        'invalid_usage',
+        'diga as Pessoas ou a Casa, não as duas',
+      )
     const casa = yield* readHousehold({ household: request.household })
     return { people: casa.members, household: casa.household } satisfies Group
   })
@@ -617,7 +741,10 @@ const choiceOf = ({ summary, front }: GroupSession): GroupChosenFilm[] => {
   ]
 }
 
-const mostSwapped = (sessions: ReadonlyArray<GroupSession>, seen: ReadonlyMap<string, ReadonlySet<string>>): GroupSwap[] => {
+const mostSwapped = (
+  sessions: ReadonlyArray<GroupSession>,
+  seen: ReadonlyMap<string, ReadonlySet<string>>,
+): GroupSwap[] => {
   const swaps = sessions.flatMap(({ summary, front }) =>
     sessionSwaps(front, seen.get(summary.id)).map((swap) => ({
       ...swap,
@@ -650,7 +777,11 @@ const askedIn = (front: YamlMapping, what: 'moods' | 'constraints') => {
 const meanVersions = (sessions: ReadonlyArray<GroupSession>): number =>
   sessions.length === 0
     ? 0
-    : Math.round((sessions.reduce((n, s) => n + sessionVersions(s.front).length, 0) / sessions.length) * 100) / 100
+    : Math.round(
+        (sessions.reduce((n, s) => n + sessionVersions(s.front).length, 0) /
+          sessions.length) *
+          100,
+      ) / 100
 
 /** The group stats of `people`, or of a Casa, over `period` (all time by
  * default). */
@@ -660,12 +791,18 @@ export const groupStats = (request: GroupStatsRequest) =>
     const { people } = group
     const sessions = yield* groupSessions(group, request.period ?? 'all')
     const stored = sessions.flatMap(choiceOf)
-    const swapped = mostSwapped(sessions, yield* cartazSeen(sessions.map((s) => s.summary.id)))
+    const swapped = mostSwapped(
+      sessions,
+      yield* cartazSeen(sessions.map((s) => s.summary.id)),
+    )
     // The Título brasileiro first (#470, #1095): a Session recorded before
     // keeps the Catálogo's title, so the Catálogo's display title wins and
     // the stored one stays for a film it no longer has.
     const titles = yield* (yield* Sqlite).read((db) =>
-      displayTitlesOf(db, [...stored.map((c) => c.film), ...swapped.map((s) => s.film)]),
+      displayTitlesOf(db, [
+        ...stored.map((c) => c.film),
+        ...swapped.map((s) => s.film),
+      ]),
     )
     const chosen = stored.map((c) => ({
       ...c,
@@ -683,8 +820,14 @@ export const groupStats = (request: GroupStatsRequest) =>
         title: titles.get(s.film) ?? s.title,
       })),
       moods: tally(sessions.flatMap((s) => askedIn(s.front, 'moods'))),
-      constraints: tally(sessions.flatMap((s) => askedIn(s.front, 'constraints'))),
-      satisfaction: yield* satisfactionOverTime(people, new Set(sessions.map((s) => s.summary.id)), group.household),
+      constraints: tally(
+        sessions.flatMap((s) => askedIn(s.front, 'constraints')),
+      ),
+      satisfaction: yield* satisfactionOverTime(
+        people,
+        new Set(sessions.map((s) => s.summary.id)),
+        group.household,
+      ),
       bets: yield* betHitRates(
         people,
         sessions.map((s) => ({ id: s.summary.id, front: s.front })),
@@ -760,7 +903,8 @@ export interface YearInReview {
 }
 
 /** Whether the year's Retrospectiva is offered on `today`. */
-export const offered = (year: number, today: string): boolean => `${year}` < today.slice(0, 4) || today >= `${year}${OPENS_ON}`
+export const offered = (year: number, today: string): boolean =>
+  `${year}` < today.slice(0, 4) || today >= `${year}${OPENS_ON}`
 
 /** Her story of the year: the Retrospectiva without her Sessions, which
  * is what her Perfil shows (#627). */
@@ -778,16 +922,23 @@ const yearsOnOffer = (slug: string) =>
   Effect.gen(function* () {
     const today = (yield* Run).today
     const rows = yield* (yield* Sqlite).read((db) => db.all(YEARS, slug))
-    return rows.map((row) => num(row, 'ano')).filter((year) => offered(year, today))
+    return rows
+      .map((row) => num(row, 'ano'))
+      .filter((year) => offered(year, today))
   })
 
 /** The years of her Retrospectivas on offer, the latest first: every year
  * she has an Assistida or a dated episode in, the current one from December 1st. */
 export const yearsInReview = (request: { readonly person: string }) =>
-  Effect.flatMap(resolvePerson(request.person), (person) => yearsOnOffer(person.slug))
+  Effect.flatMap(resolvePerson(request.person), (person) =>
+    yearsOnOffer(person.slug),
+  )
 
 /** The viewings of the set, as her story tells them. */
-const viewingsOf = (set: FilmSet, films: ReadonlyMap<string, StatsFilm>): ReadonlyArray<ReviewViewing> =>
+const viewingsOf = (
+  set: FilmSet,
+  films: ReadonlyMap<string, StatsFilm>,
+): ReadonlyArray<ReviewViewing> =>
   set.viewings.map((viewing, i) => ({
     ...(films.get(viewing.film) ?? {
       filmId: viewing.film,
@@ -801,10 +952,12 @@ const viewingsOf = (set: FilmSet, films: ReadonlyMap<string, StatsFilm>): Readon
   }))
 
 /** The most watched of a role, if in 2 films or more of the year. */
-const seenAgain = (item: StatsItem | undefined): StatsItem | null => (item !== undefined && item.films >= 2 ? item : null)
+const seenAgain = (item: StatsItem | undefined): StatsItem | null =>
+  item !== undefined && item.films >= 2 ? item : null
 
 const byRating = (a: StatsFilm, b: StatsFilm): number =>
-  (b.rating ?? 0) - (a.rating ?? 0) || (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR')
+  (b.rating ?? 0) - (a.rating ?? 0) ||
+  (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR')
 
 const RUNTIME = `SELECT coalesce(sum(f.duracao_min), 0) AS minutos,
   count(*) - count(f.duracao_min) AS sem_duracao
@@ -865,11 +1018,18 @@ const fromDatabase = (
 /** How much she liked a Filme escolhido, 0 to 1: her Nota out of 10, or
  * her Relato as the Satisfação reads it. */
 const liking = ({ rating, reaction }: ChosenReaction): number | null =>
-  rating !== null ? rating / 10 : reaction === null ? null : REPORT_LEVELS[reaction].value
+  rating !== null
+    ? rating / 10
+    : reaction === null
+      ? null
+      : REPORT_LEVELS[reaction].value
 
 /** The Filme escolhido she liked most, above neutral; the latest Session
  * on a tie. */
-const favourite = (slug: string, chosen: ReadonlyArray<GroupChosenFilm>): ReviewChoice | null => {
+const favourite = (
+  slug: string,
+  chosen: ReadonlyArray<GroupChosenFilm>,
+): ReviewChoice | null => {
   let best: { choice: ReviewChoice; score: number } | null = null
   // `chosen` comes the latest Session first: a tie keeps the latest.
   for (const { reactions, ...choice } of chosen) {
@@ -890,9 +1050,15 @@ const favourite = (slug: string, chosen: ReadonlyArray<GroupChosenFilm>): Review
 const yearStory = (slug: string, year: number, audience: StatsAudience) =>
   Effect.gen(function* () {
     if (!offered(year, (yield* Run).today))
-      return yield* engineError('invalid_usage', `a Retrospectiva de ${year} abre em 1º de dezembro de ${year}`, 'not_offered')
+      return yield* engineError(
+        'invalid_usage',
+        `a Retrospectiva de ${year} abre em 1º de dezembro de ${year}`,
+        'not_offered',
+      )
     const tuning = (yield* Environment).weights.stats
-    return yield* (yield* Sqlite).read((db) => fromDatabase(db, slug, year, tuning, audience))
+    return yield* (yield* Sqlite).read((db) =>
+      fromDatabase(db, slug, year, tuning, audience),
+    )
   })
 
 /** Her Retrospectiva of the year. Fails `unknown_person` on a name of no
@@ -934,7 +1100,10 @@ export type PublicStats = {
   readonly period: StatsPeriod
   /** The years of her Retrospectivas on offer, the latest first. */
   readonly reviewYears: ReadonlyArray<number>
-  readonly progress: Pick<PersonStats['progress'], 'lists' | 'awards' | 'topRated' | 'series'>
+  readonly progress: Pick<
+    PersonStats['progress'],
+    'lists' | 'awards' | 'topRated' | 'series'
+  >
 } & Omit<PersonStats, 'person' | 'period' | 'list' | 'progress' | 'kind'>
 
 export interface PublicYearInReviewInput {
@@ -952,7 +1121,13 @@ export type PublicYearInReview = {
 export const publicStats = (input: PublicStatsInput) =>
   Effect.gen(function* () {
     const profile = yield* publicProfile(input)
-    const { progress, ...sections } = yield* statsSections(profile.handle, input.period, 'public', null, [])
+    const { progress, ...sections } = yield* statsSections(
+      profile.handle,
+      input.period,
+      'public',
+      null,
+      [],
+    )
     return {
       handle: profile.handle,
       name: profile.name,
@@ -1036,7 +1211,8 @@ export interface GroupYearInReview {
 }
 
 /** The reactions of a Filme escolhido, read 0 to 1. */
-const likings = (choice: GroupChosenFilm): number[] => choice.reactions.flatMap((r) => liking(r) ?? [])
+const likings = (choice: GroupChosenFilm): number[] =>
+  choice.reactions.flatMap((r) => liking(r) ?? [])
 
 const measured = (choice: GroupChosenFilm): GroupReviewChoice | null => {
   const values = likings(choice)
@@ -1050,8 +1226,14 @@ const measured = (choice: GroupChosenFilm): GroupReviewChoice | null => {
 }
 
 /** The best by `score`, the first (the latest Session) on a tie. */
-const best = (choices: ReadonlyArray<GroupReviewChoice>, score: (c: GroupReviewChoice) => number): GroupReviewChoice | null =>
-  choices.reduce<GroupReviewChoice | null>((top, c) => (top === null || score(c) > score(top) ? c : top), null)
+const best = (
+  choices: ReadonlyArray<GroupReviewChoice>,
+  score: (c: GroupReviewChoice) => number,
+): GroupReviewChoice | null =>
+  choices.reduce<GroupReviewChoice | null>(
+    (top, c) => (top === null || score(c) > score(top) ? c : top),
+    null,
+  )
 
 /** Who the request is about, checked: a Casa the Dono is in, or a group
  * with the viewer in it (a script, with no viewer, sees any). */
@@ -1059,7 +1241,10 @@ const whoOf = (request: GroupReviewWho) =>
   Effect.gen(function* () {
     const { household, people } = request
     if ((household === undefined) === (people === undefined))
-      return yield* engineError('invalid_usage', 'diga as Pessoas ou a Casa, uma das duas')
+      return yield* engineError(
+        'invalid_usage',
+        'diga as Pessoas ou a Casa, uma das duas',
+      )
     if (household !== undefined) {
       const found = yield* readHousehold({ household })
       return {
@@ -1069,11 +1254,16 @@ const whoOf = (request: GroupReviewWho) =>
       }
     }
     const slugs: string[] = []
-    for (const name of people ?? []) slugs.push((yield* resolvePerson(name)).slug)
+    for (const name of people ?? [])
+      slugs.push((yield* resolvePerson(name)).slug)
     const viewer = yield* Owner
-    if (slugs.length === 0) return yield* engineError('invalid_usage', 'diga de quais Pessoas')
+    if (slugs.length === 0)
+      return yield* engineError('invalid_usage', 'diga de quais Pessoas')
     if (viewer !== null && !slugs.includes(viewer))
-      return yield* engineError('invalid_usage', 'a Retrospectiva de um grupo é só de quem está nele')
+      return yield* engineError(
+        'invalid_usage',
+        'a Retrospectiva de um grupo é só de quem está nele',
+      )
     return {
       request: { people: slugs } satisfies GroupStatsRequest,
       household: null,
@@ -1089,7 +1279,11 @@ export const groupYearInReview = (request: GroupYearInReviewRequest) =>
     const who = yield* whoOf(request)
     const { year } = request
     if (!offered(year, (yield* Run).today))
-      return yield* engineError('invalid_usage', `a Retrospectiva de ${year} abre em 1º de dezembro de ${year}`, 'not_offered')
+      return yield* engineError(
+        'invalid_usage',
+        `a Retrospectiva de ${year} abre em 1º de dezembro de ${year}`,
+        'not_offered',
+      )
     const stats = yield* groupStats({ ...who.request, period: { year } })
     const told = stats.chosen.flatMap((c) => measured(c) ?? [])
     const liked = best(told, (c) => c.liking)
@@ -1120,12 +1314,17 @@ export const groupYearsInReview = (request: GroupReviewWho) =>
     const mayView = yield* sessionAccess
     const years = new Set<number>()
     for (const session of (yield* listSessions).sessions) {
-      const attendees = Array.isArray(session.attendees) ? session.attendees.map(String) : []
+      const attendees = Array.isArray(session.attendees)
+        ? session.attendees.map(String)
+        : []
       const ours =
         who.household === null
           ? who.people.every((p) => attendees.includes(p))
           : session.household?.household === who.household.slug
-      if (ours && mayView(attendees)) years.add(Number(session.date.slice(0, 4)))
+      if (ours && mayView(attendees))
+        years.add(Number(session.date.slice(0, 4)))
     }
-    return [...years].filter((year) => offered(year, today)).toSorted((a, b) => b - a)
+    return [...years]
+      .filter((year) => offered(year, today))
+      .toSorted((a, b) => b - a)
   })

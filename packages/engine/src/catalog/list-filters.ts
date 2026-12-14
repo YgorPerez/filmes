@@ -1,20 +1,54 @@
 import { num, text, numOrNull, LINK_PREDICATE } from '../sqlite/row.ts'
-import { type Row, Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { searchKey, rankOf, displayTitleSql, genreInPortuguese } from './title.ts'
+import {
+  type Row,
+  Sqlite,
+  type Connection,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
+import {
+  searchKey,
+  rankOf,
+  displayTitleSql,
+  genreInPortuguese,
+} from './title.ts'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect, Schema } from 'effect'
-import { Environment, engineError, type EngineError, type Weights } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+  type Weights,
+} from '../runtime/EngineError.ts'
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead, Run } from '../runtime/Run.ts'
 import { SEARCH_MIN_LENGTH, SEARCH_LIMIT } from './search.ts'
-import { ON_DEMAND_CONCURRENCY, sameServiceIds, type WatchProviders } from '../sources/Source.ts'
+import {
+  ON_DEMAND_CONCURRENCY,
+  sameServiceIds,
+  type WatchProviders,
+} from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import type { TitleKind } from '../recommendation/candidates.ts'
-import { PERSON_PREDICATES, moodMembership, tagMembership } from '../recommendation/constraints/filters.ts'
-import { resolveMoods, type Mood, resolveTags, tagText } from '../recommendation/preferences.ts'
+import {
+  PERSON_PREDICATES,
+  moodMembership,
+  tagMembership,
+} from '../recommendation/constraints/filters.ts'
+import {
+  resolveMoods,
+  type Mood,
+  resolveTags,
+  tagText,
+} from '../recommendation/preferences.ts'
 import { LIST_FILTER_FIELDS } from './list-filter-fields.ts'
-import { AGE_RATING_SQL, CLASSIND_BADGES, CLASSIND_PROPERTIES, ratingAge, type ClassIndRating } from './credits.ts'
+import {
+  AGE_RATING_SQL,
+  CLASSIND_BADGES,
+  CLASSIND_PROPERTIES,
+  ratingAge,
+  type ClassIndRating,
+} from './credits.ts'
 
 /** How many cover films each saga carries. */
 const COVERS = 3
@@ -81,14 +115,23 @@ const SagaLabelsToml = Schema.Record(Schema.String, Schema.String)
 
 /** The pt-BR name by saga QID; empty without the file. A key that is no
  * QID, or an empty name, is `invalid_config`. */
-const sagaLabels: Effect.Effect<ReadonlyMap<string, string>, EngineError, Environment> = Effect.gen(function* () {
+const sagaLabels: Effect.Effect<
+  ReadonlyMap<string, string>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
   const env = yield* Environment
   const file = join(env.config, 'saga_labels.toml')
   const labels = new Map<string, string>()
   if (!existsSync(file)) return labels
-  for (const [id, label] of Object.entries(yield* env.readConfig('saga_labels', SagaLabelsToml))) {
+  for (const [id, label] of Object.entries(
+    yield* env.readConfig('saga_labels', SagaLabelsToml),
+  )) {
     if (!/^Q\d+$/.test(id) || label.trim() === '')
-      return yield* engineError('invalid_config', `${file}: ${JSON.stringify(id)}: a chave é o QID da saga e o valor, o nome`)
+      return yield* engineError(
+        'invalid_config',
+        `${file}: ${JSON.stringify(id)}: a chave é o QID da saga e o valor, o nome`,
+      )
     labels.set(id, label.trim())
   }
   return labels
@@ -131,15 +174,21 @@ SELECT s.id AS saga, s.rotulo AS rotulo, f.id, f.votos,
  ORDER BY s.id, f.votos DESC, f.id`
 
 /** Every saga with 2 or more films, read once per database file. */
-const allSagas = (db: Connection) => db.memo('sagas', Effect.map(db.all(SAGA_FILMS_SQL), groupSagas))
+const allSagas = (db: Connection) =>
+  db.memo('sagas', Effect.map(db.all(SAGA_FILMS_SQL), groupSagas))
 
 /** Whether `part` is covered by `whole` (#1595): every film of it is in the
  * whole, and the whole has more films, or as many and wins the tie (a film
  * series over a franchise, then the smaller QID). "Universo Cinematográfico
  * Marvel: Fase Três" is in the whole universe, a hero's trilogy in the
  * hero's saga, and two Bond sagas of the same films are offered once. */
-const isPartOf = (part: KnownSaga, whole: KnownSaga, films: ReadonlySet<string>) => {
-  if (part.id === whole.id || part.filmIds.length > whole.filmIds.length) return false
+const isPartOf = (
+  part: KnownSaga,
+  whole: KnownSaga,
+  films: ReadonlySet<string>,
+) => {
+  if (part.id === whole.id || part.filmIds.length > whole.filmIds.length)
+    return false
   if (!part.filmIds.every((film) => films.has(film))) return false
   if (whole.filmIds.length > part.filmIds.length) return true
   if (whole.kind !== part.kind) return whole.kind === 'film_series'
@@ -158,12 +207,16 @@ const wholesOf = (known: ReadonlyArray<KnownSaga>): KnownSaga[] => {
     }
   const films = new Map(known.map((saga) => [saga.id, new Set(saga.filmIds)]))
   return known.filter(
-    (saga) => !(byFilm.get(saga.filmIds[0] ?? '') ?? []).some((other) => isPartOf(saga, other, films.get(other.id) ?? new Set())),
+    (saga) =>
+      !(byFilm.get(saga.filmIds[0] ?? '') ?? []).some((other) =>
+        isPartOf(saga, other, films.get(other.id) ?? new Set()),
+      ),
   )
 }
 
 /** The sagas that are no part of another, read once per database file. */
-const wholeSagas = (db: Connection) => db.memo('sagas-wholes', Effect.map(allSagas(db), wholesOf))
+const wholeSagas = (db: Connection) =>
+  db.memo('sagas-wholes', Effect.map(allSagas(db), wholesOf))
 
 /** The known sagas named in Portuguese (`config/saga_labels.toml` before
  * the Wikidata label, which the search also finds), and, with `wholes`,
@@ -176,17 +229,31 @@ const knownSagas = (wholes: boolean) =>
     const kept = yield* sqlite.read(wholes ? wholeSagas : allSagas)
     return kept.map((saga): KnownSaga => {
       const label = labels.get(saga.id)
-      return label === undefined ? saga : { ...saga, label, keys: [searchKey(label), ...saga.keys] }
+      return label === undefined
+        ? saga
+        : { ...saga, label, keys: [searchKey(label), ...saga.keys] }
     })
   })
 
-const publicSaga = ({ votes: _votes, keys: _keys, filmIds: _filmIds, ...saga }: KnownSaga): Saga => saga
+const publicSaga = ({
+  votes: _votes,
+  keys: _keys,
+  filmIds: _filmIds,
+  ...saga
+}: KnownSaga): Saga => saga
 
 /** The sagas of `known` for the request, best first. */
-const pick = (known: ReadonlyArray<KnownSaga>, query: string | null, limit: number): Saga[] => {
+const pick = (
+  known: ReadonlyArray<KnownSaga>,
+  query: string | null,
+  limit: number,
+): Saga[] => {
   const byVotes = (a: KnownSaga, b: KnownSaga) =>
-    b.votes - a.votes || a.label.localeCompare(b.label, 'pt') || (a.id < b.id ? -1 : 1)
-  if (query === null) return [...known].sort(byVotes).slice(0, limit).map(publicSaga)
+    b.votes - a.votes ||
+    a.label.localeCompare(b.label, 'pt') ||
+    (a.id < b.id ? -1 : 1)
+  if (query === null)
+    return [...known].sort(byVotes).slice(0, limit).map(publicSaga)
   const wanted = searchKey(query)
   return known
     .flatMap((saga) => {
@@ -206,17 +273,25 @@ const readRequest = (request: SagasRequest) =>
   Effect.gen(function* () {
     const query = request.query?.trim() || null
     if (query !== null && searchKey(query).length < SEARCH_MIN_LENGTH)
-      return yield* engineError('invalid_usage', `buscar precisa de pelo menos ${SEARCH_MIN_LENGTH} letras ou números`)
+      return yield* engineError(
+        'invalid_usage',
+        `buscar precisa de pelo menos ${SEARCH_MIN_LENGTH} letras ou números`,
+      )
     const limit = request.limit ?? SAGAS_LIMIT
     if (!Number.isInteger(limit) || limit < 1 || limit > SAGAS_LIMIT_MAX)
-      return yield* engineError('invalid_usage', `o limite das sagas vai de 1 a ${SAGAS_LIMIT_MAX}`)
+      return yield* engineError(
+        'invalid_usage',
+        `o limite das sagas vai de 1 a ${SAGAS_LIMIT_MAX}`,
+      )
     return { query, limit }
   })
 
 /** The sagas with 2 or more films in the Catálogo: without `query`, the
  * most voted (the sum of their films' IMDb votes) first; with it, those
  * whose label has it, as the Catálogo search ranks a name. */
-export const sagas = (request: SagasRequest = {}): Effect.Effect<Sagas, EngineError | SqliteError, Sqlite | Environment> =>
+export const sagas = (
+  request: SagasRequest = {},
+): Effect.Effect<Sagas, EngineError | SqliteError, Sqlite | Environment> =>
   Effect.gen(function* () {
     const { query, limit } = yield* readRequest(request)
     const known = yield* knownSagas(true)
@@ -258,7 +333,10 @@ SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano,
  ORDER BY coalesce(r.data, CAST(f.ano AS TEXT)) IS NULL,
           coalesce(r.data, CAST(f.ano AS TEXT)), f.id`
 
-const computeSagaFilms = (saga: Saga, person: string | null): Effect.Effect<SagaFilms, EngineError | SqliteError, Sqlite> =>
+const computeSagaFilms = (
+  saga: Saga,
+  person: string | null,
+): Effect.Effect<SagaFilms, EngineError | SqliteError, Sqlite> =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.read((db) =>
       Effect.map(db.all(FILMS_SQL, saga.id, person ?? ''), (rows) => ({
@@ -279,10 +357,17 @@ const computeSagaFilms = (saga: Saga, person: string | null): Effect.Effect<Saga
  * seen it. A QID that is no saga of 2 or more films is `unknown_target`. */
 export const sagaFilms = (request: SagaFilmsRequest) =>
   Effect.gen(function* () {
-    const person = request.person === undefined ? null : (yield* resolvePerson(request.person)).slug
+    const person =
+      request.person === undefined
+        ? null
+        : (yield* resolvePerson(request.person)).slug
     const known = yield* knownSagas(false)
     const saga = known.find((s) => s.id === request.saga)
-    if (saga === undefined) return yield* engineError('unknown_target', `${request.saga} não é uma saga do Catálogo`)
+    if (saga === undefined)
+      return yield* engineError(
+        'unknown_target',
+        `${request.saga} não é uma saga do Catálogo`,
+      )
     return yield* cachedRead(
       'sagaFilms',
       { saga: saga.id, person },
@@ -296,11 +381,17 @@ export const sagaFilms = (request: SagaFilmsRequest) =>
 
 /** The label of the saga `id`, or `unknown_target`: the Fonte of the Já
  * vistos recorded from it. */
-export const sagaLabel = (id: string): Effect.Effect<string, EngineError | SqliteError, Sqlite | Environment> =>
+export const sagaLabel = (
+  id: string,
+): Effect.Effect<string, EngineError | SqliteError, Sqlite | Environment> =>
   Effect.gen(function* () {
     const known = yield* knownSagas(false)
     const saga = known.find((s) => s.id === id)
-    if (saga === undefined) return yield* engineError('unknown_target', `${id} não é uma saga do Catálogo`)
+    if (saga === undefined)
+      return yield* engineError(
+        'unknown_target',
+        `${id} não é uma saga do Catálogo`,
+      )
     return saga.label
   })
 
@@ -308,12 +399,17 @@ export const sagaLabel = (id: string): Effect.Effect<string, EngineError | Sqlit
  * the Quem já viu? grid groups them (#1491). */
 export const sagasOfFilms = (
   films: ReadonlyArray<string>,
-): Effect.Effect<ReadonlyMap<string, ReadonlyArray<string>>, EngineError | SqliteError, Sqlite | Environment> =>
+): Effect.Effect<
+  ReadonlyMap<string, ReadonlyArray<string>>,
+  EngineError | SqliteError,
+  Sqlite | Environment
+> =>
   Effect.map(knownSagas(true), (known) => {
     const wanted = new Set(films)
     const of = new Map<string, string[]>()
     for (const saga of known)
-      for (const film of saga.filmIds) if (wanted.has(film)) of.set(film, [...(of.get(film) ?? []), saga.id])
+      for (const film of saga.filmIds)
+        if (wanted.has(film)) of.set(film, [...(of.get(film) ?? []), saga.id])
     return of
   })
 
@@ -358,7 +454,9 @@ export const searchFilterItems = (field: FilterItemField, query: string) =>
     const key = searchKey(query)
     if (key.length < SEARCH_MIN_LENGTH) return []
     const sqlite = yield* Sqlite
-    const qid = /^Q\d+$/iu.test(query.trim()) ? query.trim().toUpperCase() : null
+    const qid = /^Q\d+$/iu.test(query.trim())
+      ? query.trim().toUpperCase()
+      : null
     // Opening a filtered link needs just the one credit, even on a cold catalog.
     if (qid !== null && field !== 'sagas') {
       const rows = yield* sqlite.read((db) =>
@@ -375,7 +473,10 @@ export const searchFilterItems = (field: FilterItemField, query: string) =>
         exact: true,
       }))
     }
-    const items = field === 'sagas' ? yield* knownSagas(false) : yield* sqlite.read((db) => credits(db, CREDIT_PREDICATES[field]))
+    const items =
+      field === 'sagas'
+        ? yield* knownSagas(false)
+        : yield* sqlite.read((db) => credits(db, CREDIT_PREDICATES[field]))
     // A ternary, not an early return: v8 counts the implicit else of an `if`
     // that returns right after a `yield*` as -1, which fallow can't parse.
     return qid === null ? ranked(items, key) : exactItem(items, qid)
@@ -397,10 +498,14 @@ const ranked = (items: ReadonlyArray<FilterItem>, key: string) =>
   items
     .flatMap(({ id, label, keys, films }) => {
       let rank = Infinity
-      for (const name of keys) rank = Math.min(rank, rankOf(name, key) ?? Infinity)
+      for (const name of keys)
+        rank = Math.min(rank, rankOf(name, key) ?? Infinity)
       return rank === Infinity ? [] : [{ id, label, rank, films }]
     })
-    .sort((a, b) => a.rank - b.rank || b.films - a.films || a.id.localeCompare(b.id))
+    .sort(
+      (a, b) =>
+        a.rank - b.rank || b.films - a.films || a.id.localeCompare(b.id),
+    )
     .slice(0, SEARCH_LIMIT)
     .map(({ id, label, rank }) => ({ id, label, exact: rank === 0 }))
 
@@ -458,9 +563,15 @@ interface BrowseShelvesClause {
   readonly params: ReadonlyArray<string | number>
 }
 
-const CuratedListsToml = Schema.Record(Schema.String, Schema.Struct({ name: Schema.String }))
+const CuratedListsToml = Schema.Record(
+  Schema.String,
+  Schema.Struct({ name: Schema.String }),
+)
 
-const AwardsToml = Schema.Record(Schema.String, Schema.Struct({ win: Schema.String }))
+const AwardsToml = Schema.Record(
+  Schema.String,
+  Schema.Struct({ win: Schema.String }),
+)
 
 const readShelves = Effect.gen(function* () {
   const environment = yield* Environment
@@ -474,9 +585,13 @@ const readShelves = Effect.gen(function* () {
 const ON_LIST = `f.id IN (SELECT filme_id FROM arestas
    WHERE predicado IN ('colecao', 'competicao') AND entidade_id = ?)`
 
-const predicatesOf = (status: AwardStatus) => (status === 'won' ? `('premio')` : `('premio', 'indicacao')`)
+const predicatesOf = (status: AwardStatus) =>
+  status === 'won' ? `('premio')` : `('premio', 'indicacao')`
 
-const awardClause = (award: string, status: AwardStatus): BrowseShelvesClause => ({
+const awardClause = (
+  award: string,
+  status: AwardStatus,
+): BrowseShelvesClause => ({
   sql: `f.id IN (SELECT filme_id FROM arestas
      WHERE predicado IN ${predicatesOf(status)} AND entidade_id = ?)`,
   params: [award],
@@ -496,19 +611,29 @@ const invalid = (message: string) => engineError('invalid_usage', message)
  * status that is neither won nor nominated. */
 export const shelfClauses = (
   request: ShelfRequest,
-): Effect.Effect<ReadonlyArray<BrowseShelvesClause>, EngineError, Environment> =>
+): Effect.Effect<
+  ReadonlyArray<BrowseShelvesClause>,
+  EngineError,
+  Environment
+> =>
   Effect.gen(function* () {
     const { curatedList, award, awardStatus = 'won', topRated } = request
-    if (curatedList === undefined && award === undefined && topRated !== true) return []
+    if (curatedList === undefined && award === undefined && topRated !== true)
+      return []
     const { lists, awards, weights } = yield* readShelves
     const clauses: BrowseShelvesClause[] = []
     if (curatedList !== undefined) {
-      if (!(curatedList in lists)) return yield* invalid(`a lista '${curatedList}' não é uma lista curada`)
+      if (!(curatedList in lists))
+        return yield* invalid(`a lista '${curatedList}' não é uma lista curada`)
       clauses.push({ sql: ON_LIST, params: [curatedList] })
     }
     if (award !== undefined) {
-      if (!(award in awards)) return yield* invalid(`o prêmio '${award}' não é um prêmio da Galeria`)
-      if (!AWARD_STATUSES.includes(awardStatus)) return yield* invalid(`o prêmio vale como ${AWARD_STATUSES.join(' ou ')}`)
+      if (!(award in awards))
+        return yield* invalid(`o prêmio '${award}' não é um prêmio da Galeria`)
+      if (!AWARD_STATUSES.includes(awardStatus))
+        return yield* invalid(
+          `o prêmio vale como ${AWARD_STATUSES.join(' ou ')}`,
+        )
       clauses.push(awardClause(award, awardStatus))
     }
     if (topRated === true) clauses.push(topRatedClause(weights))
@@ -516,14 +641,20 @@ export const shelfClauses = (
   })
 
 const countFilms = (db: Connection, clause: BrowseShelvesClause) =>
-  Effect.map(db.get(`SELECT count(*) AS n FROM filmes f WHERE ${clause.sql}`, ...clause.params), (row) =>
-    row === undefined ? 0 : num(row, 'n'),
+  Effect.map(
+    db.get(
+      `SELECT count(*) AS n FROM filmes f WHERE ${clause.sql}`,
+      ...clause.params,
+    ),
+    (row) => (row === undefined ? 0 : num(row, 'n')),
   )
 
 /** The shelves the Galeria offers, in the configs' order, each with its
  * films. A list or an award no film has stays: a link to it still names
  * it in the filters. */
-export const shelfOptions = (db: Connection): Effect.Effect<ShelfOptions, EngineError | SqliteError, Environment> =>
+export const shelfOptions = (
+  db: Connection,
+): Effect.Effect<ShelfOptions, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
     const { lists, awards, weights } = yield* readShelves
     const curatedLists: CuratedListOption[] = []
@@ -592,7 +723,9 @@ export interface ServiceFilter {
   readonly types?: ReadonlyArray<OfferType>
 }
 
-const OFFERS_OF: Readonly<Record<OfferType, (offers: WatchProviders) => WatchProviders['flatrate']>> = {
+const OFFERS_OF: Readonly<
+  Record<OfferType, (offers: WatchProviders) => WatchProviders['flatrate']>
+> = {
   subscription: (offers) => offers.flatrate,
   free: (offers) => [...offers.free, ...offers.ads],
   rent: (offers) => offers.rent,
@@ -600,26 +733,43 @@ const OFFERS_OF: Readonly<Record<OfferType, (offers: WatchProviders) => WatchPro
 }
 
 const typesOf = (filter: ServiceFilter) =>
-  filter.types === undefined || filter.types.length === 0 ? DEFAULT_OFFER_TYPES : filter.types
+  filter.types === undefined || filter.types.length === 0
+    ? DEFAULT_OFFER_TYPES
+    : filter.types
 
-const offered = (offers: WatchProviders, services: ReadonlySet<number>, types: ReadonlyArray<OfferType>) =>
-  types.some((type) => OFFERS_OF[type](offers).some((offer) => services.has(offer.id)))
+const offered = (
+  offers: WatchProviders,
+  services: ReadonlySet<number>,
+  types: ReadonlyArray<OfferType>,
+) =>
+  types.some((type) =>
+    OFFERS_OF[type](offers).some((offer) => services.has(offer.id)),
+  )
 
 /** Whether a film with these Brazilian offers (null: unknown) passes the
  * services: on one included (when any is) and on none excluded, by an
  * offer of the filter's types. */
-export const passesServices = (offers: WatchProviders | null, filter: ServiceFilter): boolean =>
-  (filter.include === null || (offers !== null && offered(offers, filter.include, typesOf(filter)))) &&
-  (filter.exclude === null || offers === null || !offered(offers, filter.exclude, typesOf(filter)))
+export const passesServices = (
+  offers: WatchProviders | null,
+  filter: ServiceFilter,
+): boolean =>
+  (filter.include === null ||
+    (offers !== null && offered(offers, filter.include, typesOf(filter)))) &&
+  (filter.exclude === null ||
+    offers === null ||
+    !offered(offers, filter.exclude, typesOf(filter)))
 
 /** The filter with each service's other TMDB ids (#1186): Apple's store
  * (2) is the Apple TV (350) a Pessoa picks, under one name in Brazil
  * (#938). Without TMDB's list of services the filter stays as asked. */
-export const withAliases = (filter: ServiceFilter): Effect.Effect<ServiceFilter, EngineError | SqliteError, Tmdb | Run> =>
+export const withAliases = (
+  filter: ServiceFilter,
+): Effect.Effect<ServiceFilter, EngineError | SqliteError, Tmdb | Run> =>
   Effect.gen(function* () {
     const services = yield* (yield* Tmdb).streamingServices
     if (services === null) return filter
-    const widen = (ids: ReadonlySet<number> | null) => (ids === null ? null : sameServiceIds(services, ids))
+    const widen = (ids: ReadonlySet<number> | null) =>
+      ids === null ? null : sameServiceIds(services, ids)
     return {
       ...filter,
       include: widen(filter.include),
@@ -628,12 +778,13 @@ export const withAliases = (filter: ServiceFilter): Effect.Effect<ServiceFilter,
   })
 
 /** Whether the filter can run: without the TMDB key it warns and is off. */
-export const streamingOn: Effect.Effect<boolean, never, Environment | Run> = Effect.gen(function* () {
-  const { sourceKeys } = yield* Environment
-  if (sourceKeys.FILMES_TMDB_CHAVE !== undefined) return true
-  yield* (yield* Run).warn(STREAMING_OFF)
-  return false
-})
+export const streamingOn: Effect.Effect<boolean, never, Environment | Run> =
+  Effect.gen(function* () {
+    const { sourceKeys } = yield* Environment
+    if (sourceKeys.FILMES_TMDB_CHAVE !== undefined) return true
+    yield* (yield* Run).warn(STREAMING_OFF)
+    return false
+  })
 
 /** A film's place in the order, where the next page starts after. */
 export interface Position {
@@ -673,7 +824,8 @@ function scan<Row>(
   let looked = 0
   while (looked < rows.length && kept.length < room) {
     const row = rows[looked]
-    if (row !== undefined && passesServices(offers[looked] ?? null, services)) kept.push(row)
+    if (row !== undefined && passesServices(offers[looked] ?? null, services))
+      kept.push(row)
     looked += 1
   }
   return { kept, looked, left: looked < rows.length }
@@ -698,9 +850,13 @@ export const walkServices = <Row extends WalkRow, E, R>(
     while (more && kept.length < bounds.limit && looked < bounds.reach) {
       const n = Math.min(BATCH, bounds.reach - looked)
       const rows = yield* fetch(at, n)
-      const offers = yield* Effect.forEach(rows, (row) => tmdb.watchProviders(row.id), {
-        concurrency: ON_DEMAND_CONCURRENCY,
-      })
+      const offers = yield* Effect.forEach(
+        rows,
+        (row) => tmdb.watchProviders(row.id),
+        {
+          concurrency: ON_DEMAND_CONCURRENCY,
+        },
+      )
       const batch = scan(rows, offers, filter, bounds.limit - kept.length)
       kept.push(...batch.kept)
       looked += batch.looked
@@ -723,10 +879,18 @@ const Services = Schema.Struct({
 
 /** The services the Leitura do pedido knows (`[only_ours.services]` of
  * `request_reading.toml`), by provider id, with the first name each has. */
-export const browseServices: Effect.Effect<ReadonlyArray<BrowseService>, EngineError, Environment> = Effect.gen(function* () {
-  const file = yield* (yield* Environment).readConfig('request_reading', Services)
+export const browseServices: Effect.Effect<
+  ReadonlyArray<BrowseService>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
+  const file = yield* (yield* Environment).readConfig(
+    'request_reading',
+    Services,
+  )
   const named = new Map<number, string>()
-  for (const [name, id] of Object.entries(file.only_ours.services)) if (!named.has(id)) named.set(id, name)
+  for (const [name, id] of Object.entries(file.only_ours.services))
+    if (!named.has(id)) named.set(id, name)
   return [...named].map(([id, name]) => ({ id, name }))
 })
 
@@ -801,10 +965,18 @@ export interface Clause {
   readonly params: ReadonlyArray<string | number>
 }
 
-const ITEM_FIELDS: readonly ListFilterField[] = ['countries', 'languages', 'people', 'sagas', 'composers', 'studios']
+const ITEM_FIELDS: readonly ListFilterField[] = [
+  'countries',
+  'languages',
+  'people',
+  'sagas',
+  'composers',
+  'studios',
+]
 const QID = /^Q\d+$/u
 
-const listFiltersInvalid = (message: string) => engineError('invalid_usage', message)
+const listFiltersInvalid = (message: string) =>
+  engineError('invalid_usage', message)
 
 const valuesOf = (filter: ListFilter | undefined, field: ListFilterField) =>
   (filter?.[field] ?? []) as ReadonlyArray<string | number>
@@ -816,12 +988,15 @@ export const isEmptyListFilters = (filters: ListFilters | undefined) =>
   (filters.topRated !== true &&
     filters.maxAgeRating === undefined &&
     LIST_FILTER_FIELDS.every(
-      (field) => valuesOf(filters.include, field).length === 0 && valuesOf(filters.exclude, field).length === 0,
+      (field) =>
+        valuesOf(filters.include, field).length === 0 &&
+        valuesOf(filters.exclude, field).length === 0,
     ))
 
 /** Whether a service is asked, on either side. */
 const servicesAsked = (filters: ListFilters) =>
-  valuesOf(filters.include, 'services').length > 0 || valuesOf(filters.exclude, 'services').length > 0
+  valuesOf(filters.include, 'services').length > 0 ||
+  valuesOf(filters.exclude, 'services').length > 0
 
 /** The filters with each list once and the empty ones left out, as a
  * Session stores them. */
@@ -831,7 +1006,9 @@ export const normalListFilters = (filters: ListFilters): ListFilters => {
       const values = [...new Set(valuesOf(filter, field))]
       return values.length === 0 ? [] : [[field, values] as const]
     })
-    return entries.length === 0 ? undefined : (Object.fromEntries(entries) as ListFilter)
+    return entries.length === 0
+      ? undefined
+      : (Object.fromEntries(entries) as ListFilter)
   }
   const include = side(filters.include)
   const exclude = side(filters.exclude)
@@ -851,27 +1028,53 @@ export const normalListFilters = (filters: ListFilters): ListFilters => {
  * not a year ending in 0, an item that is not a QID, a service that is not
  * a provider id, an empty name. The names a config or the vocabulary must
  * know are checked by `listFilterClauses`. */
-export const checkListFilters = (filters: ListFilters): Effect.Effect<void, EngineError> =>
+export const checkListFilters = (
+  filters: ListFilters,
+): Effect.Effect<void, EngineError> =>
   Effect.gen(function* () {
     if (filters.offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
-      return yield* listFiltersInvalid(`cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`)
-    if (filters.maxAgeRating !== undefined && !CLASSIND_BADGES.includes(filters.maxAgeRating))
-      return yield* listFiltersInvalid(`a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`)
+      return yield* listFiltersInvalid(
+        `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`,
+      )
+    if (
+      filters.maxAgeRating !== undefined &&
+      !CLASSIND_BADGES.includes(filters.maxAgeRating)
+    )
+      return yield* listFiltersInvalid(
+        `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
+      )
     for (const side of [filters.include, filters.exclude]) {
       if (side === undefined) continue
       for (const field of LIST_FILTER_FIELDS) {
         const values = valuesOf(side, field)
-        if (!Array.isArray(values)) return yield* listFiltersInvalid(`${field}: uma lista de valores`)
+        if (!Array.isArray(values))
+          return yield* listFiltersInvalid(`${field}: uma lista de valores`)
         if (field === 'decades') {
-          if (!values.every((d) => Number.isInteger(d) && Number(d) % 10 === 0 && Number(d) >= 1800))
-            return yield* listFiltersInvalid('decades: cada década é o primeiro ano dela (1980 são os anos 80)')
+          if (
+            !values.every(
+              (d) =>
+                Number.isInteger(d) &&
+                Number(d) % 10 === 0 &&
+                Number(d) >= 1800,
+            )
+          )
+            return yield* listFiltersInvalid(
+              'decades: cada década é o primeiro ano dela (1980 são os anos 80)',
+            )
         } else if (field === 'services') {
           if (!values.every((id) => Number.isSafeInteger(id) && Number(id) > 0))
-            return yield* listFiltersInvalid('services: cada serviço é o id de um provedor do TMDB')
+            return yield* listFiltersInvalid(
+              'services: cada serviço é o id de um provedor do TMDB',
+            )
         } else if (ITEM_FIELDS.includes(field)) {
           const wrong = values.find((id) => !QID.test(String(id)))
-          if (wrong !== undefined) return yield* listFiltersInvalid(`${field} leva itens do Wikidata (veio '${String(wrong)}')`)
-        } else if (!values.every((v) => typeof v === 'string' && v.trim() !== ''))
+          if (wrong !== undefined)
+            return yield* listFiltersInvalid(
+              `${field} leva itens do Wikidata (veio '${String(wrong)}')`,
+            )
+        } else if (
+          !values.every((v) => typeof v === 'string' && v.trim() !== '')
+        )
           return yield* listFiltersInvalid(`${field}: nome vazio`)
       }
     }
@@ -932,29 +1135,51 @@ const fieldClause = (
     const { weights } = yield* Environment
     switch (field) {
       case 'genres':
-        return listClause((m) => `f.id IN (SELECT filme_id FROM generos_imdb WHERE genero IN (${m}))`, values)
+        return listClause(
+          (m) =>
+            `f.id IN (SELECT filme_id FROM generos_imdb WHERE genero IN (${m}))`,
+          values,
+        )
       case 'moods': {
         const { moods, warnings } = yield* resolveMoods(values.map(String))
-        if (warnings.length > 0) return yield* listFiltersInvalid(warnings.join(' '))
+        if (warnings.length > 0)
+          return yield* listFiltersInvalid(warnings.join(' '))
         return moodClause(moods, weights)
       }
       case 'tags': {
         const { tags, warnings } = yield* resolveTags(db, values.map(String))
-        if (warnings.length > 0) return yield* listFiltersInvalid(warnings.join(' '))
+        if (warnings.length > 0)
+          return yield* listFiltersInvalid(warnings.join(' '))
         return unionOf(tagMembership(tags, weights))
       }
       case 'countries':
-        return listClause((m) => `f.id IN (SELECT film_id FROM main_countries WHERE country_id IN (${m}))`, values)
+        return listClause(
+          (m) =>
+            `f.id IN (SELECT film_id FROM main_countries WHERE country_id IN (${m}))`,
+          values,
+        )
       case 'languages':
-        return listClause((m) => `f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id IN (${m}))`, values)
+        return listClause(
+          (m) =>
+            `f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id IN (${m}))`,
+          values,
+        )
       case 'decades':
-        return listClause((m) => `(f.ano IS NOT NULL AND (f.ano / 10) * 10 IN (${m}))`, values)
+        return listClause(
+          (m) => `(f.ano IS NOT NULL AND (f.ano / 10) * 10 IN (${m}))`,
+          values,
+        )
       case 'awards': {
         const { awards } = yield* readShelves
         const wrong = values.find((award) => !(String(award) in awards))
-        if (wrong !== undefined) return yield* listFiltersInvalid(`o prêmio '${String(wrong)}' não é um prêmio da Galeria`)
+        if (wrong !== undefined)
+          return yield* listFiltersInvalid(
+            `o prêmio '${String(wrong)}' não é um prêmio da Galeria`,
+          )
         if (!AWARD_STATUSES.includes(awardStatus))
-          return yield* listFiltersInvalid(`o prêmio vale como ${AWARD_STATUSES.join(' ou ')}`)
+          return yield* listFiltersInvalid(
+            `o prêmio vale como ${AWARD_STATUSES.join(' ou ')}`,
+          )
         return listClause(
           (m) =>
             `f.id IN (SELECT filme_id FROM arestas WHERE predicado IN ${predicatesOf(awardStatus)} AND entidade_id IN (${m}))`,
@@ -964,15 +1189,21 @@ const fieldClause = (
       case 'curatedLists': {
         const { lists } = yield* readShelves
         const wrong = values.find((list) => !(String(list) in lists))
-        if (wrong !== undefined) return yield* listFiltersInvalid(`a lista '${String(wrong)}' não é uma lista curada`)
+        if (wrong !== undefined)
+          return yield* listFiltersInvalid(
+            `a lista '${String(wrong)}' não é uma lista curada`,
+          )
         return listClause(
-          (m) => `f.id IN (SELECT filme_id FROM arestas WHERE predicado IN ('colecao', 'competicao') AND entidade_id IN (${m}))`,
+          (m) =>
+            `f.id IN (SELECT filme_id FROM arestas WHERE predicado IN ('colecao', 'competicao') AND entidade_id IN (${m}))`,
           values,
         )
       }
       case 'sagas': {
         const wanted = new Set(values)
-        const films = (yield* allSagas(db)).flatMap((saga) => (wanted.has(saga.id) ? saga.filmIds : []))
+        const films = (yield* allSagas(db)).flatMap((saga) =>
+          wanted.has(saga.id) ? saga.filmIds : [],
+        )
         return {
           sql: 'f.id IN (SELECT value FROM json_each(?))',
           params: [JSON.stringify(films)],
@@ -985,7 +1216,10 @@ const fieldClause = (
           params: [CREDIT_PREDICATES[field], ...values],
         }
       case 'people': {
-        const roles = kind === 'show' ? [...PERSON_PREDICATES, LINK_PREDICATE.creator] : PERSON_PREDICATES
+        const roles =
+          kind === 'show'
+            ? [...PERSON_PREDICATES, LINK_PREDICATE.creator]
+            : PERSON_PREDICATES
         return {
           sql: `f.id IN (SELECT filme_id FROM arestas WHERE entidade_id IN (${marks(values)}) AND predicado IN (${marks(roles)}))`,
           params: [...values, ...roles],
@@ -1017,7 +1251,8 @@ export const listFilterClauses = (
       if (field === 'services') continue
       const include = [...new Set(valuesOf(filters.include, field))]
       const exclude = [...new Set(valuesOf(filters.exclude, field))]
-      if (include.length > 0) clauses.push(yield* fieldClause(db, field, include, awardStatus, kind))
+      if (include.length > 0)
+        clauses.push(yield* fieldClause(db, field, include, awardStatus, kind))
       if (exclude.length > 0) {
         const clause = yield* fieldClause(db, field, exclude, awardStatus, kind)
         clauses.push({ sql: `NOT (${clause.sql})`, params: clause.params })
@@ -1058,10 +1293,17 @@ export const listFilterClauses = (
 export const listFilterNames = (
   db: Connection,
   filters: ListFilters,
-): Effect.Effect<Readonly<Record<string, string>>, EngineError | SqliteError, Environment> =>
+): Effect.Effect<
+  Readonly<Record<string, string>>,
+  EngineError | SqliteError,
+  Environment
+> =>
   Effect.gen(function* () {
     const names: Record<string, string> = {}
-    const all = (field: ListFilterField) => [...valuesOf(filters.include, field), ...valuesOf(filters.exclude, field)]
+    const all = (field: ListFilterField) => [
+      ...valuesOf(filters.include, field),
+      ...valuesOf(filters.exclude, field),
+    ]
     const items = [...new Set(ITEM_FIELDS.flatMap(all).map(String))]
     if (items.length > 0)
       for (const row of yield* db.all(
@@ -1086,19 +1328,28 @@ export const listFilterNames = (
         names[text(row, 'idioma_id')] ??= text(row, 'rotulo')
     if (all('awards').length > 0 || all('curatedLists').length > 0) {
       const { awards, lists } = yield* readShelves
-      for (const id of all('awards').map(String)) if (awards[id] !== undefined) names[id] = awards[id].win
-      for (const id of all('curatedLists').map(String)) if (lists[id] !== undefined) names[id] = lists[id].name
+      for (const id of all('awards').map(String))
+        if (awards[id] !== undefined) names[id] = awards[id].win
+      for (const id of all('curatedLists').map(String))
+        if (lists[id] !== undefined) names[id] = lists[id].name
     }
-    if (all('services').length > 0) for (const service of yield* browseServices) names[String(service.id)] = service.name
+    if (all('services').length > 0)
+      for (const service of yield* browseServices)
+        names[String(service.id)] = service.name
     return names
   })
 
 /** How one value reads. */
-const valueText = (field: ListFilterField, value: string | number, names: Readonly<Record<string, string>>): string => {
+const valueText = (
+  field: ListFilterField,
+  value: string | number,
+  names: Readonly<Record<string, string>>,
+): string => {
   if (field === 'genres') return genreInPortuguese(String(value))
   if (field === 'decades') return `anos ${String(value)}`
   if (field === 'tags') return tagText({ name: String(value), label: null })
-  if (field === 'services') return names[String(value)] ?? `serviço ${String(value)}`
+  if (field === 'services')
+    return names[String(value)] ?? `serviço ${String(value)}`
   return names[String(value)] ?? String(value)
 }
 
@@ -1114,17 +1365,24 @@ const OFFER_LABELS: Readonly<Record<OfferType, string>> = {
 
 /** "só Drama ou Comédia, anos 1990; sem Terror, Netflix": the included
  * fields (each one's values with "ou"), then the excluded values. */
-export const listFiltersLabel = (filters: ListFilters, names: Readonly<Record<string, string>> = {}): string => {
+export const listFiltersLabel = (
+  filters: ListFilters,
+  names: Readonly<Record<string, string>> = {},
+): string => {
   const side = (filter: ListFilter | undefined, or: boolean) =>
     LIST_FILTER_FIELDS.flatMap((field) => {
-      const values = valuesOf(filter, field).map((v) => valueText(field, v, names))
+      const values = valuesOf(filter, field).map((v) =>
+        valueText(field, v, names),
+      )
       if (values.length === 0) return []
       return or ? [values.join(' ou ')] : values
     })
   const include = [
     ...side(filters.include, true),
     ...(filters.topRated === true ? [TOP_RATED_LABEL] : []),
-    ...(filters.maxAgeRating !== undefined ? [`classificação até ${filters.maxAgeRating}`] : []),
+    ...(filters.maxAgeRating !== undefined
+      ? [`classificação até ${filters.maxAgeRating}`]
+      : []),
   ]
   const exclude = side(filters.exclude, false)
   const offers = (filters.offerTypes ?? []).map((type) => OFFER_LABELS[type])

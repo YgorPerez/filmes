@@ -12,7 +12,11 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import { engineError, type EngineError, Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import type { GitError } from '../data/git.ts'
@@ -85,16 +89,27 @@ export interface FilmList {
   readonly rest: YamlMapping
 }
 
-const KNOWN = new Set(['title', 'description', 'ranked', 'visibility', 'created_on', 'edited_on', 'cloned_from', 'items'])
+const KNOWN = new Set([
+  'title',
+  'description',
+  'ranked',
+  'visibility',
+  'created_on',
+  'edited_on',
+  'cloned_from',
+  'items',
+])
 
-const filmListFile = (owner: string, id: string): string => `${LISTS_FOLDER}/${owner}/${id}.md`
+const filmListFile = (owner: string, id: string): string =>
+  `${LISTS_FOLDER}/${owner}/${id}.md`
 
 /** A new id, ten hex digits. */
 const newFilmListId = (): string => randomBytes(5).toString('hex')
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
-const text = (value: YamlValue | undefined): string | null => (typeof value === 'string' && value.trim() !== '' ? value : null)
+const text = (value: YamlValue | undefined): string | null =>
+  typeof value === 'string' && value.trim() !== '' ? value : null
 
 const dateText = (value: YamlValue | undefined): string | null =>
   value !== undefined && isPyDate(value) ? pyStrValue(value) : text(value)
@@ -109,10 +124,16 @@ const item = (value: YamlValue): FilmListItem | null => {
 }
 
 /** The Lista of a document's text; `file` names it in the errors. */
-const decodeFilmList = (owner: string, id: string, file: string, content: string): Effect.Effect<FilmList, EngineError> =>
+const decodeFilmList = (
+  owner: string,
+  id: string,
+  file: string,
+  content: string,
+): Effect.Effect<FilmList, EngineError> =>
   Effect.gen(function* () {
     const { frontmatter } = yield* parseMarkdown(file, content)
-    if (!isMapping(frontmatter)) return yield* invalid(`${file}: a Lista precisa de um frontmatter`)
+    if (!isMapping(frontmatter))
+      return yield* invalid(`${file}: a Lista precisa de um frontmatter`)
     const title = text(frontmatter.get('title'))
     const ranked = frontmatter.get('ranked')
     const visibility = frontmatter.get('visibility')
@@ -125,10 +146,15 @@ const decodeFilmList = (owner: string, id: string, file: string, content: string
       createdOn === null ||
       editedOn === null
     )
-      return yield* invalid(`${file}: a Lista precisa de title, ranked, visibility (public ou private), created_on e edited_on`)
+      return yield* invalid(
+        `${file}: a Lista precisa de title, ranked, visibility (public ou private), created_on e edited_on`,
+      )
     const items = frontmatter.get('items') ?? []
     const entries = isSequence(items) ? items.map(item) : [null]
-    if (entries.some((e) => e === null)) return yield* invalid(`${file}: items precisa ser uma lista de {film, note}`)
+    if (entries.some((e) => e === null))
+      return yield* invalid(
+        `${file}: items precisa ser uma lista de {film, note}`,
+      )
     return {
       id,
       owner,
@@ -149,7 +175,10 @@ const listPaths = Effect.gen(function* () {
   const store = yield* DataStore
   return (yield* store.list(LISTS_FOLDER))
     .map((path) => path.split('/'))
-    .filter((parts) => parts.length === 3 && parts[2]!.endsWith('.md') && parts[1] !== '')
+    .filter(
+      (parts) =>
+        parts.length === 3 && parts[2]!.endsWith('.md') && parts[1] !== '',
+    )
     .map(([, owner, file]) => ({
       owner: owner!,
       id: file!.slice(0, -'.md'.length),
@@ -163,11 +192,18 @@ const readAt = (owner: string, id: string) =>
     const path = filmListFile(owner, id)
     const content = yield* store.read(path)
     if (content === null) return null
-    return yield* decodeFilmList(owner, id, yield* store.locate(path), content.replace(/\r\n?/g, '\n'))
+    return yield* decodeFilmList(
+      owner,
+      id,
+      yield* store.locate(path),
+      content.replace(/\r\n?/g, '\n'),
+    )
   })
 
 /** The Lista of an id, or null when there is none. */
-export const readFilmList = (id: string): Effect.Effect<FilmList | null, EngineError, DataStore> =>
+export const readFilmList = (
+  id: string,
+): Effect.Effect<FilmList | null, EngineError, DataStore> =>
   Effect.gen(function* () {
     if (!ID.test(id)) return null
     const found = (yield* listPaths).find((p) => p.id === id)
@@ -175,31 +211,45 @@ export const readFilmList = (id: string): Effect.Effect<FilmList | null, EngineE
   })
 
 /** Every Lista, or only the owner's. */
-export const readFilmLists = (owner?: string): Effect.Effect<readonly FilmList[], EngineError, DataStore> =>
+export const readFilmLists = (
+  owner?: string,
+): Effect.Effect<readonly FilmList[], EngineError, DataStore> =>
   Effect.gen(function* () {
-    const paths = (yield* listPaths).filter((p) => owner === undefined || p.owner === owner)
+    const paths = (yield* listPaths).filter(
+      (p) => owner === undefined || p.owner === owner,
+    )
     const found = yield* Effect.forEach(paths, (p) => readAt(p.owner, p.id))
     return found.filter((l): l is FilmList => l !== null)
   })
 
 /** Writes the Lista's document. */
-const writeFilmList = (list: FilmList): Effect.Effect<void, EngineError, DataStore> =>
+const writeFilmList = (
+  list: FilmList,
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.flatMap(DataStore, (store) =>
     store.write(
       filmListFile(list.owner, list.id),
       formatMarkdown(
         new Map<string, YamlValue>([
           ['title', list.title],
-          ...(list.description === null ? [] : [['description', list.description] as const]),
+          ...(list.description === null
+            ? []
+            : [['description', list.description] as const]),
           ['ranked', list.ranked],
           ['visibility', list.visibility],
           ['created_on', pyDate(list.createdOn)],
           ['edited_on', pyDate(list.editedOn)],
-          ...(list.clonedFrom === null ? [] : [['cloned_from', list.clonedFrom] as const]),
+          ...(list.clonedFrom === null
+            ? []
+            : [['cloned_from', list.clonedFrom] as const]),
           [
             'items',
             list.items.map(
-              (i) => new Map<string, YamlValue>([['film', i.film], ...(i.note === null ? [] : [['note', i.note] as const])]),
+              (i) =>
+                new Map<string, YamlValue>([
+                  ['film', i.film],
+                  ...(i.note === null ? [] : [['note', i.note] as const]),
+                ]),
             ),
           ],
           ...list.rest,
@@ -209,15 +259,22 @@ const writeFilmList = (list: FilmList): Effect.Effect<void, EngineError, DataSto
   )
 
 /** Deletes the Lista's document. */
-const removeFilmList = (list: FilmList): Effect.Effect<void, EngineError, DataStore> =>
-  Effect.flatMap(DataStore, (store) => store.remove(filmListFile(list.owner, list.id)))
+const removeFilmList = (
+  list: FilmList,
+): Effect.Effect<void, EngineError, DataStore> =>
+  Effect.flatMap(DataStore, (store) =>
+    store.remove(filmListFile(list.owner, list.id)),
+  )
 
 // The Listas in the derived database (`film_lists`, `film_list_items`, #595) for the Feed (#598): a rebuild loads
 // them all (the step `70_film_lists`), the start-up reload too, and each write of a Lista syncs that one in the
 // same transaction.
 
 const clear = (db: Connection, id: string) =>
-  Effect.all([db.run('DELETE FROM film_lists WHERE id = ?', id), db.run('DELETE FROM film_list_items WHERE list = ?', id)])
+  Effect.all([
+    db.run('DELETE FROM film_lists WHERE id = ?', id),
+    db.run('DELETE FROM film_list_items WHERE list = ?', id),
+  ])
 
 const insert = (db: Connection, list: FilmList) =>
   Effect.gen(function* () {
@@ -242,14 +299,20 @@ const insert = (db: Connection, list: FilmList) =>
   })
 
 /** The Lista's rows as its document says; `null` takes them out. */
-const syncFilmList = (db: Connection, id: string, list: FilmList | null): Effect.Effect<void, SqliteError> =>
+const syncFilmList = (
+  db: Connection,
+  id: string,
+  list: FilmList | null,
+): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
     yield* clear(db, id)
     if (list !== null) yield* insert(db, list)
   })
 
 /** Every Lista into `db`, over what was there. */
-export const loadFilmLists = (db: Connection): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+export const loadFilmLists = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     const lists = yield* readFilmLists()
     yield* db.exec('DELETE FROM film_lists; DELETE FROM film_list_items')
@@ -257,10 +320,11 @@ export const loadFilmLists = (db: Connection): Effect.Effect<void, EngineError |
   })
 
 /** The reload's step: every Lista, in its own write. */
-export const reloadFilmLists: Effect.Effect<void, EngineError | SqliteError, Environment | Sqlite | DataStore> = Effect.flatMap(
-  Sqlite,
-  (sqlite) => sqlite.write(loadFilmLists),
-)
+export const reloadFilmLists: Effect.Effect<
+  void,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> = Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadFilmLists))
 
 // The Lista operations at the `makeEngine` edge (#595, map #459): create, edit, delete and clone, by the request's
 // own Pessoa (the `self` of her Conta; the Dono without a login), and the two reads, through the visibility rule. A
@@ -330,7 +394,8 @@ type WriteError = EngineError | SqliteError | GitError
 /** The longest title a Lista takes. */
 const TITLE_MAX = 100
 
-const notFound = (id: string) => engineError('not_found', `nenhuma Lista '${id}'`)
+const notFound = (id: string) =>
+  engineError('not_found', `nenhuma Lista '${id}'`)
 
 /** The request's own Pessoa: her Conta's `self`, or the Dono without one. */
 const author = Effect.gen(function* () {
@@ -340,9 +405,22 @@ const author = Effect.gen(function* () {
 
 const titleOf = (raw: string) => {
   const title = pyStrip(raw).replace(/\s+/g, ' ')
-  if (title === '') return Effect.fail(engineError('invalid_usage', 'a Lista precisa de um título', 'name_required'))
+  if (title === '')
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        'a Lista precisa de um título',
+        'name_required',
+      ),
+    )
   if (title.length > TITLE_MAX)
-    return Effect.fail(engineError('invalid_usage', `o título da Lista vai até ${TITLE_MAX} letras`, 'name_too_long'))
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        `o título da Lista vai até ${TITLE_MAX} letras`,
+        'name_too_long',
+      ),
+    )
   return Effect.succeed(title)
 }
 
@@ -366,10 +444,22 @@ const itemsOf = (raw: readonly FilmListItemInput[]) =>
     }
     const max = (yield* Environment).weights.film_lists.max_films
     if (items.length > max)
-      return yield* engineError('invalid_usage', `uma Lista vai até ${max} filmes; esta tem ${items.length}`, 'too_many_films')
-    const known = new Set((yield* catalog(items.map((i) => i.film))).map((row) => rowText(row, 'id')))
+      return yield* engineError(
+        'invalid_usage',
+        `uma Lista vai até ${max} filmes; esta tem ${items.length}`,
+        'too_many_films',
+      )
+    const known = new Set(
+      (yield* catalog(items.map((i) => i.film))).map((row) =>
+        rowText(row, 'id'),
+      ),
+    )
     const unknown = items.find((i) => !known.has(i.film))
-    if (unknown !== undefined) return yield* engineError('unknown_film', `nenhum filme '${unknown.film}' no Catálogo`)
+    if (unknown !== undefined)
+      return yield* engineError(
+        'unknown_film',
+        `nenhum filme '${unknown.film}' no Catálogo`,
+      )
     return items
   })
 
@@ -432,12 +522,14 @@ const commit = <A extends FilmList | null>(
   write: Effect.Effect<A, EngineError, DataStore>,
 ): Effect.Effect<A, WriteError, DataStore> =>
   Effect.flatMap(DataStore, (store) =>
-    store.transactionFiles({ author: authorOf(by), message: `lista ${message}` }, (db) =>
-      Effect.gen(function* () {
-        const list = yield* write
-        if (db !== null) yield* syncFilmList(db, id, list)
-        return list
-      }),
+    store.transactionFiles(
+      { author: authorOf(by), message: `lista ${message}` },
+      (db) =>
+        Effect.gen(function* () {
+          const list = yield* write
+          if (db !== null) yield* syncFilmList(db, id, list)
+          return list
+        }),
     ),
   )
 
@@ -470,7 +562,11 @@ export const visibleFilmList = (id: string) =>
 /** A new Lista of hers, public unless she says otherwise. */
 export const listCreate = (
   input: ListCreateInput,
-): Effect.Effect<FilmListJson, WriteError, DataStore | Sqlite | Environment | Run> =>
+): Effect.Effect<
+  FilmListJson,
+  WriteError,
+  DataStore | Sqlite | Environment | Run
+> =>
   Effect.gen(function* () {
     const by = yield* author
     const today = (yield* Run).today
@@ -487,17 +583,30 @@ export const listCreate = (
       items: yield* itemsOf(input.items ?? []),
       rest: new Map(),
     }
-    yield* commit(by, `criar ${list.title}`, list.id, Effect.as(writeFilmList(list), list))
+    yield* commit(
+      by,
+      `criar ${list.title}`,
+      list.id,
+      Effect.as(writeFilmList(list), list),
+    )
     return yield* toJson(list)
   })
 
 /** Changes what she gives of her Lista; the rest stays. */
-export const listEdit = (input: ListEditInput): Effect.Effect<FilmListJson, WriteError, DataStore | Sqlite | Environment | Run> =>
+export const listEdit = (
+  input: ListEditInput,
+): Effect.Effect<
+  FilmListJson,
+  WriteError,
+  DataStore | Sqlite | Environment | Run
+> =>
   Effect.gen(function* () {
     const by = yield* author
     const today = (yield* Run).today
-    const title = input.title === undefined ? undefined : yield* titleOf(input.title)
-    const items = input.items === undefined ? undefined : yield* itemsOf(input.items)
+    const title =
+      input.title === undefined ? undefined : yield* titleOf(input.title)
+    const items =
+      input.items === undefined ? undefined : yield* itemsOf(input.items)
     const edited = yield* commit(
       by,
       `editar ${input.id}`,
@@ -507,7 +616,10 @@ export const listEdit = (input: ListEditInput): Effect.Effect<FilmListJson, Writ
         const next: FilmList = {
           ...list,
           title: title ?? list.title,
-          description: input.description === undefined ? list.description : optional(input.description),
+          description:
+            input.description === undefined
+              ? list.description
+              : optional(input.description),
           ranked: input.ranked ?? list.ranked,
           visibility: input.visibility ?? list.visibility,
           items: items ?? list.items,
@@ -521,7 +633,9 @@ export const listEdit = (input: ListEditInput): Effect.Effect<FilmListJson, Writ
   })
 
 /** Deletes her Lista. A copy of it keeps its `cloned_from`. */
-export const listDelete = (input: { readonly id: string }): Effect.Effect<{ readonly id: string }, WriteError, DataStore> =>
+export const listDelete = (input: {
+  readonly id: string
+}): Effect.Effect<{ readonly id: string }, WriteError, DataStore> =>
   Effect.gen(function* () {
     const by = yield* author
     yield* commit(
@@ -540,7 +654,11 @@ export const listDelete = (input: { readonly id: string }): Effect.Effect<{ read
  * same title, description, order and notes, with `cloned_from`. */
 export const listClone = (input: {
   readonly id: string
-}): Effect.Effect<FilmListJson, WriteError, DataStore | Sqlite | Environment | Run> =>
+}): Effect.Effect<
+  FilmListJson,
+  WriteError,
+  DataStore | Sqlite | Environment | Run
+> =>
   Effect.gen(function* () {
     const by = yield* author
     const today = (yield* Run).today
@@ -556,7 +674,12 @@ export const listClone = (input: {
       clonedFrom: source.id,
       rest: new Map(),
     }
-    yield* commit(by, `copiar ${source.id}`, copy.id, Effect.as(writeFilmList(copy), copy))
+    yield* commit(
+      by,
+      `copiar ${source.id}`,
+      copy.id,
+      Effect.as(writeFilmList(copy), copy),
+    )
     return yield* toJson(copy)
   })
 
@@ -569,7 +692,11 @@ export interface ListGetInput {
 /** The Lista, to a viewer who may see it. */
 export const listGet = (
   input: ListGetInput,
-): Effect.Effect<FilmListJson, EngineError | SqliteError, DataStore | Sqlite | Environment> =>
+): Effect.Effect<
+  FilmListJson,
+  EngineError | SqliteError,
+  DataStore | Sqlite | Environment
+> =>
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer)
     return yield* toJson(yield* seen(input.id, rule), rule)
@@ -586,25 +713,44 @@ export interface ListsOfInput {
 /** Her Listas the viewer may see: all of them to her, the public ones to
  * others. */
 const visibleLists = (owner: string, rule: Visibility) =>
-  Effect.map(readFilmLists(owner), (lists) => lists.filter((l) => rule.canSee(itemOf(l))))
+  Effect.map(readFilmLists(owner), (lists) =>
+    lists.filter((l) => rule.canSee(itemOf(l))),
+  )
 
 /** How many of her Listas the viewer may see, for the Perfil. */
-export const visibleListCount = (owner: string, rule: Visibility): Effect.Effect<number, EngineError, DataStore> =>
+export const visibleListCount = (
+  owner: string,
+  rule: Visibility,
+): Effect.Effect<number, EngineError, DataStore> =>
   Effect.map(visibleLists(owner, rule), (lists) => lists.length)
 
 /** Her Listas the viewer may see, the last edited first. Someone whose
  * Perfil the viewer cannot see is not found. */
 export const listsOf = (
   input: ListsOfInput,
-): Effect.Effect<{ readonly lists: readonly FilmListJson[] }, EngineError | SqliteError, DataStore | Sqlite | Environment> =>
+): Effect.Effect<
+  { readonly lists: readonly FilmListJson[] },
+  EngineError | SqliteError,
+  DataStore | Sqlite | Environment
+> =>
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer, input.as)
-    const person = yield* readPersonBySlug(input.handle).pipe(Effect.orElseSucceed(() => null))
-    if (person === null || !rule.canSee({ owner: person.slug, visibility: 'public', hidden: false }))
-      return yield* engineError('not_found', `nenhum Perfil se chama '${input.handle}'`)
+    const person = yield* readPersonBySlug(input.handle).pipe(
+      Effect.orElseSucceed(() => null),
+    )
+    if (
+      person === null ||
+      !rule.canSee({ owner: person.slug, visibility: 'public', hidden: false })
+    )
+      return yield* engineError(
+        'not_found',
+        `nenhum Perfil se chama '${input.handle}'`,
+      )
     const lists = (yield* visibleLists(person.slug, rule)).toSorted(
       (a, b) =>
-        b.editedOn.localeCompare(a.editedOn) || casefold(a.title).localeCompare(casefold(b.title)) || a.id.localeCompare(b.id),
+        b.editedOn.localeCompare(a.editedOn) ||
+        casefold(a.title).localeCompare(casefold(b.title)) ||
+        a.id.localeCompare(b.id),
     )
     return {
       lists: yield* Effect.forEach(lists, (list) => toJson(list, rule)),
@@ -661,7 +807,12 @@ type Row = Omit<ListWithFilm, 'owner'> & { readonly owner: string }
 /** The public Listas with the film that the rule lets through, the
  * followed owners' first, then the last edited, then by title (the id is
  * random, so it only breaks a tie of both). */
-const listsWithFilmVisibleLists = (db: Connection, rule: Visibility, viewer: Viewer, film: string) =>
+const listsWithFilmVisibleLists = (
+  db: Connection,
+  rule: Visibility,
+  viewer: Viewer,
+  film: string,
+) =>
   Effect.map(
     db.all(
       `SELECT l.id, l.owner, l.title, l.ranked,
@@ -699,18 +850,27 @@ const listsWithFilmVisibleLists = (db: Connection, rule: Visibility, viewer: Vie
 
 /** The film's title and kind; none out of the Catálogo. */
 const filmOf = (db: Connection, film: string) =>
-  db.get(`SELECT ${displayTitleSql('filmes')} AS titulo, kind FROM filmes WHERE id = ?`, film)
+  db.get(
+    `SELECT ${displayTitleSql('filmes')} AS titulo, kind FROM filmes WHERE id = ?`,
+    film,
+  )
 
 /** The public Listas with `film` that `viewer` may see, a page at a time. */
 export const listsWithFilm = (
   input: ListsWithFilmInput,
-): Effect.Effect<ListsWithFilm, EngineError | SqliteError, DataStore | Environment | Sqlite> =>
+): Effect.Effect<
+  ListsWithFilm,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite
+> =>
   Effect.gen(function* () {
     const { film, viewer } = input
     const page = input.page ?? 1
     const size = input.pageSize ?? LISTS_WITH_FILM_PAGE_SIZE
-    if (!Number.isInteger(page) || page < 1) return yield* engineError('invalid_usage', `página inválida: ${page}`)
-    if (!Number.isInteger(size) || size < 1) return yield* engineError('invalid_usage', `página de ${size} Listas`)
+    if (!Number.isInteger(page) || page < 1)
+      return yield* engineError('invalid_usage', `página inválida: ${page}`)
+    if (!Number.isInteger(size) || size < 1)
+      return yield* engineError('invalid_usage', `página de ${size} Listas`)
     const rule = yield* visibilityFor(viewer)
     const sqlite = yield* Sqlite
     const { all, row } = yield* sqlite.read((db) =>
@@ -720,11 +880,13 @@ export const listsWithFilm = (
       }),
     )
     const start = (page - 1) * size
-    const lists = yield* Effect.forEach(all.slice(start, start + size), (list) =>
-      Effect.map(readPersonBySlug(list.owner), (person) => ({
-        ...list,
-        owner: { handle: list.owner, name: person.name },
-      })),
+    const lists = yield* Effect.forEach(
+      all.slice(start, start + size),
+      (list) =>
+        Effect.map(readPersonBySlug(list.owner), (person) => ({
+          ...list,
+          owner: { handle: list.owner, name: person.name },
+        })),
     )
     return {
       film,

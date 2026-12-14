@@ -24,7 +24,12 @@ import {
   asRequestOwner,
 } from '../tool.ts'
 import { Effect } from 'effect'
-import { withSeenCheck, withAskRequest, withPersonIds, recommendTool as recommend } from './recommendation.ts'
+import {
+  withSeenCheck,
+  withAskRequest,
+  withPersonIds,
+  recommendTool as recommend,
+} from './recommendation.ts'
 
 export const answerBillboardTool = defineTool({
   name: 'answer_billboard',
@@ -84,12 +89,17 @@ export const recordSeenTool = defineTool({
     'os filmes com mais chance de entrar na lista dessa Sessão (até 30, sem os Já vistos dela). Pergunte quais ela já viu e grave aqui. ' +
     'Um filme que não é tt... ou uma Nota fora da escala recusa a lista toda. Devolve `person` e `added` (quantos Já vistos eram novos).',
   input: z.object({
-    person: personName('A Pessoa que viu: slug, nome ou apelido; "dono" é o Dono'),
+    person: personName(
+      'A Pessoa que viu: slug, nome ou apelido; "dono" é o Dono',
+    ),
     films: z
       .array(
         z.object({
           film: imdbId.describe('ID do IMDb do filme (tt...)'),
-          rating: z.number().optional().describe('a Nota dela, de 1 a 10, só se disse'),
+          rating: z
+            .number()
+            .optional()
+            .describe('a Nota dela, de 1 a 10, só se disse'),
         }),
       )
       .min(1)
@@ -98,7 +108,9 @@ export const recordSeenTool = defineTool({
       .string()
       .regex(/^Q\d+$/)
       .optional()
-      .describe('a Saga (Q..., de `search_sagas`) de onde vieram os filmes: a Fonte vira "saga <nome>"'),
+      .describe(
+        'a Saga (Q..., de `search_sagas`) de onde vieram os filmes: a Fonte vira "saga <nome>"',
+      ),
   }),
   run: ({ person, films, saga }) =>
     Effect.flatMap(ownerAuthor, (author) =>
@@ -158,7 +170,9 @@ export const billboardTool = defineTool({
       .array(imdbId)
       .min(1)
       .optional()
-      .describe('IDs do IMDb dos filmes que vão para a tela, na ordem da tela; sem ele, todos os da Recomendação'),
+      .describe(
+        'IDs do IMDb dos filmes que vão para a tela, na ordem da tela; sem ele, todos os da Recomendação',
+      ),
   }),
   run: ({ session, films }, context) =>
     Effect.gen(function* () {
@@ -167,7 +181,10 @@ export const billboardTool = defineTool({
         ...(films !== undefined && { shown: films }),
       }).pipe(Effect.map(withFacts))
       return yield* withAskRequest(
-        yield* withSeenCheck(yield* withSessionLink(result, session, context.sessionLink), session),
+        yield* withSeenCheck(
+          yield* withSessionLink(result, session, context.sessionLink),
+          session,
+        ),
         session,
       )
     }),
@@ -189,8 +206,12 @@ export const confirmTonightTool = defineTool({
     'como Filme escolhido em "Contar como foi"; não é Feedback: a Sessão continua aberta até `record_feedback`. ' +
     'Confirmar de novo troca o filme. Devolve `session`, `film` e `title`.',
   input: z.object({
-    session: sessionId('ID da Sessão, como open_sessions ou recommend devolvem'),
-    film: imdbId.describe('ID do IMDb do filme que o Dono confirmou, o `tonight.film` do billboard'),
+    session: sessionId(
+      'ID da Sessão, como open_sessions ou recommend devolvem',
+    ),
+    film: imdbId.describe(
+      'ID do IMDb do filme que o Dono confirmou, o `tonight.film` do billboard',
+    ),
   }),
   run: ({ session, film }) => asRequestOwner(confirmTonight({ session, film })),
 })
@@ -210,8 +231,14 @@ export const deleteSessionTool = defineTool({
     'comentários continuam valendo, com a Sessão como Fonte) e tira a Sessão da lista, da Satisfação e do Histórico de ' +
     'apostas. Sem Fato, a Sessão só some, e `mode` não muda nada. O que já foi para o Trakt fica lá. Devolve `session`.',
   input: z.object({
-    session: sessionId('ID da Sessão, como open_sessions ou recommend devolvem'),
-    mode: z.enum(['keep_taste', 'erase']).describe('a escolha do Dono: keep_taste (manter o gosto) ou erase (apagar tudo)'),
+    session: sessionId(
+      'ID da Sessão, como open_sessions ou recommend devolvem',
+    ),
+    mode: z
+      .enum(['keep_taste', 'erase'])
+      .describe(
+        'a escolha do Dono: keep_taste (manter o gosto) ou erase (apagar tudo)',
+      ),
   }),
   run: ({ session, mode }) => asRequestOwner(deleteSession({ session, mode })),
 })
@@ -232,9 +259,13 @@ export const editAttendeesTool = defineTool({
     '`correct: true` e os novos `attendees`.',
   input: z.object({
     session: sessionId('ID da Sessão aberta'),
-    attendees: z.array(personName('Presente')).min(1).describe('os Presentes novos, a lista inteira, ex.: ["dono", "ana"]'),
+    attendees: z
+      .array(personName('Presente'))
+      .min(1)
+      .describe('os Presentes novos, a lista inteira, ex.: ["dono", "ana"]'),
   }),
-  run: ({ session, attendees }) => asRequestOwner(editSessionAttendees(session, attendees)),
+  run: ({ session, attendees }) =>
+    asRequestOwner(editSessionAttendees(session, attendees)),
 })
 
 /** The request's fields, described as `recommend` describes them. */
@@ -323,13 +354,20 @@ export const openSessionsTool = defineTool({
 })
 
 /** Goes before "=" in the engine's `PESSOA=VALOR`. */
-const person = z.string().regex(/^[^-\s=][^=]*$/, "nome de Pessoa não pode começar com '-' nem espaço, nem ter '='")
+const person = z
+  .string()
+  .regex(
+    /^[^-\s=][^=]*$/,
+    "nome de Pessoa não pode começar com '-' nem espaço, nem ter '='",
+  )
 
 const comment = z
   .string()
   .regex(/\S/, 'o comentário não pode ser vazio')
   .optional()
-  .describe('o que a Pessoa achou, como foi dito ("enquadramento e diálogo muito bons")')
+  .describe(
+    'o que a Pessoa achou, como foi dito ("enquadramento e diálogo muito bons")',
+  )
 
 export const recordFeedbackTool = defineTool({
   name: 'record_feedback',
@@ -357,51 +395,83 @@ export const recordFeedbackTool = defineTool({
     'primeiro. A Nota de cada um vira a nota do último episódio, não Nota da série. Pergunte até qual episódio viram.',
   input: z
     .object({
-      session: sessionId('ID da Sessão, como open_sessions ou recommend devolvem'),
-      film: z.string().min(1).optional().describe('Filme escolhido: título (pode levar o ano entre parênteses) ou ID'),
+      session: sessionId(
+        'ID da Sessão, como open_sessions ou recommend devolvem',
+      ),
+      film: z
+        .string()
+        .min(1)
+        .optional()
+        .describe(
+          'Filme escolhido: título (pode levar o ano entre parênteses) ou ID',
+        ),
       upTo: z
         .string()
         .regex(/^tt\d+$/, 'o ID do IMDb do episódio, tt...')
         .optional()
-        .describe('só com uma Série de TV escolhida: o episódio (tt...) em que pararam'),
-      nothing: z.boolean().optional().describe('"não vimos nada": fecha sem Filme escolhido'),
+        .describe(
+          'só com uma Série de TV escolhida: o episódio (tt...) em que pararam',
+        ),
+      nothing: z
+        .boolean()
+        .optional()
+        .describe('"não vimos nada": fecha sem Filme escolhido'),
       correct: z
         .boolean()
         .optional()
-        .describe('true para corrigir uma Sessão já contada: o Feedback inteiro substitui o anterior'),
+        .describe(
+          'true para corrigir uma Sessão já contada: o Feedback inteiro substitui o anterior',
+        ),
       attendees: z
         .array(person)
         .min(1)
         .optional()
-        .describe('só com correct: os Presentes corrigidos, a lista inteira; só um Dono entre os Presentes atuais corrige'),
+        .describe(
+          'só com correct: os Presentes corrigidos, a lista inteira; só um Dono entre os Presentes atuais corrige',
+        ),
       ratings: z
         .array(
           z
             .object({
               person,
               rating: z.number(),
-              scale: z.literal(10).optional().describe('10 quando a nota foi dada de 1 a 10'),
+              scale: z
+                .literal(10)
+                .optional()
+                .describe('10 quando a nota foi dada de 1 a 10'),
               comment,
             })
-            .refine((r) => (r.scale === 10 ? r.rating >= 1 && r.rating <= 10 : r.rating >= 0.5 && r.rating <= 5), {
-              message: 'a Nota vai de 0,5 a 5, ou de 1 a 10 com scale 10',
-              path: ['rating'],
-            }),
+            .refine(
+              (r) =>
+                r.scale === 10
+                  ? r.rating >= 1 && r.rating <= 10
+                  : r.rating >= 0.5 && r.rating <= 5,
+              {
+                message: 'a Nota vai de 0,5 a 5, ou de 1 a 10 com scale 10',
+                path: ['rating'],
+              },
+            ),
         )
         .optional()
-        .describe('Notas: a do Dono (person "dono") e as que ele repassa ("a Ana deu 4,5", "o Leo deu 9 de 10")'),
+        .describe(
+          'Notas: a do Dono (person "dono") e as que ele repassa ("a Ana deu 4,5", "o Leo deu 9 de 10")',
+        ),
       reports: z
         .array(
           z.object({
             person,
             reaction: z
               .enum(['liked', 'neutral', 'disliked'])
-              .describe('liked (gostou), neutral (neutro) ou disliked (não gostou)'),
+              .describe(
+                'liked (gostou), neutral (neutro) ou disliked (não gostou)',
+              ),
             comment,
           }),
         )
         .optional()
-        .describe('Relatos: a impressão do Dono sobre outra Pessoa ("ela curtiu" é liked)'),
+        .describe(
+          'Relatos: a impressão do Dono sobre outra Pessoa ("ela curtiu" é liked)',
+        ),
     })
     .refine((f) => f.attendees === undefined || f.correct === true, {
       message: 'attendees só vale com correct: true',
@@ -411,16 +481,30 @@ export const recordFeedbackTool = defineTool({
       message: 'mande film ou nothing: true, um dos dois',
       path: ['film'],
     }),
-  run: ({ session, film, upTo, correct, attendees, ratings = [], reports = [] }) => {
+  run: ({
+    session,
+    film,
+    upTo,
+    correct,
+    attendees,
+    ratings = [],
+    reports = [],
+  }) => {
     const feedback = recordFeedback({
       session,
       ...(upTo !== undefined && { upTo }),
       ...(correct === true && { correct }),
       ...(attendees !== undefined && { attendees }),
       film: film ?? null,
-      ratings: ratings.map((r) => `${r.person}=${r.rating}${r.scale === 10 ? '/10' : ''}`),
-      reports: reports.map((r) => `${r.person}=${REPORT_LEVELS[r.reaction].db}`),
-      comments: [...ratings, ...reports].flatMap((r) => (r.comment === undefined ? [] : [`${r.person}=${r.comment}`])),
+      ratings: ratings.map(
+        (r) => `${r.person}=${r.rating}${r.scale === 10 ? '/10' : ''}`,
+      ),
+      reports: reports.map(
+        (r) => `${r.person}=${REPORT_LEVELS[r.reaction].db}`,
+      ),
+      comments: [...ratings, ...reports].flatMap((r) =>
+        r.comment === undefined ? [] : [`${r.person}=${r.comment}`],
+      ),
     })
     // The engine lets only a Dono among the Presentes change them, so the
     // stdio server, with no login, names its Dono.
@@ -441,7 +525,10 @@ export const verifyAnswerTool = defineTool({
     'gravada na Sessão, por filme e por Presente. Devolve `valid` e `invalidLines`. Use o formato das instruções do servidor.',
   input: z.object({
     session: sessionId('ID da Sessão, o session.id que recommend devolveu'),
-    text: z.string().min(1).describe('Resposta completa em Markdown, como será enviada ao Dono'),
+    text: z
+      .string()
+      .min(1)
+      .describe('Resposta completa em Markdown, como será enviada ao Dono'),
   }),
   run: verifyAnswer,
 })

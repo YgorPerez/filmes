@@ -1,5 +1,13 @@
 import { AppLink } from './ds/button'
-import { filmPath, listOf, RELEASE_MINIMUMS, releasesHref, type ReleasesSearch, RELEASES_PATH, tmdbFilmUrl } from '#/content/paths'
+import {
+  filmPath,
+  listOf,
+  RELEASE_MINIMUMS,
+  releasesHref,
+  type ReleasesSearch,
+  RELEASES_PATH,
+  tmdbFilmUrl,
+} from '#/content/paths'
 import type { ShelfFilm } from '#/platform/sessions'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
@@ -52,7 +60,11 @@ export function ShelfScreen({
   const hasMore = page.next !== null && more !== undefined
   const auto = hasMore && !more.failed ? more.more : undefined
   return (
-    <SocialPage title={page.title} lead={SHELF_PAGE.lead(page.total)} back={BACK}>
+    <SocialPage
+      title={page.title}
+      lead={SHELF_PAGE.lead(page.total)}
+      back={BACK}
+    >
       <VirtualGrid
         items={page.films}
         keyOf={(film) => film.id}
@@ -76,7 +88,14 @@ export function ShelfScreen({
           />
         )}
       />
-      {hasMore && <LoadMore loading={more.loading} failed={more.failed} words={SHELF_PAGE.pages} onMore={more.more} />}
+      {hasMore && (
+        <LoadMore
+          loading={more.loading}
+          failed={more.failed}
+          words={SHELF_PAGE.pages}
+          onMore={more.more}
+        />
+      )}
     </SocialPage>
   )
 }
@@ -157,7 +176,8 @@ const RELEASES = {
   tmdb: 'no TMDB',
   tmdbLabel: (title: string) => `${title} no TMDB`,
   noSourceTitle: 'O TMDB não respondeu',
-  noSource: 'Os lançamentos vêm do TMDB, que não respondeu agora. Tente de novo daqui a pouco.',
+  noSource:
+    'Os lançamentos vêm do TMDB, que não respondeu agora. Tente de novo daqui a pouco.',
   failed: 'Não deu para carregar os lançamentos agora',
   failedHint: 'Tente de novo daqui a pouco.',
 } as const
@@ -170,15 +190,25 @@ const RELEASES = {
 type Go = (next: ReleasesSearch) => void
 
 /** The query with one value set, or dropped when it is `undefined`. */
-function withValue<K extends keyof ReleasesSearch>(search: ReleasesSearch, key: K, value: ReleasesSearch[K] | undefined): ReleasesSearch {
+function withValue<K extends keyof ReleasesSearch>(
+  search: ReleasesSearch,
+  key: K,
+  value: ReleasesSearch[K] | undefined,
+): ReleasesSearch {
   const { [key]: _gone, ...rest } = search
   return value === undefined ? rest : { ...rest, [key]: value }
 }
 
 /** The query with `value` turned on or off in a comma list field. */
-function toggled(search: ReleasesSearch, key: 'genero' | 'onde', value: string): ReleasesSearch {
+function toggled(
+  search: ReleasesSearch,
+  key: 'genero' | 'onde',
+  value: string,
+): ReleasesSearch {
   const now = listOf(search[key])
-  const next = now.includes(value) ? now.filter((v) => v !== value) : [...now, value]
+  const next = now.includes(value)
+    ? now.filter((v) => v !== value)
+    : [...now, value]
   return withValue(search, key, next.length === 0 ? undefined : next.join(','))
 }
 
@@ -214,7 +244,9 @@ function ListChip({ search, go }: { search: ReleasesSearch; go?: Go }) {
       }
       className={cx(
         'inline-flex min-h-11 items-center gap-1 rounded-sm border-(length:--border-width-stroke) px-3 font-ui text-control-s no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-        on ? 'border-brand-ink bg-brand-tint text-brand-ink' : 'border-line-strong bg-raised text-fg hover:border-fg',
+        on
+          ? 'border-brand-ink bg-brand-tint text-brand-ink'
+          : 'border-line-strong bg-raised text-fg hover:border-fg',
       )}
     >
       {on && <Icon name="check" size={16} />}
@@ -223,8 +255,19 @@ function ListChip({ search, go }: { search: ReleasesSearch; go?: Go }) {
   )
 }
 
-function ReleasesFilters({ page, search, go }: { page: Pick<ReleasesPage, 'genres' | 'services'>; search: ReleasesSearch; go?: Go }) {
-  const where = [{ value: 'cinema', label: RELEASES.filters.cinema }, ...page.services.map((s) => ({ value: String(s.id), label: s.name }))]
+function ReleasesFilters({
+  page,
+  search,
+  go,
+}: {
+  page: Pick<ReleasesPage, 'genres' | 'services'>
+  search: ReleasesSearch
+  go?: Go
+}) {
+  const where = [
+    { value: 'cinema', label: RELEASES.filters.cinema },
+    ...page.services.map((s) => ({ value: String(s.id), label: s.name })),
+  ]
   const servicesOf = new Map(page.services.map((s) => [String(s.id), s]))
   const seen = (
     [
@@ -257,7 +300,9 @@ function ReleasesFilters({ page, search, go }: { page: Pick<ReleasesPage, 'genre
         single={false}
         choices={listChoices(search, 'onde', where).map((choice) => {
           const service = servicesOf.get(choice.key)
-          return service === undefined ? choice : { ...choice, logo: { name: service.name, logo: service.logo } }
+          return service === undefined
+            ? choice
+            : { ...choice, logo: { name: service.name, logo: service.logo } }
         })}
         go={go}
         hrefOf={releasesHref}
@@ -307,7 +352,11 @@ function ReleasesFilters({ page, search, go }: { page: Pick<ReleasesPage, 'genre
           key: value,
           label: RELEASES.sort[value],
           on: value === order,
-          next: withValue(search, 'ordem', value === 'nota' ? ('nota' as const) : undefined),
+          next: withValue(
+            search,
+            'ordem',
+            value === 'nota' ? ('nota' as const) : undefined,
+          ),
         }))}
         go={go}
         hrefOf={releasesHref}
@@ -328,9 +377,18 @@ function ReleasesFilters({ page, search, go }: { page: Pick<ReleasesPage, 'genre
 type Section = 'now' | 'coming'
 
 /** The same width as the Galeria's cards, for the `srcset`. */
-const GRID = 'grid grid-cols-3 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
+const GRID =
+  'grid grid-cols-3 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
 
-function ReleaseItem({ item, year, first }: { item: Release; year: number; first: boolean }) {
+function ReleaseItem({
+  item,
+  year,
+  first,
+}: {
+  item: Release
+  year: number
+  first: boolean
+}) {
   const card = (
     <PosterCard
       film={{
@@ -359,7 +417,15 @@ function ReleaseItem({ item, year, first }: { item: Release; year: number; first
   )
 }
 
-function ReleaseSection({ section, items, year }: { section: Section; items: readonly Release[]; year: number }) {
+function ReleaseSection({
+  section,
+  items,
+  year,
+}: {
+  section: Section
+  items: readonly Release[]
+  year: number
+}) {
   const id = `lancamentos-${section}`
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3 font-ui">
@@ -367,14 +433,23 @@ function ReleaseSection({ section, items, year }: { section: Section; items: rea
         <h2 id={id} className="text-title-m text-fg">
           {RELEASES.sections[section]}
         </h2>
-        {items.length > 0 && <span className="text-caption text-fg-2 tabular-nums">{RELEASES.count(items.length)}</span>}
+        {items.length > 0 && (
+          <span className="text-caption text-fg-2 tabular-nums">
+            {RELEASES.count(items.length)}
+          </span>
+        )}
       </div>
       {items.length === 0 ? (
         <p className="text-body-m text-fg-2">{RELEASES.empty[section]}</p>
       ) : (
         <ul className={GRID}>
           {items.map((item, i) => (
-            <ReleaseItem key={item.tmdbId} item={item} year={year} first={section === 'now' && i < 3} />
+            <ReleaseItem
+              key={item.tmdbId}
+              item={item}
+              year={year}
+              first={section === 'now' && i < 3}
+            />
           ))}
         </ul>
       )}
@@ -383,9 +458,18 @@ function ReleaseSection({ section, items, year }: { section: Section; items: rea
 }
 
 /** Whether the query turns a filter on; the order is none. */
-const filtered = (search: ReleasesSearch) => Object.keys(search).some((key) => key !== 'ordem')
+const filtered = (search: ReleasesSearch) =>
+  Object.keys(search).some((key) => key !== 'ordem')
 
-function ReleasesBody({ page, search, go }: { page: ReleasesPage; search: ReleasesSearch; go?: (next: ReleasesSearch) => void }) {
+function ReleasesBody({
+  page,
+  search,
+  go,
+}: {
+  page: ReleasesPage
+  search: ReleasesSearch
+  go?: (next: ReleasesSearch) => void
+}) {
   if (page.items.length === 0 && page.warnings.length > 0)
     return (
       <div role="alert">
@@ -418,14 +502,24 @@ function ReleasesBody({ page, search, go }: { page: ReleasesPage; search: Releas
 }
 
 /** No film passed the filters: "Tirar os filtros" keeps the order. */
-function FilteredEmpty({ search, go }: { search: ReleasesSearch; go?: (next: ReleasesSearch) => void }) {
+function FilteredEmpty({
+  search,
+  go,
+}: {
+  search: ReleasesSearch
+  go?: (next: ReleasesSearch) => void
+}) {
   return (
     <EmptyState
       icon="filter"
       title={RELEASES.filteredEmpty}
       action={
         <AppLink
-          href={search.ordem === undefined ? RELEASES_PATH : `${RELEASES_PATH}?ordem=nota`}
+          href={
+            search.ordem === undefined
+              ? RELEASES_PATH
+              : `${RELEASES_PATH}?ordem=nota`
+          }
           onClick={
             go &&
             ((event) => {
@@ -463,7 +557,9 @@ export function Releases({
       <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
         <div className="flex flex-col gap-3">
           <ExploreTabs current="releases" arrivals={arrivals} />
-          <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">{RELEASES.lead}</p>
+          <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+            {RELEASES.lead}
+          </p>
         </div>
         {page === null ? (
           <div role="alert">

@@ -20,7 +20,13 @@ import type { TitleKind } from './candidates.ts'
 // when `settings.links` takes its place.
 
 /** The bonuses, by their key in `settings.bonuses`. */
-export const BONUSES = ['imdb_rating', 'awards', 'curated_lists', 'critics', 'era'] as const
+export const BONUSES = [
+  'imdb_rating',
+  'awards',
+  'curated_lists',
+  'critics',
+  'era',
+] as const
 export type Bonus = (typeof BONUSES)[number]
 
 /** The elos, in the order the screen shows them. */
@@ -87,7 +93,9 @@ export const defaultValues = (weights: Weights): ChoiceValues => {
     film: minimums,
     show: minimums,
     links: Object.fromEntries(
-      SETTING_LINKS.filter((link) => link in weights.path.weight).map((link) => [link, weights.path.weight[link] ?? 0]),
+      SETTING_LINKS.filter((link) => link in weights.path.weight).map(
+        (link) => [link, weights.path.weight[link] ?? 0],
+      ),
     ),
     bonuses: {
       imdb_rating: weights.imdb_rating.weight,
@@ -105,20 +113,32 @@ const round = (value: number) => Math.round(value * 10_000) / 10_000
 
 /** Her values: her settings over the defaults. A link the config does not
  * have is left out. */
-export const valuesOf = (defaults: ChoiceValues, settings: ChoiceSettings | undefined): ChoiceValues => ({
+export const valuesOf = (
+  defaults: ChoiceValues,
+  settings: ChoiceSettings | undefined,
+): ChoiceValues => ({
   film: { ...defaults.film, ...settings?.film },
   show: { ...defaults.show, ...settings?.show },
-  links: Object.fromEntries(Object.entries(defaults.links).map(([link, value]) => [link, settings?.links?.[link] ?? value])),
+  links: Object.fromEntries(
+    Object.entries(defaults.links).map(([link, value]) => [
+      link,
+      settings?.links?.[link] ?? value,
+    ]),
+  ),
   bonuses: { ...defaults.bonuses, ...settings?.bonuses },
 })
 
-const mean = (values: ReadonlyArray<number>) => round(values.reduce((sum, value) => sum + value, 0) / values.length)
+const mean = (values: ReadonlyArray<number>) =>
+  round(values.reduce((sum, value) => sum + value, 0) / values.length)
 
 /** The values of a group: the strictest minimums (the highest) and the
  * mean of the bonuses; one Pessoa's are hers. The elo weights are each
  * Presente's own (#1300, `linksOffDefault`), so here they stay the
  * defaults. */
-export const mergeValues = (defaults: ChoiceValues, each: ReadonlyArray<ChoiceValues>): ChoiceValues => {
+export const mergeValues = (
+  defaults: ChoiceValues,
+  each: ReadonlyArray<ChoiceValues>,
+): ChoiceValues => {
   if (each.length === 0) return defaults
   const strictest = (kind: TitleKind): Minimums => ({
     min_rating: Math.max(...each.map((v) => v[kind].min_rating)),
@@ -128,10 +148,9 @@ export const mergeValues = (defaults: ChoiceValues, each: ReadonlyArray<ChoiceVa
     film: strictest('film'),
     show: strictest('show'),
     links: defaults.links,
-    bonuses: Object.fromEntries(BONUSES.map((bonus) => [bonus, mean(each.map((v) => v.bonuses[bonus]))])) as Record<
-      Bonus,
-      number
-    >,
+    bonuses: Object.fromEntries(
+      BONUSES.map((bonus) => [bonus, mean(each.map((v) => v.bonuses[bonus]))]),
+    ) as Record<Bonus, number>,
   }
 }
 
@@ -139,29 +158,43 @@ const offRecord = <K extends string>(
   values: Readonly<Record<K, number>>,
   defaults: Readonly<Record<K, number>>,
 ): Partial<Record<K, number>> | undefined => {
-  const off = Object.entries(values).filter(([key, value]) => round(value as number) !== round(defaults[key as K]))
-  return off.length === 0 ? undefined : (Object.fromEntries(off) as Partial<Record<K, number>>)
+  const off = Object.entries(values).filter(
+    ([key, value]) => round(value as number) !== round(defaults[key as K]),
+  )
+  return off.length === 0
+    ? undefined
+    : (Object.fromEntries(off) as Partial<Record<K, number>>)
 }
 
 /** The values off the default, as her file or a Session's version keeps
  * them; empty when every value is the default. */
-export const offDefault = (values: ChoiceValues, defaults: ChoiceValues): ChoiceSettings => {
+export const offDefault = (
+  values: ChoiceValues,
+  defaults: ChoiceValues,
+): ChoiceSettings => {
   const parts = {
     film: offRecord(values.film, defaults.film),
     show: offRecord(values.show, defaults.show),
     links: offRecord(values.links, defaults.links),
     bonuses: offRecord(values.bonuses, defaults.bonuses),
   }
-  return Object.fromEntries(Object.entries(parts).filter(([, part]) => part !== undefined)) as ChoiceSettings
+  return Object.fromEntries(
+    Object.entries(parts).filter(([, part]) => part !== undefined),
+  ) as ChoiceSettings
 }
 
 /** Whether the settings say nothing (every value the default). */
-export const isEmpty = (settings: ChoiceSettings | UsedSettings) => Object.keys(settings).length === 0
+export const isEmpty = (settings: ChoiceSettings | UsedSettings) =>
+  Object.keys(settings).length === 0
 
 /** The config with `values` in place, for a list of `kind`: the Candidate
  * minimums of that kind and the bonuses. The elos' weights go to the round
  * by Presente (`linksOffDefault`), not here. */
-export const weightsWith = (weights: Weights, values: ChoiceValues, kind: TitleKind): Weights => ({
+export const weightsWith = (
+  weights: Weights,
+  values: ChoiceValues,
+  kind: TitleKind,
+): Weights => ({
   ...weights,
   catalog: {
     ...weights.catalog,
@@ -178,7 +211,8 @@ export const weightsWith = (weights: Weights, values: ChoiceValues, kind: TitleK
   era: { ...weights.era, weight: values.bonuses.era },
 })
 
-const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value)
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -198,15 +232,18 @@ export const checkSettings = (value: unknown): ChoiceSettings | string => {
     for (const [key, item] of Object.entries(inner)) {
       if (!isNumber(item)) return `${part}.${key} precisa ser um número`
       if (part === 'film' || part === 'show') {
-        if (key !== 'min_rating' && key !== 'min_votes') return `${part}.${key}: use min_rating ou min_votes`
+        if (key !== 'min_rating' && key !== 'min_votes')
+          return `${part}.${key}: use min_rating ou min_votes`
         const bounds = BOUNDS[key]
         if (item < bounds.min || item > bounds.max)
           return `${key === 'min_rating' ? 'nota mínima' : 'votos mínimos'} de ${KIND_LABEL[part]} fora de ${bounds.min} a ${bounds.max}: ${item}`
         if (key === 'min_votes' && !Number.isInteger(item))
           return `votos mínimos de ${KIND_LABEL[part]} precisam ser inteiros: ${item}`
       } else if (part === 'links' || part === 'bonuses') {
-        const known: readonly string[] = part === 'links' ? SETTING_LINKS : BONUSES
-        if (!known.includes(key)) return `${part}.${key}: use ${known.join(', ')}`
+        const known: readonly string[] =
+          part === 'links' ? SETTING_LINKS : BONUSES
+        if (!known.includes(key))
+          return `${part}.${key}: use ${known.join(', ')}`
         if (item < BOUNDS.weight.min || item > BOUNDS.weight.max)
           return `${part}.${key} fora de ${BOUNDS.weight.min} a ${BOUNDS.weight.max}: ${item}`
       } else return `${part}: use film, show, links ou bonuses`
@@ -226,16 +263,21 @@ export const encodeSettings = (settings: ChoiceSettings): YamlMapping =>
       .map((part): [string, YamlValue] => [
         part,
         new Map(
-          Object.entries(settings[part] ?? {}).map(([key, value]): [string, YamlValue] => [
-            key,
-            key === 'min_votes' ? pyInt(value as number) : pyFloat(value as number),
-          ]),
+          Object.entries(settings[part] ?? {}).map(
+            ([key, value]): [string, YamlValue] => [
+              key,
+              key === 'min_votes'
+                ? pyInt(value as number)
+                : pyFloat(value as number),
+            ],
+          ),
         ),
       ]),
   )
 
 /** What the old Ajuste's level does to the elo's weight (#1300). */
-const LEGACY_LEVEL_FACTOR: Readonly<Record<Exclude<Level, 'normal'>, number>> = { none: 0, low: 0.5, high: 1.5 }
+const LEGACY_LEVEL_FACTOR: Readonly<Record<Exclude<Level, 'normal'>, number>> =
+  { none: 0, low: 0.5, high: 1.5 }
 
 /** An old Ajuste, as her file may still keep it. */
 interface LegacyAdjustment {
@@ -254,7 +296,11 @@ export const foldAdjustments = (
   const values = valuesOf(defaults, settings)
   const links = { ...values.links }
   for (const { link, level } of adjustments)
-    if (link in links) links[link] = Math.min(BOUNDS.weight.max, round((links[link] ?? 0) * LEGACY_LEVEL_FACTOR[level]))
+    if (link in links)
+      links[link] = Math.min(
+        BOUNDS.weight.max,
+        round((links[link] ?? 0) * LEGACY_LEVEL_FACTOR[level]),
+      )
   return offDefault({ ...values, links }, defaults)
 }
 

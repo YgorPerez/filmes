@@ -71,10 +71,24 @@ import {
   sessionPath,
 } from '#/content/paths'
 import { currentOwner, type Owner, authFromEnvironment } from './owners'
-import { appEngine, logEngineError, appLinkEngine, peopleDirectory } from './engine'
+import {
+  appEngine,
+  logEngineError,
+  appLinkEngine,
+  peopleDirectory,
+} from './engine'
 import type { RateCommand, MutationFields } from '#/content/form-fields'
 import type { QueueActionCommand } from '#/content/operations'
-import { type Mutation, type Result, authorize, identity, isResult, destination, failureOf, rejected } from './form-post'
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+  rejected,
+} from './form-post'
 import {
   changesParam,
   isImportForm,
@@ -96,7 +110,15 @@ import {
   TRAKT_DISCONNECT as DISCONNECT,
 } from '#/content/gallery-search'
 import { queueFrom } from '#/content/catalog-search'
-import { ownerAuthor, filmCardOf, myRatingsOf, rateAction, ratingQueuePage, ratingsFromEngine, tasteSummaryOf } from './people'
+import {
+  ownerAuthor,
+  filmCardOf,
+  myRatingsOf,
+  rateAction,
+  ratingQueuePage,
+  ratingsFromEngine,
+  tasteSummaryOf,
+} from './people'
 import type { GuestJoinCommand } from '#/content/session-link'
 import { fromThisSite, serverEnv, requestAccount } from './server-env'
 import {
@@ -123,7 +145,8 @@ async function browserTrakt(request: Request) {
   const person = session && (await auth.current(request))
   return {
     trakt: new Trakt(options),
-    identity: person && session ? { ...person, sessionHash: session.hash } : null,
+    identity:
+      person && session ? { ...person, sessionHash: session.hash } : null,
   }
 }
 
@@ -132,14 +155,17 @@ export async function traktPage(request: Request) {
   if (!browser) return { status: 'unavailable' } as const
   if (!browser.identity) return { status: 'login' } as const
   return {
-    status: browser.trakt.connected(browser.identity) ? 'connected' : 'disconnected',
+    status: browser.trakt.connected(browser.identity)
+      ? 'connected'
+      : 'disconnected',
     name: browser.identity.name,
   } as const
 }
 
 export async function handleTraktRequest(request: Request) {
   const { pathname } = new URL(request.url)
-  if (pathname !== CONNECT && pathname !== CALLBACK && pathname !== DISCONNECT) return null
+  if (pathname !== CONNECT && pathname !== CALLBACK && pathname !== DISCONNECT)
+    return null
   const browser = await browserTrakt(request)
   return browser
     ? browser.trakt.handle(request, browser.identity)
@@ -152,14 +178,19 @@ export async function handleTraktRequest(request: Request) {
 /** What a Pessoa's import page needs of Trakt (#269): whether the server
  * reads Trakt at all (a client id), and whether she connected her account
  * (which only she can do, at `/trakt`). */
-export async function traktLink(slug: string, variables: NodeJS.ProcessEnv = process.env): Promise<{ available: boolean; connected: boolean }> {
+export async function traktLink(
+  slug: string,
+  variables: NodeJS.ProcessEnv = process.env,
+): Promise<{ available: boolean; connected: boolean }> {
   const env = serverEnv(variables)
   if (!env.FILMES_TRAKT_CLIENT_ID) return { available: false, connected: false }
   const options = traktOptions(env)
   const identity = options && (await peopleDirectory(appEngine()).bySlug(slug))
   return {
     available: true,
-    connected: Boolean(options && identity && new Trakt(options).connected(identity)),
+    connected: Boolean(
+      options && identity && new Trakt(options).connected(identity),
+    ),
   }
 }
 
@@ -186,7 +217,8 @@ function exporterFromEngine(engine: Engine): Exporter {
 }
 
 /** The file's name on the Dono's disk. */
-const csvFileName = (person: string, format: ExportFormat) => `filmes-${person.replace(/[^\w-]/g, '_')}-${format}.csv`
+const csvFileName = (person: string, format: ExportFormat) =>
+  `filmes-${person.replace(/[^\w-]/g, '_')}-${format}.csv`
 
 /** A Lista's file name: its title, made safe, and its id. */
 const listFileName = (title: string, id: string) => {
@@ -212,7 +244,12 @@ const gone = () => back('/pessoas?erro=baixar')
  * byte for byte. Only a Dono gets it (the page gate does not cover this
  * route). A Pessoa that is gone goes back to Pessoas; any other failure, to
  * her page, which says the file did not come. */
-async function csvDownload(request: Request, owner: Owner | null, exporter: Exporter, format: ExportFormat): Promise<Response> {
+async function csvDownload(
+  request: Request,
+  owner: Owner | null,
+  exporter: Exporter,
+  format: ExportFormat,
+): Promise<Response> {
   if (!owner)
     return new Response(null, {
       status: 303,
@@ -227,7 +264,10 @@ async function csvDownload(request: Request, owner: Owner | null, exporter: Expo
     // Her page; the Dono's own goes on to Meu gosto with the query.
     return back(`/pessoas/${encodeURIComponent(person)}?erro=exportar`)
   }
-  return attachment(file.output.content, csvFileName(file.output.person, format))
+  return attachment(
+    file.output.content,
+    csvFileName(file.output.person, format),
+  )
 }
 
 /** The CSV as a download named `name`. */
@@ -245,7 +285,11 @@ const attachment = (content: string, name: string) =>
  * Letterboxd's list CSV (#1301), as the logged-in Dono may see it. A Lista
  * she may not see goes back to her Listas; any other failure, to her
  * Levar daqui page (#1421), which says the file did not come. */
-async function listCsvDownload(request: Request, owner: Owner | null, exporter: Exporter): Promise<Response> {
+async function listCsvDownload(
+  request: Request,
+  owner: Owner | null,
+  exporter: Exporter,
+): Promise<Response> {
   if (!owner)
     return new Response(null, {
       status: 303,
@@ -259,15 +303,31 @@ async function listCsvDownload(request: Request, owner: Owner | null, exporter: 
     logEngineError(file)
     return back(`${exportPath(owner.person, true)}?erro=exportar`)
   }
-  return attachment(file.output.content, listFileName(file.output.title, file.output.id))
+  return attachment(
+    file.output.content,
+    listFileName(file.output.title, file.output.id),
+  )
 }
 
 /** The app's download: the logged-in Dono, the process's engine. */
-export const serveCsvDownload = async (request: Request, format: ExportFormat) =>
-  csvDownload(request, await currentOwner(request), exporterFromEngine(appEngine()), format)
+export const serveCsvDownload = async (
+  request: Request,
+  format: ExportFormat,
+) =>
+  csvDownload(
+    request,
+    await currentOwner(request),
+    exporterFromEngine(appEngine()),
+    format,
+  )
 
 /** The app's Lista download. */
-export const serveListCsvDownload = async (request: Request) => listCsvDownload(request, await currentOwner(request), exporterFromEngine(appEngine()))
+export const serveListCsvDownload = async (request: Request) =>
+  listCsvDownload(
+    request,
+    await currentOwner(request),
+    exporterFromEngine(appEngine()),
+  )
 
 // Imports (map #72, W5): a Pessoa's Letterboxd and Trakt exports, her IMDb ratings CSV (#285), her Simkl backup
 // (#299), her TV Time backup (#300), her Netflix viewing history (#644), her Letterboxd RSS, and the resolution queue
@@ -305,7 +365,10 @@ const READABLE = new Set(['pt', 'en'])
 /** The synopsis the page can show: TMDB's pt-BR one, else the search's
  * when the film's language is one she reads (the search falls back to the
  * original's, "Ein Segler verliert…"). */
-const overviewOf = (search: string | null, details: DetailedQueueItem['candidates'][number]['details']) => {
+const overviewOf = (
+  search: string | null,
+  details: DetailedQueueItem['candidates'][number]['details'],
+) => {
   if (details?.overviewPt) return details.overviewPt
   if (details?.language && !READABLE.has(details.language)) return null
   return search
@@ -324,7 +387,8 @@ export type QueuePage = {
   attributions: { source: string; text: string }[]
 }
 
-const textOr = (value: unknown, fallback: string | null) => (typeof value === 'string' && value !== '' ? value : fallback)
+const textOr = (value: unknown, fallback: string | null) =>
+  typeof value === 'string' && value !== '' ? value : fallback
 
 const entryOf = (item: DetailedQueueItem): QueueEntry => ({
   ...item,
@@ -343,7 +407,10 @@ const entryOf = (item: DetailedQueueItem): QueueEntry => ({
       directors: [...(c.details?.directors ?? [])],
       runtime: c.details?.runtime ?? null,
       countries: [...(c.details?.countries ?? [])],
-      language: c.details?.language && c.details.language !== 'pt' ? c.details.language : null,
+      language:
+        c.details?.language && c.details.language !== 'pt'
+          ? c.details.language
+          : null,
     }
   }),
 })
@@ -391,18 +458,26 @@ export type QueueDone = {
 export interface Imports {
   page(person: string): Promise<Outcome<PersonImports>>
   queue(): Promise<Outcome<QueuePage>>
-  run(person: string, action: ImportRun, author: Author): Promise<Outcome<ImportDone>>
+  run(
+    person: string,
+    action: ImportRun,
+    author: Author,
+  ): Promise<Outcome<ImportDone>>
   decide(action: QueueAction, author: Author): Promise<Outcome<QueueDone>>
   /** A mapped CSV's first rows resolved, nothing written (#645). */
   preview(request: CsvPreviewRequest): Promise<Outcome<CsvPreview>>
 }
 
-const map = async <A, B>(outcome: Promise<Outcome<A>>, f: (a: A) => B): Promise<Outcome<B>> => {
+const map = async <A, B>(
+  outcome: Promise<Outcome<A>>,
+  f: (a: A) => B,
+): Promise<Outcome<B>> => {
   const done = await outcome
   return done.exitCode === 0 ? { exitCode: 0, output: f(done.output) } : done
 }
 
-const sum = (counts: Readonly<Record<string, number>>) => Object.values(counts).reduce((a, b) => a + b, 0)
+const sum = (counts: Readonly<Record<string, number>>) =>
+  Object.values(counts).reduce((a, b) => a + b, 0)
 
 /** How many changed Notas the notice names; the rest it counts. */
 const NAMED_CHANGES = 3
@@ -414,7 +489,10 @@ const filmTitle = (change: RatingChange) => {
 }
 
 /** What an import did: its new Fatos, and what her Notas list sees. */
-const counted = (newFacts: Readonly<Record<string, number>>, changes: TasteChange) => ({
+const counted = (
+  newFacts: Readonly<Record<string, number>>,
+  changes: TasteChange,
+) => ({
   facts: sum(newFacts),
   ratings: changes.newRatings,
   seen: changes.newSeen,
@@ -440,7 +518,9 @@ async function queueOf(run: Run): Promise<Outcome<QueuePage>> {
       source,
       text,
     })),
-    names: Object.fromEntries(people.output.map(({ slug, name }) => [slug, name])),
+    names: Object.fromEntries(
+      people.output.map(({ slug, name }) => [slug, name]),
+    ),
   }))
 }
 
@@ -459,48 +539,77 @@ const filed = (
 })
 
 /** An import or a removal on the Pessoa's files, as `author`. */
-function runImport(run: Run, person: string, action: ImportRun, author: Author): Promise<Outcome<ImportDone>> {
+function runImport(
+  run: Run,
+  person: string,
+  action: ImportRun,
+  author: Author,
+): Promise<Outcome<ImportDone>> {
   switch (action.kind) {
     case 'letterboxd':
-      return map(run(importLetterboxd({ person, ...upload(action), author })), (r) => filed('letterboxd', r))
+      return map(
+        run(importLetterboxd({ person, ...upload(action), author })),
+        (r) => filed('letterboxd', r),
+      )
     case 'rss':
-      return map(run(importLetterboxdRss({ person, user: action.user, author })), (r) => filed('rss', r))
+      return map(
+        run(importLetterboxdRss({ person, user: action.user, author })),
+        (r) => filed('rss', r),
+      )
     case 'trakt':
-      return map(run(importTrakt({ person, ...upload(action), author })), (r) => ({
-        ...filed('trakt', r),
-        outside: r.unresolved.length,
-        shows: sum(r.newShowFacts),
-        episodes: r.episodes.new,
-      }))
+      return map(
+        run(importTrakt({ person, ...upload(action), author })),
+        (r) => ({
+          ...filed('trakt', r),
+          outside: r.unresolved.length,
+          shows: sum(r.newShowFacts),
+          episodes: r.episodes.new,
+        }),
+      )
     case 'imdb':
-      return map(run(importImdb({ person, ...upload(action), author })), (r) => ({
-        ...filed('imdb', r),
-        outside: r.outsideCatalog.length,
-      }))
+      return map(
+        run(importImdb({ person, ...upload(action), author })),
+        (r) => ({
+          ...filed('imdb', r),
+          outside: r.outsideCatalog.length,
+        }),
+      )
     case 'simkl':
-      return map(run(importSimkl({ person, ...upload(action), author })), (r) => ({
-        ...filed('simkl', r),
-        outside: r.unresolved.length,
-      }))
+      return map(
+        run(importSimkl({ person, ...upload(action), author })),
+        (r) => ({
+          ...filed('simkl', r),
+          outside: r.unresolved.length,
+        }),
+      )
     case 'trakt-sync':
-      return map(run(syncTrakt({ person, user: action.user ?? undefined, author })), (r): ImportDone => ({
-        // Trakt refused her grant: read by her username instead.
-        notice: r.revoked === true ? 'reconectar' : 'sincronizado',
-        ...counted(r.newFacts, r.changes),
-        outside: r.unresolved.length,
-        shows: sum(r.newShowFacts),
-        episodes: r.episodes.new,
-        ...(r.showsMissing === true && { showsMissing: true }),
-      }))
+      return map(
+        run(syncTrakt({ person, user: action.user ?? undefined, author })),
+        (r): ImportDone => ({
+          // Trakt refused her grant: read by her username instead.
+          notice: r.revoked === true ? 'reconectar' : 'sincronizado',
+          ...counted(r.newFacts, r.changes),
+          outside: r.unresolved.length,
+          shows: sum(r.newShowFacts),
+          episodes: r.episodes.new,
+          ...(r.showsMissing === true && { showsMissing: true }),
+        }),
+      )
     case 'tvtime':
-      return map(run(importTvTime({ person, ...upload(action), author })), (r) => ({
-        ...filed('tvtime', r),
-        outside: r.outsideCatalog.length,
-        shows: r.newShowFacts.watchlist,
-        episodes: r.episodes.new,
-      }))
+      return map(
+        run(importTvTime({ person, ...upload(action), author })),
+        (r) => ({
+          ...filed('tvtime', r),
+          outside: r.outsideCatalog.length,
+          shows: r.newShowFacts.watchlist,
+          episodes: r.episodes.new,
+        }),
+      )
     case 'netflix':
-      return map(run(importNetflix({ person, ...upload(action), author })), (r) => ({ ...filed('netflix', r), series: r.series }))
+      return map(
+        run(importNetflix({ person, ...upload(action), author })),
+        (r) => ({ ...filed('netflix', r), series: r.series }),
+      )
     case 'csv':
       return map(
         run(
@@ -511,7 +620,10 @@ function runImport(run: Run, person: string, action: ImportRun, author: Author):
             author,
           }),
         ),
-        (r): ImportDone => (r.dryRun ? { notice: 'csv', facts: 0 } : { ...filed('csv', r), outside: r.outsideCatalog.length }),
+        (r): ImportDone =>
+          r.dryRun
+            ? { notice: 'csv', facts: 0 }
+            : { ...filed('csv', r), outside: r.outsideCatalog.length },
       )
     case 'trakt-send':
       return map(run(sendAllToTrakt({ person })), (r): ImportDone => ({
@@ -520,42 +632,67 @@ function runImport(run: Run, person: string, action: ImportRun, author: Author):
         seen: r.history,
         ratings: r.ratings,
         outside: r.unknown,
-        ...(r.revoked === true ? { refusal: 'trakt-recusou' as const } : r.failed === true && { refusal: 'trakt-envio' as const }),
+        ...(r.revoked === true
+          ? { refusal: 'trakt-recusou' as const }
+          : r.failed === true && { refusal: 'trakt-envio' as const }),
       }))
     case 'remove':
-      return map(run(removeImport({ file: action.file, person, author })), (r): ImportDone => ({
-        notice: 'removido',
-        facts: sum(r.removedFacts),
-      }))
+      return map(
+        run(removeImport({ file: action.file, person, author })),
+        (r): ImportDone => ({
+          notice: 'removido',
+          facts: sum(r.removedFacts),
+        }),
+      )
   }
 }
 
-const upload = ({ original, content }: { original: string; content: Uint8Array }) => ({
+const upload = ({
+  original,
+  content,
+}: {
+  original: string
+  content: Uint8Array
+}) => ({
   original,
   content,
 })
 
 /** "Vento Norte (2020)": a queued film as the notices name it. */
-const itemTitle = (name: string, year: number | null) => (year === null ? name : `${name} (${year})`)
+const itemTitle = (name: string, year: number | null) =>
+  year === null ? name : `${name} (${year})`
 
 /** The Dono's decision on the queue, as `author`. */
-function runDecision(run: Run, action: QueueAction, author: Author): Promise<Outcome<QueueDone>> {
+function runDecision(
+  run: Run,
+  action: QueueAction,
+  author: Author,
+): Promise<Outcome<QueueDone>> {
   switch (action.kind) {
     case 'confirm':
-      return map(run(confirmQueueItem({ id: action.id, film: action.film, author })), (r): QueueDone => ({
-        notice: r.new ? 'confirmado' : 'igual',
-        item: { id: action.id, title: itemTitle(r.name, r.year) },
-      }))
+      return map(
+        run(confirmQueueItem({ id: action.id, film: action.film, author })),
+        (r): QueueDone => ({
+          notice: r.new ? 'confirmado' : 'igual',
+          item: { id: action.id, title: itemTitle(r.name, r.year) },
+        }),
+      )
     case 'discard':
-      return map(run(discardQueueItem({ id: action.id, reason: action.reason, author })), (r): QueueDone => ({
-        notice: r.new ? 'descartado' : 'igual',
-        item: { id: action.id, title: itemTitle(r.name, r.year) },
-      }))
+      return map(
+        run(discardQueueItem({ id: action.id, reason: action.reason, author })),
+        (r): QueueDone => ({
+          notice: r.new ? 'descartado' : 'igual',
+          item: { id: action.id, title: itemTitle(r.name, r.year) },
+        }),
+      )
     case 'reopen':
-      return map(run(reopenQueueItem({ id: action.id, author })), (r): QueueDone => ({
-        notice: 'reaberto',
-        item: { id: action.id, title: itemTitle(r.name, r.year) },
-      }))
+      return map(
+        run(reopenQueueItem({ id: action.id, author })),
+        (r): QueueDone => ({
+          notice: 'reaberto',
+          item: { id: action.id, title: itemTitle(r.name, r.year) },
+        }),
+      )
     case 'reprocess':
       return map(run(reprocessLetterboxd({ author })), (r): QueueDone => ({
         notice: 'reprocessado',
@@ -592,11 +729,15 @@ function importsFromEngine(engine: Engine): Imports {
 
 /** The preview the mapper shows, or the engine's reason in its words: a
  * column the file lacks, a Nota off its scale (#645). */
-async function csvPreview(request: CsvPreviewRequest, imports: Imports): Promise<CsvPreviewAnswer> {
+async function csvPreview(
+  request: CsvPreviewRequest,
+  imports: Imports,
+): Promise<CsvPreviewAnswer> {
   const done = await imports.preview(request)
   if (done.exitCode === 0) return { ok: true, preview: done.output }
   const { code, message } = done.output.error
-  if (code === 'invalid_file' || code === 'invalid_usage') return { ok: false, message }
+  if (code === 'invalid_file' || code === 'invalid_usage')
+    return { ok: false, message }
   logEngineError(done)
   return { ok: false, message: 'Não deu para ler o CSV agora.' }
 }
@@ -612,9 +753,14 @@ async function shown<A>(outcome: Promise<Outcome<A>>): Promise<A | null> {
 /** What a Pessoa's import page shows to `viewer` (the logged-in Dono's slug),
  * with whether it is her own page (no consent box there: she answers for
  * herself); `'unknown'` when no Pessoa has that slug. */
-async function importsPage(person: string, viewer: string, imports: Imports): Promise<(PersonImports & { own: boolean }) | 'unknown' | null> {
+async function importsPage(
+  person: string,
+  viewer: string,
+  imports: Imports,
+): Promise<(PersonImports & { own: boolean }) | 'unknown' | null> {
   const page = await imports.page(person)
-  if (page.exitCode !== 0 && page.output.error.code === 'unknown_person') return 'unknown'
+  if (page.exitCode !== 0 && page.output.error.code === 'unknown_person')
+    return 'unknown'
   const shownPage = await shown(Promise.resolve(page))
   return shownPage && { ...shownPage, own: shownPage.person === viewer }
 }
@@ -639,7 +785,10 @@ const TRAKT_REFUSALS: Partial<Record<string, ImportRefusal>> = {
   trakt_off: 'trakt-off',
 }
 
-function importRefusal(outcome: { output: ErrorOutput }, kind?: ImportRun['kind']): ImportRefusal {
+function importRefusal(
+  outcome: { output: ErrorOutput },
+  kind?: ImportRun['kind'],
+): ImportRefusal {
   if (kind === 'trakt-sync' || kind === 'trakt-send') {
     const { code, reason } = outcome.output.error
     const refusal = reason === undefined ? undefined : TRAKT_REFUSALS[reason]
@@ -683,7 +832,8 @@ function queueRefusal(outcome: { output: ErrorOutput }): QueueRefusal {
 
 const query = (fields: Record<string, string | number | undefined>) => {
   const params = new URLSearchParams()
-  for (const [name, value] of Object.entries(fields)) if (value !== undefined) params.set(name, String(value))
+  for (const [name, value] of Object.entries(fields))
+    if (value !== undefined) params.set(name, String(value))
   return `?${params.toString()}`
 }
 
@@ -706,8 +856,10 @@ export async function importAction(
   // The form that was sent, so the page shows its refusal under it.
   const sent = request.search.get('de')
   const from = isImportForm(sent) ? sent : undefined
-  const refused = (erro: ImportRefusal) => destination(`${page}${query({ erro, de: from })}`)
-  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES) return refused('grande')
+  const refused = (erro: ImportRefusal) =>
+    destination(`${page}${query({ erro, de: from })}`)
+  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES)
+    return refused('grande')
   const action = await parseImport(request.fields, self)
   if (typeof action === 'string') return refused(action)
   // "Enviar tudo ao Trakt" lives on Levar daqui, and comes back there
@@ -717,7 +869,8 @@ export async function importAction(
   if (run === null) return refused('origem')
   const outcome = await imports.run(person, run, ownerAuthor(signer))
   if (outcome.exitCode !== 0) {
-    if (outcome.output.error.code === 'unknown_person') return destination('/pessoas?erro=pessoa')
+    if (outcome.output.error.code === 'unknown_person')
+      return destination('/pessoas?erro=pessoa')
     return refused(importRefusal(outcome, run.kind))
   }
   const done = outcome.output
@@ -745,16 +898,25 @@ export async function importAction(
 
 /** `POST /fila/acao`: confirm or discard a queued film, or ask TMDB again;
  * as the logged-in Dono. */
-async function queueAction(request: QueueActionCommand, owner: LoggedIn, imports: Imports, origin: string | undefined): Promise<Result> {
+async function queueAction(
+  request: QueueActionCommand,
+  owner: LoggedIn,
+  imports: Imports,
+  origin: string | undefined,
+): Promise<Result> {
   const signer = authorize(request, owner, origin)
   if (isResult(signer)) return signer
   const form = request.data
   // Whose import sent her to the queue: it stays across her decisions.
   const de = queueFrom(form.from)
   const action = parseQueue(form)
-  if (!action) return destination(`${QUEUE_PATH}${query({ erro: 'pedido', de })}`)
+  if (!action)
+    return destination(`${QUEUE_PATH}${query({ erro: 'pedido', de })}`)
   const outcome = await imports.decide(action, ownerAuthor(signer))
-  if (outcome.exitCode !== 0) return destination(`${QUEUE_PATH}${query({ erro: queueRefusal(outcome), de })}`)
+  if (outcome.exitCode !== 0)
+    return destination(
+      `${QUEUE_PATH}${query({ erro: queueRefusal(outcome), de })}`,
+    )
   const { notice, resolved, left, item } = outcome.output
   return destination(
     `${QUEUE_PATH}${query({
@@ -775,7 +937,9 @@ const appImports = () => importsFromEngine(appEngine())
 /** Her Listas, each one's Letterboxd CSV on her own page (#1301); none
  * when they cannot be read. */
 const exportLists = async (person: string) => {
-  const outcome = await appEngine().run(listsOf({ handle: person, viewer: person }))
+  const outcome = await appEngine().run(
+    listsOf({ handle: person, viewer: person }),
+  )
   return outcome.exitCode === 0
     ? outcome.output.lists.map(({ id, title, items }) => ({
         id,
@@ -800,7 +964,8 @@ export const appImportsPage = async (person: string, viewer: string) => {
 
 export const appQueuePage = () => queuePage(appImports())
 
-export const appCsvPreview = (request: CsvPreviewRequest) => csvPreview(request, appImports())
+export const appCsvPreview = (request: CsvPreviewRequest) =>
+  csvPreview(request, appImports())
 
 export const serveImportAction = async (request: Mutation, person: string) => {
   const { owner, origin } = await identity(request.http)
@@ -818,16 +983,22 @@ export const serveQueueAction = async (request: QueueActionCommand) => {
 const appRatings = () => ratingsFromEngine(appEngine())
 
 /** The Fila de Notas for the app, of the logged-in Dono. */
-export const appRatingQueue = (owner: { person: string }) => ratingQueuePage(owner, appRatings())
+export const appRatingQueue = (owner: { person: string }) =>
+  ratingQueuePage(owner, appRatings())
 
 /** One film's card for the rating screen, for the logged-in Dono. */
-export const appFilmCard = (film: string, owner: { person: string }) => filmCardOf(film, owner, appRatings())
+export const appFilmCard = (film: string, owner: { person: string }) =>
+  filmCardOf(film, owner, appRatings())
 
 /** The logged-in Dono's Notas of some films, for the rating screen. */
-export const appRatingsOf = (films: readonly string[], owner: { person: string }) => myRatingsOf(films, owner, appRatings())
+export const appRatingsOf = (
+  films: readonly string[],
+  owner: { person: string },
+) => myRatingsOf(films, owner, appRatings())
 
 /** Meu gosto's look at the logged-in Dono's taste. */
-export const appTasteSummary = (owner: { person: string }) => tasteSummaryOf(owner, appRatings())
+export const appTasteSummary = (owner: { person: string }) =>
+  tasteSummaryOf(owner, appRatings())
 
 /** Pronto's route for the app: the logged-in Dono, the process's engine. */
 export const serveRate = async (request: RateCommand) => {
@@ -867,20 +1038,29 @@ function joinRefusal(outcome: { output: ErrorOutput }): JoinRefusal {
 }
 
 /** A name as the engine compares it: no case, one space between words. */
-const folded = (name: string) => name.trim().replace(/\s+/gu, ' ').toLocaleLowerCase('pt-BR')
+const folded = (name: string) =>
+  name.trim().replace(/\s+/gu, ' ').toLocaleLowerCase('pt-BR')
 
 /** The Presente, not a guest of the link, whose name or slug `name` is. */
 function presentNamed(attendees: ReadonlyArray<LinkPerson>, name: string) {
   const wanted = folded(name)
   if (wanted === '') return undefined
-  return attendees.find((p) => !p.guest && (folded(p.name) === wanted || folded(p.person) === wanted))
+  return attendees.find(
+    (p) =>
+      !p.guest && (folded(p.name) === wanted || folded(p.person) === wanted),
+  )
 }
 
 /** `POST /participar/entrar`: she becomes a Pessoa and a Presente, and
  * goes to the link as herself; back to the names with `entrada` when her
  * name was refused. A link that no longer opens goes to its page, which
  * says so. */
-export async function guestJoinAction(request: GuestJoinCommand, engine: Engine, database: string, origin: string | undefined): Promise<Result> {
+export async function guestJoinAction(
+  request: GuestJoinCommand,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Result> {
   if (!fromThisSite(request, origin)) return refused()
   const form = request.data
   const search = sessionLinkSearch({
@@ -888,16 +1068,21 @@ export async function guestJoinAction(request: GuestJoinCommand, engine: Engine,
     chave: form.token?.trim() || undefined,
   })
   const link = await resolveSessionLink(search, engine, database, null)
-  if (!link || !search.chave) return destination(sessionLinkHome(search) ?? '/participar')
+  if (!link || !search.chave)
+    return destination(sessionLinkHome(search) ?? '/participar')
   const names = sessionLinkPath(link.session, search.chave)
   const name = form.name?.trim() ?? ''
   // A Presente's name (#1099): she is on the list already, by the button
   // above, so the engine is not asked. A guest of this Session goes on:
   // the engine puts her back.
   const present = presentNamed(link.attendees, name)
-  if (present) return destination(`${names}&entrada=presente&quem=${encodeURIComponent(present.person)}`)
+  if (present)
+    return destination(
+      `${names}&entrada=presente&quem=${encodeURIComponent(present.person)}`,
+    )
   const joined = await engine.run(joinSession({ session: link.session, name }))
-  if (joined.exitCode !== 0) return destination(`${names}&entrada=${joinRefusal(joined)}`)
+  if (joined.exitCode !== 0)
+    return destination(`${names}&entrada=${joinRefusal(joined)}`)
   // Her taste first (#1490): the step before the Escolha de grupo, the
   // par a par and Quem já viu?.
   return destination(
@@ -914,9 +1099,12 @@ const GuestLinkTRAKT_REFUSALS: Partial<Record<string, GuestImportRefusal>> = {
   trakt_off: 'trakt-off',
 }
 
-function guestLinkImportRefusal(outcome: { output: ErrorOutput }): GuestImportRefusal {
+function guestLinkImportRefusal(outcome: {
+  output: ErrorOutput
+}): GuestImportRefusal {
   const { code, reason } = outcome.output.error
-  const trakt = reason === undefined ? undefined : GuestLinkTRAKT_REFUSALS[reason]
+  const trakt =
+    reason === undefined ? undefined : GuestLinkTRAKT_REFUSALS[reason]
   if (trakt) return trakt
   switch (code) {
     case 'invalid_file':
@@ -935,7 +1123,9 @@ function guestLinkImportRefusal(outcome: { output: ErrorOutput }): GuestImportRe
 /** What she sent, as the engine runs it: her Letterboxd or Trakt by
  * profile name, a file of any source the Importar reads (#1490), or a CSV
  * with its mapping. */
-async function guestRun(form: MutationFields): Promise<ImportRun | GuestImportRefusal> {
+async function guestRun(
+  form: MutationFields,
+): Promise<ImportRun | GuestImportRefusal> {
   // She answers for herself: no consent box.
   const action = await parseImport(form, true)
   if (action === 'arquivo' || action === 'usuario') return action
@@ -955,7 +1145,9 @@ const NOTICES: Partial<Record<string, GuestImportNotice>> = {
 }
 
 /** Whether `value` names a form of the fold of other sources (#1490). */
-const guestLinkIsImportForm = (value: string | null): value is GuestImportForm => value === 'outro' || value === 'csv'
+const guestLinkIsImportForm = (
+  value: string | null,
+): value is GuestImportForm => value === 'outro' || value === 'csv'
 
 /** The guest the post's address names, on a link that still opens; else
  * where to go instead. */
@@ -978,7 +1170,12 @@ async function guestLink(request: Mutation, engine: Engine, database: string) {
 
 /** Her import, signed by the Session's Dono, and the open Session redone
  * when it brought Fatos; null when she is no guest of the Session. */
-async function importAsGuest(engine: Engine, session: string, guest: string, run: ImportRun) {
+async function importAsGuest(
+  engine: Engine,
+  session: string,
+  guest: string,
+  run: ImportRun,
+) {
   const author = await engine.run(guestImportAuthor({ session, person: guest }))
   if (author.exitCode !== 0) {
     logEngineError(author)
@@ -994,7 +1191,9 @@ async function importAsGuest(engine: Engine, session: string, guest: string, run
 
 /** `page` with `fields` in its query. */
 const withFields = (page: string, fields: Record<string, string | number>) =>
-  destination(`${page}&${new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)]))}`)
+  destination(
+    `${page}&${new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)]))}`,
+  )
 
 /** A checked guest's post, from the link or from Como foi (#1356): her taste, back to `page` with what happened, or to
  * `films` once it ran, when given (the link, #1490); to `gone` when the engine no longer takes her as the Session's guest. */
@@ -1009,8 +1208,10 @@ async function importForGuest(
     films?: string
   },
 ): Promise<Result> {
-  const back = (fields: Record<string, string | number>) => withFields(where.page, fields)
-  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES) return back({ erro: 'grande' })
+  const back = (fields: Record<string, string | number>) =>
+    withFields(where.page, fields)
+  if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES)
+    return back({ erro: 'grande' })
   const run = await guestRun(request.fields)
   if (typeof run === 'string') return back({ erro: run })
   const done = await importAsGuest(engine, where.session, where.guest, run)
@@ -1030,7 +1231,12 @@ async function importForGuest(
 /** `POST /participar/importar/enviar?sessao=…&chave=…&presente=…`: her
  * Letterboxd or Trakt, then the Session redone with it; back to the
  * import page with what happened. Only a guest of the open Session. */
-export async function guestImportAction(request: Mutation, engine: Engine, database: string, origin: string | undefined): Promise<Result> {
+export async function guestImportAction(
+  request: Mutation,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Result> {
   if (!fromThisSite(request, origin)) return refused()
   const link = await guestLink(request, engine, database)
   if (typeof link === 'string') return destination(link)
@@ -1066,17 +1272,28 @@ async function guestCsvPreview(
 /** "Não estou na lista"'s route, for the app. */
 export const serveGuestJoin = (request: GuestJoinCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return guestJoinAction(request, appLinkEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return guestJoinAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }
 
 /** The guest's CSV preview, for the app. */
-export const appGuestCsvPreview = (request: CsvPreviewRequest & { link: Record<string, unknown> }) =>
-  guestCsvPreview(request, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
+export const appGuestCsvPreview = (
+  request: CsvPreviewRequest & { link: Record<string, unknown> },
+) => guestCsvPreview(request, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** A guest's import route, for the app. */
 export const serveGuestImport = (request: Mutation) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return guestImportAction(request, appLinkEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return guestImportAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }
 
 // "Baixar meus dados" (#605, map #459, LGPD art. 18): `GET /meus-dados.zip` gives the logged-in Conta the ZIP the
@@ -1099,7 +1316,11 @@ const redirect = (location: string) =>
   })
 
 /** The ZIP for `owner`'s Conta `account`, or back to where to go. */
-async function myDataDownload(owner: Owner | null, account: string | undefined, source: MyDataSource): Promise<Response> {
+async function myDataDownload(
+  owner: Owner | null,
+  account: string | undefined,
+  source: MyDataSource,
+): Promise<Response> {
   if (!owner) return redirect('/entrar')
   const refused = redirect(`${MY_DATA_PAGE}?erro=meus-dados`)
   if (account === undefined) return refused
@@ -1176,14 +1397,17 @@ export async function quickReactionLink(
   const today = await engine.run(requestToday)
   if (today.exitCode !== 0) return null
   const chave = quickReactionKey(session, person, today.output, database)
-  return chave === null ? null : new URL(quickReactionHome(session, person, chave), origin).href
+  return chave === null
+    ? null
+    : new URL(quickReactionHome(session, person, chave), origin).href
 }
 
 /** The film the Session is about, as the Lembrete has it: the Feedback's
  * (null for "não vimos nada"), or tonight's once confirmed. */
 function filmOf(front: YamlMapping): { id: string; title: string } | null {
   const tonight = tonightOf(front)
-  if (tonight !== null) return tonight.confirmed ? { id: tonight.film, title: tonight.title } : null
+  if (tonight !== null)
+    return tonight.confirmed ? { id: tonight.film, title: tonight.title } : null
   const chosen = yamlToJson(front.get('chosen') ?? null)
   if (typeof chosen !== 'string' || chosen === '') return null
   const shown = sessionVersions(front)
@@ -1195,10 +1419,21 @@ function filmOf(front: YamlMapping): { id: string; title: string } | null {
 /** The link, checked: the Session, her place among its Presentes, whether
  * she is a Dono and the film; null for a refused key or a Session the
  * link no longer opens. */
-async function resolve({ session, person, chave }: QuickReactionSearch, engine: Engine, database: string) {
+async function resolve(
+  { session, person, chave }: QuickReactionSearch,
+  engine: Engine,
+  database: string,
+) {
   const today = await engine.run(requestToday)
-  if (today.exitCode !== 0 || !quickReactionSigned(session, person, chave, today.output, database)) return null
-  const [read, people] = await Promise.all([engine.run(readSession(session)), engine.run(readPeople)])
+  if (
+    today.exitCode !== 0 ||
+    !quickReactionSigned(session, person, chave, today.output, database)
+  )
+    return null
+  const [read, people] = await Promise.all([
+    engine.run(readSession(session)),
+    engine.run(readPeople),
+  ])
   if (read.exitCode !== 0 || people.exitCode !== 0) return null
   const front = read.output.frontmatter
   const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
@@ -1214,7 +1449,11 @@ async function resolve({ session, person, chave }: QuickReactionSearch, engine: 
 }
 
 /** The page of the link `search`. */
-export async function quickReactionPage(search: QuickReactionSearch, engine: Engine, database: string): Promise<QuickReactionView> {
+export async function quickReactionPage(
+  search: QuickReactionSearch,
+  engine: Engine,
+  database: string,
+): Promise<QuickReactionView> {
   const link = await resolve(search, engine, database)
   if (link === null) return EXPIRED
   const { name, owner, film, open, guest } = link
@@ -1222,11 +1461,20 @@ export async function quickReactionPage(search: QuickReactionSearch, engine: Eng
     return {
       state: 'noFilm',
       tell: owner ? feedbackPath(search.session) : null,
-      link: open && !owner ? signedSessionLinkPath(search.session, search.person, database) : null,
+      link:
+        open && !owner
+          ? signedSessionLinkPath(search.session, search.person, database)
+          : null,
     }
-  const [told, cards] = await Promise.all([engine.run(recordedFeedback(search.session)), cardsById(engine, [film.id])])
+  const [told, cards] = await Promise.all([
+    engine.run(recordedFeedback(search.session)),
+    cardsById(engine, [film.id]),
+  ])
   const card = cards.get(film.id)
-  const mine = told.exitCode === 0 ? told.output?.reactions.find((r) => r.person === search.person) : undefined
+  const mine =
+    told.exitCode === 0
+      ? told.output?.reactions.find((r) => r.person === search.person)
+      : undefined
   return {
     state: 'film',
     name,
@@ -1237,7 +1485,10 @@ export async function quickReactionPage(search: QuickReactionSearch, engine: Eng
     },
     rating: mine?.rating ?? null,
     session: owner ? sessionPath(search.session) : null,
-    taste: guest && !owner ? quickReactionTastePath(search.session, search.person, search.chave) : null,
+    taste:
+      guest && !owner
+        ? quickReactionTastePath(search.session, search.person, search.chave)
+        : null,
   }
 }
 
@@ -1279,7 +1530,11 @@ export async function quickReactionAction(
 
 /** Whether the key `search` opens Como foi's Trazer gosto for her: a
  * guest of the Session (#1356); `expired` for a refused key. */
-async function quickReactionTaste(search: QuickReactionSearch, engine: Engine, database: string): Promise<'expired' | 'guest' | 'other'> {
+async function quickReactionTaste(
+  search: QuickReactionSearch,
+  engine: Engine,
+  database: string,
+): Promise<'expired' | 'guest' | 'other'> {
   const link = await resolve(search, engine, database)
   if (link === null) return 'expired'
   return link.guest && !link.owner ? 'guest' : 'other'
@@ -1301,7 +1556,8 @@ async function quickReactionImportAction(
   const chave = request.search.get('chave') ?? ''
   const search = { session, person, chave }
   const home = quickReactionHome(session, person, chave)
-  if ((await quickReactionTaste(search, engine, database)) !== 'guest') return destination(home)
+  if ((await quickReactionTaste(search, engine, database)) !== 'guest')
+    return destination(home)
   return importForGuest(request, engine, {
     session,
     guest: person,
@@ -1313,26 +1569,56 @@ async function quickReactionImportAction(
 // --- the app's -----------------------------------------------------------------
 
 /** The Como foi page, for the app. */
-export const appQuickReactionPage = (search: QuickReactionSearch) => quickReactionPage(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+export const appQuickReactionPage = (search: QuickReactionSearch) =>
+  quickReactionPage(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The Como foi link of `person` in `session`, for the app. */
 export const appQuickReactionLink = (session: string, person: string) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return quickReactionLink(session, person, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return quickReactionLink(
+    session,
+    person,
+    appEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }
 
 /** Como foi's Trazer gosto check, for the app. */
-export const appQuickReactionTaste = (search: QuickReactionSearch) => quickReactionTaste(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
+export const appQuickReactionTaste = (search: QuickReactionSearch) =>
+  quickReactionTaste(search, appEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** Como foi's Trazer gosto post, for the app: on the link's engine, with no
  * Conta, as the link's import (`appLinkEngine`). */
-export const serveQuickReactionImport = (request: Mutation, session: string, person: string) => {
+export const serveQuickReactionImport = (
+  request: Mutation,
+  session: string,
+  person: string,
+) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return quickReactionImportAction(request, session, person, appLinkEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return quickReactionImportAction(
+    request,
+    session,
+    person,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }
 
 /** The tap's route, for the app. */
-export const serveQuickReaction = (request: QuickReactionCommand, session: string, person: string) => {
+export const serveQuickReaction = (
+  request: QuickReactionCommand,
+  session: string,
+  person: string,
+) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return quickReactionAction(request, session, person, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return quickReactionAction(
+    request,
+    session,
+    person,
+    appEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }

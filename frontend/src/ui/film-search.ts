@@ -1,7 +1,14 @@
 import { searchFor, type CatalogScope } from '#/content/catalog-search'
 import type { SearchAnswer, SearchRefusal } from '#/platform/people'
 import type { Link, EntityMatch, FilmMatch } from '@filmes/engine'
-import { useEffect, useEffectEvent, useRef, useState, createContext, useContext } from 'react'
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  createContext,
+  useContext,
+} from 'react'
 import type { ComboOption } from './catalog-combobox'
 
 // The Catálogo search the page runs as the Dono types (#235): the server function of the pages' `?buscar=`.
@@ -9,11 +16,15 @@ import type { ComboOption } from './catalog-combobox'
 export type { CatalogScope, SearchAnswer }
 
 /** The films of the Catálogo whose title or id is `text`. */
-export const searchFilms = (text: string): Promise<SearchAnswer | null> => searchFor(text, 'films')
+export const searchFilms = (text: string): Promise<SearchAnswer | null> =>
+  searchFor(text, 'films')
 
 /** What of the Catálogo has `text` in its name, in `scope`: films, or
  * films and the people, genres and series (a Pessoa's targets, #273). */
-export const searchCatalog = (text: string, scope: CatalogScope): Promise<SearchAnswer | null> => searchFor(text, scope)
+export const searchCatalog = (
+  text: string,
+  scope: CatalogScope,
+): Promise<SearchAnswer | null> => searchFor(text, scope)
 
 /** `n / unit` to a whole number, ties to even, as the engine's Python
  * rounding does. */
@@ -37,7 +48,8 @@ const films = (n: number) => (n === 1 ? '1 filme' : `${n} filmes`)
 export const CATALOG_SEARCH = {
   title: 'Buscar no Catálogo',
   leadFilms: 'Ache um filme pelo título, sem ligar para acento.',
-  leadAll: 'Ache um filme, diretor ou ator para um Veto ou Declarado. Usar põe o ID no campo do alvo.',
+  leadAll:
+    'Ache um filme, diretor ou ator para um Veto ou Declarado. Usar põe o ID no campo do alvo.',
   label: 'Título ou nome',
   hint: '“Título (ano)” filtra pelo ano',
   /** What an empty film search shows (#1458): an example, with the year
@@ -74,13 +86,15 @@ export const CATALOG_SEARCH = {
   } satisfies Record<Link, string>,
   films,
   /** "2 temporadas"; nothing for a show with no numbered season. */
-  seasons: (n: number) => (n === 0 ? null : n === 1 ? '1 temporada' : `${n} temporadas`),
+  seasons: (n: number) =>
+    n === 0 ? null : n === 1 ? '1 temporada' : `${n} temporadas`,
   votes: (n: number) => `${votesText(n)} votos`,
   refusals: {
     curta: 'Escreva pelo menos 2 letras ou números para buscar.',
     // The server's refusal, which it logs, and the browser's failure to
     // reach it, which nothing logs and a retry may fix.
-    indisponivel: 'Não deu para buscar agora. Confira a conexão e tente de novo daqui a pouco.',
+    indisponivel:
+      'Não deu para buscar agora. Confira a conexão e tente de novo daqui a pouco.',
   } satisfies Record<SearchRefusal, string>,
 }
 
@@ -129,7 +143,9 @@ export function useLiveSearch(
     setQuery(text)
   }
   // The text the answer is for is the one searched last.
-  const landed = useEffectEvent((found: SearchAnswer | null) => onLand?.(found, { text: searched.current, fill }))
+  const landed = useEffectEvent((found: SearchAnswer | null) =>
+    onLand?.(found, { text: searched.current, fill }),
+  )
 
   useEffect(() => {
     if (!on) return
@@ -150,7 +166,9 @@ export function useLiveSearch(
     const timer = setTimeout(
       () => {
         setSearching(true)
-        ask(text).then(land, () => land({ query: text, refused: 'indisponivel' }))
+        ask(text).then(land, () =>
+          land({ query: text, refused: 'indisponivel' }),
+        )
       },
       IMDB_ID.test(text) ? 0 : DEBOUNCE_MS,
     )
@@ -164,7 +182,9 @@ export function useLiveSearch(
 // or a story gives its own, or none, and the rows show the title's initial on the tape.
 
 /** The posters of some films, by id. */
-type LoadCovers = (films: readonly string[]) => Promise<Readonly<Record<string, string | null>>>
+type LoadCovers = (
+  films: readonly string[],
+) => Promise<Readonly<Record<string, string | null>>>
 
 const Covers = createContext<LoadCovers | null>(null)
 
@@ -173,7 +193,9 @@ export const SearchCoversProvider = Covers.Provider
 
 /** The posters of `films` known so far: each film is asked once, after it
  * shows, so a search never waits on them. */
-export function useSearchCovers(films: readonly string[]): Readonly<Record<string, string | null>> {
+export function useSearchCovers(
+  films: readonly string[],
+): Readonly<Record<string, string | null>> {
   const load = useContext(Covers)
   const [covers, setCovers] = useState<Record<string, string | null>>({})
   const [asked] = useState(() => new Set<string>())
@@ -208,7 +230,8 @@ export type SearchItem = {
   film?: true
 }
 
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const fold = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 /** The title a found film shows, the Brazilian one first, and its
  * original when it differs: the same in every film field (#479). The
@@ -224,7 +247,10 @@ export function foundTitle(film: FilmMatch): {
 
 /** "Lia Couto · 12 mil votos": what a found film's row says under the
  * title, the same in every Catálogo search (#924). */
-const filmMeta = (film: FilmMatch) => [film.directors.join(', '), CATALOG_SEARCH.votes(film.votes)].filter((part) => part !== '').join(' · ')
+const filmMeta = (film: FilmMatch) =>
+  [film.directors.join(', '), CATALOG_SEARCH.votes(film.votes)]
+    .filter((part) => part !== '')
+    .join(' · ')
 
 export function filmItem(film: FilmMatch): SearchItem {
   return {
@@ -244,7 +270,10 @@ export function nameItem(entity: EntityMatch): SearchItem {
     title: entity.label,
     year: null,
     original: null,
-    meta: [entity.links.map((link) => CATALOG_SEARCH.links[link]).join(', '), CATALOG_SEARCH.films(entity.filmCount)].join(' · '),
+    meta: [
+      entity.links.map((link) => CATALOG_SEARCH.links[link]).join(', '),
+      CATALOG_SEARCH.films(entity.filmCount),
+    ].join(' · '),
   }
 }
 
@@ -257,4 +286,5 @@ const filmOption = (film: FilmMatch): ComboOption<FilmMatch> => ({
 })
 
 /** The films of an answer as the combobox's options. */
-export const filmOptions = (answer: SearchAnswer) => ('found' in answer ? answer.found.films.map(filmOption) : [])
+export const filmOptions = (answer: SearchAnswer) =>
+  'found' in answer ? answer.found.films.map(filmOption) : []

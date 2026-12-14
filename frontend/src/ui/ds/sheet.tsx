@@ -95,10 +95,20 @@ export function Sheet({
         event.preventDefault()
         onClose()
       }}
-      className={cx('ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none', bridge && 'ds-bridge', PLACE[size])}
+      className={cx(
+        'ds-sheet overflow-clip bg-raised p-0 font-ui text-fg focus-visible:outline-none',
+        bridge && 'ds-bridge',
+        PLACE[size],
+      )}
     >
       <div className={cx('flex flex-col', HEIGHT[size])}>
-        <SheetTop onClose={onClose} title={title} heading={heading} action={panel.action} drag={drag} />
+        <SheetTop
+          onClose={onClose}
+          title={title}
+          heading={heading}
+          action={panel.action}
+          drag={drag}
+        />
         {/* Focusable, so a keyboard scrolls it even when nothing in it
             takes the focus. */}
         <div
@@ -107,13 +117,20 @@ export function Sheet({
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
         >
           {description !== undefined && (
-            <p id={describing} className="mb-5 text-body-m text-pretty text-fg-2">
+            <p
+              id={describing}
+              className="mb-5 text-body-m text-pretty text-fg-2"
+            >
               {description}
             </p>
           )}
           {panel.children}
         </div>
-        {panel.footer && <footer className="shrink-0 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot">{panel.footer}</footer>}
+        {panel.footer && (
+          <footer className="shrink-0 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot">
+            {panel.footer}
+          </footer>
+        )}
       </div>
     </dialog>
   )
@@ -135,8 +152,16 @@ function SheetTop({
   drag: ReturnType<typeof useDragClose>
 }) {
   return (
-    <div {...drag} className="shrink-0 touch-none border-b border-line select-none">
-      <SheetHeader onClose={onClose} title={title} heading={heading} action={action} />
+    <div
+      {...drag}
+      className="shrink-0 touch-none border-b border-line select-none"
+    >
+      <SheetHeader
+        onClose={onClose}
+        title={title}
+        heading={heading}
+        action={action}
+      />
     </div>
   )
 }
@@ -161,13 +186,19 @@ export function SheetHeader({
 }) {
   return (
     <>
-      <div aria-hidden="true" className="mx-auto mt-2 h-1 w-9 rounded-full bg-line-strong min-[900px]:hidden" />
+      <div
+        aria-hidden="true"
+        className="mx-auto mt-2 h-1 w-9 rounded-full bg-line-strong min-[900px]:hidden"
+      />
       <header className="flex min-h-14 items-center gap-1 px-1 py-1">
         <IconButton icon="close" label={closeLabel} onClick={onClose} />
         {title === undefined ? (
           <span className="flex-1" />
         ) : (
-          <h2 id={heading} className="line-clamp-2 min-w-0 flex-1 text-title-m text-balance">
+          <h2
+            id={heading}
+            className="line-clamp-2 min-w-0 flex-1 text-title-m text-balance"
+          >
             {title}
           </h2>
         )}

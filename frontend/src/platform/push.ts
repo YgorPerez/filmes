@@ -39,13 +39,44 @@ import {
   type Outcome,
   type RestoreReport,
 } from '@filmes/engine'
-import { currentOwner, type Owner, attemptLimit, type AttemptLimit, claimAddress, signed, authFromEnvironment } from './owners'
+import {
+  currentOwner,
+  type Owner,
+  attemptLimit,
+  type AttemptLimit,
+  claimAddress,
+  signed,
+  authFromEnvironment,
+} from './owners'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
 import { serverEnv, fromThisSite, requestAccount } from './server-env'
-import type { StremioFormCommand, ClaimKeeperActionCommand } from '#/content/people-mutations'
-import { type Result, authorize, identity, isResult, destination, rejected, failureOf, type Mutation } from './form-post'
-import { pageOf, parseStremioAction, stremioBack, STREMIO_LINK_FRAGMENT, type RestoreRefusal } from '#/content/person-action'
-import { ownerAuthor, checkedSagaFilms, sagaCards, sagaSheetChoice } from './people'
+import type {
+  StremioFormCommand,
+  ClaimKeeperActionCommand,
+} from '#/content/people-mutations'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+  type Mutation,
+} from './form-post'
+import {
+  pageOf,
+  parseStremioAction,
+  stremioBack,
+  STREMIO_LINK_FRAGMENT,
+  type RestoreRefusal,
+} from '#/content/person-action'
+import {
+  ownerAuthor,
+  checkedSagaFilms,
+  sagaCards,
+  sagaSheetChoice,
+} from './people'
 import type { JoinCodeCommand } from '#/content/session-link'
 import {
   joinCodeRefusedPath,
@@ -105,7 +136,10 @@ const viewOf = (list: ReadonlyArray<PushSubscription>): PushSettingsView => ({
 })
 
 /** Her browsers; null when the engine cannot run. */
-export async function pushSettings(person: string, engine: Engine): Promise<PushSettingsView | null> {
+export async function pushSettings(
+  person: string,
+  engine: Engine,
+): Promise<PushSettingsView | null> {
   const outcome = await engine.run(pushSubscriptions(person))
   if (outcome.exitCode === 0) return viewOf(outcome.output)
   logEngineError(outcome)
@@ -120,9 +154,13 @@ type PushRequest =
   | { action: 'unsubscribe'; endpoint: string }
   | { action: 'kinds'; endpoint: string; kinds: string[] | null }
 
-const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
+const isText = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0
 
-const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : {})
+const record = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)
+    : {}
 
 /** The browser's subscription in a posted body, or null. */
 const subscriptionOf = (value: unknown) => {
@@ -134,7 +172,11 @@ const subscriptionOf = (value: unknown) => {
 }
 
 const kindsOf = (value: unknown): string[] | null | undefined =>
-  value === null ? null : Array.isArray(value) && value.every(isText) ? value : undefined
+  value === null
+    ? null
+    : Array.isArray(value) && value.every(isText)
+      ? value
+      : undefined
 
 /** The body as one of the three changes, or null. */
 function parse(body: unknown): PushRequest | null {
@@ -144,13 +186,21 @@ function parse(body: unknown): PushRequest | null {
     return subscription && { action: 'subscribe', subscription }
   }
   if (!isText(b.endpoint)) return null
-  if (b.action === 'unsubscribe') return { action: 'unsubscribe', endpoint: b.endpoint }
+  if (b.action === 'unsubscribe')
+    return { action: 'unsubscribe', endpoint: b.endpoint }
   const kinds = kindsOf(b.kinds)
-  return b.action === 'kinds' && kinds !== undefined ? { action: 'kinds', endpoint: b.endpoint, kinds } : null
+  return b.action === 'kinds' && kinds !== undefined
+    ? { action: 'kinds', endpoint: b.endpoint, kinds }
+    : null
 }
 
 /** Runs her change; the outcome's value is not needed. */
-function change(engine: Engine, person: string, body: PushRequest, userAgent: string) {
+function change(
+  engine: Engine,
+  person: string,
+  body: PushRequest,
+  userAgent: string,
+) {
   const as = { owner: person }
   switch (body.action) {
     case 'subscribe':
@@ -189,25 +239,40 @@ const refused = (outcome: { output: ErrorOutput }) => {
 /** A change of hers, answered with her browsers as they are now: 401
  * without a Dono, 403 from another site, 400 for a body it cannot read or
  * an unknown kind, 404 for an endpoint not hers. */
-async function pushAction(request: Request, engine: Engine, owner: { person: string } | null, origin: string | undefined): Promise<Response> {
+async function pushAction(
+  request: Request,
+  engine: Engine,
+  owner: { person: string } | null,
+  origin: string | undefined,
+): Promise<Response> {
   if (owner === null) return answer(401, { error: 'Entre de novo.' })
-  if (request.headers.get('origin') !== origin) return answer(403, { error: 'Origem recusada' })
+  if (request.headers.get('origin') !== origin)
+    return answer(403, { error: 'Origem recusada' })
   const body = parse(await request.json().catch(() => null))
   if (body === null) return answer(400, { error: 'Pedido inválido' })
   const agent = request.headers.get('user-agent') ?? ''
   const done = await change(engine, owner.person, body, agent)
   if (done.exitCode !== 0) return refused(done)
   const now = await pushSettings(owner.person, engine)
-  return now === null ? answer(503, { error: 'indisponível' }) : answer(200, now)
+  return now === null
+    ? answer(503, { error: 'indisponível' })
+    : answer(200, now)
 }
 
 // --- the app's -----------------------------------------------------------------
 
 /** Her browsers, for Meu gosto. */
-export const appPushSettings = (person: string) => pushSettings(person, appEngine())
+export const appPushSettings = (person: string) =>
+  pushSettings(person, appEngine())
 
 /** `/avisos/inscricao`, for the app. */
-export const servePush = async (request: Request) => pushAction(request, appEngine(), await currentOwner(request), serverEnv().APP_ORIGIN)
+export const servePush = async (request: Request) =>
+  pushAction(
+    request,
+    appEngine(),
+    await currentOwner(request),
+    serverEnv().APP_ORIGIN,
+  )
 
 // The Stremio add-on (#698) on the server: the add-on's own HTTP answers at `/stremio/<token>/...`, and the forms of
 // a Pessoa's Stremio ficha.
@@ -225,8 +290,12 @@ const manifest = (catalogs: ReadonlyArray<StremioCatalogEntry>) => ({
   id: 'cloud.temestudo.cinema',
   version: '1.1.0',
   name: 'filmes',
-  description: 'Recomendados pra você, a Sessão de hoje e a sua lista. No dia seguinte, o filmes pergunta se você viu o que abriu.',
-  resources: ['catalog', { name: 'subtitles', types: ['movie'], idPrefixes: ['tt'] }],
+  description:
+    'Recomendados pra você, a Sessão de hoje e a sua lista. No dia seguinte, o filmes pergunta se você viu o que abriu.',
+  resources: [
+    'catalog',
+    { name: 'subtitles', types: ['movie'], idPrefixes: ['tt'] },
+  ],
   types: ['movie'],
   idPrefixes: ['tt'],
   catalogs: catalogs.map(({ id, name }) => ({ type: 'movie', id, name })),
@@ -252,7 +321,8 @@ const json = (body: unknown, status = 200) =>
 const notFound = () => json({ error: 'não encontrado' }, 404)
 
 /** The preflight a browser-based Stremio may send first. */
-export const stremioPreflight = () => new Response(null, { status: 204, headers: CORS })
+export const stremioPreflight = () =>
+  new Response(null, { status: 204, headers: CORS })
 
 /** `catalog/movie/<id>.json` or `catalog/movie/<id>/<extra>.json`. */
 const CATALOG = /^catalog\/movie\/([a-z0-9-]+)(?:\/[^/]*)?\.json$/
@@ -262,7 +332,11 @@ const SUBTITLES = /^subtitles\/movie\/([^/]+?)(?:\/[^/]*)?\.json$/
 
 /** One request to the add-on: `rest` is the path after the token. An
  * unknown token is 404 on every resource. */
-export async function stremioAddon(engine: Engine, token: string, rest: string): Promise<Response> {
+export async function stremioAddon(
+  engine: Engine,
+  token: string,
+  rest: string,
+): Promise<Response> {
   if (rest === 'manifest.json') {
     const out = await engine.run(stremioCatalogs({ token }))
     if (out.exitCode === 0) return json(manifest(out.output.catalogs))
@@ -275,7 +349,9 @@ export async function stremioAddon(engine: Engine, token: string, rest: string):
     const out = await engine.run(stremioCatalog({ token, catalog }))
     if (out.exitCode !== 0) {
       if (out.output.error.code !== 'unknown_target') logEngineError(out)
-      return out.output.error.code === 'unknown_target' ? notFound() : json({ metas: [] })
+      return out.output.error.code === 'unknown_target'
+        ? notFound()
+        : json({ metas: [] })
     }
     return json({
       metas: out.output.films.map((film) => ({
@@ -289,15 +365,19 @@ export async function stremioAddon(engine: Engine, token: string, rest: string):
   }
   const opened = SUBTITLES.exec(rest)?.[1]
   if (opened !== undefined) {
-    const out = await engine.run(stremioOpened({ token, film: decodeURIComponent(opened) }))
-    if (out.exitCode !== 0 && out.output.error.code === 'unknown_target') return notFound()
+    const out = await engine.run(
+      stremioOpened({ token, film: decodeURIComponent(opened) }),
+    )
+    if (out.exitCode !== 0 && out.output.error.code === 'unknown_target')
+      return notFound()
     if (out.exitCode !== 0) logEngineError(out)
     return json({ subtitles: [] })
   }
   return notFound()
 }
 
-export const serveStremioAddon = (token: string, rest: string) => stremioAddon(appEngine(), token, rest)
+export const serveStremioAddon = (token: string, rest: string) =>
+  stremioAddon(appEngine(), token, rest)
 
 // --- her ficha and the questions ---------------------------------------------
 
@@ -317,9 +397,13 @@ export type StremioQuestions = {
 }
 
 /** Her open Perguntas do Stremio; none when the engine refused (logged). */
-async function stremioQuestionsOf(engine: Engine, person: string): Promise<StremioQuestions> {
+async function stremioQuestionsOf(
+  engine: Engine,
+  person: string,
+): Promise<StremioQuestions> {
   const out = await engine.run(stremioQuestions({ person }))
-  if (out.exitCode === 0) return { today: out.output.today, list: out.output.questions }
+  if (out.exitCode === 0)
+    return { today: out.output.today, list: out.output.questions }
   logEngineError(out)
   return { today: '', list: [] }
 }
@@ -334,7 +418,11 @@ const isOtherOwner = async (engine: Engine, slug: string, viewer: string) => {
 
 /** Her Stremio ficha, as `viewer` sees it; null when the engine cannot
  * say. */
-export async function stremioPanel(engine: Engine, slug: string, viewer: string): Promise<StremioPanel | null> {
+export async function stremioPanel(
+  engine: Engine,
+  slug: string,
+  viewer: string,
+): Promise<StremioPanel | null> {
   const status = await engine.run(stremioStatus({ person: slug }))
   if (status.exitCode !== 0) {
     logEngineError(status)
@@ -345,7 +433,10 @@ export async function stremioPanel(engine: Engine, slug: string, viewer: string)
     connected: status.output.connected,
     since: status.output.since,
     editable: other === false,
-    questions: other === false ? await stremioQuestionsOf(engine, slug) : { today: '', list: [] },
+    questions:
+      other === false
+        ? await stremioQuestionsOf(engine, slug)
+        : { today: '', list: [] },
   }
 }
 
@@ -364,19 +455,28 @@ export async function stremioFormAction(
   const action = parseStremioAction(request.data)
   if (action === null) return rejected('Pedido inválido', 400)
   const back = action.kind === 'answer' ? action.back : 'pagina'
-  const answer = (said: Parameters<typeof stremioBack>[2]) => destination(stremioBack(slug, poster.person, said, back))
+  const answer = (said: Parameters<typeof stremioBack>[2]) =>
+    destination(stremioBack(slug, poster.person, said, back))
   const other = await isOtherOwner(engine, slug, poster.person)
   if (other === null) return rejected('Pessoa desconhecida', 404)
   if (other) return answer('outra-dona')
   const author = ownerAuthor(poster)
   const options = { owner: poster.person }
   if (action.kind === 'connect') {
-    const out = await engine.run(stremioConnect({ person: slug, author }), options)
+    const out = await engine.run(
+      stremioConnect({ person: slug, author }),
+      options,
+    )
     if (out.exitCode !== 0) return answer(failureOf(out))
-    return destination(`${pageOf(slug, poster.person)}?stremio=conectado#${STREMIO_LINK_FRAGMENT}${out.output.token}`)
+    return destination(
+      `${pageOf(slug, poster.person)}?stremio=conectado#${STREMIO_LINK_FRAGMENT}${out.output.token}`,
+    )
   }
   if (action.kind === 'disconnect') {
-    const out = await engine.run(stremioDisconnect({ person: slug, author }), options)
+    const out = await engine.run(
+      stremioDisconnect({ person: slug, author }),
+      options,
+    )
     return answer(out.exitCode === 0 ? 'desconectado' : failureOf(out))
   }
   const out = await engine.run(
@@ -388,18 +488,24 @@ export async function stremioFormAction(
     }),
     options,
   )
-  if (out.exitCode === 0) return answer(out.output.seen ? 'respondido' : 'nao-viu')
+  if (out.exitCode === 0)
+    return answer(out.output.seen ? 'respondido' : 'nao-viu')
   if (out.output.error.code === 'unknown_target') return answer('sem-pergunta')
   return answer(failureOf(out))
 }
 
 // --- the app's -----------------------------------------------------------------
 
-export const appStremioPanel = (slug: string, viewer: string) => stremioPanel(appEngine(), slug, viewer)
+export const appStremioPanel = (slug: string, viewer: string) =>
+  stremioPanel(appEngine(), slug, viewer)
 
-export const appStremioQuestions = (person: string) => stremioQuestionsOf(appEngine(), person)
+export const appStremioQuestions = (person: string) =>
+  stremioQuestionsOf(appEngine(), person)
 
-export const serveStremioForm = async (request: StremioFormCommand, slug: string) => {
+export const serveStremioForm = async (
+  request: StremioFormCommand,
+  slug: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return stremioFormAction(request, slug, owner, appEngine(), origin)
 }
@@ -433,15 +539,21 @@ export async function joinCodeAction(
   const client = clientOf(request)
   const waiting = () => {
     const left = limit.waitLeft(client, now)
-    return left > 0 ? destination(joinCodeRefusedPath('espera', Math.ceil(left / 1000))) : null
+    return left > 0
+      ? destination(joinCodeRefusedPath('espera', Math.ceil(left / 1000)))
+      : null
   }
   const before = waiting()
   if (before) return before
   const typed = request.data.code?.trim() ?? ''
   const found = await engine.run(sessionByCode(typed))
   if (found.exitCode !== 0) logEngineError(found)
-  const match: JoinCodeMatch = found.exitCode === 0 ? found.output : { status: 'unknown' }
-  const link = match.status === 'open' ? signedSessionLink(match.session, database, origin) : null
+  const match: JoinCodeMatch =
+    found.exitCode === 0 ? found.output : { status: 'unknown' }
+  const link =
+    match.status === 'open'
+      ? signedSessionLink(match.session, database, origin)
+      : null
   if (link !== null) {
     const { pathname, search } = new URL(link)
     return destination(`${pathname}${search}`)
@@ -449,13 +561,25 @@ export async function joinCodeAction(
   limit.wrong(client, now)
   // The wrong code that starts the wait says so at once (#1425), not a
   // sixth try later.
-  return waiting() ?? destination(joinCodeRefusedPath(match.status === 'told' ? 'contada' : 'inexistente'))
+  return (
+    waiting() ??
+    destination(
+      joinCodeRefusedPath(match.status === 'told' ? 'contada' : 'inexistente'),
+    )
+  )
 }
 
 /** The route's handler, for the app. */
 export const serveJoinCode = (request: JoinCodeCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return joinCodeAction(request, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN, APP_LIMIT, Date.now())
+  return joinCodeAction(
+    request,
+    appEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+    APP_LIMIT,
+    Date.now(),
+  )
 }
 
 // The push opt-in of the Session link (#583, map #457): the Presente the link chose subscribes this browser for
@@ -475,11 +599,16 @@ function joinCodeParse(body: Record<string, unknown>): LinkPushRequest | null {
     const subscription = subscriptionOf(body.subscription)
     return subscription && { action: 'subscribe', subscription }
   }
-  return body.action === 'status' && isText(body.endpoint) ? { action: 'status', endpoint: body.endpoint } : null
+  return body.action === 'status' && isText(body.endpoint)
+    ? { action: 'status', endpoint: body.endpoint }
+    : null
 }
 
 /** Who opened the Session, who signs the link's writes. */
-export async function sessionOwner(engine: Engine, session: string): Promise<string | undefined> {
+export async function sessionOwner(
+  engine: Engine,
+  session: string,
+): Promise<string | undefined> {
   const read = await engine.run(readSession(session))
   if (read.exitCode !== 0) return undefined
   const owner = yamlToJson(read.output.frontmatter.get('owner') ?? null)
@@ -487,9 +616,14 @@ export async function sessionOwner(engine: Engine, session: string): Promise<str
 }
 
 /** Whether `endpoint` is one of her browsers; null when it cannot be read. */
-async function subscribed(engine: Engine, person: string, endpoint: string): Promise<boolean | null> {
+async function subscribed(
+  engine: Engine,
+  person: string,
+  endpoint: string,
+): Promise<boolean | null> {
   const list = await engine.run(pushSubscriptions(person))
-  if (list.exitCode === 0) return list.output.some((s) => s.endpoint === endpoint)
+  if (list.exitCode === 0)
+    return list.output.some((s) => s.endpoint === endpoint)
   logEngineError(list)
   return null
 }
@@ -498,21 +632,40 @@ async function subscribed(engine: Engine, person: string, endpoint: string): Pro
  * chosen Presente, `status` says whether it already is hers; both answer
  * `{ subscribed }`. 403 from another site, 400 for a body it cannot read,
  * 404 for a link that does not open or a Presente it did not choose. */
-export async function linkPushAction(request: Request, engine: Engine, database: string, origin: string | undefined): Promise<Response> {
-  if (request.headers.get('origin') !== origin) return answer(403, { error: 'Origem recusada' })
+export async function linkPushAction(
+  request: Request,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Response> {
+  if (request.headers.get('origin') !== origin)
+    return answer(403, { error: 'Origem recusada' })
   const body = record(await request.json().catch(() => null))
   const asked = joinCodeParse(body)
   if (asked === null) return answer(400, { error: 'Pedido inválido' })
-  const link = await resolveSessionLink(sessionLinkSearch(body), engine, database, null)
+  const link = await resolveSessionLink(
+    sessionLinkSearch(body),
+    engine,
+    database,
+    null,
+  )
   if (!link?.selected) return answer(404, { error: 'Link inválido' })
   const person = link.selected.person
   if (asked.action === 'status') {
     const found = await subscribed(engine, person, asked.endpoint)
-    return found === null ? answer(503, { error: 'indisponível' }) : answer(200, { subscribed: found })
+    return found === null
+      ? answer(503, { error: 'indisponível' })
+      : answer(200, { subscribed: found })
   }
   const author = await sessionOwner(engine, link.session)
   const agent = request.headers.get('user-agent') ?? ''
-  const done = await engine.run(subscribePush(person, { ...asked.subscription, device: deviceLabel(agent) }, author === undefined ? {} : { author }))
+  const done = await engine.run(
+    subscribePush(
+      person,
+      { ...asked.subscription, device: deviceLabel(agent) },
+      author === undefined ? {} : { author },
+    ),
+  )
   if (done.exitCode === 0) return answer(200, { subscribed: true })
   logEngineError(done)
   return answer(503, { error: 'indisponível' })
@@ -531,22 +684,38 @@ export const serveLinkPush = (request: Request) => {
 // link, never from the form. Server only.
 
 /** The guest the link chose, on a link that still opens; else null. */
-async function linkGuest(search: SessionLinkSearch, engine: Engine, database: string) {
+async function linkGuest(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+) {
   const link = await resolveSessionLink(search, engine, database, null)
-  return link?.selected?.guest ? { session: link.session, guest: link.selected.person } : null
+  return link?.selected?.guest
+    ? { session: link.session, guest: link.selected.person }
+    : null
 }
 
 /** The best-known sagas, or those whose name has `query`, each with its
  * best-known film's poster; null for a link that takes no guest, or when
  * the engine failed (logged). */
-export async function linkSagaCards(search: SessionLinkSearch, query: string | null, engine: Engine, database: string): Promise<SagaCard[] | null> {
+export async function linkSagaCards(
+  search: SessionLinkSearch,
+  query: string | null,
+  engine: Engine,
+  database: string,
+): Promise<SagaCard[] | null> {
   if (!(await linkGuest(search, engine, database))) return null
   return sagaCards(engine, query)
 }
 
 /** One saga's films for the guest, with what she has seen; null as
  * `linkSagaCards`, or for a QID that is no saga. */
-export async function linkSagaFilms(search: SessionLinkSearch, saga: string, engine: Engine, database: string): Promise<SagaChoice | null> {
+export async function linkSagaFilms(
+  search: SessionLinkSearch,
+  saga: string,
+  engine: Engine,
+  database: string,
+): Promise<SagaChoice | null> {
   const link = await linkGuest(search, engine, database)
   if (!link) return null
   return sagaSheetChoice(engine, saga, link.guest)
@@ -555,7 +724,12 @@ export async function linkSagaFilms(search: SessionLinkSearch, saga: string, eng
 /** Records the guest's saga, signed by the Session's Dono, and redoes the
  * open Session; the films recorded, or null when it did not run (logged
  * when it is no fault of the form). */
-async function recordSaga(engine: Engine, link: { session: string; guest: string }, saga: string, films: SeenFilm[]): Promise<number | null> {
+async function recordSaga(
+  engine: Engine,
+  link: { session: string; guest: string },
+  saga: string,
+  films: SeenFilm[],
+): Promise<number | null> {
   const request = { session: link.session, person: link.guest }
   const author = await engine.run(guestImportAuthor(request))
   if (author.exitCode !== 0) {
@@ -584,12 +758,18 @@ async function recordSaga(engine: Engine, link: { session: string; guest: string
  * back to her films with `trouxe=saga`, or to the step with
  * `erro=indisponivel` when it was not kept. Only a guest of the open Session,
  * only a form of this site. */
-export async function linkSagaAction(request: LinkSagaCommand, engine: Engine, database: string, origin: string | undefined): Promise<Result> {
+export async function linkSagaAction(
+  request: LinkSagaCommand,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Result> {
   if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
   const query = request.search
   const search = sessionLinkSearch(Object.fromEntries(query))
   const link = await linkGuest(search, engine, database)
-  if (!link || !search.chave) return destination(sessionLinkHome(search) ?? '/participar')
+  if (!link || !search.chave)
+    return destination(sessionLinkHome(search) ?? '/participar')
   const form = request.data
   const saga = form.saga
   const films = checkedSagaFilms(form)
@@ -612,13 +792,18 @@ export async function linkSagaAction(request: LinkSagaCommand, engine: Engine, d
 const database = () => serverEnv().AUTH_DATABASE_PATH
 
 /** `linkSagaCards` for the app. */
-export const appLinkSagaCards = (search: SessionLinkSearch, query: string | null) => linkSagaCards(search, query, appLinkEngine(), database())
+export const appLinkSagaCards = (
+  search: SessionLinkSearch,
+  query: string | null,
+) => linkSagaCards(search, query, appLinkEngine(), database())
 
 /** `linkSagaFilms` for the app. */
-export const appLinkSagaFilms = (search: SessionLinkSearch, saga: string) => linkSagaFilms(search, saga, appLinkEngine(), database())
+export const appLinkSagaFilms = (search: SessionLinkSearch, saga: string) =>
+  linkSagaFilms(search, saga, appLinkEngine(), database())
 
 /** The saga's "Pronto" route, for the app. */
-export const serveLinkSaga = (request: LinkSagaCommand) => linkSagaAction(request, appLinkEngine(), database(), serverEnv().APP_ORIGIN)
+export const serveLinkSaga = (request: LinkSagaCommand) =>
+  linkSagaAction(request, appLinkEngine(), database(), serverEnv().APP_ORIGIN)
 
 // The keeper's side of the Link de reivindicação (#521): her page under the Pessoa's (`/pessoas/<slug>/entregar`) and
 // its form, which makes a new link or revokes the live one. As the request's Conta: only a keeper of the Pessoa finds
@@ -671,10 +856,13 @@ export async function claimKeeperAction(
   const poster = authorize(request, owner, site.origin)
   if (isResult(poster)) return poster
   const action = request.data.action
-  const back = (query: Record<string, string>) => destination(claimKeeperPath(person, query))
+  const back = (query: Record<string, string>) =>
+    destination(claimKeeperPath(person, query))
   if (action === 'revogar') {
     const done = await engine.run(revokeClaimLinks({ person }))
-    return done.exitCode === 0 ? back({ feito: 'revogado' satisfies ClaimKeeperNotice }) : claimLinkKeeperRefused(done, back)
+    return done.exitCode === 0
+      ? back({ feito: 'revogado' satisfies ClaimKeeperNotice })
+      : claimLinkKeeperRefused(done, back)
   }
   if (action !== 'criar') return back({ erro: 'pedido' })
   const made = await engine.run(createClaimLink({ person }))
@@ -684,9 +872,14 @@ export async function claimKeeperAction(
   return back({ feito: 'criado' satisfies ClaimKeeperNotice, chave })
 }
 
-function claimLinkKeeperRefused(outcome: Parameters<typeof failureOf>[0], back: (query: Record<string, string>) => Result) {
-  if (outcome.output.error.code === 'unknown_person') return destination('/pessoas?erro=pessoa')
-  if (outcome.output.error.code === 'invalid_usage') return back({ erro: 'dono' })
+function claimLinkKeeperRefused(
+  outcome: Parameters<typeof failureOf>[0],
+  back: (query: Record<string, string>) => Result,
+) {
+  if (outcome.output.error.code === 'unknown_person')
+    return destination('/pessoas?erro=pessoa')
+  if (outcome.output.error.code === 'invalid_usage')
+    return back({ erro: 'dono' })
   logEngineError(outcome)
   return back({ erro: failureOf(outcome) })
 }
@@ -699,7 +892,10 @@ export const appClaimKeeperPage = (person: string, chave?: string) =>
   })
 
 /** The keeper's form route for the app. */
-export const serveClaimKeeperAction = async (request: ClaimKeeperActionCommand, person: string) => {
+export const serveClaimKeeperAction = async (
+  request: ClaimKeeperActionCommand,
+  person: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return claimKeeperAction(request, person, owner, appEngine(), {
     origin,
@@ -720,7 +916,8 @@ export async function appAccountDeletion(owner: Owner) {
   return outcome.exitCode === 0 ? outcome.output : null
 }
 
-const back = (error: AccountDeletionError) => destination(`${ACCOUNT_DELETION_PAGE}?erro=${error}`)
+const back = (error: AccountDeletionError) =>
+  destination(`${ACCOUNT_DELETION_PAGE}?erro=${error}`)
 
 export async function serveAccountDeletion(request: Request, confirm: string) {
   const { owner, origin } = await identity(request)
@@ -773,7 +970,10 @@ const LIFETIME_MS = 30 * 60 * 1000
 
 /** The uploads waiting for their confirm, by token. */
 export class PendingRestores {
-  readonly #uploads = new Map<string, { account: string; zip: Uint8Array; report: RestoreReport; at: number }>()
+  readonly #uploads = new Map<
+    string,
+    { account: string; zip: Uint8Array; report: RestoreReport; at: number }
+  >()
 
   constructor(
     private readonly now: () => number = Date.now,
@@ -814,13 +1014,15 @@ export class PendingRestores {
 
   #forgetOld() {
     const now = this.now()
-    for (const [token, { at }] of this.#uploads) if (now - at > LIFETIME_MS) this.#uploads.delete(token)
+    for (const [token, { at }] of this.#uploads)
+      if (now - at > LIFETIME_MS) this.#uploads.delete(token)
   }
 }
 
 const SLIP = '#meus-dados'
 
-const accountDeleteRefused = (reason: RestoreRefusal) => destination(`${MY_DATA_PAGE}?restauro-erro=${reason}${SLIP}`)
+const accountDeleteRefused = (reason: RestoreRefusal) =>
+  destination(`${MY_DATA_PAGE}?restauro-erro=${reason}${SLIP}`)
 
 /** The engine's refusal as the page says it. */
 const reasonOf = (outcome: Exclude<Outcome<unknown>, { exitCode: 0 }>) => {
@@ -855,7 +1057,8 @@ export async function restoreAction(
     return destination(`${MY_DATA_PAGE}?restauro=feito${SLIP}`)
   }
   const file = form.get('pacote')
-  if (!(file instanceof File) || file.size === 0) return accountDeleteRefused('sem-arquivo')
+  if (!(file instanceof File) || file.size === 0)
+    return accountDeleteRefused('sem-arquivo')
   const zip = new Uint8Array(await file.arrayBuffer())
   const preview = await source({ account, zip, dryRun: true, author })
   if (preview.exitCode !== 0) return accountDeleteRefused(reasonOf(preview))
@@ -869,7 +1072,14 @@ const appPending = () => (pending ??= new PendingRestores())
 /** The restore's route for the app. */
 export const serveRestore = async (request: Mutation) => {
   const { owner, origin } = await identity(request.http)
-  return restoreAction(request, owner, requestAccount(), restoreFromEngine(appEngine()), origin, appPending())
+  return restoreAction(
+    request,
+    owner,
+    requestAccount(),
+    restoreFromEngine(appEngine()),
+    origin,
+    appPending(),
+  )
 }
 
 /** The preview under `token`, for the logged-in Conta. */

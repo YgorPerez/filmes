@@ -1,6 +1,11 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
-import { FILTER_FIELDS, stateOf, type FilterState, type TriState } from './filter-state'
+import {
+  FILTER_FIELDS,
+  stateOf,
+  type FilterState,
+  type TriState,
+} from './filter-state'
 import type { FilterGroup, FilterOption } from './filter-sheet'
 import { Icon } from './icons'
 
@@ -42,15 +47,35 @@ function Way({
 }) {
   return (
     <label className={cx(PART, className)}>
-      <input type="radio" name={name} value={value} defaultChecked={checked} aria-label={label} className="sr-only" />
+      <input
+        type="radio"
+        name={name}
+        value={value}
+        defaultChecked={checked}
+        aria-label={label}
+        className="sr-only"
+      />
       {children}
     </label>
   )
 }
 
-function ValueSeat({ group, option, state, name }: { group: FilterGroup; option: FilterOption; state: TriState; name: string }) {
+function ValueSeat({
+  group,
+  option,
+  state,
+  name,
+}: {
+  group: FilterGroup
+  option: FilterOption
+  state: TriState
+  name: string
+}) {
   const said = (side: 'include' | 'exclude') =>
-    group.stateLabel?.(option.label, side) ?? (side === 'include' ? FILTER_FIELDS.includeOf(option.label) : FILTER_FIELDS.excludeOf(option.label))
+    group.stateLabel?.(option.label, side) ??
+    (side === 'include'
+      ? FILTER_FIELDS.includeOf(option.label)
+      : FILTER_FIELDS.excludeOf(option.label))
   return (
     <fieldset className={SEAT}>
       <legend className="sr-only">{option.label}</legend>
@@ -63,18 +88,40 @@ function ValueSeat({ group, option, state, name }: { group: FilterGroup; option:
       >
         <span aria-hidden="true">{option.label}</span>
       </Way>
-      <Way name={name} value="so" checked={state === 'include'} label={said('include')} className="border-l border-current/25">
+      <Way
+        name={name}
+        value="so"
+        checked={state === 'include'}
+        label={said('include')}
+        className="border-l border-current/25"
+      >
         <Icon name="check" size={16} />
       </Way>
-      <Way name={name} value="sem" checked={state === 'exclude'} label={said('exclude')} className="border-l border-current/25">
+      <Way
+        name={name}
+        value="sem"
+        checked={state === 'exclude'}
+        label={said('exclude')}
+        className="border-l border-current/25"
+      >
         <Icon name="exclude" size={16} />
       </Way>
     </fieldset>
   )
 }
 
-function GroupFields({ group, filters, nameOf }: { group: FilterGroup; filters: FilterState; nameOf: (group: string) => string }) {
-  const on = group.options.filter((o) => stateOf(filters, group.id, o.value) !== 'none').length
+function GroupFields({
+  group,
+  filters,
+  nameOf,
+}: {
+  group: FilterGroup
+  filters: FilterState
+  nameOf: (group: string) => string
+}) {
+  const on = group.options.filter(
+    (o) => stateOf(filters, group.id, o.value) !== 'none',
+  ).length
   const seats = (
     <div className="flex flex-wrap gap-2 pt-2">
       {group.options.map((option) => (
@@ -88,7 +135,9 @@ function GroupFields({ group, filters, nameOf }: { group: FilterGroup; filters: 
       ))}
     </div>
   )
-  const hint = group.hint && <p className="text-caption text-fg-2">{group.hint}</p>
+  const hint = group.hint && (
+    <p className="text-caption text-fg-2">{group.hint}</p>
+  )
   if (group.options.length <= FOLD_AFTER)
     return (
       <fieldset className="py-3">
@@ -102,8 +151,14 @@ function GroupFields({ group, filters, nameOf }: { group: FilterGroup; filters: 
       {/* The drawn chevron, not the browser's triangle (#1238). */}
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
         <span className="text-title-s">{group.title}</span>
-        <span className="text-caption text-fg-2">{FILTER_FIELDS.folded(group.options.length, on)}</span>
-        <Icon name="chevronDown" size={18} className="ms-auto shrink-0 group-open/all:rotate-180" />
+        <span className="text-caption text-fg-2">
+          {FILTER_FIELDS.folded(group.options.length, on)}
+        </span>
+        <Icon
+          name="chevronDown"
+          size={18}
+          className="ms-auto shrink-0 group-open/all:rotate-180"
+        />
       </summary>
       <fieldset className="pb-3">
         <legend className="sr-only">{group.title}</legend>
@@ -132,7 +187,12 @@ export function FilterFields({
         {groups
           .filter((group) => group.options.length > 0)
           .map((group) => (
-            <GroupFields key={group.id} group={group} filters={filters} nameOf={nameOf} />
+            <GroupFields
+              key={group.id}
+              group={group}
+              filters={filters}
+              nameOf={nameOf}
+            />
           ))}
       </div>
     </div>

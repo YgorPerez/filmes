@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode, type Ref } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+  type Ref,
+} from 'react'
 import { coverWordStyle } from './nota'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 import { AppLink } from './button'
@@ -23,7 +30,9 @@ export function TapeCase({
   className?: string
 }) {
   return (
-    <div className={`@container relative flex shrink-0 flex-col self-start ${className}`}>
+    <div
+      className={`@container relative flex shrink-0 flex-col self-start ${className}`}
+    >
       <div
         lang="pt-BR"
         className={`relative flex aspect-[2/3] min-h-min flex-col justify-start overflow-hidden rounded-md bg-sunken font-ui text-fg font-stretch-condensed ${small ? 'p-1 text-overline' : 'cover-title'}`}
@@ -57,7 +66,11 @@ export function PosterCover({
 }) {
   const [failed, setFailed] = useState<string | null>(null)
   const spine = fallback ?? (
-    <span aria-hidden="true" className="cover-fit line-clamp-3" style={coverWordStyle(title)}>
+    <span
+      aria-hidden="true"
+      className="cover-fit line-clamp-3"
+      style={coverWordStyle(title)}
+    >
       {title}
     </span>
   )
@@ -129,7 +142,11 @@ export function FilmCover({
             className="absolute inset-0 size-full object-cover"
           />
         ) : (
-          <span aria-hidden="true" className="cover-fit shrink-0 wrap-anywhere" style={coverWordStyle(title)}>
+          <span
+            aria-hidden="true"
+            className="cover-fit shrink-0 wrap-anywhere"
+            style={coverWordStyle(title)}
+          >
             {title}
           </span>
         )
@@ -201,10 +218,20 @@ export function FilmTitle({
   const Block = Tag === 'span' ? 'span' : 'div'
   return (
     <Block className={cx('flex min-w-0 flex-col gap-y-0.5', className)}>
-      <Tag id={id} ref={titleRef} tabIndex={tabIndex} className={titleClassName}>
+      <Tag
+        id={id}
+        ref={titleRef}
+        tabIndex={tabIndex}
+        className={titleClassName}
+      >
         {before}
         {href ? (
-          <AppLink href={href} onClick={onClick} className="underline" {...(newTab && { target: '_blank', rel: 'noreferrer' })}>
+          <AppLink
+            href={href}
+            onClick={onClick}
+            className="underline"
+            {...(newTab && { target: '_blank', rel: 'noreferrer' })}
+          >
             {name}
           </AppLink>
         ) : (
@@ -212,7 +239,10 @@ export function FilmTitle({
         )}
       </Tag>
       {original && (
-        <span lang={langOf(originalLanguage)} className={cx('font-body text-meta text-ink-2', originalClassName)}>
+        <span
+          lang={langOf(originalLanguage)}
+          className={cx('font-body text-meta text-ink-2', originalClassName)}
+        >
           {original}
         </span>
       )}

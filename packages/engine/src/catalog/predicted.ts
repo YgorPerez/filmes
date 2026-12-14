@@ -100,8 +100,16 @@ const openFile = (path: string): DatabaseSync => {
   return opened
 }
 
-const readSet = (db: DatabaseSync, person: string, kept: Map<string, StoredSet>): StoredSet | undefined => {
-  const head = db.prepare('SELECT catalog, ratings, generation, computed_on FROM predicted_sets WHERE person = ?').get(person)
+const readSet = (
+  db: DatabaseSync,
+  person: string,
+  kept: Map<string, StoredSet>,
+): StoredSet | undefined => {
+  const head = db
+    .prepare(
+      'SELECT catalog, ratings, generation, computed_on FROM predicted_sets WHERE person = ?',
+    )
+    .get(person)
   if (head === undefined) {
     kept.delete(person)
     return undefined
@@ -111,7 +119,9 @@ const readSet = (db: DatabaseSync, person: string, kept: Map<string, StoredSet>)
   if (known?.generation === generation) return known
   const films = new Map<string, StoredPrediction>()
   for (const row of db
-    .prepare('SELECT film, value, raters, deviation, confidence, safe FROM predicted_films WHERE person = ?')
+    .prepare(
+      'SELECT film, value, raters, deviation, confidence, safe FROM predicted_films WHERE person = ?',
+    )
     .all(person))
     films.set(String(row['film']), {
       value: Number(row['value']),
@@ -140,15 +150,32 @@ const writeSet = (
 ): void => {
   db.exec('BEGIN IMMEDIATE')
   try {
-    const before = db.prepare('SELECT generation FROM predicted_sets WHERE person = ?').get(person)
+    const before = db
+      .prepare('SELECT generation FROM predicted_sets WHERE person = ?')
+      .get(person)
     db.prepare('DELETE FROM predicted_films WHERE person = ?').run(person)
     const insert = db.prepare(
       'INSERT INTO predicted_films (person, film, value, raters, deviation, confidence, safe) VALUES (?, ?, ?, ?, ?, ?, ?)',
     )
-    for (const [film, p] of films) insert.run(person, film, p.value, p.raters, p.deviation, p.confidence, p.safe)
+    for (const [film, p] of films)
+      insert.run(
+        person,
+        film,
+        p.value,
+        p.raters,
+        p.deviation,
+        p.confidence,
+        p.safe,
+      )
     db.prepare(
       'INSERT OR REPLACE INTO predicted_sets (person, catalog, ratings, generation, computed_on) VALUES (?, ?, ?, ?, ?)',
-    ).run(person, key.catalog, key.ratings, Number(before?.['generation'] ?? 0) + 1, computedOn)
+    ).run(
+      person,
+      key.catalog,
+      key.ratings,
+      Number(before?.['generation'] ?? 0) + 1,
+      computedOn,
+    )
     db.exec('COMMIT')
   } catch (error) {
     db.exec('ROLLBACK')
@@ -174,7 +201,9 @@ export class PredictionStore extends Context.Service<
   PredictionStore,
   {
     /** Her stored set, or undefined before the first run ended. */
-    readonly read: (person: string) => Effect.Effect<StoredSet | undefined, StoreError>
+    readonly read: (
+      person: string,
+    ) => Effect.Effect<StoredSet | undefined, StoreError>
     /** Replaces her set with `films`, computed on `key`. */
     readonly write: (
       person: string,
@@ -183,68 +212,74 @@ export class PredictionStore extends Context.Service<
       films: ReadonlyMap<string, StoredPrediction>,
     ) => Effect.Effect<void, StoreError>
     /** Drops their sets ("Excluir minha conta"). */
-    readonly forget: (people: readonly string[]) => Effect.Effect<void, StoreError>
+    readonly forget: (
+      people: readonly string[],
+    ) => Effect.Effect<void, StoreError>
   }
 >()('@filmes/engine/catalog/PredictionStore') {
-  static readonly layer: Layer.Layer<PredictionStore, never, Environment> = Layer.effect(
-    PredictionStore,
-    Effect.gen(function* () {
-      const environment = yield* Environment
-      let db: DatabaseSync | undefined
-      // The last set read of each Pessoa: a page reads it again only
-      // after a run replaced it.
-      const kept = new Map<string, StoredSet>()
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          db?.close()
-          db = undefined
-        }),
-      )
-      const open: Effect.Effect<DatabaseSync, StoreError> = Effect.suspend(() =>
-        db !== undefined
-          ? Effect.succeed(db)
-          : Effect.flatMap(environment.path('cache'), (path) =>
+  static readonly layer: Layer.Layer<PredictionStore, never, Environment> =
+    Layer.effect(
+      PredictionStore,
+      Effect.gen(function* () {
+        const environment = yield* Environment
+        let db: DatabaseSync | undefined
+        // The last set read of each Pessoa: a page reads it again only
+        // after a run replaced it.
+        const kept = new Map<string, StoredSet>()
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            db?.close()
+            db = undefined
+          }),
+        )
+        const open: Effect.Effect<DatabaseSync, StoreError> = Effect.suspend(
+          () =>
+            db !== undefined
+              ? Effect.succeed(db)
+              : Effect.flatMap(environment.path('cache'), (path) =>
+                  Effect.try({
+                    try: () => (db = openFile(path)),
+                    catch: fail,
+                  }),
+                ),
+        )
+        return PredictionStore.of({
+          read: (person) =>
+            Effect.flatMap(open, (opened) =>
               Effect.try({
-                try: () => (db = openFile(path)),
+                try: () => readSet(opened, person, kept),
                 catch: fail,
               }),
             ),
-      )
-      return PredictionStore.of({
-        read: (person) =>
-          Effect.flatMap(open, (opened) =>
-            Effect.try({
-              try: () => readSet(opened, person, kept),
-              catch: fail,
-            }),
-          ),
-        write: (person, key, computedOn, films) =>
-          Effect.flatMap(open, (opened) =>
-            Effect.try({
-              try: () => writeSet(opened, person, key, computedOn, films),
-              catch: fail,
-            }),
-          ),
-        forget: (people) =>
-          Effect.flatMap(open, (opened) =>
-            Effect.try({
-              try: () => {
-                forgetSets(opened, people)
-                for (const person of people) kept.delete(person)
-              },
-              catch: fail,
-            }),
-          ),
-      })
-    }),
-  )
+          write: (person, key, computedOn, films) =>
+            Effect.flatMap(open, (opened) =>
+              Effect.try({
+                try: () => writeSet(opened, person, key, computedOn, films),
+                catch: fail,
+              }),
+            ),
+          forget: (people) =>
+            Effect.flatMap(open, (opened) =>
+              Effect.try({
+                try: () => {
+                  forgetSets(opened, people)
+                  for (const person of people) kept.delete(person)
+                },
+                catch: fail,
+              }),
+            ),
+        })
+      }),
+    )
 }
 
 /** Who computes a Pessoa's set when a reader finds it missing or stale:
  * the app hands it to the admin worker (`makeAdminJobs`) and the reader
  * goes on; `null` (a script, the tests, the MCP over stdio) computes it in
  * the call. */
-export const PredictionJobs = Context.Reference<((person: string) => void) | null>('@filmes/engine/catalog/PredictionJobs', {
+export const PredictionJobs = Context.Reference<
+  ((person: string) => void) | null
+>('@filmes/engine/catalog/PredictionJobs', {
   defaultValue: () => null,
 })
 
@@ -254,12 +289,15 @@ export const PredictionJobs = Context.Reference<((person: string) => void) | nul
 // the ones it was computed on. Each prediction is the Recomendação's (taste neighbours and the Calibração), with
 // its confidence and safe score (#1702), as `predicted.ts` gives it.
 
-const sha = (text: string): string => createHash('sha256').update(text).digest('hex').slice(0, 32)
+const sha = (text: string): string =>
+  createHash('sha256').update(text).digest('hex').slice(0, 32)
 
 /** What tells this Catálogo's file from the one `db:publish` swaps in. */
 const fileIdentity = (path: string): string => {
   const stat = statSync(path, { throwIfNoEntry: false, bigint: true })
-  return stat === undefined ? path : `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
+  return stat === undefined
+    ? path
+    : `${stat.dev}:${stat.ino}:${stat.birthtimeNs}`
 }
 
 /** What her set is computed on now: the Catálogo's file with the weights,
@@ -274,14 +312,18 @@ const keyNow = (db: Connection, person: string) =>
       person,
     )
     const key: PredictionKey = {
-      catalog: sha(JSON.stringify([fileIdentity(database), environment.weights])),
+      catalog: sha(
+        JSON.stringify([fileIdentity(database), environment.weights]),
+      ),
       ratings: sha(JSON.stringify(ratings)),
     }
     return key
   })
 
 const isFresh = (set: StoredSet | undefined, key: PredictionKey) =>
-  set !== undefined && set.catalog === key.catalog && set.ratings === key.ratings
+  set !== undefined &&
+  set.catalog === key.catalog &&
+  set.ratings === key.ratings
 
 /** Her Nota prevista on every title a taste neighbour rated. */
 const predictAll = (db: Connection, person: string) =>
@@ -433,14 +475,16 @@ const csr = (
   for (let i = 0; i < rows; i++) counts[i + 1]! += counts[i]!
   const fill = counts.slice(0, rows)
   const columns = new Int32Array(rowOf.length)
-  for (let i = 0; i < rowOf.length; i++) columns[fill[rowOf[i]!]!++] = columnOf[i]!
+  for (let i = 0; i < rowOf.length; i++)
+    columns[fill[rowOf[i]!]!++] = columnOf[i]!
   // Sort each row and drop repeats (scipy sums them, then `data.fill(1)`).
   const start = new Int32Array(rows + 1)
   let out = 0
   for (let row = 0; row < rows; row++) {
     start[row] = out
     const slice = columns.subarray(counts[row]!, counts[row + 1]!).sort()
-    for (let i = 0; i < slice.length; i++) if (i === 0 || slice[i] !== slice[i - 1]) columns[out++] = slice[i]!
+    for (let i = 0; i < slice.length; i++)
+      if (i === 0 || slice[i] !== slice[i - 1]) columns[out++] = slice[i]!
   }
   start[rows] = out
   return { start, columns: columns.slice(0, out) }
@@ -462,7 +506,10 @@ export function* computeNeighbors(
   for (const user of users) if (user + 1 > userCount) userCount = user + 1
   const byFilm = csr(films.length, items, users)
   const byUser = csr(userCount, users, items)
-  const rows = options.seeds === undefined ? films.map((_, i) => i) : [...new Set(options.seeds)].sort((a, b) => a - b)
+  const rows =
+    options.seeds === undefined
+      ? films.map((_, i) => i)
+      : [...new Set(options.seeds)].sort((a, b) => a - b)
   const counts = new Int32Array(films.length)
   const touched: number[] = []
   for (let first = 0; first < rows.length; first += BATCH) {
@@ -480,7 +527,8 @@ export function* computeNeighbors(
       others.sort((a, b) => counts[b]! - counts[a]! || a - b)
       const chosen = others.slice(0, TOP_K).sort((a, b) => a - b)
       const base = byFilm.start[item + 1]! - byFilm.start[item]!
-      for (const other of chosen) yield [films[item]!, films[other]!, base, counts[other]!]
+      for (const other of chosen)
+        yield [films[item]!, films[other]!, base, counts[other]!]
       for (const other of touched) counts[other] = 0
       touched.length = 0
     }
@@ -499,7 +547,11 @@ export interface Predicted extends PredictionConfidence {
 
 /** The viewer's Nota prevista on each of `films`, by tconst; a film with
  * none is absent. */
-export const predictedFor = (db: Connection, viewer: string, films: ReadonlyArray<Candidate>) =>
+export const predictedFor = (
+  db: Connection,
+  viewer: string,
+  films: ReadonlyArray<Candidate>,
+) =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const run = yield* Run

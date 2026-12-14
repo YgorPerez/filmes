@@ -1,11 +1,28 @@
 import type { ListState } from '#/content/gallery-search'
-import { type FilterGroup, type FilterOption, FilterSheet, FilterBand, type OtherChip } from './ds/filter-sheet'
+import {
+  type FilterGroup,
+  type FilterOption,
+  FilterSheet,
+  FilterBand,
+  type OtherChip,
+} from './ds/filter-sheet'
 import { Segmented } from './ds/segmented'
 import { SEEN_AND_RATING } from './session-actions'
-import { useCallback, useEffect, useState, type ReactNode, type MouseEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ReactNode,
+  type MouseEvent,
+} from 'react'
 import { activeCount, type FilterState } from './ds/filter-state'
 import { Toast, ToastRegion } from './ds/toast'
-import { LIST_FILTERS, type Learned, ITEM_SEARCHES, labelIn } from './gallery-query'
+import {
+  LIST_FILTERS,
+  type Learned,
+  ITEM_SEARCHES,
+  labelIn,
+} from './gallery-query'
 import { AppLink } from './ds/button'
 import { cx } from './ds/cx'
 
@@ -49,7 +66,9 @@ export function useLearned(state: ListState) {
     })
     void Promise.allSettled(lookups).then((results) => {
       if (stale.signal.aborted) return
-      for (const result of results) if (result.status === 'fulfilled' && result.value) learn(result.value.group, result.value.item)
+      for (const result of results)
+        if (result.status === 'fulfilled' && result.value)
+          learn(result.value.group, result.value.item)
     })
     return () => stale.abort()
   }, [unknown, learn])
@@ -63,7 +82,11 @@ const COUNT_DELAY = 300
  * change, while the sheet is open; null while it is on its way. The draft
  * goes by its JSON, so a draft equal to the last asks nothing; `count`
  * must keep its identity (a module's function, or `useCallback`). */
-function useCount<T>(draft: T, open: boolean, count: (draft: T) => Promise<number | null>): number | null {
+function useCount<T>(
+  draft: T,
+  open: boolean,
+  count: (draft: T) => Promise<number | null>,
+): number | null {
   const [counted, setCounted] = useState<{
     key: string
     n: number | null
@@ -92,7 +115,15 @@ function useCount<T>(draft: T, open: boolean, count: (draft: T) => Promise<numbe
 
 /** The sheet's draft of `applied` while it is open: opening copies the
  * applied filters, closing drops the draft, applying hands it over. */
-function useFilterSheet<T>({ applied, count, onApply }: { applied: T; count: (draft: T) => Promise<number | null>; onApply: (next: T) => void }) {
+function useFilterSheet<T>({
+  applied,
+  count,
+  onApply,
+}: {
+  applied: T
+  count: (draft: T) => Promise<number | null>
+  onApply: (next: T) => void
+}) {
   const [draft, setDraft] = useState<T | null>(null)
   const open = draft !== null
   const shown = draft ?? applied
@@ -151,7 +182,11 @@ type ListFilterProps<T> = {
 
 /** What the toast says of the first value of `list` that `next` no longer
  * has; undefined when none went. */
-function removedFrom(list: ListState, next: FilterState, label: (group: string, value: string) => string) {
+function removedFrom(
+  list: ListState,
+  next: FilterState,
+  label: (group: string, value: string) => string,
+) {
   const gone = Object.entries(list).flatMap(([group, values]) =>
     Object.entries(values)
       .filter(([value]) => next[group]?.[value] === undefined)
@@ -159,12 +194,22 @@ function removedFrom(list: ListState, next: FilterState, label: (group: string, 
   )[0]
   if (gone === undefined) return undefined
   const name = label(gone.group, gone.value)
-  return gone.state === 'include' ? LIST_FILTERS.removed(name) : LIST_FILTERS.removedExcluded(name)
+  return gone.state === 'include'
+    ? LIST_FILTERS.removed(name)
+    : LIST_FILTERS.removedExcluded(name)
 }
 
 /** The band of what is on: a tap on a chip takes its value out, and
  * `onRemoved` hears what the toast says of it. */
-function Band<T>({ controls, onOpen, onRemoved }: { controls: ListFilterProps<T>; onOpen: () => void; onRemoved: (label: string) => void }) {
+function Band<T>({
+  controls,
+  onOpen,
+  onRemoved,
+}: {
+  controls: ListFilterProps<T>
+  onOpen: () => void
+  onRemoved: (label: string) => void
+}) {
   const { applied, listOf, withList, onApply } = controls
   const list = listOf(applied)
   const label = labelIn((controls.named ?? controls.groups)(list))
@@ -207,8 +252,15 @@ export function ListFilterControls<T>(props: ListFilterProps<T>) {
   }
   return (
     <>
-      {props.opener?.(open, props.on?.(applied) ?? activeCount(listOf(applied)))}
-      <Band controls={props} onOpen={open} onRemoved={(label) => setRemoved({ label, before: applied })} />
+      {props.opener?.(
+        open,
+        props.on?.(applied) ?? activeCount(listOf(applied)),
+      )}
+      <Band
+        controls={props}
+        onOpen={open}
+        onRemoved={(label) => setRemoved({ label, before: applied })}
+      />
       <FilterSheet
         open={sheet.open}
         onClose={sheet.close}
@@ -270,8 +322,21 @@ export function SeenAndRating<V extends string>({
   rating: ReactNode
 }) {
   return (
-    <div role="group" aria-label={SEEN_AND_RATING.label} className="flex flex-col gap-3">
-      {seen && <Segmented label={seen.label} showLabel name={seen.name} options={seen.options} value={seen.value} onChange={seen.onChange} />}
+    <div
+      role="group"
+      aria-label={SEEN_AND_RATING.label}
+      className="flex flex-col gap-3"
+    >
+      {seen && (
+        <Segmented
+          label={seen.label}
+          showLabel
+          name={seen.name}
+          options={seen.options}
+          value={seen.value}
+          onChange={seen.onChange}
+        />
+      )}
       {rating}
     </div>
   )
@@ -328,7 +393,10 @@ export function TriToggle({
             'flex min-h-11 items-center rounded-xs text-control-s whitespace-nowrap no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
             dense ? 'px-2' : 'px-3',
             !option.current && 'text-fg-2 hover:text-fg',
-            option.current && (i === 0 ? 'bg-lifted font-bold text-fg' : 'bg-brand-tint font-bold text-brand-ink'),
+            option.current &&
+              (i === 0
+                ? 'bg-lifted font-bold text-fg'
+                : 'bg-brand-tint font-bold text-brand-ink'),
           )}
         >
           {option.label}

@@ -12,17 +12,48 @@ import {
   type YamlValue,
   yamlToJson,
 } from '../data/yaml.ts'
-import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
-import { required, savePersonAndSync, rewatchStatement } from '../people/actions.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
+import {
+  required,
+  savePersonAndSync,
+  rewatchStatement,
+} from '../people/actions.ts'
 import { targetLabel } from '../people/facts.ts'
-import { addItem, items, removeItem, type Person, type Statement } from '../people/Person.ts'
+import {
+  addItem,
+  items,
+  removeItem,
+  type Person,
+  type Statement,
+} from '../people/Person.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { waitingList } from './history.ts'
 import { searchKey, displayTitleSql } from '../catalog/title.ts'
-import { sessionVersions, shownFilms, readSession, isDeleted, erasedSessionIds, readSessionFile, sessionIds } from './file.ts'
+import {
+  sessionVersions,
+  shownFilms,
+  readSession,
+  isDeleted,
+  erasedSessionIds,
+  readSessionFile,
+  sessionIds,
+} from './file.ts'
 import type { DataStore } from '../data/DataStore.ts'
-import { orderedEpisodes, type EpisodeJson, type EpisodesDue } from '../episodes/actions.ts'
-import { syncEpisodes, readHistory, writeHistory, type WatchedEpisode } from '../episodes/facts.ts'
+import {
+  orderedEpisodes,
+  type EpisodeJson,
+  type EpisodesDue,
+} from '../episodes/actions.ts'
+import {
+  syncEpisodes,
+  readHistory,
+  writeHistory,
+  type WatchedEpisode,
+} from '../episodes/facts.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { RuleName } from '../recommendation/preferences.ts'
 
@@ -114,14 +145,20 @@ const toFloat = (value: YamlValue): number => {
   if (isPyInt(value)) return Number(value.int)
   if (typeof value === 'boolean') return value ? 1 : 0
   if (typeof value === 'string') return pyParseFloat(value)
-  throw pythonError('TypeError', `float() argument must be a string or a real number, not ${pyReprValue(value)}`)
+  throw pythonError(
+    'TypeError',
+    `float() argument must be a string or a real number, not ${pyReprValue(value)}`,
+  )
 }
 
 /** The chosen film and the Feedback's date, when the Session has both. */
-const given = (front: YamlMapping): { filmId: string; date: string; reactions: readonly YamlValue[] } | null => {
+const given = (
+  front: YamlMapping,
+): { filmId: string; date: string; reactions: readonly YamlValue[] } | null => {
   const feedback = front.get('feedback')
   const filmId = front.get('chosen')
-  if (!pyTruthy(feedback) || !pyTruthy(filmId) || !isMapping(feedback)) return null
+  if (!pyTruthy(feedback) || !pyTruthy(filmId) || !isMapping(feedback))
+    return null
   const reactions = feedback.get('reactions')
   return {
     filmId: pyStrValue(filmId ?? null),
@@ -131,7 +168,8 @@ const given = (front: YamlMapping): { filmId: string; date: string; reactions: r
 }
 
 const asMapping = (value: YamlValue): YamlMapping => {
-  if (!isMapping(value)) throw pythonError('TypeError', `${pyReprValue(value)} is not a mapping`)
+  if (!isMapping(value))
+    throw pythonError('TypeError', `${pyReprValue(value)} is not a mapping`)
   return value
 }
 
@@ -145,7 +183,9 @@ interface ReactionPlace {
 }
 
 /** A Nota of the Feedback, from its reaction `r`. */
-const ratingReaction = (place: ReactionPlace & { readonly r: YamlMapping }): Reaction => {
+const ratingReaction = (
+  place: ReactionPlace & { readonly r: YamlMapping },
+): Reaction => {
   const { id, front, r, person, filmId, date } = place
   const rating = toFloat(field(r, 'rating'))
   const relayed = pyTruthy(r.get('relayed') ?? false)
@@ -158,7 +198,8 @@ const ratingReaction = (place: ReactionPlace & { readonly r: YamlMapping }): Rea
     filmId,
     kind: 'rating',
     rating,
-    originalRating: original === undefined || original === null ? null : pyStrValue(original),
+    originalRating:
+      original === undefined || original === null ? null : pyStrValue(original),
     reaction: null,
     relayed,
     value: ratingValue(rating),
@@ -168,8 +209,18 @@ const ratingReaction = (place: ReactionPlace & { readonly r: YamlMapping }): Rea
 }
 
 /** A Relato of the Feedback, at `reaction`. */
-const reportReaction = ({ id, front, person, filmId, date }: ReactionPlace, reaction: ReportLevel): Reaction => ({
-  factId: factId('reacoes', id, person, filmId, REPORT_LEVELS[reaction].db, date),
+const reportReaction = (
+  { id, front, person, filmId, date }: ReactionPlace,
+  reaction: ReportLevel,
+): Reaction => ({
+  factId: factId(
+    'reacoes',
+    id,
+    person,
+    filmId,
+    REPORT_LEVELS[reaction].db,
+    date,
+  ),
   session: id,
   person,
   filmId,
@@ -185,19 +236,29 @@ const reportReaction = ({ id, front, person, filmId, date }: ReactionPlace, reac
 
 /** One reaction of the Feedback, or `null` for a kind it does not know.
  * A reaction without its fields throws, as Python's did. */
-const reactionOf = (place: Omit<ReactionPlace, 'person'>, value: YamlValue): Reaction | null => {
+const reactionOf = (
+  place: Omit<ReactionPlace, 'person'>,
+  value: YamlValue,
+): Reaction | null => {
   const r = asMapping(value)
   const person = pyStrValue(field(r, 'person'))
   const kind = field(r, 'kind')
   const level = r.get('reaction')
   if (kind === 'rating') return ratingReaction({ ...place, r, person })
-  if (kind === 'report' && typeof level === 'string' && Object.hasOwn(REPORT_LEVELS, level))
+  if (
+    kind === 'report' &&
+    typeof level === 'string' &&
+    Object.hasOwn(REPORT_LEVELS, level)
+  )
     return reportReaction({ ...place, person }, level as ReportLevel)
   return null
 }
 
 /** The Feedback's reactions (`fatos.reacoes`). */
-export const reactions = (id: string, front: YamlMapping): Effect.Effect<ReadonlyArray<Reaction>, EngineError> =>
+export const reactions = (
+  id: string,
+  front: YamlMapping,
+): Effect.Effect<ReadonlyArray<Reaction>, EngineError> =>
   Effect.gen(function* () {
     const feedback = given(front)
     if (feedback === null) return []
@@ -205,7 +266,11 @@ export const reactions = (id: string, front: YamlMapping): Effect.Effect<Readonl
     const list: Reaction[] = []
     for (const value of feedback.reactions) {
       const reaction = reactionOf({ id, front, filmId, date }, value)
-      if (reaction === null) return yield* engineError('invalid_data', `Sessão ${id}: reação inválida ${pyReprValue(value)}`)
+      if (reaction === null)
+        return yield* engineError(
+          'invalid_data',
+          `Sessão ${id}: reação inválida ${pyReprValue(value)}`,
+        )
       list.push(reaction)
     }
     return list
@@ -213,7 +278,10 @@ export const reactions = (id: string, front: YamlMapping): Effect.Effect<Readonl
 
 /** `reactions` for a page that only shows them (the closed Cartaz): what
  * does not parse is left out instead of failing the page. */
-export const readableReactions = (id: string, front: YamlMapping): ReadonlyArray<Reaction> => {
+export const readableReactions = (
+  id: string,
+  front: YamlMapping,
+): ReadonlyArray<Reaction> => {
   const attempt = <A>(read: () => A): A | null => {
     try {
       return read()
@@ -224,14 +292,21 @@ export const readableReactions = (id: string, front: YamlMapping): ReadonlyArray
   const feedback = attempt(() => given(front))
   if (feedback === null) return []
   const { filmId, date } = feedback
-  return feedback.reactions.flatMap((value) => attempt(() => reactionOf({ id, front, filmId, date }, value)) ?? [])
+  return feedback.reactions.flatMap(
+    (value) =>
+      attempt(() => reactionOf({ id, front, filmId, date }, value)) ?? [],
+  )
 }
 
 /** How a comment feels, from its reaction (`fatos.reacao_do_comentario`). */
 const commentReaction = (r: YamlMapping): 'gosta' | 'nao_gosta' | null => {
   if (field(r, 'kind') === 'report') {
     const level = field(r, 'reaction')
-    return level === 'liked' ? 'gosta' : level === 'disliked' ? 'nao_gosta' : null
+    return level === 'liked'
+      ? 'gosta'
+      : level === 'disliked'
+        ? 'nao_gosta'
+        : null
   }
   const outOf10 = toFloat(field(r, 'rating')) * 2
   return outOf10 >= 7 ? 'gosta' : outOf10 <= 4 ? 'nao_gosta' : null
@@ -239,7 +314,11 @@ const commentReaction = (r: YamlMapping): 'gosta' | 'nao_gosta' | null => {
 
 /** The comments of the Feedback (`fatos.comentarios`). `owners` are the
  * Dono slugs: anyone else's comment was relayed by the Dono. */
-export const comments = (id: string, front: YamlMapping, owners: ReadonlySet<string>): ReadonlyArray<Comment> => {
+export const comments = (
+  id: string,
+  front: YamlMapping,
+  owners: ReadonlySet<string>,
+): ReadonlyArray<Comment> => {
   const feedback = given(front)
   if (feedback === null) return []
   const { filmId, date } = feedback
@@ -266,7 +345,11 @@ export const comments = (id: string, front: YamlMapping, owners: ReadonlySet<str
 }
 
 /** The Já visto of every Presente (`fatos.ja_vistos`). */
-export const sessionSeen = (id: string, front: YamlMapping, owners: ReadonlySet<string>): ReadonlyArray<SessionSeen> => {
+export const sessionSeen = (
+  id: string,
+  front: YamlMapping,
+  owners: ReadonlySet<string>,
+): ReadonlyArray<SessionSeen> => {
   const feedback = given(front)
   if (feedback === null) return []
   const { filmId, date } = feedback
@@ -337,14 +420,19 @@ type StoredGesture = typeof StoredGesture.Type
 const isStoredGesture = Schema.is(StoredGesture)
 
 /** The gestures and Reverias in `seen_gestures:`. */
-export const gestureList = waitingList('seen_gestures', (item) => (isStoredGesture(item) ? item : undefined))
+export const gestureList = waitingList('seen_gestures', (item) =>
+  isStoredGesture(item) ? item : undefined,
+)
 
 /** The Session's gestures, oldest first. */
-const storedGestures = (front: YamlMapping): StoredGesture[] => gestureList.entries(front).map(([, g]) => g)
+const storedGestures = (front: YamlMapping): StoredGesture[] =>
+  gestureList.entries(front).map(([, g]) => g)
 
 /** Film → who gestured it in the Session, waiting or not: each one is out
  * of the Session as a Já vi. A Reveria takes no film out. */
-export const gesturedFilms = (front: YamlMapping): ReadonlyMap<string, ReadonlyArray<string>> => {
+export const gesturedFilms = (
+  front: YamlMapping,
+): ReadonlyMap<string, ReadonlyArray<string>> => {
   const out = new Map<string, string[]>()
   for (const { film, person, reaction } of storedGestures(front)) {
     if (reaction === 'rewatch') continue
@@ -355,7 +443,8 @@ export const gesturedFilms = (front: YamlMapping): ReadonlyMap<string, ReadonlyA
 }
 
 /** Who sent a gesture or a Reveria in the Session, waiting or not. */
-export const gesturers = (front: YamlMapping): ReadonlySet<string> => new Set(storedGestures(front).map((g) => g.person))
+export const gesturers = (front: YamlMapping): ReadonlySet<string> =>
+  new Set(storedGestures(front).map((g) => g.person))
 
 /** The gestures that wait for the Dono's yes, with the Presente. */
 export const waitingGestures = (
@@ -384,7 +473,9 @@ export const addGestures = (
           ['film', film],
           ['reaction', reaction],
           ['date', today],
-          ...(recordedOn === null ? [] : ([['recorded_on', recordedOn]] as const)),
+          ...(recordedOn === null
+            ? []
+            : ([['recorded_on', recordedOn]] as const)),
         ]),
     ),
   )
@@ -400,7 +491,11 @@ export const settleGestures = (
 ): void => {
   gestureList.settle(
     front,
-    gestureList.waiting(front).flatMap(([index, g]) => (person === undefined || g.person === person ? [index] : [])),
+    gestureList
+      .waiting(front)
+      .flatMap(([index, g]) =>
+        person === undefined || g.person === person ? [index] : [],
+      ),
     decision === 'record' ? 'recorded_on' : 'discarded_on',
     today,
   )
@@ -413,7 +508,12 @@ const SAID: Readonly<Record<SeenReaction, string>> = {
 }
 
 /** The Declarado of a gesture or a Reveria about `film`. */
-const statementOf = ({ film, reaction }: StoredSeen, label: string, source: string, today: string): Statement =>
+const statementOf = (
+  { film, reaction }: StoredSeen,
+  label: string,
+  source: string,
+  today: string,
+): Statement =>
   reaction === 'rewatch'
     ? rewatchStatement(film, label, source, today)
     : {
@@ -457,8 +557,13 @@ export const recordGestures = (
           rating: null,
         })).person
       for (const s of yield* items(person, 'stated'))
-        if (s.source === source && s.target === film) person = yield* removeItem(person, 'stated', s)
-      person = (yield* addItem(person, 'stated', statementOf(gesture, label, source, today))).person
+        if (s.source === source && s.target === film)
+          person = yield* removeItem(person, 'stated', s)
+      person = (yield* addItem(
+        person,
+        'stated',
+        statementOf(gesture, label, source, today),
+      )).person
     }
     yield* savePersonAndSync(db, person)
     return person
@@ -471,12 +576,15 @@ export const recordGestures = (
 const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> =>
   value !== undefined && pyTruthy(value) && isSequence(value) ? value : []
 
-const mappings = (value: YamlValue | undefined): YamlMapping[] => listOf(value).filter(isMapping)
+const mappings = (value: YamlValue | undefined): YamlMapping[] =>
+  listOf(value).filter(isMapping)
 
 /** Every reply of the Session: the earlier versions in order, then the
  * current one. */
 const repliesOf = (front: YamlMapping): YamlMapping[] => [
-  ...mappings(front.get('versions')).flatMap((version) => mappings(version.get('replies'))),
+  ...mappings(front.get('versions')).flatMap((version) =>
+    mappings(version.get('replies')),
+  ),
   ...mappings(front.get('replies')),
 ]
 
@@ -511,7 +619,8 @@ export const starsOf = (front: YamlMapping): Record<string, number> => {
   for (const reply of repliesOf(front))
     for (const film of mappings(reply.get('films'))) {
       const given = yamlToJson(film.get('stars') ?? null)
-      if (typeof given === 'number') stars[pyStrValue(film.get('id') ?? null)] = given
+      if (typeof given === 'number')
+        stars[pyStrValue(film.get('id') ?? null)] = given
     }
   return stars
 }
@@ -525,7 +634,11 @@ export interface EarlierFilm {
 /** The films of the earlier versions that the current one no longer has,
  * each once, in the order they first showed. */
 export const earlierFilmsOf = (front: YamlMapping): EarlierFilm[] => {
-  const current = new Set(mappings(front.get('recommendation')).map((item) => pyStrValue(item.get('id') ?? null)))
+  const current = new Set(
+    mappings(front.get('recommendation')).map((item) =>
+      pyStrValue(item.get('id') ?? null),
+    ),
+  )
   const earlier = new Map<string, string>()
   for (const version of mappings(front.get('versions')))
     for (const item of mappings(version.get('recommendation'))) {
@@ -538,7 +651,11 @@ export const earlierFilmsOf = (front: YamlMapping): EarlierFilm[] => {
 
 /** The Session's Presentes, of every version. */
 export const everyAttendee = (front: YamlMapping): Set<string> =>
-  new Set(sessionVersions(front).flatMap((version) => listOf(version.get('attendees')).map(pyStrValue)))
+  new Set(
+    sessionVersions(front).flatMap((version) =>
+      listOf(version.get('attendees')).map(pyStrValue),
+    ),
+  )
 
 /** The films the Session Trocou by choice (#522): each version's
  * `swapped` (the Cartaz's Trocar and Nunca mais, a Voto não, `--trocar`),
@@ -551,7 +668,8 @@ export const explicitSwapsOf = (front: YamlMapping): Set<string> => {
   for (const version of sessionVersions(front)) {
     const swapped = new Set(listOf(version.get('swapped')).map(pyStrValue))
     const screen = shownFilms(version)
-    if (screen.length > 1 && screen.every((film) => swapped.has(film.id))) continue
+    if (screen.length > 1 && screen.every((film) => swapped.has(film.id)))
+      continue
     for (const id of swapped) if (!gestured.has(id)) swaps.add(id)
   }
   return swaps
@@ -572,26 +690,43 @@ const sessionEpisodeSource = (id: string) => `Sessão ${id}`
 
 /** Whether the title is a Série de TV of the Catalog. */
 export const isShow = (db: Connection, id: string) =>
-  Effect.map(db.get("SELECT 1 AS found FROM filmes WHERE id = ? AND kind = 'show'", id), (row) => row !== undefined)
+  Effect.map(
+    db.get("SELECT 1 AS found FROM filmes WHERE id = ? AND kind = 'show'", id),
+    (row) => row !== undefined,
+  )
 
 /** Her history without the Sessão's own lines. */
 const historyBesides = (person: string, source: string) =>
-  Effect.map(readHistory(person), (lines) => lines.filter((line) => line.source !== source))
+  Effect.map(readHistory(person), (lines) =>
+    lines.filter((line) => line.source !== source),
+  )
 
 /** The episode after the furthest one every history has; the last one
  * when they all finished; null for a show with no episodes. */
-const startOf = (ordered: readonly EpisodeJson[], histories: readonly (readonly WatchedEpisode[])[]): EpisodeJson | null => {
+const startOf = (
+  ordered: readonly EpisodeJson[],
+  histories: readonly (readonly WatchedEpisode[])[],
+): EpisodeJson | null => {
   const seen = histories.map((h) => new Set(h.map((line) => line.episode)))
-  const at = ordered.findLastIndex((e) => seen.every((episodes) => episodes.has(e.episode)))
+  const at = ordered.findLastIndex((e) =>
+    seen.every((episodes) => episodes.has(e.episode)),
+  )
   return ordered[at + 1] ?? ordered.at(-1) ?? null
 }
 
 /** The episodes a Contar of the Sessão offers for each show, and the one
  * it starts at for these Presentes. */
-const episodesToTell = (db: Connection, id: string, shows: readonly string[], attendees: readonly string[]) =>
+const episodesToTell = (
+  db: Connection,
+  id: string,
+  shows: readonly string[],
+  attendees: readonly string[],
+) =>
   Effect.gen(function* () {
     const source = sessionEpisodeSource(id)
-    const histories = yield* Effect.forEach(attendees, (p) => historyBesides(p, source))
+    const histories = yield* Effect.forEach(attendees, (p) =>
+      historyBesides(p, source),
+    )
     const out: Record<string, ShowEpisodes> = {}
     for (const show of new Set(shows)) {
       if (!(yield* isShow(db, show))) continue
@@ -621,16 +756,30 @@ export interface NightEpisodes {
 }
 
 /** The night's episodes, from the shared start to `upTo`. */
-const nightRange = (ordered: readonly EpisodeJson[], start: EpisodeJson | null, upTo: string | undefined) =>
+const nightRange = (
+  ordered: readonly EpisodeJson[],
+  start: EpisodeJson | null,
+  upTo: string | undefined,
+) =>
   Effect.gen(function* () {
     const from = start === null ? -1 : ordered.indexOf(start)
     if (upTo === undefined) return start === null ? [] : [start]
     const to = ordered.findIndex((e) => e.episode === upTo)
-    if (to === -1) return yield* engineError('invalid_usage', `'${upTo}' não é um episódio numerado da série`)
+    if (to === -1)
+      return yield* engineError(
+        'invalid_usage',
+        `'${upTo}' não é um episódio numerado da série`,
+      )
     return to < from ? [ordered[to]!] : ordered.slice(from, to + 1)
   })
 
-const lineOf = (night: NightEpisodes, e: EpisodeJson, date: string, source: string, rating: number | null): WatchedEpisode => ({
+const lineOf = (
+  night: NightEpisodes,
+  e: EpisodeJson,
+  date: string,
+  source: string,
+  rating: number | null,
+): WatchedEpisode => ({
   date,
   undated: false,
   source,
@@ -668,7 +817,12 @@ export const writeNightEpisodes = (
     const people = [...new Set([...input.people, ...input.attendees])]
     const before = new Map<string, readonly WatchedEpisode[]>()
     for (const person of people) before.set(person, yield* readHistory(person))
-    const kept = new Map([...before].map(([person, lines]) => [person, lines.filter((line) => line.source !== source)]))
+    const kept = new Map(
+      [...before].map(([person, lines]) => [
+        person,
+        lines.filter((line) => line.source !== source),
+      ]),
+    )
     let marked: readonly EpisodeJson[] = []
     if (night !== null) {
       const ordered = yield* orderedEpisodes(db, night.show.id)
@@ -686,7 +840,8 @@ export const writeNightEpisodes = (
       if (night !== null && input.attendees.includes(person))
         for (const e of marked) {
           if (lines.some((line) => line.episode === e.episode)) continue
-          const rating = e === marked.at(-1) ? (night.ratings.get(person) ?? null) : null
+          const rating =
+            e === marked.at(-1) ? (night.ratings.get(person) ?? null) : null
           const line = lineOf(night, e, date, source, rating)
           lines.push(line)
           added.push(line)
@@ -697,7 +852,11 @@ export const writeNightEpisodes = (
       const had = new Map(old.map((line) => [line.episode, line]))
       due.set(person, {
         history: added.filter((line) => !had.has(line.episode)),
-        ratings: added.filter((line) => line.rating !== null && had.get(line.episode)?.rating !== line.rating),
+        ratings: added.filter(
+          (line) =>
+            line.rating !== null &&
+            had.get(line.episode)?.rating !== line.rating,
+        ),
       })
     }
     return { marked, due }
@@ -712,19 +871,32 @@ export const feedbackEpisodes = (input: {
   readonly session: string
   readonly shows?: readonly string[]
   readonly attendees?: readonly string[]
-}): Effect.Effect<{ readonly shows: Readonly<Record<string, ShowEpisodes>> }, EngineError | SqliteError, EngineServices> =>
+}): Effect.Effect<
+  { readonly shows: Readonly<Record<string, ShowEpisodes>> },
+  EngineError | SqliteError,
+  EngineServices
+> =>
   Effect.gen(function* () {
     const { frontmatter } = yield* readSession(input.session)
     const listed = (key: string, field: string) => {
       const value = frontmatter.get(key)
-      return isSequence(value) ? value.map((v) => pyStrValue(isMapping(v) ? (v.get(field) ?? null) : v)) : []
+      return isSequence(value)
+        ? value.map((v) =>
+            pyStrValue(isMapping(v) ? (v.get(field) ?? null) : v),
+          )
+        : []
     }
     const chosen = frontmatter.get('chosen')
-    const shows = input.shows ?? [...listed('recommendation', 'id'), ...(pyTruthy(chosen) ? [pyStrValue(chosen ?? null)] : [])]
+    const shows = input.shows ?? [
+      ...listed('recommendation', 'id'),
+      ...(pyTruthy(chosen) ? [pyStrValue(chosen ?? null)] : []),
+    ]
     const attendees = input.attendees ?? listed('attendees', '')
     const sqlite = yield* Sqlite
     return {
-      shows: yield* sqlite.read((db) => episodesToTell(db, input.session, shows, attendees)),
+      shows: yield* sqlite.read((db) =>
+        episodesToTell(db, input.session, shows, attendees),
+      ),
     }
   })
 
@@ -752,7 +924,9 @@ const SESSION_TABLES = [
 
 /** A frontmatter scalar as sqlite3 binds it: an int as an integer, text
  * as text, None as NULL. */
-const bind = (value: YamlValue | undefined): string | number | bigint | null => {
+const bind = (
+  value: YamlValue | undefined,
+): string | number | bigint | null => {
   if (value === undefined || value === null) return null
   if (isPyInt(value)) return value.int
   if (typeof value === 'boolean') return value ? 1 : 0
@@ -766,13 +940,19 @@ export const ownersOf = (db: Connection, front: YamlMapping) =>
   Effect.gen(function* () {
     const owner = front.get('owner')
     if (pyTruthy(owner)) return new Set([pyStrValue(owner ?? null)])
-    const rows = yield* db.all('SELECT slug FROM pessoas WHERE dono = 1 ORDER BY slug')
+    const rows = yield* db.all(
+      'SELECT slug FROM pessoas WHERE dono = 1 ORDER BY slug',
+    )
     return new Set(rows.map((row) => String(row['slug'])))
   })
 
 /** The `sessoes` row of a Session, with its Presentes and its
  * Recomendação. */
-const insertSession = (db: Connection, id: string, front: YamlMapping): Effect.Effect<void, SqliteError> =>
+const insertSession = (
+  db: Connection,
+  id: string,
+  front: YamlMapping,
+): Effect.Effect<void, SqliteError> =>
   Effect.gen(function* () {
     const rule = front.get('rule')
     const ruleOf = isMapping(rule) ? rule : new Map<string, YamlValue>()
@@ -784,19 +964,31 @@ const insertSession = (db: Connection, id: string, front: YamlMapping): Effect.E
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       pyStrValue(front.get('date') ?? null),
-      ruleName === undefined ? 'padrao' : (DB_RULES[ruleName as RuleName] ?? bind(ruleName)),
+      ruleName === undefined
+        ? 'padrao'
+        : (DB_RULES[ruleName as RuleName] ?? bind(ruleName)),
       bind(ruleOf.get('person')),
       isMapping(context) ? bind(context.get('request')) : null,
       bind(front.get('chosen')),
       bind(front.get('chosen_in_recommendation')),
-      pyTruthy(feedback) && isMapping(feedback) ? pyStrValue(feedback.get('recorded_on') ?? null) : null,
+      pyTruthy(feedback) && isMapping(feedback)
+        ? pyStrValue(feedback.get('recorded_on') ?? null)
+        : null,
     )
     const household = front.get('household')
     if (typeof household === 'string' && household !== '')
-      yield* db.run('INSERT INTO sessao_casa (sessao, casa) VALUES (?, ?)', id, household)
+      yield* db.run(
+        'INSERT INTO sessao_casa (sessao, casa) VALUES (?, ?)',
+        id,
+        household,
+      )
     const attendees = front.get('attendees')
     for (const person of isSequence(attendees) ? attendees : [])
-      yield* db.run('INSERT INTO sessao_presentes (sessao, pessoa) VALUES (?, ?)', id, bind(person))
+      yield* db.run(
+        'INSERT INTO sessao_presentes (sessao, pessoa) VALUES (?, ?)',
+        id,
+        bind(person),
+      )
     const recommendation = front.get('recommendation')
     for (const item of isSequence(recommendation) ? recommendation : [])
       if (isMapping(item))
@@ -812,7 +1004,9 @@ const insertSession = (db: Connection, id: string, front: YamlMapping): Effect.E
  * nor Já visto of the show, whose episodes do (#523). */
 const choseShow = (db: Connection, front: YamlMapping) => {
   const chosen = front.get('chosen')
-  return pyTruthy(chosen) ? isShow(db, pyStrValue(chosen ?? null)) : Effect.succeed(false)
+  return pyTruthy(chosen)
+    ? isShow(db, pyStrValue(chosen ?? null))
+    : Effect.succeed(false)
 }
 
 /** The Session's reactions, and the Notas among them; none of a show. */
@@ -898,7 +1092,8 @@ const insertOwnerFacts = (
 /** Drops all derived rows of this Session before erasing or reloading it. */
 export const clearSession = (db: Connection, id: string) =>
   Effect.gen(function* () {
-    for (const table of SESSION_TABLES) yield* db.run(`DELETE FROM ${table} WHERE sessao = ?`, id)
+    for (const table of SESSION_TABLES)
+      yield* db.run(`DELETE FROM ${table} WHERE sessao = ?`, id)
     yield* db.run('DELETE FROM sessoes WHERE id = ?', id)
   })
 
@@ -920,7 +1115,11 @@ export const dropAbsentSessions = (db: Connection, ids: readonly string[]) =>
 
 /** Replaces one Session's rows with its frontmatter's. Deleted Sessions
  * contribute taste without a Session row or Satisfação reactions. */
-export const syncSession = (db: Connection, id: string, front: YamlMapping): Effect.Effect<void, EngineError | SqliteError> =>
+export const syncSession = (
+  db: Connection,
+  id: string,
+  front: YamlMapping,
+): Effect.Effect<void, EngineError | SqliteError> =>
   Effect.gen(function* () {
     yield* clearSession(db, id)
     if (!isDeleted(front)) yield* insertSession(db, id, front)
@@ -933,7 +1132,11 @@ export const syncSession = (db: Connection, id: string, front: YamlMapping): Eff
  * step `40_sessoes`). Returns the ids, in file order. */
 export const loadSessions = (
   db: Connection,
-): Effect.Effect<ReadonlyArray<string>, EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  ReadonlyArray<string>,
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const erased = new Set(yield* erasedSessionIds)
     for (const id of erased) yield* clearSession(db, id)

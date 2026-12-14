@@ -72,13 +72,21 @@ export class LineSplitter {
   }
 }
 
-const tooLarge = () => new CsvLineError(`field larger than field limit (${FIELD_LIMIT})`)
+const tooLarge = () =>
+  new CsvLineError(`field larger than field limit (${FIELD_LIMIT})`)
 
 const checkLength = (field: string) => {
-  if (field.length > FIELD_LIMIT && Array.from(field).length > FIELD_LIMIT) throw tooLarge()
+  if (field.length > FIELD_LIMIT && Array.from(field).length > FIELD_LIMIT)
+    throw tooLarge()
 }
 
-type State = 'start_record' | 'start_field' | 'in_field' | 'in_quoted_field' | 'quote_in_quoted_field' | 'eat_crnl'
+type State =
+  | 'start_record'
+  | 'start_field'
+  | 'in_field'
+  | 'in_quoted_field'
+  | 'quote_in_quoted_field'
+  | 'eat_crnl'
 
 /** Thrown by `more` when a quoted record runs past the lines fed so far. */
 const NEED_MORE = Symbol('need more lines')
@@ -152,7 +160,10 @@ class RecordMachine {
   private eatCrnl(c: string | null, newline: boolean): void {
     if (newline) return
     if (c === null) this.state = 'start_record'
-    else throw new CsvLineError("new-line character seen in unquoted field - do you need to open the file with newline=''?")
+    else
+      throw new CsvLineError(
+        "new-line character seen in unquoted field - do you need to open the file with newline=''?",
+      )
   }
 
   step(c: string | null): void {
@@ -177,7 +188,10 @@ class RecordMachine {
 /** One record through the state machine, from its first line; more lines
  * come from `more` while a quoted field is open (`undefined` = end of
  * data). */
-const parseRecord = (first: string, more: () => string | undefined): string[] => {
+const parseRecord = (
+  first: string,
+  more: () => string | undefined,
+): string[] => {
   const machine = new RecordMachine()
   let line: string | undefined = first
   for (;;) {
@@ -187,7 +201,8 @@ const parseRecord = (first: string, more: () => string | undefined): string[] =>
     line = more()
     if (line === undefined) {
       // End of data inside a record: not strict, so the field stays.
-      if (machine.field.length > 0 || machine.state === 'in_quoted_field') machine.save()
+      if (machine.field.length > 0 || machine.state === 'in_quoted_field')
+        machine.save()
       return machine.fields
     }
   }
@@ -251,7 +266,9 @@ export class CsvDictRows {
 
   /** The rows of these records as column lookups. A column the header
    * does not name throws Python's `KeyError`. */
-  push(records: readonly CsvRecord[]): Array<(column: string) => string | null> {
+  push(
+    records: readonly CsvRecord[],
+  ): Array<(column: string) => string | null> {
     const rows: Array<(column: string) => string | null> = []
     for (const { fields } of records) {
       if (this.columns === undefined) {
@@ -290,7 +307,9 @@ export async function* gzipBytes(path: string): AsyncGenerator<Buffer> {
 
 /** UTF-8 text, a decoded chunk at a time; invalid UTF-8 throws, as
  * Python's strict decoding does. The BOM stays (`utf-8`, not `utf-8-sig`). */
-export async function* utf8Text(bytes: AsyncIterable<Buffer>): AsyncGenerator<string> {
+export async function* utf8Text(
+  bytes: AsyncIterable<Buffer>,
+): AsyncGenerator<string> {
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   for await (const chunk of bytes) yield decoder.decode(chunk, { stream: true })
   const rest = decoder.decode()
@@ -299,7 +318,9 @@ export async function* utf8Text(bytes: AsyncIterable<Buffer>): AsyncGenerator<st
 
 /** The lines of a text stream (each with its line break), a batch per
  * chunk. */
-export async function* lineBatches(text: AsyncIterable<string>): AsyncGenerator<string[]> {
+export async function* lineBatches(
+  text: AsyncIterable<string>,
+): AsyncGenerator<string[]> {
   const splitter = new LineSplitter()
   for await (const chunk of text) {
     const lines = splitter.push(chunk)
@@ -370,10 +391,11 @@ const CRITERION = 'Q1204187'
 
 /** Wikidata property with a literal value (an id, a spine number) → the
  * edge it becomes: a film with any of them is on the list (#411). */
-export const LIST_EDGES: ReadonlyMap<string, readonly [string, string]> = new Map([
-  ['P9584', ['colecao', CRITERION]],
-  ['P12279', ['colecao', CRITERION]],
-])
+export const LIST_EDGES: ReadonlyMap<string, readonly [string, string]> =
+  new Map([
+    ['P9584', ['colecao', CRITERION]],
+    ['P12279', ['colecao', CRITERION]],
+  ])
 
 /** The age-rating properties (Python's `CLASSIFICACOES`). */
 export const RATING_PROPERTIES: ReadonlySet<string> = new Set([
@@ -415,7 +437,13 @@ export const RATING_PROPERTIES: ReadonlySet<string> = new Set([
 export const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['ids', ['P345', 'P4947', 'P6127', 'P4983', 'P577', 'P4835']],
   ['elenco', ['P161']],
-  ['conteudo', [...[...EDGES.keys()].filter((p) => p !== 'P161' && p !== CREATOR), ...RATING_PROPERTIES]],
+  [
+    'conteudo',
+    [
+      ...[...EDGES.keys()].filter((p) => p !== 'P161' && p !== CREATOR),
+      ...RATING_PROPERTIES,
+    ],
+  ],
   ['atores', ['P345']],
   ['series', ['P31']],
   ['subgeneros', ['P279']],
@@ -425,7 +453,13 @@ export const GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
 
 /** Groups a manifest from before #35 (atores), #48 (subgeneros), #49
  * (series), #411 (colecao) or #509 (criador) does not have. */
-const OPTIONAL_GROUPS: ReadonlySet<string> = new Set(['atores', 'series', 'subgeneros', 'colecao', 'criador'])
+const OPTIONAL_GROUPS: ReadonlySet<string> = new Set([
+  'atores',
+  'series',
+  'subgeneros',
+  'colecao',
+  'criador',
+])
 
 /** A SPARQL term: `{ type, value, ... }`. */
 interface Term {
@@ -437,7 +471,10 @@ interface Term {
 /** One result row: variable → term. */
 export type Binding = Readonly<Record<string, Term | undefined>>
 
-const IRI = ['http://www.wikidata.org/entity/', 'https://www.wikidata.org/entity/']
+const IRI = [
+  'http://www.wikidata.org/entity/',
+  'https://www.wikidata.org/entity/',
+]
 
 /** The QID of a term that is a Wikidata item IRI, or `undefined`. */
 export const qid = (term: Term | undefined): string | undefined => {
@@ -463,7 +500,8 @@ const BACKSLASH = 92
 const COLON = 58
 const COMMA = 44
 
-const incomplete = () => pythonError('ValueError', 'resultado SPARQL ausente ou incompleto')
+const incomplete = () =>
+  pythonError('ValueError', 'resultado SPARQL ausente ou incompleto')
 
 /** Scans a SPARQL JSON result fed in chunks. Each object of
  * `results.bindings` is cut out by its braces and parsed on its own; the
@@ -515,7 +553,9 @@ class SparqlScanner {
     else if (c === QUOTE) {
       this.inString = false
       if (this.stringStart >= 0) {
-        this.lastKey = JSON.parse(this.buffer.slice(this.stringStart, this.at + 1)) as string
+        this.lastKey = JSON.parse(
+          this.buffer.slice(this.stringStart, this.at + 1),
+        ) as string
         this.stringStart = -1
       }
     }
@@ -532,9 +572,18 @@ class SparqlScanner {
 
   private openContainer(c: number, depth: number): void {
     const inBindings =
-      c === OPEN_BRACE && depth === 3 && this.stack[2]!.kind === OPEN_BRACKET && this.path() === 'results.bindings'
+      c === OPEN_BRACE &&
+      depth === 3 &&
+      this.stack[2]!.kind === OPEN_BRACKET &&
+      this.path() === 'results.bindings'
     if (inBindings) this.itemStart = this.at
-    if (c === OPEN_BRACKET && depth === 2 && this.path() === 'results' && this.lastKey === 'bindings') this.bindings = true
+    if (
+      c === OPEN_BRACKET &&
+      depth === 2 &&
+      this.path() === 'results' &&
+      this.lastKey === 'bindings'
+    )
+      this.bindings = true
     this.stack.push({
       kind: c,
       key: depth === 0 ? undefined : this.lastKey,
@@ -545,7 +594,9 @@ class SparqlScanner {
   private closeContainer(out: Binding[]): void {
     this.stack.pop()
     if (this.itemStart >= 0 && this.stack.length === 3) {
-      out.push(JSON.parse(this.buffer.slice(this.itemStart, this.at + 1)) as Binding)
+      out.push(
+        JSON.parse(this.buffer.slice(this.itemStart, this.at + 1)) as Binding,
+      )
       this.count += 1
       this.itemStart = -1
     }
@@ -568,11 +619,19 @@ class SparqlScanner {
         this.inString = true
         // Keys and values of the first two levels are short: keep them.
         if (depth <= 2 && this.itemStart < 0) this.stringStart = this.at
-      } else if (c === OPEN_BRACE || c === OPEN_BRACKET) this.openContainer(c, depth)
-      else if (c === CLOSE_BRACE || c === CLOSE_BRACKET) this.closeContainer(out)
+      } else if (c === OPEN_BRACE || c === OPEN_BRACKET)
+        this.openContainer(c, depth)
+      else if (c === CLOSE_BRACE || c === CLOSE_BRACKET)
+        this.closeContainer(out)
       else if (c === COMMA || c === COLON) {
-        if (c === COMMA && this.stack.at(-1)?.kind === OPEN_BRACE) this.lastKey = undefined
-      } else if (depth <= 2 && this.itemStart < 0 && this.numberStart < 0 && /[0-9-]/.test(buffer[this.at]!))
+        if (c === COMMA && this.stack.at(-1)?.kind === OPEN_BRACE)
+          this.lastKey = undefined
+      } else if (
+        depth <= 2 &&
+        this.itemStart < 0 &&
+        this.numberStart < 0 &&
+        /[0-9-]/.test(buffer[this.at]!)
+      )
         this.numberStart = this.at
     }
     return out
@@ -590,18 +649,25 @@ class SparqlScanner {
  * per chunk. A result with no `results.bindings`, cut short, or with fewer
  * rows than QLever's `meta.result-size-total` throws Python's
  * `ValueError`. */
-export async function* sparqlBindings(bytes: AsyncIterable<Buffer>): AsyncGenerator<Binding[]> {
+export async function* sparqlBindings(
+  bytes: AsyncIterable<Buffer>,
+): AsyncGenerator<Binding[]> {
   const scanner = new SparqlScanner()
   for await (const text of utf8Text(bytes)) {
     const rows = scanner.push(text)
     if (rows.length > 0) yield rows
   }
   scanner.end()
-  if (!scanner.bindings || (scanner.expected !== undefined && scanner.expected !== scanner.count)) throw incomplete()
+  if (
+    !scanner.bindings ||
+    (scanner.expected !== undefined && scanner.expected !== scanner.count)
+  )
+    throw incomplete()
 }
 
 /** `linhas`: the rows of a gzipped SPARQL JSON result, a batch per chunk. */
-export const sparqlRows = (path: string): AsyncGenerator<Binding[]> => sparqlBindings(gzipBytes(path))
+export const sparqlRows = (path: string): AsyncGenerator<Binding[]> =>
+  sparqlBindings(gzipBytes(path))
 
 /** Where `atualizar` asks first, and the per-property fallback. */
 export const QLEVER = 'https://qlever.dev/api/wikidata'
@@ -621,7 +687,8 @@ const SERIES = [FILM_SERIES, MEDIA_FRANCHISE]
 
 /** `?x` is a film, or a TV series (under Q5398426) with an IMDb id: the
  * Catálogo's Séries de TV get the same edges as films (#509, map #460). */
-const title = (x: string): string => `{ ${x} wdt:P31 wd:Q11424 } UNION { ${x} wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P345 [] }`
+const title = (x: string): string =>
+  `{ ${x} wdt:P31 wd:Q11424 } UNION { ${x} wdt:P31/wdt:P279* wd:Q5398426 ; wdt:P345 [] }`
 
 const SCOPES: Readonly<Record<string, string>> = {
   ids: `${title('?item')} UNION { ?item wdt:P6127 ?slug }`,
@@ -640,7 +707,10 @@ const EXTRA_VARIABLES: Readonly<Record<string, string>> = {
 }
 
 /** `consulta`: the SPARQL query of a group, for some of its properties. */
-export const groupQuery = (group: string, properties: readonly string[]): string => `${PREFIXES}
+export const groupQuery = (
+  group: string,
+  properties: readonly string[],
+): string => `${PREFIXES}
 SELECT DISTINCT ?item ?p ?valor${EXTRA_VARIABLES[group] ?? ''} WHERE {
     ${SCOPES[group] ?? title('?item')}
     VALUES ?p { ${properties.map((p) => `wdt:${p}`).join(' ')} }
@@ -664,16 +734,25 @@ SELECT ?valor ?pt ?ptbr ?en ?mul ?codigo WHERE {
 // title.principals has close to 100 million lines.
 
 const body = (line: string): string => {
-  const end = line.endsWith('\r\n') ? line.length - 2 : line.endsWith('\n') || line.endsWith('\r') ? line.length - 1 : line.length
+  const end = line.endsWith('\r\n')
+    ? line.length - 2
+    : line.endsWith('\n') || line.endsWith('\r')
+      ? line.length - 1
+      : line.length
   return line.slice(0, end)
 }
 
 /** The fields at `indexes` (ascending order not required) of one line. */
-const cut = (line: string, wanted: readonly number[], last: number): string[] => {
+const cut = (
+  line: string,
+  wanted: readonly number[],
+  last: number,
+): string[] => {
   const fields: string[] = []
   let start = 0
   for (let field = 0; field <= last; field++) {
-    if (start > line.length) throw pythonError('IndexError', 'list index out of range')
+    if (start > line.length)
+      throw pythonError('IndexError', 'list index out of range')
     let end = line.indexOf('\t', start)
     if (end < 0) end = line.length
     fields.push(line.slice(start, end))
@@ -683,7 +762,10 @@ const cut = (line: string, wanted: readonly number[], last: number): string[] =>
 }
 
 /** The named columns of each row after the header, a batch per chunk. */
-export async function* tsvColumns(path: string, columns: readonly string[]): AsyncGenerator<string[][]> {
+export async function* tsvColumns(
+  path: string,
+  columns: readonly string[],
+): AsyncGenerator<string[][]> {
   let indexes: number[] | undefined
   let last = 0
   for await (const lines of lineBatches(utf8Text(gzipBytes(path)))) {
@@ -694,14 +776,19 @@ export async function* tsvColumns(path: string, columns: readonly string[]): Asy
         const header = text === '' ? [] : text.split('\t')
         indexes = columns.map((column) => {
           const at = header.indexOf(column)
-          if (at < 0) throw pythonError('ValueError', `${pyReprStr(column)} is not in list`)
+          if (at < 0)
+            throw pythonError(
+              'ValueError',
+              `${pyReprStr(column)} is not in list`,
+            )
           return at
         })
         last = Math.max(...indexes)
         continue
       }
       // A blank line is an empty record: indexing it fails, as in Python.
-      if (text === '') throw pythonError('IndexError', 'list index out of range')
+      if (text === '')
+        throw pythonError('IndexError', 'list index out of range')
       rows.push(cut(text, indexes, last))
     }
     if (rows.length > 0) yield rows
@@ -753,8 +840,12 @@ const isEdition = (value: unknown): value is Edition => {
  * Python's `ValueError`. */
 export const parseCompetitions = (text: string): ReadonlyArray<Edition> => {
   const parsed: unknown = JSON.parse(text)
-  const editions = typeof parsed === 'object' && parsed !== null && 'editions' in parsed ? parsed.editions : undefined
-  if (!Array.isArray(editions) || !editions.every(isEdition)) throw pythonError('ValueError', `${COMPETITIONS} fora do formato`)
+  const editions =
+    typeof parsed === 'object' && parsed !== null && 'editions' in parsed
+      ? parsed.editions
+      : undefined
+  if (!Array.isArray(editions) || !editions.every(isEdition))
+    throw pythonError('ValueError', `${COMPETITIONS} fora do formato`)
   return editions
 }
 
@@ -796,14 +887,21 @@ const OVERRIDES: ReadonlyMap<string, 'none' | 'lead'> = new Map([
 
 const HEADING = /^(={2,6})\s*(.*?)\s*\1\s*$/gm
 const JUDGED = /jur|award|prize|winner/i
-const SKIP = /out of|short|jury|juries|award|prize|cin[ée]fondation|orizzonti|horizons|first feature|debut|classics|un certain/i
-const COMPETITION = /competition|concorso|venezia \d+|official selection|feature films|films? (in|selected)/i
+const SKIP =
+  /out of|short|jury|juries|award|prize|cin[ée]fondation|orizzonti|horizons|first feature|debut|classics|un certain/i
+const COMPETITION =
+  /competition|concorso|venezia \d+|official selection|feature films|films? (in|selected)/i
 const LINK = /\[\[([^|\]#]+)(?:#[^|\]]*)?(?:\|[^\]]*)?\]\]/
 
 /** A heading's text without markup: tags, italics, and links as their
  * label. */
 const plain = (text: string): string =>
-  text.replace(/<[^>]+>|''+|\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, (_, label: string | undefined) => label ?? '').trim()
+  text
+    .replace(
+      /<[^>]+>|''+|\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g,
+      (_, label: string | undefined) => label ?? '',
+    )
+    .trim()
 
 interface Heading {
   readonly start: number
@@ -830,7 +928,10 @@ interface Section {
  * and not a side section; an official selection with sub-sections narrows
  * to its competition one. `lead` keeps only the text before the first
  * sub-section. */
-const competitionSection = (text: string, lead = false): Section | undefined => {
+const competitionSection = (
+  text: string,
+  lead = false,
+): Section | undefined => {
   const headings = headingsOf(text)
   let parent = ''
   for (const [index, heading] of headings.entries()) {
@@ -838,7 +939,9 @@ const competitionSection = (text: string, lead = false): Section | undefined => 
     if (JUDGED.test(parent) || JUDGED.test(heading.text)) continue
     if (!COMPETITION.test(heading.text) || SKIP.test(heading.text)) continue
     const next = headings.slice(index + 1)
-    const end = (lead ? next[0] : next.find((h) => h.level <= heading.level))?.start ?? text.length
+    const end =
+      (lead ? next[0] : next.find((h) => h.level <= heading.level))?.start ??
+      text.length
     const body = text.slice(heading.end, end)
     if (!lead && headingsOf(body).length > 0) {
       const inner = competitionSection(body)
@@ -860,13 +963,17 @@ const TABLE_ATTRIBUTES = ['style', 'rowspan', 'class']
  * namespaces fall out. */
 const filmLinks = (body: string): ReadonlyArray<string> => {
   const found = new Set<string>()
-  for (const match of body.matchAll(/''+\s*\[\[([^|\]#]+)/g)) found.add(match[1]!.trim())
-  for (const match of body.matchAll(/\[\[([^|\]#]+)[^\]]*\]\]\s*''/g)) found.add(match[1]!.trim())
+  for (const match of body.matchAll(/''+\s*\[\[([^|\]#]+)/g))
+    found.add(match[1]!.trim())
+  for (const match of body.matchAll(/\[\[([^|\]#]+)[^\]]*\]\]\s*''/g))
+    found.add(match[1]!.trim())
   for (const row of body.split(/\n\|-/)) {
     const cells = row.split(/\n\||\|\|/).filter((cell) => cell.trim() !== '')
     const first = cells[0]
     if (first === undefined) continue
-    const cell = TABLE_ATTRIBUTES.some((a) => first.trimStart().startsWith(a)) ? (cells[1] ?? '') : first
+    const cell = TABLE_ATTRIBUTES.some((a) => first.trimStart().startsWith(a))
+      ? (cells[1] ?? '')
+      : first
     const link = LINK.exec(cell)
     if (link) found.add(link[1]!.trim())
   }
@@ -924,7 +1031,8 @@ const landing = (parts: ReadonlyArray<QueryPart>) => {
 
 const batches = <A>(items: ReadonlyArray<A>): A[][] => {
   const out: A[][] = []
-  for (let at = 0; at < items.length; at += BATCH) out.push(items.slice(at, at + BATCH))
+  for (let at = 0; at < items.length; at += BATCH)
+    out.push(items.slice(at, at + BATCH))
   return out
 }
 
@@ -941,8 +1049,11 @@ const articlesOf = (rows: ReadonlyArray<Binding>): ReadonlyArray<Article> => {
     const festival = qid(row['festival'])
     const edition = qid(row['edition'])
     const url = row['article']?.value
-    if (festival === undefined || edition === undefined || url === undefined) continue
-    const title = decodeURIComponent(url.slice(url.indexOf('/wiki/') + 6)).replaceAll('_', ' ')
+    if (festival === undefined || edition === undefined || url === undefined)
+      continue
+    const title = decodeURIComponent(
+      url.slice(url.indexOf('/wiki/') + 6),
+    ).replaceAll('_', ' ')
     if (!byTitle.has(title)) byTitle.set(title, { festival, edition, title })
   }
   return [...byTitle.values()].sort((a, b) => compare(a.title, b.title))
@@ -1016,8 +1127,10 @@ const itemsOf = <E>(
       const byTitle = new Map<string, string>()
       for (const part of parts)
         for (const page of part.pages) {
-          const item = (page['pageprops'] as { wikibase_item?: unknown })?.wikibase_item
-          if (typeof item === 'string' && QID.test(item)) byTitle.set(String(page['title']), item)
+          const item = (page['pageprops'] as { wikibase_item?: unknown })
+            ?.wikibase_item
+          if (typeof item === 'string' && QID.test(item))
+            byTitle.set(String(page['title']), item)
         }
       const land = landing(parts)
       for (const title of batch) {
@@ -1047,12 +1160,23 @@ export const buildCompetitions = <E>(
       const page = pages.get(article.title)
       if (page === undefined) continue
       const override = OVERRIDES.get(article.title)
-      sections.set(article.title, override === 'none' ? undefined : competitionSection(page.text, override === 'lead'))
+      sections.set(
+        article.title,
+        override === 'none'
+          ? undefined
+          : competitionSection(page.text, override === 'lead'),
+      )
     }
     const linksOf = new Map(
-      [...sections].map(([title, section]) => [title, section === undefined ? [] : filmLinks(section.body)]),
+      [...sections].map(([title, section]) => [
+        title,
+        section === undefined ? [] : filmLinks(section.body),
+      ]),
     )
-    const items = yield* itemsOf(api, [...new Set([...linksOf.values()].flat())].sort(compare))
+    const items = yield* itemsOf(
+      api,
+      [...new Set([...linksOf.values()].flat())].sort(compare),
+    )
     return articles.flatMap((article): Edition[] => {
       const page = pages.get(article.title)
       if (page === undefined) return []
@@ -1122,7 +1246,8 @@ export const wikidataName = (group: string, property?: string): string =>
   `wikidata-${group}${property === undefined ? '' : `-${property}`}.json.gz`
 
 /** Where a pinned dump sits. */
-export const dumpPath = (catalog: string, name: string, dump: Dump): string => join(catalog, dump.sha256, name)
+export const dumpPath = (catalog: string, name: string, dump: Dump): string =>
+  join(catalog, dump.sha256, name)
 
 const sha256 = (path: string): string => {
   const hash = createHash('sha256')
@@ -1151,13 +1276,15 @@ const difference = (a: ReadonlySet<string>, b: Iterable<string>) => {
   return out
 }
 
-const subset = (a: Iterable<string>, b: ReadonlySet<string>) => [...a].every((x) => b.has(x))
+const subset = (a: Iterable<string>, b: ReadonlySet<string>) =>
+  [...a].every((x) => b.has(x))
 
 /** The manifest names every dump the catalog needs, and no other. */
 const checkNames = (names: ReadonlySet<string>): void => {
   const required = new Set([IMDB_BASICS, IMDB_RATINGS, LABELS])
   if (GROUPLENS.some((name) => names.has(name))) {
-    if (!GROUPLENS.every((name) => names.has(name))) throw new Invalid('faltam dumps da GroupLens')
+    if (!GROUPLENS.every((name) => names.has(name)))
+      throw new Invalid('faltam dumps da GroupLens')
     for (const name of GROUPLENS) required.add(name)
   }
   let rest = difference(names, [
@@ -1172,28 +1299,42 @@ const checkNames = (names: ReadonlySet<string>): void => {
     TMDB_EXTRAS,
     EMBEDDINGS,
   ])
-  if (!subset(required, names)) throw new Invalid('faltam os dumps do IMDb ou os rótulos do Wikidata')
+  if (!subset(required, names))
+    throw new Invalid('faltam os dumps do IMDb ou os rótulos do Wikidata')
   for (const [group, properties] of GROUPS) {
     const main = wikidataName(group)
-    const groupNames = names.has(main) ? [main] : properties.map((p) => wikidataName(group, p))
-    if (OPTIONAL_GROUPS.has(group) && !groupNames.some((n) => rest.has(n))) continue
-    if (!subset(groupNames, rest)) throw new Invalid(`faltam dumps do Wikidata (${group})`)
+    const groupNames = names.has(main)
+      ? [main]
+      : properties.map((p) => wikidataName(group, p))
+    if (OPTIONAL_GROUPS.has(group) && !groupNames.some((n) => rest.has(n)))
+      continue
+    if (!subset(groupNames, rest))
+      throw new Invalid(`faltam dumps do Wikidata (${group})`)
     rest = difference(rest, groupNames)
   }
-  if (rest.size > 0) throw new Invalid(`dumps desconhecidos: ${[...rest].sort().join(', ')}`)
+  if (rest.size > 0)
+    throw new Invalid(`dumps desconhecidos: ${[...rest].sort().join(', ')}`)
 }
 
 /** One dump of the manifest, its file checked against its SHA-256. */
 const checkDump = (name: string, value: unknown, catalog: string): Dump => {
   const dump = value as Record<string, unknown>
-  if (typeof dump !== 'object' || dump === null) throw new Invalid(`${name} is not an object`)
-  for (const key of ['sha256', 'date'] as const) if (!(key in dump)) throw new Invalid(pyReprStr(key))
+  if (typeof dump !== 'object' || dump === null)
+    throw new Invalid(`${name} is not an object`)
+  for (const key of ['sha256', 'date'] as const)
+    if (!(key in dump)) throw new Invalid(pyReprStr(key))
   const { sha256: pinned, date, source } = dump
   if (typeof date !== 'string' || pyIsoDate(date) === null)
     throw new Invalid(`Invalid isoformat string: ${pyReprStr(String(date))}`)
-  if (typeof pinned !== 'string' || !/^[0-9a-f]{64}$/.test(pinned)) throw new Invalid(`SHA-256 inválido para ${name}`)
+  if (typeof pinned !== 'string' || !/^[0-9a-f]{64}$/.test(pinned))
+    throw new Invalid(`SHA-256 inválido para ${name}`)
   const entry: Dump = {
-    source: typeof source === 'string' ? source : source === undefined ? undefined : JSON.stringify(source),
+    source:
+      typeof source === 'string'
+        ? source
+        : source === undefined
+          ? undefined
+          : JSON.stringify(source),
     date,
     sha256: pinned,
   }
@@ -1205,23 +1346,39 @@ const checkDump = (name: string, value: unknown, catalog: string): Dump => {
 
 const check = (manifest: string, catalog: string): Dumps => {
   const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8'))
-  const raw = typeof parsed === 'object' && parsed !== null && 'dumps' in parsed ? parsed.dumps : undefined
+  const raw =
+    typeof parsed === 'object' && parsed !== null && 'dumps' in parsed
+      ? parsed.dumps
+      : undefined
   if (raw === undefined) throw new Invalid("'dumps'")
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new Invalid('dumps is not an object')
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+    throw new Invalid('dumps is not an object')
   const entries = Object.entries(raw as Record<string, unknown>)
   checkNames(new Set(entries.map(([name]) => name)))
   const dumps = new Map<string, Dump>()
-  for (const [name, value] of entries) dumps.set(name, checkDump(name, value, catalog))
+  for (const [name, value] of entries)
+    dumps.set(name, checkDump(name, value, catalog))
   return dumps
 }
 
 /** `ler`: the manifest's dumps, each file checked against its SHA-256. */
-export const readVersions = (manifest: string, catalog: string): Effect.Effect<Dumps, EngineError> =>
+export const readVersions = (
+  manifest: string,
+  catalog: string,
+): Effect.Effect<Dumps, EngineError> =>
   Effect.gen(function* () {
-    if (!isFile(manifest)) return yield* engineError('missing_versions', `manifesto ausente em ${manifest}. Rode atualizar.`)
+    if (!isFile(manifest))
+      return yield* engineError(
+        'missing_versions',
+        `manifesto ausente em ${manifest}. Rode atualizar.`,
+      )
     return yield* Effect.try({
       try: () => check(manifest, catalog),
-      catch: (error) => engineError('invalid_versions', `${manifest}: ${error instanceof Error ? error.message : String(error)}`),
+      catch: (error) =>
+        engineError(
+          'invalid_versions',
+          `${manifest}: ${error instanceof Error ? error.message : String(error)}`,
+        ),
     })
   })
 
@@ -1237,11 +1394,17 @@ const sortedKeys = (value: unknown): unknown =>
     : value
 
 /** `versoes.gravar`: the manifest, replaced at once. */
-export const writeManifest = (path: string, dumps: Readonly<Record<string, unknown>>) => {
+export const writeManifest = (
+  path: string,
+  dumps: Readonly<Record<string, unknown>>,
+) => {
   mkdirSync(dirname(path), { recursive: true })
   const temporary = join(dirname(path), `.${basename(path)}.${process.pid}`)
   try {
-    writeFileSync(temporary, `${JSON.stringify(sortedKeys({ dumps }), null, 2)}\n`)
+    writeFileSync(
+      temporary,
+      `${JSON.stringify(sortedKeys({ dumps }), null, 2)}\n`,
+    )
     renameSync(temporary, path)
   } finally {
     rmSync(temporary, { force: true })
@@ -1278,7 +1441,10 @@ const read = (fd: number, position: number, length: number): Buffer => {
 
 /** The sizes and offset of a ZIP64 extra field, for the 32-bit fields that
  * hold 0xFFFFFFFF. */
-const zip64 = (extra: Buffer, sizes: { size: number; compressedSize: number; headerOffset: number }) => {
+const zip64 = (
+  extra: Buffer,
+  sizes: { size: number; compressedSize: number; headerOffset: number },
+) => {
   let at = 0
   while (at + 4 <= extra.length) {
     const id = extra.readUInt16LE(at)
@@ -1322,7 +1488,8 @@ const locateDirectory = (fd: number) => {
     if (bytes.readUInt32LE(0) === EOCD64_LOCATOR) {
       const at = Number(bytes.readBigUInt64LE(8))
       const record = read(fd, at, 56)
-      if (record.readUInt32LE(0) !== EOCD64) throw badZip('Corrupt zip64 end of central directory locator')
+      if (record.readUInt32LE(0) !== EOCD64)
+        throw badZip('Corrupt zip64 end of central directory locator')
       size = Number(record.readBigUInt64LE(40))
       offset = Number(record.readBigUInt64LE(48))
       directoryEnd = locator - 56
@@ -1347,7 +1514,10 @@ const findMember = (fd: number, name: string): Member => {
     const nameLength = directory.readUInt16LE(at + 28)
     const extraLength = directory.readUInt16LE(at + 30)
     const commentLength = directory.readUInt16LE(at + 32)
-    const entryName = decodeName(directory.subarray(at + 46, at + 46 + nameLength), (flags & 0x800) !== 0)
+    const entryName = decodeName(
+      directory.subarray(at + 46, at + 46 + nameLength),
+      (flags & 0x800) !== 0,
+    )
     if (entryName === name) {
       const sizes = {
         size: directory.readUInt32LE(at + 24),
@@ -1366,24 +1536,42 @@ const findMember = (fd: number, name: string): Member => {
     }
     at += 46 + nameLength + extraLength + commentLength
   }
-  if (found === undefined) throw pythonError('KeyError', `"There is no item named ${pyReprStr(name)} in the archive"`)
+  if (found === undefined)
+    throw pythonError(
+      'KeyError',
+      `"There is no item named ${pyReprStr(name)} in the archive"`,
+    )
   return found
 }
 
 /** Where the member's data starts, after its local header. */
 const dataStart = (fd: number, name: string, member: Member): number => {
   const header = read(fd, member.headerOffset, 30)
-  if (header.length < 30 || header.readUInt32LE(0) !== LOCAL) throw badZip('Bad magic number for file header')
+  if (header.length < 30 || header.readUInt32LE(0) !== LOCAL)
+    throw badZip('Bad magic number for file header')
   const nameLength = header.readUInt16LE(26)
   const extraLength = header.readUInt16LE(28)
-  const headerName = decodeName(read(fd, member.headerOffset + 30, nameLength), (member.flags & 0x800) !== 0)
-  if (headerName !== name) throw badZip(`File name in directory ${pyReprStr(name)} and header ${pyReprStr(headerName)} differ.`)
-  if (member.flags & 0x1) throw new ZipError('runtime', `File ${pyReprStr(name)} is encrypted, password required for extraction`)
+  const headerName = decodeName(
+    read(fd, member.headerOffset + 30, nameLength),
+    (member.flags & 0x800) !== 0,
+  )
+  if (headerName !== name)
+    throw badZip(
+      `File name in directory ${pyReprStr(name)} and header ${pyReprStr(headerName)} differ.`,
+    )
+  if (member.flags & 0x1)
+    throw new ZipError(
+      'runtime',
+      `File ${pyReprStr(name)} is encrypted, password required for extraction`,
+    )
   return member.headerOffset + 30 + nameLength + extraLength
 }
 
 /** The bytes of member `name` of the ZIP at `path`, a chunk at a time. */
-export async function* zipMember(path: string, name: string): AsyncGenerator<Buffer> {
+export async function* zipMember(
+  path: string,
+  name: string,
+): AsyncGenerator<Buffer> {
   const fd = openSync(path, 'r')
   let member: Member
   let start: number
@@ -1393,7 +1581,10 @@ export async function* zipMember(path: string, name: string): AsyncGenerator<Buf
   } finally {
     closeSync(fd)
   }
-  if (member.method !== 0 && member.method !== 8) throw new Error('NotImplementedError: That compression method is not supported')
+  if (member.method !== 0 && member.method !== 8)
+    throw new Error(
+      'NotImplementedError: That compression method is not supported',
+    )
   if (member.compressedSize === 0) {
     if (member.crc !== 0) throw badZip(`Bad CRC-32 for file ${pyReprStr(name)}`)
     return

@@ -6,16 +6,34 @@
 // control under 44×44 (`tap-targets.ts`). Runs with `pnpm test:stories`,
 // outside `pnpm test`: the browser is heavy.
 import { composeStories } from '@storybook/react-vite'
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vite-plus/test'
 import { userEvent } from 'vite-plus/test/browser/context'
 import { setRealKeyboard } from '../../ui/press-key.fixture'
 import { axeBothThemes } from './axe'
 import { smallTapTargets } from './tap-targets'
 
-const MODULES = import.meta.glob<Parameters<typeof composeStories>[0]>('../../ui/ds/**/*.stories.tsx', { eager: true })
+const MODULES = import.meta.glob<Parameters<typeof composeStories>[0]>(
+  '../../ui/ds/**/*.stories.tsx',
+  { eager: true },
+)
 
 /** A console call as text, with each error's message. */
-const asText = (call: unknown[]) => call.map((value) => (value instanceof Error ? `${value.name}: ${value.message}` : String(value))).join(' ')
+const asText = (call: unknown[]) =>
+  call
+    .map((value) =>
+      value instanceof Error
+        ? `${value.name}: ${value.message}`
+        : String(value),
+    )
+    .join(' ')
 
 // A play's key is Chrome's own keyboard (#1450): its events are the
 // trusted ones a person's are.
@@ -52,6 +70,8 @@ describe.each(FILES)('%s', (_file, mod) => {
     expect(story.parameters.tapTargets ? smallTapTargets() : []).toEqual([])
     const violations = story.parameters.axe ? await axeBothThemes() : []
     expect(violations).toEqual([])
-    expect([...errors.mock.calls, ...warnings.mock.calls].map(asText)).toEqual([])
+    expect([...errors.mock.calls, ...warnings.mock.calls].map(asText)).toEqual(
+      [],
+    )
   })
 })

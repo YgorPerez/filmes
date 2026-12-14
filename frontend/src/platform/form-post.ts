@@ -2,13 +2,16 @@ import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import type { MutationFields } from '#/content/form-fields'
 import type { ErrorOutput } from '@filmes/engine'
 
-export type Result = { to: string; status?: never; message?: never; value?: never } | { status: number; message?: string; to?: never; value?: never }
+export type Result =
+  | { to: string; status?: never; message?: never; value?: never }
+  | { status: number; message?: string; to?: never; value?: never }
 export const destination = (to: string): Result => ({ to })
 export const rejected = (message: string, status: number): Result => ({
   message,
   status,
 })
-export const isResult = (value: object | null): value is Result => value !== null && ('to' in value || 'status' in value)
+export const isResult = (value: object | null): value is Result =>
+  value !== null && ('to' in value || 'status' in value)
 
 export function requestContext() {
   const http = getRequest()
@@ -25,7 +28,8 @@ export function context(fields: URLSearchParams | FormData, search = '') {
 }
 
 export function parameter(value: unknown) {
-  if (typeof value !== 'string' || !value || /[/\\\0]/.test(value)) throw new Error('Invalid parameter')
+  if (typeof value !== 'string' || !value || /[/\\\0]/.test(value))
+    throw new Error('Invalid parameter')
   return value
 }
 
@@ -44,15 +48,23 @@ export type Mutation = {
   search: URLSearchParams
 }
 /** The page gate does not cover mutations. Never take identity or origin from the payload. */
-export function authorize<Owner extends object>(request: Pick<Mutation, 'headers'>, owner: Owner | null, origin: string | undefined): Owner | Result {
+export function authorize<Owner extends object>(
+  request: Pick<Mutation, 'headers'>,
+  owner: Owner | null,
+  origin: string | undefined,
+): Owner | Result {
   if (!owner) return destination('/entrar')
-  if (request.headers.get('origin') !== origin) return rejected('Origem recusada', 403)
+  if (request.headers.get('origin') !== origin)
+    return rejected('Origem recusada', 403)
   return owner
 }
 // Storybook loads the form helpers without Start's server transform. Resolve
 // the account and environment only when a server handler needs them.
 export async function identity(request: Request) {
-  const [{ currentOwner }, { serverEnv }] = await Promise.all([import('./owners'), import('./server-env')])
+  const [{ currentOwner }, { serverEnv }] = await Promise.all([
+    import('./owners'),
+    import('./server-env'),
+  ])
   return { owner: await currentOwner(request), origin: serverEnv().APP_ORIGIN }
 }
 
@@ -63,7 +75,9 @@ const BUSY = /database is (locked|busy)/
 
 /** `falha` or `indisponivel` for an engine error a form has no reason of
  * its own for. */
-export function failureOf(outcome: { output: ErrorOutput }): 'falha' | 'indisponivel' {
+export function failureOf(outcome: {
+  output: ErrorOutput
+}): 'falha' | 'indisponivel' {
   const { code, message } = outcome.output.error
   return BROKEN.has(code) && !BUSY.test(message) ? 'falha' : 'indisponivel'
 }

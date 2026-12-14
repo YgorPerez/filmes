@@ -1,5 +1,9 @@
 import { Effect, Schema } from 'effect'
-import { Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { SLIDERS, type SliderName, resolveMoods } from './preferences.ts'
 import { readConstraints } from './constraints/index.ts'
 import type { RecommendRequest } from './recommend.ts'
@@ -44,36 +48,54 @@ const STEPS = 5
 const RETIRED: ReadonlySet<string> = new Set(['variety'])
 
 /** `panel` without the steps of retired sliders. */
-export const withoutRetired = <P extends Readonly<Record<string, unknown>>>(panel: P): P =>
-  Object.fromEntries(Object.entries(panel).filter(([name]) => !RETIRED.has(name))) as P
+export const withoutRetired = <P extends Readonly<Record<string, unknown>>>(
+  panel: P,
+): P =>
+  Object.fromEntries(
+    Object.entries(panel).filter(([name]) => !RETIRED.has(name)),
+  ) as P
 
 const PanelToml = Schema.Record(
   Schema.String,
   Schema.Struct({
     label: Schema.String,
     default: Schema.Int,
-    steps: Schema.Array(Schema.Struct({ label: Schema.String, value: Schema.Finite })),
+    steps: Schema.Array(
+      Schema.Struct({ label: Schema.String, value: Schema.Finite }),
+    ),
   }),
 )
 
 const isStep = (value: unknown): value is PanelStepNumber =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= STEPS
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= 1 &&
+  value <= STEPS
 
-const refuse = (why: string) => engineError('invalid_config', `panel.toml: ${why}`)
+const refuse = (why: string) =>
+  engineError('invalid_config', `panel.toml: ${why}`)
 
 /** Every slider, in the panel's order, as `panel.toml` gives it. A slider
  * without its table, a table of no slider or a slider without 5 steps is
  * `invalid_config`. */
-export const panelSliders: Effect.Effect<ReadonlyArray<PanelSlider>, EngineError, Environment> = Effect.gen(function* () {
+export const panelSliders: Effect.Effect<
+  ReadonlyArray<PanelSlider>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
   const table = yield* (yield* Environment).readConfig('panel', PanelToml)
   const names: ReadonlyArray<string> = SLIDERS.map((s) => s.name)
-  for (const name of Object.keys(table)) if (!names.includes(name)) return yield* refuse(`a régua '${name}' não existe no motor`)
+  for (const name of Object.keys(table))
+    if (!names.includes(name))
+      return yield* refuse(`a régua '${name}' não existe no motor`)
   const sliders: PanelSlider[] = []
   for (const { name } of SLIDERS) {
     const slider = table[name]
     if (slider === undefined) return yield* refuse(`falta a régua '${name}'`)
-    if (slider.steps.length !== STEPS) return yield* refuse(`a régua '${name}' precisa de ${STEPS} passos`)
-    if (!isStep(slider.default)) return yield* refuse(`o passo padrão de '${name}' vai de 1 a ${STEPS}`)
+    if (slider.steps.length !== STEPS)
+      return yield* refuse(`a régua '${name}' precisa de ${STEPS} passos`)
+    if (!isStep(slider.default))
+      return yield* refuse(`o passo padrão de '${name}' vai de 1 a ${STEPS}`)
     sliders.push({
       name,
       label: slider.label,
@@ -112,12 +134,18 @@ export const resolvePanel = (
           'invalid_usage',
           `o Painel não tem a régua '${name}'. As réguas são ${sliders.map((s) => s.name).join(', ')}.`,
         )
-      if (!isStep(step)) return yield* engineError('invalid_usage', `a régua '${name}' vai de 1 a ${STEPS}, não ${String(step)}`)
+      if (!isStep(step))
+        return yield* engineError(
+          'invalid_usage',
+          `a régua '${name}' vai de 1 a ${STEPS}, não ${String(step)}`,
+        )
     }
     const steps: Partial<Record<SliderName, PanelStepNumber>> = {}
     const values = new Map<SliderName, number>()
     for (const slider of sliders) {
-      const step = (known[slider.name] as PanelStepNumber | undefined) ?? slider.defaultStep
+      const step =
+        (known[slider.name] as PanelStepNumber | undefined) ??
+        slider.defaultStep
       if (step !== slider.defaultStep) steps[slider.name] = step
       values.set(slider.name, slider.steps[step - 1]?.value ?? 0)
     }
@@ -208,7 +236,9 @@ const PresetsToml = Schema.Record(Schema.String, Schema.Unknown)
 
 /** The fields a Programa or a Casa fills of a request, by their names, in
  * the file's order (also a Casa's `defaults:`, #489). */
-export const PRESET_FIELDS = Object.keys(PRESET_KEYS) as ReadonlyArray<keyof PresetFields>
+export const PRESET_FIELDS = Object.keys(PRESET_KEYS) as ReadonlyArray<
+  keyof PresetFields
+>
 
 /** A file's value as the request's: `only_ours: true` is `onlyOurs: {}`
  * (the services to be filled in), `false` asks nothing. */
@@ -226,12 +256,17 @@ const fieldsOf = (toml: PresetToml): PresetFields =>
 
 /** A request's value as the file's: any `onlyOurs` is `only_ours: true`,
  * as its services are the Casa's. */
-const tomlValue = (field: keyof PresetFields, value: unknown): unknown => (field === 'onlyOurs' ? true : value)
+const tomlValue = (field: keyof PresetFields, value: unknown): unknown =>
+  field === 'onlyOurs' ? true : value
 
 /** The fields with the file's keys, in the file's order. */
-export const presetToml = (fields: PresetFields): ReadonlyArray<readonly [string, unknown]> =>
+export const presetToml = (
+  fields: PresetFields,
+): ReadonlyArray<readonly [string, unknown]> =>
   PRESET_FIELDS.flatMap((field) =>
-    fields[field] === undefined ? [] : [[PRESET_KEYS[field], tomlValue(field, fields[field])] as const],
+    fields[field] === undefined
+      ? []
+      : [[PRESET_KEYS[field], tomlValue(field, fields[field])] as const],
   )
 
 /** The fields of a table with the file's keys, decoded but not checked
@@ -241,13 +276,18 @@ export const decodePresetToml = (
   value: unknown,
   refuse: (why: string) => EngineError,
 ): Effect.Effect<PresetFields, EngineError> =>
-  Schema.decodeUnknownEffect(PresetToml, { onExcessProperty: 'error' })(value).pipe(
+  Schema.decodeUnknownEffect(PresetToml, { onExcessProperty: 'error' })(
+    value,
+  ).pipe(
     Effect.map(fieldsOf),
     Effect.mapError((error) => refuse(error.message)),
   )
 
 /** The Climas of `asked` as `moods.toml` spells them. */
-const moodNames = (asked: ReadonlyArray<string> | undefined, refuse: (why: string) => EngineError) =>
+const moodNames = (
+  asked: ReadonlyArray<string> | undefined,
+  refuse: (why: string) => EngineError,
+) =>
   Effect.gen(function* () {
     if (asked === undefined) return undefined
     const { moods, warnings } = yield* resolveMoods(asked)
@@ -256,10 +296,15 @@ const moodNames = (asked: ReadonlyArray<string> | undefined, refuse: (why: strin
   })
 
 /** The Painel's steps off the default, none when every slider is at it. */
-const panelSteps = (asked: Panel | undefined, refuse: (why: string) => EngineError) =>
+const panelSteps = (
+  asked: Panel | undefined,
+  refuse: (why: string) => EngineError,
+) =>
   Effect.gen(function* () {
     if (asked === undefined) return undefined
-    const { steps } = yield* resolvePanel(asked).pipe(Effect.mapError((error) => refuse(error.message)))
+    const { steps } = yield* resolvePanel(asked).pipe(
+      Effect.mapError((error) => refuse(error.message)),
+    )
     return Object.keys(steps).length === 0 ? undefined : steps
   })
 
@@ -274,16 +319,21 @@ export const checkPresetFields = (
     const noMoods = yield* moodNames(fields.noMoods, refuse)
     const panel = yield* panelSteps(fields.panel, refuse)
     const checked: PresetFields = Object.fromEntries(
-      Object.entries({ ...fields, moods, noMoods, panel }).filter(([, field]) => field !== undefined),
+      Object.entries({ ...fields, moods, noMoods, panel }).filter(
+        ([, field]) => field !== undefined,
+      ),
     )
-    yield* readConstraints(checked).pipe(Effect.mapError((error) => refuse(error.message)))
+    yield* readConstraints(checked).pipe(
+      Effect.mapError((error) => refuse(error.message)),
+    )
     return checked
   })
 
 /** How a Programa that does not decode is refused, by where it is. */
 type Refuse = (name: string, why: string) => EngineError
 
-const refuseConfig: Refuse = (name, why) => engineError('invalid_config', `presets.toml ['${name}']: ${why}`)
+const refuseConfig: Refuse = (name, why) =>
+  engineError('invalid_config', `presets.toml ['${name}']: ${why}`)
 
 /** One Programa, decoded and checked: its keys, its Climas and its
  * Restrições, as a request would be. */
@@ -300,9 +350,15 @@ const presetOf = (
 }
 
 /** Every Programa, in the file's order. */
-export const readPresets: Effect.Effect<ReadonlyArray<Preset>, EngineError, Environment> = Effect.gen(function* () {
+export const readPresets: Effect.Effect<
+  ReadonlyArray<Preset>,
+  EngineError,
+  Environment
+> = Effect.gen(function* () {
   const table = yield* (yield* Environment).readConfig('presets', PresetsToml)
-  return yield* Effect.forEach(Object.entries(table), ([name, value]) => presetOf(name, value))
+  return yield* Effect.forEach(Object.entries(table), ([name, value]) =>
+    presetOf(name, value),
+  )
 })
 
 // Programa pessoal [personal preset] (#634): a Pessoa's own named Programas, with the keys of `presets.toml`, in
@@ -321,7 +377,9 @@ const pathOf = (slug: string) => `programs/${slug}.json`
 /** A name as compared: no case, no accent, only its words. */
 const keyOf = (name: string) => phraseOf(name).join(' ')
 
-const StoredPrograms = Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
+const StoredPrograms = Schema.Array(
+  Schema.Record(Schema.String, Schema.Unknown),
+)
 
 /** The file: her list alone, or, once she hid a fixed Programa (#1154),
  * the list with the names she hid. */
@@ -342,7 +400,8 @@ interface Own {
 
 const NOTHING: Own = { programs: [], hidden: [] }
 
-const refuseUsage: Refuse = (name, why) => engineError('invalid_usage', `Programa '${name}': ${why}`)
+const refuseUsage: Refuse = (name, why) =>
+  engineError('invalid_usage', `Programa '${name}': ${why}`)
 
 const refuseStored =
   (slug: string): Refuse =>
@@ -361,21 +420,31 @@ const viewerOf = (viewer: string | null | undefined) =>
 /** What a `programs/<slug>.json` text holds. */
 const parseOwn = (slug: string, text: string) =>
   Effect.gen(function* () {
-    const invalid = (why: string) => engineError('invalid_data', `${pathOf(slug)}: ${why}`)
+    const invalid = (why: string) =>
+      engineError('invalid_data', `${pathOf(slug)}: ${why}`)
     const parsed = yield* Effect.try({
       try: () => JSON.parse(text) as unknown,
       catch: (error) => invalid(String(error)),
     })
-    const stored = yield* Schema.decodeUnknownEffect(Stored)(parsed).pipe(Effect.mapError((error) => invalid(error.message)))
-    const [list, hidden] = 'programs' in stored ? [stored.programs, stored.hidden_presets] : [stored, []]
+    const stored = yield* Schema.decodeUnknownEffect(Stored)(parsed).pipe(
+      Effect.mapError((error) => invalid(error.message)),
+    )
+    const [list, hidden] =
+      'programs' in stored
+        ? [stored.programs, stored.hidden_presets]
+        : [stored, []]
     const programs = yield* Effect.forEach(list, ({ name, ...value }) =>
-      typeof name === 'string' ? presetOf(name, value, refuseStored(slug)) : Effect.fail(invalid('um Programa sem nome')),
+      typeof name === 'string'
+        ? presetOf(name, value, refuseStored(slug))
+        : Effect.fail(invalid('um Programa sem nome')),
     )
     return { programs, hidden } satisfies Own
   })
 
 /** Her file as saved; nothing without one. */
-const readOwn = (slug: string): Effect.Effect<Own, EngineError, Environment | DataStore> =>
+const readOwn = (
+  slug: string,
+): Effect.Effect<Own, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const text = yield* (yield* DataStore).read(pathOf(slug))
     return text === null ? NOTHING : yield* parseOwn(slug, text)
@@ -401,7 +470,10 @@ export const mergedPrograms = (slug: string, from: string, text: string) =>
     }
     return {
       path: pathOf(slug),
-      file: added.length > 0 ? fileOf({ ...own, programs: [...own.programs, ...added] }) : null,
+      file:
+        added.length > 0
+          ? fileOf({ ...own, programs: [...own.programs, ...added] })
+          : null,
       added: added.length,
       kept: incoming.length - added.length,
     }
@@ -425,14 +497,18 @@ export const presets = (options: { readonly viewer?: string | null } = {}) =>
         if (mine !== undefined) return [{ ...mine, own: true, overrides: true }]
         return hidden.has(keyOf(preset.name)) ? [] : [{ ...preset, own: false }]
       }),
-      ...own.programs.filter((preset) => !fixedKeys.has(keyOf(preset.name))).map((preset) => ({ ...preset, own: true })),
+      ...own.programs
+        .filter((preset) => !fixedKeys.has(keyOf(preset.name)))
+        .map((preset) => ({ ...preset, own: true })),
     ] satisfies ReadonlyArray<ListedPreset>
   })
 
 /** The fixed Programas the viewer changed (#1154), by the fixed one's
  * name, in `presets.toml`'s order: the ones she has her own version of and
  * the ones she hid. "Restaurar padrões" is offered when there is any. */
-export const programChanges = (options: { readonly viewer?: string | null } = {}) =>
+export const programChanges = (
+  options: { readonly viewer?: string | null } = {},
+) =>
   Effect.gen(function* () {
     const fixed = yield* readPresets
     const viewer = yield* viewerOf(options.viewer)
@@ -444,24 +520,32 @@ const changesOf = (fixed: ReadonlyArray<Preset>, own: Own) => {
   const hers = keysOf(own.programs.map((p) => p.name))
   const hidden = keysOf(own.hidden)
   const names = (keys: ReadonlySet<string>, but?: ReadonlySet<string>) =>
-    fixed.map((p) => p.name).filter((name) => keys.has(keyOf(name)) && !but?.has(keyOf(name)))
+    fixed
+      .map((p) => p.name)
+      .filter((name) => keys.has(keyOf(name)) && !but?.has(keyOf(name)))
   return { overridden: names(hers), hidden: names(hidden, hers) }
 }
 
-const unknownProgram = (name: string) => engineError('unknown_program', `Programa desconhecido: ${name}`)
+const unknownProgram = (name: string) =>
+  engineError('unknown_program', `Programa desconhecido: ${name}`)
 
 /** The Programa named `name` (folded) that the viewer may use. */
 const findPreset = (name: string, viewer?: string | null) =>
   Effect.gen(function* () {
     const key = keyOf(name)
-    const found = (yield* presets({ viewer })).find((preset) => keyOf(preset.name) === key)
+    const found = (yield* presets({ viewer })).find(
+      (preset) => keyOf(preset.name) === key,
+    )
     return found ?? (yield* unknownProgram(name))
   })
 
 /** `request` over Programa `name`'s fields: a Clima list joined to the
  * Programa's, any other field the request's when it has one. Fails with
  * `unknown_program` when the Dono has no such Programa. */
-export const withProgram = <R extends Pick<PresetFields, 'moods' | 'noMoods'>>(name: string, request: R) =>
+export const withProgram = <R extends Pick<PresetFields, 'moods' | 'noMoods'>>(
+  name: string,
+  request: R,
+) =>
   Effect.map(findPreset(name), ({ fields }): R => {
     const joined = (key: 'moods' | 'noMoods') => {
       const mine = fields[key]
@@ -480,14 +564,28 @@ export const withProgram = <R extends Pick<PresetFields, 'moods' | 'noMoods'>>(n
  * long. */
 const nameOf = (said: string) => {
   const name = pyJoinWords(said)
-  if (keyOf(name) === '') return Effect.fail(engineError('invalid_usage', 'o Programa precisa de um nome', 'name_required'))
+  if (keyOf(name) === '')
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        'o Programa precisa de um nome',
+        'name_required',
+      ),
+    )
   if (Array.from(name).length > NAME_MAX_LENGTH)
-    return Effect.fail(engineError('invalid_usage', `o nome do Programa tem mais de ${NAME_MAX_LENGTH} letras`, 'name_too_long'))
+    return Effect.fail(
+      engineError(
+        'invalid_usage',
+        `o nome do Programa tem mais de ${NAME_MAX_LENGTH} letras`,
+        'name_too_long',
+      ),
+    )
   return Effect.succeed(name)
 }
 
 /** The fields with the keys of `presets.toml`. */
-const tomlOf = (fields: PresetFields): Record<string, unknown> => Object.fromEntries(presetToml(fields))
+const tomlOf = (fields: PresetFields): Record<string, unknown> =>
+  Object.fromEntries(presetToml(fields))
 
 /** The file's text: her list alone while she hid nothing. */
 const fileOf = (own: Own) => {
@@ -517,7 +615,12 @@ export interface ProgramSaveInput {
 /** Her list with `preset` in: in the place of `previous`, or at the end.
  * A `previous` that is a fixed Programa she sees (`fixed`) and has no
  * version of is edited for the first time: hers goes at the end. */
-const placed = (own: ReadonlyArray<Preset>, preset: Preset, previous: string | undefined, fixed: ReadonlySet<string>) =>
+const placed = (
+  own: ReadonlyArray<Preset>,
+  preset: Preset,
+  previous: string | undefined,
+  fixed: ReadonlySet<string>,
+) =>
   Effect.gen(function* () {
     if (previous === undefined) return [...own, preset]
     const at = own.findIndex((p) => keyOf(p.name) === keyOf(previous))
@@ -527,12 +630,26 @@ const placed = (own: ReadonlyArray<Preset>, preset: Preset, previous: string | u
   })
 
 /** Refuses a name another Programa of hers already has. */
-const checkFree = (name: string, taken: ReadonlyArray<Preset>, previous: string | undefined) => {
+const checkFree = (
+  name: string,
+  taken: ReadonlyArray<Preset>,
+  previous: string | undefined,
+) => {
   const key = keyOf(name)
-  const clash = taken.find((p) => keyOf(p.name) === key && (previous === undefined || keyOf(p.name) !== keyOf(previous)))
+  const clash = taken.find(
+    (p) =>
+      keyOf(p.name) === key &&
+      (previous === undefined || keyOf(p.name) !== keyOf(previous)),
+  )
   return clash === undefined
     ? Effect.void
-    : Effect.fail(engineError('invalid_usage', `já existe o Programa ${clash.name}`, 'program_name_taken'))
+    : Effect.fail(
+        engineError(
+          'invalid_usage',
+          `já existe o Programa ${clash.name}`,
+          'program_name_taken',
+        ),
+      )
 }
 
 /** Saves a Programa of the request's Dono (#634): its Climas and
@@ -545,7 +662,11 @@ export const programSave = (input: ProgramSaveInput) =>
     const name = yield* nameOf(input.name)
     const value = tomlOf(input.fields)
     if (Object.keys(value).length === 0)
-      return yield* engineError('invalid_usage', 'o Programa precisa de um Clima ou de uma Restrição', 'empty_program')
+      return yield* engineError(
+        'invalid_usage',
+        'o Programa precisa de um Clima ou de uma Restrição',
+        'empty_program',
+      )
     const preset = yield* presetOf(name, value, refuseUsage)
     const slug = yield* ownerSlug
     const store = yield* DataStore
@@ -560,15 +681,27 @@ export const programSave = (input: ProgramSaveInput) =>
           const fixed = yield* readPresets
           const key = keyOf(name)
           const hiddenNow = keysOf(own.hidden)
-          const fixedSeen = keysOf(fixed.map((p) => p.name).filter((n) => !hiddenNow.has(keyOf(n))))
+          const fixedSeen = keysOf(
+            fixed.map((p) => p.name).filter((n) => !hiddenNow.has(keyOf(n))),
+          )
           yield* checkFree(name, own.programs, input.previous)
-          const programs = yield* placed(own.programs, preset, input.previous, fixedSeen)
+          const programs = yield* placed(
+            own.programs,
+            preset,
+            input.previous,
+            fixedSeen,
+          )
           const left = fixed.find(
-            (p) => input.previous !== undefined && keyOf(p.name) === keyOf(input.previous) && keyOf(p.name) !== key,
+            (p) =>
+              input.previous !== undefined &&
+              keyOf(p.name) === keyOf(input.previous) &&
+              keyOf(p.name) !== key,
           )
           const hidden = [
             ...own.hidden.filter((n) => keyOf(n) !== key),
-            ...(left !== undefined && !hiddenNow.has(keyOf(left.name)) ? [left.name] : []),
+            ...(left !== undefined && !hiddenNow.has(keyOf(left.name))
+              ? [left.name]
+              : []),
           ]
           yield* store.write(pathOf(slug), fileOf({ programs, hidden }))
           return {
@@ -593,7 +726,10 @@ const writeOwn = (slug: string, own: Own) =>
 
 /** Removes a Programa of the request's Dono, by its name (folded). A
  * fixed one, or her version of it, is hidden for her (#1154). */
-export const programRemove = (input: { readonly author?: Author; readonly name: string }) =>
+export const programRemove = (input: {
+  readonly author?: Author
+  readonly name: string
+}) =>
   Effect.gen(function* () {
     const slug = yield* ownerSlug
     const store = yield* DataStore
@@ -607,12 +743,15 @@ export const programRemove = (input: { readonly author?: Author; readonly name: 
           const own = yield* readOwn(slug)
           const key = keyOf(input.name)
           const mine = own.programs.find((p) => keyOf(p.name) === key)
-          const fixed = keysOf(own.hidden).has(key) ? undefined : (yield* readPresets).find((p) => keyOf(p.name) === key)
+          const fixed = keysOf(own.hidden).has(key)
+            ? undefined
+            : (yield* readPresets).find((p) => keyOf(p.name) === key)
           const gone = mine ?? fixed
           if (gone === undefined) return yield* unknownProgram(input.name)
           yield* writeOwn(slug, {
             programs: own.programs.filter((p) => p !== mine),
-            hidden: fixed === undefined ? own.hidden : [...own.hidden, fixed.name],
+            hidden:
+              fixed === undefined ? own.hidden : [...own.hidden, fixed.name],
           })
           return { removed: gone.name }
         }),
@@ -636,8 +775,11 @@ export const programRestore = (input: { readonly author?: Author } = {}) =>
           const own = yield* readOwn(slug)
           const fixed = yield* readPresets
           const { overridden, hidden } = changesOf(fixed, own)
-          const restored = fixed.map((p) => p.name).filter((n) => overridden.includes(n) || hidden.includes(n))
-          if (own.hidden.length === 0 && overridden.length === 0) return { restored }
+          const restored = fixed
+            .map((p) => p.name)
+            .filter((n) => overridden.includes(n) || hidden.includes(n))
+          if (own.hidden.length === 0 && overridden.length === 0)
+            return { restored }
           const fixedKeys = keysOf(fixed.map((p) => p.name))
           yield* writeOwn(slug, {
             programs: own.programs.filter((p) => !fixedKeys.has(keyOf(p.name))),

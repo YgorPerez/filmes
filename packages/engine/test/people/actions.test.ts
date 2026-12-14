@@ -76,7 +76,11 @@ import {
   previewLinkWeight,
 } from '../../src/index.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
-import { weightsWith, engineRecommendation, film } from '../recommendation/support.ts'
+import {
+  weightsWith,
+  engineRecommendation,
+  film,
+} from '../recommendation/support.ts'
 import { zipOf } from '../imports/zip.ts'
 import { AUTHOR, signUp } from '../data/accounts.ts'
 
@@ -96,11 +100,13 @@ describe('actions', () => {
       }),
     )
 
-  const ana = (fixture: Fixture) => fixture.ok(personCreate({ name: 'Ana', slug: 'ana' }))
+  const ana = (fixture: Fixture) =>
+    fixture.ok(personCreate({ name: 'Ana', slug: 'ana' }))
 
   describe('the database spellings', () => {
     test('are the Portuguese values Python stored', () => {
-      const flip = (table: Record<string, string>) => Object.fromEntries(Object.entries(table).map(([pt, en]) => [en, pt]))
+      const flip = (table: Record<string, string>) =>
+        Object.fromEntries(Object.entries(table).map(([pt, en]) => [en, pt]))
       expect(DB_LINKS).toEqual(flip({ ...names.LINKS, ...names.LATER_LINKS }))
       expect(DB_REACTIONS).toEqual(flip(names.STATEMENT_REACTIONS))
       expect(DB_TAG_GROUPS).toEqual(flip(names.TAG_GROUPS))
@@ -140,22 +146,28 @@ describe('actions', () => {
       const fixture = useFixture()
       await fixture.ok(
         Effect.gen(function* () {
-          yield* (yield* Sqlite).write((db) => db.exec('DROP TABLE perguntas_abertas'))
+          yield* (yield* Sqlite).write((db) =>
+            db.exec('DROP TABLE perguntas_abertas'),
+          )
         }),
       )
 
-      await fixture.ok(personReport({ person: 'quim', text: 'odeia filme lento' }))
+      await fixture.ok(
+        personReport({ person: 'quim', text: 'odeia filme lento' }),
+      )
 
-      expect(await query(fixture, 'SELECT pessoa, assunto FROM perguntas_abertas')).toEqual([
-        { pessoa: 'quim', assunto: 'Q9000001' },
-      ])
+      expect(
+        await query(fixture, 'SELECT pessoa, assunto FROM perguntas_abertas'),
+      ).toEqual([{ pessoa: 'quim', assunto: 'Q9000001' }])
     })
   })
 
   describe('Favoritos', () => {
     test('a Pessoa taken out takes her Favoritos with her', async () => {
       const fixture = useFixture()
-      await fixture.ok(personCreate({ name: 'Zeca', aliases: [], owner: false }))
+      await fixture.ok(
+        personCreate({ name: 'Zeca', aliases: [], owner: false }),
+      )
       await fixture.ok(favoritesSet({ person: 'zeca', films: [FAROL] }))
 
       await fixture.ok(personDelete({ person: 'zeca' }))
@@ -168,13 +180,17 @@ describe('actions', () => {
     test('a film she has seen is not in it', async () => {
       const fixture = useFixture()
 
-      const queue = await fixture.ok(ratingQueue({ person: 'bruno', limit: 200 }))
+      const queue = await fixture.ok(
+        ratingQueue({ person: 'bruno', limit: 200 }),
+      )
 
       // Bruno gave Notas to O Farol de Areia, Maré Baixa and Cidade de Vidro.
       expect(queue.rated).toBeGreaterThanOrEqual(3)
       // The count of her scale and the one goal, as every screen says them
       // (#923): the setup guide's.
-      const guide = await fixture.ok(setupGuide({ person: 'bruno', connected: false }))
+      const guide = await fixture.ok(
+        setupGuide({ person: 'bruno', connected: false }),
+      )
       expect(queue.rated).toBe(guide.ratings)
       expect(queue.needed).toBe(guide.needed)
       const ids = queue.films.map((f) => f.id)
@@ -188,14 +204,20 @@ describe('actions', () => {
   describe('her Nota of one film (#923)', () => {
     test('gives the Nota in force with its Fonte, or null', async () => {
       const fixture = useFixture()
-      const farol = await fixture.ok(personRatingOf({ person: 'bruno', film: 'tt9000101' }))
+      const farol = await fixture.ok(
+        personRatingOf({ person: 'bruno', film: 'tt9000101' }),
+      )
       // Bruno gave O Farol de Areia a 5 on the Letterboxd.
       expect(farol).toEqual({
         rating: 10,
         source: 'Letterboxd do Bruno',
         date: '2025-06-01',
       })
-      expect(await fixture.ok(personRatingOf({ person: 'bruno', film: 'tt9999999' }))).toBeNull()
+      expect(
+        await fixture.ok(
+          personRatingOf({ person: 'bruno', film: 'tt9999999' }),
+        ),
+      ).toBeNull()
     })
   })
 
@@ -203,7 +225,9 @@ describe('actions', () => {
     test('takes films seen without a Nota alone', async () => {
       const fixture = useFixture()
 
-      const result = await fixture.ok(personRate({ person: 'teo', ratings: [], seen: ['tt9000702'] }))
+      const result = await fixture.ok(
+        personRate({ person: 'teo', ratings: [], seen: ['tt9000702'] }),
+      )
 
       expect(result).toEqual({ person: 'teo', added: 1 })
     })
@@ -248,15 +272,20 @@ describe('actions', () => {
 
   const front = (fixture: Fixture, id: string) => {
     const text = fixture.docs.read(doc('sessions', `${id}.md`))
-    return yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as Record<string, any>
+    return yamlToJson(
+      parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+    ) as Record<string, any>
   }
 
   const open = async (fixture: Fixture) => {
-    const out = await fixture.ok(recommendSession({ attendees: ['dono', 'iara'] }))
+    const out = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'] }),
+    )
     return { id: out.session.id, f: out.films.map((film) => film.id) }
   }
 
-  const fromSession = (id: string) => (item: { source: string }) => item.source.includes(id)
+  const fromSession = (id: string) => (item: { source: string }) =>
+    item.source.includes(id)
 
   describe('já vi, mas reveria', () => {
     test('in the film sheet a guest’s reveria waits for the Dono, and her Voto still counts', async () => {
@@ -277,7 +306,9 @@ describe('actions', () => {
       expect(out.dropped).toEqual([])
       expect(out.keep).toEqual(f)
       expect(await fixture.ok(personView('iara'))).toEqual(before)
-      expect(front(fixture, id).votes.map((v: { film: string }) => v.film)).toEqual([f[2]])
+      expect(
+        front(fixture, id).votes.map((v: { film: string }) => v.film),
+      ).toEqual([f[2]])
       expect(await fixture.ok(pairwiseAnswers(id))).toEqual([
         expect.objectContaining({
           person: 'iara',
@@ -290,11 +321,19 @@ describe('actions', () => {
         }),
       ])
 
-      await fixture.ok(decidePairwise({ session: id, person: 'iara', record: true }))
+      await fixture.ok(
+        decidePairwise({ session: id, person: 'iara', record: true }),
+      )
       const iara = await fixture.ok(personView('iara'))
-      expect(iara.seen.filter(fromSession(id))).toEqual([expect.objectContaining({ film: f[2], rating: null })])
-      expect(iara.stated.filter(fromSession(id))).toEqual([expect.objectContaining({ target: f[2], text: REWATCH_TEXT })])
-      const redone = await fixture.ok(recommendSession({ session: id, attendees: ['dono', 'iara'] }))
+      expect(iara.seen.filter(fromSession(id))).toEqual([
+        expect.objectContaining({ film: f[2], rating: null }),
+      ])
+      expect(iara.stated.filter(fromSession(id))).toEqual([
+        expect.objectContaining({ target: f[2], text: REWATCH_TEXT }),
+      ])
+      const redone = await fixture.ok(
+        recommendSession({ session: id, attendees: ['dono', 'iara'] }),
+      )
       expect(redone.films.map((x) => x.id)).toContain(f[2])
     })
   })
@@ -330,7 +369,9 @@ describe('actions', () => {
     test('a film already seen is not new again', async () => {
       const fixture = useFixture()
       const films = [{ film: 'tt9000601' }, { film: 'tt9000602' }]
-      await fixture.ok(recordSeenBatch({ person: 'teo', films: films.slice(0, 1) }))
+      await fixture.ok(
+        recordSeenBatch({ person: 'teo', films: films.slice(0, 1) }),
+      )
 
       const result = await fixture.ok(recordSeenBatch({ person: 'teo', films }))
 
@@ -341,15 +382,24 @@ describe('actions', () => {
   describe('seenCheck', () => {
     // Bruno has 11 Notas: with a minimum of 10 he has his own scale, and Teo,
     // with none, is below it.
-    const own = (fixture: Fixture) => weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 10')
+    const own = (fixture: Fixture) =>
+      weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 10')
 
     const open = async (fixture: Fixture) =>
-      fixture.ok(recommendSession({ attendees: ['dono', 'teo'], count: 3 }), own(fixture), { owner: 'bruno' })
+      fixture.ok(
+        recommendSession({ attendees: ['dono', 'teo'], count: 3 }),
+        own(fixture),
+        { owner: 'bruno' },
+      )
 
     test('nobody is listed in a Session with Feedback', async () => {
       const fixture = useFixture()
       const opened = await open(fixture)
-      await fixture.ok(recordFeedback({ session: opened.session.id, film: null }), {}, { owner: 'bruno' })
+      await fixture.ok(
+        recordFeedback({ session: opened.session.id, film: null }),
+        {},
+        { owner: 'bruno' },
+      )
 
       const check = await fixture.ok(seenCheck(opened.session.id), own(fixture))
 
@@ -367,7 +417,8 @@ describe('actions', () => {
 
   const JARDIM = 'tt9000301'
 
-  const letterboxdWatchlist = (rows: string) => zipOf([['watchlist.csv', `Date,Name,Year,Letterboxd URI\n${rows}`]])
+  const letterboxdWatchlist = (rows: string) =>
+    zipOf([['watchlist.csv', `Date,Name,Year,Letterboxd URI\n${rows}`]])
 
   const importLetterboxdZip = (fixture: Fixture, content: Uint8Array) =>
     fixture.ok(
@@ -383,9 +434,13 @@ describe('actions', () => {
 
   /** Teo's Evidence on Jardim Suspenso, alone in the round. */
   const teoOnJardim = async (fixture: Fixture) =>
-    film(await engineRecommendation(fixture, { attendees: ['teo'], count: 50 }), 'Jardim Suspenso').evidence['teo']
+    film(
+      await engineRecommendation(fixture, { attendees: ['teo'], count: 50 }),
+      'Jardim Suspenso',
+    ).evidence['teo']
 
-  const texts = async (fixture: Fixture) => (await teoOnJardim(fixture))?.map((e) => e.text)
+  const texts = async (fixture: Fixture) =>
+    (await teoOnJardim(fixture))?.map((e) => e.text)
 
   test('a Já visto of the film wins', async () => {
     const fixture = useFixture()
@@ -398,7 +453,9 @@ describe('actions', () => {
   test('a film on no list of hers is unknown_watchlist', async () => {
     const fixture = useFixture()
 
-    const outcome = await fixture.run(watchlistRemove({ person: 'teo', film: JARDIM }))
+    const outcome = await fixture.run(
+      watchlistRemove({ person: 'teo', film: JARDIM }),
+    )
 
     expect(outcome.output).toMatchObject({
       error: { code: 'unknown_watchlist' },
@@ -422,7 +479,9 @@ describe('actions', () => {
 
       await fixture.ok(watchlistAdd({ person: 'teo', film: JARDIM }))
       expect(await marks()).toEqual({ [JARDIM]: 'filmes' })
-      expect(await fixture.ok(personWatchlistOf({ person: 'teo', films: [] }))).toEqual({})
+      expect(
+        await fixture.ok(personWatchlistOf({ person: 'teo', films: [] })),
+      ).toEqual({})
     })
   })
 })
@@ -438,13 +497,16 @@ describe('edit', () => {
 
   const TERROR = 'Q9001801'
 
-  const ana = (fixture: Fixture) => fixture.ok(personCreate({ name: 'Ana', slug: 'ana' }))
+  const ana = (fixture: Fixture) =>
+    fixture.ok(personCreate({ name: 'Ana', slug: 'ana' }))
 
   describe('person edit', () => {
     test('a Veto said again as it is writes nothing', async () => {
       const fixture = useFixture()
       await ana(fixture)
-      await fixture.ok(personVeto({ person: 'ana', text: 'nunca vê terror', target: TERROR }))
+      await fixture.ok(
+        personVeto({ person: 'ana', text: 'nunca vê terror', target: TERROR }),
+      )
 
       const result = await fixture.ok(
         personEdit({
@@ -490,20 +552,29 @@ Amiga da faculdade.
 - 2026-04-04 · descrição do Dono · específico · não gosta de Davi Couto (Q9001803) · "acha o Davi Couto canastrão"
 `
 
-  const write = (fixture: Fixture, slug: string, text: string) => fixture.docs.write(file(slug), text)
+  const write = (fixture: Fixture, slug: string, text: string) =>
+    fixture.docs.write(file(slug), text)
 
-  const peopleErrorOf = async <A, E>(fixture: Fixture, effect: Effect.Effect<A, E, EngineServices | Run>) => {
+  const peopleErrorOf = async <A, E>(
+    fixture: Fixture,
+    effect: Effect.Effect<A, E, EngineServices | Run>,
+  ) => {
     const outcome = await fixture.run(effect)
     if (outcome.exitCode === 0) throw new Error('expected an error')
     return outcome.output.error
   }
 
-  const person = (fixture: Fixture, slug: string) => fixture.ok(readPerson(file(slug)))
+  const person = (fixture: Fixture, slug: string) =>
+    fixture.ok(readPerson(file(slug)))
 
   /** A broken Pessoa file: what it has, its text and the message. */
   const INVALID_FILES: ReadonlyArray<[string, string, string]> = [
     ['no frontmatter', 'só texto\n', 'falta o campo nome'],
-    ['an open frontmatter', '---\nname: Ana\n', "frontmatter sem o '---' de fechamento"],
+    [
+      'an open frontmatter',
+      '---\nname: Ana\n',
+      "frontmatter sem o '---' de fechamento",
+    ],
     ['broken YAML', '---\nname: [Ana\n---\n', 'frontmatter inválido: '],
     ['a list frontmatter', '---\n- a\n---\n', 'falta o campo nome'],
     [
@@ -586,7 +657,9 @@ Amiga da faculdade.
       const fixture = useFixture()
       write(fixture, 'carol', CAROL)
 
-      expect((await fixture.ok(resolvePerson(' CAROLZINHA '))).slug).toBe('carol')
+      expect((await fixture.ok(resolvePerson(' CAROLZINHA '))).slug).toBe(
+        'carol',
+      )
       expect((await fixture.ok(resolvePerson('Carol'))).slug).toBe('carol')
     })
   })
@@ -614,10 +687,16 @@ Amiga da faculdade.
       }
 
       const once = await fixture.ok(addItem(bruno, 'vetoes', veto))
-      const twice = await fixture.ok(addItem(once.person, 'vetoes', { ...veto, text: 'terror nem pensar' }))
+      const twice = await fixture.ok(
+        addItem(once.person, 'vetoes', { ...veto, text: 'terror nem pensar' }),
+      )
       expect([once.added, twice.added]).toEqual([true, false])
-      expect(await fixture.ok(removeItem(once.person, 'vetoes', veto))).toEqual(bruno)
-      expect((await fixture.run(removeItem(bruno, 'vetoes', veto))).exitCode).toBe(1)
+      expect(await fixture.ok(removeItem(once.person, 'vetoes', veto))).toEqual(
+        bruno,
+      )
+      expect(
+        (await fixture.run(removeItem(bruno, 'vetoes', veto))).exitCode,
+      ).toBe(1)
 
       expect(await fixture.ok(items(bruno, 'vetoes'))).toEqual([])
     })
@@ -625,9 +704,14 @@ Amiga da faculdade.
 
   describe('closed lists', () => {
     test('are Python’s, in English, then the ones born after it', () => {
-      expect(LINKS).toEqual([...Object.values(names.LINKS), ...Object.values(names.LATER_LINKS)])
+      expect(LINKS).toEqual([
+        ...Object.values(names.LINKS),
+        ...Object.values(names.LATER_LINKS),
+      ])
       expect(LEVELS).toEqual(Object.values(names.LEVELS))
-      expect(STATEMENT_REACTIONS).toEqual(Object.values(names.STATEMENT_REACTIONS))
+      expect(STATEMENT_REACTIONS).toEqual(
+        Object.values(names.STATEMENT_REACTIONS),
+      )
     })
   })
 
@@ -648,12 +732,22 @@ Amiga da faculdade.
 
     test('only her own Conta renames her', async () => {
       const fixture = useFixture()
-      const signed = await fixture.ok(signIn({ sub: 'sub-ana', email: 'ana@example.org', name: 'Ana' }))
+      const signed = await fixture.ok(
+        signIn({ sub: 'sub-ana', email: 'ana@example.org', name: 'Ana' }),
+      )
       if (signed.kind !== 'account') throw new Error('no account')
       const as = { account: signed.account, owner: signed.login.person }
 
-      const other = await fixture.run(personRename({ person: 'teo', name: 'Teodoro' }), {}, as)
-      const own = await fixture.ok(personRename({ person: signed.login.person, name: 'Ana Souza' }), {}, as)
+      const other = await fixture.run(
+        personRename({ person: 'teo', name: 'Teodoro' }),
+        {},
+        as,
+      )
+      const own = await fixture.ok(
+        personRename({ person: signed.login.person, name: 'Ana Souza' }),
+        {},
+        as,
+      )
 
       expect(other.exitCode).not.toBe(0)
       expect(own).toMatchObject({ name: 'Ana Souza', new: true })
@@ -671,12 +765,17 @@ Amiga da faculdade.
   const OWNER = { owner: 'bruno' }
 
   /** The `child` the Session's current version asks again. */
-  const childOf = async (fixture: Fixture, id: string) => (await fixture.ok(sessionRedoRequest(id))).child
+  const childOf = async (fixture: Fixture, id: string) =>
+    (await fixture.ok(sessionRedoRequest(id))).child
 
   describe('a child among the Presentes', () => {
     test('a Session with no child stays without the Restrição', async () => {
       const fixture = useFixture()
-      const opened = await fixture.ok(recommendSession({ attendees: ['bruno', 'teo'], count: 3 }), undefined, OWNER)
+      const opened = await fixture.ok(
+        recommendSession({ attendees: ['bruno', 'teo'], count: 3 }),
+        undefined,
+        OWNER,
+      )
       expect(await childOf(fixture, opened.session.id)).toBeUndefined()
     })
   })
@@ -689,8 +788,9 @@ Amiga da faculdade.
 
   const VERA = { owner: 'vera' }
 
-  const stepsOf = (guide: { steps: readonly { step: string; done: boolean; skipped: boolean }[] }) =>
-    Object.fromEntries(guide.steps.map((s) => [s.step, s]))
+  const stepsOf = (guide: {
+    steps: readonly { step: string; done: boolean; skipped: boolean }[]
+  }) => Object.fromEntries(guide.steps.map((s) => [s.step, s]))
 
   describe('the steps a Dono skipped', () => {
     test('a Pessoa who skipped nothing has no skipped_setup key', async () => {
@@ -706,11 +806,19 @@ Amiga da faculdade.
     test('keeps it in her file, and the guide counts it as out of the way', async () => {
       const fixture = useFixture()
 
-      const skipped = await fixture.ok(skipSetupStep({ person: 'dono', step: 'import' }), {}, VERA)
+      const skipped = await fixture.ok(
+        skipSetupStep({ person: 'dono', step: 'import' }),
+        {},
+        VERA,
+      )
 
       expect(skipped).toEqual({ person: 'vera', step: 'import', new: true })
-      expect(fixture.docs.read(file('vera'))).toContain('skipped_setup: [import]')
-      const guide = await fixture.ok(setupGuide({ person: 'vera', connected: false }))
+      expect(fixture.docs.read(file('vera'))).toContain(
+        'skipped_setup: [import]',
+      )
+      const guide = await fixture.ok(
+        setupGuide({ person: 'vera', connected: false }),
+      )
       expect(stepsOf(guide).import).toEqual({
         step: 'import',
         done: false,
@@ -748,7 +856,11 @@ Amiga da faculdade.
     test('keeps a Pessoa a Session lists', async () => {
       const fixture = useFixture()
       await fixture.ok(recommendSession({ attendees: ['dono', 'quim'] }))
-      const outcome = await fixture.run(personDelete({ person: 'quim' }), {}, AS_BRUNO)
+      const outcome = await fixture.run(
+        personDelete({ person: 'quim' }),
+        {},
+        AS_BRUNO,
+      )
       expect(outcome.output).toMatchObject({ error: { reason: 'in_session' } })
       expect(fixture.docs.exists(doc('people', 'quim.md'))).toBe(true)
     })
@@ -771,7 +883,8 @@ Amiga da faculdade.
     return { ana, beto }
   }
 
-  const slugs = (people: readonly { slug: string }[]) => people.map((p) => p.slug)
+  const slugs = (people: readonly { slug: string }[]) =>
+    people.map((p) => p.slug)
 
   /** `ok`, or the error's code. */
   const codeOf = async (outcome: ReturnType<Fixture['run']>) => {
@@ -784,18 +897,30 @@ Amiga da faculdade.
       const fixture = useFixture()
       const { beto } = await twoAccounts(fixture)
 
-      expect(slugs(await fixture.ok(readVisiblePeople, {}, beto.as))).toEqual(['beto'])
+      expect(slugs(await fixture.ok(readVisiblePeople, {}, beto.as))).toEqual([
+        'beto',
+      ])
     })
 
     test('Pôr na Casa takes no Pessoa of another Conta', async () => {
       const fixture = useFixture()
       const { beto } = await twoAccounts(fixture)
-      const made = await fixture.ok(createHousehold({ name: 'Casa do Beto' }), {}, beto.as)
+      const made = await fixture.ok(
+        createHousehold({ name: 'Casa do Beto' }),
+        {},
+        beto.as,
+      )
 
       for (const person of ['ana', 'caio'])
-        expect(await codeOf(fixture.run(addHouseholdMember({ household: made.household, person }), {}, beto.as))).toBe(
-          'unknown_person',
-        )
+        expect(
+          await codeOf(
+            fixture.run(
+              addHouseholdMember({ household: made.household, person }),
+              {},
+              beto.as,
+            ),
+          ),
+        ).toBe('unknown_person')
     })
 
     test('Avaliar, the imports and the Stremio add-on refuse another Conta’s Pessoa', async () => {
@@ -804,9 +929,13 @@ Amiga da faculdade.
       const run: Fixture['run'] = (effect) => fixture.run(effect, {}, beto.as)
 
       for (const person of ['ana', 'caio']) {
-        expect(await codeOf(run(ratingProgress({ person })))).toBe('unknown_person')
+        expect(await codeOf(run(ratingProgress({ person })))).toBe(
+          'unknown_person',
+        )
         expect(await codeOf(run(personImports(person)))).toBe('unknown_person')
-        expect(await codeOf(run(stremioConnect({ person, author: AUTHOR })))).toBe('unknown_person')
+        expect(
+          await codeOf(run(stremioConnect({ person, author: AUTHOR }))),
+        ).toBe('unknown_person')
       }
     })
   })
@@ -816,11 +945,17 @@ Amiga da faculdade.
       const fixture = useFixture()
       expect(await fixture.ok(swipeTutorialSeen('teo'))).toBeNull()
 
-      const first = await fixture.ok(swipeTutorialDone({ person: 'teo', by: 'bruno' }))
+      const first = await fixture.ok(
+        swipeTutorialDone({ person: 'teo', by: 'bruno' }),
+      )
       expect(first).toEqual({ person: 'teo', date: '2026-11-20', new: true })
-      expect(fixture.docs.read(file('teo'))).toMatch(/swipe_tutorial: '?2026-11-20'?\n/)
+      expect(fixture.docs.read(file('teo'))).toMatch(
+        /swipe_tutorial: '?2026-11-20'?\n/,
+      )
       expect(await fixture.ok(swipeTutorialSeen('teo'))).toBe('2026-11-20')
-      expect((await fixture.ok(readPerson(file('teo')))).swipeTutorial).toBe('2026-11-20')
+      expect((await fixture.ok(readPerson(file('teo')))).swipeTutorial).toBe(
+        '2026-11-20',
+      )
 
       const again = await fixture.ok(swipeTutorialDone({ person: 'teo' }))
       expect(again).toEqual({ person: 'teo', date: '2026-11-20', new: false })
@@ -863,9 +998,11 @@ describe('taste', () => {
     }
   }
 
-  const frontmatter = (fixture: Fixture, slug: string) => split(read(fixture, slug)).frontmatter
+  const frontmatter = (fixture: Fixture, slug: string) =>
+    split(read(fixture, slug)).frontmatter
 
-  const plain = (value: unknown): unknown => (value === undefined ? undefined : yamlToJson(value as YamlValue))
+  const plain = (value: unknown): unknown =>
+    value === undefined ? undefined : yamlToJson(value as YamlValue)
 
   const query = (fixture: Fixture, sql: string) =>
     fixture.ok(
@@ -874,13 +1011,17 @@ describe('taste', () => {
       }),
     )
 
-  const errorOf = async <A, E>(fixture: Fixture, effect: Effect.Effect<A, E, EngineServices | Run>) => {
+  const errorOf = async <A, E>(
+    fixture: Fixture,
+    effect: Effect.Effect<A, E, EngineServices | Run>,
+  ) => {
     const outcome = await fixture.run(effect)
     if (outcome.exitCode === 0) throw new Error('expected an error')
     return { exitCode: outcome.exitCode, ...outcome.output.error }
   }
 
-  const ana = (fixture: Fixture) => fixture.ok(personCreate({ name: 'Ana', slug: 'ana' }))
+  const ana = (fixture: Fixture) =>
+    fixture.ok(personCreate({ name: 'Ana', slug: 'ana' }))
 
   const PERSON_ROWS = [
     'SELECT * FROM vetos ORDER BY fato_id',
@@ -891,13 +1032,16 @@ describe('taste', () => {
     'SELECT * FROM ja_visto ORDER BY fato_id',
   ]
 
-  const personRows = (fixture: Fixture) => Promise.all(PERSON_ROWS.map((sql) => query(fixture, sql)))
+  const personRows = (fixture: Fixture) =>
+    Promise.all(PERSON_ROWS.map((sql) => query(fixture, sql)))
 
   describe('pessoa vetar', () => {
     test('the same target again is not new and keeps the first Veto', async () => {
       const fixture = useFixture()
       await ana(fixture)
-      const first = await fixture.ok(personVeto({ person: 'ana', text: 'nunca vê terror', target: TERROR }))
+      const first = await fixture.ok(
+        personVeto({ person: 'ana', text: 'nunca vê terror', target: TERROR }),
+      )
 
       const again = await fixture.ok(
         personVeto({
@@ -923,9 +1067,13 @@ describe('taste', () => {
         ),
       )
 
-      expect((await fixture.ok(choiceSettings({ person: 'bruno' }))).settings).toEqual({ links: { writer: 0.4, cast: 0 } })
+      expect(
+        (await fixture.ok(choiceSettings({ person: 'bruno' }))).settings,
+      ).toEqual({ links: { writer: 0.4, cast: 0 } })
 
-      await fixture.ok(personVeto({ person: 'bruno', text: 'nada', target: FAROL }))
+      await fixture.ok(
+        personVeto({ person: 'bruno', text: 'nada', target: FAROL }),
+      )
 
       expect(frontmatter(fixture, 'bruno')).not.toHaveProperty('adjustments')
       expect(plain(frontmatter(fixture, 'bruno').settings)).toEqual({
@@ -937,10 +1085,16 @@ describe('taste', () => {
   describe('pessoa pular and perguntas', () => {
     test('without a subject the question is the same by its text', async () => {
       const fixture = useFixture()
-      await fixture.ok(personSkip({ person: 'bruno', text: 'Curte filme mudo?' }))
-      await fixture.ok(personSkip({ person: 'bruno', text: 'o Bruno gosta de filme longo?' }))
+      await fixture.ok(
+        personSkip({ person: 'bruno', text: 'Curte filme mudo?' }),
+      )
+      await fixture.ok(
+        personSkip({ person: 'bruno', text: 'o Bruno gosta de filme longo?' }),
+      )
 
-      const result = await fixture.ok(personSkip({ person: 'bruno', text: 'curte  filme mudo?' }))
+      const result = await fixture.ok(
+        personSkip({ person: 'bruno', text: 'curte  filme mudo?' }),
+      )
 
       expect(result.dropped).toBe(true)
       expect(plain(frontmatter(fixture, 'bruno').open_questions)).toEqual([
@@ -952,20 +1106,28 @@ describe('taste', () => {
   describe('pessoa remover', () => {
     test('removes the Veto by its target', async () => {
       const fixture = useFixture()
-      const vetoed = await fixture.ok(personVeto({ person: 'teo', text: 'nunca vê terror', target: TERROR }))
+      const vetoed = await fixture.ok(
+        personVeto({ person: 'teo', text: 'nunca vê terror', target: TERROR }),
+      )
 
-      const result = await fixture.ok(personRemove({ person: 'teo', kind: 'veto', id: TERROR }))
+      const result = await fixture.ok(
+        personRemove({ person: 'teo', kind: 'veto', id: TERROR }),
+      )
 
       expect(result.removed.factId).toBe(vetoed.veto.factId)
       expect(plain(frontmatter(fixture, 'teo').vetoes)).toEqual([])
       expect((await fixture.ok(personView('teo'))).vetoes).toEqual([])
-      expect(await query(fixture, "SELECT * FROM vetos WHERE pessoa = 'teo'")).toEqual([])
+      expect(
+        await query(fixture, "SELECT * FROM vetos WHERE pessoa = 'teo'"),
+      ).toEqual([])
     })
 
     test('every item of ver has a fato_id, and the synced rows equal a reload', async () => {
       const fixture = useFixture()
       await ana(fixture)
-      await fixture.ok(personVeto({ person: 'teo', text: 'nunca vê terror', target: TERROR }))
+      await fixture.ok(
+        personVeto({ person: 'teo', text: 'nunca vê terror', target: TERROR }),
+      )
       await fixture.ok(personState({ person: 'teo', text: 'gosto de comédia' }))
       await fixture.ok(
         personReport({
@@ -1017,7 +1179,12 @@ describe('taste', () => {
         }),
       )
 
-      expect(await errorOf(fixture, personRemove({ person: 'teo', kind: 'stated', id: 'feedback:1' }))).toMatchObject({
+      expect(
+        await errorOf(
+          fixture,
+          personRemove({ person: 'teo', kind: 'stated', id: 'feedback:1' }),
+        ),
+      ).toMatchObject({
         exitCode: 1,
         code: 'unknown_session',
       })
@@ -1028,7 +1195,9 @@ describe('taste', () => {
     test('a name of no one fails', async () => {
       const fixture = useFixture()
 
-      const outcome = await fixture.run(personCompatibility({ person: 'ninguém' }))
+      const outcome = await fixture.run(
+        personCompatibility({ person: 'ninguém' }),
+      )
 
       expect(outcome.output).toMatchObject({
         error: { code: 'unknown_person' },
@@ -1046,8 +1215,17 @@ describe('taste', () => {
   const scaleFrom = (fixture: Fixture, minRatings: number) =>
     weightsWith(fixture, 'min_ratings = 20', `min_ratings = ${minRatings}`)
 
-  const analysisOf = async (fixture: Fixture, person: string, minRatings: number) =>
-    (await fixture.ok(personView(person, { tasteAnalysis: true }), scaleFrom(fixture, minRatings))).tasteAnalysis
+  const analysisOf = async (
+    fixture: Fixture,
+    person: string,
+    minRatings: number,
+  ) =>
+    (
+      await fixture.ok(
+        personView(person, { tasteAnalysis: true }),
+        scaleFrom(fixture, minRatings),
+      )
+    ).tasteAnalysis
 
   describe('the taste analysis', () => {
     test('an actor counts in her first three credits, or in a film without credits', async () => {
@@ -1113,7 +1291,9 @@ describe('taste', () => {
   /** The frontmatter of a document, as JSON. */
   const front = (fixture: Fixture, path: string): Record<string, unknown> => {
     const text = fixture.docs.read(path)
-    return yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as Record<string, unknown>
+    return yamlToJson(
+      parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+    ) as Record<string, unknown>
   }
 
   const ranked = async (fixture: Fixture, request: RecommendRequest) =>
@@ -1121,7 +1301,10 @@ describe('taste', () => {
       settings?: unknown
       films: ReadonlyArray<{
         id: string
-        evidence: Record<string, ReadonlyArray<{ text: string; contribution: number }>>
+        evidence: Record<
+          string,
+          ReadonlyArray<{ text: string; contribution: number }>
+        >
       }>
     }
 
@@ -1149,7 +1332,9 @@ describe('taste', () => {
         }),
       )
 
-      const shows = await fixture.ok(recommend({ attendees: ['iara'], count: 5, kind: 'show' }))
+      const shows = await fixture.ok(
+        recommend({ attendees: ['iara'], count: 5, kind: 'show' }),
+      )
       const films = await ranked(fixture, { attendees: ['iara'], count: 10 })
 
       // Vila Serena has 52.000 votes; O Vale Calado 18.000, Estação Norte 9.000.
@@ -1160,19 +1345,27 @@ describe('taste', () => {
     test('a Session of Presentes at the default records nothing', async () => {
       const fixture = useFixture()
 
-      const session = await fixture.ok(recommendSession({ attendees: ['dono', 'iara'], count: 5 }))
+      const session = await fixture.ok(
+        recommendSession({ attendees: ['dono', 'iara'], count: 5 }),
+      )
 
       expect(session.settings).toBeUndefined()
-      expect(front(fixture, `sessions/${session.session.id}.md`)['context']).not.toHaveProperty('settings')
+      expect(
+        front(fixture, `sessions/${session.session.id}.md`)['context'],
+      ).not.toHaveProperty('settings')
     })
   })
 
   describe('previewing an elo weight', () => {
     test('writes nothing: her weight stays as it was', async () => {
       const fixture = useFixture()
-      await fixture.ok(previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0 }))
+      await fixture.ok(
+        previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0 }),
+      )
 
-      expect((await fixture.ok(choiceSettings({ person: 'bruno' }))).settings).toEqual({})
+      expect(
+        (await fixture.ok(choiceSettings({ person: 'bruno' }))).settings,
+      ).toEqual({})
     })
   })
 })

@@ -27,23 +27,33 @@ export interface WorkerData {
 }
 
 /** What the worker posts: progress events, then the outcome, once. */
-export type WorkerMessage = { readonly progress: EvaluationProgress } | { readonly outcome: Outcome<unknown> }
+export type WorkerMessage =
+  | { readonly progress: EvaluationProgress }
+  | { readonly outcome: Outcome<unknown> }
 
 export interface AdminJobs {
   /** `evaluate` in the worker; `listen` hears its progress (also when it
    * joins a run that had started). */
-  readonly evaluate: (grid: boolean, listen?: (event: EvaluationProgress) => void) => Promise<Outcome<Evaluation>>
+  readonly evaluate: (
+    grid: boolean,
+    listen?: (event: EvaluationProgress) => void,
+  ) => Promise<Outcome<Evaluation>>
   /** The replay of the Sessions in the worker. */
   readonly replaySessions: () => Promise<Outcome<SessionsReplay>>
   /** Computes and stores the Pessoa's Notas previstas in the worker. */
-  readonly predictions: (person: string) => Promise<Outcome<ComputedPredictions>>
+  readonly predictions: (
+    person: string,
+  ) => Promise<Outcome<ComputedPredictions>>
   /** Stops the running worker, if any. */
   readonly dispose: () => Promise<void>
 }
 
 /** The worker's entry as the source has it: Node runs the `.ts` itself.
  * A bundled app passes its own (`worker`). */
-const SOURCE_WORKER = join(dirname(fileURLToPath(import.meta.url)), 'admin-worker.ts')
+const SOURCE_WORKER = join(
+  dirname(fileURLToPath(import.meta.url)),
+  'admin-worker.ts',
+)
 
 const internal = (message: string): Outcome<never> => ({
   exitCode: 1,
@@ -56,7 +66,11 @@ type Entry = {
 }
 
 const keyOf = (job: AdminJob) =>
-  job.kind === 'replay' ? 'replay' : job.kind === 'predictions' ? `predictions:${job.person}` : `evaluate:${job.grid}`
+  job.kind === 'replay'
+    ? 'replay'
+    : job.kind === 'predictions'
+      ? `predictions:${job.person}`
+      : `evaluate:${job.grid}`
 
 /** Runs one job in a new worker thread, which `running` holds while it
  * lives; resolves to its outcome, or to an internal error if it died. */
@@ -91,16 +105,23 @@ const spawnWorker = (
 
 /** The process's admin jobs on the engine of `vars`. `worker` is the
  * worker's entry file; the source's by default. */
-export function makeAdminJobs(vars: Vars, options: { readonly worker?: string | URL } = {}): AdminJobs {
+export function makeAdminJobs(
+  vars: Vars,
+  options: { readonly worker?: string | URL } = {},
+): AdminJobs {
   const worker = options.worker ?? SOURCE_WORKER
   const entries = new Map<string, Entry>()
   const running = new Set<Worker>()
   // The jobs run one after another: each waits for the one before.
   let queue: Promise<unknown> = Promise.resolve()
 
-  const spawn = (job: AdminJob, entry: Pick<Entry, 'listeners'>) => spawnWorker({ worker, vars, running }, job, entry.listeners)
+  const spawn = (job: AdminJob, entry: Pick<Entry, 'listeners'>) =>
+    spawnWorker({ worker, vars, running }, job, entry.listeners)
 
-  const run = (job: AdminJob, listen?: (event: EvaluationProgress) => void): Promise<Outcome<unknown>> => {
+  const run = (
+    job: AdminJob,
+    listen?: (event: EvaluationProgress) => void,
+  ): Promise<Outcome<unknown>> => {
     const key = keyOf(job)
     const joined = entries.get(key)
     if (joined) {
@@ -108,16 +129,23 @@ export function makeAdminJobs(vars: Vars, options: { readonly worker?: string | 
       return joined.outcome
     }
     const listeners = new Set(listen ? [listen] : [])
-    const outcome = queue.then(() => spawn(job, { listeners })).finally(() => entries.delete(key))
+    const outcome = queue
+      .then(() => spawn(job, { listeners }))
+      .finally(() => entries.delete(key))
     queue = outcome
     entries.set(key, { listeners, outcome })
     return outcome
   }
 
   return {
-    evaluate: (grid, listen) => run({ kind: 'evaluate', grid }, listen) as Promise<Outcome<Evaluation>>,
-    replaySessions: () => run({ kind: 'replay' }) as Promise<Outcome<SessionsReplay>>,
-    predictions: (person) => run({ kind: 'predictions', person }) as Promise<Outcome<ComputedPredictions>>,
+    evaluate: (grid, listen) =>
+      run({ kind: 'evaluate', grid }, listen) as Promise<Outcome<Evaluation>>,
+    replaySessions: () =>
+      run({ kind: 'replay' }) as Promise<Outcome<SessionsReplay>>,
+    predictions: (person) =>
+      run({ kind: 'predictions', person }) as Promise<
+        Outcome<ComputedPredictions>
+      >,
     dispose: async () => {
       await Promise.all([...running].map((thread) => thread.terminate()))
     },

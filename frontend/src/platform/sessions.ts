@@ -6,7 +6,15 @@ import type {
   FeedbackActionCommand,
   TonightCommand,
 } from '#/content/session-mutations'
-import { authorize, identity, isResult, destination, type Result, failureOf, rejected } from './form-post'
+import {
+  authorize,
+  identity,
+  isResult,
+  destination,
+  type Result,
+  failureOf,
+  rejected,
+} from './form-post'
 import {
   editSessionAttendees,
   type ReadCandidate,
@@ -71,9 +79,22 @@ import {
   type RecommendedFilm,
   type ShelfKey,
 } from '@filmes/engine'
-import { feedbackPath, sessionPath, SESSION_DELETED, SESSIONS_PATH } from '#/content/paths'
+import {
+  feedbackPath,
+  sessionPath,
+  SESSION_DELETED,
+  SESSIONS_PATH,
+} from '#/content/paths'
 import { appEngine, logEngineError } from './engine'
-import { appNotes, appPrograms, saveProgramFrom, type Programs, type FormFilled, type Notes, inviteAttendees } from './operations'
+import {
+  appNotes,
+  appPrograms,
+  saveProgramFrom,
+  type Programs,
+  type FormFilled,
+  type Notes,
+  inviteAttendees,
+} from './operations'
 import {
   fillFromHousehold,
   sessionEditBack,
@@ -107,7 +128,15 @@ import {
   type SetupGuideSource,
 } from './people'
 import type { Owner } from './owners'
-import { appEdits, attendeeChoices, listOptionsOf, moodChoices, sessionPeople, type SessionEdits, type SessionPerson } from './households'
+import {
+  appEdits,
+  attendeeChoices,
+  listOptionsOf,
+  moodChoices,
+  sessionPeople,
+  type SessionEdits,
+  type SessionPerson,
+} from './households'
 import { attendeeSlugs, sessionFilms, type SessionFilm } from './session-link'
 import { appQuickReactionLink } from './imports'
 import type { ReplyRefusal } from '#/content/owner'
@@ -118,15 +147,21 @@ import { openAuthDatabase, serverEnv } from './server-env'
 /** The Session left the open list (unknown, counted or deleted): back to it. */
 const GONE = new Set(['unknown_session', 'closed_session', 'deleted_session'])
 
-export async function serveAttendeeEdit(request: AttendeeEditCommand, session: string) {
+export async function serveAttendeeEdit(
+  request: AttendeeEditCommand,
+  session: string,
+) {
   const { owner, origin } = await identity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const form = request.data
-  const attendees = [...new Set(form.attendees.map((person) => person.trim()).filter(Boolean))]
+  const attendees = [
+    ...new Set(form.attendees.map((person) => person.trim()).filter(Boolean)),
+  ]
   const path = sessionPath(session)
   const editor = `${path}?editar=presentes`
-  if (attendees.length === 0) return destination(`${editor}&erroPresentes=vazio`)
+  if (attendees.length === 0)
+    return destination(`${editor}&erroPresentes=vazio`)
 
   if (form.told?.trim() === 'sim') {
     const params = new URLSearchParams({ corrigir: 'sim' })
@@ -134,9 +169,12 @@ export async function serveAttendeeEdit(request: AttendeeEditCommand, session: s
     return destination(`${feedbackPath(session)}?${params}`)
   }
 
-  const edited = await appEngine().run(editSessionAttendees(session, attendees), {
-    owner: poster.person,
-  })
+  const edited = await appEngine().run(
+    editSessionAttendees(session, attendees),
+    {
+      owner: poster.person,
+    },
+  )
   if (edited.exitCode !== 0) {
     if (GONE.has(edited.output.error.code)) return destination(path)
     logEngineError(edited)
@@ -292,7 +330,10 @@ export interface Sessions {
   households?(owner: string): Promise<Outcome<SessionHouseholdChoice[]>>
   /** Opens a Session for the form's request, as the Dono `owner` (a
    * slug); gives its id and the Recomendação's warnings. */
-  open(form: SessionRequestForm, owner: string): Promise<Outcome<{ id: string; warnings: string[] }>>
+  open(
+    form: SessionRequestForm,
+    owner: string,
+  ): Promise<Outcome<{ id: string; warnings: string[] }>>
   /** Computes the Recomendação `open` would make for the same request and
    * writes nothing (#1583): the open that follows takes it. A Sessions
    * without it prepares nothing. */
@@ -304,13 +345,18 @@ export interface Sessions {
 
 const ok = <A>(output: A): Outcome<A> => ({ exitCode: 0, output })
 
-function item(s: SessionSummary, people: ReadonlyMap<string, SessionPerson>): SessionItem {
+function item(
+  s: SessionSummary,
+  people: ReadonlyMap<string, SessionPerson>,
+): SessionItem {
   const recommendation = sessionFilms(s.recommendation)
   return {
     id: s.id,
     date: s.date,
     request: typeof s.request === 'string' ? s.request : null,
-    attendees: attendeeSlugs(s.attendees).map((person) => people.get(person) ?? { person, name: person, owner: false }),
+    attendees: attendeeSlugs(s.attendees).map(
+      (person) => people.get(person) ?? { person, name: person, owner: false },
+    ),
     recommendation,
     open: s.open,
     chosen: s.chosen === null ? null : { id: s.chosen, title: s.chosenTitle },
@@ -320,7 +366,10 @@ function item(s: SessionSummary, people: ReadonlyMap<string, SessionPerson>): Se
     toTell: s.toTell,
     additions: [...s.additions],
     household:
-      s.household === null || (s.household.name === null && !s.household.deleted) ? null : { name: s.household.name, deleted: s.household.deleted },
+      s.household === null ||
+      (s.household.name === null && !s.household.deleted)
+        ? null
+        : { name: s.household.name, deleted: s.household.deleted },
     ...(s.partial && { partial: true as const }),
     ...(s.owner !== null && { opener: s.owner }),
   }
@@ -332,12 +381,18 @@ export type Invite = (session: string, owner: string) => void
 
 /** The Sessions as `viewer` (the logged-in Dono's slug) sees them: she is
  * the Dono among several (#131). A Session opened goes to `invite`. */
-export function sessionsFromEngine(engine: Engine, viewer: string | null = null, invite?: Invite): Sessions {
+export function sessionsFromEngine(
+  engine: Engine,
+  viewer: string | null = null,
+  invite?: Invite,
+): Sessions {
   const run = engine.run
   /** The Pessoas by name. */
   const people = () => sessionPeople(engine, viewer)
   /** The open Session of today the Dono looking is in. */
-  const today = async (known: readonly SessionPerson[]): Promise<Outcome<TodaySession | null>> => {
+  const today = async (
+    known: readonly SessionPerson[],
+  ): Promise<Outcome<TodaySession | null>> => {
     if (viewer === null) return ok(null)
     const found = await run(openSessionOfToday, { owner: viewer })
     if (found.exitCode !== 0) return found
@@ -348,12 +403,16 @@ export function sessionsFromEngine(engine: Engine, viewer: string | null = null,
     if (found.output.attendees.some((person) => !byslug.has(person))) {
       const everyone = await people()
       if (everyone.exitCode !== 0) return everyone
-      for (const p of everyone.output) if (!byslug.has(p.person)) byslug.set(p.person, { ...p, owner: false })
+      for (const p of everyone.output)
+        if (!byslug.has(p.person)) byslug.set(p.person, { ...p, owner: false })
     }
     return ok({
       id: found.output.id,
       openedAt: found.output.openedAt,
-      attendees: found.output.attendees.map((person) => byslug.get(person) ?? { person, name: person, owner: false }),
+      attendees: found.output.attendees.map(
+        (person) =>
+          byslug.get(person) ?? { person, name: person, owner: false },
+      ),
     })
   }
   // TMDB's list (#494), cached for days; null when it did not answer.
@@ -361,13 +420,18 @@ export function sessionsFromEngine(engine: Engine, viewer: string | null = null,
     const listed = await run(streamingServices)
     return listed.exitCode === 0 ? listed.output.services : null
   }
-  const households = async (owner: string): Promise<Outcome<SessionHouseholdChoice[]>> => {
+  const households = async (
+    owner: string,
+  ): Promise<Outcome<SessionHouseholdChoice[]>> => {
     const listed = await run(listHouseholds({}), { owner })
     if (listed.exitCode !== 0) return listed
     const known = await people()
     if (known.exitCode !== 0) return known
-    const offered = listed.output.households.some((h) => h.services.length) ? await offeredServices() : null
-    const nameOf = (slug: string) => known.output.find((p) => p.person === slug)?.name ?? slug
+    const offered = listed.output.households.some((h) => h.services.length)
+      ? await offeredServices()
+      : null
+    const nameOf = (slug: string) =>
+      known.output.find((p) => p.person === slug)?.name ?? slug
     return ok(
       listed.output.households.map((h) => ({
         household: h.household,
@@ -383,7 +447,10 @@ export function sessionsFromEngine(engine: Engine, viewer: string | null = null,
     households,
     async list() {
       // As the viewer: a Casa's name is only hers to see (#489).
-      const listed = await run(listSessions, viewer === null ? undefined : { owner: viewer })
+      const listed = await run(
+        listSessions,
+        viewer === null ? undefined : { owner: viewer },
+      )
       if (listed.exitCode !== 0) return listed
       const known = await people()
       if (known.exitCode !== 0) return known
@@ -391,7 +458,13 @@ export function sessionsFromEngine(engine: Engine, viewer: string | null = null,
       return ok(listed.output.sessions.map((s) => item(s, byslug)))
     },
     async one(id) {
-      const [found, known] = await Promise.all([run(readSessionSummary(id), viewer === null ? undefined : { owner: viewer }), people()])
+      const [found, known] = await Promise.all([
+        run(
+          readSessionSummary(id),
+          viewer === null ? undefined : { owner: viewer },
+        ),
+        people(),
+      ])
       if (found.exitCode !== 0) return found
       if (found.output === null) return ok(null)
       if (known.exitCode !== 0) return known
@@ -400,7 +473,17 @@ export function sessionsFromEngine(engine: Engine, viewer: string | null = null,
     },
     async options() {
       // Side by side: TMDB's list of services may wait on the network.
-      const [known, rateable, moods, listed, sliders, popular, theirs, offer, browse] = await Promise.all([
+      const [
+        known,
+        rateable,
+        moods,
+        listed,
+        sliders,
+        popular,
+        theirs,
+        offer,
+        browse,
+      ] = await Promise.all([
         attendeeChoices(engine, viewer),
         rateableSlugs(engine, viewer),
         run(readMoods),
@@ -422,7 +505,11 @@ export function sessionsFromEngine(engine: Engine, viewer: string | null = null,
       if (open.exitCode !== 0) return open
       return ok({
         lastHousehold: known.output.lastHousehold,
-        people: known.output.people.map((p) => (rateable.output.has(p.person) ? { ...p, ratingMode: true as const } : p)),
+        people: known.output.people.map((p) =>
+          rateable.output.has(p.person)
+            ? { ...p, ratingMode: true as const }
+            : p,
+        ),
         ...moodChoices(moods.output),
         presets: listed.output,
         sliders: sliders.output,
@@ -430,11 +517,19 @@ export function sessionsFromEngine(engine: Engine, viewer: string | null = null,
         households: theirs.output,
         services: offer,
         today: open.output,
-        lists: browse.exitCode === 0 ? listOptionsOf(browse.output, moodChoices(moods.output), popular.output.tags) : null,
+        lists:
+          browse.exitCode === 0
+            ? listOptionsOf(
+                browse.output,
+                moodChoices(moods.output),
+                popular.output.tags,
+              )
+            : null,
       })
     },
     presets: () => run(presets({ viewer })),
-    prepare: (form, owner) => run(prepareSession(openingRequest(form)), { owner }),
+    prepare: (form, owner) =>
+      run(prepareSession(openingRequest(form)), { owner }),
     async open(form, owner) {
       const opened = await run(recommendSession(openingRequest(form)), {
         owner,
@@ -451,16 +546,31 @@ export function sessionsFromEngine(engine: Engine, viewer: string | null = null,
 /** The engine's request for the form's: a form filled from the Casa
  * already carries it as the Dono left it. The open and its preparation
  * (#1583) ask the same. */
-const openingRequest = (form: SessionRequestForm) => (form.household === undefined ? form : { ...form, householdFilled: true })
+const openingRequest = (form: SessionRequestForm) =>
+  form.household === undefined ? form : { ...form, householdFilled: true }
 
 /** The Pessoas below the ruler's minimum whom `viewer` may rate for in the
  * rating mode: herself, and whoever is no Dono (#571). */
-async function rateableSlugs(engine: Engine, viewer: string | null): Promise<Outcome<Set<string>>> {
-  const [listed, counts] = await Promise.all([engine.run(readPeople), engine.run(peopleCounts)])
+async function rateableSlugs(
+  engine: Engine,
+  viewer: string | null,
+): Promise<Outcome<Set<string>>> {
+  const [listed, counts] = await Promise.all([
+    engine.run(readPeople),
+    engine.run(peopleCounts),
+  ])
   if (listed.exitCode !== 0) return listed
   if (counts.exitCode !== 0) return counts
-  const few = new Set(counts.output.filter((c) => c.fewRatings === true).map((c) => c.person))
-  return ok(new Set(listed.output.filter((p) => few.has(p.slug) && (!p.owner || p.slug === viewer)).map((p) => p.slug)))
+  const few = new Set(
+    counts.output.filter((c) => c.fewRatings === true).map((c) => c.person),
+  )
+  return ok(
+    new Set(
+      listed.output
+        .filter((p) => few.has(p.slug) && (!p.owner || p.slug === viewer))
+        .map((p) => p.slug),
+    ),
+  )
 }
 
 /** The outcome's value, or null (logged) when the engine failed. */
@@ -471,14 +581,19 @@ function valueOf<A>(outcome: Outcome<A>): A | null {
 }
 
 /** What `/sessoes` lists; null when the engine cannot run here. */
-export const sessionList = async (sessions: Sessions) => valueOf(await sessions.list())
+export const sessionList = async (sessions: Sessions) =>
+  valueOf(await sessions.list())
 
 /** What `/sessoes/nova` offers; null when the engine cannot run here. */
-export const requestOptions = async (sessions: Sessions) => valueOf(await sessions.options())
+export const requestOptions = async (sessions: Sessions) =>
+  valueOf(await sessions.options())
 
 /** What `/sessoes/<id>` shows: the Session, `'unknown'` when there is none
  * by that id, or null when the engine cannot run here. */
-export async function sessionPage(id: string, sessions: Sessions): Promise<SessionItem | 'unknown' | null> {
+export async function sessionPage(
+  id: string,
+  sessions: Sessions,
+): Promise<SessionItem | 'unknown' | null> {
   if (sessions.one) {
     const outcome = await sessions.one(id)
     if (outcome.exitCode !== 0) {
@@ -525,7 +640,10 @@ function stepParam(form: RequestCommand['data'], sep: '?' | '&'): string {
 /** Back to Nova Sessão with the note `token`, on the step the form was
  * posted from (#1504): a Casa, a Programa or "Ler" fill the steps and
  * leave her where she was. */
-function backToStep(form: RequestCommand['data'], token: string | undefined): Result {
+function backToStep(
+  form: RequestCommand['data'],
+  token: string | undefined,
+): Result {
   const note = token ? `?nota=${token}` : ''
   return destination(`/sessoes/nova${note}${stepParam(form, note ? '&' : '?')}`)
 }
@@ -534,16 +652,30 @@ function backToStep(form: RequestCommand['data'], token: string | undefined): Re
  * under the name in `programa-nome`, and goes back to `path` with the form
  * as the Dono left it (a note) and `?programa=salvo`, or `?erro=` saying
  * why not. A field the form would refuse is refused first. */
-async function saveProgramAndBack(form: RequestCommand['data'], path: string, owner: Owner, programs: Programs, notes: Notes): Promise<Result> {
+async function saveProgramAndBack(
+  form: RequestCommand['data'],
+  path: string,
+  owner: Owner,
+  programs: Programs,
+  notes: Notes,
+): Promise<Result> {
   const draft = draftOf(form)
   const token = notes.remember({ warnings: [], addition: null, form: draft })
   // Saved, back on the step it was saved from (#1504); a refusal opens
   // the step of its field.
-  const back = (query: string, step = '') => destination(`${path}?${query}${token ? `&nota=${token}` : ''}${step}`)
+  const back = (query: string, step = '') =>
+    destination(`${path}?${query}${token ? `&nota=${token}` : ''}${step}`)
   const parsed = parseSessionEdit(form)
   if ('refused' in parsed) return back(`erro=${parsed.refused}`)
-  const refused = await saveProgramFrom(form.programName?.trim() ?? '', parsed.ok, owner, programs)
-  return refused === null ? back('programa=salvo', stepParam(form, '&')) : back(`erro=${refused}`)
+  const refused = await saveProgramFrom(
+    form.programName?.trim() ?? '',
+    parsed.ok,
+    owner,
+    programs,
+  )
+  return refused === null
+    ? back('programa=salvo', stepParam(form, '&'))
+    : back(`erro=${refused}`)
 }
 
 /** What the sentence `text` asks, as the form's fields: the Casa it
@@ -554,18 +686,28 @@ async function sentenceFields(
   text: string,
   owner: string,
   sessions: Sessions,
-): Promise<{ fields: Partial<SessionRequestForm>; reading: PageReading } | Result> {
+): Promise<
+  { fields: Partial<SessionRequestForm>; reading: PageReading } | Result
+> {
   const read = await sessions.read(text, owner)
   if (read.exitCode !== 0) {
-    if (read.output.error.code === 'invalid_usage') return destination('/sessoes/nova?erro=frase-longa')
+    if (read.output.error.code === 'invalid_usage')
+      return destination('/sessoes/nova?erro=frase-longa')
     logEngineError(read)
     return destination(`/sessoes/nova?erro=${failureOf(read)}`)
   }
   const named = read.output.request.household
-  const theirs = named === undefined ? null : await householdsOf(sessions, owner)
-  const household = theirs?.exitCode === 0 ? theirs.output.find((h) => h.household === named) : undefined
+  const theirs =
+    named === undefined ? null : await householdsOf(sessions, owner)
+  const household =
+    theirs?.exitCode === 0
+      ? theirs.output.find((h) => h.household === named)
+      : undefined
   const base: Partial<SessionRequestForm> = household
-    ? mergeReadFields<Partial<SessionRequestForm>>({}, { ...household.defaults, attendees: household.members })
+    ? mergeReadFields<Partial<SessionRequestForm>>(
+        {},
+        { ...household.defaults, attendees: household.members },
+      )
     : {}
   return {
     fields: mergeReadFields(base, yearsAsDecade(read.output.request)),
@@ -578,7 +720,8 @@ async function sentenceFields(
  * closed (#1556); any other range stays years. */
 function yearsAsDecade(fields: ReadFields): ReadFields {
   const { since, until } = fields
-  if (since === undefined || since % 10 !== 0 || until !== since + 9) return fields
+  if (since === undefined || since % 10 !== 0 || until !== since + 9)
+    return fields
   const { since: _since, until: _until, ...rest } = fields
   const include = fields.filters?.include
   return {
@@ -598,7 +741,12 @@ function yearsAsDecade(fields: ReadFields): ReadFields {
  * (`mergeReadFields`: Presentes, Climas and Parecido added, any other field
  * the sentence's), in a note (`?nota=`); or says why not (`?erro=frase`
  * with no sentence, `frase-longa` when the engine will not read it). */
-async function readSentence(form: RequestCommand['data'], owner: string, sessions: Sessions, notes: Notes): Promise<Result> {
+async function readSentence(
+  form: RequestCommand['data'],
+  owner: string,
+  sessions: Sessions,
+  notes: Notes,
+): Promise<Result> {
   const text = form.request?.trim() || undefined
   if (text === undefined) return destination('/sessoes/nova?erro=frase')
   const read = await sentenceFields(text, owner, sessions)
@@ -621,14 +769,21 @@ async function requestToOpen(
   form: RequestCommand['data'],
   owner: string,
   sessions: Sessions,
-): Promise<{ request: SessionRequestForm; reading: PageReading | null } | Result> {
+): Promise<
+  { request: SessionRequestForm; reading: PageReading | null } | Result
+> {
   const parsed = parseSessionRequest(form)
   const text = form.request?.trim() || undefined
   const unread = text !== undefined && form.readSentence?.trim() !== text
-  const refuse = (refusal: SessionRequestRefusal) => destination(`/sessoes/nova?erro=${refusal}`)
-  if (!unread) return 'refused' in parsed ? refuse(parsed.refused) : { request: parsed.ok, reading: null }
+  const refuse = (refusal: SessionRequestRefusal) =>
+    destination(`/sessoes/nova?erro=${refusal}`)
+  if (!unread)
+    return 'refused' in parsed
+      ? refuse(parsed.refused)
+      : { request: parsed.ok, reading: null }
   // Nobody checked is no refusal yet: the sentence may name them.
-  if ('refused' in parsed && parsed.refused !== 'presentes') return refuse(parsed.refused)
+  if ('refused' in parsed && parsed.refused !== 'presentes')
+    return refuse(parsed.refused)
   const read = await sentenceFields(text, owner, sessions)
   if (isResult(read)) return read
   const set = 'ok' in parsed ? parsed.ok : draftOf(form)
@@ -637,7 +792,8 @@ async function requestToOpen(
   const request = mergeReadFields(read.fields, explicit)
   const attendees = request.attendees ?? []
   if (attendees.length === 0) return refuse('presentes')
-  if (request.rule === 'by' && !attendees.includes(request.by ?? '')) return refuse('de')
+  if (request.rule === 'by' && !attendees.includes(request.by ?? ''))
+    return refuse('de')
   return {
     request: {
       ...request,
@@ -650,13 +806,20 @@ async function requestToOpen(
 }
 
 /** The Casas of the Dono `owner`; none from a Sessions without them. */
-const householdsOf = (sessions: Sessions, owner: string) => sessions.households?.(owner) ?? Promise.resolve(ok([]))
+const householdsOf = (sessions: Sessions, owner: string) =>
+  sessions.households?.(owner) ?? Promise.resolve(ok([]))
 
 /** A Casa's chip: back to the form with the Casa's members as the
  * Presentes, its defaults marked on top of what the Dono had set (as a
  * Programa) and the Casa in `casa`. "Sem Casa" (an empty slug) only takes
  * the Casa away; a Casa she is no longer in leaves the form as it was. */
-async function applyHousehold(form: RequestCommand['data'], slug: string, owner: string, sessions: Sessions, notes: Notes): Promise<Result> {
+async function applyHousehold(
+  form: RequestCommand['data'],
+  slug: string,
+  owner: string,
+  sessions: Sessions,
+  notes: Notes,
+): Promise<Result> {
   const draft = draftOf(form)
   let fields: Partial<SessionRequestForm> = { ...draft, household: undefined }
   let name: string | undefined
@@ -676,11 +839,18 @@ async function applyHousehold(form: RequestCommand['data'], slug: string, owner:
   return backToStep(form, token)
 }
 
-type HouseholdChoice = Extract<Awaited<ReturnType<typeof householdsOf>>, { exitCode: 0 }>['output'][number]
+type HouseholdChoice = Extract<
+  Awaited<ReturnType<typeof householdsOf>>,
+  { exitCode: 0 }
+>['output'][number]
 
 /** The Casa `slug` of the Dono `owner`; null when she is not in it, and
  * the refusal to go back with when the engine failed. */
-async function householdOf(sessions: Sessions, owner: string, slug: string): Promise<HouseholdChoice | null | Result> {
+async function householdOf(
+  sessions: Sessions,
+  owner: string,
+  slug: string,
+): Promise<HouseholdChoice | null | Result> {
   const theirs = await householdsOf(sessions, owner)
   if (theirs.exitCode !== 0) {
     logEngineError(theirs)
@@ -692,7 +862,11 @@ async function householdOf(sessions: Sessions, owner: string, slug: string): Pro
 /** Nova Sessão filled from the Casa `slug` (`/sessoes/nova?casa=`, the
  * Casa page's empty "Sessões da Casa", #973), as its chip fills it; null
  * when the Dono is not in it or the engine failed (the form opens empty). */
-async function householdDraft(sessions: Sessions, owner: string, slug: string): Promise<NewSessionDraft | null> {
+async function householdDraft(
+  sessions: Sessions,
+  owner: string,
+  slug: string,
+): Promise<NewSessionDraft | null> {
   const household = await householdOf(sessions, owner, slug)
   if (household === null || isResult(household)) return null
   return { fields: fillFromHousehold({}, household), reading: null }
@@ -701,7 +875,12 @@ async function householdDraft(sessions: Sessions, owner: string, slug: string): 
 /** A Programa's chip: back to the form with what the Dono had set and, on
  * top, the Programa's Climas and Restrições (`mergeReadFields`, as "Ler"),
  * in a note. A name no Programa has any more leaves the form as it was. */
-async function applyPreset(form: RequestCommand['data'], name: string, sessions: Sessions, notes: Notes): Promise<Result> {
+async function applyPreset(
+  form: RequestCommand['data'],
+  name: string,
+  sessions: Sessions,
+  notes: Notes,
+): Promise<Result> {
   const presets = await sessions.presets()
   if (presets.exitCode !== 0) {
     logEngineError(presets)
@@ -727,7 +906,9 @@ const withPreset = (
   fields: Parameters<typeof mergeReadFields>[1],
 ): Partial<SessionRequestForm> => {
   const merged = mergeReadFields(draft, fields)
-  return typeof fields.child === 'number' ? { ...merged, child: presetChildAge(form, fields.child) } : merged
+  return typeof fields.child === 'number'
+    ? { ...merged, child: presetChildAge(form, fields.child) }
+    : merged
 }
 
 /** The search redirects without putting the request's fields in the URL. */
@@ -748,7 +929,9 @@ function searchSimilar(form: RequestCommand['data'], notes: Notes): Result {
 
 /** Whether the form asks to add a Pessoa (#971): her button, or Enter
  * with a name typed in her field. */
-const personAsked = (form: RequestCommand['data']) => form.addPerson === 'sim' || (form.key === 'enter' && Boolean(form.newPerson?.trim()))
+const personAsked = (form: RequestCommand['data']) =>
+  form.addPerson === 'sim' ||
+  (form.key === 'enter' && Boolean(form.newPerson?.trim()))
 
 /** "Acrescentar" under "Quem vai assistir?" (#971): creates the Pessoa of
  * the name typed (not a Dono, no alias; a Dono comes in by Pessoas, with
@@ -756,10 +939,18 @@ const personAsked = (form: RequestCommand['data']) => form.addPerson === 'sim' |
  * left it, with the new Pessoa among the Presentes; or back with why not
  * (`?pessoa-erro=`, the refusals of "Acrescentar Pessoa") and the name
  * typed. */
-async function addPersonAndBack(form: RequestCommand['data'], owner: Owner, people: Pick<People, 'create'>, notes: Notes): Promise<Result> {
+async function addPersonAndBack(
+  form: RequestCommand['data'],
+  owner: Owner,
+  people: Pick<People, 'create'>,
+  notes: Notes,
+): Promise<Result> {
   const draft = draftOf(form)
   const reading = notes.recall(form.note?.trim() || undefined)?.reading
-  const back = (fields: Partial<SessionRequestForm>, query: URLSearchParams) => {
+  const back = (
+    fields: Partial<SessionRequestForm>,
+    query: URLSearchParams,
+  ) => {
     const token = notes.remember({
       warnings: [],
       addition: null,
@@ -770,8 +961,12 @@ async function addPersonAndBack(form: RequestCommand['data'], owner: Owner, peop
     return destination(`/sessoes/nova?${query.toString()}`)
   }
   const name = form.newPerson?.trim() || undefined
-  if (name === undefined) return back(draft, new URLSearchParams({ 'pessoa-erro': 'nome' }))
-  const created = await people.create({ name, aliases: [], owner: false }, owner)
+  if (name === undefined)
+    return back(draft, new URLSearchParams({ 'pessoa-erro': 'nome' }))
+  const created = await people.create(
+    { name, aliases: [], owner: false },
+    owner,
+  )
   if (created.exitCode !== 0)
     return back(
       draft,
@@ -782,13 +977,20 @@ async function addPersonAndBack(form: RequestCommand['data'], owner: Owner, peop
     )
   const attendees = [...(draft.attendees ?? [])]
   if (!attendees.includes(created.output)) attendees.push(created.output)
-  return back({ ...draft, attendees }, new URLSearchParams({ pessoa: created.output }))
+  return back(
+    { ...draft, attendees },
+    new URLSearchParams({ pessoa: created.output }),
+  )
 }
 
 /** "Continuar nela" (#548): to the edit of today's open Session `id`,
  * filled with what the form asks, kept in a note. Opens nothing; the
  * edit's own form saves. */
-function continueIn(id: string, form: RequestCommand['data'], notes: Notes): Result {
+function continueIn(
+  id: string,
+  form: RequestCommand['data'],
+  notes: Notes,
+): Result {
   const token = notes.remember({
     warnings: [],
     addition: null,
@@ -820,28 +1022,46 @@ export async function sessionRequestAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const form = request.data
-  if (programSaveAsked(form)) return saveProgramAndBack(form, '/sessoes/nova', poster, programs ?? appPrograms(), notes)
-  if (form.searchCatalog === 'sim' || (form.key === 'enter' && form.search?.trim() && form.search.trim() !== form.searched?.trim()))
+  if (programSaveAsked(form))
+    return saveProgramAndBack(
+      form,
+      '/sessoes/nova',
+      poster,
+      programs ?? appPrograms(),
+      notes,
+    )
+  if (
+    form.searchCatalog === 'sim' ||
+    (form.key === 'enter' &&
+      form.search?.trim() &&
+      form.search.trim() !== form.searched?.trim())
+  )
     return searchSimilar(form, notes)
-  if (personAsked(form)) return addPersonAndBack(form, poster, people ?? appPeople(), notes)
-  if (form.read === 'sim') return readSentence(form, poster.person, sessions, notes)
+  if (personAsked(form))
+    return addPersonAndBack(form, poster, people ?? appPeople(), notes)
+  if (form.read === 'sim')
+    return readSentence(form, poster.person, sessions, notes)
   const preset = form.preset?.trim() || undefined
   if (preset !== undefined) return applyPreset(form, preset, sessions, notes)
   const household = form.useHousehold
-  if (typeof household === 'string') return applyHousehold(form, household, poster.person, sessions, notes)
+  if (typeof household === 'string')
+    return applyHousehold(form, household, poster.person, sessions, notes)
   const today = form.continueIn?.trim() || undefined
   if (today !== undefined) return continueIn(today, form, notes)
   const asked = await requestToOpen(form, poster.person, sessions)
   if (isResult(asked)) return asked
   const opened = await sessions.open(asked.request, poster.person)
-  if (opened.exitCode !== 0) return destination(`/sessoes/nova?erro=${refusalOf(opened)}`)
+  if (opened.exitCode !== 0)
+    return destination(`/sessoes/nova?erro=${refusalOf(opened)}`)
   const { id, warnings } = opened.output
   const token = notes.remember({
     warnings,
     addition: null,
     ...(asked.reading && { reading: asked.reading }),
   })
-  return destination(`/sessoes/${encodeURIComponent(id)}?feito=aberta${token ? `&nota=${token}` : ''}`)
+  return destination(
+    `/sessoes/${encodeURIComponent(id)}?feito=aberta${token ? `&nota=${token}` : ''}`,
+  )
 }
 
 /** `POST /sessoes/nova/preparar` (#1583): Pedir filme's Resumo posts the
@@ -875,7 +1095,10 @@ export type NewSessionDraft = {
 
 /** The draft the note `token` holds; null when there is none (gone after
  * a restart, or a note of another form). */
-export function newSessionDraft(token: string | undefined, notes: Notes): NewSessionDraft | null {
+export function newSessionDraft(
+  token: string | undefined,
+  notes: Notes,
+): NewSessionDraft | null {
   const note = notes.recall(token)
   return note?.form
     ? {
@@ -934,34 +1157,51 @@ const appSessions = (viewer: string | null = null) =>
   })
 
 /** Every Session for the app, as the logged-in Dono `viewer` sees them. */
-export const appSessionList = (viewer: string) => sessionList(appSessions(viewer))
+export const appSessionList = (viewer: string) =>
+  sessionList(appSessions(viewer))
 
 /** The form's choices for the app, for the logged-in Dono `viewer`. */
-export const appRequestOptions = (viewer: string) => requestOptions(appSessions(viewer))
+export const appRequestOptions = (viewer: string) =>
+  requestOptions(appSessions(viewer))
 
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
 export const serveSessionRequest = async (request: RequestCommand) => {
   const { owner, origin } = await identity(request.http)
-  return sessionRequestAction(request, owner, appSessions(owner?.person ?? null), appNotes(), origin)
+  return sessionRequestAction(
+    request,
+    owner,
+    appSessions(owner?.person ?? null),
+    appNotes(),
+    origin,
+  )
 }
 
 /** The Resumo's preparation for the app (#1583). */
 export const serveSessionPrepare = async (request: RequestCommand) => {
   const { owner, origin } = await identity(request.http)
-  return sessionPrepareAction(request, owner, appSessions(owner?.person ?? null), origin)
+  return sessionPrepareAction(
+    request,
+    owner,
+    appSessions(owner?.person ?? null),
+    origin,
+  )
 }
 
 /** The draft of `/sessoes/nova?nota=`, for the app. */
-export const appNewSessionDraft = (token: string) => newSessionDraft(token, appNotes())
+export const appNewSessionDraft = (token: string) =>
+  newSessionDraft(token, appNotes())
 
 /** Nova Sessão filled from a Casa of hers, for the app. */
-export const appHouseholdDraft = (slug: string, viewer: string) => householdDraft(appSessions(viewer), viewer, slug)
+export const appHouseholdDraft = (slug: string, viewer: string) =>
+  householdDraft(appSessions(viewer), viewer, slug)
 
 /** Nova Sessão as Sessão `id` was asked, for the app; null when the engine
  * cannot read it (the form opens empty). */
 export const appRepeatDraft = async (id: string, viewer: string) => {
-  const asked = valueOf(await appEngine().run(sessionRedoRequest(id), { owner: viewer }))
+  const asked = valueOf(
+    await appEngine().run(sessionRedoRequest(id), { owner: viewer }),
+  )
   return asked && repeatDraft(asked)
 }
 
@@ -992,9 +1232,17 @@ export async function sessionEditAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const back = (why: SessionEditRefusal) => destination(`${sessionEditPath(id)}?erro=${why}`)
+  const back = (why: SessionEditRefusal) =>
+    destination(`${sessionEditPath(id)}?erro=${why}`)
   const form = request.data
-  if (programSaveAsked(form)) return saveProgramAndBack(form, sessionEditPath(id), poster, programs ?? appPrograms(), notes)
+  if (programSaveAsked(form))
+    return saveProgramAndBack(
+      form,
+      sessionEditPath(id),
+      poster,
+      programs ?? appPrograms(),
+      notes,
+    )
   const parsed = parseSessionEdit(form)
   if ('refused' in parsed) return back(parsed.refused)
   const done = await edits.edit(id, parsed.ok, poster.person)
@@ -1003,7 +1251,9 @@ export async function sessionEditAction(
     warnings: done.output.warnings,
     addition: null,
   })
-  return destination(`${sessionEditBack(id)}?feito=regerada${token ? `&nota=${token}` : ''}`)
+  return destination(
+    `${sessionEditBack(id)}?feito=regerada${token ? `&nota=${token}` : ''}`,
+  )
 }
 
 /** The edit form's route for the app. */
@@ -1097,16 +1347,25 @@ export interface Feedback {
   told(session: string): Promise<Outcome<ToldFeedback | null>>
   /** As the Feedback of `session` weighs it: a Session of a Casa reads
    * the Casa's Sessions (#492). */
-  satisfaction(attendees: readonly string[], session: string): Promise<Outcome<SatisfactionNow>>
+  satisfaction(
+    attendees: readonly string[],
+    session: string,
+  ): Promise<Outcome<SatisfactionNow>>
   /** The episodes of each show for the Sessão's Contar (#523). */
   episodes(
     session: string,
     shows: readonly string[],
     attendees: readonly string[],
-  ): Promise<Outcome<{ readonly shows: Readonly<Record<string, ShowEpisodes>> }>>
+  ): Promise<
+    Outcome<{ readonly shows: Readonly<Record<string, ShowEpisodes>> }>
+  >
   /** Records the Feedback and closes the Session, as the Dono `owner`
    * (a slug). */
-  record(session: string, form: FeedbackForm, owner: string): Promise<Outcome<FeedbackResult>>
+  record(
+    session: string,
+    form: FeedbackForm,
+    owner: string,
+  ): Promise<Outcome<FeedbackResult>>
 }
 
 const feedbackOk = <A>(output: A): Outcome<A> => ({ exitCode: 0, output })
@@ -1117,9 +1376,11 @@ function requestOf(session: string, form: FeedbackForm) {
   const reports: string[] = []
   const comments: string[] = []
   for (const reaction of form.reactions) {
-    if (reaction.kind === 'rating') ratings.push(`${reaction.person}=${reaction.rating}`)
+    if (reaction.kind === 'rating')
+      ratings.push(`${reaction.person}=${reaction.rating}`)
     else reports.push(`${reaction.person}=${reaction.level}`)
-    if (reaction.comment !== undefined) comments.push(`${reaction.person}=${reaction.comment}`)
+    if (reaction.comment !== undefined)
+      comments.push(`${reaction.person}=${reaction.comment}`)
   }
   return {
     session,
@@ -1134,7 +1395,10 @@ function requestOf(session: string, form: FeedbackForm) {
 }
 
 /** The Feedback as `viewer` (the logged-in Dono's slug) records it. */
-function feedbackFromEngine(engine: Engine, viewer: string | null = null): Feedback {
+function feedbackFromEngine(
+  engine: Engine,
+  viewer: string | null = null,
+): Feedback {
   const run = engine.run
   return {
     async sessions(told = false) {
@@ -1153,7 +1417,10 @@ function feedbackFromEngine(engine: Engine, viewer: string | null = null): Feedb
             attendees: attendeeSlugs(s.attendees).map((person) => ({
               person,
               name: byslug.get(person)?.name ?? person,
-              owner: viewer === null ? (byslug.get(person)?.owner ?? false) : person === viewer,
+              owner:
+                viewer === null
+                  ? (byslug.get(person)?.owner ?? false)
+                  : person === viewer,
             })),
             recommendation: sessionFilms(s.recommendation),
             moods: s.moods,
@@ -1167,14 +1434,22 @@ function feedbackFromEngine(engine: Engine, viewer: string | null = null): Feedb
       )
     },
     told: (session) => run(recordedFeedback(session)),
-    episodes: (session, shows, attendees) => run(feedbackEpisodes({ session, shows, attendees })),
-    satisfaction: (attendees, session) => run(satisfactionNow(attendees, session), viewer === null ? {} : { owner: viewer }),
-    record: (session, form, owner) => run(recordFeedback(requestOf(session, form)), { owner }),
+    episodes: (session, shows, attendees) =>
+      run(feedbackEpisodes({ session, shows, attendees })),
+    satisfaction: (attendees, session) =>
+      run(
+        satisfactionNow(attendees, session),
+        viewer === null ? {} : { owner: viewer },
+      ),
+    record: (session, form, owner) =>
+      run(recordFeedback(requestOf(session, form)), { owner }),
   }
 }
 
 /** The open Sessions; null when the engine cannot run here. */
-async function openSessionList(feedback: Feedback): Promise<FeedbackSession[] | null> {
+async function openSessionList(
+  feedback: Feedback,
+): Promise<FeedbackSession[] | null> {
   const list = await feedback.sessions()
   if (list.exitCode !== 0) {
     logEngineError(list)
@@ -1187,7 +1462,10 @@ async function openSessionList(feedback: Feedback): Promise<FeedbackSession[] | 
  * satisfaction, `'unknown'` when no open Session has that id (it has its
  * Feedback already, or never was), or null when the engine cannot run
  * here. */
-async function feedbackPage(id: string, feedback: Feedback): Promise<FeedbackPage | 'unknown' | null> {
+async function feedbackPage(
+  id: string,
+  feedback: Feedback,
+): Promise<FeedbackPage | 'unknown' | null> {
   const list = await openSessionList(feedback)
   if (list === null) return null
   const session = list.find((s) => s.id === id)
@@ -1197,7 +1475,10 @@ async function feedbackPage(id: string, feedback: Feedback): Promise<FeedbackPag
 
 /** The Session with its Presentes' satisfaction now; null when the engine
  * cannot run here. */
-async function withSatisfaction(session: FeedbackSession, feedback: Feedback): Promise<FeedbackPage | null> {
+async function withSatisfaction(
+  session: FeedbackSession,
+  feedback: Feedback,
+): Promise<FeedbackPage | null> {
   const satisfaction = await feedback.satisfaction(
     session.attendees.map((a) => a.person),
     session.id,
@@ -1280,7 +1561,10 @@ export async function feedbackCorrection(
     return null
   }
   if (told.output === null) return 'unknown'
-  const page = await withSatisfaction(attendees === undefined ? session : { ...session, attendees }, feedback)
+  const page = await withSatisfaction(
+    attendees === undefined ? session : { ...session, attendees },
+    feedback,
+  )
   if (page === null) return null
   const { upTo, partial } = told.output
   return {
@@ -1320,14 +1604,22 @@ function feedbackRefusalOf(outcome: { output: ErrorOutput }): FeedbackRefusal {
 /** The Catálogo search: back to the form with the results (with nothing
  * typed, saying so) and, in a note (`?nota=`), the reactions and comments
  * as the Dono left them, which the URL does not carry. */
-function searchCatalog(form: FeedbackActionCommand['data'], query: string, session: string, notes: Notes, again = ''): Result {
+function searchCatalog(
+  form: FeedbackActionCommand['data'],
+  query: string,
+  session: string,
+  notes: Notes,
+  again = '',
+): Result {
   const draft = feedbackDraftOf(form)
   const token = notes.remember({
     warnings: [],
     addition: null,
     ...(Object.keys(draft).length > 0 && { feedback: draft }),
   })
-  const params = new URLSearchParams(query ? { buscar: query } : { erro: 'filme' })
+  const params = new URLSearchParams(
+    query ? { buscar: query } : { erro: 'filme' },
+  )
   if (token) params.set('nota', token)
   return destination(`${feedbackPath(session)}?${params}${again}`)
 }
@@ -1355,20 +1647,29 @@ export async function feedbackAction(
   const correction = new URLSearchParams()
   if (form.correct === 'sim') {
     correction.set('corrigir', 'sim')
-    for (const person of feedbackAttendees(form)) correction.append('presentes', person)
+    for (const person of feedbackAttendees(form))
+      correction.append('presentes', person)
   }
   const again = correction.size > 0 ? `&${correction}` : ''
   const query = feedbackSearch(form)
-  if (query !== undefined) return searchCatalog(form, query, session, notes, again)
+  if (query !== undefined)
+    return searchCatalog(form, query, session, notes, again)
   const parsed = parseFeedback(form)
-  if ('refused' in parsed) return destination(`${feedbackPath(session)}?erro=${parsed.refused}${again}`)
+  if ('refused' in parsed)
+    return destination(
+      `${feedbackPath(session)}?erro=${parsed.refused}${again}`,
+    )
   const outcome = await feedback.record(session, parsed.ok, poster.person)
   if (outcome.exitCode !== 0) {
-    if (outcome.output.error.code === 'unknown_session') return destination(sessionPath(session))
+    if (outcome.output.error.code === 'unknown_session')
+      return destination(sessionPath(session))
     // Another Dono told it first: her Cartaz says who, and the way to
     // change it (#1287).
-    if (outcome.output.error.code === 'closed_session') return destination(`${sessionPath(session)}?feito=ja-contada`)
-    return destination(`${feedbackPath(session)}?erro=${feedbackRefusalOf(outcome)}${again}`)
+    if (outcome.output.error.code === 'closed_session')
+      return destination(`${sessionPath(session)}?feito=ja-contada`)
+    return destination(
+      `${feedbackPath(session)}?erro=${feedbackRefusalOf(outcome)}${again}`,
+    )
   }
   const token = notes.remember({
     warnings: outcome.output.warnings ?? [],
@@ -1381,15 +1682,22 @@ export async function feedbackAction(
 
 /** The reactions and comments the note `token` holds; null when there are
  * none (gone after a restart, or a note of another form). */
-const feedbackDraft = (token: string | undefined, notes: Notes): FeedbackDraft | null => notes.recall(token)?.feedback ?? null
+const feedbackDraft = (
+  token: string | undefined,
+  notes: Notes,
+): FeedbackDraft | null => notes.recall(token)?.feedback ?? null
 
 // --- the app's -----------------------------------------------------------------
 
-const appFeedback = (viewer: string | null = null) => feedbackFromEngine(appEngine(), viewer)
+const appFeedback = (viewer: string | null = null) =>
+  feedbackFromEngine(appEngine(), viewer)
 
 /** A Session's Feedback form for the app, for the logged-in Dono
  * `viewer`. */
-export async function appFeedbackPage(id: string, viewer: string): Promise<FeedbackPage | 'unknown' | null> {
+export async function appFeedbackPage(
+  id: string,
+  viewer: string,
+): Promise<FeedbackPage | 'unknown' | null> {
   const page = await feedbackPage(id, appFeedback(viewer))
   if (page === null || page === 'unknown') return page
   return {
@@ -1417,22 +1725,41 @@ async function quickLinks(
 
 /** The form's route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveFeedbackAction = async (request: FeedbackActionCommand, session: string) => {
+export const serveFeedbackAction = async (
+  request: FeedbackActionCommand,
+  session: string,
+) => {
   const { owner, origin } = await identity(request.http)
-  return feedbackAction(request, session, owner, appFeedback(), appNotes(), origin)
+  return feedbackAction(
+    request,
+    session,
+    owner,
+    appFeedback(),
+    appNotes(),
+    origin,
+  )
 }
 
 /** A told Session's form, filled with what was told, for the logged-in
  * Dono `viewer` (#344), with the Como foi link of each other Presente
  * who has no reaction yet (#936). */
-export async function appFeedbackCorrection(id: string, viewer: string, attendees?: string[]) {
+export async function appFeedbackCorrection(
+  id: string,
+  viewer: string,
+  attendees?: string[],
+) {
   const correction = await correctionFor(id, viewer, attendees)
   if (correction === null || correction === 'unknown') return correction
   return {
     ...correction,
     page: {
       ...correction.page,
-      quickLinks: await quickLinks(id, correction.page, appQuickReactionLink, (person) => correction.draft[person]?.reaction === undefined),
+      quickLinks: await quickLinks(
+        id,
+        correction.page,
+        appQuickReactionLink,
+        (person) => correction.draft[person]?.reaction === undefined,
+      ),
     },
   }
 }
@@ -1442,7 +1769,9 @@ async function correctionFor(id: string, viewer: string, attendees?: string[]) {
   if (attendees === undefined) return feedbackCorrection(id, feedback)
   const options = await appRequestOptions(viewer)
   if (options === null) return null
-  const people = new Map(options.people.map((person) => [person.person, person]))
+  const people = new Map(
+    options.people.map((person) => [person.person, person]),
+  )
   const selected: FeedbackAttendee[] = []
   for (const slug of new Set(attendees)) {
     const person = people.get(slug)
@@ -1454,7 +1783,8 @@ async function correctionFor(id: string, viewer: string, attendees?: string[]) {
 }
 
 /** The draft of `/sessoes/<sessao>/contar?nota=`, for the app. */
-export const appFeedbackDraft = (token: string) => feedbackDraft(token, appNotes())
+export const appFeedbackDraft = (token: string) =>
+  feedbackDraft(token, appNotes())
 
 // `POST /sessoes/nova/contar` (#1634): Pedir filme's form, as it is now, counted. The form is read as Recomendar
 // reads it (`parseSessionRequest`, or what of it holds while a field is refused) and the count is the Galeria's of
@@ -1462,14 +1792,22 @@ export const appFeedbackDraft = (token: string) => feedbackDraft(token, appNotes
 // nothing. Server only.
 
 /** Runs the count for the Dono `owner`. */
-type CountRun = (request: BrowseCountRequest, owner: string) => Promise<Outcome<{ readonly total: number }>>
+type CountRun = (
+  request: BrowseCountRequest,
+  owner: string,
+) => Promise<Outcome<{ readonly total: number }>>
 
 const countResult = (value: RequestCount) => ({ value })
 
 /** How many Candidatos the form `request` posts leaves, for the logged-in
  * Dono; `total` is null when the engine refuses or fails (a Clima it does
  * not know), and the line then says it could not count. */
-async function sessionCountAction(request: RequestCommand, owner: Owner | null, count: CountRun, origin: string | undefined) {
+async function sessionCountAction(
+  request: RequestCommand,
+  owner: Owner | null,
+  count: CountRun,
+  origin: string | undefined,
+) {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const form = request.data
@@ -1486,16 +1824,27 @@ async function sessionCountAction(request: RequestCommand, owner: Owner | null, 
 /** The count for the app: the logged-in Dono, the process's engine. */
 export const serveSessionCount = async (request: RequestCommand) => {
   const { owner, origin } = await identity(request.http)
-  return sessionCountAction(request, owner, (asked, person) => appEngine().run(browseCount(asked), { owner: person }), origin)
+  return sessionCountAction(
+    request,
+    owner,
+    (asked, person) => appEngine().run(browseCount(asked), { owner: person }),
+    origin,
+  )
 }
 
 /** Where the deletion goes back to: the home and Nova Sessão ask "Como
  * foi?" with a "Não vimos nada" that deletes (#546); else the list, which
  * says "Sessão excluída." (#936). */
 const BACK = new Set(['/', '/sessoes/nova'])
-const backTo = (value: string | undefined) => (typeof value === 'string' && BACK.has(value) ? value : `${SESSIONS_PATH}?${SESSION_DELETED}`)
+const backTo = (value: string | undefined) =>
+  typeof value === 'string' && BACK.has(value)
+    ? value
+    : `${SESSIONS_PATH}?${SESSION_DELETED}`
 
-export async function serveSessionDeletion(request: SessionDeletionCommand, id: string) {
+export async function serveSessionDeletion(
+  request: SessionDeletionCommand,
+  id: string,
+) {
   const { owner, origin } = await identity(request.http)
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
@@ -1503,12 +1852,14 @@ export async function serveSessionDeletion(request: SessionDeletionCommand, id: 
   const form = request.data
   const mode = form.mode
   const back = backTo(form.back)
-  if (mode !== undefined && mode !== 'keep_taste' && mode !== 'erase') return rejected('Opção de exclusão inválida.', 400)
+  if (mode !== undefined && mode !== 'keep_taste' && mode !== 'erase')
+    return rejected('Opção de exclusão inválida.', 400)
 
   const result = await appEngine().run(deleteSession({ session: id, mode }), {
     owner: poster.person,
   })
-  if (result.exitCode === 0 || result.output.error.code === 'deleted_session') return destination(back)
+  if (result.exitCode === 0 || result.output.error.code === 'deleted_session')
+    return destination(back)
   return rejected(result.output.error.message, 409)
 }
 
@@ -1541,7 +1892,8 @@ async function sessionEditCountAction(
     ...fields,
     ...(kind.exitCode === 0 && kind.output === 'show' && { kind: 'show' }),
   })
-  const counted = kind.exitCode === 0 ? await runs.count(asked.request, poster.person) : null
+  const counted =
+    kind.exitCode === 0 ? await runs.count(asked.request, poster.person) : null
   return countResult({
     total: counted?.exitCode === 0 ? counted.output.total : null,
     uncounted: asked.uncounted,
@@ -1550,7 +1902,10 @@ async function sessionEditCountAction(
 }
 
 /** The edit's count for the app: the logged-in Dono, the process's engine. */
-export const serveSessionEditCount = async (request: RequestCommand, id: string) => {
+export const serveSessionEditCount = async (
+  request: RequestCommand,
+  id: string,
+) => {
   const { owner, origin } = await identity(request.http)
   const engine = appEngine()
   return sessionEditCountAction(
@@ -1558,12 +1913,15 @@ export const serveSessionEditCount = async (request: RequestCommand, id: string)
     id,
     owner,
     {
-      count: (asked, person) => engine.run(browseCount(asked), { owner: person }),
+      count: (asked, person) =>
+        engine.run(browseCount(asked), { owner: person }),
       kind: async (session, person) => {
         const read = await engine.run(sessionRequestEditDraft(session), {
           owner: person,
         })
-        return read.exitCode === 0 ? { exitCode: 0, output: read.output.kind ?? 'film' } : read
+        return read.exitCode === 0
+          ? { exitCode: 0, output: read.output.kind ?? 'film' }
+          : read
       },
     },
     origin,
@@ -1581,7 +1939,12 @@ type SurpriseState = {
 }
 
 /** The draw, or null when the engine refused it (the log says why). */
-async function surpriseState(engine: Engine, session: string, after: string[], viewer: string): Promise<SurpriseState | null> {
+async function surpriseState(
+  engine: Engine,
+  session: string,
+  after: string[],
+  viewer: string,
+): Promise<SurpriseState | null> {
   const drawn = await engine.run(surpriseDraw({ session, after }), {
     owner: viewer,
   })
@@ -1590,7 +1953,8 @@ async function surpriseState(engine: Engine, session: string, after: string[], v
   return null
 }
 
-export const appSurprise = (session: string, after: string[], viewer: string) => surpriseState(appEngine(), session, after, viewer)
+export const appSurprise = (session: string, after: string[], viewer: string) =>
+  surpriseState(appEngine(), session, after, viewer)
 
 // Hoje é este (#398): the Cartaz's Confirmar posts tonight's film (`filme`) to `/sessoes/<id>/hoje`, which records it
 // as the logged-in Dono (`confirmTonight`): the Votos close and "Contar como foi" starts with it. Back to the
@@ -1607,7 +1971,8 @@ async function tonightAction(
   if (isResult(poster)) return poster
   const page = sessionPath(id)
   const film = request.data.film
-  if (typeof film !== 'string' || !/^tt\d+$/u.test(film)) return destination(`${page}?erro=hoje`)
+  if (typeof film !== 'string' || !/^tt\d+$/u.test(film))
+    return destination(`${page}?erro=hoje`)
   const done = await engine.run(confirmTonight({ session: id, film }), {
     owner: poster.person,
   })
@@ -1726,13 +2091,26 @@ const NO_SHELF: HomeShelf = {
 }
 
 /** The Claude app holds a connection (an OAuth grant) for the email. */
-function hasConnector(db: Pick<DatabaseSync, 'prepare'>, email: string): boolean {
-  return db.prepare('SELECT 1 FROM oauth_grants WHERE lower(email) = lower(?) LIMIT 1').get(email) !== undefined
+function hasConnector(
+  db: Pick<DatabaseSync, 'prepare'>,
+  email: string,
+): boolean {
+  return (
+    db
+      .prepare(
+        'SELECT 1 FROM oauth_grants WHERE lower(email) = lower(?) LIMIT 1',
+      )
+      .get(email) !== undefined
+  )
 }
 
 /** The guide and the connector's address, as the home and Meu gosto
  * show them (#222): what the engine cannot say is null. */
-async function startData(owner: SetupGuideOwner, source: SetupGuideSource, origin: string | undefined): Promise<Pick<HomeData, 'setup' | 'mcpUrl'>> {
+async function startData(
+  owner: SetupGuideOwner,
+  source: SetupGuideSource,
+  origin: string | undefined,
+): Promise<Pick<HomeData, 'setup' | 'mcpUrl'>> {
   const guide = valueOf(await source.guide(owner))
   return {
     setup: guide && {
@@ -1749,7 +2127,9 @@ async function startData(owner: SetupGuideOwner, source: SetupGuideSource, origi
  * chosen film when the list does not have it (#1459). */
 const coverFilms = (s: SessionItem) => {
   const films = s.recommendation.map((f) => f.id)
-  return s.chosen === null || films.includes(s.chosen.id) ? films : [...films, s.chosen.id]
+  return s.chosen === null || films.includes(s.chosen.id)
+    ? films
+    : [...films, s.chosen.id]
 }
 
 /** What `/` shows to the logged-in Dono, from the guide and every Sessão
@@ -1763,12 +2143,17 @@ export async function homeData(
   shelf: HomeShelf = NO_SHELF,
 ): Promise<HomeData> {
   const seen = sessions ?? []
-  const attended = seen.filter((s) => s.attendees.some((a) => a.person === owner.person))
+  const attended = seen.filter((s) =>
+    s.attendees.some((a) => a.person === owner.person),
+  )
   // The ones she was in; with none, the ones she opened: a Dono who only
   // opened Sessões for the child she cares for is past the start too, and
   // her home shows them, not the first visit's guide (#1223). Never the
   // others her Conta sees (a Dono of before keeps every Pessoa, #815).
-  const mine = attended.length > 0 ? attended : seen.filter((s) => s.opener === owner.person)
+  const mine =
+    attended.length > 0
+      ? attended
+      : seen.filter((s) => s.opener === owner.person)
   // The latest still to tell comes first (#272): it is the one waiting
   // for her, with "Contar como foi" at hand.
   const latest = mine.find((s) => s.open) ?? mine[0] ?? null
@@ -1791,7 +2176,9 @@ export async function homeData(
   }
 }
 
-const isSetupStep = (value: unknown): value is SetupStep => typeof value === 'string' && (SETUP_STEPS as readonly string[]).includes(value)
+const isSetupStep = (value: unknown): value is SetupStep =>
+  typeof value === 'string' &&
+  (SETUP_STEPS as readonly string[]).includes(value)
 
 /** `POST /inicio/pular`: keeps the form's step (`passo`) skipped, as the
  * logged-in Dono, and goes back home. Only a Dono, and only a form of this
@@ -1823,29 +2210,44 @@ function appConnected(email: string): boolean {
 
 /** Her stale Sessões from the app's engine; none when it cannot say. */
 async function appStaleSessions(person: string) {
-  return [...(valueOf(await appEngine().run(staleSessions, { owner: person }))?.sessions ?? [])]
+  return [
+    ...(valueOf(await appEngine().run(staleSessions, { owner: person }))
+      ?.sessions ?? []),
+  ]
 }
 
 /** Today and the covers from the app's engine. */
 const appShelf: HomeShelf = {
   today: async () => valueOf(await appEngine().run(requestToday)),
-  covers: async (films) => valueOf(await appEngine().run(filmCovers({ films }))) ?? {},
+  covers: async (films) =>
+    valueOf(await appEngine().run(filmCovers({ films }))) ?? {},
   stale: appStaleSessions,
-  reactions: async (session) => valueOf(await appEngine().run(chosenReactions({ session }))),
+  reactions: async (session) =>
+    valueOf(await appEngine().run(chosenReactions({ session }))),
 }
 
 /** Her stale Sessões and today, for Nova Sessão (#546). */
 export const appStale = async (person: string) => {
-  const [sessions, today] = await Promise.all([appStaleSessions(person), appShelf.today()])
+  const [sessions, today] = await Promise.all([
+    appStaleSessions(person),
+    appShelf.today(),
+  ])
   return { sessions, today }
 }
 
 /** The home for the app, for the logged-in Dono. */
 export const appHome = async (owner: SetupGuideOwner) =>
-  homeData(owner, appSetupGuide(appConnected), await appSessionList(owner.person), serverEnv().APP_ORIGIN, appShelf)
+  homeData(
+    owner,
+    appSetupGuide(appConnected),
+    await appSessionList(owner.person),
+    serverEnv().APP_ORIGIN,
+    appShelf,
+  )
 
 /** Meu gosto's part of the guide for the app, for the logged-in Dono. */
-export const appMyStart = (owner: SetupGuideOwner) => startData(owner, appSetupGuide(appConnected), serverEnv().APP_ORIGIN)
+export const appMyStart = (owner: SetupGuideOwner) =>
+  startData(owner, appSetupGuide(appConnected), serverEnv().APP_ORIGIN)
 
 /** The skip form's route for the app. */
 export const serveSetupSkip = async (request: SetupSkipCommand) => {
@@ -1902,7 +2304,10 @@ export type HomeShelves = {
 const NONE: HomeShelves = { hidden: false, shelves: [] }
 
 /** Her shelves; none when the engine refused them (the log says why). */
-async function homeShelves(engine: Engine, person: string): Promise<HomeShelves> {
+async function homeShelves(
+  engine: Engine,
+  person: string,
+): Promise<HomeShelves> {
   const options = { owner: person }
   const few = valueOf(await engine.run(fewRatings({ person }), options))
   if (few === null) return NONE
@@ -1928,7 +2333,11 @@ async function homeShelves(engine: Engine, person: string): Promise<HomeShelves>
 
 /** How each film of `films` is drawn for `person`: covers never fail, a
  * film with none shows its title on the tape. */
-async function drawing(engine: Engine, person: string, films: ReadonlyArray<RecommendedFilm>) {
+async function drawing(
+  engine: Engine,
+  person: string,
+  films: ReadonlyArray<RecommendedFilm>,
+) {
   const ids = [...new Set(films.map((f) => f.id))]
   const covers = valueOf(await engine.run(filmCovers({ films: ids }))) ?? {}
   return (f: RecommendedFilm): ShelfFilm => ({
@@ -1974,6 +2383,10 @@ async function shelfPageView(
   }
 }
 
-export const appHomeShelves = (person: string) => homeShelves(appEngine(), person)
+export const appHomeShelves = (person: string) =>
+  homeShelves(appEngine(), person)
 
-export const appShelfPage = (person: string, request: { slug: string; cursor: number; size: number }) => shelfPageView(appEngine(), person, request)
+export const appShelfPage = (
+  person: string,
+  request: { slug: string; cursor: number; size: number },
+) => shelfPageView(appEngine(), person, request)

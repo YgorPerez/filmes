@@ -1,5 +1,14 @@
 import { Effect } from 'effect'
-import { compareTuple, pyInt, pyParseInt, PY_SPACE_CLASS, pyJoinWords, pyReprStr, pySplitlines, pyStrip } from '../compat/text.ts'
+import {
+  compareTuple,
+  pyInt,
+  pyParseInt,
+  PY_SPACE_CLASS,
+  pyJoinWords,
+  pyReprStr,
+  pySplitlines,
+  pyStrip,
+} from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
@@ -13,15 +22,33 @@ import {
   type YamlValue,
 } from '../data/yaml.ts'
 import { billboardSource, syncSession } from '../sessions/facts.ts'
-import { required, savePersonAndSync, recordNeverAgain, type NeverAgainVeto, rewatchStatement } from '../people/actions.ts'
+import {
+  required,
+  savePersonAndSync,
+  recordNeverAgain,
+  type NeverAgainVeto,
+  rewatchStatement,
+} from '../people/actions.ts'
 import { targetLabel } from '../people/facts.ts'
-import { addItem, items, removeItem, type Person, type Seen, type Statement, type StatementReaction } from '../people/Person.ts'
+import {
+  addItem,
+  items,
+  removeItem,
+  type Person,
+  type Seen,
+  type Statement,
+  type StatementReaction,
+} from '../people/Person.ts'
 import { resolvePerson } from '../people/people.ts'
 import type { DropCause } from '../recommendation/kept.ts'
 import { resolveMoods, type Mood } from '../recommendation/preferences.ts'
 import { panelSliders, type Panel } from '../recommendation/programs.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import { recordBetMarks } from '../sessions/votes.ts'
@@ -36,7 +63,11 @@ import {
   type ShownFilm,
 } from '../sessions/file.ts'
 import { authorFor } from '../sessions/directory.ts'
-import { seenCommentReader, withSeenComments, type SeenComment } from './wording.ts'
+import {
+  seenCommentReader,
+  withSeenComments,
+  type SeenComment,
+} from './wording.ts'
 import { DEFAULT_PANEL, NO_MOOD } from './text.ts'
 
 // `cartaz responder` (`cartaz/responder.py`): reads the text the Dono pasted from the Cartaz (`text.ts` has the
@@ -106,13 +137,19 @@ const S = `[${PY_SPACE_CLASS}]`
 const NOT_S = `[^${PY_SPACE_CLASS}]`
 const D = '\\p{Nd}'
 
-const HEADER = new RegExp(`^${S}*#cartaz${S}+(${NOT_S}+)${S}+v(${D}+)${S}*$`, 'u')
+const HEADER = new RegExp(
+  `^${S}*#cartaz${S}+(${NOT_S}+)${S}+v(${D}+)${S}*$`,
+  'u',
+)
 const ADDITION = new RegExp(`^${S}*acrescentar:${S}*(.*?)${S}*$`, 'u')
 const MOOD = new RegExp(`^${S}*clima:${S}*(.*?)${S}*$`, 'u')
 const BRING_BACK = new RegExp(`^${S}*trazer:${S}*(.*?)${S}*$`, 'u')
 const PANEL = new RegExp(`^${S}*painel:${S}*(.*?)${S}*$`, 'u')
 const PANEL_STEP = new RegExp(`^(${NOT_S}+)${S}+(${D}+)$`, 'u')
-const FILM = new RegExp(`^${S}*(${D}+)${S}+(tt${D}+)((?:${S}+·${S}+.*)?)${S}*$`, 'u')
+const FILM = new RegExp(
+  `^${S}*(${D}+)${S}+(tt${D}+)((?:${S}+·${S}+.*)?)${S}*$`,
+  'u',
+)
 const LEADING_SEPARATOR = new RegExp(`^${S}+·${S}+`, 'u')
 const RATED = new RegExp(`^(.+?)${S}*=${S}*(${D}+)$`, 'u')
 const THOUGHT = new RegExp(`^achou(?:${S}+(${NOT_S}+))?$`, 'u')
@@ -154,20 +191,30 @@ export interface ReadReply {
 const invalid = (message: string) => engineError('invalid_usage', message)
 
 /** A regex group, '' when it did not take part. */
-const group = (match: RegExpExecArray, index: number): string => match[index] ?? ''
+const group = (match: RegExpExecArray, index: number): string =>
+  match[index] ?? ''
 
 /** Python's `int()` of digits of any script. */
 const digits = (text: string): number => pyParseInt(text) ?? Number.NaN
 
 /** Python's `str.partition`. */
-const partition = (text: string, separator: string): [string, string, string] => {
+const partition = (
+  text: string,
+  separator: string,
+): [string, string, string] => {
   const at = text.indexOf(separator)
-  return at < 0 ? [text, '', ''] : [text.slice(0, at), separator, text.slice(at + separator.length)]
+  return at < 0
+    ? [text, '', '']
+    : [text.slice(0, at), separator, text.slice(at + separator.length)]
 }
 
 const STARS = new Set(['1', '2', '3', '4', '5'])
 
-const readMarks = (position: number, film: string, marks: string): Effect.Effect<ReadMarks, EngineError> =>
+const readMarks = (
+  position: number,
+  film: string,
+  marks: string,
+): Effect.Effect<ReadMarks, EngineError> =>
   Effect.gen(function* () {
     let seen: string | null = null
     let rewatch: string | null = null
@@ -193,11 +240,16 @@ const readMarks = (position: number, film: string, marks: string): Effect.Effect
       else if (name === 'trocar' && value === 'já vi') swap = swapForSeen = true
       else if (name === 'já vi' && value) seen = value
       else if (name === 'reveria' && value) rewatch = value
-      else if (thought && value) thoughts.set(thought[1] ?? null, pyJoinWords(value))
+      else if (thought && value)
+        thoughts.set(thought[1] ?? null, pyJoinWords(value))
       else if (name === 'estrelas' && STARS.has(value)) stars = Number(value)
-      else return yield* invalid(`marcação desconhecida no cartaz, filme ${position} ${film}: ${pyReprStr(part)}`)
+      else
+        return yield* invalid(
+          `marcação desconhecida no cartaz, filme ${position} ${film}: ${pyReprStr(part)}`,
+        )
     }
-    if (thoughts.size > 0 && !seen) return yield* invalid(`achou sem Já vi, filme ${position} ${film}`)
+    if (thoughts.size > 0 && !seen)
+      return yield* invalid(`achou sem Já vi, filme ${position} ${film}`)
     return {
       position,
       id: film,
@@ -255,12 +307,17 @@ const readHeadLine = (line: string, head: ReplyHead) => {
 
 /** Reads the pasted text (`ler`); a text with no `#cartaz` line is
  * `invalid_usage`. */
-export const readReply = (text: string): Effect.Effect<ReadReply, EngineError> =>
+export const readReply = (
+  text: string,
+): Effect.Effect<ReadReply, EngineError> =>
   Effect.gen(function* () {
     const lines = pySplitlines(text)
     const start = lines.findIndex((line) => HEADER.test(line))
     const header = start < 0 ? null : HEADER.exec(lines[start] ?? '')
-    if (header === null) return yield* invalid("o texto não é de cartaz: falta a linha '#cartaz <sessão> v<n>'")
+    if (header === null)
+      return yield* invalid(
+        "o texto não é de cartaz: falta a linha '#cartaz <sessão> v<n>'",
+      )
     const head: ReplyHead = {
       addition: null,
       moods: null,
@@ -273,7 +330,13 @@ export const readReply = (text: string): Effect.Effect<ReadReply, EngineError> =
       if (films.length === 0 && readHeadLine(line, head)) continue
       const film = FILM.exec(line)
       if (film === null) break
-      films.push(yield* readMarks(digits(group(film, 1)), group(film, 2), group(film, 3)))
+      films.push(
+        yield* readMarks(
+          digits(group(film, 1)),
+          group(film, 2),
+          group(film, 3),
+        ),
+      )
     }
     return {
       session: group(header, 1),
@@ -359,9 +422,11 @@ export interface BillboardReply {
 type ReplyServices = EngineServices | Run
 type ReplyError = EngineError | SqliteError | GitError
 
-const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> => (pyTruthy(value) && isSequence(value) ? value : [])
+const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> =>
+  pyTruthy(value) && isSequence(value) ? value : []
 
-const slugsOf = (value: YamlValue | undefined): string[] => listOf(value).map((v) => pyStrValue(v))
+const slugsOf = (value: YamlValue | undefined): string[] =>
+  listOf(value).map((v) => pyStrValue(v))
 
 /** The names of a `já vi:` or `reveria:` list. */
 const markNames = (value: string): string[] =>
@@ -381,7 +446,9 @@ const markedAttendee = (
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(name)
     if (!attendees.includes(slug))
-      return yield* invalid(`${mark}: ${slug} não estava entre os Presentes do cartaz (${marks.position} ${marks.id})`)
+      return yield* invalid(
+        `${mark}: ${slug} não estava entre os Presentes do cartaz (${marks.position} ${marks.id})`,
+      )
     return slug
   })
 
@@ -390,7 +457,11 @@ const markedAttendee = (
 const whoSaw = (
   marks: ReadMarks,
   attendees: ReadonlyArray<string>,
-): Effect.Effect<Array<[string, number | null]>, EngineError, Environment | DataStore> =>
+): Effect.Effect<
+  Array<[string, number | null]>,
+  EngineError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const value = marks.seen ?? ''
     if (value === 'todos') return attendees.map((slug) => [slug, null])
@@ -398,7 +469,9 @@ const whoSaw = (
     for (const item of markNames(value)) {
       const rated = RATED.exec(item)
       const name = rated ? group(rated, 1) : item
-      const rating = rated ? (yield* readRating(`${group(rated, 2)}/10`)).rating : null
+      const rating = rated
+        ? (yield* readRating(`${group(rated, 2)}/10`)).rating
+        : null
       who.push([yield* markedAttendee('já vi', name, marks, attendees), rating])
     }
     return who
@@ -413,11 +486,20 @@ const thoughtOf = (
 ): Effect.Effect<string | null, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     for (const [name, text] of marks.thoughts) {
-      const owner = name !== null ? (yield* resolvePerson(name)).slug : who.length === 1 ? (who[0] ?? null) : null
+      const owner =
+        name !== null
+          ? (yield* resolvePerson(name)).slug
+          : who.length === 1
+            ? (who[0] ?? null)
+            : null
       if (name === null && owner === null)
-        return yield* invalid(`achou sem nome vale só com uma Pessoa no Já vi (${marks.position} ${marks.id})`)
+        return yield* invalid(
+          `achou sem nome vale só com uma Pessoa no Já vi (${marks.position} ${marks.id})`,
+        )
       if (owner === null || !who.includes(owner))
-        return yield* invalid(`achou ${name}: ${name} não está no Já vi (${marks.position} ${marks.id})`)
+        return yield* invalid(
+          `achou ${name}: ${name} não está no Já vi (${marks.position} ${marks.id})`,
+        )
       if (owner === slug) return text
     }
     return null
@@ -425,14 +507,30 @@ const thoughtOf = (
 
 /** The reaction of what she thought, from her Nota. */
 const reactionOf = (rating: number | null): StatementReaction | null =>
-  rating === null ? null : rating * 2 >= 7 ? 'like' : rating * 2 <= 4 ? 'dislike' : null
+  rating === null
+    ? null
+    : rating * 2 >= 7
+      ? 'like'
+      : rating * 2 <= 4
+        ? 'dislike'
+        : null
 
 /** What she thought becomes a specific Declarado about the film; the
  * Cartaz's earlier one goes (`_gravar_achou`). Null when it was there. */
-const withThought = (person: Person, statement: Statement): Effect.Effect<Person | null, EngineError> =>
+const withThought = (
+  person: Person,
+  statement: Statement,
+): Effect.Effect<Person | null, EngineError> =>
   Effect.gen(function* () {
-    const earlier = (yield* items(person, 'stated')).filter((s) => s.source === statement.source && s.target === statement.target)
-    if (earlier.some((s) => s.text === statement.text && s.reaction === statement.reaction)) return null
+    const earlier = (yield* items(person, 'stated')).filter(
+      (s) => s.source === statement.source && s.target === statement.target,
+    )
+    if (
+      earlier.some(
+        (s) => s.text === statement.text && s.reaction === statement.reaction,
+      )
+    )
+      return null
     let updated = person
     for (const s of earlier) updated = yield* removeItem(updated, 'stated', s)
     return (yield* addItem(updated, 'stated', statement)).person
@@ -451,7 +549,10 @@ const sameReply = (a: YamlValue, b: YamlValue): boolean => {
               .map(([key, v]) => [key, canonical(v)]),
           )
         : value
-  return JSON.stringify(canonical(yamlToJson(a))) === JSON.stringify(canonical(yamlToJson(b)))
+  return (
+    JSON.stringify(canonical(yamlToJson(a))) ===
+    JSON.stringify(canonical(yamlToJson(b)))
+  )
 }
 
 /** The reply of a version (`_resposta`): stars, comments and acrescentar;
@@ -464,8 +565,12 @@ const replyOf = (read: ReadReply, today: string): YamlMapping | null => {
         new Map<string, YamlValue>([
           ['position', pyInt(m.position)],
           ['id', m.id],
-          ...(m.stars !== null ? [['stars', pyInt(m.stars)] as [string, YamlValue]] : []),
-          ...(m.comment !== null ? [['comment', m.comment] as [string, YamlValue]] : []),
+          ...(m.stars !== null
+            ? [['stars', pyInt(m.stars)] as [string, YamlValue]]
+            : []),
+          ...(m.comment !== null
+            ? [['comment', m.comment] as [string, YamlValue]]
+            : []),
         ]),
     )
   if (films.length === 0 && read.addition === null) return null
@@ -477,12 +582,21 @@ const replyOf = (read: ReadReply, today: string): YamlMapping | null => {
 
 /** The Climas chosen, by name, when they are not the current version's;
  * null when they are, or when the text chose none. */
-const changedMoods = (current: YamlMapping, chosen: ReadonlyArray<Mood> | undefined): string[] | null => {
+const changedMoods = (
+  current: YamlMapping,
+  chosen: ReadonlyArray<Mood> | undefined,
+): string[] | null => {
   if (chosen === undefined) return null
   const context = current.get('context')
-  const before = new Set(listOf(isMapping(context) ? context.get('moods') : undefined).map((v) => pyStrValue(v)))
+  const before = new Set(
+    listOf(isMapping(context) ? context.get('moods') : undefined).map((v) =>
+      pyStrValue(v),
+    ),
+  )
   const names = chosen.map((m) => m.name)
-  return names.length === before.size && names.every((n) => before.has(n)) ? null : names
+  return names.length === before.size && names.every((n) => before.has(n))
+    ? null
+    : names
 }
 
 /** The steps of the `painel:` line the Painel has, off the default; a
@@ -501,7 +615,9 @@ const choosePanel = (asked: ReadonlyArray<string>) =>
           `a régua '${name}' não está no Painel e ficou de fora. As réguas são ${sliders.map((s) => s.name).join(', ')}.`,
         )
       else if (!slider.steps.some((s) => s.step === step))
-        warnings.push(`a régua '${name}' vai de 1 a ${slider.steps.length}: '${text}' ficou de fora`)
+        warnings.push(
+          `a régua '${name}' vai de 1 a ${slider.steps.length}: '${text}' ficou de fora`,
+        )
       else if (step !== slider.defaultStep) steps[name] = step
     }
     return { steps: steps as Panel, warnings }
@@ -509,14 +625,21 @@ const choosePanel = (asked: ReadonlyArray<string>) =>
 
 /** The Painel chosen, when it is not the current version's; null when it
  * is, or when the text moved none. */
-const changedPanel = (current: YamlMapping, chosen: Panel | undefined): Panel | null => {
+const changedPanel = (
+  current: YamlMapping,
+  chosen: Panel | undefined,
+): Panel | null => {
   if (chosen === undefined) return null
   const context = current.get('context')
   const stored = isMapping(context) ? context.get('panel') : undefined
   const before: Readonly<Record<string, unknown>> =
-    stored !== undefined && isMapping(stored) ? (yamlToJson(stored) as Record<string, unknown>) : {}
+    stored !== undefined && isMapping(stored)
+      ? (yamlToJson(stored) as Record<string, unknown>)
+      : {}
   const names = Object.keys(chosen) as Array<keyof Panel>
-  const same = names.length === Object.keys(before).length && names.every((n) => before[n] === chosen[n])
+  const same =
+    names.length === Object.keys(before).length &&
+    names.every((n) => before[n] === chosen[n])
   return same ? null : chosen
 }
 
@@ -531,16 +654,27 @@ interface OpenedVersion {
 }
 
 /** Reads the Session, which must be open, and finds the text's version. */
-const openVersion = (id: string, read: ReadReply): Effect.Effect<OpenedVersion, EngineError, Environment | DataStore> =>
+const openVersion = (
+  id: string,
+  read: ReadReply,
+): Effect.Effect<OpenedVersion, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
-    const { session, front } = yield* readOpenSession(id, 'recomende sem --sessao para abrir outra')
+    const { session, front } = yield* readOpenSession(
+      id,
+      'recomende sem --sessao para abrir outra',
+    )
     const current = currentVersion(front)
     const currentNumber = Number(yamlToJson(current.get('version') ?? null))
     if (!(read.version >= 1 && read.version <= currentNumber))
       return yield* invalid(`a Sessão ${id} não tem a versão ${read.version}`)
     const versions = [...listOf(front.get('versions'))]
     const earlierVersion = versions[read.version - 1]
-    const version: YamlMapping = read.version === currentNumber ? current : isMapping(earlierVersion) ? earlierVersion : new Map()
+    const version: YamlMapping =
+      read.version === currentNumber
+        ? current
+        : isMapping(earlierVersion)
+          ? earlierVersion
+          : new Map()
     return { session, front, current, currentNumber, versions, version }
   })
 
@@ -576,11 +710,18 @@ const askedSeen = (
 
 /** One Já vi recorded on the Pessoa: the Já visto, its Nota and what she
  * thought. */
-const markSeen = (person: Person, item: AskedSeen & { readonly label: string }, source: string, today: string) =>
+const markSeen = (
+  person: Person,
+  item: AskedSeen & { readonly label: string },
+  source: string,
+  today: string,
+) =>
   Effect.gen(function* () {
     const { film, thought, label } = item
     let changed = false
-    const earlier = (yield* items(person, 'seen')).find((s) => s.source === source && s.target === film)
+    const earlier = (yield* items(person, 'seen')).find(
+      (s) => s.source === source && s.target === film,
+    )
     let rating = item.rating
     if (earlier === undefined) {
       const added: Seen = { date: today, source, target: film, label, rating }
@@ -613,7 +754,12 @@ const markSeen = (person: Person, item: AskedSeen & { readonly label: string }, 
 
 /** Records the Já vistos, Notas and what each one thought
  * (`_gravar_ja_vistos`). */
-const recordSeen = (db: Connection | null, id: string, today: string, asked: ReadonlyArray<AskedSeen>) =>
+const recordSeen = (
+  db: Connection | null,
+  id: string,
+  today: string,
+  asked: ReadonlyArray<AskedSeen>,
+) =>
   Effect.gen(function* () {
     const seen: ReplySeen[] = []
     if (asked.length === 0) return seen
@@ -631,7 +777,12 @@ const recordSeen = (db: Connection | null, id: string, today: string, asked: Rea
     const source = billboardSource(id)
     for (const item of labelled) {
       const { slug, film, thought, label } = item
-      const marked = yield* markSeen(people.get(slug) ?? (yield* resolvePerson(slug)), item, source, today)
+      const marked = yield* markSeen(
+        people.get(slug) ?? (yield* resolvePerson(slug)),
+        item,
+        source,
+        today,
+      )
       if (marked.changed) changed.add(slug)
       people.set(slug, marked.person)
       // In the order each Pessoa first changed, as Python saves them.
@@ -662,7 +813,10 @@ const whoRewatches = (
     const who: string[] = []
     for (const name of names) {
       const slug = yield* markedAttendee('reveria', name, marks, attendees)
-      if (saw.includes(slug)) return yield* invalid(`${slug} está no Já vi e no reveria do filme ${marks.position} ${marks.id}`)
+      if (saw.includes(slug))
+        return yield* invalid(
+          `${slug} está no Já vi e no reveria do filme ${marks.position} ${marks.id}`,
+        )
       if (!who.includes(slug)) who.push(slug)
     }
     return who
@@ -680,8 +834,11 @@ const askedRewatch = (
     const asked: RewatchMark[] = []
     for (const marks of films) {
       if (!marks.rewatch) continue
-      const saw = marks.seen ? (yield* whoSaw(marks, attendees)).map(([slug]) => slug) : []
-      for (const slug of yield* whoRewatches(marks, attendees, saw)) asked.push({ slug, film: marks.id })
+      const saw = marks.seen
+        ? (yield* whoSaw(marks, attendees)).map(([slug]) => slug)
+        : []
+      for (const slug of yield* whoRewatches(marks, attendees, saw))
+        asked.push({ slug, film: marks.id })
     }
     return asked
   })
@@ -689,20 +846,29 @@ const askedRewatch = (
 /** Records each Já vi, mas reveria: the Já visto with no Nota, unless the
  * Cartaz recorded one of the film already, and the Declarado, in place of
  * the Cartaz's earlier one about the film (#401). */
-const recordRewatch = (db: Connection | null, id: string, today: string, asked: ReadonlyArray<RewatchMark>) =>
+const recordRewatch = (
+  db: Connection | null,
+  id: string,
+  today: string,
+  asked: ReadonlyArray<RewatchMark>,
+) =>
   Effect.gen(function* () {
     const out: ReplyRewatch[] = []
     if (asked.length === 0) return out
     const connection = yield* required(db)
     const labels = new Map<string, string>()
-    for (const { film } of asked) if (!labels.has(film)) labels.set(film, yield* targetLabel(connection, film))
+    for (const { film } of asked)
+      if (!labels.has(film))
+        labels.set(film, yield* targetLabel(connection, film))
     const source = billboardSource(id)
     const toSave = new Map<string, Person>()
     for (const { slug, film } of asked) {
       const label = labels.get(film) ?? film
       let person = toSave.get(slug) ?? (yield* resolvePerson(slug))
       let changed = false
-      const earlier = (yield* items(person, 'seen')).some((s) => s.source === source && s.target === film)
+      const earlier = (yield* items(person, 'seen')).some(
+        (s) => s.source === source && s.target === film,
+      )
       if (!earlier) {
         const added: Seen = {
           date: today,
@@ -714,7 +880,10 @@ const recordRewatch = (db: Connection | null, id: string, today: string, asked: 
         person = (yield* addItem(person, 'seen', added)).person
         changed = true
       }
-      const updated = yield* withThought(person, rewatchStatement(film, label, source, today))
+      const updated = yield* withThought(
+        person,
+        rewatchStatement(film, label, source, today),
+      )
       if (updated !== null) {
         person = updated
         changed = true
@@ -728,13 +897,20 @@ const recordRewatch = (db: Connection | null, id: string, today: string, asked: 
 
 /** Records the stars, comments and acrescentar (`_gravar_resposta`); true
  * when the Session changed. */
-const recordReplyMarks = (db: Connection | null, id: string, read: ReadReply, opened: OpenedVersion, today: string) =>
+const recordReplyMarks = (
+  db: Connection | null,
+  id: string,
+  read: ReadReply,
+  opened: OpenedVersion,
+  today: string,
+) =>
   Effect.gen(function* () {
     const reply = replyOf(read, today)
     if (reply === null) return false
     const { front, currentNumber, version, versions } = opened
     const connection = yield* required(db)
-    const target: Map<string, YamlValue> = read.version === currentNumber ? front : new Map(version)
+    const target: Map<string, YamlValue> =
+      read.version === currentNumber ? front : new Map(version)
     const replies = listOf(target.get('replies'))
     if (replies.some((r) => sameReply(r, reply))) return false
     target.set('replies', [...replies, reply])
@@ -759,7 +935,10 @@ const swapsOnScreen = (
   for (const marks of films) {
     if (!marks.swap) continue
     if (onScreen.has(marks.id)) swap.add(marks.id)
-    else warnings.push(`trocar ${marks.id} ignorado: o filme não está mais na tela da versão ${currentNumber}`)
+    else
+      warnings.push(
+        `trocar ${marks.id} ignorado: o filme não está mais na tela da versão ${currentNumber}`,
+      )
   }
   return swap
 }
@@ -775,7 +954,9 @@ const betMarksOf = (
   today: string,
 ) => [
   ...seen.flatMap(({ person, film, rating }) =>
-    rating === null ? [] : [{ person, film, rating, kind: 'seen' as const, date: today }],
+    rating === null
+      ? []
+      : [{ person, film, rating, kind: 'seen' as const, date: today }],
   ),
   ...(owner === undefined
     ? []
@@ -810,7 +991,8 @@ const replyResult = (input: {
   const { bringBack, panel } = input
   const wholeList = moods !== null || panel !== null
   const sawIt = new Map<string, string[]>()
-  for (const s of seen) sawIt.set(s.film, [...(sawIt.get(s.film) ?? []), s.person])
+  for (const s of seen)
+    sawIt.set(s.film, [...(sawIt.get(s.film) ?? []), s.person])
   const dropped: Array<ShownFilm & DropCause> = []
   const keep: string[] = []
   for (const film of screen) {
@@ -819,7 +1001,9 @@ const replyResult = (input: {
     else if (swap.has(film.id)) dropped.push({ ...film, cause: 'swapped' })
     else keep.push(film.id)
   }
-  const titles = new Map([...shownFilms(opened.version), ...screen].map((f) => [f.id, f.title]))
+  const titles = new Map(
+    [...shownFilms(opened.version), ...screen].map((f) => [f.id, f.title]),
+  )
   const note = (m: ReadMarks) => ({
     position: m.position,
     id: m.id,
@@ -829,15 +1013,23 @@ const replyResult = (input: {
     session: { id, file: sessionRelative(id) },
     version: read.version,
     currentVersion: opened.currentNumber,
-    regenerate: dropped.length > 0 || read.addition !== null || wholeList || bringBack.length > 0,
+    regenerate:
+      dropped.length > 0 ||
+      read.addition !== null ||
+      wholeList ||
+      bringBack.length > 0,
     keep: wholeList ? [] : keep,
     dropped,
     addition: read.addition,
     moods,
     bringBack,
     panel,
-    comments: films.flatMap((m) => (m.comment === null ? [] : [{ ...note(m), comment: m.comment }])),
-    stars: films.flatMap((m) => (m.stars === null ? [] : [{ ...note(m), stars: m.stars }])),
+    comments: films.flatMap((m) =>
+      m.comment === null ? [] : [{ ...note(m), comment: m.comment }],
+    ),
+    stars: films.flatMap((m) =>
+      m.stars === null ? [] : [{ ...note(m), stars: m.stars }],
+    ),
     seen,
     vetoes: input.vetoes,
     rewatch: input.rewatch,
@@ -847,17 +1039,27 @@ const replyResult = (input: {
 
 /** The marked films that were on the screen of the text's version; the
  * others are warned about. */
-const filmsOnVersion = (read: ReadReply, version: YamlMapping, warnings: string[]): ReadMarks[] => {
+const filmsOnVersion = (
+  read: ReadReply,
+  version: YamlMapping,
+  warnings: string[],
+): ReadMarks[] => {
   const ofVersion = new Set(shownFilms(version).map((f) => f.id))
   for (const marks of read.films)
     if (!ofVersion.has(marks.id))
-      warnings.push(`${marks.position} ${marks.id} ignorado: o filme não estava na tela da versão ${read.version}`)
+      warnings.push(
+        `${marks.position} ${marks.id} ignorado: o filme não estava na tela da versão ${read.version}`,
+      )
   return read.films.filter((m) => ofVersion.has(m.id))
 }
 
 /** The films of the `trazer:` line the current version's tag Restrições
  * took out (#538); the others are warned about. A Veto is never lifted. */
-const broughtBack = (read: ReadReply, current: YamlMapping, warnings: string[]): string[] => {
+const broughtBack = (
+  read: ReadReply,
+  current: YamlMapping,
+  warnings: string[],
+): string[] => {
   const removed = new Set(
     listOf(current.get('removed')).flatMap((item) => {
       const json = yamlToJson(item) as Record<string, unknown>
@@ -898,20 +1100,35 @@ const recordReply = (input: ReplyInput) =>
     const opened = yield* openVersion(id, read)
     const { front, current, currentNumber, version } = opened
 
-    const warnings: string[] = [...(chosen?.warnings ?? []), ...(moved?.warnings ?? [])]
+    const warnings: string[] = [
+      ...(chosen?.warnings ?? []),
+      ...(moved?.warnings ?? []),
+    ]
     const moods = changedMoods(current, chosen?.moods)
     const panel = changedPanel(current, moved?.steps)
     const attendees = slugsOf(version.get('attendees'))
-    const films = withSeenComments(filmsOnVersion(read, version, warnings), input.seenComment, owner, attendees)
+    const films = withSeenComments(
+      filmsOnVersion(read, version, warnings),
+      input.seenComment,
+      owner,
+      attendees,
+    )
     const bringBack = broughtBack(read, current, warnings)
-    if (owner === undefined && films.some((m) => m.never)) return yield* invalid('nunca mais sem um Dono para o Veto')
+    if (owner === undefined && films.some((m) => m.never))
+      return yield* invalid('nunca mais sem um Dono para o Veto')
 
     const asked = yield* askedSeen(films, attendees)
     const rewatchAsked = yield* askedRewatch(films, attendees)
     const seen = yield* recordSeen(db, id, today, asked)
     const rewatch = yield* recordRewatch(db, id, today, rewatchAsked)
     const clearedComments = front.delete('refill_comments')
-    let write = yield* recordReplyMarks(db, id, { ...read, films }, opened, today)
+    let write = yield* recordReplyMarks(
+      db,
+      id,
+      { ...read, films },
+      opened,
+      today,
+    )
 
     // Trocar (`_gravar_trocados`).
     const screen = shownFilms(current)
@@ -919,7 +1136,12 @@ const recordReply = (input: ReplyInput) =>
     if (swap.size > 0) {
       yield* required(db)
       const swapped = slugsOf(front.get('swapped'))
-      front.set('swapped', [...swapped, ...[...swap].filter((f) => !swapped.includes(f)).sort((a, b) => compareTuple([a], [b]))])
+      front.set('swapped', [
+        ...swapped,
+        ...[...swap]
+          .filter((f) => !swapped.includes(f))
+          .sort((a, b) => compareTuple([a], [b])),
+      ])
       write = true
     }
     const never = films.filter((m) => m.never && swap.has(m.id))
@@ -931,8 +1153,12 @@ const recordReply = (input: ReplyInput) =>
             never.map((m) => ({ person: owner, film: m.id })),
             today,
           )
-    const betMarksChanged = recordBetMarks(front, betMarksOf(seen, swap, films, owner, today))
-    if (write || clearedComments || betMarksChanged) yield* writeSession(id, front, opened.session.body)
+    const betMarksChanged = recordBetMarks(
+      front,
+      betMarksOf(seen, swap, films, owner, today),
+    )
+    if (write || clearedComments || betMarksChanged)
+      yield* writeSession(id, front, opened.session.body)
     return replyResult({
       id,
       read,
@@ -954,11 +1180,16 @@ const recordReply = (input: ReplyInput) =>
  * Notas and what each one thought, stars, comments and acrescentar, and
  * the Trocar; says whether the Session must be regenerated and what stays.
  * One commit. */
-export const answerBillboard = (request: BillboardReplyRequest): Effect.Effect<BillboardReply, ReplyError, ReplyServices> =>
+export const answerBillboard = (
+  request: BillboardReplyRequest,
+): Effect.Effect<BillboardReply, ReplyError, ReplyServices> =>
   Effect.gen(function* () {
     const id = request.session
     const read = yield* readReply(request.text)
-    if (read.session !== id) return yield* invalid(`o texto é do cartaz da Sessão ${read.session}, não da ${id}`)
+    if (read.session !== id)
+      return yield* invalid(
+        `o texto é do cartaz da Sessão ${read.session}, não da ${id}`,
+      )
     const chosen = read.moods === null ? null : yield* resolveMoods(read.moods)
     const moved = read.panel === null ? null : yield* choosePanel(read.panel)
     const { today } = yield* Run
@@ -966,7 +1197,9 @@ export const answerBillboard = (request: BillboardReplyRequest): Effect.Effect<B
     const owner = yield* sessionOwner(id)
     const author = yield* authorFor(owner)
     const seenComment = yield* seenCommentReader
-    return yield* writer.transactionFiles({ author, message: `answer billboard ${id}` }, (db) =>
-      recordReply({ db, id, read, chosen, moved, today, owner, seenComment }),
+    return yield* writer.transactionFiles(
+      { author, message: `answer billboard ${id}` },
+      (db) =>
+        recordReply({ db, id, read, chosen, moved, today, owner, seenComment }),
     )
   })

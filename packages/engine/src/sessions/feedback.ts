@@ -1,5 +1,11 @@
 import { Effect } from 'effect'
-import { pyFloat, pythonError, casefold, pyJoinWords, pyStrip } from '../compat/text.ts'
+import {
+  pyFloat,
+  pythonError,
+  casefold,
+  pyJoinWords,
+  pyStrip,
+} from '../compat/text.ts'
 import { PY_WHITESPACE_CLASS } from '../compat/utf8.ts'
 import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
@@ -15,15 +21,31 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import { type Kind, type Strength, feedbackStrength, SEEN_STRENGTH, statedStrength, type RatingScale } from '../evidence/ruler.ts'
+import {
+  type Kind,
+  type Strength,
+  feedbackStrength,
+  SEEN_STRENGTH,
+  statedStrength,
+  type RatingScale,
+} from '../evidence/ruler.ts'
 import { filmText, tenScaleText } from '../evidence/wording.ts'
 import { readRatingScale } from '../people/facts.ts'
 import { resolveAttendees } from '../recommendation/candidates.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { engineError, type EngineError, Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import { Owner, Run } from '../runtime/Run.ts'
 import { numOrNull, text, textOrNull } from '../sqlite/row.ts'
-import { Sqlite, type Connection, type Row, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type Connection,
+  type Row,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
 import {
   ownersOf,
   syncSession,
@@ -48,7 +70,11 @@ import {
 import { authorFor, isPartial } from './directory.ts'
 import { syncTraktFeedback, traktSent } from './history.ts'
 import { advanceHouseholds } from '../households/episodes.ts'
-import { type EpisodeJson, sendEpisodesToTrakt, type EpisodesDue } from '../episodes/actions.ts'
+import {
+  type EpisodeJson,
+  sendEpisodesToTrakt,
+  type EpisodesDue,
+} from '../episodes/actions.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
 // The Feedback (`sessao/feedback.py`, `comandos/feedback.py`): writes in the Session's file the chosen film and how
@@ -131,37 +157,58 @@ const LEVELS: Readonly<Record<string, ReportLevel>> = {
   'não gostou': 'disliked',
 }
 
-const LEVEL_SEPARATORS = new RegExp(`[-_${PY_WHITESPACE_CLASS.slice(1, -1)}]+`, 'gu')
+const LEVEL_SEPARATORS = new RegExp(
+  `[-_${PY_WHITESPACE_CLASS.slice(1, -1)}]+`,
+  'gu',
+)
 
 /** The level the Dono said, or null (`_nivel`). */
 const levelOf = (value: string): ReportLevel | null => {
-  const key = casefold(pyStrip(value)).replace(LEVEL_SEPARATORS, ' ').replaceAll('nao ', 'não ')
+  const key = casefold(pyStrip(value))
+    .replace(LEVEL_SEPARATORS, ' ')
+    .replaceAll('nao ', 'não ')
   return Object.hasOwn(LEVELS, key) ? (LEVELS[key] ?? null) : null
 }
 
 type Reaction = Map<string, YamlValue>
 
 /** The Pessoa of a reaction this module built. */
-const personOf = (reaction: Reaction): string => pyStrValue(reaction.get('person') ?? null)
+const personOf = (reaction: Reaction): string =>
+  pyStrValue(reaction.get('person') ?? null)
 
 /** `PESSOA=VALOR`, the Pessoa resolved and among the Presentes (`_par`). */
-const pair = (db: Connection, attendees: ReadonlyArray<string>, option: string, item: string) =>
+const pair = (
+  db: Connection,
+  attendees: ReadonlyArray<string>,
+  option: string,
+  item: string,
+) =>
   Effect.gen(function* () {
     const sep = item.indexOf('=')
     const name = sep === -1 ? '' : item.slice(0, sep)
     const value = sep === -1 ? '' : item.slice(sep + 1)
     if (sep === -1 || pyStrip(name) === '' || pyStrip(value) === '')
-      return yield* engineError('invalid_usage', `${option} ${item}: use PESSOA=VALOR`)
+      return yield* engineError(
+        'invalid_usage',
+        `${option} ${item}: use PESSOA=VALOR`,
+      )
     const [person = ''] = yield* resolveAttendees(db, [name])
     if (!attendees.includes(person))
-      return yield* engineError('invalid_usage', `${option} ${item}: ${person} não estava entre os Presentes da Sessão`)
+      return yield* engineError(
+        'invalid_usage',
+        `${option} ${item}: ${person} não estava entre os Presentes da Sessão`,
+      )
     return { person, value: pyStrip(value) }
   })
 
 const onePerPerson = (byPerson: Map<string, Reaction>, reaction: Reaction) =>
   Effect.gen(function* () {
     const person = personOf(reaction)
-    if (byPerson.has(person)) return yield* engineError('invalid_usage', `mais de uma reação para ${person}`)
+    if (byPerson.has(person))
+      return yield* engineError(
+        'invalid_usage',
+        `mais de uma reação para ${person}`,
+      )
     byPerson.set(person, reaction)
   })
 
@@ -177,7 +224,11 @@ const readReactions = (
     const byPerson = new Map<string, Reaction>()
     for (const item of ratings) {
       const { person, value } = yield* pair(db, attendees, '--nota', item)
-      const read = yield* readRating(value).pipe(Effect.mapError((e) => engineError(e.code, `--nota ${item}: ${e.message}`)))
+      const read = yield* readRating(value).pipe(
+        Effect.mapError((e) =>
+          engineError(e.code, `--nota ${item}: ${e.message}`),
+        ),
+      )
       const reaction: Reaction = new Map<string, YamlValue>([
         ['person', person],
         ['kind', 'rating'],
@@ -189,9 +240,17 @@ const readReactions = (
     }
     for (const item of reports) {
       const { person, value } = yield* pair(db, attendees, '--relato', item)
-      if (owners.has(person)) return yield* engineError('invalid_usage', `--relato ${item}: o Dono fala por si com --nota`)
+      if (owners.has(person))
+        return yield* engineError(
+          'invalid_usage',
+          `--relato ${item}: o Dono fala por si com --nota`,
+        )
       const level = levelOf(value)
-      if (level === null) return yield* engineError('invalid_usage', `--relato ${item}: o Relato é gostou, neutro ou não gostou`)
+      if (level === null)
+        return yield* engineError(
+          'invalid_usage',
+          `--relato ${item}: o Relato é gostou, neutro ou não gostou`,
+        )
       yield* onePerPerson(
         byPerson,
         new Map<string, YamlValue>([
@@ -220,8 +279,15 @@ const addComments = (
       const { person, value } = yield* pair(db, attendees, '--comentario', item)
       const reaction = byPerson.get(person)
       if (reaction === undefined)
-        return yield* engineError('invalid_usage', `--comentario ${item}: o comentário acompanha a nota ou o Relato de ${person}`)
-      if (reaction.has('comment')) return yield* engineError('invalid_usage', `mais de um comentário para ${person}`)
+        return yield* engineError(
+          'invalid_usage',
+          `--comentario ${item}: o comentário acompanha a nota ou o Relato de ${person}`,
+        )
+      if (reaction.has('comment'))
+        return yield* engineError(
+          'invalid_usage',
+          `mais de um comentário para ${person}`,
+        )
       reaction.set('comment', pyJoinWords(value))
     }
   })
@@ -251,7 +317,10 @@ const digitsValue = (digits: string): number => {
 }
 
 const IMDB_ID = /^tt\p{Nd}+$/u
-const WITH_YEAR = new RegExp(`^(.+?)${PY_WHITESPACE_CLASS}*\\((\\p{Nd}{4})\\)$`, 'su')
+const WITH_YEAR = new RegExp(
+  `^(.+?)${PY_WHITESPACE_CLASS}*\\((\\p{Nd}{4})\\)$`,
+  'su',
+)
 
 const filmRow = (row: Row): Film => ({
   id: text(row, 'id'),
@@ -284,7 +353,10 @@ const filmById = (
   recommended: ReadonlyMap<string, YamlMapping>,
 ): Effect.Effect<Film, SqliteError> =>
   Effect.gen(function* () {
-    const row = yield* db.get(`SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`, wanted)
+    const row = yield* db.get(
+      `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+      wanted,
+    )
     if (row !== undefined) return filmRow(row)
     const title = recommended.get(wanted)?.get('title')
     return {
@@ -317,10 +389,13 @@ const findFilm = (
       casefold(title),
       year,
     )).map(filmRow)
-    const inRecommendation = new Map(candidates.filter((c) => recommended.has(c.id)).map((c) => [c.id, c]))
+    const inRecommendation = new Map(
+      candidates.filter((c) => recommended.has(c.id)).map((c) => [c.id, c]),
+    )
     for (const item of recommendation) {
       const id = itemId(item)
-      if (inRecommendation.has(id) || foldedTitle(item) !== casefold(title)) continue
+      if (inRecommendation.has(id) || foldedTitle(item) !== casefold(title))
+        continue
       const row = yield* db.get('SELECT ano FROM filmes WHERE id = ?', id)
       const filmYear = row === undefined ? null : numOrNull(row, 'ano')
       if (year === null || year === filmYear)
@@ -334,25 +409,43 @@ const findFilm = (
     if (inRecommendation.size > 0) candidates = [...inRecommendation.values()]
     const [only] = candidates
     if (only === undefined)
-      return yield* engineError('unknown_film', `nenhum filme do Catálogo se chama '${asked}'; passe o ID do IMDb`)
+      return yield* engineError(
+        'unknown_film',
+        `nenhum filme do Catálogo se chama '${asked}'; passe o ID do IMDb`,
+      )
     if (candidates.length === 1) return only
-    const options = candidates.map((c) => `${filmText(c.title ?? 'None', c.year)} ${c.id}`).join('; ')
-    return yield* engineError('ambiguous_film', `'${asked}' pode ser mais de um filme: ${options}`)
+    const options = candidates
+      .map((c) => `${filmText(c.title ?? 'None', c.year)} ${c.id}`)
+      .join('; ')
+    return yield* engineError(
+      'ambiguous_film',
+      `'${asked}' pode ser mais de um filme: ${options}`,
+    )
   })
 
 /** The film's position in a list of `{position, id}` (`_posicao`). */
 const positionIn = (list: ReadonlyArray<YamlValue>, id: string): YamlValue => {
-  for (const item of list) if (isMapping(item) && item.get('id') === id) return item.get('position') ?? null
+  for (const item of list)
+    if (isMapping(item) && item.get('id') === id)
+      return item.get('position') ?? null
   return null
 }
 
 const positionNumber = (value: YamlValue): number | null =>
-  value === null ? null : isPyInt(value) ? Number(value.int) : (yamlToJson(value) as number)
+  value === null
+    ? null
+    : isPyInt(value)
+      ? Number(value.int)
+      : (yamlToJson(value) as number)
 
 const mappings = (value: YamlValue | undefined): YamlMapping[] =>
   pyTruthy(value) && isSequence(value)
     ? value.map((item) => {
-        if (!isMapping(item)) throw pythonError('TypeError', `${pyReprValue(item)} is not a mapping`)
+        if (!isMapping(item))
+          throw pythonError(
+            'TypeError',
+            `${pyReprValue(item)} is not a mapping`,
+          )
         return item
       })
     : []
@@ -411,7 +504,8 @@ const writtenFacts = (
     const scales = new Map<string, RatingScale>()
     const scaleOf = (person: string) =>
       Effect.gen(function* () {
-        const scale = scales.get(person) ?? (yield* readRatingScale(db, person, weights))
+        const scale =
+          scales.get(person) ?? (yield* readRatingScale(db, person, weights))
         scales.set(person, scale)
         return scale
       })
@@ -424,7 +518,13 @@ const writtenFacts = (
             : REPORT_TEXT[r.reaction ?? 'neutral'](name),
         source: r.source,
         date: r.date,
-        strength: feedbackStrength(r.kind, yield* scaleOf(r.person), r.rating ?? 0, r.date, today),
+        strength: feedbackStrength(
+          r.kind,
+          yield* scaleOf(r.person),
+          r.rating ?? 0,
+          r.date,
+          today,
+        ),
         kind: r.kind,
         factId: r.factId,
       })
@@ -440,7 +540,9 @@ export const sessionOwner = (id: string) =>
   Effect.gen(function* () {
     const owner = yield* Owner
     if (owner !== null) return owner
-    const { frontmatter } = yield* readSession(id).pipe(Effect.orElseSucceed(() => ({ frontmatter: new Map() as YamlMapping })))
+    const { frontmatter } = yield* readSession(id).pipe(
+      Effect.orElseSucceed(() => ({ frontmatter: new Map() as YamlMapping })),
+    )
     const field = frontmatter.get('owner')
     return pyTruthy(field) ? pyStrValue(field ?? null) : undefined
   })
@@ -453,7 +555,11 @@ const attendeesOf = (front: YamlMapping): string[] => {
 
 /** The reactions the Feedback records, read from the request, with the
  * Session's Donos and Presentes. */
-const feedbackReactions = (db: Connection, front: Map<string, YamlValue>, request: FeedbackRequest) =>
+const feedbackReactions = (
+  db: Connection,
+  front: Map<string, YamlValue>,
+  request: FeedbackRequest,
+) =>
   Effect.gen(function* () {
     // The logged-in Dono records it and speaks for herself: she becomes
     // the Session's `owner`, so her reactions are not relayed, now and
@@ -462,21 +568,36 @@ const feedbackReactions = (db: Connection, front: Map<string, YamlValue>, reques
     if (speaker !== null) front.set('owner', speaker)
     const owners = yield* ownersOf(db, front)
     const attendees = attendeesOf(front)
-    const list = yield* readReactions(db, attendees, owners, request.ratings ?? [], request.reports ?? [])
+    const list = yield* readReactions(
+      db,
+      attendees,
+      owners,
+      request.ratings ?? [],
+      request.reports ?? [],
+    )
     yield* addComments(db, attendees, list, request.comments ?? [])
     return { owners, attendees, list }
   })
 
 /** The chosen film and its positions in the Recomendação and in what was
  * shown; none for "não vimos nada", which takes no reaction. */
-const chosenFilm = (db: Connection, film: string | null, front: YamlMapping, reactionCount: number) =>
+const chosenFilm = (
+  db: Connection,
+  film: string | null,
+  front: YamlMapping,
+  reactionCount: number,
+) =>
   Effect.gen(function* () {
     const recommendation = mappings(front.get('recommendation'))
     let chosen: Film | null = null
     let position: YamlValue = null
     let shownPosition: YamlValue = null
     if (film === null) {
-      if (reactionCount > 0) return yield* engineError('invalid_usage', '"não vimos nada" não leva reação')
+      if (reactionCount > 0)
+        return yield* engineError(
+          'invalid_usage',
+          '"não vimos nada" não leva reação',
+        )
     } else {
       chosen = yield* findFilm(db, film, recommendation)
       position = positionIn(recommendation, chosen.id)
@@ -489,9 +610,13 @@ const chosenFilm = (db: Connection, film: string | null, front: YamlMapping, rea
  * what was shown, as the Feedback keeps them. */
 const setChosen = (front: Map<string, YamlValue>, film: string) => {
   front.set('chosen', film)
-  front.set('chosen_in_recommendation', positionIn(mappings(front.get('recommendation')), film))
+  front.set(
+    'chosen_in_recommendation',
+    positionIn(mappings(front.get('recommendation')), film),
+  )
   const shown = front.get('shown')
-  if (shown !== undefined && shown !== null) front.set('chosen_in_shown', positionIn(mappings(shown), film))
+  if (shown !== undefined && shown !== null)
+    front.set('chosen_in_shown', positionIn(mappings(shown), film))
 }
 
 /** The chosen film as the result says it, with its positions. */
@@ -518,9 +643,14 @@ const mayCorrect = (id: string, front: YamlMapping) =>
   Effect.gen(function* () {
     const speaker = yield* Owner
     const attendees = front.get('attendees')
-    const there = isSequence(attendees) ? attendees.map((p) => pyStrValue(p)) : []
+    const there = isSequence(attendees)
+      ? attendees.map((p) => pyStrValue(p))
+      : []
     if (speaker !== null && !there.includes(speaker))
-      return yield* engineError('invalid_usage', `só quem esteve na Sessão ${id} corrige o que foi contado`)
+      return yield* engineError(
+        'invalid_usage',
+        `só quem esteve na Sessão ${id} corrige o que foi contado`,
+      )
   })
 
 /** The form's reactions merged with the ones Como foi kept (#1074): her
@@ -528,11 +658,17 @@ const mayCorrect = (id: string, front: YamlMapping) =>
  * own (a Dono speaking for herself) replaces it. A comment the form gives
  * goes on the reaction that stays when it has none. In the Presentes'
  * order. */
-const mergeReactions = (list: ReadonlyArray<Reaction>, front: YamlMapping, attendees: ReadonlyArray<string>): Reaction[] => {
+const mergeReactions = (
+  list: ReadonlyArray<Reaction>,
+  front: YamlMapping,
+  attendees: ReadonlyArray<string>,
+): Reaction[] => {
   const feedback = front.get('feedback')
   const kept = isMapping(feedback) ? feedback.get('reactions') : undefined
   const before = new Map<string, Reaction>()
-  for (const r of isSequence(kept) ? kept : []) if (isMapping(r)) before.set(pyStrValue(r.get('person') ?? null), new Map(r))
+  for (const r of isSequence(kept) ? kept : [])
+    if (isMapping(r))
+      before.set(pyStrValue(r.get('person') ?? null), new Map(r))
   const form = new Map(list.map((r) => [personOf(r), r]))
   return attendees.flatMap((person) => {
     const mine = form.get(person)
@@ -541,7 +677,8 @@ const mergeReactions = (list: ReadonlyArray<Reaction>, front: YamlMapping, atten
     const own = mine?.get('kind') === 'rating' && mine.get('relayed') !== true
     if (own) return [mine]
     const comment = mine?.get('comment')
-    if (comment !== undefined && !hers.has('comment')) hers.set('comment', comment)
+    if (comment !== undefined && !hers.has('comment'))
+      hers.set('comment', comment)
     return [hers]
   })
 }
@@ -554,16 +691,26 @@ const toldOn = (front: YamlMapping): YamlValue => {
 
 /** The night of a Série de TV chosen: the episode they stopped at and
  * each Nota as the rating of that episode, 1 to 10 (#523). */
-const nightOf = (db: Connection, id: string, front: YamlMapping, chosen: Film | null, upTo: string | undefined) =>
+const nightOf = (
+  db: Connection,
+  id: string,
+  front: YamlMapping,
+  chosen: Film | null,
+  upTo: string | undefined,
+) =>
   Effect.gen(function* () {
     if (chosen === null || !(yield* isShow(db, chosen.id))) {
       if (upTo !== undefined)
-        return yield* engineError('invalid_usage', 'o episódio só vale quando o escolhido é uma Série de TV')
+        return yield* engineError(
+          'invalid_usage',
+          'o episódio só vale quando o escolhido é uma Série de TV',
+        )
       return null
     }
     const ratings = new Map<string, number>()
     for (const r of yield* reactions(id, front))
-      if (r.rating !== null) ratings.set(r.person, Math.max(1, Math.round(r.rating * 2)))
+      if (r.rating !== null)
+        ratings.set(r.person, Math.max(1, Math.round(r.rating * 2)))
     const night: NightEpisodes = {
       show: { id: chosen.id, title: chosen.title ?? chosen.id },
       upTo,
@@ -573,7 +720,11 @@ const nightOf = (db: Connection, id: string, front: YamlMapping, chosen: Film | 
   })
 
 /** Writes the Feedback inside the write. */
-const writeFeedback = (db: Connection, request: FeedbackRequest, today: string) =>
+const writeFeedback = (
+  db: Connection,
+  request: FeedbackRequest,
+  today: string,
+) =>
   Effect.gen(function* () {
     const id = request.session
     const { frontmatter, body } = yield* readSession(id)
@@ -581,33 +732,52 @@ const writeFeedback = (db: Connection, request: FeedbackRequest, today: string) 
     // A Feedback that only Como foi wrote (`partial`) takes the form's
     // without `correct`: the two merge (#1074).
     const merging = told && request.correct !== true
-    if (merging && !isPartial(frontmatter)) return yield* engineError('closed_session', `a Sessão ${id} já tem Feedback`)
+    if (merging && !isPartial(frontmatter))
+      return yield* engineError(
+        'closed_session',
+        `a Sessão ${id} já tem Feedback`,
+      )
     if (told && !merging) yield* mayCorrect(id, frontmatter)
     const front = new Map(frontmatter)
     const before = attendeesOf(front)
     if (request.attendees !== undefined) {
       if (!told || (yield* Owner) === null || request.attendees.length === 0)
-        return yield* engineError('invalid_usage', 'informe os Presentes ao corrigir uma Sessão já contada')
+        return yield* engineError(
+          'invalid_usage',
+          'informe os Presentes ao corrigir uma Sessão já contada',
+        )
       front.set('attendees', yield* resolveAttendees(db, request.attendees))
     }
     const night = told ? toldOn(frontmatter) : null
-    const { owners, attendees, list: formList } = yield* feedbackReactions(db, front, request)
+    const {
+      owners,
+      attendees,
+      list: formList,
+    } = yield* feedbackReactions(db, front, request)
     const shown = front.get('shown')
-    const { chosen, position, shownPosition } = yield* chosenFilm(db, request.film, front, formList.length)
+    const { chosen, position, shownPosition } = yield* chosenFilm(
+      db,
+      request.film,
+      front,
+      formList.length,
+    )
     const list =
       merging && chosen !== null && chosen.id === frontmatter.get('chosen')
         ? mergeReactions(formList, frontmatter, attendees)
         : formList
     front.set('chosen', chosen?.id ?? null)
     front.set('chosen_in_recommendation', position)
-    if (shown !== undefined && shown !== null) front.set('chosen_in_shown', shownPosition)
+    if (shown !== undefined && shown !== null)
+      front.set('chosen_in_shown', shownPosition)
     // A correction keeps the night's date, which the Fatos carry, and
     // says when it was corrected (#344).
     front.set(
       'feedback',
       new Map<string, YamlValue>([
         ['recorded_on', night ?? today],
-        ...(night === null || merging ? [] : [['corrected_on', today] as const]),
+        ...(night === null || merging
+          ? []
+          : [['corrected_on', today] as const]),
         ['reactions', list],
       ]),
     )
@@ -649,7 +819,8 @@ const writeFeedback = (db: Connection, request: FeedbackRequest, today: string) 
               today,
               show: show !== null,
             }),
-      withoutReaction: chosen === null ? [] : attendees.filter((p) => !withReaction.has(p)),
+      withoutReaction:
+        chosen === null ? [] : attendees.filter((p) => !withReaction.has(p)),
       ...(show !== null && { episodes: marked }),
     }
     return { result, due }
@@ -662,8 +833,11 @@ const sendNightEpisodes = (due: ReadonlyMap<string, EpisodesDue>) =>
     const warnings: string[] = []
     const sqlite = yield* Sqlite
     for (const [slug, episodes] of due) {
-      if (episodes.history.length === 0 && episodes.ratings.length === 0) continue
-      const row = yield* sqlite.read((db) => db.get('SELECT nome FROM pessoas WHERE slug = ?', slug))
+      if (episodes.history.length === 0 && episodes.ratings.length === 0)
+        continue
+      const row = yield* sqlite.read((db) =>
+        db.get('SELECT nome FROM pessoas WHERE slug = ?', slug),
+      )
       const name = row === undefined ? slug : text(row, 'nome')
       warnings.push(...(yield* sendEpisodesToTrakt({ slug, name }, episodes)))
     }
@@ -674,7 +848,11 @@ const sendNightEpisodes = (due: ReadonlyMap<string, EpisodesDue>) =>
  * the file, its rows and one commit. */
 export const recordFeedback = (
   request: FeedbackRequest,
-): Effect.Effect<FeedbackResult, EngineError | SqliteError | GitError, EngineServices | Run> =>
+): Effect.Effect<
+  FeedbackResult,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const { today } = yield* Run
     const id = request.session
@@ -690,11 +868,17 @@ export const recordFeedback = (
     const { result, due } = yield* writer.transaction(
       {
         author,
-        message: request.correct === true ? `feedback ${id} corrigido` : `feedback ${id}`,
+        message:
+          request.correct === true
+            ? `feedback ${id} corrigido`
+            : `feedback ${id}`,
       },
       (db) => writeFeedback(db, request, today),
     )
-    const warnings = [...(yield* syncTraktFeedback(id, sent)), ...(yield* sendNightEpisodes(due))]
+    const warnings = [
+      ...(yield* syncTraktFeedback(id, sent)),
+      ...(yield* sendNightEpisodes(due)),
+    ]
     return warnings.length > 0 ? { ...result, warnings } : result
   })
 
@@ -720,7 +904,9 @@ export const dropComment = (
             'reactions',
             pyTruthy(list) && isSequence(list)
               ? list.map((r) =>
-                  isMapping(r) && r.get('person') === person ? new Map([...r].filter(([key]) => key !== 'comment')) : r,
+                  isMapping(r) && r.get('person') === person
+                    ? new Map([...r].filter(([key]) => key !== 'comment'))
+                    : r,
                 )
               : (list ?? null),
           ],
@@ -765,7 +951,10 @@ const readReactable = (id: string) =>
   readSession(id).pipe(
     Effect.catchIf(
       (e) => e.code === 'deleted_session',
-      () => Effect.fail(engineError('closed_session', `a Sessão ${id} foi excluída`)),
+      () =>
+        Effect.fail(
+          engineError('closed_session', `a Sessão ${id} foi excluída`),
+        ),
     ),
   )
 
@@ -787,16 +976,30 @@ const sessionFilms = (front: YamlMapping): ReadonlySet<string> => {
 const check = (id: string, front: YamlMapping, request: AddReactionRequest) =>
   Effect.gen(function* () {
     if (!sessionAttendees(front).includes(request.person))
-      return yield* engineError('not_found', `${request.person} não está entre os Presentes da Sessão ${id}`)
+      return yield* engineError(
+        'not_found',
+        `${request.person} não está entre os Presentes da Sessão ${id}`,
+      )
     if (!sessionFilms(front).has(request.film))
-      return yield* engineError('invalid_usage', `${request.film} não é o filme da Sessão ${id}`)
+      return yield* engineError(
+        'invalid_usage',
+        `${request.film} não é o filme da Sessão ${id}`,
+      )
     return !isOpen(front)
   })
 
 /** Her reaction as the file keeps it, with the comment she had. */
-const reactionOf = (person: string, rating: number, before: YamlMapping | undefined) =>
+const reactionOf = (
+  person: string,
+  rating: number,
+  before: YamlMapping | undefined,
+) =>
   Effect.gen(function* () {
-    if (!Number.isInteger(rating)) return yield* engineError('invalid_usage', `nota de 1 a 10 inteira: ${rating}`)
+    if (!Number.isInteger(rating))
+      return yield* engineError(
+        'invalid_usage',
+        `nota de 1 a 10 inteira: ${rating}`,
+      )
     const read = yield* readRating(`${rating}/10`)
     const reaction = new Map<string, YamlValue>([
       ['person', person],
@@ -813,18 +1016,27 @@ const reactionOf = (person: string, rating: number, before: YamlMapping | undefi
 const withReaction = (
   feedback: YamlValue | undefined,
   person: string,
-  reaction: (before: YamlMapping | undefined) => Effect.Effect<YamlMapping, EngineError>,
+  reaction: (
+    before: YamlMapping | undefined,
+  ) => Effect.Effect<YamlMapping, EngineError>,
 ) =>
   Effect.gen(function* () {
     const old = isMapping(feedback) ? feedback : new Map<string, YamlValue>()
     const list = old.get('reactions')
     const reactions = isSequence(list) ? list : []
-    const index = reactions.findIndex((r) => isMapping(r) && r.get('person') === person)
+    const index = reactions.findIndex(
+      (r) => isMapping(r) && r.get('person') === person,
+    )
     const before = reactions[index]
     const mine = yield* reaction(isMapping(before) ? before : undefined)
     return new Map<string, YamlValue>([
       ...old,
-      ['reactions', index === -1 ? [...reactions, mine] : reactions.map((r, i) => (i === index ? mine : r))],
+      [
+        'reactions',
+        index === -1
+          ? [...reactions, mine]
+          : reactions.map((r, i) => (i === index ? mine : r)),
+      ],
     ])
   })
 
@@ -848,7 +1060,9 @@ const writeReaction = (request: AddReactionRequest, today: string) =>
     const rating = request.rating as number
     front.set(
       'feedback',
-      yield* withReaction(front.get('feedback'), request.person, (before) => reactionOf(request.person, rating, before)),
+      yield* withReaction(front.get('feedback'), request.person, (before) =>
+        reactionOf(request.person, rating, before),
+      ),
     )
     return { front, body }
   })
@@ -857,7 +1071,11 @@ const writeReaction = (request: AddReactionRequest, today: string) =>
  * the Envio ao Trakt of what changed. */
 export const addReaction = (
   request: AddReactionRequest,
-): Effect.Effect<AddReactionResult, EngineError | SqliteError | GitError, EngineServices | Run> =>
+): Effect.Effect<
+  AddReactionResult,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const id = request.session
     const { frontmatter } = yield* readReactable(id)
@@ -872,13 +1090,15 @@ export const addReaction = (
     const { today } = yield* Run
     const author = yield* authorFor(request.author ?? (yield* sessionOwner(id)))
     const sent = told ? yield* traktSent(id) : null
-    yield* (yield* DataStore).transaction({ author, message: `reaction ${id} ${request.person}` }, (db) =>
-      Effect.gen(function* () {
-        // Read again under the write: another reaction may have landed.
-        const { front, body } = yield* writeReaction(request, today)
-        yield* syncSession(db, id, front)
-        yield* writeSession(id, front, body)
-      }),
+    yield* (yield* DataStore).transaction(
+      { author, message: `reaction ${id} ${request.person}` },
+      (db) =>
+        Effect.gen(function* () {
+          // Read again under the write: another reaction may have landed.
+          const { front, body } = yield* writeReaction(request, today)
+          yield* syncSession(db, id, front)
+          yield* writeSession(id, front, body)
+        }),
     )
     const warnings = yield* syncTraktFeedback(id, sent)
     return warnings.length > 0 ? { ...result, warnings } : result

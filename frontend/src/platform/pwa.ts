@@ -31,7 +31,10 @@ const stylesheet = `@font-face {
 `
 
 /** A data URL's bytes (what `?inline` gives). */
-const bytesOf = (dataUrl: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) => c.charCodeAt(0))
+const bytesOf = (dataUrl: string): Uint8Array<ArrayBuffer> =>
+  Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',') + 1)), (c) =>
+    c.charCodeAt(0),
+  )
 
 interface File {
   readonly body: Uint8Array<ArrayBuffer> | string
@@ -52,7 +55,8 @@ const FILES: ReadonlyMap<string, File> = new Map<string, File>([
 export function fontRequest(request: Request): Response | null {
   const { pathname } = new URL(request.url)
   if (!pathname.startsWith(PREFIX)) return null
-  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
+  if (request.method !== 'GET' && request.method !== 'HEAD')
+    return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
   const file = FILES.get(pathname.slice(PREFIX.length))
   if (!file) return new Response('Fonte não encontrada.', { status: 404 })
   return new Response(request.method === 'HEAD' ? null : file.body, {
@@ -86,7 +90,9 @@ const OFFLINE_PATH = '/sem-conexao'
 /** A light color of the design tokens (`ui/tokens.css`): its first
  * declaration, before the dark ones. */
 const token = (name: string): string => {
-  const color = new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6});`, 'u').exec(tokens)?.[1]
+  const color = new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6});`, 'u').exec(
+    tokens,
+  )?.[1]
   if (!color) throw new Error(`no --color-${name} in tokens.css`)
   return color
 }
@@ -135,7 +141,10 @@ const offlineHtml = () =>
 const SERVICE_WORKER = `${workerPush}\n${worker}`
 
 /** A data URL's bytes (what `?inline` gives). */
-const pwaBytesOf = (dataUrl: string): Uint8Array<ArrayBuffer> => Uint8Array.from(Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'))
+const pwaBytesOf = (dataUrl: string): Uint8Array<ArrayBuffer> =>
+  Uint8Array.from(
+    Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'),
+  )
 
 interface PwaFile {
   readonly body: Uint8Array<ArrayBuffer> | string
@@ -163,19 +172,33 @@ const PWA_FILES: ReadonlyMap<string, PwaFile> = new Map<string, PwaFile>([
       cache: 'no-cache',
     },
   ],
-  [OFFLINE_PATH, { body: OFFLINE_PAGE, type: 'text/html; charset=utf-8', cache: 'no-cache' }],
-  ['/apple-touch-icon.png', { body: pwaBytesOf(appleTouchIcon), type: 'image/png', cache: MONTH }],
-  ...ICONS.map(({ file, data }) => [`/icons/${file}`, { body: pwaBytesOf(data), type: 'image/png', cache: MONTH }] satisfies [string, PwaFile]),
+  [
+    OFFLINE_PATH,
+    { body: OFFLINE_PAGE, type: 'text/html; charset=utf-8', cache: 'no-cache' },
+  ],
+  [
+    '/apple-touch-icon.png',
+    { body: pwaBytesOf(appleTouchIcon), type: 'image/png', cache: MONTH },
+  ],
+  ...ICONS.map(
+    ({ file, data }) =>
+      [
+        `/icons/${file}`,
+        { body: pwaBytesOf(data), type: 'image/png', cache: MONTH },
+      ] satisfies [string, PwaFile],
+  ),
 ])
 
-const isOurs = (pathname: string) => PWA_FILES.has(pathname) || pathname.startsWith('/icons/')
+const isOurs = (pathname: string) =>
+  PWA_FILES.has(pathname) || pathname.startsWith('/icons/')
 
 /** The answer for the manifest, its icons, `/sw.js` and the offline page,
  * or null for any other path. */
 export function pwaRequest(request: Request): Response | null {
   const { pathname } = new URL(request.url)
   if (!isOurs(pathname)) return null
-  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
+  if (request.method !== 'GET' && request.method !== 'HEAD')
+    return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } })
   const file = PWA_FILES.get(pathname)
   if (!file) return new Response('Ícone não encontrado.', { status: 404 })
   return new Response(request.method === 'HEAD' ? null : file.body, {

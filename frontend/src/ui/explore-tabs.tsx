@@ -52,8 +52,13 @@ export function ExploreTabs({
   ] as const
   return (
     <header className="flex flex-col gap-2 font-ui text-fg">
-      <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">{EXPLORE_TABS.title}</h1>
-      <nav aria-label={EXPLORE_TABS.label} className="flex gap-5 border-b border-line">
+      <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">
+        {EXPLORE_TABS.title}
+      </h1>
+      <nav
+        aria-label={EXPLORE_TABS.label}
+        className="flex gap-5 border-b border-line"
+      >
         {views.map(({ view, href, label }) => (
           <AppLink
             key={view}
@@ -61,7 +66,9 @@ export function ExploreTabs({
             aria-current={view === current ? 'page' : undefined}
             className={cx(
               '-mb-px inline-flex min-h-11 items-center border-b-2 text-control-m no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-              view === current ? 'border-brand font-bold text-fg' : 'border-transparent text-fg-2 hover:text-fg',
+              view === current
+                ? 'border-brand font-bold text-fg'
+                : 'border-transparent text-fg-2 hover:text-fg',
             )}
           >
             {label}
@@ -79,7 +86,8 @@ export function ExploreTabs({
 // (`data-initials`), not text: a row's name is written beside them, and the labelled one says the name instead.
 
 /** The image failed: complete, with nothing drawn. */
-const broken = (image: HTMLImageElement) => image.complete && image.naturalWidth === 0
+const broken = (image: HTMLImageElement) =>
+  image.complete && image.naturalWidth === 0
 
 export function ServiceLogo({
   name,
@@ -99,7 +107,9 @@ export function ServiceLogo({
   if (logo === null || failed)
     return (
       <span
-        {...(labelled ? { role: 'img', 'aria-label': name } : { 'aria-hidden': true })}
+        {...(labelled
+          ? { role: 'img', 'aria-label': name }
+          : { 'aria-hidden': true })}
         data-logo="initials"
         data-initials={providerInitials(name)}
         className={cx(
@@ -146,7 +156,11 @@ export function WatchProvidersBlock({
       <p id={heading} className="font-display text-label text-ink-2 uppercase">
         {WATCH.title}
       </p>
-      {groups.length === 0 ? <p className="text-meta text-ink-2">{WATCH.none}</p> : groups.map((group) => <Offers key={group.key} group={group} />)}
+      {groups.length === 0 ? (
+        <p className="text-meta text-ink-2">{WATCH.none}</p>
+      ) : (
+        groups.map((group) => <Offers key={group.key} group={group} />)
+      )}
       <p className="flex flex-wrap items-center gap-x-sm text-source text-ink-2">
         {groups.length > 0 && providers.link !== null && (
           <AppLink
@@ -189,7 +203,11 @@ function Offers({ group }: { group: ProviderGroup }) {
  * that fails to load is its initials (#938). */
 function Service({ offer }: { offer: WatchProvider }) {
   if (offer.logo === null)
-    return <span className="inline-flex h-8 items-center rounded-pill bg-surface-2 px-2.25 font-display text-chip text-ink">{offer.name}</span>
+    return (
+      <span className="inline-flex h-8 items-center rounded-pill bg-surface-2 px-2.25 font-display text-chip text-ink">
+        {offer.name}
+      </span>
+    )
   return <ServiceLogo name={offer.name} logo={offer.logo} labelled />
 }
 
@@ -246,8 +264,10 @@ const keyOf = (item: ArrivalCard) => `${item.household}-${item.film}`
 
 /** The one thing that fills the empty page. */
 const emptyOf = (page: ArrivalsScreenPage) => {
-  if (page.households === 0) return { ...ARRIVALS.empty.noHousehold, href: '/casas/nova' }
-  if (page.withServices === 0) return { ...ARRIVALS.empty.noServices, href: '/casas' }
+  if (page.households === 0)
+    return { ...ARRIVALS.empty.noHousehold, href: '/casas/nova' }
+  if (page.withServices === 0)
+    return { ...ARRIVALS.empty.noServices, href: '/casas' }
   return { ...ARRIVALS.empty.nothing, href: '/explorar' }
 }
 
@@ -262,13 +282,20 @@ export function ArrivalsScreen({ page, more }: ArrivalsScreenProps) {
   const { items, next } = page
   const empty = emptyOf(page)
   return (
-    <SocialPage title={ARRIVALS.title} lead={ARRIVALS.lead} head={<ExploreTabs current="arrivals" arrivals />}>
+    <SocialPage
+      title={ARRIVALS.title}
+      lead={ARRIVALS.lead}
+      head={<ExploreTabs current="arrivals" arrivals />}
+    >
       {items.length === 0 ? (
         <EmptyState
           icon="film"
           title={empty.title}
           action={
-            <AppLink href={empty.href} className={buttonClass({ variant: 'primary' })}>
+            <AppLink
+              href={empty.href}
+              className={buttonClass({ variant: 'primary' })}
+            >
               {empty.action}
             </AppLink>
           }
@@ -281,7 +308,13 @@ export function ArrivalsScreen({ page, more }: ArrivalsScreenProps) {
             items={items}
             keyOf={keyOf}
             itemId={(item) => `chegou-${keyOf(item)}`}
-            renderItem={(item, index) => <Row item={item} newDay={items[index - 1]?.day !== item.day} named={page.households > 1} />}
+            renderItem={(item, index) => (
+              <Row
+                item={item}
+                newDay={items[index - 1]?.day !== item.day}
+                named={page.households > 1}
+              />
+            )}
             label={ARRIVALS.title}
             className="flex flex-col"
             itemClassName="flex flex-col"
@@ -314,21 +347,42 @@ function Row({ item, newDay, named }: RowProps) {
   const { name, logo } = item.service
   return (
     <>
-      {newDay && <h2 className="pt-5 pb-2 text-overline text-fg-2 uppercase tabular-nums">{longDate(item.day)}</h2>}
+      {newDay && (
+        <h2 className="pt-5 pb-2 text-overline text-fg-2 uppercase tabular-nums">
+          {longDate(item.day)}
+        </h2>
+      )}
       <div className="flex gap-3 border-t border-line py-3.5">
         {/* The title is the link a screen reader hears. */}
-        <AppLink href={href} tabIndex={-1} aria-hidden="true" className="block w-16 shrink-0 self-start">
-          <Poster src={item.poster} title={item.title} sizes="64px" className="rounded-sm" />
+        <AppLink
+          href={href}
+          tabIndex={-1}
+          aria-hidden="true"
+          className="block w-16 shrink-0 self-start"
+        >
+          <Poster
+            src={item.poster}
+            title={item.title}
+            sizes="64px"
+            className="rounded-sm"
+          />
         </AppLink>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="text-title-s text-balance font-stretch-semi-condensed">
-            <AppLink href={href} className="text-fg underline-offset-3 hover:underline">
+            <AppLink
+              href={href}
+              className="text-fg underline-offset-3 hover:underline"
+            >
               {item.title}
             </AppLink>
-            {item.year !== null && <span className="text-fg-2 tabular-nums"> ({item.year})</span>}
+            {item.year !== null && (
+              <span className="text-fg-2 tabular-nums"> ({item.year})</span>
+            )}
           </h3>
           <p className="flex items-center gap-2 text-body-m">
-            {name !== null && <ServiceLogo name={name} logo={logo} className="size-6" />}
+            {name !== null && (
+              <ServiceLogo name={name} logo={logo} className="size-6" />
+            )}
             {name === null ? ARRIVALS.onSome : ARRIVALS.on(name)}
           </p>
           <p className="text-caption text-pretty text-fg-2">
@@ -353,7 +407,12 @@ function Row({ item, newDay, named }: RowProps) {
 /** The page while it loads: its title and three rows in a row's shape. */
 export function ArrivalsSkeleton() {
   return (
-    <SocialPage title={ARRIVALS.title} lead={ARRIVALS.lead} head={<ExploreTabs current="arrivals" arrivals />} busy>
+    <SocialPage
+      title={ARRIVALS.title}
+      lead={ARRIVALS.lead}
+      head={<ExploreTabs current="arrivals" arrivals />}
+      busy
+    >
       <div className="flex flex-col">
         {[0, 1, 2].map((row) => (
           <div key={row} className="flex gap-3 border-t border-line py-3.5">

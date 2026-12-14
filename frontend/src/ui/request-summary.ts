@@ -37,11 +37,16 @@ import { openStorage } from './billboard-marks'
 
 /** The label of each slider's step off its default ("Desconhecido"), in
  * the Painel's order. */
-export function movedSteps(sliders: readonly PanelSlider[], steps: Readonly<Record<string, number>> | undefined): string[] {
+export function movedSteps(
+  sliders: readonly PanelSlider[],
+  steps: Readonly<Record<string, number>> | undefined,
+): string[] {
   return sliders.flatMap((slider) => {
     const step = steps?.[slider.name] ?? slider.defaultStep
     const label = slider.steps[step - 1]?.label
-    return step === slider.defaultStep || label === undefined ? [] : [capitalized(label)]
+    return step === slider.defaultStep || label === undefined
+      ? []
+      : [capitalized(label)]
   })
 }
 
@@ -68,7 +73,9 @@ type PresetSummaryFields = {
 export const timeOf = (minutes: number | undefined) => {
   if (minutes === undefined || !(minutes > 0)) return null
   const hours = Math.floor(minutes / 60)
-  return hours > 0 ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}` : `${minutes}min`
+  return hours > 0
+    ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`
+    : `${minutes}min`
 }
 
 /** The minutes a time typed says: "100", "1h40", "1h", "1:40", "45min";
@@ -93,12 +100,17 @@ const durationOf = (max: number | undefined, min?: number) => {
 /** What a Programa marks, as the bar says the night: the Painel's steps
  * of `sliders`, its Climas, then its Restrições ("Desconhecido · leve, pra
  * rir · nada assustador · com criança"). */
-export function presetSummary(fields: PresetSummaryFields, sliders: readonly PanelSlider[] = []): string {
+export function presetSummary(
+  fields: PresetSummaryFields,
+  sliders: readonly PanelSlider[] = [],
+): string {
   const { night, presetSummary: said } = SESSIONS.form
   return [
     ...movedSteps(sliders, fields.panel),
     fields.moods && fields.moods.length > 0 ? fields.moods.join(', ') : null,
-    fields.noMoods && fields.noMoods.length > 0 ? night.noMoods(fields.noMoods) : null,
+    fields.noMoods && fields.noMoods.length > 0
+      ? night.noMoods(fields.noMoods)
+      : null,
     typeof fields.child !== 'number' ? null : night.child(String(fields.child)),
     durationOf(fields.maxDuration),
     fields.since === undefined ? null : said.since(fields.since),
@@ -118,18 +130,26 @@ export function presetSummary(fields: PresetSummaryFields, sliders: readonly Pan
 // Whether the form still asks what a Programa set (#1103): its chip stays marked while it does. The child's age
 // refines the Programa, so any age holds a Programa that asks for a child.
 
-const includes = (set: readonly string[] | undefined, now: readonly string[] | undefined) => {
+const includes = (
+  set: readonly string[] | undefined,
+  now: readonly string[] | undefined,
+) => {
   const asked = new Set(now)
   return (set ?? []).every((value) => asked.has(value))
 }
 
-const same = <T>(set: T | undefined, now: T | undefined) => set === undefined || set === now
+const same = <T>(set: T | undefined, now: T | undefined) =>
+  set === undefined || set === now
 
-const flag = (set: boolean | undefined, now: boolean | undefined) => set === undefined || set === (now === true)
+const flag = (set: boolean | undefined, now: boolean | undefined) =>
+  set === undefined || set === (now === true)
 
 /** Whether `now`, the form as it is, still asks every field `preset`
  * sets. */
-export function presetHolds(preset: PresetSummaryFields, now: PresetSummaryFields): boolean {
+export function presetHolds(
+  preset: PresetSummaryFields,
+  now: PresetSummaryFields,
+): boolean {
   return (
     includes(preset.moods, now.moods) &&
     includes(preset.noMoods, now.noMoods) &&
@@ -144,7 +164,9 @@ export function presetHolds(preset: PresetSummaryFields, now: PresetSummaryField
     flag(preset.noViolence, now.noViolence) &&
     flag(preset.noSad, now.noSad) &&
     (preset.onlyOurs === undefined || now.onlyOurs !== undefined) &&
-    Object.entries(preset.panel ?? {}).every(([slider, step]) => now.panel?.[slider] === step)
+    Object.entries(preset.panel ?? {}).every(
+      ([slider, step]) => now.panel?.[slider] === step,
+    )
   )
 }
 
@@ -163,8 +185,10 @@ export const REQUEST_STEPS = {
   /** The line on the step she stays on once a chip filled the steps
    * (#1504). */
   filled: {
-    household: (name: string) => `${name} preencheu os passos. Siga para conferir ou mudar.`,
-    preset: (name: string) => `O Programa ${name} preencheu os passos. Siga para conferir ou mudar.`,
+    household: (name: string) =>
+      `${name} preencheu os passos. Siga para conferir ou mudar.`,
+    preset: (name: string) =>
+      `O Programa ${name} preencheu os passos. Siga para conferir ou mudar.`,
   },
   steps: {
     quem: {
@@ -235,17 +259,24 @@ export const REQUEST_STEPS = {
       const said = Object.values(sides)
       const only = said.includes('include')
       const none = said.includes('exclude')
-      if (only) return none ? 'Fica só o filme desses climas, e sai o do "nada de".' : 'Fica só o filme desses climas; os outros saem.'
-      return none ? 'Puxa a lista para esse lado; o "nada de" tira o filme.' : 'Puxa a lista para esse lado; não tira filme.'
+      if (only)
+        return none
+          ? 'Fica só o filme desses climas, e sai o do "nada de".'
+          : 'Fica só o filme desses climas; os outros saem.'
+      return none
+        ? 'Puxa a lista para esse lado; o "nada de" tira o filme.'
+        : 'Puxa a lista para esse lado; não tira filme.'
     },
     chips: 'Climas',
     hint: 'Um toque puxa, outro é nada de, três voltam ao normal.',
-    stateOf: (mood: string, state: 'include' | 'exclude') => (state === 'include' ? mood : `nada de ${mood}`),
+    stateOf: (mood: string, state: 'include' | 'exclude') =>
+      state === 'include' ? mood : `nada de ${mood}`,
     only: 'Só esses climas',
     onlyHint: (moods: readonly string[]) =>
       `Fica só o filme de ${moods.length <= 1 ? (moods[0] ?? '') : `${moods.slice(0, -1).join(', ')} ou ${moods.at(-1)}`}.`,
     /** The summary's line with the switch on: "só leve e pra rir". */
-    onlyLine: (moods: readonly string[]) => `só ${moods.length <= 1 ? (moods[0] ?? '') : `${moods.slice(0, -1).join(', ')} e ${moods.at(-1)}`}`,
+    onlyLine: (moods: readonly string[]) =>
+      `só ${moods.length <= 1 ? (moods[0] ?? '') : `${moods.slice(0, -1).join(', ')} e ${moods.at(-1)}`}`,
   },
   /** The first step's ways to fill the rest at once. */
   shortcuts: {
@@ -256,16 +287,24 @@ export const REQUEST_STEPS = {
     title: 'Resumo da noite',
     lead: 'Toque numa linha para mudar.',
     /** The fold of the steps left as they were (#1593). */
-    more: (n: number) => (n === 1 ? 'Mais 1 sem escolha' : `Mais ${n} sem escolha`),
+    more: (n: number) =>
+      n === 1 ? 'Mais 1 sem escolha' : `Mais ${n} sem escolha`,
     /** Each line's button, for the screen reader. */
     change: (step: string, value: string) => `${step}: ${value}. Mudar`,
   },
   /** "Você, Iara e Teo". */
-  people: (names: readonly string[]) => (names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`),
+  people: (names: readonly string[]) =>
+    names.length <= 1
+      ? (names[0] ?? '')
+      : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`,
   you: 'Você',
   /** Só o que temos, by the services. */
-  where: (services: readonly string[]) => (services.length === 0 ? 'só no que vocês têm' : `só em ${services.join(', ')}`),
-  withPeople: (n: number) => (n === 1 ? 'com 1 pessoa escolhida' : `com ${n} pessoas escolhidas`),
+  where: (services: readonly string[]) =>
+    services.length === 0
+      ? 'só no que vocês têm'
+      : `só em ${services.join(', ')}`,
+  withPeople: (n: number) =>
+    n === 1 ? 'com 1 pessoa escolhida' : `com ${n} pessoas escolhidas`,
   decades: 'Década',
   exactYear: 'Ano exato',
   /** "anos 90", "anos 2000": the Galeria's word too (#1556). */
@@ -274,7 +313,8 @@ export const REQUEST_STEPS = {
   /** The Galeria's filters of the steps (#1531). */
   gallery: {
     offers: 'O que conta no serviço',
-    offersHint: 'Vale para os serviços escolhidos acima. Sem escolher, contam assinatura e grátis.',
+    offersHint:
+      'Vale para os serviços escolhidos acima. Sem escolher, contam assinatura e grátis.',
     offerNames: {
       assinatura: 'Assinatura',
       gratis: 'Grátis ou com anúncios',
@@ -296,8 +336,10 @@ export const REQUEST_STEPS = {
     ageRating: 'Classificação indicativa',
     ageRatingHint: 'Filme sem classificação fica de fora.',
     ageRatingAny: 'Tanto faz',
-    ageRatingOf: (badge: string) => (badge === 'L' ? 'Livre' : `Até ${badge} anos`),
-    ageRatingLine: (badge: string) => (badge === 'L' ? 'só livres' : `classificação até ${badge}`),
+    ageRatingOf: (badge: string) =>
+      badge === 'L' ? 'Livre' : `Até ${badge} anos`,
+    ageRatingLine: (badge: string) =>
+      badge === 'L' ? 'só livres' : `classificação até ${badge}`,
   },
 } as const
 
@@ -311,7 +353,10 @@ export function stepEnter(flow: StepFlow) {
     if (target.name === 'buscar' || target.name === 'pessoa-nova') return
     if (target.getAttribute('role') === 'combobox') return
     event.preventDefault()
-    if (target.name === 'pedido') target.form?.querySelector<HTMLButtonElement>('button[name="ler"]')?.click()
+    if (target.name === 'pedido')
+      target.form
+        ?.querySelector<HTMLButtonElement>('button[name="ler"]')
+        ?.click()
     else flow.next()
   }
 }
@@ -320,7 +365,8 @@ export function stepEnter(flow: StepFlow) {
 // (`filters.include.decades` and `exclude`, #988), the Galeria's three-state chips (#1556). Here, how the summary
 // says the ones included.
 
-const short = (decade: number) => (decade < 2000 ? String(decade).slice(2) : String(decade))
+const short = (decade: number) =>
+  decade < 2000 ? String(decade).slice(2) : String(decade)
 
 /** The decades as the summary says them: "anos 80", "anos 80 e 90",
  * "anos 70, 80 e 2000"; null with none. */
@@ -357,7 +403,10 @@ export const ADJUST = {
 // The Grade de sementes's words (#499, map #455).
 
 /** "A", "A e B", "A, B e C". */
-const joined = (items: readonly string[]) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items.at(-1) ?? ''}`)
+const joined = (items: readonly string[]) =>
+  items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1) ?? ''}`
 
 export const SEED_GRID = {
   title: 'Filmes como o de hoje',
@@ -371,7 +420,8 @@ export const SEED_GRID = {
   /** Under a tile no Presente has seen: "novo pra você" when she is
    * alone (#966). */
   newTo: (solo: boolean) => (solo ? 'Novo pra você' : 'Novo pra vocês'),
-  full: (max: number) => `Você escolheu ${max}, o máximo. Desmarque um para trocar.`,
+  full: (max: number) =>
+    `Você escolheu ${max}, o máximo. Desmarque um para trocar.`,
   noAttendees: 'Marque quem vai assistir para ver os filmes.',
   showNoAttendees: 'Marque quem vai assistir para ver as séries.',
   /** The filter row over the grid (#1582), for the screen reader. */
@@ -388,9 +438,13 @@ export const SEED_GRID = {
   },
   /** A closed Gênero or Década chip: the value on, and how many more
    * (#1646). */
-  chip: (first: string, more: number) => (more === 0 ? first : `${first} +${more}`),
+  chip: (first: string, more: number) =>
+    more === 0 ? first : `${first} +${more}`,
   /** No tile with the filters on; `seen` while Já vi is on. */
-  empty: (seen: boolean) => (seen ? 'Ninguém de quem vai assistir viu um filme com esses filtros.' : 'Nenhum filme com esses filtros.'),
+  empty: (seen: boolean) =>
+    seen
+      ? 'Ninguém de quem vai assistir viu um filme com esses filtros.'
+      : 'Nenhum filme com esses filtros.',
   loading: 'Carregando…',
   showLoading: 'Carregando…',
   /** The panel's summary line. */
@@ -420,7 +474,10 @@ export type FilterLabel = (group: string, value: string) => string | null
 /** The list filters but the Climas: each one named, as the steps say it
  * ("Drama", "sem Terror"), when `label` knows it (#1239), and the rest
  * counted. */
-function filtersOf(lists: ReturnType<typeof listStateOf>, label: FilterLabel | undefined): string[] {
+function filtersOf(
+  lists: ReturnType<typeof listStateOf>,
+  label: FilterLabel | undefined,
+): string[] {
   const on = activeFilters(lists).filter((f) => f.group !== 'moods')
   const named: string[] = []
   let unnamed = 0
@@ -441,8 +498,13 @@ function galleryParts(data: FormData) {
     .getAll('oferta')
     .map(String)
     .filter((offer): offer is SessionOffer => offer in SESSION_OFFERS)
-  const service = Object.keys(listStateOf(fieldsOf(data), SESSION_PARAMS).services ?? {}).length > 0
-  const plain = !service || offers.length === 0 || offers.join() === DEFAULT_SESSION_OFFERS.join()
+  const service =
+    Object.keys(listStateOf(fieldsOf(data), SESSION_PARAMS).services ?? {})
+      .length > 0
+  const plain =
+    !service ||
+    offers.length === 0 ||
+    offers.join() === DEFAULT_SESSION_OFFERS.join()
   const rating = fieldText(data, 'classificacao')
   return {
     offers: plain ? null : gallery.offersLine(offers),
@@ -455,7 +517,8 @@ function detailLimits(data: FormData): (string | null)[] {
   const { night } = SESSIONS.form
   const filled = (name: string) => fieldText(data, name).trim() !== ''
   const child = fieldText(data, 'crianca') || fieldText(data, PRESENT_CHILD)
-  const year = (name: string) => (filled(name) ? Number(fieldText(data, name)) : null)
+  const year = (name: string) =>
+    filled(name) ? Number(fieldText(data, name)) : null
   const [since, until] = [year('desde'), year('ate')]
   const triggers = listed(data, 'gatilhos')
   const votes = fieldText(data, 'votos-minimos')
@@ -475,7 +538,9 @@ function viewingLimits(data: FormData) {
     data.has('sem-lento') ? night.noSlow : null,
     data.has('sem-violencia') ? night.noViolence : null,
     data.has('sem-tristeza') ? night.noSad : null,
-    data.has(UNSEEN_SHOWN) && data.get('sem-ja-visto') !== 'sim' ? night.seenToo : null,
+    data.has(UNSEEN_SHOWN) && data.get('sem-ja-visto') !== 'sim'
+      ? night.seenToo
+      : null,
     data.has('so-das-listas') ? night.watchlistOnly : null,
     data.get('so-o-que-temos') === 'sim' ? night.onlyOurs : null,
   ]
@@ -485,7 +550,13 @@ function viewingLimits(data: FormData) {
  * them (#272), each one named (#1103); the filters named by `label`, or
  * counted. Without `withLists`, the list filters stay out: the steps
  * name each one themselves (#1531). */
-function limitsOf(data: FormData, { withLists = true, label }: { withLists?: boolean; label?: FilterLabel } = {}): string[] {
+function limitsOf(
+  data: FormData,
+  {
+    withLists = true,
+    label,
+  }: { withLists?: boolean; label?: FilterLabel } = {},
+): string[] {
   const { night } = SESSIONS.form
   const noMoods = data.getAll('sem-climas').map(String)
   const onlyMoods = data.getAll('so-climas').map(String)
@@ -513,9 +584,11 @@ function choicesOf(data: FormData): string[] {
   const count = Number(text('quantos'))
   const rule = text('regra') as keyof typeof ADJUST.rules
   const series = text('serie') as keyof typeof ADJUST.seriesOrders
-  return [count > 0 ? ADJUST.listOf(count) : null, ADJUST.rules[rule] ?? null, ADJUST.seriesOrders[series] ?? null].filter(
-    (item): item is string => item !== null,
-  )
+  return [
+    count > 0 ? ADJUST.listOf(count) : null,
+    ADJUST.rules[rule] ?? null,
+    ADJUST.seriesOrders[series] ?? null,
+  ].filter((item): item is string => item !== null)
 }
 
 /** Where a section of the steps lands: its id. */
@@ -564,13 +637,21 @@ export function requestOf(data: FormData, extras: NightExtras): string[] {
 // Ajustar). The steps are only where a field shows: every field is still the one form's, under the name it always
 // posted, so the summary of Editar o pedido (#1481) reads the same lines from its own form.
 
-export { STEPS, isStepScreen, type Step, type StepScreenId } from '#/content/session-request'
+export {
+  STEPS,
+  isStepScreen,
+  type Step,
+  type StepScreenId,
+} from '#/content/session-request'
 
 /** The screen after `screen`, and the one before; null at either end. */
-export const nextOf = (screen: StepScreenId): StepScreenId | null => (screen === 'resumo' ? null : (STEPS[STEPS.indexOf(screen) + 1] ?? 'resumo'))
+export const nextOf = (screen: StepScreenId): StepScreenId | null =>
+  screen === 'resumo' ? null : (STEPS[STEPS.indexOf(screen) + 1] ?? 'resumo')
 
 export const previousOf = (screen: StepScreenId): StepScreenId | null =>
-  screen === 'resumo' ? STEPS[STEPS.length - 1] : (STEPS[STEPS.indexOf(screen) - 1] ?? null)
+  screen === 'resumo'
+    ? STEPS[STEPS.length - 1]
+    : (STEPS[STEPS.indexOf(screen) - 1] ?? null)
 
 /** What the summary needs besides the form: the names of the Pessoas,
  * the services, the films of the Parecido and the people's labels. */
@@ -602,9 +683,15 @@ function whoOf(data: FormData, context: StepContext): string | null {
 
 /** The list filters of `groups` as the Galeria names them ("Drama",
  * "sem Terror"); the ones the page has no name for, counted. */
-function filtersIn(data: FormData, groups: readonly string[], context: StepContext): string[] {
+function filtersIn(
+  data: FormData,
+  groups: readonly string[],
+  context: StepContext,
+): string[] {
   const wanted = new Set(groups)
-  const on = activeFilters(listStateOf(fieldsOf(data), SESSION_PARAMS)).filter((filter) => wanted.has(filter.group))
+  const on = activeFilters(listStateOf(fieldsOf(data), SESSION_PARAMS)).filter(
+    (filter) => wanted.has(filter.group),
+  )
   const named: string[] = []
   let unnamed = 0
   for (const filter of on) {
@@ -628,7 +715,9 @@ function climaLine(data: FormData): string[] {
       .map(([mood]) => mood)
   const only = of('include')
   const onlySet = new Set(only)
-  const pulled = [...new Set(data.getAll('climas').map(String))].filter((mood) => !onlySet.has(mood))
+  const pulled = [...new Set(data.getAll('climas').map(String))].filter(
+    (mood) => !onlySet.has(mood),
+  )
   return [
     ...(only.length > 0 ? [REQUEST_STEPS.clima.onlyLine(only)] : []),
     ...pulled,
@@ -642,7 +731,11 @@ function whereOf(data: FormData, context: StepContext): string[] {
   const extra = offers === null ? [] : [offers]
   if (data.get('so-o-que-temos') !== 'sim') return [...streaming, ...extra]
   const chosen = data.getAll('servico').map(Number)
-  const names = context.householdServices ?? chosen.map((id) => context.services.find((s) => s.id === id)?.name ?? String(id))
+  const names =
+    context.householdServices ??
+    chosen.map(
+      (id) => context.services.find((s) => s.id === id)?.name ?? String(id),
+    )
   return [REQUEST_STEPS.where(names), ...streaming, ...extra]
 }
 
@@ -673,7 +766,8 @@ function limitsLine(data: FormData): string[] {
 
 /** Gênero e época: the genres, the decades and the years. */
 function eraLine(data: FormData, context: StepContext): string[] {
-  const year = (name: string) => (text(data, name) === '' ? null : Number(text(data, name)))
+  const year = (name: string) =>
+    text(data, name) === '' ? null : Number(text(data, name))
   const [since, until] = [year('desde'), year('ate')]
   const state = listStateOf(fieldsOf(data), SESSION_PARAMS)
   const decades = Object.entries(state.decades ?? {})
@@ -686,7 +780,9 @@ function eraLine(data: FormData, context: StepContext): string[] {
     ...filtersIn(data, ['genres'], context),
     decadesLine(decades),
     ...excluded,
-    since === null && until === null ? null : SESSIONS.form.night.years(since, until),
+    since === null && until === null
+      ? null
+      : SESSIONS.form.night.years(since, until),
   ].filter((item): item is string => item !== null)
 }
 
@@ -696,7 +792,10 @@ export { ORIGIN_GROUPS }
  * the top 250 and the Classificação indicativa. */
 function originLine(data: FormData, context: StepContext): string[] {
   const { topRated, ageRating } = galleryParts(data)
-  return [...filtersIn(data, ORIGIN_GROUPS, context), ...[topRated, ageRating].filter((line) => line !== null)]
+  return [
+    ...filtersIn(data, ORIGIN_GROUPS, context),
+    ...[topRated, ageRating].filter((line) => line !== null),
+  ]
 }
 
 function similarLine(data: FormData, context: StepContext): string[] {
@@ -713,19 +812,32 @@ function similarLine(data: FormData, context: StepContext): string[] {
 
 /** Each step's line in the summary, as the form holds it: what was asked,
  * or null when the step was left as "tanto faz". */
-export function stepLines(data: FormData, context: StepContext): Record<Step, string | null> {
-  const joined = (items: readonly string[]) => (items.length === 0 ? null : items.join(' · '))
+export function stepLines(
+  data: FormData,
+  context: StepContext,
+): Record<Step, string | null> {
+  const joined = (items: readonly string[]) =>
+    items.length === 0 ? null : items.join(' · ')
   return {
     quem: whoOf(data, context),
     tipo: SESSIONS.form.kinds[data.get('tipo') === 'serie' ? 'serie' : 'filme'],
     clima: joined(climaLine(data)),
     parecido: joined(similarLine(data, context)),
     onde: joined(whereOf(data, context)),
-    tempo: durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))) || null,
+    tempo:
+      durationOf(
+        Number(data.get('duracao')),
+        Number(data.get('duracao-min')),
+      ) || null,
     limites: joined(limitsLine(data)),
     genero: joined(eraLine(data, context)),
     origem: joined(originLine(data, context)),
-    tags: joined([...(context.tags ?? []), ...filtersIn(data, ['tags'], context).filter((tag) => tag.startsWith(ADJUST.excluded('')))]),
+    tags: joined([
+      ...(context.tags ?? []),
+      ...filtersIn(data, ['tags'], context).filter((tag) =>
+        tag.startsWith(ADJUST.excluded('')),
+      ),
+    ]),
     painel: joined(context.panel ?? []),
     grupo: joined(choicesOf(data)),
   }
@@ -751,7 +863,8 @@ const REFUSAL_STEPS: Readonly<Record<string, Step>> = {
   com: 'parecido',
 }
 
-export const refusalStep = (refusal: string): StepScreenId => REFUSAL_STEPS[refusal] ?? 'resumo'
+export const refusalStep = (refusal: string): StepScreenId =>
+  REFUSAL_STEPS[refusal] ?? 'resumo'
 
 // The tag picker's words (#588). The tags' names and pt-BR labels come from the engine (`searchTags`, `popularTags`),
 // never from here.
@@ -763,7 +876,8 @@ export const TAG_PICKER = {
   hint: 'Puxa a ordem.',
   /** In Pedir filme's Tags step (#1556), over the Tag group of the list
    * filters, which keeps only a tag or takes one out. */
-  stepHint: 'Puxa a ordem. Para ficar só com uma tag, ou tirar uma, toque nela em Tag, logo abaixo.',
+  stepHint:
+    'Puxa a ordem. Para ficar só com uma tag, ou tirar uma, toque nela em Tag, logo abaixo.',
   popular: 'Populares',
   searching: 'buscando…',
   none: 'Nenhuma tag com esse nome.',
@@ -785,12 +899,16 @@ export type TagChip = {
 }
 
 /** How a tag reads: its pt-BR label, else its name. */
-export const labelOf = (tag: Pick<TagMatch, 'name' | 'label'>) => tag.label ?? tag.name
+export const labelOf = (tag: Pick<TagMatch, 'name' | 'label'>) =>
+  tag.label ?? tag.name
 
 /** The chips a request asked for, labelled by the popular tags when one
  * of them is the tag; a tag that keeps only its films is on the filter
  * sheet instead. */
-export function startingTags(asked: { tags?: readonly string[]; onlyTags?: readonly string[] }, popular: readonly PopularTag[]): TagChip[] {
+export function startingTags(
+  asked: { tags?: readonly string[]; onlyTags?: readonly string[] },
+  popular: readonly PopularTag[],
+): TagChip[] {
   const only = new Set(asked.onlyTags)
   const names = [...new Set(asked.tags ?? [])].filter((n) => !only.has(n))
   return names.map((name) => {
@@ -800,7 +918,8 @@ export function startingTags(asked: { tags?: readonly string[]; onlyTags?: reado
 }
 
 /** The summary line's items for the chips: "heist". */
-export const tagsSummary = (chips: readonly TagChip[]) => chips.map((chip) => chip.label)
+export const tagsSummary = (chips: readonly TagChip[]) =>
+  chips.map((chip) => chip.label)
 
 /** Só o que temos on the forms (#500). */
 export const ONLY_OURS = {
@@ -812,14 +931,16 @@ export const ONLY_OURS = {
   lead: 'Só entram os filmes que esses serviços têm.',
   /** Under the chip, with the Casa's services: "Netflix e Max, da Casa do
    * Bruno". */
-  fromHousehold: (services: readonly string[], household: string) => `${onlyOursOpenListed(services)}, da ${household}`,
+  fromHousehold: (services: readonly string[], household: string) =>
+    `${onlyOursOpenListed(services)}, da ${household}`,
   /** Under the chip, with no Casa that has services. */
   pickLead: 'Marque os serviços que vocês têm. Vale só para esta Sessão.',
   picker: 'Serviços desta Sessão',
   /** A service TMDB's list does not name now. */
   unknownName: (id: number) => `serviço ${id}`,
   /** TMDB's list did not open, and there is nothing marked to show. */
-  noList: 'Não deu para abrir a lista de serviços agora. Tente de novo daqui a pouco.',
+  noList:
+    'Não deu para abrir a lista de serviços agora. Tente de novo daqui a pouco.',
   /** On the Casa's Padrões: the services are the Casa's. */
   householdLead: 'usa os Serviços da Casa',
   /** JustWatch's credit wherever its data shows (#482). */
@@ -834,10 +955,19 @@ function onlyOursOpenListed(names: readonly string[]): string {
 
 /** Whether the Onde step opens on Só o que temos for what the request
  * filters already: a service in or out, an offer type. */
-export const oursOpen = (filters: { readonly state: FilterState }, asked: { readonly filters?: { readonly offerTypes?: readonly unknown[] } }) =>
-  filters.state.services !== undefined || (asked.filters?.offerTypes?.length ?? 0) > 0
+export const oursOpen = (
+  filters: { readonly state: FilterState },
+  asked: { readonly filters?: { readonly offerTypes?: readonly unknown[] } },
+) =>
+  filters.state.services !== undefined ||
+  (asked.filters?.offerTypes?.length ?? 0) > 0
 
-type Asked = Partial<Pick<SessionRequestForm, 'filters' | 'onlyMoods' | 'noMoods' | 'onlyTags' | 'withPeople'>>
+type Asked = Partial<
+  Pick<
+    SessionRequestForm,
+    'filters' | 'onlyMoods' | 'noMoods' | 'onlyTags' | 'withPeople'
+  >
+>
 
 /** The sheet's state of a request: its list filters, and the Restrições
  * the sheet stands for (Só de and Nada de a Clima, Só de a tag, Com
@@ -846,7 +976,11 @@ export function sessionListState(asked: Asked): ListState {
   const state: Record<string, Record<string, 'include' | 'exclude'>> = {
     ...listStateOfFilters(asked.filters),
   }
-  const put = (group: string, values: readonly string[] | undefined, side: 'include' | 'exclude') => {
+  const put = (
+    group: string,
+    values: readonly string[] | undefined,
+    side: 'include' | 'exclude',
+  ) => {
     for (const value of values ?? []) {
       state[group] = { ...state[group], [value]: side }
     }
@@ -860,15 +994,25 @@ export function sessionListState(asked: Asked): ListState {
 }
 
 /** The names the sheet's fields post under. */
-const LIST_NAMES: ReadonlySet<string> = new Set(LIST_GROUPS.flatMap((group) => [SESSION_PARAMS[group].include, SESSION_PARAMS[group].exclude]))
+const LIST_NAMES: ReadonlySet<string> = new Set(
+  LIST_GROUPS.flatMap((group) => [
+    SESSION_PARAMS[group].include,
+    SESSION_PARAMS[group].exclude,
+  ]),
+)
 
 /** A form's `data` with the sheet's fields of `asked` in place of its own:
  * the edit form as it came before the Cartaz filled a list filter in
  * (#1221). */
 export function withListsOf(data: FormData, asked: Asked): FormData {
   const out = new FormData()
-  for (const [name, value] of data) if (!LIST_NAMES.has(name)) out.append(name, value)
-  for (const [name, value] of listFieldsOf(sessionListState(asked), SESSION_PARAMS)) out.append(name, value)
+  for (const [name, value] of data)
+    if (!LIST_NAMES.has(name)) out.append(name, value)
+  for (const [name, value] of listFieldsOf(
+    sessionListState(asked),
+    SESSION_PARAMS,
+  ))
+    out.append(name, value)
   return out
 }
 
@@ -888,11 +1032,18 @@ export type YoungestChild = { age: number; name: string; birthYear?: number }
 
 /** The youngest child among `present` (slugs), with her name; null with
  * none. On a tie, the first offered. */
-export function youngestPresent(people: readonly ChildPerson[], present: readonly string[]): YoungestChild | null {
+export function youngestPresent(
+  people: readonly ChildPerson[],
+  present: readonly string[],
+): YoungestChild | null {
   const marked = new Set(present)
   let youngest: YoungestChild | null = null
   for (const p of people)
-    if (p.childAge !== undefined && marked.has(p.person) && (youngest === null || p.childAge < youngest.age))
+    if (
+      p.childAge !== undefined &&
+      marked.has(p.person) &&
+      (youngest === null || p.childAge < youngest.age)
+    )
       youngest = {
         age: p.childAge,
         name: p.name,
@@ -913,19 +1064,23 @@ export const FEEDBACK = {
     /** The Session was told already (#272): what they saw, and the way to
      * it. */
     told: (title: string | null) =>
-      title === null ? 'Esta Sessão já foi contada: não viram nada da prateleira.' : `Esta Sessão já foi contada: viram ${title}.`,
+      title === null
+        ? 'Esta Sessão já foi contada: não viram nada da prateleira.'
+        : `Esta Sessão já foi contada: viram ${title}.`,
     /** The film they saw is not in the Catálogo (#1034). */
     toldOutside: 'Esta Sessão já foi contada: viram um filme fora do Catálogo.',
     toSession: 'Ver a Sessão',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
     correctTitle: 'Corrigir o que contei',
-    correctLead: 'Mude o que precisar e grave. No Trakt, só muda o que você mudou.',
+    correctLead:
+      'Mude o que precisar e grave. No Trakt, só muda o que você mudou.',
     correctSubmit: 'Gravar a correção',
     toList: 'Ver Sessões',
     label: 'Contar como foi',
     /** Said to one when the Session had one Presente (#272). */
-    film: (alone: boolean) => (alone ? 'O que você viu?' : 'O que vocês viram?'),
+    film: (alone: boolean) =>
+      alone ? 'O que você viu?' : 'O que vocês viram?',
     other: 'Outro filme',
     /** The films that left the shelf in a redo (#272), under one folded
      * line (#1036, #1452). */
@@ -934,7 +1089,8 @@ export const FEEDBACK = {
     stars: (n: number) => `${n} de 5 ★`,
     search: 'Título ou ID do IMDb',
     nothing: (alone: boolean) => (alone ? 'Não vi nada' : 'Não vimos nada'),
-    reactions: (alone: boolean) => (alone ? 'O que você achou?' : 'O que cada um achou?'),
+    reactions: (alone: boolean) =>
+      alone ? 'O que você achou?' : 'O que cada um achou?',
     /** Alone, nothing about the others (#346). */
     reactionsLead: (alone: boolean) =>
       alone
@@ -951,11 +1107,17 @@ export const FEEDBACK = {
     noRatingKnown: 'não sei a nota',
     ratings: 'Nota',
     /** Her own Nota from Como foi, kept as hers (#1074). */
-    theirOwn: (name: string, rating: number) => `${name} deu ${ratingText(rating)} pelo Como foi.`,
+    theirOwn: (name: string, rating: number) =>
+      `${name} deu ${ratingText(rating)} pelo Como foi.`,
     /** Another film chosen over a Feedback Como foi wrote (#1452): only
      * the form counts (#1074), so her Nota goes. `film` is the film she
      * rated, when the shelf has it; `chosen`, what the form records. */
-    dropsTheirOwn: (name: string, rating: number, film: string | null, chosen: string) =>
+    dropsTheirOwn: (
+      name: string,
+      rating: number,
+      film: string | null,
+      chosen: string,
+    ) =>
       `${name} deu ${ratingText(rating)}${film ? ` a ${film}` : ''} pelo Como foi; gravar com ${chosen} apaga essa nota.`,
     /** What the form records when no title is at hand: "outro filme". */
     anotherFilm: 'outro filme',
@@ -968,10 +1130,13 @@ export const FEEDBACK = {
     submitting: 'Salvando…',
     /** Under Gravar while no film is marked (#1358): it stays off. */
     pickFirst: (alone: boolean) =>
-      alone ? 'Escolha o que você viu, ou “Não vi nada”, para gravar.' : 'Escolha o que vocês viram, ou “Não vimos nada”, para gravar.',
+      alone
+        ? 'Escolha o que você viu, ou “Não vi nada”, para gravar.'
+        : 'Escolha o que vocês viram, ou “Não vimos nada”, para gravar.',
     /** The bar's button asks before it records (#936). */
     confirm: 'Gravar e fechar a Sessão?',
-    confirmLead: 'Depois de gravar, a Sessão fecha. Se algo sair errado, “Corrigir o que contei” troca o que foi gravado.',
+    confirmLead:
+      'Depois de gravar, a Sessão fecha. Se algo sair errado, “Corrigir o que contei” troca o que foi gravado.',
     confirmSubmit: 'Sim, gravar e fechar',
     confirmCorrect: 'Gravar a correção?',
     confirmCorrectLead: 'O que estava gravado dá lugar ao que está aqui.',
@@ -983,21 +1148,26 @@ export const FEEDBACK = {
    * episodes where it says film. */
   show: {
     other: 'Outra série',
-    episode: (alone: boolean) => (alone ? 'Até qual episódio você viu?' : 'Até qual episódio vocês viram?'),
+    episode: (alone: boolean) =>
+      alone ? 'Até qual episódio você viu?' : 'Até qual episódio vocês viram?',
     episodeLead: (alone: boolean) =>
       alone
         ? 'Fica visto do primeiro episódio que você ainda não tinha visto até este.'
         : 'Fica visto, para cada um, do primeiro episódio que nem todos tinham visto até este.',
     episodeLabel: 'Último episódio visto',
-    episodeOption: (code: string | null, title: string) => (code === null ? title : `${code} · ${title}`),
+    episodeOption: (code: string | null, title: string) =>
+      code === null ? title : `${code} · ${title}`,
     reactionsLead: (alone: boolean) =>
       alone
         ? 'A nota, de 1 a 10, vai para o último episódio. Sem reação, os episódios ficam só como vistos.'
         : 'A nota, de 1 a 10, vai para o último episódio. Para os outros, a nota ou só se gostou. Sem reação, os episódios ficam só como vistos.',
     refusals: {
-      filme: 'Escolha a série que vocês viram, outra série ou “não vimos nada”.',
-      desconhecido: 'Nenhuma série do Catálogo tem esse título. Confira o nome ou use o ID do IMDb (tt…).',
-      ambiguo: 'Mais de uma série tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
+      filme:
+        'Escolha a série que vocês viram, outra série ou “não vimos nada”.',
+      desconhecido:
+        'Nenhuma série do Catálogo tem esse título. Confira o nome ou use o ID do IMDb (tt…).',
+      ambiguo:
+        'Mais de uma série tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
     } satisfies Partial<Record<FeedbackRefusal, string>>,
   },
 
@@ -1009,10 +1179,13 @@ export const FEEDBACK = {
 
   refusals: {
     filme: 'Escolha o filme que vocês viram, outro filme ou “não vimos nada”.',
-    comentario: 'O comentário vai junto da Nota ou do Relato. Dê uma reação a quem comentou.',
+    comentario:
+      'O comentário vai junto da Nota ou do Relato. Dê uma reação a quem comentou.',
     nada: 'Tire as Notas e os Relatos para gravar “Não vimos nada”.',
-    desconhecido: 'Nenhum filme do Catálogo tem esse título. Confira o nome ou use o ID do IMDb (tt…).',
-    ambiguo: 'Mais de um filme tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
+    desconhecido:
+      'Nenhum filme do Catálogo tem esse título. Confira o nome ou use o ID do IMDb (tt…).',
+    ambiguo:
+      'Mais de um filme tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
     pedido: 'Um valor do formulário não vale. Confira e grave de novo.',
     fechada: 'Esta Sessão já está fechada.',
     indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
@@ -1036,12 +1209,14 @@ export const GROUP_PICK = {
   pickedSr: ' grupos escolhidos',
   send: 'Pronto',
   none: 'Nenhum',
-  failed: (max: number) => `Não deu para guardar. Escolha de 1 a ${max} grupos ou toque em “Nenhum”.`,
+  failed: (max: number) =>
+    `Não deu para guardar. Escolha de 1 a ${max} grupos ou toque em “Nenhum”.`,
   /** The pairs' page, right after Pronto (#1099). */
   kept: 'Grupos guardados.',
   back: 'Voltar aos filmes',
   /** The Dono's section: the group and its films. */
-  chose: (group: string, films: string) => `Escolheu o grupo ${group}: ${films}`,
+  chose: (group: string, films: string) =>
+    `Escolheu o grupo ${group}: ${films}`,
 } as const
 
 // The Perguntas par a par's words (#181, #275): the Presente's page on the Link da Sessão and the Dono's section on
@@ -1064,19 +1239,24 @@ export const PAIRWISE = {
   failed: 'Não deu para guardar essa resposta. Responda a pergunta abaixo.',
   doneTitle: 'Obrigado!',
   done: (owner: string | null, dona = false) =>
-    dona ? 'Suas respostas foram guardadas.' : `${owner ?? 'Quem abriu a Sessão'} vê suas respostas e decide se viram gosto.`,
+    dona
+      ? 'Suas respostas foram guardadas.'
+      : `${owner ?? 'Quem abriu a Sessão'} vê suas respostas e decide se viram gosto.`,
   noneTitle: 'Nenhuma pergunta agora',
   none: 'Não há perguntas para você agora.',
-  unavailable: 'Não deu para abrir as perguntas agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para abrir as perguntas agora. Tente de novo daqui a pouco.',
   back: 'Voltar aos filmes',
-  film: (title: string, year: number | null) => (year === null ? title : `${title} (${year})`),
+  film: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
   owner: {
     /** In plain words (#966): what each one said, and whether it goes
      * into her taste. */
     title: 'O que responderam pelo link',
     lead: 'Pelo link, cada um contou o que já viu e do que gosta. Grave para usar nas próximas listas, ou descarte.',
     prefers: (chosen: string, other: string) => `Preferiu ${chosen} a ${other}`,
-    saw: (film: string, liked: boolean) => (liked ? `Viu e gostou de ${film}` : `Viu e não gostou de ${film}`),
+    saw: (film: string, liked: boolean) =>
+      liked ? `Viu e gostou de ${film}` : `Viu e não gostou de ${film}`,
     record: (name: string) => `Gravar no gosto de ${name}`,
     discard: 'Descartar',
     sending: 'Salvando…',
@@ -1098,7 +1278,10 @@ export function listSizeOf(data: FormData | null): number {
 }
 
 /** The sliders with the discovery's steps said for a list of `size`. */
-export function withListSize(sliders: readonly PanelSlider[], size: number): PanelSlider[] {
+export function withListSize(
+  sliders: readonly PanelSlider[],
+  size: number,
+): PanelSlider[] {
   return sliders.map((slider) =>
     slider.name !== 'discovery'
       ? slider
@@ -1106,7 +1289,10 @@ export function withListSize(sliders: readonly PanelSlider[], size: number): Pan
           ...slider,
           steps: slider.steps.map((step, i) => {
             if (step.value === 0) return step
-            const bets = i + 1 === slider.defaultStep ? 1 : Math.floor(step.value * size + 0.5)
+            const bets =
+              i + 1 === slider.defaultStep
+                ? 1
+                : Math.floor(step.value * size + 0.5)
             return { ...step, label: DJ_PANEL.risk(Math.min(bets, size), size) }
           }),
         },
@@ -1116,7 +1302,8 @@ export function withListSize(sliders: readonly PanelSlider[], size: number): Pan
 type Film = SessionLinkView['films'][number]
 
 /** Her Votos are in once any film has one (#939). */
-export const hasVoted = (films: readonly Pick<Film, 'mine'>[]) => films.some((f) => f.mine !== null)
+export const hasVoted = (films: readonly Pick<Film, 'mine'>[]) =>
+  films.some((f) => f.mine !== null)
 
 export const REQUEST_CHOICES = {
   /** After the kind in Editar o pedido: a redo keeps it (#512). */
@@ -1144,7 +1331,8 @@ const changed = () => {
   for (const listener of listeners) listener()
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export function parseRequestDraft(text: string | null): RequestDraft | null {
   try {
@@ -1166,7 +1354,8 @@ export function parseRequestDraft(text: string | null): RequestDraft | null {
   }
 }
 
-export const storedRequestDraft = (owner: string): string | null => openStorage()?.getItem(keyOf(owner)) ?? null
+export const storedRequestDraft = (owner: string): string | null =>
+  openStorage()?.getItem(keyOf(owner)) ?? null
 
 export function subscribeRequestDraft(listener: () => void): () => void {
   listeners.add(listener)
@@ -1187,7 +1376,10 @@ export const requestDraftRevision = (): number => revision
  * when the revision moves (a save as she types does not move it, so the
  * page does not read it again under her). The server's revision, -1, has
  * no draft: the storage is the browser's. */
-export const requestDraftAt = (owner: string | undefined, at: number): string | null => (owner && at >= 0 ? storedRequestDraft(owner) : null)
+export const requestDraftAt = (
+  owner: string | undefined,
+  at: number,
+): string | null => (owner && at >= 0 ? storedRequestDraft(owner) : null)
 
 /** Saves without `changed()`: the form itself writes this as she types,
  * and the page reading it again would remount the form under her. */
@@ -1205,16 +1397,22 @@ export function clearRequestDraft(owner: string): void {
  * saved after it (the form unmounting once the Session opened). */
 export const requestDraftClears = (): number => clears
 
-export function mergeRequestDraft(draft: RequestDraft, additions: { similar?: string; people?: string }): RequestDraft {
+export function mergeRequestDraft(
+  draft: RequestDraft,
+  additions: { similar?: string; people?: string },
+): RequestDraft {
   const controls = [...draft.controls]
   const similar = [
-    ...controls.filter((control) => control.name === 'parecido').flatMap((control) => control.value.split(',')),
+    ...controls
+      .filter((control) => control.name === 'parecido')
+      .flatMap((control) => control.value.split(',')),
     ...(additions.similar ?? '').split(','),
   ].filter(Boolean)
   if (similar.length > 0) {
     const unique = [...new Set(similar)]
     const first = controls.findIndex((control) => control.name === 'parecido')
-    for (let i = controls.length - 1; i >= 0; i--) if (controls[i]?.name === 'parecido') controls.splice(i, 1)
+    for (let i = controls.length - 1; i >= 0; i--)
+      if (controls[i]?.name === 'parecido') controls.splice(i, 1)
     controls.splice(first < 0 ? controls.length : first, 0, {
       name: 'parecido',
       value: unique.join(','),
@@ -1222,7 +1420,14 @@ export function mergeRequestDraft(draft: RequestDraft, additions: { similar?: st
   }
   for (const person of (additions.people ?? '').split(',').filter(Boolean)) {
     const name = `com~${person}`
-    if (!controls.some((control) => control.name === name && control.value === 'so' && control.checked !== false))
+    if (
+      !controls.some(
+        (control) =>
+          control.name === name &&
+          control.value === 'so' &&
+          control.checked !== false,
+      )
+    )
       controls.push({ name, value: 'so', checked: true })
   }
   return { ...draft, controls }
@@ -1230,7 +1435,12 @@ export function mergeRequestDraft(draft: RequestDraft, additions: { similar?: st
 
 export function controlsOf(form: HTMLFormElement): StoredControl[] {
   return Array.from(form.elements).flatMap((element) => {
-    if (!(element instanceof HTMLInputElement) && !(element instanceof HTMLSelectElement) && !(element instanceof HTMLTextAreaElement)) return []
+    if (
+      !(element instanceof HTMLInputElement) &&
+      !(element instanceof HTMLSelectElement) &&
+      !(element instanceof HTMLTextAreaElement)
+    )
+      return []
     if (!element.name || element.disabled) return []
     if (element instanceof HTMLSelectElement && element.multiple)
       return Array.from(element.selectedOptions, (option) => ({
@@ -1250,7 +1460,10 @@ export function controlsOf(form: HTMLFormElement): StoredControl[] {
   })
 }
 
-export function restoreControls(form: HTMLFormElement, controls: readonly StoredControl[]): void {
+export function restoreControls(
+  form: HTMLFormElement,
+  controls: readonly StoredControl[],
+): void {
   const byName = new Map<string, StoredControl[]>()
   for (const control of controls) {
     const group = byName.get(control.name) ?? []
@@ -1259,15 +1472,28 @@ export function restoreControls(form: HTMLFormElement, controls: readonly Stored
   }
   for (const [name, saved] of byName) {
     const fields = Array.from(form.elements).filter(
-      (element): element is HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement =>
-        (element instanceof HTMLInputElement || element instanceof HTMLSelectElement || element instanceof HTMLTextAreaElement) &&
+      (
+        element,
+      ): element is
+        | HTMLInputElement
+        | HTMLSelectElement
+        | HTMLTextAreaElement =>
+        (element instanceof HTMLInputElement ||
+          element instanceof HTMLSelectElement ||
+          element instanceof HTMLTextAreaElement) &&
         element.name === name,
     )
     if (fields.length === 0) continue
     if (fields[0] instanceof HTMLInputElement && fields[0].type === 'radio') {
       for (const field of fields)
-        if (field instanceof HTMLInputElement) field.checked = saved.some((entry) => entry.value === field.value && entry.checked !== false)
-    } else if (fields[0] instanceof HTMLInputElement && fields[0].type === 'checkbox') {
+        if (field instanceof HTMLInputElement)
+          field.checked = saved.some(
+            (entry) => entry.value === field.value && entry.checked !== false,
+          )
+    } else if (
+      fields[0] instanceof HTMLInputElement &&
+      fields[0].type === 'checkbox'
+    ) {
       for (const [index, field] of fields.entries()) {
         if (!(field instanceof HTMLInputElement)) continue
         const entry = saved[index]
@@ -1279,10 +1505,13 @@ export function restoreControls(form: HTMLFormElement, controls: readonly Stored
     } else if (fields[0] instanceof HTMLSelectElement && fields[0].multiple) {
       const selected = new Set(saved.map((entry) => entry.value))
       for (const field of fields) {
-        if (field instanceof HTMLSelectElement) for (const option of Array.from(field.options)) option.selected = selected.has(option.value)
+        if (field instanceof HTMLSelectElement)
+          for (const option of Array.from(field.options))
+            option.selected = selected.has(option.value)
       }
     } else {
-      for (const [index, field] of fields.entries()) field.value = saved[index]?.value ?? (index === 0 ? '' : field.value)
+      for (const [index, field] of fields.entries())
+        field.value = saved[index]?.value ?? (index === 0 ? '' : field.value)
     }
     for (const field of fields) {
       field.dispatchEvent(new Event('input', { bubbles: true }))

@@ -4,7 +4,13 @@ import { useHydrated, ValidatedForm } from './post-form'
 import { controlValues, STALE_SESSIONS } from './session-actions'
 import { SESSIONS } from './billboard-lines'
 import { useState, type ReactNode, useEffect } from 'react'
-import { type HouseholdDefaults, MAX_CHILD_AGE, MOOD_SEAT, type Uncounted, type RequestCount } from '#/content/session-request'
+import {
+  type HouseholdDefaults,
+  MAX_CHILD_AGE,
+  MOOD_SEAT,
+  type Uncounted,
+  type RequestCount,
+} from '#/content/session-request'
 import type { DefaultsChoices } from '#/platform/households'
 import { DjPanel, PanelButton, usePanel } from './adjust'
 import { chipMoods, HOUSEHOLD_DEFAULTS } from './household-settings'
@@ -13,9 +19,18 @@ import { FilterFields } from './ds/filter-fields'
 import { TriChip } from './ds/chip'
 import { Option } from './ds/option'
 import { SelectField, ActionTextField } from './person-parts'
-import { movedSteps, ONLY_OURS, listSizeOf, type StepScreenId, REQUEST_STEPS } from './request-summary'
+import {
+  movedSteps,
+  ONLY_OURS,
+  listSizeOf,
+  type StepScreenId,
+  REQUEST_STEPS,
+} from './request-summary'
 import { BusyLabel, AppLink } from './ds/button'
-import { sessionCountSubmit, sessionEditCountSubmit } from '#/content/session-mutations'
+import {
+  sessionCountSubmit,
+  sessionEditCountSubmit,
+} from '#/content/session-mutations'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import type { StaleSession } from '@filmes/engine'
@@ -50,7 +65,8 @@ const CHILD_OPTIONS = [
   })),
 ]
 
-const text = (value: number | string | undefined) => (value === undefined ? undefined : String(value))
+const text = (value: number | string | undefined) =>
+  value === undefined ? undefined : String(value)
 
 const MOODS = 'moods'
 
@@ -62,7 +78,8 @@ const moodState = (defaults: HouseholdDefaults): FilterState => {
   return Object.keys(values).length === 0 ? {} : { [MOODS]: values }
 }
 
-const moodField = (_: string, side: 'include' | 'exclude') => (side === 'include' ? 'climas' : 'sem-climas')
+const moodField = (_: string, side: 'include' | 'exclude') =>
+  side === 'include' ? 'climas' : 'sem-climas'
 
 /** The Climas in one row of three-state chips: a tap starts the Session
  * with it, two take it out ("Nada de"). A Clima that cannot be "Nada de"
@@ -85,20 +102,40 @@ function MoodChips({
     value: mood,
     label: mood,
   }))
-  if (!live) return <FilterFields groups={[{ id: MOODS, title: copy.moods, options }]} filters={state} nameOf={() => MOOD_SEAT} />
+  if (!live)
+    return (
+      <FilterFields
+        groups={[{ id: MOODS, title: copy.moods, options }]}
+        filters={state}
+        nameOf={() => MOOD_SEAT}
+      />
+    )
   const tap = (mood: string) => {
     const next = cycle(state, MOODS, mood)
-    setState(next[MOODS]?.[mood] === 'exclude' && !noMoods.includes(mood) ? cycle(next, MOODS, mood) : next)
+    setState(
+      next[MOODS]?.[mood] === 'exclude' && !noMoods.includes(mood)
+        ? cycle(next, MOODS, mood)
+        : next,
+    )
   }
   return (
-    <div role="group" aria-labelledby={`${id}-climas`} className="flex flex-col gap-xs">
+    <div
+      role="group"
+      aria-labelledby={`${id}-climas`}
+      className="flex flex-col gap-xs"
+    >
       <span id={`${id}-climas`} className="font-display text-field-label">
         {copy.moods}
       </span>
       <span className="text-meta text-ink-2">{FILTER_SHEET.hint}</span>
       <div className={pills}>
         {options.map(({ value: mood }) => (
-          <MoodChip key={mood} mood={mood} on={state[MOODS]?.[mood]} onCycle={() => tap(mood)} />
+          <MoodChip
+            key={mood}
+            mood={mood}
+            on={state[MOODS]?.[mood]}
+            onCycle={() => tap(mood)}
+          />
         ))}
       </div>
     </div>
@@ -106,9 +143,20 @@ function MoodChips({
 }
 
 /** One Clima's chip, and the field it posts once it is on. */
-function MoodChip({ mood, on, onCycle }: { mood: string; on: 'include' | 'exclude' | undefined; onCycle: () => void }) {
+function MoodChip({
+  mood,
+  on,
+  onCycle,
+}: {
+  mood: string
+  on: 'include' | 'exclude' | undefined
+  onCycle: () => void
+}) {
   return (
-    <span className="contents" ref={on ? controlValues({ [moodField(mood, on)]: mood }) : undefined}>
+    <span
+      className="contents"
+      ref={on ? controlValues({ [moodField(mood, on)]: mood }) : undefined}
+    >
       <TriChip label={mood} state={on ?? 'none'} onCycle={onCycle} />
     </span>
   )
@@ -116,7 +164,13 @@ function MoodChip({ mood, on, onCycle }: { mood: string; on: 'include' | 'exclud
 
 /** The Restrições that go on or off. Só o que temos shows when the Casa
  * has Serviços, or the Padrões already have it. */
-function DefaultsToggles({ defaults, hasServices }: { defaults: HouseholdDefaults; hasServices: boolean }) {
+function DefaultsToggles({
+  defaults,
+  hasServices,
+}: {
+  defaults: HouseholdDefaults
+  hasServices: boolean
+}) {
   return (
     <>
       <div className={pills}>
@@ -132,10 +186,15 @@ function DefaultsToggles({ defaults, hasServices }: { defaults: HouseholdDefault
       </div>
       {(hasServices || defaults.onlyOurs) && (
         <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-          <Option name="so-o-que-temos" defaultChecked={defaults.onlyOurs !== undefined}>
+          <Option
+            name="so-o-que-temos"
+            defaultChecked={defaults.onlyOurs !== undefined}
+          >
             {ONLY_OURS.chip}
           </Option>
-          <span className="text-meta text-ink-2">{ONLY_OURS.householdLead}</span>
+          <span className="text-meta text-ink-2">
+            {ONLY_OURS.householdLead}
+          </span>
         </div>
       )}
     </>
@@ -148,7 +207,12 @@ function DefaultsFields({ defaults }: { defaults: HouseholdDefaults }) {
   const year = { type: 'number', min: 1870, max: 2100 } as const
   return (
     <div className={grid}>
-      <SelectField name="crianca" label={form.child} options={CHILD_OPTIONS} defaultValue={text(defaults.child) ?? ''} />
+      <SelectField
+        name="crianca"
+        label={form.child}
+        options={CHILD_OPTIONS}
+        defaultValue={text(defaults.child) ?? ''}
+      />
       <ActionTextField
         name="duracao"
         type="number"
@@ -157,9 +221,26 @@ function DefaultsFields({ defaults }: { defaults: HouseholdDefaults }) {
         hint={form.durationHint}
         defaultValue={text(defaults.maxDuration)}
       />
-      <ActionTextField name="desde" {...year} label={form.since} hint={form.yearHint} defaultValue={text(defaults.since)} />
-      <ActionTextField name="ate" {...year} label={form.until} hint={form.yearHint} defaultValue={text(defaults.until)} />
-      <ActionTextField name="idioma" label={form.language} hint={form.languageHint} defaultValue={defaults.language} />
+      <ActionTextField
+        name="desde"
+        {...year}
+        label={form.since}
+        hint={form.yearHint}
+        defaultValue={text(defaults.since)}
+      />
+      <ActionTextField
+        name="ate"
+        {...year}
+        label={form.until}
+        hint={form.yearHint}
+        defaultValue={text(defaults.until)}
+      />
+      <ActionTextField
+        name="idioma"
+        label={form.language}
+        hint={form.languageHint}
+        defaultValue={defaults.language}
+      />
     </div>
   )
 }
@@ -168,14 +249,32 @@ function DefaultsFields({ defaults }: { defaults: HouseholdDefaults }) {
  * button with the steps off the default beside it, and the panel, a sheet
  * on a phone. A Clima that is a step of a slider (conhecido) starts the
  * slider there and has no chip. */
-function PanelGroup({ id, choices, defaults }: { id: string; choices: DefaultsChoices; defaults: HouseholdDefaults }) {
+function PanelGroup({
+  id,
+  choices,
+  defaults,
+}: {
+  id: string
+  choices: DefaultsChoices
+  defaults: HouseholdDefaults
+}) {
   const live = useHydrated()
   const panel = usePanel(choices.sliders, defaults.panel, defaults.moods)
   if (choices.sliders.length === 0) return null
   return (
     <>
-      <PanelButton panel={`${id}-painel`} summary={movedSteps(choices.sliders, panel.steps)} onOpen={live ? panel.onOpen : undefined} />
-      <DjPanel id={`${id}-painel`} sliders={choices.sliders} panel={panel} live={live} level={3} />
+      <PanelButton
+        panel={`${id}-painel`}
+        summary={movedSteps(choices.sliders, panel.steps)}
+        onOpen={live ? panel.onOpen : undefined}
+      />
+      <DjPanel
+        id={`${id}-painel`}
+        sliders={choices.sliders}
+        panel={panel}
+        live={live}
+        level={3}
+      />
     </>
   )
 }
@@ -207,11 +306,22 @@ export function PresetFieldsForm({
   children?: ReactNode
 }) {
   return (
-    <ValidatedForm submit={mutation} values={values} action={action} label={label} className="flex flex-col gap-xl">
+    <ValidatedForm
+      submit={mutation}
+      values={values}
+      action={action}
+      label={label}
+      className="flex flex-col gap-xl"
+    >
       {(busy) => (
         <>
           {children}
-          <MoodChips id={id} moods={chipMoods(choices.sliders, choices.moods)} noMoods={choices.noMoods} defaults={defaults} />
+          <MoodChips
+            id={id}
+            moods={chipMoods(choices.sliders, choices.moods)}
+            noMoods={choices.noMoods}
+            defaults={defaults}
+          />
           <PanelGroup id={id} choices={choices} defaults={defaults} />
           <DefaultsToggles defaults={defaults} hasServices={hasServices} />
           <DefaultsFields defaults={defaults} />
@@ -251,16 +361,30 @@ const SHOWS: Noun = {
 const nounOf = (show: boolean) => (show ? SHOWS : FILMS)
 
 /** "os serviços, a idade da criança e o Parecido". */
-const listed = (items: readonly string[]) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`)
+const listed = (items: readonly string[]) =>
+  items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
 
 /** "A, B ou C", for the steps to loosen. */
-const either = (items: readonly string[]) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} ou ${items.at(-1)}`)
+const either = (items: readonly string[]) =>
+  items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} ou ${items.at(-1)}`
 
 const LIVE_COUNT = {
   /** "312 filmes passam", "1 série passa", "Nenhum filme passa". */
-  passing: (n: number, noun: Noun) => (n === 0 ? `${noun.none} passa` : n === 1 ? `1 ${noun.one} passa` : `${number(n)} ${noun.many} passam`),
+  passing: (n: number, noun: Noun) =>
+    n === 0
+      ? `${noun.none} passa`
+      : n === 1
+        ? `1 ${noun.one} passa`
+        : `${number(n)} ${noun.many} passam`,
   /** What the number leaves out, after it. */
-  without: (parts: readonly Uncounted[]) => (parts.length === 0 ? '' : `, sem contar ${listed(parts.map((part) => LIVE_COUNT.parts[part]))}`),
+  without: (parts: readonly Uncounted[]) =>
+    parts.length === 0
+      ? ''
+      : `, sem contar ${listed(parts.map((part) => LIVE_COUNT.parts[part]))}`,
   parts: {
     services: 'os serviços',
     child: 'a idade da criança',
@@ -278,7 +402,8 @@ const LIVE_COUNT = {
         ? `Sobram ${noun.few}: só ${number(n)}, e a lista pede ${number(asked)}.`
         : `Sobram ${noun.few}: só ${number(n)}.`,
   /** The steps to loosen, by their summary's word. */
-  loosen: (steps: readonly string[]) => (steps.length === 0 ? '' : ` Afrouxe ${either(steps)}.`),
+  loosen: (steps: readonly string[]) =>
+    steps.length === 0 ? '' : ` Afrouxe ${either(steps)}.`,
 } as const
 
 // Pedir filme's live count (#1634): the form, as it is now, posted to `/sessoes/nova/contar` a beat after the last
@@ -298,7 +423,9 @@ const IGNORED = new Set(['passo', 'pedido'])
 /** The form's fields as a body; the same fields, the same key. */
 function countBodyOf(data: FormData): string {
   const body = new URLSearchParams()
-  for (const [name, value] of data) if (typeof value === 'string' && !IGNORED.has(name)) body.append(name, value)
+  for (const [name, value] of data)
+    if (typeof value === 'string' && !IGNORED.has(name))
+      body.append(name, value)
   return body.toString()
 }
 
@@ -319,10 +446,15 @@ function useLiveCount(data: FormData | null, on: boolean, path?: string) {
     const stale = new AbortController()
     const timer = setTimeout(() => {
       const fields = new FormData()
-      for (const [name, value] of new URLSearchParams(key)) fields.append(name, value)
+      for (const [name, value] of new URLSearchParams(key))
+        fields.append(name, value)
       const count = path ? sessionEditCountSubmit : sessionCountSubmit
       count(path ?? COUNT_PATH, fields, { signal: stale.signal })
-        .then((result) => ('value' in result && result.value && 'total' in result.value ? result.value : FAILED))
+        .then((result) =>
+          'value' in result && result.value && 'total' in result.value
+            ? result.value
+            : FAILED,
+        )
         .then(
           (count) => {
             if (!stale.signal.aborted) setAnswer({ key, count })
@@ -353,10 +485,30 @@ function useLiveCount(data: FormData | null, on: boolean, path?: string) {
 const FEW_FLOOR = 20
 
 /** The screens that show the count: the steps that narrow, the Resumo. */
-const COUNTED_SCREENS: readonly StepScreenId[] = ['clima', 'parecido', 'tempo', 'onde', 'limites', 'genero', 'origem', 'tags', 'resumo']
+const COUNTED_SCREENS: readonly StepScreenId[] = [
+  'clima',
+  'parecido',
+  'tempo',
+  'onde',
+  'limites',
+  'genero',
+  'origem',
+  'tags',
+  'resumo',
+]
 
 /** The warning of few: how many, and the steps set to loosen. */
-function Few({ count, total, asked, show }: { count: RequestCount; total: number; asked: number; show: boolean }) {
+function Few({
+  count,
+  total,
+  asked,
+  show,
+}: {
+  count: RequestCount
+  total: number
+  asked: number
+  show: boolean
+}) {
   const steps = count.narrowing.map((step) => REQUEST_STEPS.steps[step].line)
   return (
     <p className="flex items-start gap-2.5 rounded-md border border-error bg-raised px-3.5 py-3 text-body-m text-pretty text-fg">
@@ -400,10 +552,16 @@ function LiveCount({
     >
       {count !== null && (
         <p className="text-meta text-fg-2">
-          {total === null ? LIVE_COUNT.unknown : `${LIVE_COUNT.passing(total, nounOf(show))}${LIVE_COUNT.without(count.uncounted)}.`}
+          {total === null
+            ? LIVE_COUNT.unknown
+            : `${LIVE_COUNT.passing(total, nounOf(show))}${LIVE_COUNT.without(count.uncounted)}.`}
         </p>
       )}
-      {count !== null && total !== null && total < Math.max(asked, FEW_FLOOR) && <Few count={count} total={total} asked={asked} show={show} />}
+      {count !== null &&
+        total !== null &&
+        total < Math.max(asked, FEW_FLOOR) && (
+          <Few count={count} total={total} asked={asked} show={show} />
+        )}
     </div>
   )
 }
@@ -411,11 +569,28 @@ function LiveCount({
 /** The count of the form as `data` holds it, on the screens that show it.
  * Editar o pedido (#1640) asks its own `path` and says the Session's kind
  * (`show`), which its form does not post. */
-export function StepCount({ screen, data, path, show }: { screen: StepScreenId; data: FormData | null; path?: string; show?: boolean }) {
+export function StepCount({
+  screen,
+  data,
+  path,
+  show,
+}: {
+  screen: StepScreenId
+  data: FormData | null
+  path?: string
+  show?: boolean
+}) {
   const on = COUNTED_SCREENS.includes(screen)
   const { count, stale } = useLiveCount(data, on, path)
   if (!on) return null
-  return <LiveCount count={count} stale={stale} asked={listSizeOf(data)} show={show ?? data?.get('tipo') === 'serie'} />
+  return (
+    <LiveCount
+      count={count}
+      stale={stale}
+      asked={listSizeOf(data)}
+      show={show ?? data?.get('tipo') === 'serie'}
+    />
+  )
 }
 
 // Como foi? on step 1 of Pedir filme (#1655): one thin line, not the cards, which Hoje shows (`stale-sessions.tsx`)
@@ -426,15 +601,26 @@ const LINK =
   'font-semibold text-brand-ink underline underline-offset-2 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
 /** The line; nothing without a stale Sessão. */
-export function StaleLine({ sessions, today }: { sessions: readonly StaleSession[]; today: string | null }) {
+export function StaleLine({
+  sessions,
+  today,
+}: {
+  sessions: readonly StaleSession[]
+  today: string | null
+}) {
   const [first] = sessions
   if (first === undefined) return null
   const { title, line } = STALE_SESSIONS
   const one = sessions.length === 1
   return (
     <p className="text-meta text-pretty text-fg-2">
-      {one ? title(first.tonight?.title ?? null, first.date, today) : line.count(sessions.length)}{' '}
-      <AppLink href={one ? feedbackPath(first.id) : PENDING_FEEDBACK_PATH} className={LINK}>
+      {one
+        ? title(first.tonight?.title ?? null, first.date, today)
+        : line.count(sessions.length)}{' '}
+      <AppLink
+        href={one ? feedbackPath(first.id) : PENDING_FEEDBACK_PATH}
+        className={LINK}
+      >
         {one ? line.tell : line.all}
       </AppLink>
     </p>

@@ -2,7 +2,11 @@ import { searchKey } from '../catalog/title.ts'
 import { Effect, Schema } from 'effect'
 import type { RecommendRequest } from '../recommendation/recommend.ts'
 import type { DataStore } from '../data/DataStore.ts'
-import { type Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  type Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
 
 // The words of a sentence as the Leitura do pedido matches them: each with its key (no case, no accent, as the
@@ -31,7 +35,8 @@ export const phraseOf = (text: string): Phrase =>
     .split(' ')
     .filter((key) => key !== '')
 
-export const phrasesOf = (texts: ReadonlyArray<string>): Phrase[] => texts.map(phraseOf).filter((phrase) => phrase.length > 0)
+export const phrasesOf = (texts: ReadonlyArray<string>): Phrase[] =>
+  texts.map(phraseOf).filter((phrase) => phrase.length > 0)
 
 export interface Words {
   readonly length: number
@@ -63,11 +68,14 @@ export const sentenceOf = (text: string): Sentence => {
   let clause = 0
   let last = 0
   for (const match of text.matchAll(WORD)) {
-    if (tokens.length > 0 && CLAUSE_END.test(text.slice(last, match.index))) clause += 1
+    if (tokens.length > 0 && CLAUSE_END.test(text.slice(last, match.index)))
+      clause += 1
     last = match.index + match[0].length
     tokens.push({
       // A decimal's key is its number with a point: "7.5".
-      key: DECIMAL.test(match[0]) ? match[0].replace(',', '.') : searchKey(match[0]),
+      key: DECIMAL.test(match[0])
+        ? match[0].replace(',', '.')
+        : searchKey(match[0]),
       start: match.index,
       end: last,
       clause,
@@ -80,11 +88,16 @@ const DIGITS = /^\d+$/u
 
 /** The words of `sentence` for the readers, where `taken(i)` says the word
  * is not free. */
-export const wordsOf = (sentence: Sentence, numbers: ReadonlyMap<string, number>, taken: (i: number) => boolean): Words => {
+export const wordsOf = (
+  sentence: Sentence,
+  numbers: ReadonlyMap<string, number>,
+  taken: (i: number) => boolean,
+): Words => {
   const { tokens } = sentence
   const free = (i: number) => i >= 0 && i < tokens.length && !taken(i)
   const span = (start: number, end: number) => {
-    for (let i = start; i < end; i += 1) if (!free(i) || tokens[i]?.clause !== tokens[start]?.clause) return false
+    for (let i = start; i < end; i += 1)
+      if (!free(i) || tokens[i]?.clause !== tokens[start]?.clause) return false
     return end > start
   }
   const key = (i: number) => tokens[i]?.key ?? ''
@@ -97,7 +110,9 @@ export const wordsOf = (sentence: Sentence, numbers: ReadonlyMap<string, number>
     longest: (i, phrases) =>
       phrases.reduce(
         (best, phrase) =>
-          phrase.length > best && span(i, i + phrase.length) && phrase.every((word, at) => key(i + at) === word)
+          phrase.length > best &&
+          span(i, i + phrase.length) &&
+          phrase.every((word, at) => key(i + at) === word)
             ? phrase.length
             : best,
         0,
@@ -232,7 +247,11 @@ export interface ReadingContext {
   readonly negations: ReadonlyArray<Phrase>
 }
 
-export type ReadEffect = Effect.Effect<ReadonlyArray<Claim>, EngineError | SqliteError, Sqlite | Environment | DataStore>
+export type ReadEffect = Effect.Effect<
+  ReadonlyArray<Claim>,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+>
 
 export interface Reader {
   readonly field: ReadField
@@ -240,28 +259,45 @@ export interface Reader {
    * on the words they left. */
   readonly open: boolean
   /** The claims in `words`, given the whole vocabulary file. */
-  readonly read: (words: Words, file: Readonly<Record<string, unknown>>, context: ReadingContext) => ReadEffect
+  readonly read: (
+    words: Words,
+    file: Readonly<Record<string, unknown>>,
+    context: ReadingContext,
+  ) => ReadEffect
 }
 
 /** A reader whose section of the vocabulary is decoded by `vocabulary`; a
  * section that does not fit is `invalid_config`. */
-export const makeReader = <S extends Schema.ConstraintDecoder<unknown>>(reader: {
+export const makeReader = <
+  S extends Schema.ConstraintDecoder<unknown>,
+>(reader: {
   readonly field: ReadField
   readonly section: string
   readonly vocabulary: S
   readonly open?: boolean
-  readonly read: (words: Words, vocabulary: S['Type'], context: ReadingContext) => ReadEffect
+  readonly read: (
+    words: Words,
+    vocabulary: S['Type'],
+    context: ReadingContext,
+  ) => ReadEffect
 }): Reader => ({
   field: reader.field,
   open: reader.open ?? false,
   read: (words, file, context) =>
-    decodeVocabulary(reader.vocabulary, reader.section, file[reader.section]).pipe(
+    decodeVocabulary(
+      reader.vocabulary,
+      reader.section,
+      file[reader.section],
+    ).pipe(
       Effect.flatMap((vocabulary) => reader.read(words, vocabulary, context)),
     ),
 })
 
 /** The claim `at` makes at each free word. */
-export const scan = (words: Words, at: (i: number) => Claim | undefined): ReadonlyArray<Claim> => {
+export const scan = (
+  words: Words,
+  at: (i: number) => Claim | undefined,
+): ReadonlyArray<Claim> => {
   const claims: Claim[] = []
   for (let i = 0; i < words.length; i += 1) {
     const claim = words.free(i) ? at(i) : undefined
@@ -289,7 +325,12 @@ export const longestOf = <V>(
 export const Phrases = Schema.Struct({ phrases: Schema.Array(Schema.String) })
 
 /** A reader of a yes-or-no Restrição: any of its phrases asks for it. */
-export const flagReader = (field: ReadField, section: string, request: ReadFields, label: string): Reader =>
+export const flagReader = (
+  field: ReadField,
+  section: string,
+  request: ReadFields,
+  label: string,
+): Reader =>
   makeReader({
     field,
     section,
@@ -299,17 +340,30 @@ export const flagReader = (field: ReadField, section: string, request: ReadField
       return Effect.succeed(
         scan(words, (i) => {
           const length = words.longest(i, table)
-          return length > 0 ? { start: i, end: i + length, found: { request, label } } : undefined
+          return length > 0
+            ? { start: i, end: i + length, found: { request, label } }
+            : undefined
         }),
       )
     },
   })
 
-export const decodeVocabulary = <S extends Schema.ConstraintDecoder<unknown>>(schema: S, section: string, value: unknown) =>
+export const decodeVocabulary = <S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
+  section: string,
+  value: unknown,
+) =>
   Schema.decodeUnknownEffect(schema)(value).pipe(
-    Effect.mapError((error) => engineError('invalid_config', `request_reading.toml [${section}]: ${error.message}`)),
+    Effect.mapError((error) =>
+      engineError(
+        'invalid_config',
+        `request_reading.toml [${section}]: ${error.message}`,
+      ),
+    ),
   )
 
 const Only = Schema.Struct({ words: Schema.Array(Schema.String) })
 export const onlyPhrases = (value: unknown) =>
-  decodeVocabulary(Only, 'only', value).pipe(Effect.map(({ words }) => phrasesOf(words)))
+  decodeVocabulary(Only, 'only', value).pipe(
+    Effect.map(({ words }) => phrasesOf(words)),
+  )

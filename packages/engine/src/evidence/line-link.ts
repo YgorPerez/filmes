@@ -15,6 +15,8 @@ export const lineLink = (line: {
   readonly text: string
   readonly details?: ReadonlyArray<{ readonly text: string }>
 }): LineLink | null => {
-  const link = readLink(line.text)?.link ?? (line.details?.[0] ? readLink(line.details[0].text)?.link : undefined)
+  const link =
+    readLink(line.text)?.link ??
+    (line.details?.[0] ? readLink(line.details[0].text)?.link : undefined)
   return link === undefined || link === 'stated' ? null : link
 }

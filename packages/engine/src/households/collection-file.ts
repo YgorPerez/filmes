@@ -11,7 +11,8 @@ export const COLLECTION_FORMATS = ['disc', 'file'] as const
 export type CollectionFormat = (typeof COLLECTION_FORMATS)[number]
 
 /** Where the Casa's Coleção lives. */
-export const collectionFile = (slug: string): string => `household-collections/${slug}.json`
+export const collectionFile = (slug: string): string =>
+  `household-collections/${slug}.json`
 
 const Stored = Schema.Array(
   Schema.Struct({
@@ -23,16 +24,21 @@ export type StoredCollection = typeof Stored.Type
 
 /** The Coleção as saved; none without a file. No check of who asks: the
  * caller has done it (Só o que temos reads the Casa the request named). */
-export const readCollection = (slug: string): Effect.Effect<StoredCollection, EngineError, DataStore> =>
+export const readCollection = (
+  slug: string,
+): Effect.Effect<StoredCollection, EngineError, DataStore> =>
   Effect.gen(function* () {
     const text = yield* (yield* DataStore).read(collectionFile(slug))
     if (text === null) return []
-    const invalid = (why: string) => engineError('invalid_data', `${collectionFile(slug)}: ${why}`)
+    const invalid = (why: string) =>
+      engineError('invalid_data', `${collectionFile(slug)}: ${why}`)
     const parsed = yield* Effect.try({
       try: () => JSON.parse(text) as unknown,
       catch: (error) => invalid(String(error)),
     })
-    return yield* Schema.decodeUnknownEffect(Stored)(parsed).pipe(Effect.mapError((error) => invalid(error.message)))
+    return yield* Schema.decodeUnknownEffect(Stored)(parsed).pipe(
+      Effect.mapError((error) => invalid(error.message)),
+    )
   })
 
 // What the Chegou (#657) last saw of each film it checks for a Casa: `household-offers/<slug>.json` in
@@ -40,7 +46,8 @@ export const readCollection = (slug: string): Effect.Effect<StoredCollection, En
 // subscription, free or with ads (empty when none did, or TMDB did not know the film). Only the films on the
 // members' lists that day are kept; deleting the Casa deletes it.
 
-export const householdOffersFile = (slug: string): string => `household-offers/${slug}.json`
+export const householdOffersFile = (slug: string): string =>
+  `household-offers/${slug}.json`
 
 const Seen = Schema.Struct({
   /** `YYYY-MM-DD`. */
@@ -52,21 +59,29 @@ const OffersFileStored = Schema.Record(Schema.String, Seen)
 export type StoredOffers = typeof OffersFileStored.Type
 
 /** The last check of each film; none without a file. */
-export const readHouseholdOffers = (slug: string): Effect.Effect<StoredOffers, EngineError, DataStore> =>
+export const readHouseholdOffers = (
+  slug: string,
+): Effect.Effect<StoredOffers, EngineError, DataStore> =>
   Effect.gen(function* () {
     const path = householdOffersFile(slug)
     const text = yield* (yield* DataStore).read(path)
     if (text === null) return {}
-    const invalid = (why: string) => engineError('invalid_data', `${path}: ${why}`)
+    const invalid = (why: string) =>
+      engineError('invalid_data', `${path}: ${why}`)
     const parsed = yield* Effect.try({
       try: () => JSON.parse(text) as unknown,
       catch: (error) => invalid(String(error)),
     })
-    return yield* Schema.decodeUnknownEffect(OffersFileStored)(parsed).pipe(Effect.mapError((error) => invalid(error.message)))
+    return yield* Schema.decodeUnknownEffect(OffersFileStored)(parsed).pipe(
+      Effect.mapError((error) => invalid(error.message)),
+    )
   })
 
 /** Writes the checks, by film id; none removes the file. */
-export const writeHouseholdOffers = (slug: string, offers: StoredOffers): Effect.Effect<void, EngineError, DataStore> =>
+export const writeHouseholdOffers = (
+  slug: string,
+  offers: StoredOffers,
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const path = householdOffersFile(slug)

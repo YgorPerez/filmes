@@ -27,7 +27,10 @@ export const WATCH = {
 type Listed = { id: number; aliases?: readonly number[] }
 
 /** The list, each service under the id `held` has of it. */
-export const asHeld = <T extends Listed>(services: readonly T[], held: ReadonlySet<number>): T[] =>
+export const asHeld = <T extends Listed>(
+  services: readonly T[],
+  held: ReadonlySet<number>,
+): T[] =>
   services.map((service) => {
     if (held.has(service.id)) return service
     const id = service.aliases?.find((alias) => held.has(alias))
@@ -43,7 +46,9 @@ export type ProviderGroup = {
 /** The groups with an offer, free and with ads together, each service
  * once. */
 export const providerGroups = (providers: WatchProviders): ProviderGroup[] => {
-  const free = [...providers.free, ...providers.ads].filter((offer, i, all) => all.findIndex((o) => o.id === offer.id) === i)
+  const free = [...providers.free, ...providers.ads].filter(
+    (offer, i, all) => all.findIndex((o) => o.id === offer.id) === i,
+  )
   return [
     { key: 'flatrate', label: WATCH.flatrate, offers: providers.flatrate },
     { key: 'free', label: WATCH.free, offers: free },

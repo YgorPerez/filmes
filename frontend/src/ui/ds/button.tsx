@@ -1,6 +1,15 @@
-import { type ButtonHTMLAttributes, type ReactNode, useLayoutEffect, useRef } from 'react'
+import {
+  type ButtonHTMLAttributes,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from 'react'
 import { cx } from './cx'
-import { buttonClass, type ButtonSize, type ButtonVariant } from './button-class'
+import {
+  buttonClass,
+  type ButtonSize,
+  type ButtonVariant,
+} from './button-class'
 import { Icon, type IconName } from './icons'
 
 // The design system's buttons (#986). `primary` is the screen's one main action, the velvet seat's red (one per
@@ -25,7 +34,11 @@ export function Button({
   children: ReactNode
 }) {
   return (
-    <button type={type} className={buttonClass({ variant, size, className })} {...rest}>
+    <button
+      type={type}
+      className={buttonClass({ variant, size, className })}
+      {...rest}
+    >
       {icon && <Icon name={icon} size={20} />}
       {children}
     </button>

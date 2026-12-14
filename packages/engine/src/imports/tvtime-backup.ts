@@ -1,7 +1,13 @@
 import { pyStrip, casefold, isalnum } from '../compat/text.ts'
 import { csvRow } from '../export/csv.ts'
 import { pyDecodeUtf8 } from '../compat/utf8.ts'
-import { CsvDictReader, CsvError, invalid, type CsvRow, TCONST } from './ratings.ts'
+import {
+  CsvDictReader,
+  CsvError,
+  invalid,
+  type CsvRow,
+  TCONST,
+} from './ratings.ts'
 import { Zip, ZipError, zipStored } from './zip.ts'
 import type { LetterboxdRow } from './backups.ts'
 
@@ -26,7 +32,9 @@ const baseName = (path: string): string => path.split('/').at(-1) ?? path
 const isDay = (text: string): boolean => {
   if (!DAY.test(text)) return false
   const date = new Date(`${text}T00:00:00Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
+  return (
+    !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
+  )
 }
 
 /** The day a timestamp starts with (`2025-03-08 21:00:00`,
@@ -38,24 +46,34 @@ const dayOf = (value: unknown): string | null => {
 }
 
 const field = (value: unknown, key: string): unknown =>
-  typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined
+  typeof value === 'object' && value !== null
+    ? (value as Record<string, unknown>)[key]
+    : undefined
 
 const csvText = (zip: Zip, path: string, name: string): string => {
   const decoded = pyDecodeUtf8(zip.read(path), true)
-  if (decoded.error !== undefined) throw invalid(`${name}: ${baseName(path)} não está em UTF-8`)
+  if (decoded.error !== undefined)
+    throw invalid(`${name}: ${baseName(path)} não está em UTF-8`)
   return decoded.text
 }
 
 /** A JSON member that must be a list; `what` names its items. */
-const jsonList = (zip: Zip, path: string, name: string, what: string): unknown[] => {
+const jsonList = (
+  zip: Zip,
+  path: string,
+  name: string,
+  what: string,
+): unknown[] => {
   let entries: unknown
   try {
     entries = JSON.parse(csvText(zip, path, name))
   } catch (error) {
-    if (error instanceof SyntaxError) throw invalid(`${name}: ${baseName(path)} não é um JSON válido`)
+    if (error instanceof SyntaxError)
+      throw invalid(`${name}: ${baseName(path)} não é um JSON válido`)
     throw error
   }
-  if (!Array.isArray(entries)) throw invalid(`${name}: ${baseName(path)} não é uma lista de ${what}`)
+  if (!Array.isArray(entries))
+    throw invalid(`${name}: ${baseName(path)} não é uma lista de ${what}`)
   return entries
 }
 
@@ -76,7 +94,8 @@ type BackupMembers =
  * neither backup. The GDPR export wins over a stray `movies.json`. */
 const backupMembers = (zip: Zip): BackupMembers | null => {
   const names = zip.names().filter((path) => !path.endsWith('/'))
-  const named = (member: string) => names.find((path) => baseName(path) === member)
+  const named = (member: string) =>
+    names.find((path) => baseName(path) === member)
   const records = named(RECORDS)
   const v2 = named(RECORDS_V2)
   if (records !== undefined || v2 !== undefined)
@@ -88,20 +107,33 @@ const backupMembers = (zip: Zip): BackupMembers | null => {
     }
   const movies = named(MOVIES)
   const shows = named(SHOWS)
-  return movies === undefined && shows === undefined ? null : { kind: 'liberator', movies, shows }
+  return movies === undefined && shows === undefined
+    ? null
+    : { kind: 'liberator', movies, shows }
 }
 
 /** Whether a ZIP's names are a TV Time backup's: the import page's one file
  * field takes it too (#163). */
 export const isTvTimeBackup = (names: readonly string[]): boolean =>
-  names.some((path) => [RECORDS, RECORDS_V2, MOVIES, SHOWS].includes(baseName(path)))
+  names.some((path) =>
+    [RECORDS, RECORDS_V2, MOVIES, SHOWS].includes(baseName(path)),
+  )
 
 /** Runs `f` on the ZIP, turning a bad ZIP or CSV into `invalid_file`. */
-const withZip = <A>(name: string, content: Uint8Array, f: (zip: Zip) => A): A => {
+const withZip = <A>(
+  name: string,
+  content: Uint8Array,
+  f: (zip: Zip) => A,
+): A => {
   try {
     return f(new Zip(Buffer.from(content)))
   } catch (error) {
-    if (error instanceof ZipError) throw invalid(error.kind === 'bad_zip' ? `${name}: não é um ZIP` : `${name}: ${error.message}`)
+    if (error instanceof ZipError)
+      throw invalid(
+        error.kind === 'bad_zip'
+          ? `${name}: não é um ZIP`
+          : `${name}: ${error.message}`,
+      )
     if (error instanceof CsvError) throw invalid(`${name}: ${error.message}`)
     throw error
   }
@@ -111,7 +143,9 @@ const withZip = <A>(name: string, content: Uint8Array, f: (zip: Zip) => A): A =>
 const membersOf = (zip: Zip, name: string): BackupMembers => {
   const members = backupMembers(zip)
   if (members === null)
-    throw invalid(`${name}: o ZIP não tem o ${RECORDS} do export do TV Time nem o ${MOVIES} do TV Time Liberator`)
+    throw invalid(
+      `${name}: o ZIP não tem o ${RECORDS} do export do TV Time nem o ${MOVIES} do TV Time Liberator`,
+    )
   return members
 }
 
@@ -158,7 +192,8 @@ const voteLevel = (voteKey: string): number | undefined => {
 const ratingsReader = (zip: Zip, path: string, name: string) => {
   const reader = new CsvDictReader(csvText(zip, path, name))
   const columns = new Set(reader.fieldnames ?? [])
-  if (!columns.has('uuid') || !columns.has('vote_key')) throw invalid(`${name}: ${baseName(path)} sem as colunas uuid e vote_key`)
+  if (!columns.has('uuid') || !columns.has('vote_key'))
+    throw invalid(`${name}: ${baseName(path)} sem as colunas uuid e vote_key`)
   return reader
 }
 
@@ -186,14 +221,18 @@ const CSV_COLUMNS: Readonly<Record<string, readonly string[]>> = {
 const APP_MEMBERS = [...Object.keys(CSV_COLUMNS), MOVIES_JSON, SERIES_JSON]
 
 /** Whether a ZIP's names are the app export's. */
-export const isAppExport = (names: readonly string[]): boolean => names.some((path) => APP_MEMBERS.includes(baseName(path)))
+export const isAppExport = (names: readonly string[]): boolean =>
+  names.some((path) => APP_MEMBERS.includes(baseName(path)))
 
-const columnsOf = (text: string): Set<string> => new Set(new CsvDictReader(text).fieldnames ?? [])
+const columnsOf = (text: string): Set<string> =>
+  new Set(new CsvDictReader(text).fieldnames ?? [])
 
 /** The CSV of the app export a header names; the episodes' first, since
  * it has the series' columns too. */
 const csvMember = (columns: ReadonlySet<string>): string | undefined =>
-  [EPISODES_CSV, MOVIES_CSV, SERIES_CSV].find((member) => CSV_COLUMNS[member]?.every((column) => columns.has(column)))
+  [EPISODES_CSV, MOVIES_CSV, SERIES_CSV].find((member) =>
+    CSV_COLUMNS[member]?.every((column) => columns.has(column)),
+  )
 
 /** A list of TV Time's items, each named by `id.tvdb` or `id.imdb`: the
  * shows when one has `seasons`. */
@@ -207,7 +246,9 @@ const tvtimeAppExportJsonMember = (text: string): string | undefined => {
   if (!Array.isArray(value)) return undefined
   const ids = value.map((entry) => field(entry, 'id'))
   if (!ids.some((id) => field(id, 'tvdb') !== undefined)) return undefined
-  return value.some((entry) => field(entry, 'seasons') !== undefined) ? SERIES_JSON : MOVIES_JSON
+  return value.some((entry) => field(entry, 'seasons') !== undefined)
+    ? SERIES_JSON
+    : MOVIES_JSON
 }
 
 /** The member of the app export a file sent alone is, by its content: a
@@ -216,7 +257,10 @@ export const looseMember = (content: Uint8Array): string | undefined => {
   const decoded = pyDecodeUtf8(Buffer.from(content), true)
   if (decoded.error !== undefined) return undefined
   try {
-    return tvtimeAppExportJsonMember(decoded.text) ?? csvMember(columnsOf(decoded.text))
+    return (
+      tvtimeAppExportJsonMember(decoded.text) ??
+      csvMember(columnsOf(decoded.text))
+    )
   } catch (error) {
     if (error instanceof CsvError) return undefined
     throw error
@@ -232,7 +276,8 @@ const rowsOf = (zip: Zip, path: string, name: string): Get[] => {
   const member = baseName(path)
   const columns = columnsOf(text)
   const missing = (CSV_COLUMNS[member] ?? []).filter((c) => !columns.has(c))
-  if (missing.length > 0) throw invalid(`${name}: ${member} sem as colunas ${missing.join(', ')}`)
+  if (missing.length > 0)
+    throw invalid(`${name}: ${member} sem as colunas ${missing.join(', ')}`)
   return [...new CsvDictReader(text).rows()].map(
     ({ row }: { row: CsvRow }) =>
       (column) =>
@@ -240,7 +285,8 @@ const rowsOf = (zip: Zip, path: string, name: string): Get[] => {
   )
 }
 
-const number = (text: string): number | null => (/^[0-9]+$/.test(text) ? Number(text) : null)
+const number = (text: string): number | null =>
+  /^[0-9]+$/.test(text) ? Number(text) : null
 
 const ids = (tvdb: string, imdb: string) => ({
   tvdb: number(tvdb),
@@ -322,19 +368,23 @@ const json = (name: string, value: unknown) => ({
 /** The Liberator's members out of the app export's: the CSVs converted, or
  * the JSON as it came. */
 const liberatorMembers = (zip: Zip, name: string) => {
-  const named = (member: string) => zip.names().find((path) => baseName(path) === member)
+  const named = (member: string) =>
+    zip.names().find((path) => baseName(path) === member)
   const rows = (member: string) => {
     const path = named(member)
     return path === undefined ? [] : rowsOf(zip, path, name)
   }
   const out: { name: string; content: Uint8Array }[] = []
   const moviesJson = named(MOVIES_JSON)
-  if (named(MOVIES_CSV) !== undefined) out.push(json(MOVIES, rows(MOVIES_CSV).map(movie)))
-  else if (moviesJson !== undefined) out.push({ name: MOVIES, content: zip.read(moviesJson) })
+  if (named(MOVIES_CSV) !== undefined)
+    out.push(json(MOVIES, rows(MOVIES_CSV).map(movie)))
+  else if (moviesJson !== undefined)
+    out.push({ name: MOVIES, content: zip.read(moviesJson) })
   const seriesJson = named(SERIES_JSON)
   if (named(SERIES_CSV) !== undefined || named(EPISODES_CSV) !== undefined)
     out.push(json(SHOWS, showsOf(rows(SERIES_CSV), rows(EPISODES_CSV))))
-  else if (seriesJson !== undefined) out.push({ name: SHOWS, content: zip.read(seriesJson) })
+  else if (seriesJson !== undefined)
+    out.push({ name: SHOWS, content: zip.read(seriesJson) })
   return out
 }
 
@@ -350,7 +400,10 @@ const zipOrNull = (content: Uint8Array): Zip | null => {
 /** The app export as the Liberator's backup: a ZIP of it, or one of its
  * files sent alone. Null when `content` is not the app export, or when the
  * ZIP has the GDPR export's or the Liberator's members, which win. */
-const appExportAsLiberator = (name: string, content: Uint8Array): Uint8Array | null => {
+const appExportAsLiberator = (
+  name: string,
+  content: Uint8Array,
+): Uint8Array | null => {
   const zip = zipOrNull(content)
   if (zip === null) {
     const member = looseMember(content)
@@ -442,20 +495,37 @@ const KEPT_V2_COLUMNS = [
 const KEPT_RATING_COLUMNS = ['uuid', 'episode_id', 'vote_key'] as const
 
 const KEPT_SHOW_FIELDS = ['title', 'status', 'created_at'] as const
-const KEPT_EPISODE_FIELDS = ['number', 'special', 'is_watched', 'watched_at', 'rating'] as const
+const KEPT_EPISODE_FIELDS = [
+  'number',
+  'special',
+  'is_watched',
+  'watched_at',
+  'rating',
+] as const
 
 const tconstOr = (value: unknown): string | null =>
-  typeof value === 'string' && TCONST.test(pyStrip(value)) ? pyStrip(value) : null
+  typeof value === 'string' && TCONST.test(pyStrip(value))
+    ? pyStrip(value)
+    : null
 
 const idText = (value: unknown): string | null => {
   const text =
-    typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : typeof value === 'string' ? pyStrip(value) : ''
+    typeof value === 'number' && Number.isSafeInteger(value)
+      ? String(value)
+      : typeof value === 'string'
+        ? pyStrip(value)
+        : ''
   return /^[0-9]+$/.test(text) ? text : null
 }
 
 const count = (value: unknown): number | null => {
   const n = typeof value === 'string' ? Number(pyStrip(value)) : value
-  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && (typeof value !== 'string' || pyStrip(value) !== '') ? n : null
+  return typeof n === 'number' &&
+    Number.isInteger(n) &&
+    n >= 0 &&
+    (typeof value !== 'string' || pyStrip(value) !== '')
+    ? n
+    : null
 }
 
 const truthy = (value: string) => value.toLowerCase() === 'true'
@@ -466,7 +536,10 @@ const truthy = (value: string) => value.toLowerCase() === 'true'
  * name. */
 const v2Row = (get: (column: string) => string) => {
   const either = (a: string, b: string) => get(a) || get(b)
-  const kind = get('kind') || /^(watch-episode|rewatch-episode|user-series)-/.exec(get('key'))?.[1] || ''
+  const kind =
+    get('kind') ||
+    /^(watch-episode|rewatch-episode|user-series)-/.exec(get('key'))?.[1] ||
+    ''
   return {
     kind,
     show: {
@@ -482,7 +555,11 @@ const v2Row = (get: (column: string) => string) => {
 }
 
 /** The episode ratings of the ratings files, by TheTVDB episode id. */
-const episodeRatings = (zip: Zip, paths: readonly string[], name: string): Map<string, number> => {
+const episodeRatings = (
+  zip: Zip,
+  paths: readonly string[],
+  name: string,
+): Map<string, number> => {
   const ratings = new Map<string, number>()
   for (const path of paths)
     for (const { row } of ratingsReader(zip, path, name).rows()) {
@@ -497,11 +574,18 @@ const v2Reader = (zip: Zip, path: string, name: string) => {
   const reader = new CsvDictReader(csvText(zip, path, name))
   const columns = new Set(reader.fieldnames ?? [])
   if (!columns.has('s_id') || !(columns.has('key') || columns.has('kind')))
-    throw invalid(`${name}: ${path.split('/').at(-1)} sem as colunas key e s_id`)
+    throw invalid(
+      `${name}: ${path.split('/').at(-1)} sem as colunas key e s_id`,
+    )
   return reader
 }
 
-const readGdprShows = (zip: Zip, v2: string, ratingFiles: readonly string[], name: string): TvTimeShows => {
+const readGdprShows = (
+  zip: Zip,
+  v2: string,
+  ratingFiles: readonly string[],
+  name: string,
+): TvTimeShows => {
   const ratings = episodeRatings(zip, ratingFiles, name)
   const episodes: TvTimeEpisode[] = []
   const follows: {
@@ -535,13 +619,20 @@ const readGdprShows = (zip: Zip, v2: string, ratingFiles: readonly string[], nam
   const watched = new Set(episodes.map((e) => e.show.tvdb))
   // `is_for_later` puts it on the list even with an episode watched.
   const listed = follows.flatMap(({ show, date, later, followed }) =>
-    date !== null && (later || (followed && !watched.has(show.tvdb))) ? [{ show, date }] : [],
+    date !== null && (later || (followed && !watched.has(show.tvdb)))
+      ? [{ show, date }]
+      : [],
   )
   return { episodes, listed }
 }
 
 /** The v2 rows the kept copy holds, with the show's resolved tconst. */
-const keptV2 = (zip: Zip, path: string, name: string, resolved: ReadonlyMap<string, string>): Uint8Array => {
+const keptV2 = (
+  zip: Zip,
+  path: string,
+  name: string,
+  resolved: ReadonlyMap<string, string>,
+): Uint8Array => {
   let text = csvRow(KEPT_V2_COLUMNS)
   for (const { row } of v2Reader(zip, path, name).rows()) {
     const get = (column: string) => pyStrip(row.get(column) ?? '')
@@ -550,7 +641,8 @@ const keptV2 = (zip: Zip, path: string, name: string, resolved: ReadonlyMap<stri
     const values: Record<(typeof KEPT_V2_COLUMNS)[number], string> = {
       kind: r.kind,
       s_id: get('s_id'),
-      imdb: (r.show.tvdb === null ? undefined : resolved.get(r.show.tvdb)) ?? '',
+      imdb:
+        (r.show.tvdb === null ? undefined : resolved.get(r.show.tvdb)) ?? '',
       series_name: get('series_name'),
       s_no: r.season,
       ep_no: r.number,
@@ -592,14 +684,24 @@ const libShow = (entry: unknown): TvTimeShow => {
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
 
 const libRating = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 10 ? value : null
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= 1 &&
+  value <= 10
+    ? value
+    : null
 
-const readLiberatorShows = (zip: Zip, path: string, name: string): TvTimeShows => {
+const readLiberatorShows = (
+  zip: Zip,
+  path: string,
+  name: string,
+): TvTimeShows => {
   const episodes: TvTimeEpisode[] = []
   const listed: TvTimeListed[] = []
   for (const entry of jsonList(zip, path, name, 'séries')) {
     const show = libShow(entry)
-    if (show.tvdb === null && show.imdb === null && show.resolved === null) continue
+    if (show.tvdb === null && show.imdb === null && show.resolved === null)
+      continue
     let watched = false
     for (const season of list(field(entry, 'seasons')))
       for (const episode of list(field(season, 'episodes'))) {
@@ -615,19 +717,30 @@ const readLiberatorShows = (zip: Zip, path: string, name: string): TvTimeShows =
         })
       }
     const added = dayOf(field(entry, 'created_at'))
-    if (!watched && field(entry, 'status') === 'not_started_yet' && added) listed.push({ show, date: added })
+    if (!watched && field(entry, 'status') === 'not_started_yet' && added)
+      listed.push({ show, date: added })
   }
   return { episodes, listed }
 }
 
 const pick = (value: unknown, keys: readonly string[]) =>
-  Object.fromEntries(keys.filter((key) => field(value, key) !== undefined).map((key) => [key, field(value, key)]))
+  Object.fromEntries(
+    keys
+      .filter((key) => field(value, key) !== undefined)
+      .map((key) => [key, field(value, key)]),
+  )
 
-const tvtimeShowsBackupIds = (value: unknown) => pick(field(value, 'id'), ['tvdb', 'imdb'])
+const tvtimeShowsBackupIds = (value: unknown) =>
+  pick(field(value, 'id'), ['tvdb', 'imdb'])
 
 /** The Liberator's shows with the fields the reader takes and the resolved
  * tconst; no `uuid`. */
-const keptLiberatorShows = (zip: Zip, path: string, name: string, resolved: ReadonlyMap<string, string>) =>
+const keptLiberatorShows = (
+  zip: Zip,
+  path: string,
+  name: string,
+  resolved: ReadonlyMap<string, string>,
+) =>
   jsonMember(
     path,
     jsonList(zip, path, name, 'séries')
@@ -661,24 +774,50 @@ type ShowMembers =
   | { readonly kind: 'liberator'; readonly shows: string | undefined }
 
 /** The backup's shows: its episodes and the shows on her watchlist. */
-const readShows = (zip: Zip, members: ShowMembers, name: string): TvTimeShows => {
-  if (members.kind === 'gdpr') return members.v2 === undefined ? NONE : readGdprShows(zip, members.v2, members.ratings, name)
-  return members.shows === undefined ? NONE : readLiberatorShows(zip, members.shows, name)
+const readShows = (
+  zip: Zip,
+  members: ShowMembers,
+  name: string,
+): TvTimeShows => {
+  if (members.kind === 'gdpr')
+    return members.v2 === undefined
+      ? NONE
+      : readGdprShows(zip, members.v2, members.ratings, name)
+  return members.shows === undefined
+    ? NONE
+    : readLiberatorShows(zip, members.shows, name)
 }
 
 /** The kept members of the shows: the v2 rows, or `shows.json`. */
-const keptShowMembers = (zip: Zip, members: ShowMembers, name: string, resolved: ReadonlyMap<string, string>) => {
+const keptShowMembers = (
+  zip: Zip,
+  members: ShowMembers,
+  name: string,
+  resolved: ReadonlyMap<string, string>,
+) => {
   if (members.kind === 'gdpr')
-    return members.v2 === undefined ? [] : [{ name: members.v2, content: keptV2(zip, members.v2, name, resolved) }]
-  return members.shows === undefined ? [] : [keptLiberatorShows(zip, members.shows, name, resolved)]
+    return members.v2 === undefined
+      ? []
+      : [{ name: members.v2, content: keptV2(zip, members.v2, name, resolved) }]
+  return members.shows === undefined
+    ? []
+    : [keptLiberatorShows(zip, members.shows, name, resolved)]
 }
 
 /** A ratings file kept with the films' rows `films` has and the episodes'
  * the v2 rows have. */
-const keptRatings = (zip: Zip, path: string, name: string, films: ReadonlySet<string>, v2: string | undefined): Uint8Array => {
+const keptRatings = (
+  zip: Zip,
+  path: string,
+  name: string,
+  films: ReadonlySet<string>,
+  v2: string | undefined,
+): Uint8Array => {
   const episodes = v2 === undefined ? new Set() : v2Episodes(zip, v2, name)
   return keptCsv(zip, path, name, KEPT_RATING_COLUMNS, (get) =>
-    get('episode_id') === '' ? films.has(get('uuid')) : episodes.has(get('episode_id')),
+    get('episode_id') === ''
+      ? films.has(get('uuid'))
+      : episodes.has(get('episode_id')),
   )
 }
 
@@ -729,7 +868,14 @@ const RECORD_COLUMNS = [
 const KEPT_RECORD_COLUMNS = [...RECORD_COLUMNS, 'movie_name'] as const
 
 /** The fields of a Liberator film the reader takes. */
-const KEPT_MOVIE_FIELDS = ['title', 'year', 'created_at', 'watched_at', 'is_watched', 'rating'] as const
+const KEPT_MOVIE_FIELDS = [
+  'title',
+  'year',
+  'created_at',
+  'watched_at',
+  'is_watched',
+  'rating',
+] as const
 
 /** `watch-date-<epoch>`, in seconds (or milliseconds), as a UTC day. */
 const epochDay = (key: string): string | null => {
@@ -754,7 +900,9 @@ const filmName = (alphaKey: string, localized: string): string => {
   const slug = pyStrip(alphaKey).replace(/^[a-z]+-alpha-/, '')
   const words = slug.split('-').filter(Boolean).join(' ')
   if (words === '') return localized
-  return localized !== '' && titleKey(localized) === titleKey(words) ? localized : words
+  return localized !== '' && titleKey(localized) === titleKey(words)
+    ? localized
+    : words
 }
 
 /** The year `release_date` starts with; null for TV Time's `0001-01-01`. */
@@ -795,15 +943,20 @@ const tvtimeBackupRowsOf = (films: Iterable<Watch>): LetterboxdRow[] =>
       factKind: TVTIME_KIND,
       imdb: film.imdb,
     } as const
-    const latest = film.watched.reduce<string | null>((last, { day }) => (last === null || day > last ? day : last), null)
-    const rows: LetterboxdRow[] = film.watched.map(({ day, dated, rewatch }) => ({
-      ...base,
-      file: 'diary',
-      date: day,
-      watchedOn: dated ? day : null,
-      rewatch,
-      rating: day === latest ? film.rating : null,
-    }))
+    const latest = film.watched.reduce<string | null>(
+      (last, { day }) => (last === null || day > last ? day : last),
+      null,
+    )
+    const rows: LetterboxdRow[] = film.watched.map(
+      ({ day, dated, rewatch }) => ({
+        ...base,
+        file: 'diary',
+        date: day,
+        watchedOn: dated ? day : null,
+        rewatch,
+        rating: day === latest ? film.rating : null,
+      }),
+    )
     if (film.listed !== null)
       rows.push({
         ...base,
@@ -816,7 +969,11 @@ const tvtimeBackupRowsOf = (films: Iterable<Watch>): LetterboxdRow[] =>
   })
 
 /** The film ratings of the GDPR export's ratings files, by `uuid`. */
-const gdprRatings = (zip: Zip, paths: readonly string[], name: string): Map<string, number> => {
+const gdprRatings = (
+  zip: Zip,
+  paths: readonly string[],
+  name: string,
+): Map<string, number> => {
   const ratings = new Map<string, number>()
   for (const path of paths)
     for (const { row } of ratingsReader(zip, path, name).rows()) {
@@ -828,11 +985,18 @@ const gdprRatings = (zip: Zip, paths: readonly string[], name: string): Map<stri
   return ratings
 }
 
-const readGdpr = (zip: Zip, records: string, ratingFiles: readonly string[], name: string): LetterboxdRow[] => {
+const readGdpr = (
+  zip: Zip,
+  records: string,
+  ratingFiles: readonly string[],
+  name: string,
+): LetterboxdRow[] => {
   const reader = new CsvDictReader(csvText(zip, records, name))
   const columns = new Set(reader.fieldnames ?? [])
   if (RECORD_COLUMNS.some((column) => !columns.has(column)))
-    throw invalid(`${name}: ${RECORDS} sem as colunas ${RECORD_COLUMNS.slice(0, -1).join(', ')} e ${RECORD_COLUMNS.at(-1)}`)
+    throw invalid(
+      `${name}: ${RECORDS} sem as colunas ${RECORD_COLUMNS.slice(0, -1).join(', ')} e ${RECORD_COLUMNS.at(-1)}`,
+    )
   const films = new Map<string, Watch>()
   for (const { row } of reader.rows()) {
     const get = (column: string) => pyStrip(row.get(column) ?? '')
@@ -871,7 +1035,11 @@ const readGdpr = (zip: Zip, records: string, ratingFiles: readonly string[], nam
   return tvtimeBackupRowsOf(films.values())
 }
 
-const readLiberator = (zip: Zip, movies: string, name: string): LetterboxdRow[] => {
+const readLiberator = (
+  zip: Zip,
+  movies: string,
+  name: string,
+): LetterboxdRow[] => {
   const films: Watch[] = []
   for (const entry of jsonList(zip, movies, name, 'filmes')) {
     const imdb = field(field(entry, 'id'), 'imdb')
@@ -886,13 +1054,20 @@ const readLiberator = (zip: Zip, movies: string, name: string): LetterboxdRow[] 
       imdb: typeof imdb === 'string' && TCONST.test(imdb) ? imdb : null,
       watched: [],
       listed: null,
-      rating: typeof rating === 'number' && Number.isInteger(rating) && rating >= 1 && rating <= 10 ? rating / 2 : null,
+      rating:
+        typeof rating === 'number' &&
+        Number.isInteger(rating) &&
+        rating >= 1 &&
+        rating <= 10
+          ? rating / 2
+          : null,
     }
     if (film.name === '' && film.imdb === null) continue
     if (field(entry, 'is_watched') === true) {
       const watchedOn = dayOf(field(entry, 'watched_at'))
       const day = watchedOn ?? added
-      if (day !== null) film.watched.push({ day, dated: watchedOn !== null, rewatch: false })
+      if (day !== null)
+        film.watched.push({ day, dated: watchedOn !== null, rewatch: false })
     } else film.listed = added
     if (film.watched.length > 0 || film.listed !== null) films.push(film)
   }
@@ -942,38 +1117,68 @@ export const tvTimeZip = (name: string, content: Uint8Array): Uint8Array => {
     throw error
   }
   if (liberator !== null) return liberator
-  return name.toLowerCase().endsWith('.json') ? zipStored([{ name: MOVIES, content }]) : content
+  return name.toLowerCase().endsWith('.json')
+    ? zipStored([{ name: MOVIES, content }])
+    : content
 }
 
 /** The Séries de TV of a TV Time backup (#517): its episodes and the shows
  * on her watchlist. A file that breaks the format throws `invalid_file`. */
-export const readTvTimeShows = (name: string, content: Uint8Array): TvTimeShows =>
-  withZip(name, content, (zip) => readShows(zip, showMembers(membersOf(zip, name)), name))
+export const readTvTimeShows = (
+  name: string,
+  content: Uint8Array,
+): TvTimeShows =>
+  withZip(name, content, (zip) =>
+    readShows(zip, showMembers(membersOf(zip, name)), name),
+  )
 
 /** The rows of a TV Time backup: `name` is the file's name, for the
  * messages. A file that breaks the format throws `invalid_file`. */
-export const readTvTimeBackup = (name: string, content: Uint8Array): LetterboxdRow[] =>
+export const readTvTimeBackup = (
+  name: string,
+  content: Uint8Array,
+): LetterboxdRow[] =>
   withZip(name, content, (zip) => {
     const members = membersOf(zip, name)
     const shows = listedRows(readShows(zip, showMembers(members), name))
     if (members.kind === 'gdpr')
-      return [...(members.records === undefined ? [] : readGdpr(zip, members.records, members.ratings, name)), ...shows]
-    return [...(members.movies === undefined ? [] : readLiberator(zip, members.movies, name)), ...shows]
+      return [
+        ...(members.records === undefined
+          ? []
+          : readGdpr(zip, members.records, members.ratings, name)),
+        ...shows,
+      ]
+    return [
+      ...(members.movies === undefined
+        ? []
+        : readLiberator(zip, members.movies, name)),
+      ...shows,
+    ]
   })
 
 /** The GDPR export's film rows, and the ratings of those films and of the
  * episodes the v2 rows have. */
-const keptGdpr = (zip: Zip, members: Extract<BackupMembers, { kind: 'gdpr' }>, name: string) => {
+const keptGdpr = (
+  zip: Zip,
+  members: Extract<BackupMembers, { kind: 'gdpr' }>,
+  name: string,
+) => {
   const films = new Set<string>()
   const kept: { name: string; content: Uint8Array }[] = []
   if (members.records !== undefined)
     kept.push({
       name: members.records,
-      content: keptCsv(zip, members.records, name, KEPT_RECORD_COLUMNS, (get) => {
-        if (get('entity_type') !== 'movie') return false
-        films.add(get('uuid'))
-        return true
-      }),
+      content: keptCsv(
+        zip,
+        members.records,
+        name,
+        KEPT_RECORD_COLUMNS,
+        (get) => {
+          if (get('entity_type') !== 'movie') return false
+          films.add(get('uuid'))
+          return true
+        },
+      ),
     })
   for (const path of members.ratings)
     kept.push({
@@ -995,7 +1200,9 @@ const keptLiberator = (zip: Zip, movies: string | undefined, name: string) =>
             return {
               ...(imdb !== undefined && { id: { imdb } }),
               ...Object.fromEntries(
-                KEPT_MOVIE_FIELDS.filter((key) => field(entry, key) !== undefined).map((key) => [key, field(entry, key)]),
+                KEPT_MOVIE_FIELDS.filter(
+                  (key) => field(entry, key) !== undefined,
+                ).map((key) => [key, field(entry, key)]),
               ),
             }
           }),
@@ -1017,7 +1224,9 @@ export const keptTvTimeBackup = (
     const order = zip.names()
     return zipStored(
       [
-        ...(members.kind === 'gdpr' ? keptGdpr(zip, members, name) : keptLiberator(zip, members.movies, name)),
+        ...(members.kind === 'gdpr'
+          ? keptGdpr(zip, members, name)
+          : keptLiberator(zip, members.movies, name)),
         ...keptShowMembers(zip, showMembers(members), name, resolved),
       ].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name)),
     )

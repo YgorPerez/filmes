@@ -13,7 +13,14 @@ import {
 } from '../recommendation/header.ts'
 import { Effect } from 'effect'
 import { linkGroupOf, type LinkDetail } from '../evidence/link-group.ts'
-import { pyFixed, pyRepr, pyRound, casefold, pyStrip, pyInt } from '../compat/text.ts'
+import {
+  pyFixed,
+  pyRepr,
+  pyRound,
+  casefold,
+  pyStrip,
+  pyInt,
+} from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import {
@@ -27,8 +34,17 @@ import {
   formatRating,
 } from '../data/yaml.ts'
 import type { Strength } from '../evidence/ruler.ts'
-import { listText, OWN_SCALE_PLURAL, SEED_PLURALS, type PluralWording } from '../evidence/wording.ts'
-import { HIGH_RATINGS_PLURAL, SEEN_PLURAL, WATCHLIST_PLURALS } from '../recommendation/signals/index.ts'
+import {
+  listText,
+  OWN_SCALE_PLURAL,
+  SEED_PLURALS,
+  type PluralWording,
+} from '../evidence/wording.ts'
+import {
+  HIGH_RATINGS_PLURAL,
+  SEEN_PLURAL,
+  WATCHLIST_PLURALS,
+} from '../recommendation/signals/index.ts'
 import {
   CAUTIOUS_BET_REASON,
   catalogFilm,
@@ -38,19 +54,47 @@ import {
 } from '../recommendation/candidates.ts'
 import { showLine, seasonsByShow } from '../catalog/search.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
-import { askedConstraintLabel, unseenOff, unseenText, type UnseenBefore } from '../recommendation/constraints/index.ts'
-import { childRatingOf, type ChildRating } from '../recommendation/constraints/filters.ts'
+import {
+  askedConstraintLabel,
+  unseenOff,
+  unseenText,
+  type UnseenBefore,
+} from '../recommendation/constraints/index.ts'
+import {
+  childRatingOf,
+  type ChildRating,
+} from '../recommendation/constraints/filters.ts'
 import { readMoods } from '../recommendation/preferences.ts'
-import { panelSliders, withoutRetired, type Panel, presets } from '../recommendation/programs.ts'
+import {
+  panelSliders,
+  withoutRetired,
+  type Panel,
+  presets,
+} from '../recommendation/programs.ts'
 import { nominatedBy } from '../recommendation/kept.ts'
-import { readLine, readLink, sameReason, type FilmReason, type ReasonKind, type ReasonLink } from '../recommendation/reason.ts'
+import {
+  readLine,
+  readLink,
+  sameReason,
+  type FilmReason,
+  type ReasonKind,
+  type ReasonLink,
+} from '../recommendation/reason.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { engineError, type EngineError, Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import { Owner, Run } from '../runtime/Run.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 import { filmDetails, type FilmDetails } from '../catalog/film-details.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { additionsOf, readableReactions, type Reaction } from '../sessions/facts.ts'
+import {
+  additionsOf,
+  readableReactions,
+  type Reaction,
+} from '../sessions/facts.ts'
 import { sessionOwner } from '../sessions/feedback.ts'
 import {
   currentVersion,
@@ -68,8 +112,19 @@ import {
   storedNominations,
 } from '../sessions/file.ts'
 import { authorFor, storedKind } from '../sessions/directory.ts'
-import { outsideRequestOf, shortfallText, storedShortfall, type Shortfall, storedWarnings } from '../sessions/shortfall.ts'
-import { removedStrip, genreWords, saidInWords, type GenreWords } from './wording.ts'
+import {
+  outsideRequestOf,
+  shortfallText,
+  storedShortfall,
+  type Shortfall,
+  storedWarnings,
+} from '../sessions/shortfall.ts'
+import {
+  removedStrip,
+  genreWords,
+  saidInWords,
+  type GenreWords,
+} from './wording.ts'
 import { tonightOf, type Tonight } from '../sessions/votes.ts'
 import { personColors } from '../people/colors.ts'
 import type {
@@ -123,14 +178,16 @@ const STRENGTH_ORDER: Readonly<Record<Strength | 'guess', number>> = {
   guess: 3,
 }
 
-const get = (map: YamlValue | undefined, key: string): YamlValue | undefined => (isMapping(map) ? map.get(key) : undefined)
+const get = (map: YamlValue | undefined, key: string): YamlValue | undefined =>
+  isMapping(map) ? map.get(key) : undefined
 
 /** A list field, or none: Python's `x.get(k) or []`. */
 const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> =>
   value !== undefined && pyTruthy(value) && isSequence(value) ? value : []
 
 /** A mapping list field, its items as maps. */
-const mappings = (value: YamlValue | undefined): ReadonlyArray<YamlMapping> => listOf(value).filter(isMapping)
+const mappings = (value: YamlValue | undefined): ReadonlyArray<YamlMapping> =>
+  listOf(value).filter(isMapping)
 
 /** A text field, or null when missing or empty. */
 const textOf = (value: YamlValue | undefined): string | null =>
@@ -139,10 +196,13 @@ const textOf = (value: YamlValue | undefined): string | null =>
 /** The Painel a context kept, its steps off the default (#481). */
 const storedPanel = (context: YamlValue | undefined): Panel => {
   const panel = get(context, 'panel')
-  return panel !== undefined && isMapping(panel) ? withoutRetired(yamlToJson(panel) as Panel) : {}
+  return panel !== undefined && isMapping(panel)
+    ? withoutRetired(yamlToJson(panel) as Panel)
+    : {}
 }
 
-const texts = (value: YamlValue | undefined): string[] => listOf(value).map((v) => pyStrValue(v))
+const texts = (value: YamlValue | undefined): string[] =>
+  listOf(value).map((v) => pyStrValue(v))
 
 /** Python's `str.capitalize`, by code point. */
 const capitalize = (text: string): string => {
@@ -162,10 +222,16 @@ export const billboardPeople = (
   }))
   const colors = personColors(attendees)
   return listed.map(({ slug, name }) => {
-    const others = listed.filter((p) => p.slug !== slug).map((p) => casefold(p.name))
+    const others = listed
+      .filter((p) => p.slug !== slug)
+      .map((p) => casefold(p.name))
     const chars = Array.from(name)
     let size = 1
-    while (size < chars.length && others.some((o) => o.startsWith(casefold(chars.slice(0, size).join(''))))) size++
+    while (
+      size < chars.length &&
+      others.some((o) => o.startsWith(casefold(chars.slice(0, size).join(''))))
+    )
+      size++
     return {
       slug,
       name,
@@ -178,10 +244,12 @@ export const billboardPeople = (
 }
 
 /** 7 is "7", 6.5 is "6,5" (`_numero`). */
-const numberText = (value: number): string => (Number.isInteger(value) ? String(value) : pyRepr(value)).replace('.', ',')
+const numberText = (value: number): string =>
+  (Number.isInteger(value) ? String(value) : pyRepr(value)).replace('.', ',')
 
 /** 7.25 is "7,2" (`_nota`). */
-const oneDecimal = (value: number): string => pyFixed(value, 1).replace('.', ',')
+const oneDecimal = (value: number): string =>
+  pyFixed(value, 1).replace('.', ',')
 
 export const imdbRatingLabel = (rating: number): string => oneDecimal(rating)
 
@@ -194,7 +262,9 @@ const predictionsOf = (
 ): BillboardPrediction[] => {
   const recorded = item?.get('predicted_rating')
   const numberOf = (value: YamlValue | undefined) =>
-    value === undefined || value === null ? undefined : Number(yamlToJson(value))
+    value === undefined || value === null
+      ? undefined
+      : Number(yamlToJson(value))
   return attendees.flatMap((person) => {
     const prediction = get(recorded, person)
     const number = numberOf(get(prediction, 'value'))
@@ -270,7 +340,8 @@ const feedbackComments = (front: YamlMapping): Map<string, string> => {
 
 /** 2_400 is "2 mil"; 1_250_000 is "1,2 mi" (`_votos`). */
 export const votesText = (votes: number): string => {
-  if (votes >= 1_000_000) return `${pyFixed(votes / 1e6, 1).replace('.', ',')} mi`
+  if (votes >= 1_000_000)
+    return `${pyFixed(votes / 1e6, 1).replace('.', ',')} mi`
   if (votes >= 1000) return `${pyRound(votes / 1000)} mil`
   return String(votes)
 }
@@ -278,9 +349,13 @@ export const votesText = (votes: number): string => {
 /** Who the request is for, opening the shelf label: the one Presente's
  * label ("Você"), or "Vocês quatro". Contar says it the same
  * (`frontend/src/ui/billboard-request.ts`, #272). */
-const requestWho = (people: ReadonlyArray<Pick<BillboardPerson, 'label'>>): string => {
+const requestWho = (
+  people: ReadonlyArray<Pick<BillboardPerson, 'label'>>,
+): string => {
   const only = people.length === 1 ? people[0] : undefined
-  return only !== undefined ? only.label : `Vocês ${IN_WORDS[people.length] ?? people.length}`
+  return only !== undefined
+    ? only.label
+    : `Vocês ${IN_WORDS[people.length] ?? people.length}`
 }
 
 /** The shelf label's parts that the Session's context gives: the
@@ -288,7 +363,10 @@ const requestWho = (people: ReadonlyArray<Pick<BillboardPerson, 'label'>>): stri
  * or `floor` when the request asked none; null leaves it out), the
  * Climas and the other Restrições the Dono asked for. The Cartaz and the
  * Link da Sessão say the request with it, the same words (#939). */
-export const requestLabelParts = (front: YamlMapping, floor: string | null): string[] => {
+export const requestLabelParts = (
+  front: YamlMapping,
+  floor: string | null,
+): string[] => {
   const context = front.get('context')
   const parts: string[] = []
   const max = get(context, 'max_duration')
@@ -302,7 +380,9 @@ export const requestLabelParts = (front: YamlMapping, floor: string | null): str
   // A stored Restrição that no longer exists (an old Session's no_repeat)
   // does not show, nor the one the Session turns on by itself
   // (`out_of_session`): the Dono did not ask for it (#277).
-  const stored = mappings(get(context, 'constraints')).map((item) => yamlToJson(item) as StoredConstraint)
+  const stored = mappings(get(context, 'constraints')).map(
+    (item) => yamlToJson(item) as StoredConstraint,
+  )
   // A Nota mínima asked (#648) says itself where the floor would.
   const asked = stored.find((item) => item.name === 'min_rating')
   const rating = asked ? askedConstraintLabel(asked) : floor
@@ -319,7 +399,11 @@ export const requestLabelParts = (front: YamlMapping, floor: string | null): str
 /** The reading of the request (`_pedido`). The duration reads as its
  * Restrição's label ("até 2h"), as the Sessions list and Contar say it
  * (#272). */
-const requestOf = (front: YamlMapping, people: ReadonlyArray<BillboardPerson>, minRating: number): BillboardRequest => {
+const requestOf = (
+  front: YamlMapping,
+  people: ReadonlyArray<BillboardPerson>,
+  minRating: number,
+): BillboardRequest => {
   const context = front.get('context')
   const who = requestWho(people)
   const floor = `nota ${numberText(minRating)}+ no IMDb`
@@ -329,7 +413,9 @@ const requestOf = (front: YamlMapping, people: ReadonlyArray<BillboardPerson>, m
   if (name === 'average') parts.push('pela média')
   else if (name === 'by') {
     const slug = textOf(get(rule, 'person')) ?? ''
-    parts.push(`pelo gosto de ${people.find((p) => p.slug === slug)?.name ?? slug}`)
+    parts.push(
+      `pelo gosto de ${people.find((p) => p.slug === slug)?.name ?? slug}`,
+    )
   }
   const speech = get(context, 'request')
   return {
@@ -338,9 +424,13 @@ const requestOf = (front: YamlMapping, people: ReadonlyArray<BillboardPerson>, m
     who,
     parts,
     // `requestLabelParts` says the floor only when none was asked.
-    ...(!mappings(get(context, 'constraints')).some((item) => get(item, 'name') === 'min_rating') && { floor }),
+    ...(!mappings(get(context, 'constraints')).some(
+      (item) => get(item, 'name') === 'min_rating',
+    ) && { floor }),
     // On unless the version stored it off (#996).
-    unseen: !mappings(get(context, 'constraints')).some((item) => unseenOff(yamlToJson(item) as StoredConstraint)),
+    unseen: !mappings(get(context, 'constraints')).some((item) =>
+      unseenOff(yamlToJson(item) as StoredConstraint),
+    ),
     ...childMaxRatingOf(context),
   }
 }
@@ -357,14 +447,22 @@ const childRatingOfFilm = (film: FilmInBody): { childRating?: ChildRating } => {
 
 /** What puts the film outside the request, when the Falta relaxed it in
  * (#1229). */
-const outsideRequest = (shortfall: Shortfall | undefined, year: number | null, film: FilmInBody): { outsideRequest?: string } => {
+const outsideRequest = (
+  shortfall: Shortfall | undefined,
+  year: number | null,
+  film: FilmInBody,
+): { outsideRequest?: string } => {
   const outside = outsideRequestOf(shortfall, { year, lines: film.filmLines })
   return outside === undefined ? {} : { outsideRequest: outside }
 }
 
 /** The `child` Restrição's highest rating, when the version has it on. */
-const childMaxRatingOf = (context: YamlValue | undefined): { childMaxRating?: string; childAge?: number } => {
-  const child = mappings(get(context, 'constraints')).find((item) => get(item, 'name') === 'child')
+const childMaxRatingOf = (
+  context: YamlValue | undefined,
+): { childMaxRating?: string; childAge?: number } => {
+  const child = mappings(get(context, 'constraints')).find(
+    (item) => get(item, 'name') === 'child',
+  )
   const max = textOf(get(child, 'max_age_rating'))
   if (max === null) return {}
   const age = yamlToJson(get(child, 'age') ?? null)
@@ -375,7 +473,11 @@ const childMaxRatingOf = (context: YamlValue | undefined): { childMaxRating?: st
 }
 
 /** The Session's earlier versions, oldest first (#1092). */
-const earlierOf = (front: YamlMapping, people: ReadonlyArray<BillboardPerson>, owner: string | null): BillboardEarlier[] =>
+const earlierOf = (
+  front: YamlMapping,
+  people: ReadonlyArray<BillboardPerson>,
+  owner: string | null,
+): BillboardEarlier[] =>
   sessionVersions(front)
     .slice(0, -1)
     .map((version) => ({
@@ -385,13 +487,23 @@ const earlierOf = (front: YamlMapping, people: ReadonlyArray<BillboardPerson>, o
     }))
 
 /** What left the previous version, and why (`_saiu`). */
-const droppedOf = (front: YamlMapping, people: ReadonlyArray<BillboardPerson>, owner: string | null): BillboardDropped[] => {
+const droppedOf = (
+  front: YamlMapping,
+  people: ReadonlyArray<BillboardPerson>,
+  owner: string | null,
+): BillboardDropped[] => {
   const list = front.get('dropped')
-  const name = (slug: string) => (slug === owner ? 'você' : (people.find((p) => p.slug === slug)?.name ?? slug))
+  const name = (slug: string) =>
+    slug === owner
+      ? 'você'
+      : (people.find((p) => p.slug === slug)?.name ?? slug)
   const out: BillboardDropped[] = []
   for (const item of mappings(list)) {
     // A file written by hand may lack a field: Python reads it with `.get`.
-    const drop = yamlToJson(item) as unknown as Omit<BillboardDropped, 'reason'> &
+    const drop = yamlToJson(item) as unknown as Omit<
+      BillboardDropped,
+      'reason'
+    > &
       Partial<{
         people: string[]
         person: string
@@ -403,16 +515,23 @@ const droppedOf = (front: YamlMapping, people: ReadonlyArray<BillboardPerson>, o
     let reason: string
     if (drop.cause === 'seen') {
       const who = drop.people ?? []
-      const names = [who.slice(0, -1).map(name).join(', '), who.length > 0 ? name(who.at(-1) ?? '') : '']
+      const names = [
+        who.slice(0, -1).map(name).join(', '),
+        who.length > 0 ? name(who.at(-1) ?? '') : '',
+      ]
         .filter(Boolean)
         .join(' e ')
       reason = pyStrip(`${names} já ${who.length === 1 ? 'viu' : 'viram'}`)
     } else if (drop.cause === 'constraint' && drop.unseen?.length)
       // The Série na ordem: who did not see the film before (#165).
       reason = unseenText(drop.unseen, name)
-    else if (drop.cause === 'constraint' || drop.cause === 'min_rating') reason = drop.label || drop.constraint || ''
+    else if (drop.cause === 'constraint' || drop.cause === 'min_rating')
+      reason = drop.label || drop.constraint || ''
     else if (drop.cause === 'veto') {
-      const by = drop.person === owner ? 'seu Veto' : `Veto de ${name(drop.person ?? '')}`
+      const by =
+        drop.person === owner
+          ? 'seu Veto'
+          : `Veto de ${name(drop.person ?? '')}`
       reason = `${by}: “${drop.text ?? ''}”`
     } else if (drop.cause === 'mood') reason = 'outro Clima'
     else reason = 'trocado'
@@ -433,7 +552,8 @@ const RELAYED = /, repassado pelo Dono$/u
 
 /** An import's Fonte named after its Pessoa: "Letterboxd de Bruno", "RSS
  * do Letterboxd de Bruno", "CSV notas.csv de Bruno". */
-const IMPORT_SOURCE = /^(RSS do )?(Letterboxd|Trakt|Simkl|TV Time|IMDb|Netflix|CSV .+) d[eoa] (.+)$/u
+const IMPORT_SOURCE =
+  /^(RSS do )?(Letterboxd|Trakt|Simkl|TV Time|IMDb|Netflix|CSV .+) d[eoa] (.+)$/u
 
 /** Her own import's Fonte as she reads it (#1044, #1348): "seu
  * Letterboxd", "RSS do seu Letterboxd", "sua Netflix"; any other as it
@@ -458,7 +578,8 @@ const relayersOf = (films: ReadonlyArray<FilmInBody>) =>
     for (const film of films)
       for (const [person, evidence] of Object.entries(film.evidence))
         for (const e of evidence)
-          if (e.source !== null && RELAYED.test(e.source)) pairs.set(relayKey(person, e.source), { person, source: e.source })
+          if (e.source !== null && RELAYED.test(e.source))
+            pairs.set(relayKey(person, e.source), { person, source: e.source })
     const out = new Map<string, string>()
     if (pairs.size === 0) return out
     const sessions = yield* (yield* Sqlite).read((db) =>
@@ -471,7 +592,11 @@ const relayersOf = (films: ReadonlyArray<FilmInBody>) =>
            WHERE r.repassada=1 GROUP BY r.pessoa,r.fonte`,
           JSON.stringify([...pairs.values()]),
         )
-        for (const row of rows) found.set(relayKey(String(row['pessoa']), String(row['fonte'])), String(row['sessao']))
+        for (const row of rows)
+          found.set(
+            relayKey(String(row['pessoa']), String(row['fonte'])),
+            String(row['sessao']),
+          )
         return found
       }),
     )
@@ -509,7 +634,11 @@ const agreeing = (text: string, people: number): string =>
   people > 1
     ? PLURAL.reduce(
         (out, { one, many, start }) =>
-          !start ? out.replace(one, many) : out.startsWith(one) ? many + out.slice(one.length) : out,
+          !start
+            ? out.replace(one, many)
+            : out.startsWith(one)
+              ? many + out.slice(one.length)
+              : out,
         text,
       )
     : text
@@ -528,12 +657,19 @@ const motivoLine = (
     const read = readLine(e.text)
     return read !== null && sameReason(read, reason)
   })
-  return (link === null ? undefined : through.find((e) => readLink(e.text)?.link === link)) ?? through[0]
+  return (
+    (link === null
+      ? undefined
+      : through.find((e) => readLink(e.text)?.link === link)) ?? through[0]
+  )
 }
 
 /** The link a film's Motivo is shown through (#1220): a Declarado if any
  * Presente's line is one, else the first Presente's line's. */
-const filmLink = (film: FilmInBody, reason: FilmReason | null): ReasonLink | null => {
+const filmLink = (
+  film: FilmInBody,
+  reason: FilmReason | null,
+): ReasonLink | null => {
   const links = Object.values(film.evidence).flatMap((evidence) => {
     const line = motivoLine(evidence, reason)
     return line === undefined ? [] : (readLink(line.text)?.link ?? [])
@@ -566,12 +702,16 @@ const linesOf = (
   for (const [person, evidence] of Object.entries(film.evidence)) {
     // What weighs against the film still comes first ("pesa contra").
     const fact = evidence.find(isFact)
-    const motivo = fact?.against === true ? undefined : motivoLine(evidence, reason, link)
+    const motivo =
+      fact?.against === true ? undefined : motivoLine(evidence, reason, link)
     const strongest = motivo ?? fact
     if (strongest === undefined) continue
     // Her other lines through the same elo join it (#1535).
     const elo = linkGroupOf(strongest, evidence)
-    const shown: BodyEvidence = elo === null ? strongest : { ...strongest, text: elo.text, strength: elo.strength }
+    const shown: BodyEvidence =
+      elo === null
+        ? strongest
+        : { ...strongest, text: elo.text, strength: elo.strength }
     const key = JSON.stringify([
       shown.text,
       elo === null ? shown.source : elo.details,
@@ -595,14 +735,18 @@ const linesOf = (
     .sort(
       (a, b) =>
         Number(b.g.motivo) - Number(a.g.motivo) ||
-        STRENGTH_ORDER[a.g.evidence.strength] - STRENGTH_ORDER[b.g.evidence.strength] ||
+        STRENGTH_ORDER[a.g.evidence.strength] -
+          STRENGTH_ORDER[b.g.evidence.strength] ||
         a.index - b.index,
     )
     .map(({ g }) => ({
       people: g.people,
       strength: g.evidence.strength as Strength,
       text: saidInWords(agreeing(g.evidence.text, g.people.length), words),
-      source: g.details === undefined && g.evidence.source ? relaying(g.people[0] ?? '', g.evidence.source) : null,
+      source:
+        g.details === undefined && g.evidence.source
+          ? relaying(g.people[0] ?? '', g.evidence.source)
+          : null,
       against: g.evidence.against,
       ...(g.details !== undefined && {
         details: g.details.map((d) => ({
@@ -634,7 +778,11 @@ const storedReason = (value: YamlValue | undefined): FilmReason | null => {
  * names who likes it through a Declarado or a strong link; with nobody,
  * the link every line under it shows ("Com Stephen Root, de Corra!"), and
  * "Ligados a X" when they show different links. */
-const entityTitle = (name: string, who: ReadonlyArray<BillboardPerson>, link: EntityLink): string => {
+const entityTitle = (
+  name: string,
+  who: ReadonlyArray<BillboardPerson>,
+  link: EntityLink,
+): string => {
   if (who.length > 0) {
     const label = link.only === 'genre' ? lowerLabel(name) : name
     const names = listText(who.map((p) => (p.owner ? 'você' : p.name)))
@@ -642,7 +790,9 @@ const entityTitle = (name: string, who: ReadonlyArray<BillboardPerson>, link: En
   }
   const neutral = link.only === null ? undefined : NEUTRAL[link.only]
   if (neutral === undefined) return `Ligados a ${name}`
-  return link.seed === undefined ? neutral(name) : `${neutral(name)}, de ${withoutYear(link.seed)}`
+  return link.seed === undefined
+    ? neutral(name)
+    : `${neutral(name)}, de ${withoutYear(link.seed)}`
 }
 
 /** A section's title, naming who has its Motivo. With nobody whose seed
@@ -663,7 +813,9 @@ const sectionTitle = (
     case 'entity':
       return entityTitle(name, who, link)
     case 'film':
-      return who.length === 0 ? `Parecidos com ${name}` : `Porque ${names} ${many ? 'gostaram' : 'gostou'} de ${name}`
+      return who.length === 0
+        ? `Parecidos com ${name}`
+        : `Porque ${names} ${many ? 'gostaram' : 'gostou'} de ${name}`
     case 'taste':
       return `Gente de gosto parecido com ${names} gostou`
   }
@@ -687,7 +839,10 @@ const shownLines = (
 }
 
 /** Who of a film's Motivo has a line that reads as it, shown or not. */
-const readingAs = (film: FilmInBody | undefined, reason: FilmReason): ReadonlyArray<string> =>
+const readingAs = (
+  film: FilmInBody | undefined,
+  reason: FilmReason,
+): ReadonlyArray<string> =>
   film === undefined
     ? []
     : Object.entries(film.evidence).flatMap(([person, evidence]) =>
@@ -703,7 +858,10 @@ const readingAs = (film: FilmInBody | undefined, reason: FilmReason): ReadonlyAr
  * neighbours' Motivo is everyone's; another leaves out who has lines for
  * it and none liked (Iara's "deu 6 de 10 a O Farol de Areia"). With no
  * line that reads as it (a file edited by hand), she stays. */
-const likedBy = (film: FilmInBody | undefined, reason: FilmReason): ReadonlyArray<string> => {
+const likedBy = (
+  film: FilmInBody | undefined,
+  reason: FilmReason,
+): ReadonlyArray<string> => {
   if (reason.kind === 'taste' || film === undefined) return reason.people
   return reason.people.filter((person) => {
     const lines = (film.evidence[person] ?? []).filter((line) => {
@@ -725,7 +883,11 @@ type SectionRun = {
   films: string[]
 }
 
-const newRun = (key: string, kind: SectionRun['kind'], name: string): SectionRun => ({
+const newRun = (
+  key: string,
+  kind: SectionRun['kind'],
+  name: string,
+): SectionRun => ({
   key,
   kind,
   name,
@@ -738,11 +900,16 @@ const newRun = (key: string, kind: SectionRun['kind'], name: string): SectionRun
 /** Who a run's title names: only through the lines her cards show
  * (#1348); none, or only weak Notas below 8, and the title says the link
  * alone. */
-const runWho = (run: SectionRun, people: ReadonlyArray<BillboardPerson>): BillboardPerson[] =>
+const runWho = (
+  run: SectionRun,
+  people: ReadonlyArray<BillboardPerson>,
+): BillboardPerson[] =>
   people.filter((p) => {
     if (!run.who.has(p.slug)) return false
     if (run.kind === 'taste') return true
-    const own = run.shown.flatMap(([person, line, shown]) => (person === p.slug && shown ? [line] : []))
+    const own = run.shown.flatMap(([person, line, shown]) =>
+      person === p.slug && shown ? [line] : [],
+    )
     if (own.length === 0) return !run.reads.has(p.slug)
     return run.kind === 'entity' ? likesThrough(own) : own.some(likedLine)
   })
@@ -761,12 +928,16 @@ const sectionsOf = (
   const runs: SectionRun[] = []
   for (const film of films) {
     const reason = film.bet ? null : (reasons.get(film.id) ?? null)
-    const kind: SectionRun['kind'] = film.bet ? 'bet' : (reason?.kind ?? 'other')
+    const kind: SectionRun['kind'] = film.bet
+      ? 'bet'
+      : (reason?.kind ?? 'other')
     const said = reason?.name ?? ''
     const key = JSON.stringify([kind, said])
     const last = runs.at(-1)
     const run =
-      last !== undefined && last.key === key && kind !== 'bet' ? last : newRun(key, kind, words.get(film.id)?.get(said) ?? said)
+      last !== undefined && last.key === key && kind !== 'bet'
+        ? last
+        : newRun(key, kind, words.get(film.id)?.get(said) ?? said)
     if (run !== last) runs.push(run)
     run.films.push(film.id)
     if (reason === null) continue
@@ -777,7 +948,12 @@ const sectionsOf = (
   }
   return runs.map((run, i) => ({
     kind: run.kind,
-    title: sectionTitle(run.kind, run.name, runWho(run, people), runLink(run.shown.map(([, line]) => line))),
+    title: sectionTitle(
+      run.kind,
+      run.name,
+      runWho(run, people),
+      runLink(run.shown.map(([, line]) => line)),
+    ),
     again: runs.slice(0, i).some((r) => r.key === run.key),
     films: run.films,
   }))
@@ -792,7 +968,10 @@ const yoursNominated = (
   names: ReadonlyMap<string, string>,
   owner: string | null,
 ): Card =>
-  card.nomination === undefined || who === undefined || owner === null || !who.includes(owner)
+  card.nomination === undefined ||
+  who === undefined ||
+  owner === null ||
+  !who.includes(owner)
     ? card
     : {
         ...card,
@@ -812,7 +991,8 @@ const tonightCard = (
   return {
     film: tonight.film,
     title: card?.title ?? tonight.title,
-    reason: section === undefined || section.kind === 'other' ? null : section.title,
+    reason:
+      section === undefined || section.kind === 'other' ? null : section.title,
     confirmed: tonight.confirmed,
     waiting: tonight.waiting,
     allYes: tonight.allYes,
@@ -830,12 +1010,19 @@ const onlyShown = (
 ): Effect.Effect<FilmInBody[], EngineError> =>
   Effect.gen(function* () {
     if (shown.length === 0)
-      return yield* engineError('invalid_usage', '--filmes vazio: passe os IDs do IMDb dos filmes mostrados')
-    if (new Set(shown).size !== shown.length) return yield* engineError('invalid_usage', '--filmes repete um filme')
+      return yield* engineError(
+        'invalid_usage',
+        '--filmes vazio: passe os IDs do IMDb dos filmes mostrados',
+      )
+    if (new Set(shown).size !== shown.length)
+      return yield* engineError('invalid_usage', '--filmes repete um filme')
     const byId = new Map(films.map((f) => [f.id, f]))
     const outside = shown.filter((f) => !byId.has(f))
     if (outside.length > 0)
-      return yield* engineError('invalid_usage', `${outside.join(', ')} fora da Recomendação da Sessão ${id}`)
+      return yield* engineError(
+        'invalid_usage',
+        `${outside.join(', ')} fora da Recomendação da Sessão ${id}`,
+      )
     return shown.map((f, i) => ({
       ...(byId.get(f) as FilmInBody),
       position: i + 1,
@@ -843,9 +1030,14 @@ const onlyShown = (
   })
 
 /** The film with only `people`'s Evidence. */
-const visibleTo = (film: FilmInBody, people: ReadonlyArray<string>): FilmInBody => ({
+const visibleTo = (
+  film: FilmInBody,
+  people: ReadonlyArray<string>,
+): FilmInBody => ({
   ...film,
-  evidence: Object.fromEntries(Object.entries(film.evidence).filter(([person]) => people.includes(person))),
+  evidence: Object.fromEntries(
+    Object.entries(film.evidence).filter(([person]) => people.includes(person)),
+  ),
 })
 
 /** A card before its Ficha técnica, which is read after the cards. */
@@ -861,7 +1053,10 @@ type ModelWithoutDetails = Omit<Billboard, 'films' | 'chosen'> & {
 const withDetails = (model: ModelWithoutDetails) =>
   Effect.gen(function* () {
     const { chosen, ...rest } = model
-    const ids = [...model.films.map((film) => film.id), ...(chosen === undefined ? [] : [chosen.id])]
+    const ids = [
+      ...model.films.map((film) => film.id),
+      ...(chosen === undefined ? [] : [chosen.id]),
+    ]
     const fichas = yield* filmDetails({ films: ids })
     const ficha = (i: number) => fichas[i] as FilmDetails
     const films = model.films.map((film, i) => ({ ...film, details: ficha(i) }))
@@ -875,7 +1070,8 @@ const withDetails = (model: ModelWithoutDetails) =>
   })
 
 function recordedLines(recorded: YamlMapping | undefined) {
-  const labels = (key: string) => listOf(recorded?.get(key)).filter((label) => typeof label === 'string')
+  const labels = (key: string) =>
+    listOf(recorded?.get(key)).filter((label) => typeof label === 'string')
   const awards = labels('awards')
   const curatedLists = labels('curated_lists')
   const critics = labels('critics')
@@ -918,7 +1114,11 @@ const filmCard = (
   Effect.gen(function* () {
     const { id, film, listed, attendees, feedback } = input
     const row = input.catalog.get(film.id)
-    if (row === undefined) return yield* engineError('invalid_data', `Sessão ${id}: ${film.id} não está no Catálogo`)
+    if (row === undefined)
+      return yield* engineError(
+        'invalid_data',
+        `Sessão ${id}: ${film.id} não está no Catálogo`,
+      )
     const header = yield* filmHeader(db, row, input.genres)
     const tmdb = yield* Tmdb
     const trailer = yield* tmdb.trailer(film.id)
@@ -934,7 +1134,9 @@ const filmCard = (
     const isShow = row.kind === 'show'
     const chips = [
       ...(row.year ? [String(row.year)] : []),
-      ...(row.runtimeMinutes && !isShow ? [sessionDuration(row.runtimeMinutes)] : []),
+      ...(row.runtimeMinutes && !isShow
+        ? [sessionDuration(row.runtimeMinutes)]
+        : []),
       ...header.genres,
     ]
     const card: Card = {
@@ -953,7 +1155,8 @@ const filmCard = (
       ...(trailer !== null && { trailer }),
       ...(watchProviders !== null && { watchProviders }),
       imdbRating: header.imdbRating,
-      imdbRatingText: header.imdbRating === null ? null : imdbRatingLabel(header.imdbRating),
+      imdbRatingText:
+        header.imdbRating === null ? null : imdbRatingLabel(header.imdbRating),
       votesText: votesText(header.imdbVotes),
       chips,
       ...(isShow && {
@@ -964,11 +1167,23 @@ const filmCard = (
       ...outsideRequest(input.shortfall, row.year, film),
       synopsis: firstSentence(synopsis?.text ?? null),
       ...(synopsis?.language === 'en' && { synopsisLanguage: 'en' as const }),
-      lines: linesOf(film, input.relaying, storedReason(recorded?.get('reason')), input.words),
+      lines: linesOf(
+        film,
+        input.relaying,
+        storedReason(recorded?.get('reason')),
+        input.words,
+      ),
       withoutFact,
       seen,
-      coverage: coverageText(attendees.length - withoutFact.length, attendees.length),
-      predictedRatings: predictionsOf(recorded, attendees, (yield* Environment).weights.prediction_confidence),
+      coverage: coverageText(
+        attendees.length - withoutFact.length,
+        attendees.length,
+      ),
+      predictedRatings: predictionsOf(
+        recorded,
+        attendees,
+        (yield* Environment).weights.prediction_confidence,
+      ),
     }
     if (feedback?.chosen !== film.id) return card
     return {
@@ -994,7 +1209,11 @@ const chosenWithoutCard = (
       id: feedback.chosen,
       title: header.title,
       year: row.year,
-      reactions: reactionsOf(predictionsOf(listed.get(feedback.chosen), attendees), feedback, attendees),
+      reactions: reactionsOf(
+        predictionsOf(listed.get(feedback.chosen), attendees),
+        feedback,
+        attendees,
+      ),
     }
   })
 
@@ -1002,7 +1221,9 @@ const chosenWithoutCard = (
  * (#272): the versions in order, then the current one. */
 const notesOf = (front: YamlMapping): Map<string, BillboardNotes> => {
   const replies = [
-    ...listOf(front.get('versions')).flatMap((version) => (isMapping(version) ? listOf(version.get('replies')) : [])),
+    ...listOf(front.get('versions')).flatMap((version) =>
+      isMapping(version) ? listOf(version.get('replies')) : [],
+    ),
     ...listOf(front.get('replies')),
   ]
   const notes = new Map<string, { stars: number | null; comments: string[] }>()
@@ -1014,7 +1235,8 @@ const notesOf = (front: YamlMapping): Map<string, BillboardNotes> => {
       const stars = yamlToJson(film.get('stars') ?? null)
       if (typeof stars === 'number') note.stars = stars
       const comment = textOf(film.get('comment'))
-      if (comment && !note.comments.includes(comment)) note.comments.push(comment)
+      if (comment && !note.comments.includes(comment))
+        note.comments.push(comment)
       notes.set(id, note)
     }
   }
@@ -1035,11 +1257,14 @@ const relayingFor =
       const own = yourSource(source, names.get(person))
       if (own !== source) return own
     }
-    const by = relayers.get(relayKey(person, source)) ?? (relayedByYou ? owner : null)
+    const by =
+      relayers.get(relayKey(person, source)) ?? (relayedByYou ? owner : null)
     if (by === null || !RELAYED.test(source)) return source
     if (by === owner) return source.replace(RELAYED, ', repassado por você')
     const name = names.get(by)
-    return name === undefined ? source : source.replace(RELAYED, `, repassado por ${name}`)
+    return name === undefined
+      ? source
+      : source.replace(RELAYED, `, repassado por ${name}`)
   }
 
 /** A counted Session's Feedback as the Cartaz shows it; none while open. */
@@ -1059,13 +1284,19 @@ const feedbackOf = (id: string, front: YamlMapping) => {
  * or "não vimos nada". Reads only. */
 export const chosenReactions = (input: {
   readonly session: string
-}): Effect.Effect<ReadonlyArray<BillboardReaction> | null, EngineError, EngineServices> =>
+}): Effect.Effect<
+  ReadonlyArray<BillboardReaction> | null,
+  EngineError,
+  EngineServices
+> =>
   Effect.gen(function* () {
     const { frontmatter: front } = yield* readSession(input.session)
     const feedback = feedbackOf(input.session, front)
     if (feedback === null) return null
     const attendees = texts(front.get('attendees'))
-    const item = mappings(front.get('recommendation')).find((film) => pyStrValue(film.get('id') ?? null) === feedback.chosen)
+    const item = mappings(front.get('recommendation')).find(
+      (film) => pyStrValue(film.get('id') ?? null) === feedback.chosen,
+    )
     return reactionsOf(predictionsOf(item, attendees), feedback, attendees)
   })
 
@@ -1084,7 +1315,10 @@ function requestDetails(
         earlier: earlierOf(front, people, owner),
       }),
     ...(shortfall !== undefined && {
-      shortfall: shortfallText(shortfall, storedKind(front.get('context')) === 'show' ? 'show' : 'film'),
+      shortfall: shortfallText(
+        shortfall,
+        storedKind(front.get('context')) === 'show' ? 'show' : 'film',
+      ),
     }),
     ...warningsOf(front),
   }
@@ -1099,9 +1333,13 @@ export const billboardModel = (
     const { frontmatter: front, body } = yield* readSession(id)
     const attendees = texts(front.get('attendees'))
     let films: ReadonlyArray<FilmInBody> = filmsInBody(attendees, body)
-    if (input.shown !== undefined) films = yield* onlyShown(id, films, input.shown)
+    if (input.shown !== undefined)
+      films = yield* onlyShown(id, films, input.shown)
     const viewers = input.viewers
-    const visible = viewers === undefined ? attendees : attendees.filter((slug) => viewers.includes(slug))
+    const visible =
+      viewers === undefined
+        ? attendees
+        : attendees.filter((slug) => viewers.includes(slug))
     const { weights } = yield* Environment
     // "Você" is whoever looks: the logged-in Pessoa, else the Session's Dono.
     const sessionOwner = textOf(front.get('owner'))
@@ -1109,20 +1347,31 @@ export const billboardModel = (
     const relayedByYou = owner !== null && owner === sessionOwner
     const relayers = yield* relayersOf(films)
     const listed = new Map<string, YamlMapping>()
-    for (const item of mappings(front.get('recommendation'))) listed.set(pyStrValue(item.get('id') ?? null), item)
+    for (const item of mappings(front.get('recommendation')))
+      listed.set(pyStrValue(item.get('id') ?? null), item)
     const withReasons = [...listed.values()].some((item) => item.has('reason'))
-    const reasons = new Map([...listed].map(([filmId, item]) => [filmId, storedReason(item.get('reason'))]))
+    const reasons = new Map(
+      [...listed].map(([filmId, item]) => [
+        filmId,
+        storedReason(item.get('reason')),
+      ]),
+    )
     const feedback = feedbackOf(id, front)
     const model = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const names = new Map(
-          (yield* db.all('SELECT slug, nome FROM pessoas')).map((row) => [String(row['slug']), String(row['nome'])]),
+          (yield* db.all('SELECT slug, nome FROM pessoas')).map((row) => [
+            String(row['slug']),
+            String(row['nome']),
+          ]),
         )
         const people = billboardPeople(attendees, names, owner)
         const relaying = relayingFor(owner, relayedByYou, relayers, names)
         const notes = notesOf(front)
         const nominators = nominatedBy(storedNominations(front))
-        const shortfall = storedShortfall(yamlToJson(front.get('shortfall') ?? null))
+        const shortfall = storedShortfall(
+          yamlToJson(front.get('shortfall') ?? null),
+        )
         const ids = films.map((f) => f.id)
         const words = yield* genreWords(db, ids)
         const catalog = yield* catalogFilms(db, ids)
@@ -1146,7 +1395,12 @@ export const billboardModel = (
             shortfall,
             words: words.get(film.id),
           })
-          const card = yoursNominated(made, nominators.get(film.id), names, owner)
+          const card = yoursNominated(
+            made,
+            nominators.get(film.id),
+            names,
+            owner,
+          )
           const note = notes.get(film.id)
           cards.push(note === undefined ? card : { ...card, notes: note })
         }
@@ -1171,13 +1425,23 @@ export const billboardModel = (
         )
         return {
           session: id,
-          version: Number(yamlToJson(currentVersion(front).get('version') ?? null)),
+          version: Number(
+            yamlToJson(currentVersion(front).get('version') ?? null),
+          ),
           title: `Recomendação de ${pyStrValue(front.get('date') ?? null)}`,
           attendees: people,
-          ...requestDetails(front, people, owner, weights.catalog.min_imdb_rating, shortfall),
+          ...requestDetails(
+            front,
+            people,
+            owner,
+            weights.catalog.min_imdb_rating,
+            shortfall,
+          ),
           ...(removed.length > 0 && { removed }),
           films: cards,
-          sections: withReasons ? sectionsOf(cards, reasons, people, films, words) : [],
+          sections: withReasons
+            ? sectionsOf(cards, reasons, people, films, words)
+            : [],
           moods: texts(get(front.get('context'), 'moods')),
           moodChoices: (yield* readMoods).map((m) => m.name),
           panel: storedPanel(front.get('context')),
@@ -1206,7 +1470,11 @@ export const billboardModel = (
 export const showFilms = (
   id: string,
   shown: ReadonlyArray<string>,
-): Effect.Effect<void, EngineError | SqliteError | GitError, EngineServices | Run> =>
+): Effect.Effect<
+  void,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const writer = yield* DataStore
     const author = yield* authorFor(yield* sessionOwner(id))
@@ -1216,7 +1484,11 @@ export const showFilms = (
         if (!isOpen(frontmatter)) return
         const titles = new Map<string, YamlValue>()
         const recommendation = frontmatter.get('recommendation')
-        for (const item of mappings(recommendation)) titles.set(pyStrValue(item.get('id') ?? null), item.get('title') ?? null)
+        for (const item of mappings(recommendation))
+          titles.set(
+            pyStrValue(item.get('id') ?? null),
+            item.get('title') ?? null,
+          )
         const front = new Map(frontmatter)
         front.set(
           'shown',
@@ -1239,7 +1511,11 @@ export const showFilms = (
  * key). */
 export const billboard = (
   input: BillboardRequestInput,
-): Effect.Effect<BillboardResult, EngineError | SqliteError | GitError, EngineServices | Run> =>
+): Effect.Effect<
+  BillboardResult,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const run = yield* Run
     const before = (yield* run.warnings).length

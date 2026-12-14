@@ -1,24 +1,35 @@
 import type { LineLink } from '@filmes/engine/line-link'
 import { reactionLine } from './session-actions'
 import type { Billboard, BillboardDropped } from '@filmes/engine'
-import type { ProgramAnswer, ProgramSaveRefusal } from '#/content/gallery-search'
+import type {
+  ProgramAnswer,
+  ProgramSaveRefusal,
+} from '#/content/gallery-search'
 import { REQUEST_READING_MAX_LENGTH } from '@filmes/engine/reading-limits'
 import type { ReplyRefusal, SessionNotice } from '#/content/owner'
-import type { SessionRequestRefusal, SessionEditRefusal } from '#/content/session-request'
+import type {
+  SessionRequestRefusal,
+  SessionEditRefusal,
+} from '#/content/session-request'
 
 // The Cartaz's words (#111).
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
+const plural = (n: number, one: string, many: string) =>
+  `${n} ${n === 1 ? one : many}`
 
 /** "a", "a e b", "a, b e c". */
 const joinList = (items: readonly string[], conjunction: 'e' | 'ou' = 'e') =>
-  items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} ${conjunction} ${items.at(-1)}`
+  items.length <= 1
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} ${conjunction} ${items.at(-1)}`
 
 /** Each run of words in quotes: “nada de animação”, “xpto”. */
-const quoted = (words: readonly string[]) => words.map((w) => `“${w}”`).join(', ')
+const quoted = (words: readonly string[]) =>
+  words.map((w) => `“${w}”`).join(', ')
 
 /** "Painel: Desconhecido · Até 1999", or "Painel: tudo no padrão". */
-const BILLBOARD_PANEL_CHOSEN = (steps: readonly string[]) => `Painel: ${steps.length > 0 ? steps.join(' · ') : 'tudo no padrão'}`
+const BILLBOARD_PANEL_CHOSEN = (steps: readonly string[]) =>
+  `Painel: ${steps.length > 0 ? steps.join(' · ') : 'tudo no padrão'}`
 
 /** A section's title cut to its elo (#1644): "Por Helena Prado". */
 const SHORT: Record<LineLink, (name: string) => string> = {
@@ -53,7 +64,8 @@ const sectionName = (title: string): string | null => {
 export type TitleKind = 'film' | 'show'
 
 /** The kind of a Cartaz: films unless its model says `show`. */
-export const titleKind = (model: { readonly kind?: 'show' }): TitleKind => model.kind ?? 'film'
+export const titleKind = (model: { readonly kind?: 'show' }): TitleKind =>
+  model.kind ?? 'film'
 
 /** A title of the Cartaz's kind, in each form its words take. */
 const NOUN = {
@@ -88,7 +100,12 @@ export const BILLBOARD = {
   /** The one line a redone Cartaz opens with: "Refeito: 2 saíram, 2 novos.", and the button that shows why each one left. */
   redone: (left: number, arrived: number) =>
     `Refeito: ${
-      [left > 0 && plural(left, 'saiu', 'saíram'), arrived > 0 && plural(arrived, 'novo', 'novos')].filter(Boolean).join(', ') || 'mesma lista'
+      [
+        left > 0 && plural(left, 'saiu', 'saíram'),
+        arrived > 0 && plural(arrived, 'novo', 'novos'),
+      ]
+        .filter(Boolean)
+        .join(', ') || 'mesma lista'
     }.`,
   redoneWhy: 'por quê',
   /** The Força key, behind its "?" (#272). */
@@ -96,7 +113,8 @@ export const BILLBOARD = {
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
   /** The mark of an Evidência against the film (#272), and its key. */
   against: 'pesa contra',
-  againstLegend: (kind: TitleKind = 'film') => `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
+  againstLegend: (kind: TitleKind = 'film') =>
+    `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
   /** The Evidência every film of a section shares, said once under its title (#272), folded behind one line (#1589). */
   shared: 'Fatos de cada um',
   sharedCount: (n: number) => `Fatos de cada um · ${n}`,
@@ -114,32 +132,44 @@ export const BILLBOARD = {
   },
   eloCount: (label: string, n: number) => `${label} · ${n}`,
   /** What an elo's fold keeps: "Mais 2 em elenco". */
-  eloMore: (n: number, label: string) => `Mais ${n} em ${label.toLocaleLowerCase('pt-BR')}`,
+  eloMore: (n: number, label: string) =>
+    `Mais ${n} em ${label.toLocaleLowerCase('pt-BR')}`,
   /** The lines through no elo, past the first few. */
   more: (n: number) => `Mais ${plural(n, 'motivo', 'motivos')}`,
   /** Who has no Fato about any film of the section, said there once. */
-  sharedWithoutFact: (names: string, kind: TitleKind = 'film') => `${names}: sem fato sobre ${NOUN[kind].these}`,
-  empty: (kind: TitleKind = 'film') => `${NOUN[kind].none} passou nas Restrições. Abra outra Sessão com menos limites.`,
+  sharedWithoutFact: (names: string, kind: TitleKind = 'film') =>
+    `${names}: sem fato sobre ${NOUN[kind].these}`,
+  empty: (kind: TitleKind = 'film') =>
+    `${NOUN[kind].none} passou nas Restrições. Abra outra Sessão com menos limites.`,
   strength: { strong: 'forte', moderate: 'moderada', weak: 'fraca' },
   /** Who an Evidência or a Nota prevista is about, in the Cartaz's names (#277): "Você e Iara", "Iara e você". */
   names: (people: readonly { label: string; owner: boolean }[]) =>
-    joinList(people.map((p, i) => (p.owner && i > 0 ? p.label.toLowerCase() : p.label))),
+    joinList(
+      people.map((p, i) =>
+        p.owner && i > 0 ? p.label.toLowerCase() : p.label,
+      ),
+    ),
 
   /** After the Falta, when cards came in from outside the request (#1229). */
   shortfallMarked: 'Cada um está marcado como fora do pedido.',
   card: {
     poster: (title: string) => `Capa de ${title}`,
     bet: 'aposta',
-    betHint: 'Aposta: pouca Evidência, mas quem tem gosto parecido deu nota alta',
+    betHint:
+      'Aposta: pouca Evidência, mas quem tem gosto parecido deu nota alta',
     /** A film the Falta let in from outside the request (#1229): "Fora do pedido: de 1951". */
     outsideRequest: (why: string) => `Fora do pedido: ${why}`,
-    imdb: (rating: string | null, votes: string) => (rating === null ? `IMDb · ${votes} votos` : `${rating} IMDb · ${votes} votos`),
+    imdb: (rating: string | null, votes: string) =>
+      rating === null
+        ? `IMDb · ${votes} votos`
+        : `${rating} IMDb · ${votes} votos`,
     /** The link to the film's trailer on YouTube (#289). */
     trailer: 'trailer',
     /** The Nota prevista line under "Por que" (#326): "previsto · Ana 8,3 · Iara 7,1". */
     predicted: 'previsto',
     /** The hint of a name in it, when the version kept how many taste neighbours back it. */
-    predictedHint: (raters: number) => `pela nota de ${plural(raters, 'pessoa', 'pessoas')} de gosto parecido`,
+    predictedHint: (raters: number) =>
+      `pela nota de ${plural(raters, 'pessoa', 'pessoas')} de gosto parecido`,
     predictedLabel: (name: string, hint: string) => `${name}: ${hint}`,
     /** An Aposta no Presente has a Nota prevista for (#1349): said once, in place of the line of who has no Fato. */
     betNone: 'Ninguém de gosto parecido viu ainda: é uma Aposta.',
@@ -148,7 +178,8 @@ export const BILLBOARD = {
     whyAlone: 'Por que você vai gostar',
     /** The same block once the Session was told (#272). */
     whyClosed: 'Por que estava na lista',
-    withoutFact: (names: string, kind: TitleKind = 'film') => `${names}: sem fato sobre ${NOUN[kind].this}`,
+    withoutFact: (names: string, kind: TitleKind = 'film') =>
+      `${names}: sem fato sobre ${NOUN[kind].this}`,
     /** What the Dono gave it in this Session (#272). */
     notes: 'Você marcou',
     notesStars: (n: number) => `${n} de 5 estrelas`,
@@ -162,7 +193,8 @@ export const BILLBOARD = {
     seenStampWho: (names: readonly string[]) => `Já vi: ${joinList(names)}`,
     /** A Já visto the engine knows, with no Já vi marked here (#272). */
     seenBeforeStamp: 'Visto antes',
-    seenBeforeStampWho: (names: readonly string[]) => `Visto antes: ${joinList(names)}`,
+    seenBeforeStampWho: (names: readonly string[]) =>
+      `Visto antes: ${joinList(names)}`,
   },
 
   section: {
@@ -176,25 +208,37 @@ export const BILLBOARD = {
     },
     /** A Motivo that comes back after another (#346): "Também porque você gostou de X", "Mais escolhas", never a title that
      * ends in "de novo" (#966). */
-    again: (title: string, kind: string) => (kind === 'other' ? 'Mais escolhas' : `Também ${title.charAt(0).toLowerCase()}${title.slice(1)}`),
+    again: (title: string, kind: string) =>
+      kind === 'other'
+        ? 'Mais escolhas'
+        : `Também ${title.charAt(0).toLowerCase()}${title.slice(1)}`,
   },
 
   marks: {
     seen: 'Já vi',
-    seenGroup: (n: number, kind: TitleKind = 'film') => `Já vi ${NOUN[kind].the} ${n}`,
+    seenGroup: (n: number, kind: TitleKind = 'film') =>
+      `Já vi ${NOUN[kind].the} ${n}`,
     all: 'Todos',
-    ratingLabel: (who: string, n: number, kind: TitleKind = 'film') => `nota de ${who} para ${NOUN[kind].the} ${n}, de 1 a 10`,
-    note: (name: string | null) => (name === null ? 'Sua nota' : `Nota de ${name}`),
+    ratingLabel: (who: string, n: number, kind: TitleKind = 'film') =>
+      `nota de ${who} para ${NOUN[kind].the} ${n}, de 1 a 10`,
+    note: (name: string | null) =>
+      name === null ? 'Sua nota' : `Nota de ${name}`,
     /** Over the scale while her Já vi has no Nota (#1542). */
-    needsRating: (who: string) => (who === 'você' ? 'Dê a sua nota: sem ela, o Já vi não vale.' : `Dê a nota de ${who}: sem ela, o Já vi não vale.`),
+    needsRating: (who: string) =>
+      who === 'você'
+        ? 'Dê a sua nota: sem ela, o Já vi não vale.'
+        : `Dê a nota de ${who}: sem ela, o Já vi não vale.`,
     /** The Já vi note's field: "o que Iara achou (opcional)". */
     thought: (who: string) => `o que ${who} achou (opcional)`,
-    thoughtLabel: (who: string, n: number, kind: TitleKind = 'film') => `o que ${who} achou ${kind === 'show' ? 'da série' : 'do filme'} ${n}`,
+    thoughtLabel: (who: string, n: number, kind: TitleKind = 'film') =>
+      `o que ${who} achou ${kind === 'show' ? 'da série' : 'do filme'} ${n}`,
     swap: 'Trocar',
     /** Why the Trocar came on by itself (#326): "Trocar marcado: você já viu", "Trocar marcado: 2 estrelas". */
     swapWhy: {
-      seen: (who: readonly string[]) => `Trocar marcado: ${joinList(who)} ${who.length === 1 ? 'já viu' : 'já viram'}`,
-      stars: (n: number) => `Trocar marcado: ${plural(n, 'estrela', 'estrelas')}`,
+      seen: (who: readonly string[]) =>
+        `Trocar marcado: ${joinList(who)} ${who.length === 1 ? 'já viu' : 'já viram'}`,
+      stars: (n: number) =>
+        `Trocar marcado: ${plural(n, 'estrela', 'estrelas')}`,
     },
     /** The stars are no Nota (1 to 10): how the suggestion landed (#1043). */
     stars: 'o que achou da sugestão',
@@ -207,13 +251,15 @@ export const BILLBOARD = {
     star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',
-    commentLabel: (n: number, kind: TitleKind = 'film') => `comentário sobre ${NOUN[kind].the} ${n}`,
+    commentLabel: (n: number, kind: TitleKind = 'film') =>
+      `comentário sobre ${NOUN[kind].the} ${n}`,
   },
 
   reply: {
     bar: 'O que você marcou',
     /** The Climas chosen, in bold in the bar: "Clima: leve, pra rir". */
-    moodsChosen: (moods: readonly string[]) => `Clima: ${moods.length > 0 ? moods.join(', ') : 'nenhum'}`,
+    moodsChosen: (moods: readonly string[]) =>
+      `Clima: ${moods.length > 0 ? moods.join(', ') : 'nenhum'}`,
     /** The Painel chosen, in bold in the bar: "Painel: Desconhecido". */
     panelChosen: (steps: readonly string[]) => BILLBOARD_PANEL_CHOSEN(steps),
     send: 'Enviar',
@@ -227,10 +273,14 @@ export const BILLBOARD = {
     /** The bar's left side before any mark: only what each card shows (#966; the stars are in its fold). */
     hint: 'Marque Já vi ou Trocar',
     /** The acrescentar's words the reading did not take (#272): the Cartaz is not redone until the Dono decides. */
-    unread: (words: readonly string[]) => `Não entendi ${quoted(words)}. Se enviar assim, fica só como anotação.`,
+    unread: (words: readonly string[]) =>
+      `Não entendi ${quoted(words)}. Se enviar assim, fica só como anotação.`,
     /** The acrescentar's list filters (#1073): it does not apply them, Editar o pedido does, filled with them (#1221). The
      * words it did not take follow. Only what is true, and where to change it (#1352). */
-    unreadFilters: (filters: readonly string[], words: readonly string[] = []) =>
+    unreadFilters: (
+      filters: readonly string[],
+      words: readonly string[] = [],
+    ) =>
       [
         `${quoted(filters)} ${filters.length === 1 ? 'é um filtro' : 'são filtros'}: mude em Editar o pedido.`,
         words.length > 0 && `Não entendi ${quoted(words)}.`,
@@ -239,8 +289,10 @@ export const BILLBOARD = {
         .filter((part): part is string => typeof part === 'string')
         .join(' '),
     /** The acrescentar's only unread part is an exclusion the app understood (#1411): the button applies it. */
-    understoodFilters: (filters: readonly string[]) => `Entendi ${quoted(filters)}.`,
-    applyExclusion: (names: readonly string[]) => `Tirar ${joinList(names)} e refazer`,
+    understoodFilters: (filters: readonly string[]) =>
+      `Entendi ${quoted(filters)}.`,
+    applyExclusion: (names: readonly string[]) =>
+      `Tirar ${joinList(names)} e refazer`,
     editRequest: 'Editar o pedido',
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
@@ -266,8 +318,10 @@ export const BILLBOARD = {
           counts.never > 0 && `${counts.never} nunca mais`,
           counts.seen > 0 && plural(counts.seen, 'já visto', 'já vistos'),
           (counts.rewatch ?? 0) > 0 && `${counts.rewatch} Reveria`,
-          counts.stars > 0 && `${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)} com estrelas`,
-          counts.comments > 0 && plural(counts.comments, 'comentário', 'comentários'),
+          counts.stars > 0 &&
+            `${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)} com estrelas`,
+          counts.comments > 0 &&
+            plural(counts.comments, 'comentário', 'comentários'),
           counts.addition && '1 acréscimo ao pedido',
           counts.mood && '1 Clima novo',
           (counts.bringBack ?? 0) > 0 && `${counts.bringBack} Trazer de volta`,
@@ -283,7 +337,8 @@ export const CHOSEN = {
   /** "Filme escolhido", or "Série escolhida" in a show Sessão (#804). */
   title: chosenTitle,
   /** The chosen film without a card: "Curta da Madrugada (2010)". */
-  film: (title: string, year: number | null) => (year === null ? title : `${title} (${year})`),
+  film: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
   /** Her comment in the Feedback, quoted (#272). */
   comment: (text: string) => `“${text}”`,
   /** The Presentes with no Reação, in one muted line (#272). */
@@ -335,7 +390,10 @@ const UNCHANGED: Redone = { left: 0, dropped: [], arrived: 0 }
 export const redoneSince = (billboard: Billboard, since?: number): Redone => {
   if (since !== undefined && since >= billboard.version) return UNCHANGED
   const earlier = billboard.earlier ?? []
-  const base = since === undefined || since >= billboard.version - 1 ? undefined : earlier.find((v) => v.version === since)
+  const base =
+    since === undefined || since >= billboard.version - 1
+      ? undefined
+      : earlier.find((v) => v.version === since)
   if (!base)
     return {
       left: billboard.dropped.length,
@@ -346,7 +404,12 @@ export const redoneSince = (billboard: Billboard, since?: number): Redone => {
   const before = new Set(base.films)
   // The later drop of a film says why it left last.
   const why = new Map(
-    [...earlier.filter((v) => v.version > base.version).flatMap((v) => v.dropped), ...billboard.dropped].map((drop) => [drop.id, drop]),
+    [
+      ...earlier
+        .filter((v) => v.version > base.version)
+        .flatMap((v) => v.dropped),
+      ...billboard.dropped,
+    ].map((drop) => [drop.id, drop]),
   )
   const gone = base.films.filter((id) => !now.has(id))
   return {
@@ -367,7 +430,8 @@ const LEAST = new RegExp(`^pelo menos (${TIME})$`, 'u')
 const BOTH = new RegExp(`^de (?:${TIME}) a (?:${TIME})$`, 'u')
 
 /** The duration limit ("até 20min", "pelo menos 1h30", "de 1h30 a 2h"), not a year's ("até 1999"). */
-const isDuration = (part: string) => MOST.test(part) || LEAST.test(part) || BOTH.test(part)
+const isDuration = (part: string) =>
+  MOST.test(part) || LEAST.test(part) || BOTH.test(part)
 
 /** The two ends of the duration said once (#1298): "até 2h" and "pelo
  * menos 1h30" are "de 1h30 a 2h", as the bar by Recomendar says them. */
@@ -381,7 +445,8 @@ export const joinDurations = (parts: readonly string[]): string[] => {
   })
 }
 
-const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
+const fold = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
 
 /** An acrescentar the label already says (#1352): its words are one of the label's items ("leve"), or each time in it ("mais
  * curto, até 1h40") is in a duration item ("até 1h40"), so the label would say it twice. */
@@ -389,7 +454,12 @@ export const echoes = (words: string, items: readonly string[]): boolean => {
   if (items.map(fold).includes(fold(words))) return true
   const times = fold(words).match(new RegExp(TIME, 'gu')) ?? []
   const durations = items.filter(isDuration).map(fold)
-  return times.length > 0 && times.every((time) => durations.some((item) => item.split(/\s+/u).includes(time)))
+  return (
+    times.length > 0 &&
+    times.every((time) =>
+      durations.some((item) => item.split(/\s+/u).includes(time)),
+    )
+  )
 }
 
 /** Words a request says around what it asks: no fact of the night. */
@@ -421,7 +491,10 @@ const FILLER = new Set([
 
 /** What she wrote, when the label already says all of it (#1407): each word but the filler is a word of the label, or it
  * echoes it. Then the label says the night once, and her note does not repeat it. */
-export const repeatsLabel = (words: string, items: readonly string[]): boolean => {
+export const repeatsLabel = (
+  words: string,
+  items: readonly string[],
+): boolean => {
   if (echoes(words, items)) return true
   const label = new Set(fold(items.join(' ')).split(/[^\p{L}\p{N}]+/u))
   const said = fold(words)
@@ -431,10 +504,24 @@ export const repeatsLabel = (words: string, items: readonly string[]): boolean =
 }
 
 /** The parts of the request the Dono asked for, in order: all but the floor (`floor`), the duration said once. */
-export const askedParts = (request: { readonly parts: readonly string[]; readonly floor?: string }) =>
-  joinDurations(request.parts.filter((part) => part !== request.floor))
+export const askedParts = (request: {
+  readonly parts: readonly string[]
+  readonly floor?: string
+}) => joinDurations(request.parts.filter((part) => part !== request.floor))
 
-const IN_WORDS = ['', '', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez']
+const IN_WORDS = [
+  '',
+  '',
+  'dois',
+  'três',
+  'quatro',
+  'cinco',
+  'seis',
+  'sete',
+  'oito',
+  'nove',
+  'dez',
+]
 
 /** The shelf label of a Session outside the Cartaz (Contar), the same as the Cartaz's (#272): who, as the engine's
  * `requestWho` says it ("Você", "Iara", "Vocês quatro"), the duration, the Climas, the other Restrições. `constraints` are
@@ -445,9 +532,19 @@ export const sessionLabel = (s: {
   constraints: readonly string[]
 }): string[] => {
   const [only] = s.attendees
-  const who = s.attendees.length === 1 && only ? (only.owner ? 'Você' : only.name) : `Vocês ${IN_WORDS[s.attendees.length] ?? s.attendees.length}`
+  const who =
+    s.attendees.length === 1 && only
+      ? only.owner
+        ? 'Você'
+        : only.name
+      : `Vocês ${IN_WORDS[s.attendees.length] ?? s.attendees.length}`
   const constraints = joinDurations(s.constraints)
-  return [who, ...constraints.filter(isDuration), ...s.moods, ...constraints.filter((c) => !isDuration(c))]
+  return [
+    who,
+    ...constraints.filter(isDuration),
+    ...s.moods,
+    ...constraints.filter((c) => !isDuration(c)),
+  ]
 }
 
 export const SESSION_SHEET = {
@@ -476,17 +573,23 @@ export const PARTICIPATION = {
   shareText: 'Vem escolher o filme de hoje:',
   /** The link's tab and its preview in a chat. */
   preview: (owner: string | null, names: readonly string[]) => ({
-    title: owner ? `${owner} chamou você pra escolher o filme` : 'Escolha o filme da noite',
+    title: owner
+      ? `${owner} chamou você pra escolher o filme`
+      : 'Escolha o filme da noite',
     description: `Escolha o filme com ${listed(names)}. Sem login: é só tocar no seu nome.`,
   }),
   /** Before the day, which the screen sets on one line (#1359). */
-  invited: (owner: string | null) => (owner ? `${owner} chamou você pra escolher o filme · ` : 'Escolha o filme da noite · '),
+  invited: (owner: string | null) =>
+    owner
+      ? `${owner} chamou você pra escolher o filme · `
+      : 'Escolha o filme da noite · ',
   pick: 'Quem é você?',
   opened: 'abriu a Sessão',
   noLogin: 'Não precisa de conta. Toque no seu nome para votar.',
   unavailable: {
     broken: 'Esse link não abre',
-    brokenLead: 'O link pode ter vindo cortado ou ser de outra Sessão. Peça um novo pra quem te mandou.',
+    brokenLead:
+      'O link pode ter vindo cortado ou ser de outra Sessão. Peça um novo pra quem te mandou.',
     closed: 'Essa Sessão já fechou',
     deleted: 'Esta Sessão foi excluída',
     deletedLead: 'O link deixou de aceitar votos e respostas.',
@@ -511,11 +614,14 @@ export const PARTICIPATION = {
         : `Os ${n} filmes recomendados pra noite, do primeiro ao último da ordem.`,
   /** To a child (#1222): what to do, in her words, no "ordem". */
   childLead: (n: number) =>
-    n === 1 ? 'O filme de hoje. Toque em Votar e diga se quer ver.' : `Os ${n} filmes de hoje. Toque em Votar e diga quais você quer ver.`,
+    n === 1
+      ? 'O filme de hoje. Toque em Votar e diga se quer ver.'
+      : `Os ${n} filmes de hoje. Toque em Votar e diga quais você quer ver.`,
   empty: 'A Sessão ainda não tem filmes.',
   vote: 'Votar nos filmes',
   /** Films that came in after her Votos: an extra she may skip, never a new to-do (#939). */
-  voteNew: (n: number) => (n === 1 ? 'Votar no que chegou' : `Votar nos ${n} que chegaram`),
+  voteNew: (n: number) =>
+    n === 1 ? 'Votar no que chegou' : `Votar nos ${n} que chegaram`,
   /** After her Votos, what she may still do, rows of one weight (#1355). */
   optional: 'Se quiser',
   questionsTitle: 'Quer ajudar a acertar da próxima?',
@@ -524,13 +630,16 @@ export const PARTICIPATION = {
     dona
       ? 'Perguntas rápidas sobre filmes que você já viu.'
       : `Perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} decide se elas entram no seu gosto.`,
-  mine: (vote: 'yes' | 'no') => (vote === 'yes' ? 'Você topou' : 'Você recusou'),
+  mine: (vote: 'yes' | 'no') =>
+    vote === 'yes' ? 'Você topou' : 'Você recusou',
   /** A film that came in after her Votos, on a list where she voted the rest: a quiet tag on its row (#1413); the "Se
    * quiser" row to vote on it says the rest, once (#1457). */
   arrived: 'novo',
   /** What her não and her "vi" took out, each said apart (#1288). */
-  leftNo: (titles: readonly string[]) => `${titles.length === 1 ? 'Saiu' : 'Saíram'} da noite pelo seu não: ${titles.join(', ')}.`,
-  leftSeen: (titles: readonly string[]) => `${titles.length === 1 ? 'Saiu' : 'Saíram'} da noite porque você já viu: ${titles.join(', ')}.`,
+  leftNo: (titles: readonly string[]) =>
+    `${titles.length === 1 ? 'Saiu' : 'Saíram'} da noite pelo seu não: ${titles.join(', ')}.`,
+  leftSeen: (titles: readonly string[]) =>
+    `${titles.length === 1 ? 'Saiu' : 'Saíram'} da noite porque você já viu: ${titles.join(', ')}.`,
   /** The IMDb chip, with its votes as the Cartaz's (#1288). */
   imdb: (rating: string, votes: string) => `${rating} IMDb · ${votes} votos`,
   who,
@@ -559,11 +668,13 @@ function listed(names: readonly string[]): string {
 // of the component files, as Fast Refresh needs.
 
 /** "Bruno, Vera, Teo". */
-export const names = (people: readonly { readonly name: string }[]) => people.map((p) => p.name).join(', ')
+export const names = (people: readonly { readonly name: string }[]) =>
+  people.map((p) => p.name).join(', ')
 
 export const REWATCH = {
   label: 'Já vi, mas reveria',
-  group: (n: number, show = false) => `Já vi, mas reveria ${show ? 'a série' : 'o filme'} ${n}`,
+  group: (n: number, show = false) =>
+    `Já vi, mas reveria ${show ? 'a série' : 'o filme'} ${n}`,
   /** The link the row is folded behind. */
   open: 'Já vi, mas reveria…',
   /** A Presente's pill, which shows only her name. */
@@ -587,12 +698,14 @@ export const PROGRAMS = {
     name: 'Nome do Programa',
     nameHint: 'até 40 letras, diferente dos seus outros Programas',
     submit: 'Salvar Programa',
-    saved: 'Programa salvo. Ele aparece depois dos Programas que já vêm no app.',
+    saved:
+      'Programa salvo. Ele aparece depois dos Programas que já vêm no app.',
   },
   list: {
     title: 'Programas',
     lead: 'Os que já vêm no app e os seus, como aparecem em Nova Sessão. O que você muda ou exclui aqui vale só para você.',
-    empty: 'Nenhum Programa. Em Nova Sessão, marque os Climas e as Restrições e toque em Salvar como Programa.',
+    empty:
+      'Nenhum Programa. Em Nova Sessão, marque os Climas e as Restrições e toque em Salvar como Programa.',
     /** Whose each one is, before what it marks. */
     fixed: 'do app',
     changed: 'do app, mudado por você',
@@ -603,13 +716,16 @@ export const PROGRAMS = {
     editSubmitting: 'Salvando…',
     remove: 'Excluir',
     removeLabel: (name: string) => `Excluir o Programa ${name}`,
-    restoreLead: 'Você mudou ou excluiu Programas do app. Restaurar traz todos de volta como vieram; os que você criou ficam.',
+    restoreLead:
+      'Você mudou ou excluiu Programas do app. Restaurar traz todos de volta como vieram; os que você criou ficam.',
     restore: 'Restaurar padrões',
   },
   refusals: {
     'programa-nome': 'Dê ao Programa um nome de até 40 letras.',
-    'programa-usado': 'Já existe um Programa com esse nome. Escolha outro nome.',
-    'programa-vazio': 'Marque pelo menos um Clima ou uma Restrição para salvar o Programa.',
+    'programa-usado':
+      'Já existe um Programa com esse nome. Escolha outro nome.',
+    'programa-vazio':
+      'Marque pelo menos um Clima ou uma Restrição para salvar o Programa.',
   } satisfies Record<ProgramSaveRefusal, string>,
 }
 
@@ -619,22 +735,32 @@ export const PROGRAM_ANSWERS = {
   tirado: 'Programa excluído.',
   restaurado: 'Programas do app restaurados.',
   ...PROGRAMS.refusals,
-  'programa-campos': 'Confira a duração (em minutos), os anos (de 1870 a 2100) e a idade da criança (até 17).',
-  'programa-sumiu': 'Esse Programa não existe mais. Recarregue a página para ver os seus.',
-  indisponivel: 'Não deu para mexer nos Programas agora. Tente de novo daqui a pouco.',
+  'programa-campos':
+    'Confira a duração (em minutos), os anos (de 1870 a 2100) e a idade da criança (até 17).',
+  'programa-sumiu':
+    'Esse Programa não existe mais. Recarregue a página para ver os seus.',
+  indisponivel:
+    'Não deu para mexer nos Programas agora. Tente de novo daqui a pouco.',
   falha: 'Não deu para mexer nos Programas. O erro ficou registrado.',
 } satisfies Record<ProgramAnswer, string>
 
 /** The answers that are not refusals. */
-export const PROGRAM_DONE: ReadonlySet<ProgramAnswer> = new Set<ProgramAnswer>(['salvo', 'tirado', 'restaurado'])
+export const PROGRAM_DONE: ReadonlySet<ProgramAnswer> = new Set<ProgramAnswer>([
+  'salvo',
+  'tirado',
+  'restaurado',
+])
 
 const sessionCopyQuoted = (words: string) => `“${words}”`
 
 /** A name or title a reading could not decide: “X” pode ser A ou B. */
 const ambiguity = (words: string, candidates: readonly string[]) =>
-  candidates.length === 0 ? `${sessionCopyQuoted(words)} não está no Catálogo` : `${sessionCopyQuoted(words)} pode ser ${joinList(candidates, 'ou')}`
+  candidates.length === 0
+    ? `${sessionCopyQuoted(words)} não está no Catálogo`
+    : `${sessionCopyQuoted(words)} pode ser ${joinList(candidates, 'ou')}`
 
-const films = (n: number) => (n === 0 ? 'nenhum filme' : n === 1 ? '1 filme' : `${n} filmes`)
+const films = (n: number) =>
+  n === 0 ? 'nenhum filme' : n === 1 ? '1 filme' : `${n} filmes`
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -661,7 +787,8 @@ export const SESSIONS = {
     /** After Excluir (#936). */
     deleted: 'Sessão excluída.',
     empty: 'Nenhuma Sessão ainda.',
-    emptyLead: 'Uma Sessão é uma noite de filme: você diz quem vai assistir, e a prateleira traz os filmes com o porquê de cada um.',
+    emptyLead:
+      'Uma Sessão é uma noite de filme: você diz quem vai assistir, e a prateleira traz os filmes com o porquê de cada um.',
     emptyAction: 'Pedir filme',
     pendingEmpty: 'Nenhuma Sessão esperando o Como foi.',
     pendingEmptyLead: 'Depois de ver um filme, conte aqui como foi.',
@@ -680,7 +807,8 @@ export const SESSIONS = {
     /** After the open Session's first three titles (#272). */
     more: (count: number) => ` e mais ${count}`,
     /** The row's caption: who watched, "Você" first (#1427). */
-    who: (you: boolean, others: readonly string[]) => joinList(you ? ['Você', ...others] : others),
+    who: (you: boolean, others: readonly string[]) =>
+      joinList(you ? ['Você', ...others] : others),
   },
 
   session: {
@@ -705,15 +833,18 @@ export const SESSIONS = {
     attendeesLabel: 'Presentes:',
     notices: {
       aberta: 'Sessão aberta.',
-      regerada: 'Recomendação refeita. No topo do Cartaz, o que saiu e quantos entraram.',
+      regerada:
+        'Recomendação refeita. No topo do Cartaz, o que saiu e quantos entraram.',
       anotada: 'Resposta salva na Sessão. A lista não mudou.',
-      'perguntas-gravadas': 'Respostas salvas. O escolhido de cada par ganhou uma Nota fraca e o outro ficou como Já visto.',
+      'perguntas-gravadas':
+        'Respostas salvas. O escolhido de cada par ganhou uma Nota fraca e o outro ficou como Já visto.',
       'perguntas-descartadas': 'Respostas descartadas.',
       contada: 'Feedback salvo e Sessão fechada.',
       corrigida: 'Correção salva.',
       hoje: 'Filme de hoje confirmado. Os Votos fecharam.',
       reaberta: 'Match desfeito. Os Votos estão abertos de novo.',
-      'ja-contada': 'Esta Sessão já foi contada. Mude em Corrigir o que contei.',
+      'ja-contada':
+        'Esta Sessão já foi contada. Mude em Corrigir o que contei.',
     } satisfies Record<SessionNotice, string>,
     /** Right after Contar (#1358), the merge with a Como foi too: the film told, by its title, and that each Nota went in;
      * null is "não vimos nada", a null title a film outside the Catálogo. */
@@ -725,39 +856,55 @@ export const SESSIONS = {
         : `Gravado: ${chosen.title ?? 'um filme fora do Catálogo'}, ${alone ? 'com a sua nota' : 'com a nota de cada um'}.`,
     /** Her Contar came after another Dono's (#1287): who told it, by the
      * head's label ("Você" when it was her, in another tab). */
-    toldBy: (name: string) => `${name} já contou esta Sessão. Mude em Corrigir o que contei.`,
+    toldBy: (name: string) =>
+      `${name} já contou esta Sessão. Mude em Corrigir o que contei.`,
     refusals: {
       nada: 'Nada marcado ainda.',
-      leitura: 'Não entendi parte do acrescentar, e nada foi salvo. Corrija o texto ou envie assim mesmo.',
-      texto: 'A resposta não bate com o Cartaz desta Sessão. Recarregue a página e marque de novo.',
+      leitura:
+        'Não entendi parte do acrescentar, e nada foi salvo. Corrija o texto ou envie assim mesmo.',
+      texto:
+        'A resposta não bate com o Cartaz desta Sessão. Recarregue a página e marque de novo.',
       fechada: 'Esta Sessão já está fechada.',
-      regerar: 'A resposta ficou salva, mas não deu para refazer a Recomendação agora. Tente de novo daqui a pouco.',
+      regerar:
+        'A resposta ficou salva, mas não deu para refazer a Recomendação agora. Tente de novo daqui a pouco.',
       hoje: 'Esse filme saiu da lista. Veja a sugestão de novo.',
-      'hoje-presente': 'Só um Dono entre os Presentes confirma o filme de hoje.',
-      indisponivel: 'Não deu para salvar a resposta agora. Tente de novo daqui a pouco.',
+      'hoje-presente':
+        'Só um Dono entre os Presentes confirma o filme de hoje.',
+      indisponivel:
+        'Não deu para salvar a resposta agora. Tente de novo daqui a pouco.',
       falha: 'Não deu para salvar. O erro ficou registrado.',
     } satisfies Record<ReplyRefusal, string>,
-    addition: (text: string) => `Anotei “${text}” nesta Sessão. Para guardar um gosto,`,
+    addition: (text: string) =>
+      `Anotei “${text}” nesta Sessão. Para guardar um gosto,`,
     additionLink: 'vá à página da Pessoa.',
     /** "Enviar assim" kept the acrescentar and redid nothing (#1293): only what happened. */
-    additionNoted: (text: string) => `${sessionCopyQuoted(text)} ficou como anotação; a lista não mudou.`,
+    additionNoted: (text: string) =>
+      `${sessionCopyQuoted(text)} ficou como anotação; a lista não mudou.`,
     /** The acrescentar as the Leitura do pedido read it (#200). */
     additionRead: (text: string) => `Você acrescentou “${text}”.`,
     /** What the acrescentar put in the request, as it is now (#1352). */
-    additionAdded: (labels: readonly string[]) => `O pedido agora é ${labels.join(', ')}.`,
+    additionAdded: (labels: readonly string[]) =>
+      `O pedido agora é ${labels.join(', ')}.`,
     /** The kept films a redo took out, under one heading (#1352). */
     keptLeft: 'Saíram da lista',
     /** Who the acrescentar brought in (#272): "Rosa entrou na Sessão." */
     additionPeople: (names: readonly string[]) =>
-      names.length === 1 ? `${capital(names[0] ?? '')} entrou na Sessão.` : `${capital(joinList(names))} entraram na Sessão.`,
-    additionNotUnderstood: (words: readonly string[]) => `Deixei ${quoted(words)} só como anotação.`,
+      names.length === 1
+        ? `${capital(names[0] ?? '')} entrou na Sessão.`
+        : `${capital(joinList(names))} entraram na Sessão.`,
+    additionNotUnderstood: (words: readonly string[]) =>
+      `Deixei ${quoted(words)} só como anotação.`,
     additionAmbiguous: (words: string, candidates: readonly string[]) =>
-      candidates.length === 0 ? `${ambiguity(words, candidates)}.` : `${ambiguity(words, candidates)}. Diga qual na próxima vez.`,
+      candidates.length === 0
+        ? `${ambiguity(words, candidates)}.`
+        : `${ambiguity(words, candidates)}. Diga qual na próxima vez.`,
     additionTaste: 'Para guardar um gosto,',
     /** The sentence of Nova Sessão, read by Recomendar (#1071). */
-    sentenceRead: (labels: readonly string[]) => `Da sua frase, entendi: ${labels.join(', ')}.`,
+    sentenceRead: (labels: readonly string[]) =>
+      `Da sua frase, entendi: ${labels.join(', ')}.`,
     sentenceNothing: 'Não consegui tirar nada da sua frase para o pedido.',
-    sentenceLeftOut: (words: readonly string[]) => `Deixei ${quoted(words)} de fora.`,
+    sentenceLeftOut: (words: readonly string[]) =>
+      `Deixei ${quoted(words)} de fora.`,
     closed: 'Fechada',
     /** A told Session opens with what they saw (#272); plain words, no tape jargon (#1043). */
     returned: 'Sessão contada',
@@ -771,7 +918,8 @@ export const SESSIONS = {
     /** The Cartaz's stars and comments on the film they saw (#272). */
     onCartaz: 'No Cartaz:',
     stars: (n: number) => `${n} de 5 ★`,
-    others: (n: number) => (n === 1 ? 'O outro filme da prateleira' : `Os outros ${n} da prateleira`),
+    others: (n: number) =>
+      n === 1 ? 'O outro filme da prateleira' : `Os outros ${n} da prateleira`,
     shelf: 'A prateleira da noite',
   },
 
@@ -784,7 +932,8 @@ export const SESSIONS = {
     redoing: 'Refazendo a lista…',
     refusals: {
       vazio: 'Escolha pelo menos uma Pessoa.',
-      falha: 'Não deu para editar os Presentes agora. Tente de novo daqui a pouco.',
+      falha:
+        'Não deu para editar os Presentes agora. Tente de novo daqui a pouco.',
     },
   },
   form: {
@@ -852,7 +1001,8 @@ export const SESSIONS = {
     /** The bar's who while only the Dono is checked (#272). */
     alone: 'Só você',
     /** "Para vocês dois", "Para vocês três": the bar's who (#272), as a phrase, not a stray caption (#1298). */
-    together: (n: number) => `Para vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
+    together: (n: number) =>
+      `Para vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
     /** "Para Iara": one Presente who is not the Dono (#1298). */
     forOne: (name: string) => `Para ${name}`,
     /** The bar's Restrições, as the Cartaz's label says them (#272). */
@@ -862,7 +1012,8 @@ export const SESSIONS = {
       noMoods: (names: readonly string[]) => `nada ${names.join(' nem ')}`,
       onlyMoods: (names: readonly string[]) => `só ${names.join(' ou ')}`,
       /** "nota 8+", "nota 7,5+" (#648). */
-      minRating: (rating: number) => `nota ${String(rating).replace('.', ',')}+`,
+      minRating: (rating: number) =>
+        `nota ${String(rating).replace('.', ',')}+`,
       noSlow: 'nada lento',
       noViolence: 'nada violento',
       noSad: 'nada triste',
@@ -872,27 +1023,40 @@ export const SESSIONS = {
       watchlistOnly: 'só das listas',
       /** As the Cartaz's top says it (#500). */
       onlyOurs: 'só no que vocês têm',
-      child: (age: string) => (age === '0' ? 'com criança' : `com criança de ${age} anos`),
+      child: (age: string) =>
+        age === '0' ? 'com criança' : `com criança de ${age} anos`,
       /** The years, the language, the triggers and the votes, each as the Cartaz's label says it (#1103). */
       years: (since: number | null, until: number | null) =>
-        until === null ? `de ${since} em diante` : since === null ? `até ${until}` : `entre ${since} e ${until}`,
+        until === null
+          ? `de ${since} em diante`
+          : since === null
+            ? `até ${until}`
+            : `entre ${since} e ${until}`,
       language: (code: string) => `idioma original: ${code}`,
-      triggers: (themes: readonly string[]) => `sem ${themes.map((t) => `“${t}”`).join(', ')}`,
-      minVotes: (votes: number) => `${votes.toLocaleString('pt-BR')}+ votos no IMDb`,
+      triggers: (themes: readonly string[]) =>
+        `sem ${themes.map((t) => `“${t}”`).join(', ')}`,
+      minVotes: (votes: number) =>
+        `${votes.toLocaleString('pt-BR')}+ votos no IMDb`,
       /** The filter sheet's values but the Climas, counted (#1040): a genre she included is a filter, not a limit. */
       filters: (n: number) => `+ ${n} ${n === 1 ? 'filtro' : 'filtros'}`,
     },
     reading: {
-      understood: (labels: readonly string[]) => `Entendi: ${labels.join(', ')}.`,
+      understood: (labels: readonly string[]) =>
+        `Entendi: ${labels.join(', ')}.`,
       /** A title the Catálogo does not have, and the search for it. */
-      missing: (words: string) => `Não achei ${sessionCopyQuoted(words)} no Catálogo.`,
+      missing: (words: string) =>
+        `Não achei ${sessionCopyQuoted(words)} no Catálogo.`,
       missingSearch: 'Buscar em “Parecido com um filme?”',
       nothing: 'Não consegui preencher o pedido pela frase.',
-      notUnderstood: (words: readonly string[]) => `Deixei ${quoted(words)} de fora.`,
-      ambiguous: (items: readonly { words: string; candidates: readonly string[] }[]) =>
+      notUnderstood: (words: readonly string[]) =>
+        `Deixei ${quoted(words)} de fora.`,
+      ambiguous: (
+        items: readonly { words: string; candidates: readonly string[] }[],
+      ) =>
         `Confira no formulário. ${items.map(({ words, candidates }) => ambiguity(words, candidates)).join('. ')}.`,
       /** A title of several films: each with “Usar”, as the search. */
-      similarAmbiguous: (words: string) => `Qual destes filmes você quis dizer com ${sessionCopyQuoted(words)}?`,
+      similarAmbiguous: (words: string) =>
+        `Qual destes filmes você quis dizer com ${sessionCopyQuoted(words)}?`,
       busy: 'Lendo…',
     },
     constraints: 'Restrições',
@@ -935,7 +1099,8 @@ export const SESSIONS = {
     childAge: (age: number) => (age === 1 ? '1 ano' : `${age} anos`),
     triggers: 'Gatilhos a evitar',
     /** The Does the Dog Die topics, which come in English (#1296). */
-    triggersHint: 'Temas do Does the Dog Die, em inglês e separados por vírgula, como a dog dies, jump scares.',
+    triggersHint:
+      'Temas do Does the Dog Die, em inglês e separados por vírgula, como a dog dies, jump scares.',
     similar: 'Parecido com',
     similarHint: 'IDs do IMDb (tt…), separados por vírgula',
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
@@ -945,7 +1110,8 @@ export const SESSIONS = {
     unseenOnly: 'Só o que ninguém viu',
     unseenToo: 'Também os já vistos',
     /** Nova Sessão's rating line: the age is the Presentes' (#1276). */
-    ratingByChild: 'Segue a criança mais nova: marque-a em Quem vai assistir, ou escolha um Programa com criança.',
+    ratingByChild:
+      'Segue a criança mais nova: marque-a em Quem vai assistir, ou escolha um Programa com criança.',
     noSlow: 'Nada lento',
     noViolence: 'Nada violento',
     noSad: 'Nada triste',
@@ -982,7 +1148,9 @@ export const SESSIONS = {
      * which one (#1037). */
     today: (others: readonly string[], at: string | null) => {
       const when = at ? ` às ${at}` : ''
-      return others.length > 0 ? `Você já abriu a Sessão de hoje com ${joinList(others)}${when}.` : `Você já abriu uma Sessão só sua hoje${when}.`
+      return others.length > 0
+        ? `Você já abriu a Sessão de hoje com ${joinList(others)}${when}.`
+        : `Você já abriu uma Sessão só sua hoje${when}.`
     },
     /** After it, once the Dono presses Recomendar (#933). */
     todayAsk: 'Continuar nela ou abrir outra?',
@@ -1005,13 +1173,17 @@ export const SESSIONS = {
     crianca: 'A idade da criança vai de 0 a 17.',
     nota: 'Escolha a nota mínima na lista, de 7,5 a 9,5.',
     votos: 'Os votos mínimos vão de 1.000 a 1.000.000.',
-    parecido: '“Parecido com” leva IDs do IMDb (tt…) de filmes do Catálogo, separados por vírgula.',
-    servicos: 'Marque pelo menos um serviço em “Só o que temos”, ou desligue o filtro.',
+    parecido:
+      '“Parecido com” leva IDs do IMDb (tt…) de filmes do Catálogo, separados por vírgula.',
+    servicos:
+      'Marque pelo menos um serviço em “Só o que temos”, ou desligue o filtro.',
     com: '“Com” leva diretores, roteiristas ou atores com filme no Catálogo: escolha cada um na busca.',
-    pessoa: 'Alguém da lista saiu do cadastro. Recarregue a página e marque quem vai assistir.',
+    pessoa:
+      'Alguém da lista saiu do cadastro. Recarregue a página e marque quem vai assistir.',
     pedido: 'Um valor do formulário não vale. Confira e peça de novo.',
     ...PROGRAMS.refusals,
-    'limite-sessoes': 'Sua conta já tem o máximo de Sessões abertas. Conte como foi ou exclua uma antes de abrir outra.',
+    'limite-sessoes':
+      'Sua conta já tem o máximo de Sessões abertas. Conte como foi ou exclua uma antes de abrir outra.',
     indisponivel: 'Não deu para recomendar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<SessionRequestRefusal, string>,
@@ -1038,15 +1210,20 @@ export const SESSION_EDIT = {
   changed: (added: readonly string[], removed: readonly string[]) =>
     added.length + removed.length === 0
       ? 'Nada mudou ainda.'
-      : [added.length > 0 ? `Entra: ${added.join(' · ')}.` : null, removed.length > 0 ? `Sai: ${removed.join(' · ')}.` : null]
+      : [
+          added.length > 0 ? `Entra: ${added.join(' · ')}.` : null,
+          removed.length > 0 ? `Sai: ${removed.join(' · ')}.` : null,
+        ]
           .filter((part) => part !== null)
           .join(' '),
   unknown: 'Não encontrei essa Sessão.',
-  closed: 'Esta Sessão já foi contada: o pedido dela não muda mais. Para mudar quem estava, use Corrigir o que contei.',
+  closed:
+    'Esta Sessão já foi contada: o pedido dela não muda mais. Para mudar quem estava, use Corrigir o que contei.',
   absent: 'Só quem estava na Sessão edita o pedido dela.',
   refusals: {
     ...SESSIONS.refusals,
-    fechada: 'Esta Sessão foi contada enquanto você editava: o pedido dela não muda mais.',
+    fechada:
+      'Esta Sessão foi contada enquanto você editava: o pedido dela não muda mais.',
     ausente: 'Só quem estava na Sessão edita o pedido dela.',
   } satisfies Record<SessionEditRefusal, string>,
 }
@@ -1068,8 +1245,13 @@ export type Missing = {
 
 /** "Falta o seu Voto e os de Iara e Teo.", "Falta o Voto de Iara.", "Faltam os Votos de Iara e Teo." (#966). */
 const missingVotes = ({ you, others }: Missing) => {
-  if (you) return others.length === 0 ? 'Falta o seu Voto.' : `Falta o seu Voto e ${others.length === 1 ? 'o' : 'os'} de ${joinList(others)}.`
-  return others.length === 1 ? `Falta o Voto de ${joinList(others)}.` : `Faltam os Votos de ${joinList(others)}.`
+  if (you)
+    return others.length === 0
+      ? 'Falta o seu Voto.'
+      : `Falta o seu Voto e ${others.length === 1 ? 'o' : 'os'} de ${joinList(others)}.`
+  return others.length === 1
+    ? `Falta o Voto de ${joinList(others)}.`
+    : `Faltam os Votos de ${joinList(others)}.`
 }
 
 export const TONIGHT = {
@@ -1083,22 +1265,27 @@ export const TONIGHT = {
   confirmedMark: 'Confirmado',
   first: 'O que teve mais sins',
   /** Why it comes first, each part its own sentence (#1649): "O que teve mais sins. Porque você gosta de Rui Tavares." */
-  why: (parts: readonly string[]) => parts.map((part) => (/[.!?]$/u.test(part) ? part : `${part}.`)).join(' '),
+  why: (parts: readonly string[]) =>
+    parts.map((part) => (/[.!?]$/u.test(part) ? part : `${part}.`)).join(' '),
   /** The Cartaz section title of one film, in the singular: "Ligados a X" is "Ligado a X" here (#1043). The Aposta's title,
    * a bare word under the film, says what the bet is (#1298). */
   reason: (title: string) =>
     title === 'Aposta'
       ? 'Uma aposta: quem tem gosto parecido deu nota alta'
-      : title.replace(/^Ligados a /, 'Ligado a ').replace(/^Parecidos com /, 'Parecido com '),
+      : title
+          .replace(/^Ligados a /, 'Ligado a ')
+          .replace(/^Parecidos com /, 'Parecido com '),
   /** Who has not sent her Votos yet, with the suggestion of the Votos so far shown. */
-  sofar: (missing: Missing) => `Com os Votos de agora. ${missingVotes(missing)}`,
+  sofar: (missing: Missing) =>
+    `Com os Votos de agora. ${missingVotes(missing)}`,
   /** Who has not sent her Votos yet, before the Dono asks. */
   waiting: (missing: Missing) => missingVotes(missing),
   ask: 'Sugerir com os Votos de agora',
   confirm: 'Confirmar',
   confirming: 'Salvando…',
   /** Whoever cannot confirm: the Dono who opened it, by name when the screen knows it (#1238). */
-  ownerConfirms: (owner: string | null = null) => (owner ? `${owner} confirma o filme.` : 'Quem abriu a Sessão confirma.'),
+  ownerConfirms: (owner: string | null = null) =>
+    owner ? `${owner} confirma o filme.` : 'Quem abriu a Sessão confirma.',
   /** On the link, a Dona who did not open the Session: she confirms on the Cartaz, logged in (#1238). */
   confirmOnCartaz: 'Confirmar no Cartaz',
   closed: 'Os Votos fecharam.',

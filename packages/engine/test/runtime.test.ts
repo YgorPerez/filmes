@@ -1,6 +1,18 @@
-import { RECORDED, cacheRows, withWarnings, recordingsCopy } from './sources/support.ts'
+import {
+  RECORDED,
+  cacheRows,
+  withWarnings,
+  recordingsCopy,
+} from './sources/support.ts'
 import * as names from './python-names.ts'
-import { readFileSync, writeFileSync, copyFileSync, existsSync, cpSync, mkdirSync } from 'node:fs'
+import {
+  readFileSync,
+  writeFileSync,
+  copyFileSync,
+  existsSync,
+  cpSync,
+  mkdirSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { Effect, Schema } from 'effect'
 import { describe, expect, test, onTestFinished } from 'vite-plus/test'
@@ -109,7 +121,10 @@ describe('runtime', () => {
   describe('config', () => {
     test('the other config files are read and decoded on demand', async () => {
       const fixture = useFixture()
-      const TagGroups = Schema.Record(Schema.String, Schema.Struct({ label: Schema.String }))
+      const TagGroups = Schema.Record(
+        Schema.String,
+        Schema.Struct({ label: Schema.String }),
+      )
 
       const groups = await fixture.ok(
         Effect.gen(function* () {
@@ -162,7 +177,14 @@ describe('runtime', () => {
 
   describe('the error contract', () => {
     test('the codes are the English names of Python’s codes, and the ones with no Python twin', () => {
-      expect([...ERROR_CODES].sort()).toEqual([...new Set([...Object.values(names.ERROR_CODES), ...ENGINE_ONLY_CODES])].sort())
+      expect([...ERROR_CODES].sort()).toEqual(
+        [
+          ...new Set([
+            ...Object.values(names.ERROR_CODES),
+            ...ENGINE_ONLY_CODES,
+          ]),
+        ].sort(),
+      )
     })
   })
 
@@ -180,18 +202,22 @@ describe('runtime', () => {
   }
 
   const valueOf = <A>(outcome: Outcome<A>): A => {
-    if (outcome.exitCode !== 0) throw new Error(`expected success, got ${JSON.stringify(outcome)}`)
+    if (outcome.exitCode !== 0)
+      throw new Error(`expected success, got ${JSON.stringify(outcome)}`)
     return outcome.output
   }
 
   const unseenBy = async (engine: Engine, person: string) =>
-    valueOf(await engine.run(browseCatalog({ person, seen: 'unseen', limit: 60 }))).films.map((film) => film.id)
+    valueOf(
+      await engine.run(browseCatalog({ person, seen: 'unseen', limit: 60 })),
+    ).films.map((film) => film.id)
 
   test('a rating updates cached seen filters for an alias', async () => {
     const engine = engineOf(useFixture(), RECORDED)
     const filter = { person: 'eu', seen: 'seen' as const }
     const read = async () => [
-      valueOf(await engine.run(releases({ viewer: 'eu', seen: 'seen' }))).items.length,
+      valueOf(await engine.run(releases({ viewer: 'eu', seen: 'seen' }))).items
+        .length,
       valueOf(await engine.run(browseCatalog(filter))).total,
       valueOf(await engine.run(browseCount(filter))).total,
     ]
@@ -225,7 +251,10 @@ describe('runtime', () => {
 
   // Sqlite
 
-  const read = <A, E>(use: (db: Connection) => Effect.Effect<A, E>, options?: ReadOptions) =>
+  const read = <A, E>(
+    use: (db: Connection) => Effect.Effect<A, E>,
+    options?: ReadOptions,
+  ) =>
     Effect.gen(function* () {
       const sqlite = yield* Sqlite
       return yield* sqlite.read(use, options)
@@ -237,7 +266,9 @@ describe('runtime', () => {
       return yield* sqlite.write(use)
     })
 
-  const scratchRows = read((db) => db.all('SELECT x FROM scratch ORDER BY rowid'))
+  const scratchRows = read((db) =>
+    db.all('SELECT x FROM scratch ORDER BY rowid'),
+  )
 
   const withScratchTable = write((db) => db.exec('CREATE TABLE scratch (x)'))
 
@@ -245,7 +276,9 @@ describe('runtime', () => {
     test('is read-only', async () => {
       const fixture = useFixture()
 
-      const outcome = await fixture.run(read((db) => db.run("DELETE FROM filmes WHERE id = 'tt9000101'")))
+      const outcome = await fixture.run(
+        read((db) => db.run("DELETE FROM filmes WHERE id = 'tt9000101'")),
+      )
 
       expect(outcome).toEqual({
         exitCode: 1,
@@ -264,7 +297,9 @@ describe('runtime', () => {
       const fixture = useFixture()
       await fixture.ok(withScratchTable)
 
-      const changes = await fixture.ok(write((db) => db.run('INSERT INTO scratch VALUES (?), (?)', 1, 'two')))
+      const changes = await fixture.ok(
+        write((db) => db.run('INSERT INTO scratch VALUES (?), (?)', 1, 'two')),
+      )
 
       expect(changes).toEqual({ changes: 2, lastInsertRowid: 2 })
       expect(await fixture.ok(scratchRows)).toEqual([{ x: 1 }, { x: 'two' }])
@@ -346,7 +381,8 @@ describe('runtime', () => {
 
   const consultErrorOf = (outcome: { exitCode: number; output: unknown }) => {
     expect(outcome.exitCode).toBe(1)
-    return (outcome.output as { error: { code: string; message: string } }).error
+    return (outcome.output as { error: { code: string; message: string } })
+      .error
   }
 
   describe.each([
@@ -376,19 +412,21 @@ describe('runtime', () => {
   })
 
   describe('one statement, as Python’s sqlite3 runs it', () => {
-    test.each(['SELECT 1; SELECT 2', 'SELECT 1;;', "SELECT 'é'; DELETE FROM filmes", 'SELECT 1; -'])(
-      '%s is refused',
-      async (sql) => {
-        const fixture = useFixture()
+    test.each([
+      'SELECT 1; SELECT 2',
+      'SELECT 1;;',
+      "SELECT 'é'; DELETE FROM filmes",
+      'SELECT 1; -',
+    ])('%s is refused', async (sql) => {
+      const fixture = useFixture()
 
-        const outcome = await fixture.run(consult(sql))
+      const outcome = await fixture.run(consult(sql))
 
-        expect(consultErrorOf(outcome)).toEqual({
-          code: 'invalid_sql',
-          message: 'You can only execute one statement at a time.',
-        })
-      },
-    )
+      expect(consultErrorOf(outcome)).toEqual({
+        code: 'invalid_sql',
+        message: 'You can only execute one statement at a time.',
+      })
+    })
   })
 })
 
@@ -408,8 +446,12 @@ describe('edges', () => {
       expect(pyStr(pyInt(4))).toBe('4')
       expect(pyStr(true)).toBe('True')
       expect(pyStr(null)).toBe('None')
-      expect(factId('notas', 'ana', pyFloat(4))).not.toBe(factId('notas', 'ana', pyInt(4)))
-      expect(factId('letterboxd', 'Nome', null)).toBe(factId('letterboxd', 'Nome', ''))
+      expect(factId('notas', 'ana', pyFloat(4))).not.toBe(
+        factId('notas', 'ana', pyInt(4)),
+      )
+      expect(factId('letterboxd', 'Nome', null)).toBe(
+        factId('letterboxd', 'Nome', ''),
+      )
     })
 
     test('rounding is half to even on the exact value', () => {
@@ -464,7 +506,8 @@ describe('edges', () => {
 })
 
 describe('on-demand sources', () => {
-  const ageRating = (imdbId: string) => Effect.flatMap(Effect.service(Omdb), (omdb) => omdb.ageRating(imdbId))
+  const ageRating = (imdbId: string) =>
+    Effect.flatMap(Effect.service(Omdb), (omdb) => omdb.ageRating(imdbId))
 
   // Live
 
@@ -483,21 +526,32 @@ describe('on-demand sources', () => {
   type Answer = Response | Promise<Response>
 
   /** A `fetch` that answers with `answer` and keeps every call. */
-  const fakeFetch = (answer: (url: string, call: number, signal: AbortSignal) => Answer, now: () => number = () => 0) => {
+  const fakeFetch = (
+    answer: (url: string, call: number, signal: AbortSignal) => Answer,
+    now: () => number = () => 0,
+  ) => {
     const calls: Call[] = []
     const fetch = (input: string | URL | Request, init?: RequestInit) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input.url
       calls.push({
         url,
         headers: { ...(init?.headers as Record<string, string>) },
         at: now(),
       })
-      return Promise.resolve(answer(url, calls.length, init?.signal ?? new AbortController().signal))
+      return Promise.resolve(
+        answer(url, calls.length, init?.signal ?? new AbortController().signal),
+      )
     }
     return { fetch: fetch as typeof globalThis.fetch, calls }
   }
 
-  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status })
 
   const KEYS = {
     FILMES_OMDB_CHAVE: 'omdb-key',
@@ -505,7 +559,8 @@ describe('on-demand sources', () => {
     FILMES_TMDB_CHAVE: 'tmdb-key',
   } as const
 
-  const OMDB_OUT = (reason: string) => `OMDb não respondeu (${reason}); filmes sem classificação local saem da Sessão com criança`
+  const OMDB_OUT = (reason: string) =>
+    `OMDb não respondeu (${reason}); filmes sem classificação local saem da Sessão com criança`
 
   /** Runs `effect` with `fetch` as the network. */
   const over =
@@ -514,19 +569,27 @@ describe('on-demand sources', () => {
       Effect.provideService(effect, Fetch, fetch)
 
   describe('OMDb', () => {
-    test.each(['Invalid API key!', 'Request limit reached!'])('"%s" switches OMDb off at once, for every film', async (error) => {
-      const fixture = useFixture()
-      const net = fakeFetch(() => json({ Response: 'False', Error: error }))
+    test.each(['Invalid API key!', 'Request limit reached!'])(
+      '"%s" switches OMDb off at once, for every film',
+      async (error) => {
+        const fixture = useFixture()
+        const net = fakeFetch(() => json({ Response: 'False', Error: error }))
 
-      const answer = await fixture.ok(over(net.fetch)(withWarnings(Effect.all([ageRating('tt1'), ageRating('tt2')]))), KEYS)
+        const answer = await fixture.ok(
+          over(net.fetch)(
+            withWarnings(Effect.all([ageRating('tt1'), ageRating('tt2')])),
+          ),
+          KEYS,
+        )
 
-      expect(answer).toEqual({
-        value: [undefined, undefined],
-        warnings: [OMDB_OUT(error)],
-      })
-      expect(net.calls).toHaveLength(1)
-      expect(cacheRows(join(fixture.root, 'filmes-cache.sqlite'))).toEqual([])
-    })
+        expect(answer).toEqual({
+          value: [undefined, undefined],
+          warnings: [OMDB_OUT(error)],
+        })
+        expect(net.calls).toHaveLength(1)
+        expect(cacheRows(join(fixture.root, 'filmes-cache.sqlite'))).toEqual([])
+      },
+    )
   })
 
   describe('Does the Dog Die', () => {
@@ -538,13 +601,21 @@ describe('on-demand sources', () => {
       const net = fakeFetch(answer)
 
       const topics = await fixture.ok(
-        over(net.fetch)(Effect.flatMap(Effect.service(DoesTheDogDie), (ddd) => ddd.topics('tt1'))),
+        over(net.fetch)(
+          Effect.flatMap(Effect.service(DoesTheDogDie), (ddd) =>
+            ddd.topics('tt1'),
+          ),
+        ),
         KEYS,
       )
 
       expect(topics).toBeUndefined()
       expect(net.calls).toHaveLength(1)
-      expect(cacheRows(join(fixture.root, 'filmes-cache.sqlite')).map((row) => row['corpo'])).toEqual([{}])
+      expect(
+        cacheRows(join(fixture.root, 'filmes-cache.sqlite')).map(
+          (row) => row['corpo'],
+        ),
+      ).toEqual([{}])
     })
   })
 
@@ -559,17 +630,27 @@ describe('on-demand sources', () => {
   describe('TMDB', () => {
     test('a search reads every page into one cached entry, with a v3 key in the query', async () => {
       const fixture = useFixture()
-      const net = fakeFetch((url) => tmdbPage(Number(new URL(url).searchParams.get('page') ?? 1), 3))
+      const net = fakeFetch((url) =>
+        tmdbPage(Number(new URL(url).searchParams.get('page') ?? 1), 3),
+      )
 
       const films = await fixture.ok(
-        over(net.fetch)(Effect.flatMap(Effect.service(Tmdb), (tmdb) => tmdb.movies('Ação & Reação', 2020))),
+        over(net.fetch)(
+          Effect.flatMap(Effect.service(Tmdb), (tmdb) =>
+            tmdb.movies('Ação & Reação', 2020),
+          ),
+        ),
         KEYS,
       )
 
       expect(films).toEqual([10, 11, 20, 21, 30, 31].map((id) => ({ id })))
       const base =
         'https://api.themoviedb.org/3/search/movie?query=A%C3%A7%C3%A3o+%26+Rea%C3%A7%C3%A3o&primary_release_year=2020&include_adult=false&api_key=tmdb-key'
-      expect(net.calls.map((call) => call.url)).toEqual([base, `${base}&page=2`, `${base}&page=3`])
+      expect(net.calls.map((call) => call.url)).toEqual([
+        base,
+        `${base}&page=2`,
+        `${base}&page=3`,
+      ])
       expect(net.calls[0]?.headers['Authorization']).toBeUndefined()
       const [row] = cacheRows(join(fixture.root, 'filmes-cache.sqlite'))
       expect(row?.['chave']).toMatch(/^filme-acao-reacao-2020-[0-9a-f]{12}$/)
@@ -590,10 +671,15 @@ describe('on-demand sources', () => {
     test('without its key it warns once and asks nothing', async () => {
       const fixture = useFixture()
 
-      const answer = await fixture.ok(withWarnings(Effect.all([ageRating('tt9000302'), ageRating('tt9000203')])), {
-        ...RECORDED,
-        FILMES_OMDB_CHAVE: undefined,
-      })
+      const answer = await fixture.ok(
+        withWarnings(
+          Effect.all([ageRating('tt9000302'), ageRating('tt9000203')]),
+        ),
+        {
+          ...RECORDED,
+          FILMES_OMDB_CHAVE: undefined,
+        },
+      )
 
       expect(answer).toEqual({
         value: [undefined, undefined],
@@ -621,7 +707,9 @@ describe('on-demand sources', () => {
   describe('recorded failures', () => {
     const RIO = 'filme-rio-abaixo-2015-cb01025b85e0'
 
-    const search = Effect.flatMap(tmdb, (source) => source.movies('Rio Abaixo', 2015))
+    const search = Effect.flatMap(tmdb, (source) =>
+      source.movies('Rio Abaixo', 2015),
+    )
 
     test('a broken failure recording is an internal error', async () => {
       const fixture = useFixture()
@@ -655,7 +743,12 @@ describe('evaluate', () => {
       const fixture = useFixture()
       const before = await fixture.ok(openSessions)
       const events: EvaluationProgress[] = []
-      const result = await fixture.ok(evaluate({ onProgress: progressTo((event) => void events.push(event)) }), reports(fixture))
+      const result = await fixture.ok(
+        evaluate({
+          onProgress: progressTo((event) => void events.push(event)),
+        }),
+        reports(fixture),
+      )
 
       expect(await fixture.ok(openSessions)).toEqual(before)
       expect(result.offline.people.people).toBe(4)
@@ -663,10 +756,21 @@ describe('evaluate', () => {
       expect(result.offline.movielens.people).toBe(0)
       expect(result.online.sessions).toBe(0)
       expect(result.priority).toBe('offline')
-      expect(result.file).toBe(join(fixture.root, 'avaliacoes', '2026-11-20.md'))
+      expect(result.file).toBe(
+        join(fixture.root, 'avaliacoes', '2026-11-20.md'),
+      )
       const text = readFileSync(result.file, 'utf8')
-      for (const part of ['Recall@50', 'Cobertura', 'Pesos', 'Versões dos dados', 'notas.csv']) expect(text).toContain(part)
-      expect(result.warnings).toEqual(['A amostra offline do MovieLens exige ml-32m/ratings.csv e ml-32m/links.csv no Catálogo.'])
+      for (const part of [
+        'Recall@50',
+        'Cobertura',
+        'Pesos',
+        'Versões dos dados',
+        'notas.csv',
+      ])
+        expect(text).toContain(part)
+      expect(result.warnings).toEqual([
+        'A amostra offline do MovieLens exige ml-32m/ratings.csv e ml-32m/links.csv no Catálogo.',
+      ])
       // Progress goes from 0 to 100, in order, with Python's messages.
       expect(events[0]).toEqual({
         progress: 0,
@@ -690,7 +794,10 @@ describe('metrics', () => {
   // The metrics `evaluate` gained in #171: Força calibration, the predicted
   // rating's error, the top 5's similarity, and satisfaction and disagreement.
 
-  const evaluated = async (fixture: Fixture, vars: Record<string, string | undefined> = {}): Promise<Evaluation> =>
+  const evaluated = async (
+    fixture: Fixture,
+    vars: Record<string, string | undefined> = {},
+  ): Promise<Evaluation> =>
     JSON.parse(
       JSON.stringify(
         await fixture.ok(evaluate(), {
@@ -737,14 +844,25 @@ describe('metrics', () => {
 })
 describe('movielens', () => {
   /** Fixture films, so the sample's training reaches real Candidates. */
-  const FILMS = ['9000101', '9000102', '9000103', '9000104', '9000105', '9000106']
+  const FILMS = [
+    '9000101',
+    '9000102',
+    '9000103',
+    '9000104',
+    '9000105',
+    '9000106',
+  ]
 
   /** A Catalog copy with `ml-32m/` holding `files`. */
-  const catalogWith = (fixture: Fixture, files: Record<string, string>): string => {
+  const catalogWith = (
+    fixture: Fixture,
+    files: Record<string, string>,
+  ): string => {
     const catalog = join(fixture.root, 'catalogo')
     cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
     mkdirSync(join(catalog, 'ml-32m'), { recursive: true })
-    for (const [name, text] of Object.entries(files)) writeFileSync(join(catalog, 'ml-32m', name), text)
+    for (const [name, text] of Object.entries(files))
+      writeFileSync(join(catalog, 'ml-32m', name), text)
     return catalog
   }
 
@@ -755,9 +873,15 @@ describe('movielens', () => {
     })
   }
 
-  const ratings = (rows: string[], header = 'userId,movieId,rating,timestamp') => [header, ...rows].join('\n') + '\n'
+  const ratings = (
+    rows: string[],
+    header = 'userId,movieId,rating,timestamp',
+  ) => [header, ...rows].join('\n') + '\n'
 
-  const links = '﻿movieId,imdbId,tmdbId\r\n' + FILMS.map((f, i) => `${i + 1},${f},${i}\r\n`).join('') + '7,,7\r\n'
+  const links =
+    '﻿movieId,imdbId,tmdbId\r\n' +
+    FILMS.map((f, i) => `${i + 1},${f},${i}\r\n`).join('') +
+    '7,,7\r\n'
 
   /** 1,100 users, so 100 stay out of the sample and feed the neighbours. */
   const manyRatings = (mappedUsers = 1100) => {
@@ -765,10 +889,13 @@ describe('movielens', () => {
     for (let user = 1; user <= mappedUsers; user++)
       for (let film = 1; film <= 6; film++)
         if ((user + film) % 3 !== 0)
-          rows.push(`${user},${film},${((user * film) % 5) + 1}${film % 2 ? '.5' : ''},${1_600_000_000 + user * 1000 + film * 7}`)
+          rows.push(
+            `${user},${film},${((user * film) % 5) + 1}${film % 2 ? '.5' : ''},${1_600_000_000 + user * 1000 + film * 7}`,
+          )
     // Keep the draw fixed. Users beyond the test population only rated
     // movie 7, which has no IMDb id and cannot enter the evaluation.
-    for (let user = mappedUsers + 1; user <= 1100; user++) rows.push(`${user},7,3,1600000000`)
+    for (let user = mappedUsers + 1; user <= 1100; user++)
+      rows.push(`${user},7,3,1600000000`)
     // A repeated rating: the later one wins, an earlier one is ignored.
     rows.push('5,1,1,1600005000', '5,1,5,1500000000')
     return ratings(rows)
@@ -810,9 +937,9 @@ describe('movielens', () => {
       expect(dumpReportYaml([])).toBe('[]\n')
       expect(dumpReportYaml('x')).toBe('x\n...\n')
       expect(dumpReportYaml(null)).toBe('null\n...\n')
-      expect(dumpReportYaml({ a: Number.NaN, b: Infinity, c: -Infinity, d: 1e-5 })).toBe(
-        'a: .nan\nb: .inf\nc: -.inf\nd: 1.0e-05\n',
-      )
+      expect(
+        dumpReportYaml({ a: Number.NaN, b: Infinity, c: -Infinity, d: 1e-5 }),
+      ).toBe('a: .nan\nb: .inf\nc: -.inf\nd: 1.0e-05\n')
     })
 
     test('a key PyYAML would not keep simple, or a line break, is refused', () => {

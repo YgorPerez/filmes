@@ -50,7 +50,12 @@ import {
   type StremioCatalogKey,
   type Vars,
 } from '../../src/index.ts'
-import { suiteFixture, useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
+import {
+  suiteFixture,
+  useFixture,
+  type Fixture,
+  FIXTURE_TODAY,
+} from '../fixture.ts'
 import { TestClock } from 'effect/testing'
 import { recordingsCopy, RECORDINGS } from '../sources/support.ts'
 import { zipOf } from '../imports/zip.ts'
@@ -71,7 +76,11 @@ describe('request reading', () => {
     })
 
   const read = (fixture: Fixture, text: string, owner?: string) =>
-    fixture.ok(readRequest({ text }), undefined, owner === undefined ? undefined : { owner })
+    fixture.ok(
+      readRequest({ text }),
+      undefined,
+      owner === undefined ? undefined : { owner },
+    )
 
   /** The fixture's vocabulary with `pattern` replaced. */
   const breakVocabulary = (fixture: Fixture, pattern: RegExp, by: string) => {
@@ -80,7 +89,8 @@ describe('request reading', () => {
   }
 
   /** Only the request fields, for the cases about one field. */
-  const fields = async (fixture: Fixture, text: string) => (await read(fixture, text)).request
+  const fields = async (fixture: Fixture, text: string) =>
+    (await read(fixture, text)).request
 
   describe('each kind of field alone', () => {
     test('Presentes by name, in the order named', async () => {
@@ -161,11 +171,14 @@ describe('request reading', () => {
       ['não muito longo', 120],
       ['não quero nada muito longo', 120],
       ['algo mais curto', 100],
-    ])('a long film denied: "%s" is at most %i minutes', async (text, minutes) => {
-      expect(await fields(readingFixture(), text)).toEqual({
-        maxDuration: minutes,
-      })
-    })
+    ])(
+      'a long film denied: "%s" is at most %i minutes',
+      async (text, minutes) => {
+        expect(await fields(readingFixture(), text)).toEqual({
+          maxDuration: minutes,
+        })
+      },
+    )
 
     // #1072: the time said wins over the vague phrase, and the receipt says
     // only the time.
@@ -185,7 +198,9 @@ describe('request reading', () => {
       const reading = await read(readingFixture(), 'entre 1h30 e 2h')
 
       expect(reading.request).toEqual({ minDuration: 90, maxDuration: 120 })
-      expect(reading.understood.map((i) => [i.words, i.label])).toEqual([['entre 1h30 e 2h', 'de 1h30 a 2h']])
+      expect(reading.understood.map((i) => [i.words, i.label])).toEqual([
+        ['entre 1h30 e 2h', 'de 1h30 a 2h'],
+      ])
     })
 
     test.each([
@@ -269,28 +284,38 @@ describe('request reading', () => {
       expect(reading.notUnderstood).toEqual(['dublado'])
     })
 
-    test.each(['que ninguém viu', 'nada repetido'])('unseen: "%s"', async (text) => {
-      expect(await fields(readingFixture(), text)).toEqual({ unseen: true })
-    })
+    test.each(['que ninguém viu', 'nada repetido'])(
+      'unseen: "%s"',
+      async (text) => {
+        expect(await fields(readingFixture(), text)).toEqual({ unseen: true })
+      },
+    )
   })
 
   describe('request filters', () => {
-    test.each(['nada violento', 'sem violência', 'sem tiroteio', 'sem sangue'])('"%s" is nada violento (#539)', async (text) => {
-      const reading = await read(readingFixture(), `algo pra hoje, ${text}`)
-
-      expect(reading.request).toEqual({ noViolence: true })
-      expect(reading.understood.map((i) => i.label)).toEqual(['nada violento'])
-    })
-
-    test.each(['das nossas listas', 'da watchlist', 'só da nossa lista', 'da lista de quem quer ver'])(
-      'só das listas: "%s"',
+    test.each(['nada violento', 'sem violência', 'sem tiroteio', 'sem sangue'])(
+      '"%s" is nada violento (#539)',
       async (text) => {
-        const reading = await read(readingFixture(), text)
+        const reading = await read(readingFixture(), `algo pra hoje, ${text}`)
 
-        expect(reading.request).toEqual({ watchlistOnly: true })
-        expect(reading.understood.map((i) => i.label)).toEqual(['só das listas'])
+        expect(reading.request).toEqual({ noViolence: true })
+        expect(reading.understood.map((i) => i.label)).toEqual([
+          'nada violento',
+        ])
       },
     )
+
+    test.each([
+      'das nossas listas',
+      'da watchlist',
+      'só da nossa lista',
+      'da lista de quem quer ver',
+    ])('só das listas: "%s"', async (text) => {
+      const reading = await read(readingFixture(), text)
+
+      expect(reading.request).toEqual({ watchlistOnly: true })
+      expect(reading.understood.map((i) => i.label)).toEqual(['só das listas'])
+    })
   })
 
   describe('request count and attendee', () => {
@@ -318,13 +343,18 @@ describe('request reading', () => {
       const reading = await read(fixture, 'pelo gosto do Teo')
 
       expect(reading.request).toEqual({})
-      expect(reading.ambiguities).toMatchObject([{ field: 'by', words: 'pelo gosto do Teo' }])
+      expect(reading.ambiguities).toMatchObject([
+        { field: 'by', words: 'pelo gosto do Teo' },
+      ])
     })
   })
 
   describe('Parecido', () => {
     test('"Título (ano)" picks the film of that year', async () => {
-      const reading = await read(readingFixture(), 'parecido com Reprise (2004)')
+      const reading = await read(
+        readingFixture(),
+        'parecido com Reprise (2004)',
+      )
 
       expect(reading.request).toEqual({ similar: ['tt9012602'] })
       expect(reading.understood[0]?.words).toBe('Reprise (2004)')
@@ -334,7 +364,9 @@ describe('request reading', () => {
       const reading = await read(readingFixture(), 'tipo Amélie')
 
       expect(reading.request).toEqual({})
-      expect(reading.ambiguities).toEqual([{ field: 'similar', words: 'Amélie', candidates: [] }])
+      expect(reading.ambiguities).toEqual([
+        { field: 'similar', words: 'Amélie', candidates: [] },
+      ])
       expect(reading.notUnderstood).toEqual([])
     })
 
@@ -342,7 +374,9 @@ describe('request reading', () => {
       const reading = await read(readingFixture(), 'entre Reprise e Poeira')
 
       expect(reading.request).toEqual({ similar: ['tt9001904'] })
-      expect(reading.ambiguities).toMatchObject([{ field: 'similar', words: 'Reprise' }])
+      expect(reading.ambiguities).toMatchObject([
+        { field: 'similar', words: 'Reprise' },
+      ])
     })
   })
 
@@ -371,9 +405,9 @@ describe('request reading', () => {
       const reading = await read(fixture, 'nada muito conhecido')
 
       expect(reading.request).toEqual({ moods: ['desconhecido'] })
-      expect(reading.understood.map((i) => [i.field, i.words, i.label])).toEqual([
-        ['moods', 'nada muito conhecido', 'Clima: desconhecido'],
-      ])
+      expect(
+        reading.understood.map((i) => [i.field, i.words, i.label]),
+      ).toEqual([['moods', 'nada muito conhecido', 'Clima: desconhecido']])
       expect(await fields(fixture, 'sem filme famoso')).toEqual({
         moods: ['desconhecido'],
       })
@@ -404,7 +438,11 @@ describe('request reading', () => {
 
     test('fillers that are not a list are invalid_config', async () => {
       const fixture = useFixture()
-      breakVocabulary(fixture, /^fillers = \[/mu, 'fillers = 1\nold_fillers = [')
+      breakVocabulary(
+        fixture,
+        /^fillers = \[/mu,
+        'fillers = 1\nold_fillers = [',
+      )
 
       expect(await fixture.run(readRequest({ text: 'leve' }))).toMatchObject({
         exitCode: 1,
@@ -413,7 +451,9 @@ describe('request reading', () => {
     })
 
     test('a sentence too long is invalid_usage', async () => {
-      const outcome = await useFixture().run(readRequest({ text: 'leve '.repeat(200) }))
+      const outcome = await useFixture().run(
+        readRequest({ text: 'leve '.repeat(200) }),
+      )
 
       expect(outcome).toEqual({
         exitCode: 2,
@@ -428,12 +468,15 @@ describe('request reading', () => {
   })
 
   describe('the Painel in words', () => {
-    test.each(['nada clássico', 'não quero nada pesado', 'sem nada recente'])('"%s" is not read as that end', async (text) => {
-      const reading = await read(readingFixture(), text)
+    test.each(['nada clássico', 'não quero nada pesado', 'sem nada recente'])(
+      '"%s" is not read as that end',
+      async (text) => {
+        const reading = await read(readingFixture(), text)
 
-      expect(reading.request).toEqual({})
-      expect(reading.understood).toEqual([])
-    })
+        expect(reading.request).toEqual({})
+        expect(reading.understood).toEqual([])
+      },
+    )
 
     test('a slider the Painel does not have is invalid_config', async () => {
       const fixture = useFixture()
@@ -456,7 +499,12 @@ describe('request reading', () => {
 
   describe('the Acrescentar', () => {
     test('other people of Com fulano replace the ones there (#649)', () => {
-      expect(withAddition({ attendees: ['bruno'], withPeople: ['Q9000001'] }, { withPeople: ['Q9001902'] })).toEqual({
+      expect(
+        withAddition(
+          { attendees: ['bruno'], withPeople: ['Q9000001'] },
+          { withPeople: ['Q9001902'] },
+        ),
+      ).toEqual({
         attendees: ['bruno'],
         withPeople: ['Q9001902'],
       })
@@ -468,11 +516,14 @@ describe('request reading', () => {
   // Leitura do pedido of a Casa (#489): its name, or "lá em casa" for the
   // Dono's one Casa.
 
-  const householdRead = (fixture: Fixture, text: string, owner = 'bruno') => fixture.ok(readRequest({ text }), {}, { owner })
+  const householdRead = (fixture: Fixture, text: string, owner = 'bruno') =>
+    fixture.ok(readRequest({ text }), {}, { owner })
 
   test('"lá em casa" is the Dono\'s one Casa; with several, each to pick', async () => {
     const fixture = useFixture()
-    expect((await householdRead(fixture, 'algo leve lá em casa')).request).toMatchObject({
+    expect(
+      (await householdRead(fixture, 'algo leve lá em casa')).request,
+    ).toMatchObject({
       household: 'casa-do-bruno',
     })
     await fixture.ok(createHousehold({ name: 'Sítio' }), undefined, {
@@ -493,9 +544,16 @@ describe('request reading', () => {
   })
 
   test('a Casa the Dono is not in does not read', async () => {
-    const reading = await householdRead(useFixture(), 'na Casa do Bruno', 'vera')
+    const reading = await householdRead(
+      useFixture(),
+      'na Casa do Bruno',
+      'vera',
+    )
     expect(reading.request.household).toBeUndefined()
-    expect((await householdRead(useFixture(), 'lá em casa', 'vera')).request.household).toBeUndefined()
+    expect(
+      (await householdRead(useFixture(), 'lá em casa', 'vera')).request
+        .household,
+    ).toBeUndefined()
   })
 })
 
@@ -527,8 +585,15 @@ describe('daily', () => {
   /** A Session of Bruno, Iara and Teo with tonight's film confirmed on the
    * 19th: on the 20th, each of the three is due a Lembrete. */
   const sessionDueOn20 = async (fixture: Fixture) => {
-    const out = await fixture.ok(recommendSession({ attendees: ['dono', 'iara', 'teo'] }), ON('2026-11-19'))
-    await fixture.ok(confirmTonight({ session: out.session.id, film: out.films[0]!.id }), ON('2026-11-19'), { owner: 'bruno' })
+    const out = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara', 'teo'] }),
+      ON('2026-11-19'),
+    )
+    await fixture.ok(
+      confirmTonight({ session: out.session.id, film: out.films[0]!.id }),
+      ON('2026-11-19'),
+      { owner: 'bruno' },
+    )
     return out.session.id
   }
 
@@ -556,7 +621,11 @@ describe('daily', () => {
       Effect.gen(function* () {
         yield* TestClock.setTime(SAO_PAULO_NOON + 3 * 60 * 60 * 1000)
         const reported = yield* Queue.unbounded<NotificationRun | null>()
-        const fiber = yield* Effect.forkChild(notificationSchedule(service.send, (run) => Queue.offerUnsafe(reported, run)))
+        const fiber = yield* Effect.forkChild(
+          notificationSchedule(service.send, (run) =>
+            Queue.offerUnsafe(reported, run),
+          ),
+        )
         const run = yield* Queue.take(reported)
         yield* Fiber.interrupt(fiber)
         return run
@@ -634,7 +703,9 @@ describe('daily', () => {
       importImdb({
         person,
         original: 'WATCHLIST.csv',
-        content: new TextEncoder().encode(`Position,Const,Created,Title\n1,${film},2026-10-01,Filme\n`),
+        content: new TextEncoder().encode(
+          `Position,Const,Created,Title\n1,${film},2026-10-01,Filme\n`,
+        ),
         author: AUTHOR,
       }),
     )
@@ -649,9 +720,14 @@ describe('daily', () => {
       FILMES_HOJE: date,
     })
     offers(recordings, RENT_ONLY)
-    await fixture.ok(setHouseholdServices({ household: CASA, services: [8] }), tmdb('2026-11-20'), { owner: 'bruno' })
+    await fixture.ok(
+      setHouseholdServices({ household: CASA, services: [8] }),
+      tmdb('2026-11-20'),
+      { owner: 'bruno' },
+    )
     await onWatchlist(fixture, 'iara', SAL)
-    const arrivals = async (date: string) => fixture.ok(dueNotifications('arrival'), tmdb(date))
+    const arrivals = async (date: string) =>
+      fixture.ok(dueNotifications('arrival'), tmdb(date))
     return { recordings, tmdb, arrivals }
   }
 
@@ -661,13 +737,19 @@ describe('daily', () => {
       const { recordings, tmdb, arrivals } = await setUp(fixture)
       // TMDB lists Netflix under 1796 too (the recorded services): one name,
       // one service (#938); the Casa stored that id.
-      await fixture.ok(setHouseholdServices({ household: CASA, services: [1796] }), tmdb('2026-11-20'), { owner: 'bruno' })
+      await fixture.ok(
+        setHouseholdServices({ household: CASA, services: [1796] }),
+        tmdb('2026-11-20'),
+        { owner: 'bruno' },
+      )
 
       expect(await arrivals('2026-11-20')).toEqual([])
       offers(recordings, NETFLIX)
       const due = await arrivals('2026-11-28')
 
-      expect(due.map((n) => n.title)).toContain('Sal e Ferrugem chegou na Netflix')
+      expect(due.map((n) => n.title)).toContain(
+        'Sal e Ferrugem chegou na Netflix',
+      )
     })
 
     test('without the TMDB key nothing is checked', async () => {
@@ -694,8 +776,14 @@ describe('daily', () => {
       const casa = `households/${CASA}.md`
       const checks = `household-offers/${CASA}.json`
 
-      await fixture.ok(renameHousehold({ household: CASA, name: 'Casa do Bruno e da Iara' }), {}, { owner: 'bruno' })
-      expect(fixture.docs.read(casa)).toContain('arrivals: {tt9000105: 2026-11-28}\n')
+      await fixture.ok(
+        renameHousehold({ household: CASA, name: 'Casa do Bruno e da Iara' }),
+        {},
+        { owner: 'bruno' },
+      )
+      expect(fixture.docs.read(casa)).toContain(
+        'arrivals: {tt9000105: 2026-11-28}\n',
+      )
       expect(fixture.docs.exists(checks)).toBe(true)
 
       await fixture.ok(
@@ -716,7 +804,8 @@ describe('daily', () => {
   // acts gets one push at once, to the Session link with her chosen.
 
   const subscribeAll = async (fixture: Fixture, people: string[]) => {
-    for (const person of people) await fixture.ok(subscribePush(person, device(`https://push/${person}`)))
+    for (const person of people)
+      await fixture.ok(subscribePush(person, device(`https://push/${person}`)))
   }
 
   const open = async (fixture: Fixture, attendees: string[]) =>
@@ -730,8 +819,12 @@ describe('daily', () => {
       )
     ).session.id
 
-  const invite = (fixture: Fixture, session: string, send: NotificationSend, owner = 'bruno') =>
-    fixture.ok(sendSessionInvites(session, send), {}, { owner })
+  const invite = (
+    fixture: Fixture,
+    session: string,
+    send: NotificationSend,
+    owner = 'bruno',
+  ) => fixture.ok(sendSessionInvites(session, send), {}, { owner })
 
   test('Editar Presentes invites only who came in, and a redo invites no one', async () => {
     const fixture = useFixture()
@@ -742,13 +835,21 @@ describe('daily', () => {
     expect(service.got.map((g) => g.notification.person)).toEqual(['iara'])
 
     // Vera, a Dono among the Presentes, adds Teo: Teo only, in her name.
-    await fixture.ok(editSessionAttendees(session, ['dono', 'iara', 'vera']), {}, { owner: 'bruno' })
-    await fixture.ok(editSessionAttendees(session, ['bruno', 'iara', 'vera', 'teo']), {}, { owner: 'vera' })
+    await fixture.ok(
+      editSessionAttendees(session, ['dono', 'iara', 'vera']),
+      {},
+      { owner: 'bruno' },
+    )
+    await fixture.ok(
+      editSessionAttendees(session, ['bruno', 'iara', 'vera', 'teo']),
+      {},
+      { owner: 'vera' },
+    )
     service.got.length = 0
     await invite(fixture, session, service.send, 'vera')
-    expect(service.got.map((g) => [g.notification.person, g.notification.title])).toEqual([
-      ['teo', 'Vera abriu uma Sessão com você'],
-    ])
+    expect(
+      service.got.map((g) => [g.notification.person, g.notification.title]),
+    ).toEqual([['teo', 'Vera abriu uma Sessão com você']])
 
     // A redo with the same Presentes: no one is new.
     await fixture.ok(
@@ -771,14 +872,18 @@ describe('daily', () => {
     const service = pushService()
 
     await fixture.ok(sendSessionInvites(session, service.send))
-    expect(service.got.map((g) => g.notification.title)).toEqual(['Bruno abriu uma Sessão com você'])
+    expect(service.got.map((g) => g.notification.title)).toEqual([
+      'Bruno abriu uma Sessão com você',
+    ])
   })
 
   test('a told Session invites no one', async () => {
     const fixture = useFixture()
     await subscribeAll(fixture, ['iara'])
     const session = await open(fixture, ['dono', 'iara'])
-    await fixture.ok(recordFeedback({ session, film: 'Pequenos Milagres', ratings: [] }))
+    await fixture.ok(
+      recordFeedback({ session, film: 'Pequenos Milagres', ratings: [] }),
+    )
     const service = pushService()
 
     await invite(fixture, session, service.send)
@@ -827,7 +932,9 @@ describe('daily', () => {
     await fixture.ok(subscribePush('bruno', phone))
 
     expect(await fixture.ok(pushSubscriptions('iara'))).toEqual([])
-    expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([{ ...phone, created_on: '2026-11-20', kinds: null }])
+    expect(await fixture.ok(pushSubscriptions('bruno'))).toEqual([
+      { ...phone, created_on: '2026-11-20', kinds: null },
+    ])
     expect(fixture.docs.exists('push/iara.json')).toBe(false)
   })
 
@@ -846,13 +953,19 @@ describe('daily', () => {
     const fixture = useFixture()
     await fixture.ok(subscribePush('iara', phone))
 
-    const unknownKind = await fixture.run(setPushKinds('iara', phone.endpoint, ['party']))
+    const unknownKind = await fixture.run(
+      setPushKinds('iara', phone.endpoint, ['party']),
+    )
     expect(unknownKind.output).toMatchObject({
       error: { code: 'invalid_usage' },
     })
-    const notHers = await fixture.run(setPushKinds('bruno', phone.endpoint, ['reminder']))
+    const notHers = await fixture.run(
+      setPushKinds('bruno', phone.endpoint, ['reminder']),
+    )
     expect(notHers.output).toMatchObject({ error: { code: 'not_found' } })
-    const subscribeUnknown = await fixture.run(subscribePush('iara', { ...laptop, kinds: ['party'] }))
+    const subscribeUnknown = await fixture.run(
+      subscribePush('iara', { ...laptop, kinds: ['party'] }),
+    )
     expect(subscribeUnknown.output).toMatchObject({
       error: { code: 'invalid_usage' },
     })
@@ -862,9 +975,11 @@ describe('daily', () => {
     const fixture = useFixture()
     fixture.docs.write('push/iara.json', '[{"endpoint": 1}]')
 
-    expect((await fixture.run(pushSubscriptions('iara'))).output).toMatchObject({
-      error: { code: 'invalid_data' },
-    })
+    expect((await fixture.run(pushSubscriptions('iara'))).output).toMatchObject(
+      {
+        error: { code: 'invalid_data' },
+      },
+    )
   })
 
   test('a missing Pessoa is not_found', async () => {
@@ -875,7 +990,8 @@ describe('daily', () => {
       await fixture.run(unsubscribePush('ninguem', phone.endpoint)),
       await fixture.run(setPushKinds('ninguem', phone.endpoint, [])),
     ]
-    for (const { output } of outcomes) expect(output).toMatchObject({ error: { code: 'not_found' } })
+    for (const { output } of outcomes)
+      expect(output).toMatchObject({ error: { code: 'not_found' } })
   })
 })
 
@@ -891,12 +1007,16 @@ describe('stremio', () => {
 
   const CASA = 'tt9000602'
 
-  const dayAfter = (days: number) => new Date(Date.parse(FIXTURE_TODAY) + days * 86_400_000).toISOString().slice(0, 10)
+  const dayAfter = (days: number) =>
+    new Date(Date.parse(FIXTURE_TODAY) + days * 86_400_000)
+      .toISOString()
+      .slice(0, 10)
 
   /** Vars of an engine whose Hoje is `days` after the fixture's. */
   const on = (days: number) => ({ FILMES_HOJE: dayAfter(days) })
 
-  const connect = async (fixture: Fixture, person = 'teo') => (await fixture.ok(stremioConnect({ person }))).token
+  const connect = async (fixture: Fixture, person = 'teo') =>
+    (await fixture.ok(stremioConnect({ person }))).token
 
   const questions = async (fixture: Fixture, days: number, person = 'teo') =>
     (await fixture.ok(stremioQuestions({ person }), on(days))).questions
@@ -940,8 +1060,12 @@ describe('stremio', () => {
       expect((await fixture.run(stremioOwner(token))).output).toMatchObject({
         error: { code: 'unknown_target' },
       })
-      expect((await fixture.ok(stremioStatus({ person: 'teo' }))).connected).toBe(false)
-      expect((await questions(fixture, 1)).map((q) => q.film)).toEqual([MILAGRES])
+      expect(
+        (await fixture.ok(stremioStatus({ person: 'teo' }))).connected,
+      ).toBe(false)
+      expect((await questions(fixture, 1)).map((q) => q.film)).toEqual([
+        MILAGRES,
+      ])
     })
 
     test('a file in the folder that is not a link is skipped', async () => {
@@ -963,7 +1087,9 @@ describe('stremio', () => {
 
     test('a Pessoa taken out takes her link with her', async () => {
       const fixture = useFixture()
-      await fixture.ok(personCreate({ name: 'Zeca', aliases: [], owner: false }))
+      await fixture.ok(
+        personCreate({ name: 'Zeca', aliases: [], owner: false }),
+      )
       const token = await connect(fixture, 'zeca')
 
       await fixture.ok(personDelete({ person: 'zeca' }))
@@ -983,14 +1109,18 @@ describe('stremio', () => {
 
       await fixture.ok(stremioOpened({ token, film: MILAGRES }))
 
-      expect(await fixture.ok(recommend({ attendees: ['teo'] }))).toEqual(before)
+      expect(await fixture.ok(recommend({ attendees: ['teo'] }))).toEqual(
+        before,
+      )
       expect(await fixture.ok(personView('teo'))).toEqual(page)
     })
 
     test('an unknown token is unknown_target', async () => {
       const fixture = useFixture()
 
-      const out = await fixture.run(stremioOpened({ token: 'nope', film: MILAGRES }))
+      const out = await fixture.run(
+        stremioOpened({ token: 'nope', film: MILAGRES }),
+      )
 
       expect(out.output).toMatchObject({ error: { code: 'unknown_target' } })
     })
@@ -1001,7 +1131,10 @@ describe('stremio', () => {
       await fixture.ok(stremioOpened({ token, film: MILAGRES }))
       await fixture.ok(stremioOpened({ token, film: CASA }), on(2))
 
-      expect((await questions(fixture, 3)).map((q) => q.film)).toEqual([CASA, MILAGRES])
+      expect((await questions(fixture, 3)).map((q) => q.film)).toEqual([
+        CASA,
+        MILAGRES,
+      ])
       expect((await questions(fixture, 8)).map((q) => q.film)).toEqual([CASA])
       expect(await questions(fixture, 10)).toEqual([])
     })
@@ -1023,7 +1156,10 @@ describe('stremio', () => {
       )
       const page = await fixture.ok(personView('teo'))
 
-      const out = await fixture.ok(stremioAnswer({ person: 'teo', film: MILAGRES, rating: 8 }), on(1))
+      const out = await fixture.ok(
+        stremioAnswer({ person: 'teo', film: MILAGRES, rating: 8 }),
+        on(1),
+      )
 
       expect(out.seen).toBe(true)
       expect(await fixture.ok(personView('teo'))).toEqual(page)
@@ -1035,7 +1171,10 @@ describe('stremio', () => {
       await fixture.ok(stremioOpened({ token, film: MILAGRES }))
       const page = await fixture.ok(personView('teo'))
 
-      const out = await fixture.ok(stremioAnswer({ person: 'teo', film: MILAGRES }), on(1))
+      const out = await fixture.ok(
+        stremioAnswer({ person: 'teo', film: MILAGRES }),
+        on(1),
+      )
 
       expect(out.seen).toBe(false)
       expect(await questions(fixture, 2)).toEqual([])
@@ -1047,8 +1186,13 @@ describe('stremio', () => {
       const token = await connect(fixture)
       await fixture.ok(stremioOpened({ token, film: MILAGRES }))
 
-      const sameDay = await fixture.run(stremioAnswer({ person: 'teo', film: MILAGRES, rating: 8 }))
-      const offScale = await fixture.run(stremioAnswer({ person: 'teo', film: MILAGRES, rating: 11 }), on(1))
+      const sameDay = await fixture.run(
+        stremioAnswer({ person: 'teo', film: MILAGRES, rating: 8 }),
+      )
+      const offScale = await fixture.run(
+        stremioAnswer({ person: 'teo', film: MILAGRES, rating: 11 }),
+        on(1),
+      )
 
       expect(sameDay.output).toMatchObject({
         error: { code: 'unknown_target' },
@@ -1070,7 +1214,12 @@ describe('stremio', () => {
 
   const TMDB = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
 
-  const catalog = async (fixture: Fixture, token: string, key: StremioCatalogKey, vars: Vars = {}) =>
+  const catalog = async (
+    fixture: Fixture,
+    token: string,
+    key: StremioCatalogKey,
+    vars: Vars = {},
+  ) =>
     (
       await fixture.ok(stremioCatalog({ token, catalog: key }), {
         ...TMDB,
@@ -1078,13 +1227,16 @@ describe('stremio', () => {
       })
     ).films
 
-  const catalogsConnect = async (fixture: Fixture, person: string) => (await fixture.ok(stremioConnect({ person }))).token
+  const catalogsConnect = async (fixture: Fixture, person: string) =>
+    (await fixture.ok(stremioConnect({ person }))).token
 
   describe('Stremio catalogs', () => {
     test('Recomendados pra você is her Para você shelf', async () => {
       const fixture = useFixture()
       const token = await catalogsConnect(fixture, 'teo')
-      const forYou = (await fixture.ok(shelves({ person: 'teo' }))).shelves.find((s) => s.key === 'for_you')!
+      const forYou = (
+        await fixture.ok(shelves({ person: 'teo' }))
+      ).shelves.find((s) => s.key === 'for_you')!
 
       const films = await catalog(fixture, token, 'recommended')
 
@@ -1118,14 +1270,19 @@ describe('stremio', () => {
           person: 'teo',
           original: 'letterboxd-teo.zip',
           content: zipOf([
-            ['watchlist.csv', 'Date,Name,Year,Letterboxd URI\n2024-10-01,Jardim Suspenso,2017,https://boxd.it/9b1\n'],
+            [
+              'watchlist.csv',
+              'Date,Name,Year,Letterboxd URI\n2024-10-01,Jardim Suspenso,2017,https://boxd.it/9b1\n',
+            ],
           ]),
           author: AUTHOR,
         }),
       )
       const bruno = await catalogsConnect(fixture, 'bruno')
 
-      expect((await catalog(fixture, token, 'watchlist')).map((f) => f.id)).toEqual(['tt9000301'])
+      expect(
+        (await catalog(fixture, token, 'watchlist')).map((f) => f.id),
+      ).toEqual(['tt9000301'])
       expect(await catalog(fixture, bruno, 'watchlist')).toEqual([])
     })
 
@@ -1134,33 +1291,48 @@ describe('stremio', () => {
       const token = await catalogsConnect(fixture, 'teo')
       const rosa = await catalogsConnect(fixture, 'rosa')
       expect(await catalog(fixture, token, 'session')).toEqual([])
-      const out = await fixture.ok(recommendSession({ attendees: ['dono', 'teo'], count: 3 }))
+      const out = await fixture.ok(
+        recommendSession({ attendees: ['dono', 'teo'], count: 3 }),
+      )
 
       const films = await catalog(fixture, token, 'session')
 
       expect(films.map((f) => f.id)).toEqual(out.films.map((f) => f.id))
       // Rosa is not in it.
       expect(await catalog(fixture, rosa, 'session')).toEqual([])
-      await fixture.ok(recordFeedback({ session: out.session.id, film: out.films[0]!.id }))
+      await fixture.ok(
+        recordFeedback({ session: out.session.id, film: out.films[0]!.id }),
+      )
       expect(await catalog(fixture, token, 'session')).toEqual([])
     })
 
     test('the confirmed Hoje é este comes first in Sessão de hoje', async () => {
       const fixture = useFixture()
       const token = await catalogsConnect(fixture, 'teo')
-      const out = await fixture.ok(recommendSession({ attendees: ['bruno', 'teo'], count: 3 }))
+      const out = await fixture.ok(
+        recommendSession({ attendees: ['bruno', 'teo'], count: 3 }),
+      )
       const last = out.films.at(-1)!
 
-      await fixture.ok(confirmTonight({ session: out.session.id, film: last.id }), {}, { owner: 'bruno' })
+      await fixture.ok(
+        confirmTonight({ session: out.session.id, film: last.id }),
+        {},
+        { owner: 'bruno' },
+      )
       const films = await catalog(fixture, token, 'session')
 
-      expect(films.map((f) => f.id)).toEqual([last.id, ...out.films.slice(0, -1).map((f) => f.id)])
+      expect(films.map((f) => f.id)).toEqual([
+        last.id,
+        ...out.films.slice(0, -1).map((f) => f.id),
+      ])
     })
 
     test('an unknown token is unknown_target', async () => {
       const fixture = useFixture()
 
-      const out = await fixture.run(stremioCatalog({ token: 'nope', catalog: 'watchlist' }))
+      const out = await fixture.run(
+        stremioCatalog({ token: 'nope', catalog: 'watchlist' }),
+      )
 
       expect(out.output).toMatchObject({ error: { code: 'unknown_target' } })
     })

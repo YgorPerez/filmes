@@ -1,4 +1,12 @@
-import { appendFileSync, cpSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
+import {
+  appendFileSync,
+  cpSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  mkdirSync,
+} from 'node:fs'
 import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
@@ -22,7 +30,8 @@ describe('rebuild', () => {
 
   const errorOf = (outcome: Outcome<unknown>) => {
     expect(outcome.exitCode).not.toBe(0)
-    return (outcome.output as { error: { code: string; message: string } }).error
+    return (outcome.output as { error: { code: string; message: string } })
+      .error
   }
 
   /** A fixture with no database, as Python's `cli` (not `banco`). */
@@ -32,14 +41,22 @@ describe('rebuild', () => {
     return fixture
   }
 
-  const rows = async (fixture: Fixture, sql: string) => (await fixture.ok(consult(sql))).rows
+  const rows = async (fixture: Fixture, sql: string) =>
+    (await fixture.ok(consult(sql))).rows
 
   /** Every table, its rows sorted. */
   async function content(fixture: Fixture) {
-    const tables = await rows(fixture, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+    const tables = await rows(
+      fixture,
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+    )
     const all: Record<string, string[]> = {}
     for (const [table] of tables)
-      all[String(table)] = (await rows(fixture, `SELECT * FROM "${String(table)}"`)).map((row) => JSON.stringify(row)).sort()
+      all[String(table)] = (
+        await rows(fixture, `SELECT * FROM "${String(table)}"`)
+      )
+        .map((row) => JSON.stringify(row))
+        .sort()
     return all
   }
 
@@ -57,13 +74,20 @@ describe('rebuild', () => {
 
     const lines = readFileSync(join(CATALOG, 'filmes.csv'), 'utf8').split('\n')
     const csvRows = lines.filter((line) => line !== '').length - 1
-    expect(await rows(fixture, 'SELECT count(*) FROM filmes')).toEqual([[csvRows]])
+    expect(await rows(fixture, 'SELECT count(*) FROM filmes')).toEqual([
+      [csvRows],
+    ])
   })
 
   test('loads the Donos from filmes-dados', async () => {
     const fixture = useFixture()
 
-    expect(await rows(fixture, 'SELECT slug, nome FROM pessoas WHERE dono = 1 ORDER BY slug')).toEqual([
+    expect(
+      await rows(
+        fixture,
+        'SELECT slug, nome FROM pessoas WHERE dono = 1 ORDER BY slug',
+      ),
+    ).toEqual([
       ['bruno', 'Bruno'],
       ['vera', 'Vera'],
     ])
@@ -72,10 +96,27 @@ describe('rebuild', () => {
   test('the genome reads as loaded, from compact tables and no free pages (#891)', async () => {
     const fixture = useFixture()
 
-    expect(await rows(fixture, "SELECT * FROM genoma WHERE filme_id = 'tt9001103' AND tag = 'feel-good'")).toEqual([
-      ['genoma:cd6879d4afbb', 'tt9001103', 'feel-good', 0.85, 'Tag Genome 2021', '2021-12-30'],
+    expect(
+      await rows(
+        fixture,
+        "SELECT * FROM genoma WHERE filme_id = 'tt9001103' AND tag = 'feel-good'",
+      ),
+    ).toEqual([
+      [
+        'genoma:cd6879d4afbb',
+        'tt9001103',
+        'feel-good',
+        0.85,
+        'Tag Genome 2021',
+        '2021-12-30',
+      ],
     ])
-    expect(await rows(fixture, "SELECT type FROM sqlite_master WHERE name = 'genoma'")).toEqual([['view']])
+    expect(
+      await rows(
+        fixture,
+        "SELECT type FROM sqlite_master WHERE name = 'genoma'",
+      ),
+    ).toEqual([['view']])
     const db = new DatabaseSync(fixture.database, { readOnly: true })
     try {
       expect(db.prepare('PRAGMA freelist_count').get()).toEqual({
@@ -95,11 +136,15 @@ describe('rebuild', () => {
     const names = Object.keys(result.tables)
     expect(names).toEqual([...names].sort())
     expect(names).not.toContain('sqlite_sequence')
-    expect(result.tables['filmes']).toBe((await rows(fixture, 'SELECT count(*) FROM filmes'))[0]?.[0])
+    expect(result.tables['filmes']).toBe(
+      (await rows(fixture, 'SELECT count(*) FROM filmes'))[0]?.[0],
+    )
     expect(result.tables['faixas_etarias']).toBeGreaterThan(0)
     expect(result.tables['normas_tags_movielens']).toBeGreaterThan(0)
     // No temporary file is left next to the database.
-    expect(readdirSync(fixture.root).filter((f) => f.endsWith('.novo'))).toEqual([])
+    expect(
+      readdirSync(fixture.root).filter((f) => f.endsWith('.novo')),
+    ).toEqual([])
   })
 
   test('leaves one file, in WAL mode, and drops what the old one left beside it', async () => {
@@ -111,7 +156,9 @@ describe('rebuild', () => {
     await fixture.ok(rebuild)
 
     const name = basename(fixture.database)
-    expect(readdirSync(fixture.root).filter((file) => file.startsWith(name))).toEqual([name])
+    expect(
+      readdirSync(fixture.root).filter((file) => file.startsWith(name)),
+    ).toEqual([name])
     const db = new DatabaseSync(fixture.database, { readOnly: true })
     try {
       expect(db.prepare('PRAGMA journal_mode').get()).toEqual({
@@ -130,10 +177,12 @@ describe('rebuild', () => {
     await fixture.ok(rebuild)
 
     expect(await content(fixture)).toEqual(first)
-    expect(await rows(fixture, "SELECT fato_id FROM notas WHERE filme_id = 'tt9000101' ORDER BY fato_id")).toEqual([
-      ['notas:42f3753649c9'],
-      ['notas:baca9076ca89'],
-    ])
+    expect(
+      await rows(
+        fixture,
+        "SELECT fato_id FROM notas WHERE filme_id = 'tt9000101' ORDER BY fato_id",
+      ),
+    ).toEqual([['notas:42f3753649c9'], ['notas:baca9076ca89']])
     expect(first['filmes']?.length).toBeGreaterThan(0)
     expect(first['notas']?.length).toBeGreaterThan(0)
     expect(first['arestas']?.length).toBeGreaterThan(0)
@@ -143,11 +192,19 @@ describe('rebuild', () => {
     const fixture = useFixture()
     const catalog = catalogCopy(fixture)
     const file = join(catalog, 'filmes.csv')
-    writeFileSync(file, readFileSync(file, 'utf8').replace('tt9000101,O Farol de Areia,', 'tt9000101,"O Farol" de Areia,'))
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace(
+        'tt9000101,O Farol de Areia,',
+        'tt9000101,"O Farol" de Areia,',
+      ),
+    )
 
     await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
 
-    expect(await rows(fixture, "SELECT titulo FROM filmes WHERE id = 'tt9000101'")).toEqual([['O Farol de Areia']])
+    expect(
+      await rows(fixture, "SELECT titulo FROM filmes WHERE id = 'tt9000101'"),
+    ).toEqual([['O Farol de Areia']])
   })
 
   describe('a catalog the schema does not take is refused and the database stays', () => {
@@ -173,7 +230,11 @@ describe('rebuild', () => {
       ],
       [
         'a row SQLite refuses',
-        (catalog) => appendFileSync(join(catalog, 'filmes.csv'), 'tt9000101,Outro,2001,90,5000,7.5,film,\n'),
+        (catalog) =>
+          appendFileSync(
+            join(catalog, 'filmes.csv'),
+            'tt9000101,Outro,2001,90,5000,7.5,film,\n',
+          ),
         /^filmes\.csv, linha \d+: UNIQUE constraint failed: filmes\.id$/,
       ],
     ])('%s', async (_name, change, message) => {
@@ -182,12 +243,16 @@ describe('rebuild', () => {
       change(catalog)
       const before = readFileSync(fixture.database)
 
-      const error = errorOf(await fixture.run(rebuild, { FILMES_CATALOGO: catalog }))
+      const error = errorOf(
+        await fixture.run(rebuild, { FILMES_CATALOGO: catalog }),
+      )
 
       expect(error.code).toBe('invalid_catalog')
       expect(error.message).toMatch(message)
       expect(readFileSync(fixture.database).equals(before)).toBe(true)
-      expect(readdirSync(fixture.root).filter((f) => f.endsWith('.novo'))).toEqual([])
+      expect(
+        readdirSync(fixture.root).filter((f) => f.endsWith('.novo')),
+      ).toEqual([])
     })
 
     test('no catalog folder', async () => {
@@ -195,9 +260,13 @@ describe('rebuild', () => {
       const missing = join(fixture.root, 'nada')
       // With no filmes.csv the dumps are read (the database is outside the
       // repo here), and the config's manifest pins dumps the folder lacks.
-      const error = errorOf(await fixture.run(rebuild, { FILMES_CATALOGO: missing }))
+      const error = errorOf(
+        await fixture.run(rebuild, { FILMES_CATALOGO: missing }),
+      )
       expect(error.code).toBe('invalid_versions')
-      expect(error.message).toMatch(new RegExp(`: dump fixado ausente: ${missing}/[0-9a-f]{64}/`))
+      expect(error.message).toMatch(
+        new RegExp(`: dump fixado ausente: ${missing}/[0-9a-f]{64}/`),
+      )
     })
   })
 
@@ -217,7 +286,10 @@ describe('rebuild', () => {
     const error = errorOf(
       await fixture.run(rebuild, {
         FILMES_CATALOGO: join(fixture.root, 'dumps'),
-        FILMES_BANCO: join(ROOT, 'node_modules/.cache/filmes-rebuild-test.sqlite'),
+        FILMES_BANCO: join(
+          ROOT,
+          'node_modules/.cache/filmes-rebuild-test.sqlite',
+        ),
       }),
     )
 
@@ -258,7 +330,8 @@ describe('catalog dumps', () => {
     readonly vars: Record<string, string>
   }
 
-  const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+  const sha256 = (bytes: Buffer) =>
+    createHash('sha256').update(bytes).digest('hex')
 
   const SOURCES: Record<string, readonly [string, string]> = {
     'ml-32m.zip': ['MovieLens ml-32m', '2023-10-13'],
@@ -270,18 +343,26 @@ describe('catalog dumps', () => {
    * ZIP. */
   const dumpOf = (folder: string, file: string): [string, Buffer] => {
     const bytes = readFileSync(join(folder, file))
-    return file.endsWith('.zip') ? [file, bytes] : [`${file}.gz`, gzipSync(bytes)]
+    return file.endsWith('.zip')
+      ? [file, bytes]
+      : [`${file}.gz`, gzipSync(bytes)]
   }
 
   /** Pins dumps under `<root>/dumps` and writes `<root>/versions.json`. */
-  function pin(root: string, dumps: ReadonlyArray<readonly [string, Buffer]>): { catalog: string; manifest: string } {
+  function pin(
+    root: string,
+    dumps: ReadonlyArray<readonly [string, Buffer]>,
+  ): { catalog: string; manifest: string } {
     const catalog = join(root, 'dumps')
     const entries: Record<string, unknown> = {}
     for (const [name, bytes] of dumps) {
       const hash = sha256(bytes)
       mkdirSync(join(catalog, hash), { recursive: true })
       writeFileSync(join(catalog, hash, name), bytes)
-      const [source, date] = SOURCES[name] ?? [name.startsWith('title.') ? 'IMDb' : 'QLever', '2026-11-20']
+      const [source, date] = SOURCES[name] ?? [
+        name.startsWith('title.') ? 'IMDb' : 'QLever',
+        '2026-11-20',
+      ]
       entries[name] = {
         bytes: bytes.length,
         date,
@@ -296,7 +377,11 @@ describe('catalog dumps', () => {
   }
 
   /** The recorded catalog dumps, pinned; `edit` changes the list first. */
-  function usePinnedDumps(edit?: (dumps: Array<readonly [string, Buffer]>) => Array<readonly [string, Buffer]>): Pinned {
+  function usePinnedDumps(
+    edit?: (
+      dumps: Array<readonly [string, Buffer]>,
+    ) => Array<readonly [string, Buffer]>,
+  ): Pinned {
     const fixture = useFixture()
     rmSync(fixture.database)
     const folder = join(RECORDED, 'catalogo')
@@ -326,11 +411,13 @@ describe('catalog dumps', () => {
     return (sql: string) => rows(pinned, sql)
   }
 
-  const rows = async (pinned: Pinned, sql: string) => (await pinned.fixture.ok(consult(sql), pinned.vars)).rows
+  const rows = async (pinned: Pinned, sql: string) =>
+    (await pinned.fixture.ok(consult(sql), pinned.vars)).rows
 
   const errorOf = (outcome: Outcome<unknown>) => {
     expect(outcome.exitCode).toBe(1)
-    return (outcome.output as { error: { code: string; message: string } }).error
+    return (outcome.output as { error: { code: string; message: string } })
+      .error
   }
 
   interface ZipOptions {
@@ -415,7 +502,10 @@ describe('catalog dumps', () => {
       end64.writeBigUInt64LE(BigInt(offset), 48)
       const locator = Buffer.alloc(20)
       locator.writeUInt32LE(0x07064b50, 0)
-      locator.writeBigUInt64LE(BigInt(prefix.length + offset + directory.length), 8)
+      locator.writeBigUInt64LE(
+        BigInt(prefix.length + offset + directory.length),
+        8,
+      )
       locator.writeUInt32LE(1, 16)
       records.push(end64, locator)
     }
@@ -430,8 +520,16 @@ describe('catalog dumps', () => {
   }
 
   /** A ZIP, as `ZipFile(..., "w").writestr` makes (stored by default). */
-  function zip(members: Record<string, string>, options: ZipOptions = {}): Buffer {
-    const { method = 0, flags = 0, prefix = Buffer.alloc(0), zip64 = false } = options
+  function zip(
+    members: Record<string, string>,
+    options: ZipOptions = {},
+  ): Buffer {
+    const {
+      method = 0,
+      flags = 0,
+      prefix = Buffer.alloc(0),
+      zip64 = false,
+    } = options
     const locals: Buffer[] = [prefix]
     const central: Buffer[] = []
     let offset = 0
@@ -463,7 +561,9 @@ describe('catalog dumps', () => {
   test('takes a manifest without the IMDb episodes (#507)', async () => {
     const query = await rebuilt(usePinnedDumps(without('title.episode.tsv.gz')))
 
-    expect(await query("SELECT count(*) FROM filmes WHERE kind = 'show'")).toEqual([[2]])
+    expect(
+      await query("SELECT count(*) FROM filmes WHERE kind = 'show'"),
+    ).toEqual([[2]])
     expect(await query('SELECT count(*) FROM episodios')).toEqual([[0]])
   })
 
@@ -471,16 +571,23 @@ describe('catalog dumps', () => {
     const pinned = usePinnedDumps()
     await rebuilt(pinned)
 
-    const output = await pinned.fixture.ok(recommend({ attendees: ['dono'] }), pinned.vars)
+    const output = await pinned.fixture.ok(
+      recommend({ attendees: ['dono'] }),
+      pinned.vars,
+    )
 
-    const genres = Object.fromEntries(output.films.map((film) => [film.id, film.genres]))
+    const genres = Object.fromEntries(
+      output.films.map((film) => [film.id, film.genres]),
+    )
     expect(genres['tt0133093']).toEqual(['Ação', 'Ficção científica'])
     expect(genres['tt0108052']).toEqual(['Biografia', 'Drama', 'História'])
   })
 
   /** A dump replaced by other bytes, pinned under its new hash. */
-  const replacing = (name: string, bytes: Buffer) => (dumps: Array<readonly [string, Buffer]>) =>
-    dumps.map((dump) => (dump[0] === name ? ([name, bytes] as const) : dump))
+  const replacing =
+    (name: string, bytes: Buffer) =>
+    (dumps: Array<readonly [string, Buffer]>) =>
+      dumps.map((dump) => (dump[0] === name ? ([name, bytes] as const) : dump))
 
   const internalError = async (pinned: Pinned) => {
     const error = errorOf(await pinned.fixture.run(rebuild, pinned.vars))
@@ -489,15 +596,26 @@ describe('catalog dumps', () => {
   }
 
   test('a ZIP without a member the loading reads is an error', async () => {
-    const pinned = usePinnedDumps(replacing('ml-32m.zip', zip({ 'ml-32m/links.csv': 'movieId,imdbId\n' })))
+    const pinned = usePinnedDumps(
+      replacing('ml-32m.zip', zip({ 'ml-32m/links.csv': 'movieId,imdbId\n' })),
+    )
 
-    expect(await internalError(pinned)).toContain("There is no item named 'ml-32m/ratings.csv' in the archive")
+    expect(await internalError(pinned)).toContain(
+      "There is no item named 'ml-32m/ratings.csv' in the archive",
+    )
   })
 
   test('a SPARQL result without results.bindings is an error', async () => {
-    const pinned = usePinnedDumps(replacing('wikidata-series.json.gz', gzipSync('{"results":{"other":[]}}')))
+    const pinned = usePinnedDumps(
+      replacing(
+        'wikidata-series.json.gz',
+        gzipSync('{"results":{"other":[]}}'),
+      ),
+    )
 
-    expect(await internalError(pinned)).toContain('resultado SPARQL ausente ou incompleto')
+    expect(await internalError(pinned)).toContain(
+      'resultado SPARQL ausente ou incompleto',
+    )
   })
 
   test.each([
@@ -565,10 +683,12 @@ describe('update', () => {
 
   const errorOf = (outcome: Outcome<unknown>) => {
     expect(outcome.exitCode).toBe(1)
-    return (outcome.output as { error: { code: string; message: string } }).error
+    return (outcome.output as { error: { code: string; message: string } })
+      .error
   }
 
-  const rows = async (catalog: Catalog, sql: string) => (await catalog.fixture.ok(consult(sql), catalog.vars)).rows
+  const rows = async (catalog: Catalog, sql: string) =>
+    (await catalog.fixture.ok(consult(sql), catalog.vars)).rows
 
   test('what it pins is what rebuild reads', async () => {
     const catalog = useCatalog()
@@ -576,7 +696,9 @@ describe('update', () => {
 
     await catalog.fixture.ok(rebuild, catalog.vars)
 
-    expect(await rows(catalog, 'SELECT id, kind FROM filmes ORDER BY id')).toEqual([
+    expect(
+      await rows(catalog, 'SELECT id, kind FROM filmes ORDER BY id'),
+    ).toEqual([
       ['tt0000009', 'film'],
       ['tt0017839', 'film'],
       ['tt0108052', 'film'],
@@ -588,7 +710,11 @@ describe('update', () => {
   })
 
   /** The update over the recordings with one of them replaced by `bytes`. */
-  async function failWithRecording(catalog: Catalog, name: string, bytes: string | Buffer) {
+  async function failWithRecording(
+    catalog: Catalog,
+    name: string,
+    bytes: string | Buffer,
+  ) {
     const recordings = copyRecordings(catalog.fixture)
     writeFileSync(join(recordings, 'catalogo', name), bytes)
     return errorOf(
@@ -600,21 +726,26 @@ describe('update', () => {
   }
 
   test('an IMDb dump shorter than its header fails', async () => {
-    expect(await failWithRecording(useCatalog(), 'title.basics.tsv', 'tcon')).toEqual({
+    expect(
+      await failWithRecording(useCatalog(), 'title.basics.tsv', 'tcon'),
+    ).toEqual({
       code: 'update_failed',
       message: 'cabeçalho inesperado em title.basics.tsv.gz',
     })
   })
 
-  test.each(['{"editions":[{"festival":"Cannes"}]}', '{"editions":[null]}', '{"films":[]}'])(
-    'a competitions dump of another shape fails (#411): %s',
-    async (dump) => {
-      expect(await failWithRecording(useCatalog(), 'wikipedia-competicoes.json', dump)).toEqual({
-        code: 'update_failed',
-        message: 'wikipedia-competicoes.json.gz fora do formato',
-      })
-    },
-  )
+  test.each([
+    '{"editions":[{"festival":"Cannes"}]}',
+    '{"editions":[null]}',
+    '{"films":[]}',
+  ])('a competitions dump of another shape fails (#411): %s', async (dump) => {
+    expect(
+      await failWithRecording(useCatalog(), 'wikipedia-competicoes.json', dump),
+    ).toEqual({
+      code: 'update_failed',
+      message: 'wikipedia-competicoes.json.gz fora do formato',
+    })
+  })
 
   // Tmdb extras
 
@@ -665,7 +796,11 @@ describe('update', () => {
    * (none when empty), one backdrop and one BR alternative title; with
    * `similarity` null, the shape cached before #1403 (no keywords nor
    * recommendations asked). */
-  const extras = (rating: string, title: string, similarity: Similarity | null = NO_SIMILARITY) =>
+  const extras = (
+    rating: string,
+    title: string,
+    similarity: Similarity | null = NO_SIMILARITY,
+  ) =>
     JSON.stringify({
       ...(similarity === null
         ? {}
@@ -704,7 +839,9 @@ describe('update', () => {
         ],
       },
       images: {
-        backdrops: [{ iso_639_1: null, file_path: '/fundo.jpg', vote_average: 5 }],
+        backdrops: [
+          { iso_639_1: null, file_path: '/fundo.jpg', vote_average: 5 },
+        ],
       },
       alternative_titles: {
         titles: [{ iso_3166_1: 'BR', title }],
@@ -723,7 +860,9 @@ describe('update', () => {
     writeFileSync(
       join(tmdb, `find-${SCHINDLER}-pt-BR.json`),
       JSON.stringify({
-        movie_results: [{ id: 424, title: 'A Lista', original_title: "Schindler's List" }],
+        movie_results: [
+          { id: 424, title: 'A Lista', original_title: "Schindler's List" },
+        ],
       }),
     )
     writeFileSync(join(tmdb, 'extras-424.json'), extras('18', 'Lista'))
@@ -737,18 +876,28 @@ describe('update', () => {
         parts: [{ id: 603 }, { id: 64003 }, { id: 64002 }],
       }),
     )
-    writeFileSync(join(tmdb, 'externos-64003.json'), JSON.stringify({ id: 64003, imdb_id: MISS_JERRY }))
+    writeFileSync(
+      join(tmdb, 'externos-64003.json'),
+      JSON.stringify({ id: 64003, imdb_id: MISS_JERRY }),
+    )
     return tmdb
   }
 
   /** An empty catalog, the recordings copied, Matrix with the TMDB BR
    * certification `matrix` and Schindler's List (which has Wikidata's
    * ClassInd) with a TMDB 18. */
-  function tmdbExtras(fixture: Fixture, matrix: string, similarity: Similarity | null = MATRIX_SIMILARITY) {
+  function tmdbExtras(
+    fixture: Fixture,
+    matrix: string,
+    similarity: Similarity | null = MATRIX_SIMILARITY,
+  ) {
     const tmdb = writeRecordings(fixture.root)
     const recordings = join(fixture.root, 'recordings')
     const writeMatrix = (with_: Similarity | null) =>
-      writeFileSync(join(tmdb, 'extras-603.json'), extras(matrix, 'Matrix: o filme', with_))
+      writeFileSync(
+        join(tmdb, 'extras-603.json'),
+        extras(matrix, 'Matrix: o filme', with_),
+      )
     writeMatrix(similarity)
     const catalog = join(fixture.root, 'dumps')
     const manifest = join(fixture.root, 'versions.json')
@@ -762,7 +911,8 @@ describe('update', () => {
       await fixture.ok(update(), vars)
       await fixture.ok(rebuild, vars)
     }
-    const query = async (sql: string) => (await fixture.ok(consult(sql), vars)).rows
+    const query = async (sql: string) =>
+      (await fixture.ok(consult(sql), vars)).rows
     const pinned = async () => {
       const { dumps } = JSON.parse(readFileSync(manifest, 'utf8')) as {
         dumps: Record<string, { sha256: string; source: string }>
@@ -798,7 +948,10 @@ describe('update', () => {
   test('a film rated 16 only by TMDB is out for a child of 10', async () => {
     const run = matrixExtras()
 
-    const output = await run.fixture.ok(recommend({ attendees: ['dono'], child: 10 }), run.vars)
+    const output = await run.fixture.ok(
+      recommend({ attendees: ['dono'], child: 10 }),
+      run.vars,
+    )
 
     expect(output.films.map((film) => film.id)).not.toContain(MATRIX)
   })
@@ -824,12 +977,18 @@ describe('update', () => {
   test("the collection holds every film of the Catálogo TMDB puts in it, a Candidato's or not (#1408)", async () => {
     const run = matrixExtras()
 
-    expect(await run.query('SELECT filme_id, colecao_id, nome FROM colecoes_tmdb ORDER BY filme_id')).toEqual([
+    expect(
+      await run.query(
+        'SELECT filme_id, colecao_id, nome FROM colecoes_tmdb ORDER BY filme_id',
+      ),
+    ).toEqual([
       [MISS_JERRY, 2344, 'Matrix - Coleção'],
       [MATRIX, 2344, 'Matrix - Coleção'],
     ])
     const page = await run.fixture.ok(filmPage({ id: MATRIX }), run.vars)
-    expect(page.tmdbCollection?.films.map((film) => film.id)).toEqual([MISS_JERRY])
+    expect(page.tmdbCollection?.films.map((film) => film.id)).toEqual([
+      MISS_JERRY,
+    ])
   })
 
   // Tmdb titles
@@ -857,7 +1016,10 @@ describe('update', () => {
       cpSync(join(RECORDED, folder), join(recordings, folder), {
         recursive: true,
       })
-    writeFileSync(join(recordings, 'tmdb', 'find-tt0108052-pt-BR.json'), found(schindler, "Schindler's List"))
+    writeFileSync(
+      join(recordings, 'tmdb', 'find-tt0108052-pt-BR.json'),
+      found(schindler, "Schindler's List"),
+    )
     const catalog = join(fixture.root, 'dumps')
     const manifest = join(fixture.root, 'versions.json')
     const vars = {
@@ -868,7 +1030,10 @@ describe('update', () => {
     }
     const brTitles = async () => {
       await fixture.ok(rebuild, vars)
-      const { rows } = await fixture.ok(consult('SELECT id, titulo_br FROM filmes ORDER BY id'), vars)
+      const { rows } = await fixture.ok(
+        consult('SELECT id, titulo_br FROM filmes ORDER BY id'),
+        vars,
+      )
       return Object.fromEntries(rows)
     }
     return { fixture, catalog, manifest, vars, brTitles }

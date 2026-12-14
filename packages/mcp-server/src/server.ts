@@ -1,4 +1,10 @@
-import { KIND_IN_BODY, STRENGTH_IN_BODY, type AdminJobs, type Engine, type EvaluationProgress } from '@filmes/engine'
+import {
+  KIND_IN_BODY,
+  STRENGTH_IN_BODY,
+  type AdminJobs,
+  type Engine,
+  type EvaluationProgress,
+} from '@filmes/engine'
 import { Effect } from 'effect'
 import { McpServer, type ServerContext } from '@modelcontextprotocol/server'
 import { isAdmin, type Tool, type ToolContext } from './tool.ts'
@@ -258,7 +264,8 @@ export const SERVER_INFO = { name: 'filmes', version: '0.2.0' }
 export const ADMIN_ONLY = {
   error: {
     code: 'admin_only',
-    message: 'só uma Pessoa com admin: true no repo de dados usa esta ferramenta',
+    message:
+      'só uma Pessoa com admin: true no repo de dados usa esta ferramenta',
   },
 } as const
 
@@ -266,7 +273,10 @@ export const ADMIN_ONLY = {
  * the edge's Link da Sessão. */
 const contextOf = (
   ctx: ServerContext,
-  { sessionLink, adminJobs }: Pick<McpServerOptions, 'sessionLink' | 'adminJobs'>,
+  {
+    sessionLink,
+    adminJobs,
+  }: Pick<McpServerOptions, 'sessionLink' | 'adminJobs'>,
 ): ToolContext => {
   const token = ctx.mcpReq._meta?.progressToken
   return {
@@ -294,10 +304,14 @@ const SERVER_PATH = /(?:\/[^\s/'"`]+){2,}\/?/gu
  * message, and only the last folder says anything
  * to them (#277). */
 const withoutPaths = (output: unknown): unknown => {
-  if (typeof output !== 'object' || output === null || !('error' in output)) return output
+  if (typeof output !== 'object' || output === null || !('error' in output))
+    return output
   const { error } = output as { error: { message?: unknown } }
   if (typeof error.message !== 'string') return output
-  const message = error.message.replaceAll(SERVER_PATH, (path) => path.split('/').findLast(Boolean) ?? path)
+  const message = error.message.replaceAll(
+    SERVER_PATH,
+    (path) => path.split('/').findLast(Boolean) ?? path,
+  )
   return { ...output, error: { ...error, message } }
 }
 
@@ -342,9 +356,13 @@ export function createMcpServer({
         }
         if (tool.admin && admin === undefined) {
           const allowed = await engine.run(isAdmin, options)
-          if (allowed.exitCode !== 0 || !allowed.output) return answer(ADMIN_ONLY, true)
+          if (allowed.exitCode !== 0 || !allowed.output)
+            return answer(ADMIN_ONLY, true)
         }
-        const outcome = await engine.run(tool.run(input as never, contextOf(ctx, { sessionLink, adminJobs })), options)
+        const outcome = await engine.run(
+          tool.run(input as never, contextOf(ctx, { sessionLink, adminJobs })),
+          options,
+        )
         return answer(outcome.output, outcome.exitCode !== 0)
       },
     )

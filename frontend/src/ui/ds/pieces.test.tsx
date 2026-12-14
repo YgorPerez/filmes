@@ -6,7 +6,13 @@ import { Button } from './button'
 import { buttonClass } from './button-class'
 import { EmptyState } from './notice'
 import { Select, TextField } from './field'
-import { FilmHeader, FilmHeaderSkeleton, FilmRow, FilmRowSkeleton, EvidenceText } from './film-header'
+import {
+  FilmHeader,
+  FilmHeaderSkeleton,
+  FilmRow,
+  FilmRowSkeleton,
+  EvidenceText,
+} from './film-header'
 import { Poster, PosterCard, PosterCardSkeleton } from './poster'
 import { formatNota } from './nota'
 import { Sheet } from './sheet'
@@ -32,18 +38,40 @@ describe('pieces', () => {
   describe('design system pieces', () => {
     it('marks the current tab, and none outside the four', () => {
       render(<TabBar current="friends" hrefs={HREFS} />)
-      expect(screen.getByRole('link', { name: 'Amigos' }).getAttribute('aria-current')).toBe('page')
-      expect(screen.getByRole('link', { name: 'Hoje' }).getAttribute('aria-current')).toBeNull()
+      expect(
+        screen
+          .getByRole('link', { name: 'Amigos' })
+          .getAttribute('aria-current'),
+      ).toBe('page')
+      expect(
+        screen.getByRole('link', { name: 'Hoje' }).getAttribute('aria-current'),
+      ).toBeNull()
       cleanup()
       render(<TabBar hrefs={HREFS} />)
       expect(document.querySelector('[aria-current]')).toBeNull()
     })
 
     it('opens a row as a link, or ends it with an action', () => {
-      render(<FilmRow title="Central do Brasil" facts="1998" reason="Deu 10 de 10." predicted={8.4} href="/f" />)
-      expect(screen.getByRole('link').textContent).toContain('8,4 previsto para você')
+      render(
+        <FilmRow
+          title="Central do Brasil"
+          facts="1998"
+          reason="Deu 10 de 10."
+          predicted={8.4}
+          href="/f"
+        />,
+      )
+      expect(screen.getByRole('link').textContent).toContain(
+        '8,4 previsto para você',
+      )
       cleanup()
-      render(<FilmRow title="Central do Brasil" href="/f" end={<Button>Já vi</Button>} />)
+      render(
+        <FilmRow
+          title="Central do Brasil"
+          href="/f"
+          end={<Button>Já vi</Button>}
+        />,
+      )
       expect(screen.getByRole('button', { name: 'Já vi' })).toBeTruthy()
       cleanup()
       render(<FilmRow title="Central do Brasil" end={<Button>Já vi</Button>} />)
@@ -53,7 +81,9 @@ describe('pieces', () => {
 
     it('draws a poster from its image, or the title without one', () => {
       render(<Poster src="/p.jpg" title="Parasita" priority />)
-      expect(document.querySelector('img')?.getAttribute('loading')).toBe('eager')
+      expect(document.querySelector('img')?.getAttribute('loading')).toBe(
+        'eager',
+      )
       cleanup()
       render(<Poster title="Parasita" />)
       expect(screen.getByText('Parasita')).toBeTruthy()
@@ -63,7 +93,13 @@ describe('pieces', () => {
 
   describe('design system pieces, second part', () => {
     it('shows a card with its seal, and its skeleton', () => {
-      render(<PosterCard href="/f" seal="Novo" film={{ title: 'Corra!', year: 2017, runtime: '1h 44' }} />)
+      render(
+        <PosterCard
+          href="/f"
+          seal="Novo"
+          film={{ title: 'Corra!', year: 2017, runtime: '1h 44' }}
+        />,
+      )
       expect(screen.getByRole('link').textContent).toContain('2017 · 1h 44')
       expect(screen.getByText('Novo')).toBeTruthy()
       render(<PosterCardSkeleton />)
@@ -85,11 +121,15 @@ describe('pieces', () => {
           }}
         />,
       )
-      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Amélie')
+      expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+        'Amélie',
+      )
       expect(screen.getByText('IMDb · 800 mil votos')).toBeTruthy()
       expect(screen.getByText('previsto')).toBeTruthy()
       cleanup()
-      render(<FilmHeader film={{ title: 'Amélie', facts: '2001', imdb: 8.3 }} />)
+      render(
+        <FilmHeader film={{ title: 'Amélie', facts: '2001', imdb: 8.3 }} />,
+      )
       expect(screen.getByText('IMDb')).toBeTruthy()
       render(<FilmHeaderSkeleton />)
     })
@@ -99,25 +139,51 @@ describe('pieces', () => {
     it('describes a field by its hint, or by its error', () => {
       render(<TextField label="Nome" hint="Até 100 letras." />)
       const field = screen.getByRole('textbox', { name: 'Nome' })
-      const hint = document.getElementById(field.getAttribute('aria-describedby') ?? '')
+      const hint = document.getElementById(
+        field.getAttribute('aria-describedby') ?? '',
+      )
       expect(hint?.textContent).toBe('Até 100 letras.')
       cleanup()
       render(<TextField label="Nome" icon="search" error="Escreva um nome." />)
-      expect(screen.getByRole('textbox').getAttribute('aria-invalid')).toBe('true')
+      expect(screen.getByRole('textbox').getAttribute('aria-invalid')).toBe(
+        'true',
+      )
       cleanup()
-      render(<Select label="Ordem" error="Escolha." options={[{ value: 'a', label: 'A' }]} />)
-      expect(screen.getByRole('combobox', { name: 'Ordem' }).getAttribute('aria-invalid')).toBe('true')
+      render(
+        <Select
+          label="Ordem"
+          error="Escolha."
+          options={[{ value: 'a', label: 'A' }]}
+        />,
+      )
+      expect(
+        screen
+          .getByRole('combobox', { name: 'Ordem' })
+          .getAttribute('aria-invalid'),
+      ).toBe('true')
       cleanup()
       render(<Select label="Ordem" options={[{ value: 'a', label: 'A' }]} />)
-      expect(screen.getByRole('combobox').getAttribute('aria-describedby')).toBeNull()
+      expect(
+        screen.getByRole('combobox').getAttribute('aria-describedby'),
+      ).toBeNull()
     })
 
     it('runs the toast’s action and closes it', async () => {
       const onAction = vi.fn<() => void>()
       const onClose = vi.fn<() => void>()
-      render(<Toast message="Feito." tone="ok" action="Desfazer" onAction={onAction} onClose={onClose} />)
+      render(
+        <Toast
+          message="Feito."
+          tone="ok"
+          action="Desfazer"
+          onAction={onAction}
+          onClose={onClose}
+        />,
+      )
       await userEvent.click(screen.getByRole('button', { name: 'Desfazer' }))
-      await userEvent.click(screen.getByRole('button', { name: 'Fechar aviso' }))
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Fechar aviso' }),
+      )
       expect(onAction).toHaveBeenCalledOnce()
       expect(onClose).toHaveBeenCalledOnce()
     })
@@ -128,7 +194,14 @@ describe('pieces', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       try {
         const onClose = vi.fn<() => void>()
-        render(<Toast message="Tirei Anos 1990." action="Desfazer" onClose={onClose} closeAfter={6000} />)
+        render(
+          <Toast
+            message="Tirei Anos 1990."
+            action="Desfazer"
+            onClose={onClose}
+            closeAfter={6000}
+          />,
+        )
         fireEvent.focus(screen.getByRole('button', { name: 'Desfazer' }))
         vi.advanceTimersByTime(10_000)
         expect(onClose).not.toHaveBeenCalled()
@@ -197,7 +270,9 @@ describe('pieces', () => {
       // Down by the section's distance, less the body's own padding.
       expect(body.scrollTop).toBe(584)
       expect(dialog.scrollTop).toBe(0)
-      expect(screen.getByRole('button', { hidden: true, name: 'Fechar' })).toBeTruthy()
+      expect(
+        screen.getByRole('button', { hidden: true, name: 'Fechar' }),
+      ).toBeTruthy()
     })
 
     it('takes the focus into the sheet when it opens (#1060)', () => {
@@ -237,7 +312,9 @@ describe('pieces', () => {
     })
 
     it('merges a caller’s class over a button’s, and lays out the rest', () => {
-      expect(buttonClass({ variant: 'quiet', className: 'px-0' })).toContain('px-0')
+      expect(buttonClass({ variant: 'quiet', className: 'px-0' })).toContain(
+        'px-0',
+      )
       render(
         <EmptyState icon="friends" title="Ninguém ainda">
           Siga alguém.
@@ -263,32 +340,55 @@ describe('evidence-line', () => {
 
   afterEach(cleanup)
 
-  const titles = (text: string) => [...render(<EvidenceText text={text} />).container.querySelectorAll('cite')].map((cite) => cite.textContent)
+  const titles = (text: string) =>
+    [
+      ...render(<EvidenceText text={text} />).container.querySelectorAll(
+        'cite',
+      ),
+    ].map((cite) => cite.textContent)
 
   describe('EvidenceText', () => {
     it('sets each film title apart, without its year', () => {
-      expect(titles('deu 8,5 de 10 a 50% (2011), também com Anjelica Huston')).toEqual(['50%'])
-      expect(titles('deu 6 de 10 a O Farol de Areia (2012); das 50 pessoas que deram 8 ou mais a ele, 30% deram 8 ou mais a este')).toEqual([
-        'O Farol de Areia',
-      ])
-      expect(titles('disse que ama Fronteira, Parte 1 (2008), também com Davi Couto')).toEqual(['Fronteira, Parte 1'])
       expect(
-        titles('dirigido por Helena Prado, como 3 filmes a que deu nota alta: O Farol de Areia (2012), Maré Baixa (2015) e Cidade de Vidro (2018)'),
+        titles('deu 8,5 de 10 a 50% (2011), também com Anjelica Huston'),
+      ).toEqual(['50%'])
+      expect(
+        titles(
+          'deu 6 de 10 a O Farol de Areia (2012); das 50 pessoas que deram 8 ou mais a ele, 30% deram 8 ou mais a este',
+        ),
+      ).toEqual(['O Farol de Areia'])
+      expect(
+        titles(
+          'disse que ama Fronteira, Parte 1 (2008), também com Davi Couto',
+        ),
+      ).toEqual(['Fronteira, Parte 1'])
+      expect(
+        titles(
+          'dirigido por Helena Prado, como 3 filmes a que deu nota alta: O Farol de Areia (2012), Maré Baixa (2015) e Cidade de Vidro (2018)',
+        ),
       ).toEqual(['O Farol de Areia', 'Maré Baixa', 'Cidade de Vidro'])
     })
 
     it('sets the first of a long list apart too (#1348)', () => {
-      expect(titles('do gênero drama, como 12 filmes a que deu nota alta, entre eles Fronteira (2008), Maré Baixa (2015) e Cais (2010)')).toEqual([
-        'Fronteira',
-        'Maré Baixa',
-        'Cais',
-      ])
+      expect(
+        titles(
+          'do gênero drama, como 12 filmes a que deu nota alta, entre eles Fronteira (2008), Maré Baixa (2015) e Cais (2010)',
+        ),
+      ).toEqual(['Fronteira', 'Maré Baixa', 'Cais'])
     })
 
     it('keeps the whole text, and a line with no film as it is', () => {
-      const { container } = render(<EvidenceText text="deu 8,5 de 10 a 50% (2011), também com Anjelica Huston" />)
-      expect(container.textContent).toBe('deu 8,5 de 10 a 50% (2011), também com Anjelica Huston')
-      expect(titles('3 pessoas de gosto parecido deram 9,6 de 10 em média a este filme')).toEqual([])
+      const { container } = render(
+        <EvidenceText text="deu 8,5 de 10 a 50% (2011), também com Anjelica Huston" />,
+      )
+      expect(container.textContent).toBe(
+        'deu 8,5 de 10 a 50% (2011), também com Anjelica Huston',
+      )
+      expect(
+        titles(
+          '3 pessoas de gosto parecido deram 9,6 de 10 em média a este filme',
+        ),
+      ).toEqual([])
     })
   })
 })

@@ -33,9 +33,13 @@ const SHAPES = {
  * both states: a hidden bold copy of a plain text, in `::after`, holds the
  * room without a second node for the screen reader or a query. */
 export function MarkText({ children }: { children: ReactNode }) {
-  if (typeof children !== 'string') return <span className="min-w-0">{children}</span>
+  if (typeof children !== 'string')
+    return <span className="min-w-0">{children}</span>
   return (
-    <span data-text={children} className="grid min-w-0 after:invisible after:h-0 after:font-bold after:content-[attr(data-text)]">
+    <span
+      data-text={children}
+      className="grid min-w-0 after:invisible after:h-0 after:font-bold after:content-[attr(data-text)]"
+    >
       {children}
     </span>
   )
@@ -45,14 +49,19 @@ export function MarkText({ children }: { children: ReactNode }) {
  * chip's own (ink on the light velvet, #1350) at 80%, never a grey of its
  * own (#1281). `CHOSEN_PART_TEXT` for a text, `CHOSEN_PART_LINE` for
  * a line around one (the DONO tag). */
-export const CHOSEN_PART_TEXT = 'group-has-checked/option:text-current group-has-checked/option:opacity-80'
+export const CHOSEN_PART_TEXT =
+  'group-has-checked/option:text-current group-has-checked/option:opacity-80'
 export const CHOSEN_PART_LINE = 'group-has-checked/option:border-current'
 
 /** A quieter line inside an option (the "padrão" of a choice, what a
  * visibility means): `fg-2` while unmarked, the chip's ink at 80% once
  * marked. */
 export function OptionHint({ children }: { children: ReactNode }) {
-  return <span className={`font-normal text-fg-2 ${CHOSEN_PART_TEXT}`}>{children}</span>
+  return (
+    <span className={`font-normal text-fg-2 ${CHOSEN_PART_TEXT}`}>
+      {children}
+    </span>
+  )
 }
 
 export function Option({
@@ -84,17 +93,30 @@ export function Option({
       ? { defaultChecked }
       : {
           checked,
-          onChange: (e: ChangeEvent<HTMLInputElement>) => onChange?.(e.target.checked),
+          onChange: (e: ChangeEvent<HTMLInputElement>) =>
+            onChange?.(e.target.checked),
         }),
-    className: 'absolute -inset-0.5 m-0 size-[calc(100%+4px)] cursor-pointer opacity-0',
+    className:
+      'absolute -inset-0.5 m-0 size-[calc(100%+4px)] cursor-pointer opacity-0',
   }
   return (
     <label
       className={`group/option relative inline-flex min-h-touch cursor-pointer items-center gap-sm border-(length:--border-width-stroke) border-rule-strong bg-surface font-display text-control text-ink select-none has-checked:border-2 ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${SHAPES[shape]}`}
     >
-      {type === 'radio' ? <input type="radio" {...input} /> : <input type="checkbox" {...input} />}
-      <Icon name="check" className="hidden size-4 shrink-0 group-has-checked/option:block" />
-      {shape === 'pill' ? <MarkText>{children}</MarkText> : <span className="min-w-0">{children}</span>}
+      {type === 'radio' ? (
+        <input type="radio" {...input} />
+      ) : (
+        <input type="checkbox" {...input} />
+      )}
+      <Icon
+        name="check"
+        className="hidden size-4 shrink-0 group-has-checked/option:block"
+      />
+      {shape === 'pill' ? (
+        <MarkText>{children}</MarkText>
+      ) : (
+        <span className="min-w-0">{children}</span>
+      )}
     </label>
   )
 }

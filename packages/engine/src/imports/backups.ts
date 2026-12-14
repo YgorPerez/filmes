@@ -13,8 +13,18 @@ import {
 } from '../compat/text.ts'
 import { decodeHTML } from 'entities'
 import { pyDecodeUtf8 } from '../compat/utf8.ts'
-import { engineError, type EngineError, Environment } from '../runtime/EngineError.ts'
-import { CsvDictReader, CsvError, isDay, isImdbRatings, isImdbWatchlist } from './ratings.ts'
+import {
+  engineError,
+  type EngineError,
+  Environment,
+} from '../runtime/EngineError.ts'
+import {
+  CsvDictReader,
+  CsvError,
+  isDay,
+  isImdbRatings,
+  isImdbWatchlist,
+} from './ratings.ts'
 import { Zip, ZipError } from './zip.ts'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, basename } from 'node:path'
@@ -41,7 +51,12 @@ import {
 } from './stored.ts'
 import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
-import { isMapping, pyStrValue, type YamlMapping, type YamlValue } from '../data/yaml.ts'
+import {
+  isMapping,
+  pyStrValue,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
 import { readPeople, resolvePerson, savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 import type { Attribution } from '../recommendation/attributions.ts'
@@ -64,7 +79,13 @@ import { isAppExport, looseMember, isTvTimeBackup } from './tvtime-backup.ts'
 // diary entry, not the film. `reviews.csv` has HTML, commas and line breaks inside quotes, hence a real CSV reader.
 // The `deleted/`, `orphaned/` and `lists/` folders stay out.
 
-export const EXPORT_FILES = ['watched', 'ratings', 'diary', 'reviews', 'watchlist'] as const
+export const EXPORT_FILES = [
+  'watched',
+  'ratings',
+  'diary',
+  'reviews',
+  'watchlist',
+] as const
 export type ExportFile = (typeof EXPORT_FILES)[number]
 
 /** An RSS entry (`letterboxd-rss.ts`). */
@@ -110,11 +131,16 @@ export interface LetterboxdRow {
  * same slug (`id_do_filme`). */
 export const filmKey = (name: string, year: number | null): string => {
   const base = letterboxdSlug(name).slice(0, 80) || 'sem-titulo'
-  const suffix = factId('letterboxd', name, year === null ? null : pyInt(year)).split(':')[1]
+  const suffix = factId(
+    'letterboxd',
+    name,
+    year === null ? null : pyInt(year),
+  ).split(':')[1]
   return year !== null ? `${base}-${year}-${suffix}` : `${base}-${suffix}`
 }
 
-export const rowKey = (row: LetterboxdRow): string => filmKey(row.name, row.year)
+export const rowKey = (row: LetterboxdRow): string =>
+  filmKey(row.name, row.year)
 
 /** The Fato's date: the day she watched it when the export says, else the
  * day she logged it. */
@@ -123,7 +149,9 @@ export const rowDay = (row: LetterboxdRow): string => row.watchedOn ?? row.date
 /** The day of the row's Assistida (#609): the Watched Date of a diary,
  * review or RSS entry; null when the date only says when it was logged. */
 export const rowViewing = (row: LetterboxdRow): string | null =>
-  row.file === 'diary' || row.file === 'reviews' || row.file === RSS_FILE ? row.watchedOn : null
+  row.file === 'diary' || row.file === 'reviews' || row.file === RSS_FILE
+    ? row.watchedOn
+    : null
 
 const invalid = (message: string) => engineError('invalid_file', message)
 
@@ -135,11 +163,13 @@ const findCsvs = (names: readonly string[]): Map<ExportFile, string> => {
     .sort((a, b) => a.depth - b.depth || a.i - b.i)
   for (const { name } of byDepth) {
     const parts = name.split('/')
-    if (parts.length > 2 || parts.slice(0, -1).some((p) => LEFT_OUT.has(p))) continue
+    if (parts.length > 2 || parts.slice(0, -1).some((p) => LEFT_OUT.has(p)))
+      continue
     const last = parts.at(-1) ?? ''
     const base = last.endsWith('.csv') ? last.slice(0, -4) : last
     const file = EXPORT_FILES.find((f) => f === base)
-    if (last.endsWith('.csv') && file !== undefined && !found.has(file)) found.set(file, name)
+    if (last.endsWith('.csv') && file !== undefined && !found.has(file))
+      found.set(file, name)
   }
   return found
 }
@@ -147,13 +177,22 @@ const findCsvs = (names: readonly string[]): Map<ExportFile, string> => {
 const year = (value: string | null, where: string): number | null => {
   const text = pyStrip(value ?? '')
   if (!text) return null
-  if (!/^[0-9]{4}$/.test(text)) throw invalid(`${where}: ano inválido: ${pyReprStr(text)}`)
+  if (!/^[0-9]{4}$/.test(text))
+    throw invalid(`${where}: ano inválido: ${pyReprStr(text)}`)
   return Number(text)
 }
 
 function day(value: string | null, where: string, required: true): string
-function day(value: string | null, where: string, required: false): string | null
-function day(value: string | null, where: string, required: boolean): string | null {
+function day(
+  value: string | null,
+  where: string,
+  required: false,
+): string | null
+function day(
+  value: string | null,
+  where: string,
+  required: boolean,
+): string | null {
   const text = pyStrip(value ?? '')
   if (!text) {
     if (required) throw invalid(`${where}: linha sem data`)
@@ -173,7 +212,8 @@ const rating = (value: string | null, where: string): number | null => {
   } catch {
     throw invalid(`${where}: nota inválida: ${pyReprStr(text)}`)
   }
-  if (!(number >= 0.5 && number <= 5)) throw invalid(`${where}: nota fora de 0,5 a 5: ${pyReprStr(text)}`)
+  if (!(number >= 0.5 && number <= 5))
+    throw invalid(`${where}: nota fora de 0,5 a 5: ${pyReprStr(text)}`)
   return number
 }
 
@@ -189,7 +229,8 @@ const readCsv = (file: ExportFile, text: string): LetterboxdRow[] => {
   const reader = new CsvDictReader(text)
   const columns = new Set(reader.fieldnames ?? [])
   const missing = ['Date', 'Name', 'Year'].filter((c) => !columns.has(c))
-  if (missing.length > 0) throw invalid(`${file}.csv: faltam as colunas ${missing.join(', ')}`)
+  if (missing.length > 0)
+    throw invalid(`${file}.csv: faltam as colunas ${missing.join(', ')}`)
   const rows: LetterboxdRow[] = []
   for (const { row, lineNum } of reader.rows()) {
     const where = `${file}.csv, linha ${lineNum}`
@@ -222,7 +263,10 @@ export const hasLetterboxdWatchlist = (content: Uint8Array): boolean =>
 
 /** The rows of a Letterboxd export (`zip_letterboxd.ler`): `name` is the
  * file's name, for the messages. Throws the `EngineError` Python raised. */
-export const readLetterboxdExport = (name: string, content: Uint8Array): LetterboxdRow[] => {
+export const readLetterboxdExport = (
+  name: string,
+  content: Uint8Array,
+): LetterboxdRow[] => {
   try {
     const zip = new Zip(Buffer.from(content))
     const found = findCsvs(zip.names())
@@ -235,12 +279,18 @@ export const readLetterboxdExport = (name: string, content: Uint8Array): Letterb
       const path = found.get(file)
       if (path === undefined) continue
       const decoded = pyDecodeUtf8(zip.read(path), true)
-      if (decoded.error !== undefined) throw invalid(`${name}: ${decoded.error}`)
+      if (decoded.error !== undefined)
+        throw invalid(`${name}: ${decoded.error}`)
       rows.push(...readCsv(file, decoded.text))
     }
     return rows
   } catch (error) {
-    if (error instanceof ZipError) throw invalid(error.kind === 'bad_zip' ? `${name}: não é um ZIP` : `${name}: ${error.message}`)
+    if (error instanceof ZipError)
+      throw invalid(
+        error.kind === 'bad_zip'
+          ? `${name}: não é um ZIP`
+          : `${name}: ${error.message}`,
+      )
     if (error instanceof CsvError) throw invalid(`${name}: ${error.message}`)
     throw error
   }
@@ -268,24 +318,39 @@ export const RSS_ORIGIN = 'RSS do Letterboxd'
 const TIMEOUT = '20 seconds'
 
 /** The feed of a Letterboxd user. */
-export const letterboxdRssUrl = (user: string): string => `https://letterboxd.com/${user}/rss/`
+export const letterboxdRssUrl = (user: string): string =>
+  `https://letterboxd.com/${user}/rss/`
 
-const missingRss = (user: string) => engineError('missing_rss', `o Letterboxd não tem o usuário ${user} (ou o perfil é privado)`)
+const missingRss = (user: string) =>
+  engineError(
+    'missing_rss',
+    `o Letterboxd não tem o usuário ${user} (ou o perfil é privado)`,
+  )
 
 /** The user's RSS (`baixar`). With FILMES_GRAVACOES it reads
  * `<recordings>/letterboxd/rss-<user>.xml` instead of the network. */
-export const fetchLetterboxdRss = (user: string): Effect.Effect<Uint8Array, EngineError, Environment> =>
+export const fetchLetterboxdRss = (
+  user: string,
+): Effect.Effect<Uint8Array, EngineError, Environment> =>
   Effect.gen(function* () {
     if (!/^[A-Za-z0-9_]+$/.test(user))
-      return yield* engineError('invalid_usage', `usuário do Letterboxd inválido: ${pyReprStr(user)}`)
+      return yield* engineError(
+        'invalid_usage',
+        `usuário do Letterboxd inválido: ${pyReprStr(user)}`,
+      )
     const recordings = (yield* Environment).paths.recordings
     if (recordings !== undefined) {
       const file = join(recordings, 'letterboxd', `rss-${user}.xml`)
-      if (!(yield* Effect.sync(() => existsSync(file)))) return yield* missingRss(user)
+      if (!(yield* Effect.sync(() => existsSync(file))))
+        return yield* missingRss(user)
       return yield* Effect.sync(() => new Uint8Array(readFileSync(file)))
     }
     const fetch = yield* Fetch
-    const unreachable = (reason: string) => engineError('source_unavailable', `não deu para baixar o RSS de ${user}: ${reason}`)
+    const unreachable = (reason: string) =>
+      engineError(
+        'source_unavailable',
+        `não deu para baixar o RSS de ${user}: ${reason}`,
+      )
     return yield* Effect.gen(function* () {
       const response = yield* Effect.tryPromise({
         try: (signal) =>
@@ -297,7 +362,10 @@ export const fetchLetterboxdRss = (user: string): Effect.Effect<Uint8Array, Engi
       })
       if (response.status === 404) return yield* missingRss(user)
       if (response.status >= 400)
-        return yield* engineError('source_unavailable', `o Letterboxd respondeu HTTP ${response.status} ao RSS de ${user}`)
+        return yield* engineError(
+          'source_unavailable',
+          `o Letterboxd respondeu HTTP ${response.status} ao RSS de ${user}`,
+        )
       return yield* Effect.tryPromise({
         try: async () => new Uint8Array(await response.arrayBuffer()),
         catch: (error) => unreachable(networkReason(error)),
@@ -365,28 +433,38 @@ function* iter(element: Element, local: string): Generator<Element> {
   for (const child of element.children) yield* iter(child, local)
 }
 
-const find = (element: Element, uri: string, local: string) => element.children.find((c) => c.uri === uri && c.local === local)
+const find = (element: Element, uri: string, local: string) =>
+  element.children.find((c) => c.uri === uri && c.local === local)
 
-const textOf = (item: Element, uri: string, local: string): string => pyStrip(find(item, uri, local)?.text ?? '')
+const textOf = (item: Element, uri: string, local: string): string =>
+  pyStrip(find(item, uri, local)?.text ?? '')
 
-const letterboxdRssInvalid = (message: string) => engineError('invalid_file', message)
+const letterboxdRssInvalid = (message: string) =>
+  engineError('invalid_file', message)
 
 const letterboxdRssYear = (value: string, where: string): number | null => {
   if (!value) return null
-  if (!/^[0-9]{4}$/.test(value)) throw letterboxdRssInvalid(`${where}: ano inválido: ${pyReprStr(value)}`)
+  if (!/^[0-9]{4}$/.test(value))
+    throw letterboxdRssInvalid(`${where}: ano inválido: ${pyReprStr(value)}`)
   return Number(value)
 }
 
 const published = (value: string, where: string): string => {
   const day = pyEmailDate(value)
-  if (day === null) throw letterboxdRssInvalid(`${where}: data de publicação inválida: ${pyReprStr(value)}`)
+  if (day === null)
+    throw letterboxdRssInvalid(
+      `${where}: data de publicação inválida: ${pyReprStr(value)}`,
+    )
   return day
 }
 
 const watched = (value: string, where: string): string | null => {
   if (!value) return null
   const iso = pyIsoDate(value)
-  if (iso === null) throw letterboxdRssInvalid(`${where}: data do diário inválida: ${pyReprStr(value)}`)
+  if (iso === null)
+    throw letterboxdRssInvalid(
+      `${where}: data do diário inválida: ${pyReprStr(value)}`,
+    )
   return iso
 }
 
@@ -398,22 +476,37 @@ const letterboxdRssRating = (value: string, where: string): number | null => {
   } catch {
     throw letterboxdRssInvalid(`${where}: nota inválida: ${pyReprStr(value)}`)
   }
-  if (!(number >= 0.5 && number <= 5)) throw letterboxdRssInvalid(`${where}: nota fora de 0,5 a 5: ${pyReprStr(value)}`)
+  if (!(number >= 0.5 && number <= 5))
+    throw letterboxdRssInvalid(
+      `${where}: nota fora de 0,5 a 5: ${pyReprStr(value)}`,
+    )
   return number
 }
 
 /** The diary entries and Notas of an RSS copy. `name` is the file's name,
  * for the messages. Throws the `EngineError` Python raised; a malformed XML
  * says the XML parser's own words, not expat's. */
-export const readLetterboxdRss = (name: string, content: Uint8Array): LetterboxdRow[] => {
+export const readLetterboxdRss = (
+  name: string,
+  content: Uint8Array,
+): LetterboxdRow[] => {
   let root: Element
   try {
-    const bytes = content[0] === 0xef && content[1] === 0xbb && content[2] === 0xbf ? content.subarray(3) : content
+    const bytes =
+      content[0] === 0xef && content[1] === 0xbb && content[2] === 0xbf
+        ? content.subarray(3)
+        : content
     root = parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
   } catch (error) {
-    throw letterboxdRssInvalid(`${name}: o RSS não é XML válido (${error instanceof Error ? error.message : String(error)})`)
+    throw letterboxdRssInvalid(
+      `${name}: o RSS não é XML válido (${error instanceof Error ? error.message : String(error)})`,
+    )
   }
-  if (root.uri !== '' || root.local !== 'rss' || find(root, '', 'channel') === undefined)
+  if (
+    root.uri !== '' ||
+    root.local !== 'rss' ||
+    find(root, '', 'channel') === undefined
+  )
     throw letterboxdRssInvalid(`${name}: não parece um RSS do Letterboxd`)
   const rows: LetterboxdRow[] = []
   for (const item of iter(root, 'item')) {
@@ -427,7 +520,10 @@ export const readLetterboxdRss = (name: string, content: Uint8Array): Letterboxd
       year: letterboxdRssYear(textOf(item, LETTERBOXD, 'filmYear'), where),
       date: published(textOf(item, '', 'pubDate'), where),
       watchedOn: watched(textOf(item, LETTERBOXD, 'watchedDate'), where),
-      rating: letterboxdRssRating(textOf(item, LETTERBOXD, 'memberRating'), where),
+      rating: letterboxdRssRating(
+        textOf(item, LETTERBOXD, 'memberRating'),
+        where,
+      ),
       rewatch: textOf(item, LETTERBOXD, 'rewatch') === 'Yes',
       review: null,
       tags: [],
@@ -469,7 +565,8 @@ const SERIES =
 
 const isNetflixSeries = (title: string): boolean => SERIES.test(title)
 
-const netflixHistoryInvalid = (message: string) => engineError('invalid_file', message)
+const netflixHistoryInvalid = (message: string) =>
+  engineError('invalid_file', message)
 
 const netflixHistoryTextOf = (content: Uint8Array): string | null => {
   const decoded = pyDecodeUtf8(content, true)
@@ -490,7 +587,11 @@ const headerOf = (text: string): readonly string[] | null => {
 const isNetflixHistory = (content: Uint8Array): boolean => {
   const text = netflixHistoryTextOf(content)
   const header = text === null ? null : headerOf(text)
-  return header !== null && header.length === COLUMNS.length && COLUMNS.every((column, i) => header[i] === column)
+  return (
+    header !== null &&
+    header.length === COLUMNS.length &&
+    COLUMNS.every((column, i) => header[i] === column)
+  )
 }
 
 const ISO = /^([0-9]{4})[-/.]([0-9]{1,2})[-/.]([0-9]{1,2})$/
@@ -545,31 +646,41 @@ const rowOf = (title: string, date: string): LetterboxdRow => ({
 /** The film rows of the file, in its order, and the series rows counted.
  * `name` is the file's name, for the messages; a file that is no Netflix
  * history, or a row without a title or a date, throws `invalid_file`. */
-export const readNetflixHistory = (name: string, content: Uint8Array): NetflixHistory => {
+export const readNetflixHistory = (
+  name: string,
+  content: Uint8Array,
+): NetflixHistory => {
   const text = netflixHistoryTextOf(content)
   if (text === null || !isNetflixHistory(content))
-    throw netflixHistoryInvalid(`${name}: não é o histórico da Netflix (um CSV com as colunas Title e Date)`)
+    throw netflixHistoryInvalid(
+      `${name}: não é o histórico da Netflix (um CSV com as colunas Title e Date)`,
+    )
   try {
-    const read = [...new CsvDictReader(text).rows()].map(({ row, lineNum }) => ({
-      line: lineNum,
-      title: (row.get('Title') ?? '').trim(),
-      date: (row.get('Date') ?? '').trim(),
-    }))
+    const read = [...new CsvDictReader(text).rows()].map(
+      ({ row, lineNum }) => ({
+        line: lineNum,
+        title: (row.get('Title') ?? '').trim(),
+        date: (row.get('Date') ?? '').trim(),
+      }),
+    )
     const dmy = dayFirst(read.map((r) => r.date))
     const rows: LetterboxdRow[] = []
     let series = 0
     for (const { line, title, date } of read) {
       if (title === '' && date === '') continue
       const where = `${name}, linha ${line}`
-      if (title === '') throw netflixHistoryInvalid(`${where}: linha sem título`)
+      if (title === '')
+        throw netflixHistoryInvalid(`${where}: linha sem título`)
       const day = dayOf(date, dmy)
-      if (day === null) throw netflixHistoryInvalid(`${where}: data inválida (${date})`)
+      if (day === null)
+        throw netflixHistoryInvalid(`${where}: data inválida (${date})`)
       if (isNetflixSeries(title)) series += 1
       else rows.push(rowOf(title, day))
     }
     return { rows, series }
   } catch (error) {
-    if (error instanceof CsvError) throw netflixHistoryInvalid(`${name}: CSV inválido`)
+    if (error instanceof CsvError)
+      throw netflixHistoryInvalid(`${name}: CSV inválido`)
     throw error
   }
 }
@@ -609,7 +720,11 @@ interface SimklRow {
   readonly watchedOn: string | null
 }
 
-const DATE_FIELDS = ['last_watched_at', 'user_rated_at', 'added_to_watchlist_at'] as const
+const DATE_FIELDS = [
+  'last_watched_at',
+  'user_rated_at',
+  'added_to_watchlist_at',
+] as const
 
 /** Simkl's "I don't remember" instant, as `pyIsoInstantUtc` gives it. */
 const DONT_REMEMBER = '1970-01-01T00:00:01.000000+00:00'
@@ -617,14 +732,16 @@ const DONT_REMEMBER = '1970-01-01T00:00:01.000000+00:00'
 const TCONST = /^tt[0-9]+$/
 const TMDB_ID = /^[1-9][0-9]*$/
 
-const simklBackupInvalid = (message: string) => engineError('invalid_file', message)
+const simklBackupInvalid = (message: string) =>
+  engineError('invalid_file', message)
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
 const isObject = (value: Json | undefined): value is { [key: string]: Json } =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const isZip = (content: Uint8Array): boolean => content[0] === 0x50 && content[1] === 0x4b
+const isZip = (content: Uint8Array): boolean =>
+  content[0] === 0x50 && content[1] === 0x4b
 
 /** The JSON of the bytes, or null when they are not UTF-8 JSON. */
 const simklBackupParse = (content: Uint8Array): Json | null => {
@@ -643,11 +760,17 @@ const simklBackupParse = (content: Uint8Array): Json | null => {
 
 /** A backup's top level: its films are in `movies` or `anime`. */
 const isBackup = (json: Json | null): json is { [key: string]: Json } =>
-  isObject(json) && (Array.isArray(json['movies']) || Array.isArray(json['anime']))
+  isObject(json) &&
+  (Array.isArray(json['movies']) || Array.isArray(json['anime']))
 
 /** The member of the ZIP that holds the backup, if any. */
 const backupMember = (zip: Zip) =>
-  zip.members().find((member) => !member.name.endsWith('/') && posixName(member.name) === BACKUP_FILE)
+  zip
+    .members()
+    .find(
+      (member) =>
+        !member.name.endsWith('/') && posixName(member.name) === BACKUP_FILE,
+    )
 
 /** Whether the bytes are a Simkl backup: the bare JSON, or a ZIP with
  * `SimklBackup.json`. The import page's one file field takes it too (#163). */
@@ -662,10 +785,16 @@ const isSimklBackup = (content: Uint8Array): boolean => {
 }
 
 /** The extension the kept copy takes. */
-const simklExtension = (content: Uint8Array): 'zip' | 'json' => (isZip(content) ? 'zip' : 'json')
+const simklExtension = (content: Uint8Array): 'zip' | 'json' =>
+  isZip(content) ? 'zip' : 'json'
 
 const tmdbId = (value: Json | undefined): string | null => {
-  const text = typeof value === 'string' ? value : typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : null
+  const text =
+    typeof value === 'string'
+      ? value
+      : typeof value === 'number' && Number.isSafeInteger(value)
+        ? String(value)
+        : null
   return text !== null && TMDB_ID.test(text) ? text : null
 }
 
@@ -679,22 +808,31 @@ const filmOf = (data: Json | undefined): SimklFilm => {
     year: typeof year === 'number' && Number.isInteger(year) ? year : null,
     imdb: typeof imdb === 'string' && TCONST.test(imdb) ? imdb : null,
     tmdb: tmdbId(ids['tmdb']),
-    simkl: typeof simkl === 'number' && Number.isSafeInteger(simkl) ? simkl : null,
+    simkl:
+      typeof simkl === 'number' && Number.isSafeInteger(simkl) ? simkl : null,
   }
 }
 
 /** The day of one date field, null when absent or "I don't remember"; a
  * date that does not read is `invalid_file`. */
-const fieldDay = (entry: { [key: string]: Json }, field: string, where: string): string | null => {
+const fieldDay = (
+  entry: { [key: string]: Json },
+  field: string,
+  where: string,
+): string | null => {
   const value = entry[field]
   if (value === undefined || value === null) return null
   const instant = typeof value === 'string' ? pyIsoInstantUtc(value) : null
-  if (instant === null) throw simklBackupInvalid(`${where}: data inválida em ${field}`)
+  if (instant === null)
+    throw simklBackupInvalid(`${where}: data inválida em ${field}`)
   return instant === DONT_REMEMBER ? null : instant.slice(0, 10)
 }
 
 /** The first day of the entry's date fields. */
-const simklBackupDayOf = (entry: { [key: string]: Json }, where: string): string | null => {
+const simklBackupDayOf = (
+  entry: { [key: string]: Json },
+  where: string,
+): string | null => {
   for (const field of DATE_FIELDS) {
     const day = fieldDay(entry, field, where)
     if (day !== null) return day
@@ -702,17 +840,35 @@ const simklBackupDayOf = (entry: { [key: string]: Json }, where: string): string
   return null
 }
 
-const simklBackupRowOf = (entry: Json, data: Json | undefined, where: string): SimklRow | null => {
-  if (!isObject(entry)) throw simklBackupInvalid(`${where}: era esperado um objeto`)
+const simklBackupRowOf = (
+  entry: Json,
+  data: Json | undefined,
+  where: string,
+): SimklRow | null => {
+  if (!isObject(entry))
+    throw simklBackupInvalid(`${where}: era esperado um objeto`)
   const rated = entry['user_rating']
   let rating: number | null = null
   if (rated !== undefined && rated !== null) {
-    if (typeof rated !== 'number' || !Number.isInteger(rated) || rated < 1 || rated > 10)
-      throw simklBackupInvalid(`${where}: nota fora da escala inteira de 1 a 10`)
+    if (
+      typeof rated !== 'number' ||
+      !Number.isInteger(rated) ||
+      rated < 1 ||
+      rated > 10
+    )
+      throw simklBackupInvalid(
+        `${where}: nota fora da escala inteira de 1 a 10`,
+      )
     rating = rated / 2
   }
   const kind: SimklRowKind | null =
-    rating !== null ? 'rating' : entry['status'] === 'completed' ? 'seen' : entry['status'] === 'plantowatch' ? 'watchlist' : null
+    rating !== null
+      ? 'rating'
+      : entry['status'] === 'completed'
+        ? 'seen'
+        : entry['status'] === 'plantowatch'
+          ? 'watchlist'
+          : null
   if (kind === null) return null
   return {
     film: filmOf(data),
@@ -730,16 +886,25 @@ const rowsOf = (file: string, json: { [key: string]: Json }): SimklRow[] => {
   const list = (key: string): Json[] => {
     const value = json[key]
     if (value === undefined || value === null) return []
-    if (!Array.isArray(value)) throw simklBackupInvalid(`${file}: ${key} deveria ser uma lista`)
+    if (!Array.isArray(value))
+      throw simklBackupInvalid(`${file}: ${key} deveria ser uma lista`)
     return value
   }
   list('movies').forEach((entry, index) => {
-    const row = simklBackupRowOf(entry, isObject(entry) ? entry['movie'] : undefined, `${file}, movies, item ${index + 1}`)
+    const row = simklBackupRowOf(
+      entry,
+      isObject(entry) ? entry['movie'] : undefined,
+      `${file}, movies, item ${index + 1}`,
+    )
     if (row !== null) rows.push(row)
   })
   list('anime').forEach((entry, index) => {
     if (!isObject(entry) || entry['anime_type'] !== 'movie') return
-    const row = simklBackupRowOf(entry, entry['movie'] ?? entry['show'], `${file}, anime, item ${index + 1}`)
+    const row = simklBackupRowOf(
+      entry,
+      entry['movie'] ?? entry['show'],
+      `${file}, anime, item ${index + 1}`,
+    )
     if (row !== null) rows.push(row)
   })
   return rows
@@ -753,18 +918,26 @@ const readSimklBackup = (name: string, content: Uint8Array): SimklRow[] => {
   if (isZip(content)) {
     try {
       const member = backupMember(new Zip(Buffer.from(content)))
-      if (member === undefined) throw simklBackupInvalid(`${name}: ZIP sem o ${BACKUP_FILE} do Simkl`)
+      if (member === undefined)
+        throw simklBackupInvalid(`${name}: ZIP sem o ${BACKUP_FILE} do Simkl`)
       file = member.name
       bytes = member.read()
     } catch (error) {
-      if (error instanceof ZipError || (error instanceof Error && error.message.startsWith('NotImplementedError')))
+      if (
+        error instanceof ZipError ||
+        (error instanceof Error &&
+          error.message.startsWith('NotImplementedError'))
+      )
         throw simklBackupInvalid(`${name}: ZIP do Simkl inválido`)
       throw error
     }
   }
   const json = simklBackupParse(bytes)
   if (json === null) throw simklBackupInvalid(`${file}: JSON do Simkl inválido`)
-  if (!isBackup(json)) throw simklBackupInvalid(`${file}: JSON sem movies nem anime de um backup do Simkl`)
+  if (!isBackup(json))
+    throw simklBackupInvalid(
+      `${file}: JSON sem movies nem anime de um backup do Simkl`,
+    )
   return rowsOf(file, json)
 }
 
@@ -799,16 +972,23 @@ interface PersonBackups {
 }
 
 const simklRecords = (person: Person): YamlMapping[] =>
-  person.imports.filter((record): record is YamlMapping => isMapping(record) && record.get('kind') === SIMKL_KIND)
+  person.imports.filter(
+    (record): record is YamlMapping =>
+      isMapping(record) && record.get('kind') === SIMKL_KIND,
+  )
 
 const answersOf = (record: YamlMapping): [string, string][] => {
   const answers = record.get(TMDB_FIELD)
-  return isMapping(answers) ? [...answers].map(([tmdb, tconst]) => [tmdb, pyStrValue(tconst)]) : []
+  return isMapping(answers)
+    ? [...answers].map(([tmdb, tconst]) => [tmdb, pyStrValue(tconst)])
+    : []
 }
 
 /** The rows of every backup the Pessoa has stored, in record order, and
  * the TMDB answers their records keep. */
-const personSimklBackups = (person: Person): Effect.Effect<PersonBackups, EngineError, Environment | DataStore> =>
+const personSimklBackups = (
+  person: Person,
+): Effect.Effect<PersonBackups, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
     const records = simklRecords(person)
     const backups = yield* storedImports(person, SIMKL_KIND, (path, content) =>
@@ -840,7 +1020,9 @@ const resolveFilm = (
     const found = yield* resolveFilmIds(db, film, wikidata)
     if (found !== null || film.tmdb === null) return found
     const answered = answers.get(film.tmdb)
-    return answered !== undefined && (yield* inCatalog(db, answered)) ? ([answered, 'tmdb'] as const) : null
+    return answered !== undefined && (yield* inCatalog(db, answered))
+      ? ([answered, 'tmdb'] as const)
+      : null
   })
 
 const insertFact = (
@@ -876,7 +1058,14 @@ const insertFact = (
       return db.run(
         `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota, assistida)
          VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
-        factId(SIMKL_KIND, 'notas', slug, film, row.date, pyFloat(row.rating ?? 0)),
+        factId(
+          SIMKL_KIND,
+          'notas',
+          slug,
+          film,
+          row.date,
+          pyFloat(row.rating ?? 0),
+        ),
         slug,
         film,
         source,
@@ -912,17 +1101,31 @@ const resolveSimklRows = (db: Connection, { rows, answers }: PersonBackups) =>
 export const simklLeftOut = (
   db: Connection,
   person: Person,
-): Effect.Effect<LeftOutFilm[], EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  LeftOutFilm[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
-    const { unresolved } = yield* resolveSimklRows(db, yield* personSimklBackups(person))
+    const { unresolved } = yield* resolveSimklRows(
+      db,
+      yield* personSimklBackups(person),
+    )
     return unresolved.map(leftOutFilm)
   })
 
 /** Replaces the Pessoa's Simkl Fatos by those of the backups. */
-const loadPerson = (db: Connection, person: Person, backups: PersonBackups): Effect.Effect<SimklReport, SqliteError> =>
+const loadPerson = (
+  db: Connection,
+  person: Person,
+  backups: PersonBackups,
+): Effect.Effect<SimklReport, SqliteError> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
-      yield* db.run(`DELETE FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'simkl:%'`, person.slug)
+      yield* db.run(
+        `DELETE FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'simkl:%'`,
+        person.slug,
+      )
     const source = `Simkl de ${person.name}`
     const resolved = { imdb: new Set<string>(), tmdb: new Set<string>() }
     const { found, unresolved } = yield* resolveSimklRows(db, backups)
@@ -938,7 +1141,9 @@ const loadPerson = (db: Connection, person: Person, backups: PersonBackups): Eff
   })
 
 /** Redoes every Pessoa's Simkl Fatos: the rebuild. */
-export const loadSimkl = (db: Connection): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
+export const loadSimkl = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     for (const person of yield* readPeople) {
       const backups = yield* personSimklBackups(person)
@@ -948,15 +1153,18 @@ export const loadSimkl = (db: Connection): Effect.Effect<void, EngineError | Sql
 
 /** Every Simkl Fato wiped and loaded again, in its own write: what the app
  * runs on start (#104), like `reloadTrakt`. */
-export const reloadSimkl: Effect.Effect<void, EngineError | SqliteError, Environment | Sqlite | DataStore> = Effect.flatMap(
-  Sqlite,
-  (sqlite) =>
-    sqlite.write((db) =>
-      Effect.gen(function* () {
-        for (const table of FACT_TABLES) yield* db.run(`DELETE FROM ${table} WHERE fato_id LIKE 'simkl:%'`)
-        yield* loadSimkl(db)
-      }),
-    ),
+export const reloadSimkl: Effect.Effect<
+  void,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> = Effect.flatMap(Sqlite, (sqlite) =>
+  sqlite.write((db) =>
+    Effect.gen(function* () {
+      for (const table of FACT_TABLES)
+        yield* db.run(`DELETE FROM ${table} WHERE fato_id LIKE 'simkl:%'`)
+      yield* loadSimkl(db)
+    }),
+  ),
 )
 
 /** Redoes the Pessoa's Simkl Fatos from the backups she has now, even
@@ -965,15 +1173,26 @@ export const reloadPersonSimkl = (
   db: Connection,
   person: Person,
 ): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
-  Effect.flatMap(personSimklBackups(person), (backups) => Effect.asVoid(loadPerson(db, person, backups)))
+  Effect.flatMap(personSimklBackups(person), (backups) =>
+    Effect.asVoid(loadPerson(db, person, backups)),
+  )
 
-export type SimklFactCounts = Readonly<Record<'ratings' | 'seen' | 'watchlist', number>>
+export type SimklFactCounts = Readonly<
+  Record<'ratings' | 'seen' | 'watchlist', number>
+>
 
-export const simklFactCounts = (db: Connection, slug: string): Effect.Effect<SimklFactCounts, SqliteError> =>
+export const simklFactCounts = (
+  db: Connection,
+  slug: string,
+): Effect.Effect<SimklFactCounts, SqliteError> =>
   Effect.gen(function* () {
     const count = (table: (typeof FACT_TABLES)[number]) =>
-      Effect.map(db.get(`SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'simkl:%'`, slug), (row) =>
-        Number(row?.n ?? 0),
+      Effect.map(
+        db.get(
+          `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'simkl:%'`,
+          slug,
+        ),
+        (row) => Number(row?.n ?? 0),
       )
     return {
       ratings: yield* count('notas'),
@@ -990,9 +1209,15 @@ const recordTmdbAnswers = (
   person: Person,
   file: string,
   rows: readonly SimklRow[],
-): Effect.Effect<Person, EngineError | SqliteError, Environment | Run | Tmdb | DataStore> =>
+): Effect.Effect<
+  Person,
+  EngineError | SqliteError,
+  Environment | Run | Tmdb | DataStore
+> =>
   Effect.gen(function* () {
-    const record = simklRecords(person).find((r) => pyStrValue(r.get('file') ?? null) === file)
+    const record = simklRecords(person).find(
+      (r) => pyStrValue(r.get('file') ?? null) === file,
+    )
     if (record === undefined) return person
     const known = new Map(answersOf(record))
     const wikidata = yield* hasWikidata(db)
@@ -1009,7 +1234,9 @@ const recordTmdbAnswers = (
     if (!changed) return person
     const updated: Person = {
       ...person,
-      imports: person.imports.map((r): YamlValue => (r === record ? new Map([...record, [TMDB_FIELD, known]]) : r)),
+      imports: person.imports.map((r): YamlValue =>
+        r === record ? new Map([...record, [TMDB_FIELD, known]]) : r,
+      ),
     }
     yield* savePerson(updated)
     return updated
@@ -1044,10 +1271,16 @@ export interface SimklImportInput {
  * leave out, and reloads her Simkl Fatos from all her backups. */
 export const importSimkl = (
   input: SimklImportInput,
-): Effect.Effect<SimklImport, EngineError | SqliteError | GitError, Environment | Sqlite | Run | Tmdb | DataStore> =>
+): Effect.Effect<
+  SimklImport,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | Tmdb | DataStore
+> =>
   Effect.gen(function* () {
     // Read first: a file that does not read is refused before it is kept.
-    const rows = yield* attempt(() => readSimklBackup(input.original, input.content))
+    const rows = yield* attempt(() =>
+      readSimklBackup(input.original, input.content),
+    )
     const writer = yield* DataStore
     return yield* writer.transaction(
       {
@@ -1060,8 +1293,19 @@ export const importSimkl = (
           const person = yield* resolvePerson(input.person)
           const before = yield* simklFactCounts(db, person.slug)
           const taste = yield* tasteSnapshot(db, person.slug)
-          const kept = yield* storeImport(person, SIMKL_KIND, input.original, input.content, simklExtension(input.content))
-          const saved = yield* recordTmdbAnswers(db, kept.person, kept.file, rows)
+          const kept = yield* storeImport(
+            person,
+            SIMKL_KIND,
+            input.original,
+            input.content,
+            simklExtension(input.content),
+          )
+          const saved = yield* recordTmdbAnswers(
+            db,
+            kept.person,
+            kept.file,
+            rows,
+          )
           const backups = yield* personSimklBackups(saved)
           const report = yield* loadPerson(db, saved, backups)
           const after = yield* simklFactCounts(db, person.slug)
@@ -1091,7 +1335,13 @@ export const importSimkl = (
 // has its records CSV or the Liberator's `movies.json` (#300); TV Time's own export has its `tvtime-*` CSVs or
 // JSONs, zipped or one alone (#796). Netflix's viewing history is a CSV of `Title,Date` (#644).
 
-export type ExportSource = 'letterboxd' | 'trakt' | 'imdb' | 'simkl' | 'tvtime' | 'netflix'
+export type ExportSource =
+  | 'letterboxd'
+  | 'trakt'
+  | 'imdb'
+  | 'simkl'
+  | 'tvtime'
+  | 'netflix'
 
 /** The service whose reader takes the file: a ZIP by what it holds, a CSV
  * by its header, a JSON by its keys; null when none does. */

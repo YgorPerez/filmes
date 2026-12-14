@@ -44,16 +44,39 @@ import {
   GALLERY_RATING,
 } from './gallery-query'
 import { AppLink, Button, IconButton } from './ds/button'
-import { createContext, useContext, lazy, Suspense, type MouseEvent, useRef, type ReactNode, useCallback, useEffect, useState, useId } from 'react'
+import {
+  createContext,
+  useContext,
+  lazy,
+  Suspense,
+  type MouseEvent,
+  useRef,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useState,
+  useId,
+} from 'react'
 import type { GalleryView, GalleryFilm } from '#/platform/people'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { closeOnOutside } from './ds/sheet-behaviour'
-import { SeenAndRating, ListFilterControls, useLearned, type OtherFilterChip, TriToggle } from './list-filters'
+import {
+  SeenAndRating,
+  ListFilterControls,
+  useLearned,
+  type OtherFilterChip,
+  TriToggle,
+} from './list-filters'
 import { ServiceLogo, ExploreTabs } from './explore-tabs'
 import { controlValues, shelvesOf, buttonVariants } from './session-actions'
 import { readGalleryCount } from '#/content/gallery'
-import { buttonClass, MENU_LABEL, MENU_ROW, MENU_PANEL } from './ds/button-class'
+import {
+  buttonClass,
+  MENU_LABEL,
+  MENU_ROW,
+  MENU_PANEL,
+} from './ds/button-class'
 import { Select, TextField } from './ds/field'
 import { FilterFields } from './ds/filter-fields'
 import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
@@ -79,9 +102,12 @@ import { RatingEnds } from './rating-scale'
 // grid (#543) can take it.
 
 /** A digit key's Nota: 1 to 9, and 0 for 10. */
-const digitRating = (key: string) => (/^[0-9]$/.test(key) ? (key === '0' ? 10 : Number(key)) : null)
+const digitRating = (key: string) =>
+  /^[0-9]$/.test(key) ? (key === '0' ? 10 : Number(key)) : null
 
-const inField = (target: EventTarget | null) => target instanceof HTMLElement && target.closest('input, select, textarea') !== null
+const inField = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  target.closest('input, select, textarea') !== null
 
 /** The digits and Esc while the strip is open. */
 function useKeys(onRate: (n: number) => void, onClose: () => void) {
@@ -103,7 +129,15 @@ function useKeys(onRate: (n: number) => void, onClose: () => void) {
 /** The film's title, the dialog's heading and name (#1600), in the
  * sheets' own header (#1650): the handle, then the ✕ at the start. Pulled
  * out to the foot bar's edges, where a sheet's header sits. */
-function Head({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
+function Head({
+  id,
+  title,
+  onClose,
+}: {
+  id: string
+  title: string
+  onClose: () => void
+}) {
   return (
     <div className="-mx-3 -mt-2">
       <SheetHeader
@@ -122,7 +156,13 @@ function Head({ id, title, onClose }: { id: string; title: string; onClose: () =
 }
 
 /** The ten Notas, the one in the draft pressed. */
-function Digits({ value, onRate }: { value?: number | 'seen'; onRate: (rating: number) => void }) {
+function Digits({
+  value,
+  onRate,
+}: {
+  value?: number | 'seen'
+  onRate: (rating: number) => void
+}) {
   return (
     <div className="grid grid-cols-5 gap-xs min-[560px]:grid-cols-10">
       {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
@@ -153,7 +193,10 @@ function Digits({ value, onRate }: { value?: number | 'seen'; onRate: (rating: n
 function useFocusOnOpen() {
   const group = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null
     const strip = group.current
     strip?.focus({ preventScroll: true })
     return () => {
@@ -166,9 +209,22 @@ function useFocusOnOpen() {
 }
 
 /** A button of the row under the digits. */
-function Option({ label, pressed, onClick }: { label: string; pressed?: boolean; onClick: () => void }) {
+function Option({
+  label,
+  pressed,
+  onClick,
+}: {
+  label: string
+  pressed?: boolean
+  onClick: () => void
+}) {
   return (
-    <button type="button" aria-pressed={pressed} onClick={onClick} className={buttonVariants({ variant: 'option' })}>
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={buttonVariants({ variant: 'option' })}
+    >
       {label}
     </button>
   )
@@ -233,23 +289,52 @@ const YEAR_OPTIONS = [
 ]
 
 /** Whether the query has a service on, included or excluded. */
-const serviceOn = (search: GallerySearch) => Object.keys(galleryListState(search).services ?? {}).length > 0
+const serviceOn = (search: GallerySearch) =>
+  Object.keys(galleryListState(search).services ?? {}).length > 0
 
 /** The offers with `offer` turned on or off. */
-const toggled = (on: ReadonlyArray<GalleryOffer>, offer: GalleryOffer) => (on.includes(offer) ? on.filter((o) => o !== offer) : [...on, offer])
+const toggled = (on: ReadonlyArray<GalleryOffer>, offer: GalleryOffer) =>
+  on.includes(offer) ? on.filter((o) => o !== offer) : [...on, offer]
 
 /** One offer: a chip over the draft (`onToggle`), or a plain form's box. */
-function OfferToggle({ offer, on, onToggle }: { offer: GalleryOffer; on: boolean; onToggle?: () => void }) {
-  if (onToggle) return <TriChip label={GALLERY.offerNames[offer]} state={on ? 'include' : 'none'} onCycle={onToggle} />
+function OfferToggle({
+  offer,
+  on,
+  onToggle,
+}: {
+  offer: GalleryOffer
+  on: boolean
+  onToggle?: () => void
+}) {
+  if (onToggle)
+    return (
+      <TriChip
+        label={GALLERY.offerNames[offer]}
+        state={on ? 'include' : 'none'}
+        onCycle={onToggle}
+      />
+    )
   return (
     <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-control-s">
-      <input type="checkbox" name="oferta" value={offer} defaultChecked={on} className="size-5 accent-brand" />
+      <input
+        type="checkbox"
+        name="oferta"
+        value={offer}
+        defaultChecked={on}
+        className="size-5 accent-brand"
+      />
       {GALLERY.offerNames[offer]}
     </label>
   )
 }
 
-function Offers({ search, set }: { search: GallerySearch; set?: (next: GallerySearch) => void }) {
+function Offers({
+  search,
+  set,
+}: {
+  search: GallerySearch
+  set?: (next: GallerySearch) => void
+}) {
   const on = offersOf(search)
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0 font-ui text-fg">
@@ -297,11 +382,15 @@ function GalleryOfferFilters({
         name={set ? undefined : 'ano'}
         options={YEAR_OPTIONS}
         value={search.ano ?? ''}
-        onChange={(value) => set?.(gallerySearch({ ...search, ano: value || undefined }))}
+        onChange={(value) =>
+          set?.(gallerySearch({ ...search, ano: value || undefined }))
+        }
       />
       {/* Why it is beside the Década, and not one of its chips (#1556). */}
       <p className="-mt-2 text-caption text-fg-2">{GALLERY.yearHint}</p>
-      {services && (set === undefined || serviceOn(search)) && <Offers search={search} set={set} />}
+      {services && (set === undefined || serviceOn(search)) && (
+        <Offers search={search} set={set} />
+      )}
     </>
   )
 }
@@ -341,7 +430,11 @@ type ListGroup = 'genres' | 'decades' | 'services'
 
 /** The query with the list value turned on, or off when it is on; an
  * excluded value turns into an included one. */
-function galleryQuickFiltersToggled(search: GallerySearch, group: ListGroup, value: string): GallerySearch {
+function galleryQuickFiltersToggled(
+  search: GallerySearch,
+  group: ListGroup,
+  value: string,
+): GallerySearch {
   const state = galleryListState(search)
   const { [value]: now, ...others } = state[group] ?? {}
   return withListState(search, {
@@ -351,13 +444,21 @@ function galleryQuickFiltersToggled(search: GallerySearch, group: ListGroup, val
 }
 
 /** The query with a single value set, or dropped when it is `undefined`. */
-function withValue<K extends 'nota' | 'visto'>(search: GallerySearch, key: K, value: GallerySearch[K]): GallerySearch {
+function withValue<K extends 'nota' | 'visto'>(
+  search: GallerySearch,
+  key: K,
+  value: GallerySearch[K],
+): GallerySearch {
   const { [key]: _gone, ...rest } = search
   return value === undefined ? rest : { ...rest, [key]: value }
 }
 
 /** A list group's values as choices: each on when it is included. */
-function listChoices(options: GalleryView['options'], search: GallerySearch, group: ListGroup): Choice[] {
+function listChoices(
+  options: GalleryView['options'],
+  search: GallerySearch,
+  group: ListGroup,
+): Choice[] {
   const state = galleryListState(search)
   const [listed] = listGroups(options, state, {}, [group])
   return (listed?.options ?? []).map((option) => ({
@@ -371,7 +472,11 @@ function listChoices(options: GalleryView['options'], search: GallerySearch, gro
 /** A list group's choices after "Tanto faz", the first, as Já vi has it
  * (#1556): on while the group has nothing on, and its link takes the
  * group's values out, excluded ones too. */
-function withAny(search: GallerySearch, group: ListGroup, choices: readonly Choice[]): Choice[] {
+function withAny(
+  search: GallerySearch,
+  group: ListGroup,
+  choices: readonly Choice[],
+): Choice[] {
   if (choices.length === 0) return []
   const { [group]: values, ...others } = galleryListState(search)
   return [
@@ -389,7 +494,10 @@ function withAny(search: GallerySearch, group: ListGroup, choices: readonly Choi
 /** Onde assistir: the services of the row over the grid (her Casa's, or
  * the most common of Brazil), with their logos; the sheet's whole list
  * when there is no row. */
-function serviceChoices(options: GalleryView['options'], search: GallerySearch): Choice[] {
+function serviceChoices(
+  options: GalleryView['options'],
+  search: GallerySearch,
+): Choice[] {
   const all = listChoices(options, search, 'services')
   if (options.serviceRow.length === 0) return all
   const row = options.serviceRow.map((service) => {
@@ -403,7 +511,10 @@ function serviceChoices(options: GalleryView['options'], search: GallerySearch):
     }
   })
   // A service on that the row does not show stays in the menu, to go.
-  return [...all.filter((c) => c.on && !row.some((r) => r.key === c.key)), ...row]
+  return [
+    ...all.filter((c) => c.on && !row.some((r) => r.key === c.key)),
+    ...row,
+  ]
 }
 
 const ratingChoices = (search: GallerySearch): Choice[] => [
@@ -497,11 +608,19 @@ export function QuickMenu<S = GallerySearch>({
         className={cx(
           'inline-flex min-h-11 max-w-full cursor-pointer list-none items-center gap-1 rounded-sm border-(length:--border-width-stroke) text-control-s select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden',
           dense ? 'px-2' : 'px-3',
-          on.length > 0 ? 'border-brand-ink bg-brand-tint text-brand-ink' : 'border-line-strong bg-raised text-fg hover:border-fg',
+          on.length > 0
+            ? 'border-brand-ink bg-brand-tint text-brand-ink'
+            : 'border-line-strong bg-raised text-fg hover:border-fg',
         )}
       >
-        <span className="max-w-[24ch] truncate">{shortWords ?? words ?? chipWords(name, on, single)}</span>
-        <Icon name="chevronDown" size={16} className="shrink-0 transition-transform duration-(--duration-state) group-open:rotate-180" />
+        <span className="max-w-[24ch] truncate">
+          {shortWords ?? words ?? chipWords(name, on, single)}
+        </span>
+        <Icon
+          name="chevronDown"
+          size={16}
+          className="shrink-0 transition-transform duration-(--duration-state) group-open:rotate-180"
+        />
       </summary>
       <div
         className={cx(
@@ -529,14 +648,22 @@ export function QuickMenu<S = GallerySearch>({
                   choice.on ? 'font-bold text-brand-ink' : 'text-fg',
                 )}
               >
-                {choice.logo && <ServiceLogo name={choice.logo.name} logo={choice.logo.logo} className="size-6" />}
+                {choice.logo && (
+                  <ServiceLogo
+                    name={choice.logo.name}
+                    logo={choice.logo.logo}
+                    className="size-6"
+                  />
+                )}
                 <span className="flex-1">{choice.label}</span>
                 {choice.on && <Icon name="check" size={16} />}
               </AppLink>
             </li>
           ))}
         </ul>
-        {foot && <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>}
+        {foot && (
+          <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{foot}</p>
+        )}
       </div>
     </details>
   )
@@ -561,19 +688,33 @@ function GalleryQuickFilters({
     <>
       <QuickMenu
         name={GALLERY.genre}
-        choices={withAny(search, 'genres', listChoices(options, search, 'genres'))}
+        choices={withAny(
+          search,
+          'genres',
+          listChoices(options, search, 'genres'),
+        )}
         single={false}
         go={go}
         hrefOf={hrefOf}
       />
       <QuickMenu
         name={GALLERY.decade}
-        choices={withAny(search, 'decades', listChoices(options, search, 'decades'))}
+        choices={withAny(
+          search,
+          'decades',
+          listChoices(options, search, 'decades'),
+        )}
         single={false}
         go={go}
         hrefOf={hrefOf}
       />
-      <QuickMenu name={GALLERY.quickRating} choices={ratingChoices(search)} single go={go} hrefOf={hrefOf} />
+      <QuickMenu
+        name={GALLERY.quickRating}
+        choices={ratingChoices(search)}
+        single
+        go={go}
+        hrefOf={hrefOf}
+      />
       {marks && (
         <QuickMenu
           name={GALLERY.services}
@@ -590,7 +731,15 @@ function GalleryQuickFilters({
 }
 
 /** Já vi as the toggle triplo (#1543). */
-function SeenToggle({ search, go, hrefOf = galleryHref }: { search: GallerySearch; go?: (next: GallerySearch) => void; hrefOf?: HrefOf }) {
+function SeenToggle({
+  search,
+  go,
+  hrefOf = galleryHref,
+}: {
+  search: GallerySearch
+  go?: (next: GallerySearch) => void
+  hrefOf?: HrefOf
+}) {
   const choices = seenChoices(search)
   return (
     <TriToggle
@@ -661,9 +810,15 @@ const VOTES = [1000, 10000, 100000, 500000]
 /** A fixed list's values, with the address's own when it is not one of
  * them (a link may say `nota=6.5`). */
 const withCurrent = (values: readonly number[], current?: number) =>
-  current === undefined || values.includes(current) ? values : [...values, current].sort((a, b) => a - b)
+  current === undefined || values.includes(current)
+    ? values
+    : [...values, current].sort((a, b) => a - b)
 
-const choices = (values: readonly number[], label: (n: number) => string, current?: number) => [
+const choices = (
+  values: readonly number[],
+  label: (n: number) => string,
+  current?: number,
+) => [
   { value: '', label: GALLERY.any },
   ...withCurrent(values, current).map((n) => ({
     value: String(n),
@@ -712,7 +867,8 @@ const selectProps = (
   change
     ? {
         value: search[name] === undefined ? '' : String(search[name]),
-        onChange: (event: { target: { value: string } }) => change({ [name]: event.target.value }),
+        onChange: (event: { target: { value: string } }) =>
+          change({ [name]: event.target.value }),
       }
     : {
         name,
@@ -737,12 +893,20 @@ function ExtraToggle({
       <TriChip
         label={label}
         state={search[name] === 'sim' ? 'include' : 'none'}
-        onCycle={() => change({ [name]: search[name] === 'sim' ? undefined : 'sim' })}
+        onCycle={() =>
+          change({ [name]: search[name] === 'sim' ? undefined : 'sim' })
+        }
       />
     )
   return (
     <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-control-s">
-      <input type="checkbox" name={name} value="sim" defaultChecked={search[name] === 'sim'} className="size-5 accent-brand" />
+      <input
+        type="checkbox"
+        name={name}
+        value="sim"
+        defaultChecked={search[name] === 'sim'}
+        className="size-5 accent-brand"
+      />
       {label}
     </label>
   )
@@ -750,20 +914,53 @@ function ExtraToggle({
 
 /** The sheet's controls that are not a list: as a plain form's fields
  * (`set` absent) or over the draft. */
-function Extras({ search, set, marks }: { search: GallerySearch; set?: (next: GallerySearch) => void; marks: Marks }) {
-  const change = (patch: Record<string, unknown>) => set?.(gallerySearch({ ...search, ...patch }))
-  const select = (name: 'ordem' | 'nota' | 'votos' | 'classificacao') => selectProps(search, name, set && change)
-  const toggle = (name: 'lista' | 'maior_nota', label: string) => <ExtraToggle search={search} name={name} label={label} change={set && change} />
+function Extras({
+  search,
+  set,
+  marks,
+}: {
+  search: GallerySearch
+  set?: (next: GallerySearch) => void
+  marks: Marks
+}) {
+  const change = (patch: Record<string, unknown>) =>
+    set?.(gallerySearch({ ...search, ...patch }))
+  const select = (name: 'ordem' | 'nota' | 'votos' | 'classificacao') =>
+    selectProps(search, name, set && change)
+  const toggle = (name: 'lista' | 'maior_nota', label: string) => (
+    <ExtraToggle
+      search={search}
+      name={name}
+      label={label}
+      change={set && change}
+    />
+  )
   const quick = marks.quick === true && set !== undefined
-  const votes = <Select label={GALLERY.votes} options={choices(VOTES, GALLERY.votesOf, search.votos)} {...select('votos')} />
+  const votes = (
+    <Select
+      label={GALLERY.votes}
+      options={choices(VOTES, GALLERY.votesOf, search.votos)}
+      {...select('votos')}
+    />
+  )
   return (
     <>
-      {!quick && <Select label={GALLERY.sort} options={SORT_OPTIONS} {...select('ordem')} />}
+      {!quick && (
+        <Select
+          label={GALLERY.sort}
+          options={SORT_OPTIONS}
+          {...select('ordem')}
+        />
+      )}
       {quick ? (
         votes
       ) : (
         <div className="grid grid-cols-2 gap-3">
-          <Select label={GALLERY.rating} options={choices(RATINGS, GALLERY.ratingOf, search.nota)} {...select('nota')} />
+          <Select
+            label={GALLERY.rating}
+            options={choices(RATINGS, GALLERY.ratingOf, search.nota)}
+            {...select('nota')}
+          />
           {votes}
         </div>
       )}
@@ -785,7 +982,9 @@ function Extras({ search, set, marks }: { search: GallerySearch; set?: (next: Ga
             hint={
               // Only a ceiling leaves films out (#1368): "Todos" has no
               // line to say.
-              search.classificacao === undefined ? undefined : GALLERY.ageRatingHint
+              search.classificacao === undefined
+                ? undefined
+                : GALLERY.ageRatingHint
             }
             options={AGE_RATING_OPTIONS}
             {...select('classificacao')}
@@ -794,7 +993,8 @@ function Extras({ search, set, marks }: { search: GallerySearch; set?: (next: Ga
       />
       <div className="flex flex-wrap gap-2">
         {marks.marks && toggle('lista', GALLERY.watchlist)}
-        {(!marks.shelves || set) && toggle('maior_nota', GALLERY.topRated(marks.topRated))}
+        {(!marks.shelves || set) &&
+          toggle('maior_nota', GALLERY.topRated(marks.topRated))}
       </div>
     </>
   )
@@ -812,7 +1012,15 @@ type PlainFiltersProps = {
 }
 
 /** The filters before the script: a disclosure with the GET form. */
-function PlainFilters({ groups, search, path, keep, marks, cleared, summary }: PlainFiltersProps) {
+function PlainFilters({
+  groups,
+  search,
+  path,
+  keep,
+  marks,
+  cleared,
+  summary,
+}: PlainFiltersProps) {
   const on = filtersOn(search)
   return (
     <details className="font-ui text-fg">
@@ -842,12 +1050,17 @@ function PlainFilters({ groups, search, path, keep, marks, cleared, summary }: P
         <FilterFields
           groups={groups}
           filters={galleryListState(search)}
-          nameOf={(group) => triName(GALLERY_PARAMS, group as keyof typeof GALLERY_PARAMS)}
+          nameOf={(group) =>
+            triName(GALLERY_PARAMS, group as keyof typeof GALLERY_PARAMS)
+          }
         />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit">{GALLERY.apply}</Button>
           {on > 0 && (
-            <AppLink href={cleared} className={buttonClass({ variant: 'quiet' })}>
+            <AppLink
+              href={cleared}
+              className={buttonClass({ variant: 'quiet' })}
+            >
               {GALLERY.clear}
             </AppLink>
           )}
@@ -860,7 +1073,11 @@ function PlainFilters({ groups, search, path, keep, marks, cleared, summary }: P
 const asItIs = (draft: GallerySearch) => draft
 
 /** A chip's words for a filter that is no list's value (#1102). */
-function chipLabel(key: OtherFilter, search: GallerySearch, topRated: number): string {
+function chipLabel(
+  key: OtherFilter,
+  search: GallerySearch,
+  topRated: number,
+): string {
   switch (key) {
     case 'nota':
       return GALLERY.chips.nota(search.nota ?? 0)
@@ -877,7 +1094,11 @@ function chipLabel(key: OtherFilter, search: GallerySearch, topRated: number): s
   }
 }
 
-function listChipLabel(key: 'visto' | 'lista_id' | 'lista' | 'maior_nota', search: GallerySearch, topRated: number) {
+function listChipLabel(
+  key: 'visto' | 'lista_id' | 'lista' | 'maior_nota',
+  search: GallerySearch,
+  topRated: number,
+) {
   switch (key) {
     case 'visto':
       return search.visto === 'sim' ? GALLERY.seenYes : GALLERY.seenNo
@@ -893,7 +1114,11 @@ function listChipLabel(key: 'visto' | 'lista_id' | 'lista' | 'maior_nota', searc
 /** Every filter on that is no list's value, each a chip with the query
  * without it (#1102): before, "Não vi" and "nota 8+" were only in the
  * sheet. */
-const otherChips = (search: GallerySearch, topRated: number, quick: boolean): ReadonlyArray<OtherFilterChip<GallerySearch>> =>
+const otherChips = (
+  search: GallerySearch,
+  topRated: number,
+  quick: boolean,
+): ReadonlyArray<OtherFilterChip<GallerySearch>> =>
   OTHER_FILTERS.filter(
     // Explorar's Já vi toggle says it in the row already (#1594): a chip
     // too showed the same filter twice.
@@ -915,7 +1140,11 @@ const QUICK_GROUPS: readonly string[] = ['genres', 'decades', 'services']
 function moreOn(search: GallerySearch): number {
   const state = galleryListState(search)
   const quick =
-    QUICK_GROUPS.reduce((n, group) => n + Object.keys(state[group as keyof ListState] ?? {}).length, 0) +
+    QUICK_GROUPS.reduce(
+      (n, group) =>
+        n + Object.keys(state[group as keyof ListState] ?? {}).length,
+      0,
+    ) +
     (search.nota === undefined ? 0 : 1) +
     (search.visto === undefined ? 0 : 1)
   return filtersOn(search) - quick
@@ -934,7 +1163,15 @@ function moreOn(search: GallerySearch): number {
  * from the first paint, and the posters under it do not jump up when the
  * page hydrates (#1599: the wrapped row put the first poster 47px lower,
  * below the middle of the screen). */
-function QuickRow({ children, wrap = false, reserveBand = false }: { children: ReactNode; wrap?: boolean; reserveBand?: boolean }) {
+function QuickRow({
+  children,
+  wrap = false,
+  reserveBand = false,
+}: {
+  children: ReactNode
+  wrap?: boolean
+  reserveBand?: boolean
+}) {
   const { ref, edges } = useHiddenEdges<HTMLDivElement>(!wrap)
   const [menu, setMenu] = useState(false)
   useEffect(() => {
@@ -974,7 +1211,9 @@ function MoreFilters({ on, onOpen }: { on: number; onOpen: () => void }) {
       onClick={onOpen}
       className={cx(
         'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-sm border-(length:--border-width-stroke) px-3 text-control-s focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-        on > 0 ? 'border-brand-ink bg-brand-tint text-brand-ink' : 'border-line-strong bg-raised text-fg hover:border-fg',
+        on > 0
+          ? 'border-brand-ink bg-brand-tint text-brand-ink'
+          : 'border-line-strong bg-raised text-fg hover:border-fg',
       )}
     >
       <Icon name="filter" size={18} />
@@ -1013,8 +1252,12 @@ type GalleryFilterBarProps = {
 }
 
 // Já vi has its own toggle, so it alone never adds a row of chips.
-const needsFilterBand = (search: GallerySearch, onSearch: GalleryFilterBarProps['onSearch']) =>
-  onSearch !== undefined && filtersOn(search) > (search.visto === undefined ? 0 : 1)
+const needsFilterBand = (
+  search: GallerySearch,
+  onSearch: GalleryFilterBarProps['onSearch'],
+) =>
+  onSearch !== undefined &&
+  filtersOn(search) > (search.visto === undefined ? 0 : 1)
 
 export function GalleryFilterBar({
   options,
@@ -1035,8 +1278,15 @@ export function GalleryFilterBar({
   const { learned, learn } = useLearned(galleryListState(search))
   const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
   const namedOf = (state: ListState) =>
-    listGroups(options, state, learned, only).map((group) => (group.id === 'services' ? { ...group, hint: GALLERY.servicesHint } : group))
-  const groupsOf = quick ? (state: ListState) => namedOf(state).filter((group) => !QUICK_GROUPS.includes(group.id)) : namedOf
+    listGroups(options, state, learned, only).map((group) =>
+      group.id === 'services'
+        ? { ...group, hint: GALLERY.servicesHint }
+        : group,
+    )
+  const groupsOf = quick
+    ? (state: ListState) =>
+        namedOf(state).filter((group) => !QUICK_GROUPS.includes(group.id))
+    : namedOf
   const flags: Marks = {
     marks,
     quick,
@@ -1069,7 +1319,12 @@ export function GalleryFilterBar({
     return (
       <QuickRow wrap reserveBand={needsFilterBand(search, onSearch)}>
         {plain}
-        <GalleryQuickFilters options={options} search={search} hrefOf={hrefOf} marks={marks} />
+        <GalleryQuickFilters
+          options={options}
+          search={search}
+          hrefOf={hrefOf}
+          marks={marks}
+        />
         {sort && <GallerySortMenu search={search} hrefOf={hrefOf} />}
       </QuickRow>
     )
@@ -1084,8 +1339,20 @@ export function GalleryFilterBar({
           ? (open) => (
               <QuickRow>
                 <MoreFilters on={moreOn(search)} onOpen={open} />
-                <GalleryQuickFilters options={options} search={search} go={onSearch} hrefOf={hrefOf} marks={marks} />
-                {sort && <GallerySortMenu search={search} go={onSearch} hrefOf={hrefOf} />}
+                <GalleryQuickFilters
+                  options={options}
+                  search={search}
+                  go={onSearch}
+                  hrefOf={hrefOf}
+                  marks={marks}
+                />
+                {sort && (
+                  <GallerySortMenu
+                    search={search}
+                    go={onSearch}
+                    hrefOf={hrefOf}
+                  />
+                )}
               </QuickRow>
             )
           : undefined
@@ -1095,7 +1362,8 @@ export function GalleryFilterBar({
           ? {
               title: GALLERY.moreFilters,
               size: 'center',
-              upTo: (draft) => Object.keys(galleryListState(draft).services ?? {}).length > 0,
+              upTo: (draft) =>
+                Object.keys(galleryListState(draft).services ?? {}).length > 0,
             }
           : undefined
       }
@@ -1152,7 +1420,12 @@ function NominateRows({
         {GALLERY.nominate}
       </p>
       {sessions.map((session) => (
-        <button key={session.id} type="button" onClick={() => onNominate(session.id)} className={MENU_ROW}>
+        <button
+          key={session.id}
+          type="button"
+          onClick={() => onNominate(session.id)}
+          className={MENU_ROW}
+        >
           {GALLERY.nominateTo(weekdayDate(session.date), session.others)}
         </button>
       ))}
@@ -1184,7 +1457,8 @@ function NominateRows({
 
 /** A poster's width on the Galeria's grid (3 columns, 4 from 560px, 5
  * from 1040px), for its `srcset`; the rating mode's grid is the same. */
-export const GALLERY_SIZES = '(min-width: 1040px) 160px, (min-width: 560px) 22vw, 31vw'
+export const GALLERY_SIZES =
+  '(min-width: 1040px) 160px, (min-width: 560px) 22vw, 31vw'
 
 /** The address of a film's page. */
 const filmPath = (id: string) => `/filme/${encodeURIComponent(id)}`
@@ -1196,11 +1470,19 @@ type Mark = number | 'seen' | null
  * a poster without art sets its title (#1297). A phone tile holds only
  * "✓ 6" on one line (#1426): the check and her Nota; the whole "Já vi ·
  * 6 de 10" is for a screen reader, and the sheet says it in full. */
-export function SeenSeal({ mark, children }: { mark: number | 'seen'; children: string }) {
+export function SeenSeal({
+  mark,
+  children,
+}: {
+  mark: number | 'seen'
+  children: string
+}) {
   return (
     <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
       <Icon name="check" size={12} />
-      {mark !== 'seen' && <span aria-hidden="true">{String(mark).replace('.', ',')}</span>}
+      {mark !== 'seen' && (
+        <span aria-hidden="true">{String(mark).replace('.', ',')}</span>
+      )}
       <span className="sr-only">{children}</span>
     </span>
   )
@@ -1253,7 +1535,13 @@ function WantToWatch({
   if (rated && !on) return null
   return (
     <>
-      <button type="button" aria-pressed={on} aria-label={GALLERY.wantToWatch} onClick={onList} className={cx(SLOT, 'text-brand-ink')}>
+      <button
+        type="button"
+        aria-pressed={on}
+        aria-label={GALLERY.wantToWatch}
+        onClick={onList}
+        className={cx(SLOT, 'text-brand-ink')}
+      >
         <Icon name="bookmark" size={20} filled={on} />
       </button>
       {on && <span className="sr-only">{GALLERY.onMyList}</span>}
@@ -1268,10 +1556,13 @@ function WantToWatch({
  * on the left half of the row (4 columns, 5 from 1040px, as `Grid` lays
  * them), from its right edge on the right half. */
 function sideOf(n: number) {
-  const left = (columns: number) => ((n - 1) % columns) + 1 <= Math.ceil(columns / 2)
+  const left = (columns: number) =>
+    ((n - 1) % columns) + 1 <= Math.ceil(columns / 2)
   return [
     'max-[559px]:inset-x-0',
-    left(4) ? 'min-[560px]:max-[1039px]:left-0' : 'min-[560px]:max-[1039px]:right-0',
+    left(4)
+      ? 'min-[560px]:max-[1039px]:left-0'
+      : 'min-[560px]:max-[1039px]:right-0',
     left(5) ? 'min-[1040px]:left-0' : 'min-[1040px]:right-0',
   ].join(' ')
 }
@@ -1301,12 +1592,23 @@ function Actions({ film, n, list, nominate }: ActionsProps) {
       }}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
-      <summary className={cx(SLOT, 'list-none text-fg-2 hover:text-fg [&::-webkit-details-marker]:hidden')}>
+      <summary
+        className={cx(
+          SLOT,
+          'list-none text-fg-2 hover:text-fg [&::-webkit-details-marker]:hidden',
+        )}
+      >
         <Icon name="more" size={22} />
         <span className="sr-only">{GALLERY.actions}</span>
       </summary>
       {(open || !live) && (
-        <div className={cx('absolute z-20 mt-1 min-[560px]:w-max min-[560px]:max-w-80', MENU_PANEL, sideOf(n))}>
+        <div
+          className={cx(
+            'absolute z-20 mt-1 min-[560px]:w-max min-[560px]:max-w-80',
+            MENU_PANEL,
+            sideOf(n),
+          )}
+        >
           <ImportedList list={list} />
           {nominate && (
             <NominateRows
@@ -1344,13 +1646,28 @@ type RowProps = {
 
 /** Já vi, or Desfazer while there is something to take back, the
  * bookmark and the "…" menu, under the card. */
-function Row({ film, n, mark, open, list, onSeen, onUndo, onList, nominate }: RowProps) {
+function Row({
+  film,
+  n,
+  mark,
+  open,
+  list,
+  onSeen,
+  onUndo,
+  onList,
+  nominate,
+}: RowProps) {
   return (
     // At the card's foot: a one-line title and a two-line one leave the
     // row's actions on one line across the grid (#1297).
     <div className="-mx-1 mt-auto flex items-center pt-1">
       {onUndo ? (
-        <button type="button" onClick={onUndo} aria-label={GALLERY.undo} className={cx(SLOT, 'text-fg')}>
+        <button
+          type="button"
+          onClick={onUndo}
+          aria-label={GALLERY.undo}
+          className={cx(SLOT, 'text-fg')}
+        >
           <Icon name="undo" size={20} />
         </button>
       ) : (
@@ -1367,7 +1684,11 @@ function Row({ film, n, mark, open, list, onSeen, onUndo, onList, nominate }: Ro
         )
       )}
       <span className="ml-auto flex items-center">
-        <WantToWatch list={list} rated={typeof mark === 'number'} onList={onList} />
+        <WantToWatch
+          list={list}
+          rated={typeof mark === 'number'}
+          onList={onList}
+        />
         <Actions film={film} n={n} list={list} nominate={nominate} />
       </span>
     </div>
@@ -1411,11 +1732,16 @@ function GalleryPoster({
   // (#1703).
   const facts = [
     film.year === null ? null : String(film.year),
-    film.rating === null || film.predicted !== undefined ? null : GALLERY.imdb(film.rating),
+    film.rating === null || film.predicted !== undefined
+      ? null
+      : GALLERY.imdb(film.rating),
   ].filter((fact) => fact !== null)
   const onOpen = useFilmLinkClick(film.id)
   return (
-    <div id={anchor} className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative">
+    <div
+      id={anchor}
+      className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative"
+    >
       <AppLink
         href={filmPath(film.id)}
         onClick={onOpen}
@@ -1433,17 +1759,38 @@ function GalleryPoster({
               open && 'outline-2 outline-offset-2 outline-brand-ink',
             )}
           />
-          {mark !== null && <SeenSeal mark={mark}>{GALLERY.stamp(mark)}</SeenSeal>}
+          {mark !== null && (
+            <SeenSeal mark={mark}>{GALLERY.stamp(mark)}</SeenSeal>
+          )}
         </div>
-        <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">{film.title}</span>
-        {facts.length > 0 && <span className="mt-0.5 block text-caption text-fg-2 tabular-nums">{facts.join(' · ')}</span>}
+        <span className="mt-2 line-clamp-2 text-title-s font-stretch-semi-condensed">
+          {film.title}
+        </span>
+        {facts.length > 0 && (
+          <span className="mt-0.5 block text-caption text-fg-2 tabular-nums">
+            {facts.join(' · ')}
+          </span>
+        )}
         {film.predicted && (
           <span className="mt-0.5 block text-caption tabular-nums">
-            <PredictedFact value={film.predicted.value} confidence={film.predicted.confidence} />
+            <PredictedFact
+              value={film.predicted.value}
+              confidence={film.predicted.confidence}
+            />
           </span>
         )}
       </AppLink>
-      <Row film={film} n={n} mark={mark} open={open} list={list} onSeen={onSeen} onUndo={onUndo} onList={onList} nominate={nominate} />
+      <Row
+        film={film}
+        n={n}
+        mark={mark}
+        open={open}
+        list={list}
+        onSeen={onSeen}
+        onUndo={onUndo}
+        onList={onList}
+        nominate={nominate}
+      />
     </div>
   )
 }
@@ -1476,7 +1823,15 @@ function SeenSheet({
           {refused}
         </p>
       )}
-      {film !== null && <RatingStrip key={film.id} title={film.title} value={mark ?? undefined} onRate={onSay} onClose={onClose} />}
+      {film !== null && (
+        <RatingStrip
+          key={film.id}
+          title={film.title}
+          value={mark ?? undefined}
+          onRate={onSay}
+          onClose={onClose}
+        />
+      )}
     </div>
   )
 }
@@ -1505,7 +1860,13 @@ type GalleryShelvesProps = {
   lead?: LeadShelf
 }
 
-export function GalleryShelves({ search, topRated, go, hrefOf = galleryHref, lead }: GalleryShelvesProps) {
+export function GalleryShelves({
+  search,
+  topRated,
+  go,
+  hrefOf = galleryHref,
+  lead,
+}: GalleryShelvesProps) {
   const here = hrefOf(search)
   const shelves: LeadShelf[] = [
     ...(lead ? [lead] : []),
@@ -1565,7 +1926,10 @@ export function GalleryShelves({ search, topRated, go, hrefOf = galleryHref, lea
 const TYPE_DELAY = 300
 
 /** The query's fields but the title search, as the form's hidden inputs. */
-function queryFields(search: GallerySearch, hrefOf: (next: GallerySearch) => string): [string, string][] {
+function queryFields(
+  search: GallerySearch,
+  hrefOf: (next: GallerySearch) => string,
+): [string, string][] {
   const { q: _q, ...rest } = search
   return [...new URLSearchParams(hrefOf(rest).split('?')[1] ?? '')]
 }
@@ -1590,7 +1954,11 @@ type GalleryTitleSearchProps = {
   hrefOf?: (next: GallerySearch) => string
 }
 
-export function GalleryTitleSearch({ search, go, hrefOf = galleryHref }: GalleryTitleSearchProps) {
+export function GalleryTitleSearch({
+  search,
+  go,
+  hrefOf = galleryHref,
+}: GalleryTitleSearchProps) {
   const [text, setText] = useBoxText(search.q ?? '')
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -1692,7 +2060,8 @@ const wordsOf = (search: GallerySearch) =>
       }
 
 /** The query with only its kind: the plain Galeria of that kind. */
-const kindOnly = (search: GallerySearch): { tipo?: 'serie' } => (search.tipo === undefined ? {} : { tipo: search.tipo })
+const kindOnly = (search: GallerySearch): { tipo?: 'serie' } =>
+  search.tipo === undefined ? {} : { tipo: search.tipo }
 
 /** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */
 const posterAnchor = (n: number) => `filme-${n}`
@@ -1750,7 +2119,9 @@ function useFocusPoster(films: readonly unknown[], focusOn: number | null) {
     let frame = 0
     const tries = { left: 60 }
     const attempt = () => {
-      const target = document.querySelector<HTMLElement>(`#${posterAnchor(focusOn)} a`)
+      const target = document.querySelector<HTMLElement>(
+        `#${posterAnchor(focusOn)} a`,
+      )
       if (target) {
         focused.current = focusOn
         target.focus()
@@ -1761,7 +2132,17 @@ function useFocusPoster(films: readonly unknown[], focusOn: number | null) {
   }, [films, focusOn])
 }
 
-function Grid({ films, label, focusOn, onEnd, seen, lists, live, sessions, nominations }: GridProps) {
+function Grid({
+  films,
+  label,
+  focusOn,
+  onEnd,
+  seen,
+  lists,
+  live,
+  sessions,
+  nominations,
+}: GridProps) {
   useFocusPoster(films, focusOn)
   return (
     <VirtualGrid
@@ -1785,10 +2166,16 @@ function Grid({ films, label, focusOn, onEnd, seen, lists, live, sessions, nomin
           nominate={
             sessions && {
               sessions,
-              onNominate: live.nominate ? (session) => void nominations.nominate(film, session) : undefined,
+              onNominate: live.nominate
+                ? (session) => void nominations.nominate(film, session)
+                : undefined,
             }
           }
-          onUndo={seen.undoOf(film).length > 0 ? () => void seen.undo(film) : undefined}
+          onUndo={
+            seen.undoOf(film).length > 0
+              ? () => void seen.undo(film)
+              : undefined
+          }
         />
       )}
     />
@@ -1797,7 +2184,17 @@ function Grid({ films, label, focusOn, onEnd, seen, lists, live, sessions, nomin
 
 /** A link that, with the JavaScript (`go`), goes there without loading
  * the page again. */
-function GoLink({ href, go, className, children }: { href: string; go?: () => void; className: string; children: ReactNode }) {
+function GoLink({
+  href,
+  go,
+  className,
+  children,
+}: {
+  href: string
+  go?: () => void
+  className: string
+  children: ReactNode
+}) {
   return (
     <AppLink
       href={href}
@@ -1816,13 +2213,25 @@ function GoLink({ href, go, className, children }: { href: string; go?: () => vo
 }
 
 /** Under a streaming service the total is unknown (#559). */
-function SortCaption({ gallery, search }: { gallery: GalleryView; search: GallerySearch }) {
+function SortCaption({
+  gallery,
+  search,
+}: {
+  gallery: GalleryView
+  search: GallerySearch
+}) {
   const { streaming } = gallery
   const order = search.ordem ?? 'votos'
   const caption = [
     streaming && GALLERY.looked(streaming.looked, order),
-    order === 'prevista' && (gallery.computing === true ? GALLERY.predictedComputing : GALLERY.predictedRated),
-    order === 'nota' && (search.votos === undefined ? GALLERY.ratingFloor(gallery.options.topRated.minVotes) : GALLERY.ratingOrder),
+    order === 'prevista' &&
+      (gallery.computing === true
+        ? GALLERY.predictedComputing
+        : GALLERY.predictedRated),
+    order === 'nota' &&
+      (search.votos === undefined
+        ? GALLERY.ratingFloor(gallery.options.topRated.minVotes)
+        : GALLERY.ratingOrder),
   ]
     .filter(Boolean)
     .join('. ')
@@ -1846,7 +2255,15 @@ function Warnings({ warnings }: { warnings: ReadonlyArray<string> }) {
 /** No film on the page, and the way back to the whole Galeria of its
  * kind; under a streaming service that stopped at the reach, none found
  * yet. */
-function Empty({ search, stopped, go }: { search: GallerySearch; stopped: boolean; go?: (next: GallerySearch) => void }) {
+function Empty({
+  search,
+  stopped,
+  go,
+}: {
+  search: GallerySearch
+  stopped: boolean
+  go?: (next: GallerySearch) => void
+}) {
   const words = wordsOf(search)
   // A search with filters on, nothing left: the search alone (#1478).
   const searched = search.q !== undefined && filtersOn(search) > 0 && !stopped
@@ -1854,14 +2271,28 @@ function Empty({ search, stopped, go }: { search: GallerySearch; stopped: boolea
   return (
     <EmptyState
       icon={searched ? 'search' : 'filter'}
-      title={stopped ? GALLERY.emptySoFar : searched ? GALLERY.searchEmpty(search.q ?? '') : words.empty}
+      title={
+        stopped
+          ? GALLERY.emptySoFar
+          : searched
+            ? GALLERY.searchEmpty(search.q ?? '')
+            : words.empty
+      }
       action={
-        <GoLink href={galleryHref(target)} go={go && (() => go(target))} className={buttonClass({ variant: 'secondary' })}>
+        <GoLink
+          href={galleryHref(target)}
+          go={go && (() => go(target))}
+          className={buttonClass({ variant: 'secondary' })}
+        >
           {searched ? GALLERY.searchWithoutFilters : GALLERY.clear}
         </GoLink>
       }
     >
-      {stopped ? GALLERY.emptySoFarHint : searched ? GALLERY.searchEmptyHint : words.emptyHint}
+      {stopped
+        ? GALLERY.emptySoFarHint
+        : searched
+          ? GALLERY.searchEmptyHint
+          : words.emptyHint}
     </EmptyState>
   )
 }
@@ -1880,7 +2311,9 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-raised px-3.5 text-control-s text-fg no-underline hover:border-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
               <span className="font-bold">{person.name}</span>
-              <span className="text-fg-2">{CATALOG_SEARCH.links[person.role]}</span>
+              <span className="text-fg-2">
+                {CATALOG_SEARCH.links[person.role]}
+              </span>
             </AppLink>
           </li>
         ))}
@@ -1925,7 +2358,11 @@ function Page({ children }: { children: ReactNode }) {
 }
 
 /** What the posters post, and whether the script is on to post it. */
-function usePosterActions(sendSeen: SendSeen | undefined, sendWatchlist: SendWatchlist | undefined, sendNominate: SendNominate | undefined) {
+function usePosterActions(
+  sendSeen: SendSeen | undefined,
+  sendWatchlist: SendWatchlist | undefined,
+  sendNominate: SendNominate | undefined,
+) {
   const hydrated = useHydrated()
   return {
     live: {
@@ -1941,8 +2378,19 @@ function usePosterActions(sendSeen: SendSeen | undefined, sendWatchlist: SendWat
 
 /** The foot of the screen: the open poster's strip, and the last post's
  * refusal or the Indicação's reply. */
-function Sheet({ seen, lists, nominations }: { seen: SeenMarks; lists: WatchlistMarks; nominations: Nominations }) {
-  const status = (seen.refused && GALLERY.seenRefusals[seen.refused]) ?? (lists.refused && GALLERY.listRefusals[lists.refused]) ?? nominations.reply
+function Sheet({
+  seen,
+  lists,
+  nominations,
+}: {
+  seen: SeenMarks
+  lists: WatchlistMarks
+  nominations: Nominations
+}) {
+  const status =
+    (seen.refused && GALLERY.seenRefusals[seen.refused]) ??
+    (lists.refused && GALLERY.listRefusals[lists.refused]) ??
+    nominations.reply
   return (
     <SeenSheet
       film={seen.open}
@@ -1957,7 +2405,11 @@ function Sheet({ seen, lists, nominations }: { seen: SeenMarks; lists: Watchlist
 /** The count and the grid while a change of filters is on its way. */
 function PendingResults({ label }: { label: string }) {
   return (
-    <section aria-label={label} aria-busy="true" className="flex min-w-0 flex-col gap-4">
+    <section
+      aria-label={label}
+      aria-busy="true"
+      className="flex min-w-0 flex-col gap-4"
+    >
       <p className="font-ui text-control-m">
         <span className="sr-only">{GALLERY.counting}</span>
         <SkeletonText width="40%" />
@@ -1987,7 +2439,17 @@ type ResultsProps = {
   nominations: Nominations
 }
 
-function Results({ gallery, search, go, more, seen, lists, live, sessions, nominations }: ResultsProps) {
+function Results({
+  gallery,
+  search,
+  go,
+  more,
+  seen,
+  lists,
+  live,
+  sessions,
+  nominations,
+}: ResultsProps) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
   const words = wordsOf(search)
@@ -1996,7 +2458,10 @@ function Results({ gallery, search, go, more, seen, lists, live, sessions, nomin
   // that failed: those wait for the button.
   const auto = more && !stopped && !more.failed ? more.more : undefined
   return (
-    <section aria-label={words.list} className="flex min-w-0 flex-col gap-3 min-[560px]:gap-4">
+    <section
+      aria-label={words.list}
+      className="flex min-w-0 flex-col gap-3 min-[560px]:gap-4"
+    >
       <PeopleRow people={gallery.people} />
       {/* The count, Dar notas beside it (#1594), and Ordenar at the end
           of the line (#1558), the chips' row above kept to the filters.
@@ -2004,7 +2469,10 @@ function Results({ gallery, search, go, more, seen, lists, live, sessions, nomin
       <div className="flex flex-col gap-1">
         <div className="relative flex items-center gap-3">
           {!gallery.streaming && (
-            <p aria-live="polite" className="font-ui text-control-m text-fg tabular-nums">
+            <p
+              aria-live="polite"
+              className="font-ui text-control-m text-fg tabular-nums"
+            >
               {GALLERY.count(gallery.total)}
             </p>
           )}
@@ -2049,7 +2517,13 @@ function Results({ gallery, search, go, more, seen, lists, live, sessions, nomin
 
 /** "Filmes" and "Séries" (#531): links to the same filters of the other
  * kind, from the first page; the page's own is the current one. */
-function KindSwitch({ search, go }: { search: GallerySearch; go?: (next: GallerySearch) => void }) {
+function KindSwitch({
+  search,
+  go,
+}: {
+  search: GallerySearch
+  go?: (next: GallerySearch) => void
+}) {
   const kinds = [
     [GALLERY.films, undefined],
     [GALLERY.shows, 'serie'],
@@ -2097,13 +2571,22 @@ function CatalogFilters({
           (#1599), so the first posters come into the first half of the
           screen. */}
       <div className="flex items-end gap-2 min-[900px]:gap-4">
-        <GalleryTitleSearch search={search} go={onSearch && ((next) => onSearch(next, true))} />
+        <GalleryTitleSearch
+          search={search}
+          go={onSearch && ((next) => onSearch(next, true))}
+        />
         <div className="w-40 shrink-0 min-[900px]:w-64">
           <KindSwitch search={search} go={onSearch} />
         </div>
       </div>
       {/* The prizes and lists are of films: none under Séries (#1043). */}
-      {search.tipo !== 'serie' && <GalleryShelves search={search} topRated={gallery.options.topRated.size} go={onSearch} />}
+      {search.tipo !== 'serie' && (
+        <GalleryShelves
+          search={search}
+          topRated={gallery.options.topRated.size}
+          go={onSearch}
+        />
+      )}
       <div className="sticky top-0 z-[5] -mx-4 border-b border-line bg-canvas px-4">
         <GalleryFilterBar
           options={gallery.options}
@@ -2112,7 +2595,11 @@ function CatalogFilters({
           onSearch={onSearch}
           shelves={search.tipo !== 'serie'}
           quick
-          noun={search.tipo === 'serie' ? { one: 'série', many: 'séries', none: 'Nenhuma série' } : undefined}
+          noun={
+            search.tipo === 'serie'
+              ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
+              : undefined
+          }
         />
       </div>
     </>
@@ -2155,12 +2642,21 @@ export function GalleryScreen({
   sendNominate,
   arrivals = false,
 }: GalleryScreenProps) {
-  const { live, seen, lists, nominations } = usePosterActions(sendSeen, sendWatchlist, sendNominate)
+  const { live, seen, lists, nominations } = usePosterActions(
+    sendSeen,
+    sendWatchlist,
+    sendNominate,
+  )
   if (gallery === null) return <Unavailable arrivals={arrivals} />
   return (
     <FilmSheetHost kind={search.tipo === 'serie' ? 'show' : 'film'}>
       <Page>
-        <CatalogFilters gallery={gallery} search={search} onSearch={onSearch} arrivals={arrivals} />
+        <CatalogFilters
+          gallery={gallery}
+          search={search}
+          onSearch={onSearch}
+          arrivals={arrivals}
+        />
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
           {pending ? (
             <PendingResults label={wordsOf(search).list} />
@@ -2198,7 +2694,14 @@ function useFilmLinkClick(id: string) {
   const open = useContext(OpenFilm)
   if (open === null) return undefined
   return (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return
     event.preventDefault()
     open(id)
   }
@@ -2206,7 +2709,13 @@ function useFilmLinkClick(id: string) {
 
 /** The film sheet for the links under it (`useFilmLinkClick`), of the
  * `kind` the screen lists. */
-function FilmSheetHost({ kind, children }: { kind?: 'film' | 'show'; children: ReactNode }) {
+function FilmSheetHost({
+  kind,
+  children,
+}: {
+  kind?: 'film' | 'show'
+  children: ReactNode
+}) {
   const [film, setFilm] = useState<string | null>(null)
   // Back from a name in the sheet (#1534) opens it again on the film.
   // After the first render: the server's had no sheet.
@@ -2222,7 +2731,12 @@ function FilmSheetHost({ kind, children }: { kind?: 'film' | 'show'; children: R
       {children}
       {film !== null && (
         <Suspense fallback={null}>
-          <GalleryFilmSheet key={film} id={film} kind={kind} onClose={() => setFilm(null)} />
+          <GalleryFilmSheet
+            key={film}
+            id={film}
+            kind={kind}
+            onClose={() => setFilm(null)}
+          />
         </Suspense>
       )}
     </OpenFilm.Provider>

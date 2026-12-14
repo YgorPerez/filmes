@@ -6,30 +6,40 @@
 // gathered by the day they entered.
 
 /** The target of her watched mark of `film`. */
-export const watchedTarget = (handle: string, film: string) => `seen:${handle}.${film}`
+export const watchedTarget = (handle: string, film: string) =>
+  `seen:${handle}.${film}`
 
 const SEEN = /^seen:([0-9a-z-]+)\.([0-9a-z]+)$/
 
 /** The Pessoa and the film of a watched mark's target, or `null`. */
-export const watchedTargetParts = (target: string): { readonly handle: string; readonly film: string } | null => {
+export const watchedTargetParts = (
+  target: string,
+): { readonly handle: string; readonly film: string } | null => {
   const match = SEEN.exec(target)
-  return match === null ? null : { handle: match[1] ?? '', film: match[2] ?? '' }
+  return match === null
+    ? null
+    : { handle: match[1] ?? '', film: match[2] ?? '' }
 }
 
 /** An import day's id: the source's kind and the day (`r<day>` for the watches without one, by the day they entered). */
 export const IMPORT_DAY_ID = /^[a-z]+\.r?\d{4}-\d{2}-\d{2}$/
 
 /** The target of her import day `id`. */
-export const importDayTarget = (handle: string, id: string) => `imports:${handle}.${id}`
+export const importDayTarget = (handle: string, id: string) =>
+  `imports:${handle}.${id}`
 
 const IMPORTS = /^imports:([0-9a-z-]+)\.([a-z]+\.r?\d{4}-\d{2}-\d{2})$/
 
 /** The Pessoa and the day of an import day's target, or `null`. */
-export const importDayTargetParts = (target: string): { readonly handle: string; readonly id: string } | null => {
+export const importDayTargetParts = (
+  target: string,
+): { readonly handle: string; readonly id: string } | null => {
   const match = IMPORTS.exec(target)
   return match === null ? null : { handle: match[1] ?? '', id: match[2] ?? '' }
 }
 
 /** The Pessoa whose Histórico the target points at, or `null`. */
 export const historyTargetOwner = (target: string): string | null =>
-  watchedTargetParts(target)?.handle ?? importDayTargetParts(target)?.handle ?? null
+  watchedTargetParts(target)?.handle ??
+  importDayTargetParts(target)?.handle ??
+  null

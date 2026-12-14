@@ -1,4 +1,14 @@
-import { useId, useState, type KeyboardEvent, type FormEventHandler, type ReactNode, useEffect, useRef, type FormEvent, Fragment } from 'react'
+import {
+  useId,
+  useState,
+  type KeyboardEvent,
+  type FormEventHandler,
+  type ReactNode,
+  useEffect,
+  useRef,
+  type FormEvent,
+  Fragment,
+} from 'react'
 import { FIELD } from './ds/button-class'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon, InlineIcon, Icon as DsIcon } from './ds/icons'
@@ -64,13 +74,21 @@ const named = (name: string, wanted: string) => plain(name).includes(wanted)
 /** The options whose name has what was typed, in the list's order. */
 const matching = (options: readonly AttendeeChoice[], typed: string) => {
   const wanted = plain(typed)
-  return wanted === '' ? options : options.filter((option) => named(option.name, wanted))
+  return wanted === ''
+    ? options
+    : options.filter((option) => named(option.name, wanted))
 }
 
 /** Where the arrows move `active` among `count` options; -1 is none. */
-const step = (active: number, count: number, key: string) => (key === 'ArrowDown' ? (active + 1) % count : active <= 0 ? count - 1 : active - 1)
+const step = (active: number, count: number, key: string) =>
+  key === 'ArrowDown'
+    ? (active + 1) % count
+    : active <= 0
+      ? count - 1
+      : active - 1
 
-const OPTION = 'flex min-h-touch cursor-pointer items-center border-rule px-lg py-xs not-first:border-t hover:bg-surface-2 aria-selected:bg-surface-2'
+const OPTION =
+  'flex min-h-touch cursor-pointer items-center border-rule px-lg py-xs not-first:border-t hover:bg-surface-2 aria-selected:bg-surface-2'
 
 type ComboboxProps = {
   options: readonly AttendeeChoice[]
@@ -160,7 +178,15 @@ function ListOption({
 }
 
 /** The list under the field: the Pessoas found, then "Criar pessoa nova". */
-function Options({ id, list, create }: { id: string; list: AttendeeList; create: boolean }) {
+function Options({
+  id,
+  list,
+  create,
+}: {
+  id: string
+  list: AttendeeList
+  create: boolean
+}) {
   const { typed, open, active, found, take } = list
   return (
     <ul
@@ -179,7 +205,12 @@ function Options({ id, list, create }: { id: string; list: AttendeeList; create:
         </li>
       )}
       {found.map((option, index) => (
-        <ListOption key={option.person} id={optionId(id, index)} selected={index === active} onTake={() => take(index)}>
+        <ListOption
+          key={option.person}
+          id={optionId(id, index)}
+          selected={index === active}
+          onTake={() => take(index)}
+        >
           {option.name}
         </ListOption>
       ))}
@@ -206,14 +237,19 @@ function AttendeeCombobox(props: ComboboxProps) {
       <FieldLabel label={copy.label} hint={copy.hint}>
         {/* The search mark says the field looks people up (#1166). */}
         <span className="relative flex">
-          <Icon name="search" className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-2" />
+          <Icon
+            name="search"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-fg-2"
+          />
           <input
             type="text"
             role="combobox"
             aria-expanded={open}
             aria-controls={`${id}-list`}
             aria-autocomplete="list"
-            aria-activedescendant={open && active !== -1 ? optionId(id, active) : undefined}
+            aria-activedescendant={
+              open && active !== -1 ? optionId(id, active) : undefined
+            }
             autoComplete="off"
             placeholder={copy.placeholder}
             value={list.typed}
@@ -328,26 +364,40 @@ export function SessionTonight({
   instead = null,
   voted = true,
 }: SessionTonightProps) {
-  if (!tonight.confirmed && !shown) return <Waiting waiting={waiting} ask={voted ? ask : null} />
+  if (!tonight.confirmed && !shown)
+    return <Waiting waiting={waiting} ask={voted ? ask : null} />
   const heading = headingOf(tonight, allYes)
   // Todos toparam is the title, the reason and Confirmar: the Ficha is
   // on the film's card, below (#1359).
   const ficha = allYes && !tonight.confirmed ? null : details
   return (
-    <section aria-labelledby="hoje-e-este" className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl">
+    <section
+      aria-labelledby="hoje-e-este"
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
+    >
       <div className="flex flex-wrap items-center justify-between gap-sm">
         <h2 id="hoje-e-este" className="text-caption text-fg-2">
           {heading}
         </h2>
         {tonight.confirmed && <ConfirmedMark />}
       </div>
-      <TonightTitle tonight={tonight} ageRating={ficha?.ageRating} first={first} />
+      <TonightTitle
+        tonight={tonight}
+        ageRating={ficha?.ageRating}
+        first={first}
+      />
       <WatchProvidersBlock providers={tonight.watchProviders} />
       {ficha && <FilmDetails details={ficha} density="compact" />}
       {tonight.confirmed ? (
         <Closed feedback={feedback} />
       ) : (
-        <Suggestion film={tonight.film} waiting={waiting} confirm={confirm} label={heading} instead={instead} />
+        <Suggestion
+          film={tonight.film}
+          waiting={waiting}
+          confirm={confirm}
+          label={heading}
+          instead={instead}
+        />
       )}
     </section>
   )
@@ -372,12 +422,27 @@ function headingOf(tonight: TonightFilm, allYes: boolean) {
 }
 
 /** The film's title with its ClassInd seal, and why it comes first. */
-function TonightTitle({ tonight, ageRating, first }: { tonight: TonightFilm; ageRating: Details['ageRating'] | undefined; first: boolean }) {
-  const why = [first ? TONIGHT.first : null, tonight.reason ? TONIGHT.reason(tonight.reason) : null].filter((part) => part !== null)
+function TonightTitle({
+  tonight,
+  ageRating,
+  first,
+}: {
+  tonight: TonightFilm
+  ageRating: Details['ageRating'] | undefined
+  first: boolean
+}) {
+  const why = [
+    first ? TONIGHT.first : null,
+    tonight.reason ? TONIGHT.reason(tonight.reason) : null,
+  ].filter((part) => part !== null)
   return (
     <>
       <div className="flex items-center gap-sm">
-        <FilmTitle as="p" title={tonight.title} titleClassName="text-title-m text-balance" />
+        <FilmTitle
+          as="p"
+          title={tonight.title}
+          titleClassName="text-title-m text-balance"
+        />
         {ageRating && <AgeRating rating={ageRating} />}
       </div>
       {why.length > 0 && <p className="text-fg-2">{TONIGHT.why(why)}</p>}
@@ -401,8 +466,14 @@ function Suggestion({
 }) {
   return (
     <>
-      {(waiting.you || waiting.others.length > 0) && <p className="text-fg-2">{TONIGHT.sofar(waiting)}</p>}
-      {confirm ? <ConfirmForm confirm={confirm} film={film} label={label} /> : (instead ?? <p className="text-fg-2">{TONIGHT.ownerConfirms()}</p>)}
+      {(waiting.you || waiting.others.length > 0) && (
+        <p className="text-fg-2">{TONIGHT.sofar(waiting)}</p>
+      )}
+      {confirm ? (
+        <ConfirmForm confirm={confirm} film={film} label={label} />
+      ) : (
+        (instead ?? <p className="text-fg-2">{TONIGHT.ownerConfirms()}</p>)
+      )}
     </>
   )
 }
@@ -410,7 +481,10 @@ function Suggestion({
 /** Before everyone voted: who is missing, and the Dono's ask. */
 function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
   return (
-    <section aria-label={TONIGHT.suggested} className="flex flex-wrap items-center gap-sm text-fg-2">
+    <section
+      aria-label={TONIGHT.suggested}
+      className="flex flex-wrap items-center gap-sm text-fg-2"
+    >
       <p>{TONIGHT.waiting(waiting)}</p>
       {typeof ask === 'string' && (
         <AppLink href={ask} className={buttonVariants({ variant: 'option' })}>
@@ -418,7 +492,11 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
         </AppLink>
       )}
       {typeof ask === 'function' && (
-        <button type="button" onClick={ask} className={buttonVariants({ variant: 'option' })}>
+        <button
+          type="button"
+          onClick={ask}
+          className={buttonVariants({ variant: 'option' })}
+        >
           {TONIGHT.ask}
         </button>
       )}
@@ -436,7 +514,10 @@ function Closed({ feedback }: { feedback: string | null }) {
         {feedback && ` ${TONIGHT.after}`}
       </p>
       {feedback && (
-        <AppLink href={feedback} className={buttonVariants({ variant: 'option' })}>
+        <AppLink
+          href={feedback}
+          className={buttonVariants({ variant: 'option' })}
+        >
           {TONIGHT.tell}
         </AppLink>
       )}
@@ -471,11 +552,19 @@ export function ConfirmForm({
       aria-label={label}
       className="flex flex-wrap items-center gap-sm"
     >
-      <button type="submit" name="hoje" value="sim" disabled={confirm.post != null && confirm.post.busy !== null} className={buttonVariants()}>
+      <button
+        type="submit"
+        name="hoje"
+        value="sim"
+        disabled={confirm.post != null && confirm.post.busy !== null}
+        className={buttonVariants()}
+      >
         {button}
       </button>
       {beside}
-      {confirm.post?.busy === 'hoje' && <p role="status">{TONIGHT.confirming}</p>}
+      {confirm.post?.busy === 'hoje' && (
+        <p role="status">{TONIGHT.confirming}</p>
+      )}
     </MutationForm>
   )
 }
@@ -500,9 +589,16 @@ export function SessionAllYes({
 }) {
   const label = TONIGHT.allYes(title)
   return (
-    <section aria-label={label} className="flex flex-wrap items-center gap-sm rounded-md border border-line bg-raised p-lg">
+    <section
+      aria-label={label}
+      className="flex flex-wrap items-center gap-sm rounded-md border border-line bg-raised p-lg"
+    >
       <p className="text-title-m text-balance">{label}</p>
-      {confirm ? <ConfirmForm confirm={confirm} film={film} label={label} /> : (instead ?? <p className="text-fg-2">{TONIGHT.ownerConfirms()}</p>)}
+      {confirm ? (
+        <ConfirmForm confirm={confirm} film={film} label={label} />
+      ) : (
+        (instead ?? <p className="text-fg-2">{TONIGHT.ownerConfirms()}</p>)
+      )}
     </section>
   )
 }
@@ -539,7 +635,11 @@ function useWaiting(refusal: JoinCodeRefusal | undefined, wait?: number) {
 
 /** The field, with why the server sent the last code back. `page`: it is
  * the whole page (no link at all), so its title is the page's. */
-export function JoinCodeForm({ refusal, wait, page = false }: JoinCodeFormProps) {
+export function JoinCodeForm({
+  refusal,
+  wait,
+  page = false,
+}: JoinCodeFormProps) {
   const heading = useId()
   // Too many wrong codes (#1425): the field and Entrar stay off for the
   // rest of the minute, and the words go once it is up.
@@ -549,14 +649,26 @@ export function JoinCodeForm({ refusal, wait, page = false }: JoinCodeFormProps)
   const Title = page ? 'h1' : 'h2'
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-sm">
-      <Title id={heading} className={`${page ? 'text-display font-stretch-condensed' : 'text-title-s'}`}>
+      <Title
+        id={heading}
+        className={`${page ? 'text-display font-stretch-condensed' : 'text-title-s'}`}
+      >
         {JOIN_CODE.title}
       </Title>
       <p className="max-w-[60ch] text-pretty text-fg-2">{JOIN_CODE.lead}</p>
-      <ValidatedForm submit={joinCodeSubmit} action={JOIN_CODE_ACTION} label={JOIN_CODE.title} className="flex flex-col gap-md">
+      <ValidatedForm
+        submit={joinCodeSubmit}
+        action={JOIN_CODE_ACTION}
+        label={JOIN_CODE.title}
+        className="flex flex-col gap-md"
+      >
         {(busy) => (
           <>
-            <FieldLabel label={JOIN_CODE.label} hint={JOIN_CODE.hint} error={said && { id: problem, text: JOIN_CODE.refusals[said] }}>
+            <FieldLabel
+              label={JOIN_CODE.label}
+              hint={JOIN_CODE.hint}
+              error={said && { id: problem, text: JOIN_CODE.refusals[said] }}
+            >
               <input
                 type="text"
                 name="codigo"
@@ -574,8 +686,16 @@ export function JoinCodeForm({ refusal, wait, page = false }: JoinCodeFormProps)
                 className={`${FIELD} w-[280px] max-w-full text-display font-stretch-condensed tracking-widest uppercase`}
               />
             </FieldLabel>
-            <button type="submit" disabled={busy || waiting} className={buttonVariants({ className: 'self-start' })}>
-              <BusyLabel busy={busy} label={JOIN_CODE.enter} pending={JOIN_CODE.entering} />
+            <button
+              type="submit"
+              disabled={busy || waiting}
+              className={buttonVariants({ className: 'self-start' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={JOIN_CODE.enter}
+                pending={JOIN_CODE.entering}
+              />
             </button>
           </>
         )}
@@ -594,10 +714,16 @@ export type PersonAdded = {
 
 /** The Presentes checked, kept as the Dono checks them: the links of
  * "Poucas Notas" follow them (#971). */
-function useChecked(people: readonly SessionPerson[], selected: readonly string[] | undefined) {
+function useChecked(
+  people: readonly SessionPerson[],
+  selected: readonly string[] | undefined,
+) {
   const attending = selected && new Set(selected)
-  const starts = (person: SessionPerson) => (attending ? attending.has(person.person) : person.owner)
-  const [checked, setChecked] = useState(() => new Set(people.filter(starts).map((p) => p.person)))
+  const starts = (person: SessionPerson) =>
+    attending ? attending.has(person.person) : person.owner
+  const [checked, setChecked] = useState(
+    () => new Set(people.filter(starts).map((p) => p.person)),
+  )
   const onChange = (event: FormEvent<HTMLDivElement>) => {
     const input = event.target as HTMLInputElement
     if (input.name !== 'presentes' || input.type !== 'checkbox') return
@@ -622,21 +748,34 @@ function usePicked() {
   useEffect(() => {
     if (last === undefined || marked.current.has(last)) return
     marked.current.add(last)
-    const input = [...(chips.current?.querySelectorAll<HTMLInputElement>('input[name="presentes"]') ?? [])].find((chip) => chip.value === last)
+    const input = [
+      ...(chips.current?.querySelectorAll<HTMLInputElement>(
+        'input[name="presentes"]',
+      ) ?? []),
+    ].find((chip) => chip.value === last)
     if (input && !input.checked) input.click()
     input?.focus()
   }, [last])
-  const pick = (slug: string) => setPicked((now) => (now.includes(slug) ? now : [...now, slug]))
+  const pick = (slug: string) =>
+    setPicked((now) => (now.includes(slug) ? now : [...now, slug]))
   return { picked, chips, pick }
 }
 
 /** The Pessoas apart: the chips (the Dono, the `fixed` ones and whoever
  * the combobox gave, in the order picked) and the rest, who wait in the
  * combobox. */
-function splitPeople(people: readonly SessionPerson[], fixed: ReadonlySet<string>, picked: readonly string[]) {
+function splitPeople(
+  people: readonly SessionPerson[],
+  fixed: ReadonlySet<string>,
+  picked: readonly string[],
+) {
   const shown = [
     ...people.filter((p) => p.owner || fixed.has(p.person)),
-    ...picked.flatMap((slug) => people.find((p) => p.person === slug && !p.owner && !fixed.has(slug)) ?? []),
+    ...picked.flatMap(
+      (slug) =>
+        people.find((p) => p.person === slug && !p.owner && !fixed.has(slug)) ??
+        [],
+    ),
   ]
   const chipped = new Set(shown.map((p) => p.person))
   return { shown, rest: people.filter((p) => !chipped.has(p.person)) }
@@ -644,7 +783,13 @@ function splitPeople(people: readonly SessionPerson[], fixed: ReadonlySet<string
 
 /** A Presente's chip: her name. The Dono looking gets no tag: it is her
  * own chip, and "Dono" is jargon there (#1460). */
-function PersonChip({ person, checked }: { person: SessionPerson; checked: boolean }) {
+function PersonChip({
+  person,
+  checked,
+}: {
+  person: SessionPerson
+  checked: boolean
+}) {
   return (
     <Option name="presentes" value={person.person} defaultChecked={checked}>
       {person.name}
@@ -673,7 +818,15 @@ type AttendeeOptionsProps = {
  * the Casa chosen (`chips`), who was already marked and whoever the
  * combobox gave; everyone else of `people` waits in the combobox, a select
  * before the JavaScript. `household` is the Casa's row, at the top. */
-export function AttendeeOptions({ people, selected, chips: members = [], household, add, busy = false, bare = false }: AttendeeOptionsProps) {
+export function AttendeeOptions({
+  people,
+  selected,
+  chips: members = [],
+  household,
+  add,
+  busy = false,
+  bare = false,
+}: AttendeeOptionsProps) {
   const live = useHydrated()
   const { starts, checked, onChange } = useChecked(people, selected)
   const { picked, chips, pick } = usePicked()
@@ -683,23 +836,44 @@ export function AttendeeOptions({ people, selected, chips: members = [], househo
   const { shown, rest } = splitPeople(people, fixed, picked)
   // With nobody left to call, the name field is there at once: a new
   // account has only herself (#971).
-  const asksName = add && (!live || creating !== null || add.refusal || rest.length === 0)
+  const asksName =
+    add && (!live || creating !== null || add.refusal || rest.length === 0)
   const body = (
     <>
       {household}
       <div ref={chips} className="flex flex-wrap gap-sm" onChange={onChange}>
         {shown.map((person) => (
-          <PersonChip key={person.person} person={person} checked={starts(person)} />
+          <PersonChip
+            key={person.person}
+            person={person}
+            checked={starts(person)}
+          />
         ))}
       </div>
       {live ? (
-        rest.length > 0 && <AttendeeCombobox options={rest} onPick={pick} onCreate={add && ((typed) => setCreating(typed))} />
+        rest.length > 0 && (
+          <AttendeeCombobox
+            options={rest}
+            onPick={pick}
+            onCreate={add && ((typed) => setCreating(typed))}
+          />
+        )
       ) : (
         <AttendeeSelect options={rest} />
       )}
-      {asksName && <AddPerson key={creating ?? ''} add={add} typed={creating ?? undefined} focus={creating !== null} busy={busy} />}
+      {asksName && (
+        <AddPerson
+          key={creating ?? ''}
+          add={add}
+          typed={creating ?? undefined}
+          focus={creating !== null}
+          busy={busy}
+        />
+      )}
       {add && <Added people={people} add={add} />}
-      <FewRatings people={people.filter((p) => p.ratingMode && checked.has(p.person))} />
+      <FewRatings
+        people={people.filter((p) => p.ratingMode && checked.has(p.person))}
+      />
     </>
   )
   return bare ? (
@@ -744,7 +918,13 @@ function AddPerson({
           inputRef={field}
         />
       </div>
-      <button type="submit" name="acrescentar-pessoa" value="sim" disabled={busy} className={buttonVariants({ variant: 'commit' })}>
+      <button
+        type="submit"
+        name="acrescentar-pessoa"
+        value="sim"
+        disabled={busy}
+        className={buttonVariants({ variant: 'commit' })}
+      >
         <BusyLabel busy={busy} label={copy.submit} pending={copy.submitting} />
       </button>
     </div>
@@ -752,7 +932,13 @@ function AddPerson({
 }
 
 /** "Pronto: Quim vai assistir.", once the Pessoa was made. */
-function Added({ people, add }: { people: readonly SessionPerson[]; add: PersonAdded }) {
+function Added({
+  people,
+  add,
+}: {
+  people: readonly SessionPerson[]
+  add: PersonAdded
+}) {
   const added = people.find((p) => p.person === add.person)
   if (!added) return null
   return (
@@ -773,21 +959,33 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
   const many = people.length > 1
   return (
     <div className="flex flex-col gap-2xs rounded-md border border-line px-md py-sm text-caption">
-      <p className="text-fg-2">{many ? SESSIONS.form.fewRatingsMany : SESSIONS.form.fewRatings}</p>
+      <p className="text-fg-2">
+        {many ? SESSIONS.form.fewRatingsMany : SESSIONS.form.fewRatings}
+      </p>
       <ul className="flex flex-wrap gap-x-xl">
         {people.map((person) => {
-          const label = person.owner ? SESSIONS.form.ratingModeOwnLabel : SESSIONS.form.ratingModeLabel(person.name)
+          const label = person.owner
+            ? SESSIONS.form.ratingModeOwnLabel
+            : SESSIONS.form.ratingModeLabel(person.name)
           return (
             <li key={person.person}>
               <AppLink
-                href={person.owner ? RATING_MODE_PATH : ratingModeFor(person.person, person.childAge)}
+                href={
+                  person.owner
+                    ? RATING_MODE_PATH
+                    : ratingModeFor(person.person, person.childAge)
+                }
                 aria-label={many ? label : undefined}
                 className={buttonVariants({
                   variant: 'link',
                   className: 'px-0',
                 })}
               >
-                {many ? (person.owner ? SESSIONS.form.ratingModeOwnShort : person.name) : label}
+                {many
+                  ? person.owner
+                    ? SESSIONS.form.ratingModeOwnShort
+                    : person.name
+                  : label}
               </AppLink>
             </li>
           )
@@ -854,9 +1052,16 @@ export function SessionAttendees({
           onSubmit={session.open ? onSubmit : undefined}
         >
           {refusal && <Alert>{copy.refusals[refusal]}</Alert>}
-          <AttendeeOptions people={people} selected={session.attendees.map((a) => a.person)} />
+          <AttendeeOptions
+            people={people}
+            selected={session.attendees.map((a) => a.person)}
+          />
           {/* The screen's one velvet button, as every primary (#1090). */}
-          <button type="submit" disabled={redoing} className={buttonVariants({ variant: 'big' })}>
+          <button
+            type="submit"
+            disabled={redoing}
+            className={buttonVariants({ variant: 'big' })}
+          >
             {session.open ? copy.redo : copy.correct}
           </button>
           {session.open && <RedoingStatus redoing={redoing} />}
@@ -876,13 +1081,19 @@ type SessionLinkFilm = SessionLinkView['films'][number]
 function FilmFacts({ film }: { film: SessionLinkFilm }) {
   const { card } = film
   if (!card) return null
-  const chips = [...(card.year ? [String(card.year)] : []), ...(card.duration ? [card.duration] : []), ...card.genres.slice(0, 2)]
+  const chips = [
+    ...(card.year ? [String(card.year)] : []),
+    ...(card.duration ? [card.duration] : []),
+    ...card.genres.slice(0, 2),
+  ]
   return (
     <p className="flex flex-wrap items-center gap-xs">
       {chips.map((chip) => (
         <Chip key={chip}>{chip}</Chip>
       ))}
-      {card.imdbRating && <Chip>{PARTICIPATION.imdb(card.imdbRating, card.votesText)}</Chip>}
+      {card.imdbRating && (
+        <Chip>{PARTICIPATION.imdb(card.imdbRating, card.votesText)}</Chip>
+      )}
       {/* The ClassInd badge, else another country's converted in words
           (#1222, #1369), both of the chips' size (#1413): a parent on
           the link sees the age without opening the film. */}
@@ -905,10 +1116,18 @@ export function LinkUnavailable({
   return (
     <div className="flex flex-col gap-sm">
       <h1 className="text-display font-stretch-condensed text-balance">
-        {closed === 'deleted' ? unavailable.deleted : closed ? unavailable.closed : unavailable.broken}
+        {closed === 'deleted'
+          ? unavailable.deleted
+          : closed
+            ? unavailable.closed
+            : unavailable.broken}
       </h1>
       <p className="max-w-[60ch] text-pretty text-fg-2">
-        {closed === 'deleted' ? unavailable.deletedLead : closed ? unavailable.closedLead(closed.chosen) : unavailable.brokenLead}
+        {closed === 'deleted'
+          ? unavailable.deletedLead
+          : closed
+            ? unavailable.closedLead(closed.chosen)
+            : unavailable.brokenLead}
       </p>
     </div>
   )
@@ -938,7 +1157,9 @@ export function LinkPicker({
         {PARTICIPATION.invited(view.owner)}
         <SessionDate date={view.date} />
       </p>
-      <h1 className="text-display font-stretch-condensed text-balance">{PARTICIPATION.pick}</h1>
+      <h1 className="text-display font-stretch-condensed text-balance">
+        {PARTICIPATION.pick}
+      </h1>
       {unknown && (
         <p className="text-fg" role="status">
           {PARTICIPATION.unknownPerson}
@@ -959,12 +1180,16 @@ export function LinkPicker({
                 <Avatar person={person} named />
               </span>
               {person.name}
-              {person.owner && <span className="text-caption text-fg-2">{` · ${PARTICIPATION.opened}`}</span>}
+              {person.owner && (
+                <span className="text-caption text-fg-2">{` · ${PARTICIPATION.opened}`}</span>
+              )}
             </AppLink>
           </li>
         ))}
       </ul>
-      <p className="max-w-[60ch] text-caption text-fg-2">{PARTICIPATION.noLogin}</p>
+      <p className="max-w-[60ch] text-caption text-fg-2">
+        {PARTICIPATION.noLogin}
+      </p>
     </div>
   )
 }
@@ -973,7 +1198,15 @@ export function LinkPicker({
  * body weight so the page's title leads, and the way back to the names;
  * for the opener, who came by her login and is no name there, the way
  * back to her Cartaz (#376). */
-export function LinkHeader({ person, notYou, cartaz }: { person: LinkPerson; notYou: string; cartaz: string }) {
+export function LinkHeader({
+  person,
+  notYou,
+  cartaz,
+}: {
+  person: LinkPerson
+  notYou: string
+  cartaz: string
+}) {
   return (
     <header className="flex flex-wrap items-center gap-sm border-b border-line pb-md">
       <span aria-hidden="true">
@@ -1012,22 +1245,52 @@ export function LinkFilmList({
 }) {
   return (
     <>
-      <ol aria-labelledby={labelledBy} className="rounded-md border border-line bg-raised px-md">
+      <ol
+        aria-labelledby={labelledBy}
+        className="rounded-md border border-line bg-raised px-md"
+      >
         {films.map((film, i) => (
-          <LinkFilmRow key={film.id} film={film} first={i === 0} arrived={arrived} />
+          <LinkFilmRow
+            key={film.id}
+            film={film}
+            first={i === 0}
+            arrived={arrived}
+          />
         ))}
       </ol>
-      {left.no.length > 0 && <p className="text-caption text-fg-2">{PARTICIPATION.leftNo(left.no)}</p>}
-      {left.seen.length > 0 && <p className="text-caption text-fg-2">{PARTICIPATION.leftSeen(left.seen)}</p>}
+      {left.no.length > 0 && (
+        <p className="text-caption text-fg-2">
+          {PARTICIPATION.leftNo(left.no)}
+        </p>
+      )}
+      {left.seen.length > 0 && (
+        <p className="text-caption text-fg-2">
+          {PARTICIPATION.leftSeen(left.seen)}
+        </p>
+      )}
     </>
   )
 }
 
-function LinkFilmRow({ film, first, arrived = false }: { film: SessionLinkFilm; first: boolean; arrived?: boolean }) {
+function LinkFilmRow({
+  film,
+  first,
+  arrived = false,
+}: {
+  film: SessionLinkFilm
+  first: boolean
+  arrived?: boolean
+}) {
   return (
     <li className="grid grid-cols-[64px_1fr] items-start gap-md border-b border-line py-md last:border-b-0">
       <div className="relative">
-        <SessionCover poster={film.card?.poster ?? null} title={film.title} sizes="64px" load={first ? 'priority' : 'lazy'} className="w-full" />
+        <SessionCover
+          poster={film.card?.poster ?? null}
+          title={film.title}
+          sizes="64px"
+          load={first ? 'priority' : 'lazy'}
+          className="w-full"
+        />
       </div>
       <div className="flex min-w-0 flex-col gap-xs">
         <p className="text-title-s text-balance">
@@ -1035,13 +1298,22 @@ function LinkFilmRow({ film, first, arrived = false }: { film: SessionLinkFilm; 
           {film.title}
         </p>
         <FilmFacts film={film} />
-        {film.nomination && <p className="text-caption text-fg">{NOMINATE.by(film.nomination.by, film.nomination.notMoods)}</p>}
+        {film.nomination && (
+          <p className="text-caption text-fg">
+            {NOMINATE.by(film.nomination.by, film.nomination.notMoods)}
+          </p>
+        )}
         {film.mine ? (
-          <p className="text-caption text-fg-2">{PARTICIPATION.mine(film.mine)}</p>
+          <p className="text-caption text-fg-2">
+            {PARTICIPATION.mine(film.mine)}
+          </p>
         ) : (
           // Her own Indicação came in after her Votos too, but she knows
           // it (#935).
-          arrived && !film.nomination?.yours && <p className="text-caption text-fg-2">{PARTICIPATION.arrived}</p>
+          arrived &&
+          !film.nomination?.yours && (
+            <p className="text-caption text-fg-2">{PARTICIPATION.arrived}</p>
+          )
         )}
       </div>
     </li>
@@ -1050,7 +1322,8 @@ function LinkFilmRow({ film, first, arrived = false }: { film: SessionLinkFilm; 
 
 /** Confirmar on the link: for the Dono who opened the Session, logged
  * in. */
-const linkConfirm = (view: SessionLinkView) => (view.selected?.owner ? { action: `${sessionPath(view.session)}/hoje` } : null)
+const linkConfirm = (view: SessionLinkView) =>
+  view.selected?.owner ? { action: `${sessionPath(view.session)}/hoje` } : null
 
 /** What the link says in Confirmar's place: a Dona who did not open the
  * Session confirms on the Cartaz; anyone else reads the opener's name
@@ -1058,7 +1331,10 @@ const linkConfirm = (view: SessionLinkView) => (view.selected?.owner ? { action:
 function Instead({ view }: { view: SessionLinkView }) {
   if (view.selected?.dono)
     return (
-      <AppLink href={sessionPath(view.session)} className={buttonVariants({ variant: 'option' })}>
+      <AppLink
+        href={sessionPath(view.session)}
+        className={buttonVariants({ variant: 'option' })}
+      >
         {TONIGHT.confirmOnCartaz}
       </AppLink>
     )
@@ -1074,7 +1350,14 @@ function LinkTonight({ view }: { view: SessionLinkView }) {
   const same = allYes && tonight?.film === film.id
   return (
     <>
-      {allYes && !same && <SessionAllYes film={film.id} title={film.title} confirm={linkConfirm(view)} instead={<Instead view={view} />} />}
+      {allYes && !same && (
+        <SessionAllYes
+          film={film.id}
+          title={film.title}
+          confirm={linkConfirm(view)}
+          instead={<Instead view={view} />}
+        />
+      )}
       {tonight && (
         <SessionTonight
           tonight={tonight}
@@ -1117,7 +1400,14 @@ type LinkFilmsProps = {
  * films in order with their tapes, Votar as the one orange button; once
  * she voted, one status at the top and what she may still do, rows of one
  * weight (#1355). */
-export function LinkFilms({ view, vote, questions, seenCheck, seenRow = null, invites = { nominate: null, taste: null } }: LinkFilmsProps) {
+export function LinkFilms({
+  view,
+  vote,
+  questions,
+  seenCheck,
+  seenRow = null,
+  invites = { nominate: null, taste: null },
+}: LinkFilmsProps) {
   const { films } = view
   const done = hasVoted(films)
   const open = !view.tonight?.confirmed
@@ -1125,16 +1415,34 @@ export function LinkFilms({ view, vote, questions, seenCheck, seenRow = null, in
   // "may change", and nothing on it is "novo".
   const night = view.tonight !== undefined
   return (
-    <section aria-labelledby="filmes-da-sessao" className="group/link flex flex-col gap-lg">
+    <section
+      aria-labelledby="filmes-da-sessao"
+      className="group/link flex flex-col gap-lg"
+    >
       {night && <LinkTonight view={view} />}
       <LinkFilmsHead view={view} done={done} night={night} />
       {!night && <LinkTonight view={view} />}
       {seenCheck}
-      <LinkLineup view={view} done={done} open={open} night={night} vote={vote} questions={questions} seenRow={seenRow} invites={invites} />
+      <LinkLineup
+        view={view}
+        done={done}
+        open={open}
+        night={night}
+        vote={vote}
+        questions={questions}
+        seenRow={seenRow}
+        invites={invites}
+      />
       {/* Her taste before the questions (#1490): a guest who skipped the
        * step finds it first. */}
       {!done && invites.taste && <GuestTasteInvite href={invites.taste} />}
-      {!done && view.questions > 0 && <QuestionsInvite owner={view.owner} dona={view.selected?.dono === true} href={questions} />}
+      {!done && view.questions > 0 && (
+        <QuestionsInvite
+          owner={view.owner}
+          dona={view.selected?.dono === true}
+          href={questions}
+        />
+      )}
     </section>
   )
 }
@@ -1148,7 +1456,9 @@ function LinkLineup({
   seenRow,
   invites,
   night,
-}: Required<Pick<LinkFilmsProps, 'view' | 'vote' | 'questions' | 'seenRow' | 'invites'>> & {
+}: Required<
+  Pick<LinkFilmsProps, 'view' | 'vote' | 'questions' | 'seenRow' | 'invites'>
+> & {
   done: boolean
   open: boolean
   /** Tonight's film is set: no film on the list is "novo" (#1587). */
@@ -1163,7 +1473,12 @@ function LinkLineup({
           {VOTES.lineup}
         </h2>
       )}
-      <LinkFilmList films={films} left={view.left} arrived={done && !night} labelledBy={done ? 'lista-da-noite' : 'filmes-da-sessao'} />
+      <LinkFilmList
+        films={films}
+        left={view.left}
+        arrived={done && !night}
+        labelledBy={done ? 'lista-da-noite' : 'filmes-da-sessao'}
+      />
       {/* Hoje é este closed the Votos (#398). */}
       {open && !done && <VoteInvite deck={vote.deck} />}
       {done && (
@@ -1189,7 +1504,15 @@ function LinkLineup({
  * films. Once she voted, the title is her status, the same as the deck's
  * page after sending (#1355). With tonight's film set (`night`), the film
  * leads above it and no "ainda pode mudar" follows (#1587). */
-function LinkFilmsHead({ view, done, night }: { view: SessionLinkView; done: boolean; night: boolean }) {
+function LinkFilmsHead({
+  view,
+  done,
+  night,
+}: {
+  view: SessionLinkView
+  done: boolean
+  night: boolean
+}) {
   if (done && night) return <SentHeading />
   const lead = done
     ? VOTES.after
@@ -1199,12 +1522,19 @@ function LinkFilmsHead({ view, done, night }: { view: SessionLinkView; done: boo
   return (
     <>
       {/* The Cartaz's words for the request (#939). */}
-      <ShelfLabel items={[weekdayDate(view.date), ...joinDurations(view.shelf)]} />
+      <ShelfLabel
+        items={[weekdayDate(view.date), ...joinDurations(view.shelf)]}
+      />
       <div className="flex flex-col gap-xs">
-        <h1 id="filmes-da-sessao" className="text-display font-stretch-condensed text-balance">
+        <h1
+          id="filmes-da-sessao"
+          className="text-display font-stretch-condensed text-balance"
+        >
           {done ? VOTES.sent : PARTICIPATION.films}
         </h1>
-        {view.films.length > 0 && <p className="max-w-[60ch] text-pretty text-fg-2">{lead}</p>}
+        {view.films.length > 0 && (
+          <p className="max-w-[60ch] text-pretty text-fg-2">{lead}</p>
+        )}
       </div>
     </>
   )
@@ -1222,8 +1552,9 @@ function SentHeading() {
 
 /** How many films still wait for her Voto: her own Indicação does not,
  * it counts as her sim (#967). */
-const awaitingVote = (films: readonly Pick<SessionLinkFilm, 'mine' | 'nomination'>[]) =>
-  films.filter((f) => f.mine === null && !f.nomination?.yours).length
+const awaitingVote = (
+  films: readonly Pick<SessionLinkFilm, 'mine' | 'nomination'>[],
+) => films.filter((f) => f.mine === null && !f.nomination?.yours).length
 
 /** The call to vote before her first Votos. */
 function VoteInvite({ deck }: { deck: string }) {
@@ -1263,9 +1594,17 @@ type VotedOptionsProps = {
  * came in later, the Perguntas par a par, an Indicação, her own taste),
  * then Mudar votos as a quiet link. She is done, so nothing is a button
  * (The One Velvet Rule, #1214, #1355). */
-export function VotedOptions({ owner, dona = false, unvoted, seen = null, links }: VotedOptionsProps) {
+export function VotedOptions({
+  owner,
+  dona = false,
+  unvoted,
+  seen = null,
+  links,
+}: VotedOptionsProps) {
   const items: OptionItem[] = [
-    ...(unvoted > 0 ? [{ href: links.deck, label: PARTICIPATION.voteNew(unvoted) }] : []),
+    ...(unvoted > 0
+      ? [{ href: links.deck, label: PARTICIPATION.voteNew(unvoted) }]
+      : []),
     // Her taste before the questions (#1490).
     ...(links.taste
       ? [
@@ -1289,7 +1628,9 @@ export function VotedOptions({ owner, dona = false, unvoted, seen = null, links 
   ]
   return (
     <div className="flex flex-col gap-sm">
-      {(items.length > 0 || seen) && <OptionRows items={items} seen={seen} after={unvoted > 0 ? 1 : 0} />}
+      {(items.length > 0 || seen) && (
+        <OptionRows items={items} seen={seen} after={unvoted > 0 ? 1 : 0} />
+      )}
       {links.revote && (
         <AppLink
           href={links.revote}
@@ -1328,10 +1669,14 @@ function OptionRows({
   ))
   return (
     <section className="flex flex-col gap-xs">
-      <h2 className="px-1 text-overline text-fg-2 uppercase">{PARTICIPATION.optional}</h2>
+      <h2 className="px-1 text-overline text-fg-2 uppercase">
+        {PARTICIPATION.optional}
+      </h2>
       <ul className="overflow-hidden rounded-md border border-line bg-raised">
         {rows.slice(0, after)}
-        {seen && <li className="not-first:border-t not-first:border-line">{seen}</li>}
+        {seen && (
+          <li className="not-first:border-t not-first:border-line">{seen}</li>
+        )}
         {rows.slice(after)}
       </ul>
     </section>
@@ -1350,7 +1695,10 @@ function OptionRow({ item }: { item: OptionItem }) {
       <span className="min-w-0 flex-1">
         <span className="block text-title-s">{item.label}</span>
         {item.hint && (
-          <span id={hint} className="mt-0.5 block text-caption text-pretty text-fg-2">
+          <span
+            id={hint}
+            className="mt-0.5 block text-caption text-pretty text-fg-2"
+          >
             {item.hint}
           </span>
         )}
@@ -1361,7 +1709,13 @@ function OptionRow({ item }: { item: OptionItem }) {
 }
 
 /** Indicar, or Trocar a indicação once hers is in (#1298). */
-const nominateRow = ({ href, yours }: { href: string; yours?: string | undefined }): OptionItem =>
+const nominateRow = ({
+  href,
+  yours,
+}: {
+  href: string
+  yours?: string | undefined
+}): OptionItem =>
   yours === undefined
     ? { href, label: NOMINATE.invite, hint: NOMINATE.inviteLead }
     : {
@@ -1371,11 +1725,21 @@ const nominateRow = ({ href, yours }: { href: string; yours?: string | undefined
       }
 
 /** The quiet way to the Perguntas par a par, after the films. */
-function QuestionsInvite({ owner, dona, href }: { owner: string | null; dona: boolean; href: string }) {
+function QuestionsInvite({
+  owner,
+  dona,
+  href,
+}: {
+  owner: string | null
+  dona: boolean
+  href: string
+}) {
   return (
     <aside className="flex flex-col gap-xs rounded-md border border-line bg-raised p-lg">
       <h2 className="text-title-s">{PARTICIPATION.questionsTitle}</h2>
-      <p className="max-w-[60ch] text-pretty text-fg-2">{PARTICIPATION.questionsLead(owner, dona)}</p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">
+        {PARTICIPATION.questionsLead(owner, dona)}
+      </p>
       <AppLink href={href} className={buttonVariants({ variant: 'link' })}>
         {VOTES.questions}
       </AppLink>
@@ -1397,7 +1761,8 @@ export type HeadPerson = {
   readonly self: boolean
 }
 
-const LINK = 'font-semibold text-fg underline decoration-line underline-offset-2 hover:decoration-fg'
+const LINK =
+  'font-semibold text-fg underline decoration-line underline-offset-2 hover:decoration-fg'
 
 export function SessionPeople({
   people,
@@ -1407,7 +1772,8 @@ export function SessionPeople({
   /** The slugs whose page the Conta opens; absent, every one. */
   pages?: readonly string[]
 }) {
-  const opens = (person: HeadPerson) => person.self || pages === undefined || pages.includes(person.slug)
+  const opens = (person: HeadPerson) =>
+    person.self || pages === undefined || pages.includes(person.slug)
   return (
     <p className="flex items-start gap-sm text-caption text-fg-2">
       <Avatars people={people} />
@@ -1417,7 +1783,10 @@ export function SessionPeople({
           <Fragment key={person.slug}>
             {separator(index, people.length)}
             {opens(person) ? (
-              <AppLink href={personPath(person.slug, person.self)} className={LINK}>
+              <AppLink
+                href={personPath(person.slug, person.self)}
+                className={LINK}
+              >
                 {spokenLabel(person, index)}
               </AppLink>
             ) : (
@@ -1431,7 +1800,9 @@ export function SessionPeople({
 }
 
 /** "Você, Iara e Teo": a comma between, "e" before the last. */
-const separator = (index: number, count: number) => (index === 0 ? '' : index === count - 1 ? ' e ' : ', ')
+const separator = (index: number, count: number) =>
+  index === 0 ? '' : index === count - 1 ? ' e ' : ', '
 
 /** "Iara e você", as the Cartaz says it (#277). */
-const spokenLabel = (person: HeadPerson, index: number) => (person.self && index > 0 ? person.label.toLowerCase() : person.label)
+const spokenLabel = (person: HeadPerson, index: number) =>
+  person.self && index > 0 ? person.label.toLowerCase() : person.label

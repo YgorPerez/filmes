@@ -11,7 +11,9 @@ type Props = ComponentProps<'a'> & {
 }
 
 const plainClick = (event: MouseEvent<HTMLAnchorElement>) =>
-  !event.defaultPrevented && event.button === 0 && ![event.metaKey, event.ctrlKey, event.altKey, event.shiftKey].some(Boolean)
+  !event.defaultPrevented &&
+  event.button === 0 &&
+  ![event.metaKey, event.ctrlKey, event.altKey, event.shiftKey].some(Boolean)
 
 /** Use the browser for downloads, external links, and pages that reset their
  * local state on a new query. Standalone pieces also render outside a router. */
@@ -46,7 +48,11 @@ export function AppLink(props: Props) {
       activeProps={{}}
       onClick={(event) => {
         onClick?.(event)
-        if (props['data-back'] !== undefined && plainClick(event) && goesBack(href)) {
+        if (
+          props['data-back'] !== undefined &&
+          plainClick(event) &&
+          goesBack(href)
+        ) {
           event.preventDefault()
           router.history.back()
         }
@@ -99,11 +105,21 @@ const LOST = {
 // and the way in is Entrar. Neither says why the address leads nowhere (a page only an admin opens is a 404 like any
 // other).
 
-function Page({ title, lead, children }: { title: string; lead: string; children: ReactNode }) {
+function Page({
+  title,
+  lead,
+  children,
+}: {
+  title: string
+  lead: string
+  children: ReactNode
+}) {
   return (
     <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
       <div className="flex flex-col gap-1">
-        <h1 className="text-display text-balance font-stretch-condensed">{title}</h1>
+        <h1 className="text-display text-balance font-stretch-condensed">
+          {title}
+        </h1>
         <p className="max-w-[60ch] text-pretty text-body-m text-fg-2">{lead}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">{children}</div>
@@ -116,14 +132,23 @@ function Page({ title, lead, children }: { title: string; lead: string; children
  * not in (`what="household"`) too, with Ver as Casas. Logged out
  * (`owner={false}`), the way in is Entrar, or a Sessão's code for a guest
  * (#1037), and the lead names no Sessão. */
-export function NotFound({ owner = true, what = 'page' }: { owner?: boolean; what?: 'page' | 'session' | 'household' }) {
+export function NotFound({
+  owner = true,
+  what = 'page',
+}: {
+  owner?: boolean
+  what?: 'page' | 'session' | 'household'
+}) {
   if (!owner)
     return (
       <Page title={LOST.notFound.title} lead={LOST.notFoundAlone.lead}>
         <AppLink href="/entrar" className={buttonClass()}>
           {LOST.notFoundAlone.signIn}
         </AppLink>
-        <AppLink href={JOIN_PATH} className={buttonClass({ variant: 'secondary' })}>
+        <AppLink
+          href={JOIN_PATH}
+          className={buttonClass({ variant: 'secondary' })}
+        >
           {LOST.notFoundAlone.joinCode}
         </AppLink>
       </Page>
@@ -138,7 +163,10 @@ export function NotFound({ owner = true, what = 'page' }: { owner?: boolean; wha
       <AppLink href="/" className={buttonClass()}>
         {copy.home}
       </AppLink>
-      <AppLink href={what === 'household' ? '/casas' : '/sessoes'} className={buttonClass({ variant: 'secondary' })}>
+      <AppLink
+        href={what === 'household' ? '/casas' : '/sessoes'}
+        className={buttonClass({ variant: 'secondary' })}
+      >
         {copy.sessions}
       </AppLink>
     </Page>
@@ -221,7 +249,11 @@ function Brand() {
 export function BrandBar({ column }: { column: string }) {
   return (
     <header className="border-b border-line bg-raised font-ui">
-      <p className={`mx-auto flex min-h-14 items-center px-4 text-title-m text-brand-ink font-stretch-condensed ${column}`}>{SHELL.brand}</p>
+      <p
+        className={`mx-auto flex min-h-14 items-center px-4 text-title-m text-brand-ink font-stretch-condensed ${column}`}
+      >
+        {SHELL.brand}
+      </p>
     </header>
   )
 }
@@ -249,7 +281,10 @@ export function OutsideShell({
         <div className="mx-auto flex min-h-14 max-w-page items-center justify-between px-4">
           <Brand />
           {signIn && (
-            <AppLink href={typeof signIn === 'string' ? signIn : '/entrar'} className={buttonClass({ variant: 'secondary' })}>
+            <AppLink
+              href={typeof signIn === 'string' ? signIn : '/entrar'}
+              className={buttonClass({ variant: 'secondary' })}
+            >
               {SHELL.signIn}
             </AppLink>
           )}

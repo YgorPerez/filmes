@@ -13,19 +13,26 @@ import type { Viewer } from '../social/visibility.ts'
 
 const NEEDS_QUOTES = /[",\r\n]/
 
-const field = (text: string): string => (NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '""')}"` : text)
+const field = (text: string): string =>
+  NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '""')}"` : text
 
 /** One row, with its line ending. A row of one empty field is `""`, so a
  * reader sees a row and not a blank line. */
 export const csvRow = (fields: ReadonlyArray<string>): string =>
-  (fields.length === 1 && fields[0] === '' ? '""' : fields.map(field).join(',')) + '\r\n'
+  (fields.length === 1 && fields[0] === ''
+    ? '""'
+    : fields.map(field).join(',')) + '\r\n'
 
 /** One row of a file for Letterboxd's importer
  * (letterboxd.com/about/importing-data): a field with a comma, a quote or a
  * line break goes in quotes, as in `csvRow`, but a quote inside is escaped
  * with a backslash, as that page asks. */
 const letterboxdRow = (fields: ReadonlyArray<string>): string =>
-  fields.map((text) => (NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '\\"')}"` : text)).join(',') + '\r\n'
+  fields
+    .map((text) =>
+      NEEDS_QUOTES.test(text) ? `"${text.replaceAll('"', '\\"')}"` : text,
+    )
+    .join(',') + '\r\n'
 
 // What every export format gives back, and how it reads a column.
 
@@ -41,7 +48,9 @@ interface ExportFile {
 }
 
 /** The file of the Pessoa with this slug. */
-type FileWriter = (slug: string) => Effect.Effect<ExportFile, EngineError | SqliteError, Sqlite>
+type FileWriter = (
+  slug: string,
+) => Effect.Effect<ExportFile, EngineError | SqliteError, Sqlite>
 
 /** From 0.5 to 5 stars to 1 to 10: a half star becomes an exact integer. */
 const tenScale = (rating: number): number => Math.trunc(rating * 2 + 0.5)
@@ -51,10 +60,14 @@ type Value = SQLOutputValue | undefined
 const text = (value: Value): string => (typeof value === 'string' ? value : '')
 
 /** Python's `str()` of an INTEGER column, blank for NULL. */
-const integer = (value: Value): string => (typeof value === 'number' || typeof value === 'bigint' ? String(value) : text(value))
+const integer = (value: Value): string =>
+  typeof value === 'number' || typeof value === 'bigint'
+    ? String(value)
+    : text(value)
 
 /** Python's `str()` of a REAL column ("8.0"), blank for NULL. */
-const real = (value: Value): string => (typeof value === 'number' ? pyRepr(value) : text(value))
+const real = (value: Value): string =>
+  typeof value === 'number' ? pyRepr(value) : text(value)
 
 // The IMDb ratings CSV ("Your Ratings" > Export), the one format the MovieLens import takes (movielens.org, Import
 // or Export Data).
@@ -142,7 +155,14 @@ const imdbFile: FileWriter = (slug) =>
 //
 // Newest first, as the IMDb CSV.
 
-const LETTERBOXD_HEADER = ['imdbID', 'Title', 'Year', 'Rating10', 'WatchedDate', 'Review'] as const
+const LETTERBOXD_HEADER = [
+  'imdbID',
+  'Title',
+  'Year',
+  'Rating10',
+  'WatchedDate',
+  'Review',
+] as const
 
 const FILMS = `
 WITH films AS (
@@ -212,12 +232,18 @@ ORDER BY listed DESC, w.filme_id
 const letterboxdWatchlistFile: FileWriter = (slug) =>
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
-    const rows = yield* sqlite.read((db) => db.all(LetterboxdWatchlistFILMS, slug))
+    const rows = yield* sqlite.read((db) =>
+      db.all(LetterboxdWatchlistFILMS, slug),
+    )
     let content = letterboxdRow(HEADER)
     let outsideCatalog = 0
     for (const row of rows) {
       if (row['in_catalog'] === null) outsideCatalog++
-      content += letterboxdRow([text(row['film']), text(row['title']), integer(row['year'])])
+      content += letterboxdRow([
+        text(row['film']),
+        text(row['title']),
+        integer(row['year']),
+      ])
     }
     return { ratings: 0, films: rows.length, outsideCatalog, content }
   })
@@ -232,7 +258,11 @@ const letterboxdWatchlistFile: FileWriter = (slug) =>
 //
 // The result carries the file's text, not a path: the web app and the MCP hand it to whoever asked for it.
 
-export const EXPORT_FORMATS = ['imdb', 'letterboxd', 'letterboxd-watchlist'] as const
+export const EXPORT_FORMATS = [
+  'imdb',
+  'letterboxd',
+  'letterboxd-watchlist',
+] as const
 export type ExportFormat = (typeof EXPORT_FORMATS)[number]
 
 export interface ExportResult extends ExportFile {
@@ -252,7 +282,11 @@ const FILES: Record<ExportFormat, FileWriter> = {
 export const exportRatings = (
   person: string,
   format: ExportFormat,
-): Effect.Effect<ExportResult, EngineError | SqliteError, Environment | Sqlite | DataStore> =>
+): Effect.Effect<
+  ExportResult,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(person)
     const file = yield* FILES[format](slug)
@@ -290,18 +324,31 @@ WHERE id IN (SELECT value FROM json_each(?))
 /** The Lista `id` as Letterboxd's list CSV. */
 export const exportFilmList = (
   input: FilmListExportInput,
-): Effect.Effect<FilmListExport, EngineError | SqliteError, DataStore | Sqlite | Environment> =>
+): Effect.Effect<
+  FilmListExport,
+  EngineError | SqliteError,
+  DataStore | Sqlite | Environment
+> =>
   Effect.gen(function* () {
     const list = yield* listGet(input)
     const sqlite = yield* Sqlite
-    const rows = yield* sqlite.read((db) => db.all(CATALOG, JSON.stringify(list.items.map((i) => i.film))))
+    const rows = yield* sqlite.read((db) =>
+      db.all(CATALOG, JSON.stringify(list.items.map((i) => i.film))),
+    )
     const catalog = new Map(rows.map((row) => [text(row['id']), row]))
     const header = ['imdbID', 'Title', 'Year', 'Review']
     let content = letterboxdRow(list.ranked ? ['Position', ...header] : header)
     list.items.forEach((item, index) => {
       const row = catalog.get(item.film)
-      const fields = [item.film, text(row?.['title']), integer(row?.['year']), item.note ?? '']
-      content += letterboxdRow(list.ranked ? [String(index + 1), ...fields] : fields)
+      const fields = [
+        item.film,
+        text(row?.['title']),
+        integer(row?.['year']),
+        item.note ?? '',
+      ]
+      content += letterboxdRow(
+        list.ranked ? [String(index + 1), ...fields] : fields,
+      )
     })
     return {
       id: list.id,

@@ -83,7 +83,10 @@ const personActionMutation = createServerFn({ method: 'POST' })
   .validator(routeInput('person', personActionInput))
   .handler(async ({ data }) => {
     const { servePersonAction } = await import('#/platform/people')
-    return servePersonAction({ ...requestContext(), data: data.input }, parameter(data.id))
+    return servePersonAction(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const personActionSubmit = submit(personActionMutation, (form, url) => ({
   person: segment(url, 2),
@@ -94,18 +97,27 @@ const claimKeeperActionMutation = createServerFn({ method: 'POST' })
   .validator(routeInput('person', claimKeeperActionInput))
   .handler(async ({ data }) => {
     const { serveClaimKeeperAction } = await import('#/platform/push')
-    return serveClaimKeeperAction({ ...requestContext(), data: data.input }, parameter(data.id))
+    return serveClaimKeeperAction(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
-export const claimKeeperActionSubmit = submit(claimKeeperActionMutation, (form, url) => ({
-  person: segment(url, 2),
-  input: claimKeeperActionInput.read(form),
-}))
+export const claimKeeperActionSubmit = submit(
+  claimKeeperActionMutation,
+  (form, url) => ({
+    person: segment(url, 2),
+    input: claimKeeperActionInput.read(form),
+  }),
+)
 
 const stremioFormMutation = createServerFn({ method: 'POST' })
   .validator(routeInput('person', stremioFormInput))
   .handler(async ({ data }) => {
     const { serveStremioForm } = await import('#/platform/push')
-    return serveStremioForm({ ...requestContext(), data: data.input }, parameter(data.id))
+    return serveStremioForm(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
 export const stremioFormSubmit = submit(stremioFormMutation, (form, url) => ({
   person: segment(url, 2),
@@ -118,7 +130,10 @@ const personCreateMutation = createServerFn({ method: 'POST' })
     const { servePersonCreate } = await import('#/platform/people')
     return servePersonCreate({ ...requestContext(), data })
   })
-export const personCreateSubmit = submit(personCreateMutation, personCreateInput.read)
+export const personCreateSubmit = submit(
+  personCreateMutation,
+  personCreateInput.read,
+)
 
 function query(search: string) {
   if (typeof search !== 'string') throw new Error('Invalid query')
@@ -126,10 +141,15 @@ function query(search: string) {
 }
 
 const rateModeMutation = createServerFn({ method: 'POST' })
-  .validator((data: { search: string; input: ReturnType<typeof rateModeInput.read> }) => ({
-    search: query(data.search),
-    input: rateModeInput.decode(data.input),
-  }))
+  .validator(
+    (data: {
+      search: string
+      input: ReturnType<typeof rateModeInput.read>
+    }) => ({
+      search: query(data.search),
+      input: rateModeInput.decode(data.input),
+    }),
+  )
   .handler(async ({ data }) => {
     const { serveRateMode } = await import('#/platform/people')
     return serveRateMode({
@@ -149,7 +169,10 @@ const choiceSettingsMutation = createServerFn({ method: 'POST' })
     const { serveChoiceSettings } = await import('#/platform/people')
     return serveChoiceSettings({ ...requestContext(), data })
   })
-export const choiceSettingsSubmit = submit(choiceSettingsMutation, choiceSettingsInput.read)
+export const choiceSettingsSubmit = submit(
+  choiceSettingsMutation,
+  choiceSettingsInput.read,
+)
 
 const programsMutation = createServerFn({ method: 'POST' })
   .validator(programsInput.decode)
@@ -168,10 +191,15 @@ const rateMutation = createServerFn({ method: 'POST' })
 export const rateSubmit = submit(rateMutation, rateInput.read)
 
 const linkSagaMutation = createServerFn({ method: 'POST' })
-  .validator((data: { search: string; input: ReturnType<typeof linkSagaInput.read> }) => ({
-    search: query(data.search),
-    input: linkSagaInput.decode(data.input),
-  }))
+  .validator(
+    (data: {
+      search: string
+      input: ReturnType<typeof linkSagaInput.read>
+    }) => ({
+      search: query(data.search),
+      input: linkSagaInput.decode(data.input),
+    }),
+  )
   .handler(async ({ data }) => {
     const { serveLinkSaga } = await import('#/platform/push')
     return serveLinkSaga({
@@ -191,13 +219,21 @@ const linkSeenCheckMutation = createServerFn({ method: 'POST' })
     const { serveLinkSeenCheck } = await import('#/platform/session-votes')
     return serveLinkSeenCheck({ ...requestContext(), data })
   })
-export const linkSeenCheckSubmit = submit(linkSeenCheckMutation, linkSeenCheckInput.read)
+export const linkSeenCheckSubmit = submit(
+  linkSeenCheckMutation,
+  linkSeenCheckInput.read,
+)
 
 const ownerSagaMutation = createServerFn({ method: 'POST' })
-  .validator((data: { search: string; input: ReturnType<typeof ownerSagaInput.read> }) => ({
-    search: query(data.search),
-    input: ownerSagaInput.decode(data.input),
-  }))
+  .validator(
+    (data: {
+      search: string
+      input: ReturnType<typeof ownerSagaInput.read>
+    }) => ({
+      search: query(data.search),
+      input: ownerSagaInput.decode(data.input),
+    }),
+  )
   .handler(async ({ data }) => {
     const { serveOwnerSaga } = await import('#/platform/people')
     return serveOwnerSaga({

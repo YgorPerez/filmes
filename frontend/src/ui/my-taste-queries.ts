@@ -1,16 +1,45 @@
 import { queryOptions, type QueryClient, useQuery } from '@tanstack/react-query'
-import { readRestorePreview, readPushSettings, readStremioPanel, readTraktPage, LINK_PUSH_PATH, PUSH_KEY_PATH, PUSH_PATH } from '#/content/operations'
+import {
+  readRestorePreview,
+  readPushSettings,
+  readStremioPanel,
+  readTraktPage,
+  LINK_PUSH_PATH,
+  PUSH_KEY_PATH,
+  PUSH_PATH,
+} from '#/content/operations'
 import { readMyModeration, readProfileSwitch } from '#/content/owner'
-import { readMyStart, readPersonPage, readQueue, readMyPrograms, readTasteSummary } from '#/content/people'
+import {
+  readMyStart,
+  readPersonPage,
+  readQueue,
+  readMyPrograms,
+  readTasteSummary,
+} from '#/content/people'
 import { type MyTastePart, GRID_PAGE } from '#/content/paths'
 import { readSessionNote, readSurprise } from '#/content/sessions'
 import { useRouterState } from '@tanstack/react-router'
 import { ownerSagaAction, type SagaReaders } from '#/content/gallery-search'
-import { readOwnerSagaCards, readOwnerSagaFilms, readShelfPage } from '#/content/gallery'
+import {
+  readOwnerSagaCards,
+  readOwnerSagaFilms,
+  readShelfPage,
+} from '#/content/gallery'
 import type { ShelfPageView } from '#/platform/sessions'
 import { cursorListQuery } from './social-queries'
-import type { FilmPage, WatchProviders, FriendsWatched as FriendsWatchedData } from '@filmes/engine'
-import { type FilmNotice, type FilmRefusal, filmSearch, readShowDone, showSearch, type ShowDone } from '#/content/person-action'
+import type {
+  FilmPage,
+  WatchProviders,
+  FriendsWatched as FriendsWatchedData,
+} from '@filmes/engine'
+import {
+  type FilmNotice,
+  type FilmRefusal,
+  filmSearch,
+  readShowDone,
+  showSearch,
+  type ShowDone,
+} from '#/content/person-action'
 import { readTitleBundle } from '#/content/film-page'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
 import type { PushSettingsView } from '#/platform/push'
@@ -39,15 +68,29 @@ const myModerationQuery = () =>
  * own page), the connector's leftovers, Stremio and the restore; Conta
  * (its own page), her Perfil's switch and her browsers' Avisos. O que
  * você disse reads only her page (#1300). */
-async function loadMyTastePart(part: MyTastePart, person: string, restaurar?: string) {
+async function loadMyTastePart(
+  part: MyTastePart,
+  person: string,
+  restaurar?: string,
+) {
   switch (part) {
     case 'gosto': {
-      const [trakt, queue, taste, programs] = await Promise.all([readTraktPage(), readQueue(), readTasteSummary(), readMyPrograms()])
+      const [trakt, queue, taste, programs] = await Promise.all([
+        readTraktPage(),
+        readQueue(),
+        readTasteSummary(),
+        readMyPrograms(),
+      ])
       return {
         ...NONE,
-        trakt: trakt.status === 'connected' || trakt.status === 'disconnected' ? trakt.status : null,
+        trakt:
+          trakt.status === 'connected' || trakt.status === 'disconnected'
+            ? trakt.status
+            : null,
         // The films of her imports that wait for her in the queue (#274).
-        pending: queue?.items.filter((item) => item.people.includes(person)).length ?? 0,
+        pending:
+          queue?.items.filter((item) => item.people.includes(person)).length ??
+          0,
         taste,
         programs,
       }
@@ -56,14 +99,19 @@ async function loadMyTastePart(part: MyTastePart, person: string, restaurar?: st
       const [start, stremio, restore] = await Promise.all([
         readMyStart(),
         readStremioPanel({ data: person }),
-        restaurar === undefined ? null : readRestorePreview({ data: restaurar }),
+        restaurar === undefined
+          ? null
+          : readRestorePreview({ data: restaurar }),
       ])
       return { ...NONE, start, stremio, restore }
     }
     case 'disse':
       return NONE
     case 'conta': {
-      const [profile, push] = await Promise.all([readProfileSwitch(), readPushSettings()])
+      const [profile, push] = await Promise.all([
+        readProfileSwitch(),
+        readPushSettings(),
+      ])
       return { ...NONE, profile, push }
     }
   }
@@ -163,7 +211,8 @@ export const shelfQuery = (slug: string) =>
           size: GRID_PAGE,
         },
       }),
-    (page) => (page === 'unknown' || page.next === null ? null : String(page.next)),
+    (page) =>
+      page === 'unknown' || page.next === null ? null : String(page.next),
   )
 
 // What the Galeria's film sheet reads (#990): the same reads as the film's page, in one query per film, so a poster
@@ -181,13 +230,17 @@ export type FilmViewData = {
 export const filmViewQuery = (id: string) =>
   queryOptions({
     queryKey: ['filme', id],
-    queryFn: (): Promise<FilmViewData> => readTitleBundle({ data: { id, includeFriends: true } }),
+    queryFn: (): Promise<FilmViewData> =>
+      readTitleBundle({ data: { id, includeFriends: true } }),
   })
 
 /** What an action's answer says (a film action's notice or refusal, a
  * show marking's `done`), when it comes back to the title's own page
  * (`/filme/<id>` or `/serie/<id>`); null when it goes elsewhere. */
-export function answerOf(to: string, id: string): { notice?: FilmNotice; refusal?: FilmRefusal; done?: ShowDone } | null {
+export function answerOf(
+  to: string,
+  id: string,
+): { notice?: FilmNotice; refusal?: FilmRefusal; done?: ShowDone } | null {
   const url = new URL(to, 'https://filmes.invalid')
   const own = [`/filme/${id}`, `/serie/${id}`].map((path) => encodeURI(path))
   if (!own.includes(url.pathname)) return null
@@ -219,22 +272,30 @@ const isApple = () =>
   // iPadOS asks for the desktop site and says Macintosh, with touch.
   (/\bMacintosh\b/u.test(navigator.userAgent) && navigator.maxTouchPoints > 1)
 
-const standalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+const standalone = () =>
+  window.matchMedia('(display-mode: standalone)').matches ||
+  (navigator as { standalone?: boolean }).standalone === true
 
 export function pushSupport(): PushSupport {
-  const ok = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+  const ok =
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window
   if (ok) return 'ok'
   return isApple() && !standalone() ? 'install' : 'unsupported'
 }
 
 /** The browser's permission for Avisos. */
-export const pushPermission = (): NotificationPermission => Notification.permission
+export const pushPermission = (): NotificationPermission =>
+  Notification.permission
 
 const registration = () => navigator.serviceWorker.ready
 
 /** This browser's endpoint, if it is subscribed. */
 export async function currentEndpoint(): Promise<string | null> {
-  const subscription = await (await registration()).pushManager.getSubscription()
+  const subscription = await (
+    await registration()
+  ).pushManager.getSubscription()
   return subscription?.endpoint ?? null
 }
 
@@ -268,7 +329,8 @@ async function serverKey(): Promise<Uint8Array<ArrayBuffer>> {
 /** Asks the permission and subscribes this browser; its endpoint and keys,
  * as the server stores them. */
 async function subscribeHere() {
-  if ((await Notification.requestPermission()) !== 'granted') throw new PushError('denied')
+  if ((await Notification.requestPermission()) !== 'granted')
+    throw new PushError('denied')
   const { pushManager } = await registration()
   const subscription =
     (await pushManager.getSubscription()) ??
@@ -299,7 +361,8 @@ export function reminderLink(
 ): PushLink | null {
   const presente = view?.selected?.person
   if (!view || !presente || !chave || !view.tonight) return null
-  const due = sent || view.tonight.confirmed || view.films.some((f) => f.mine !== null)
+  const due =
+    sent || view.tonight.confirmed || view.films.some((f) => f.mine !== null)
   return due ? { sessao: view.session, chave, presente } : null
 }
 
@@ -330,7 +393,9 @@ export async function turnOnForLink(link: PushLink): Promise<void> {
 
 /** Unsubscribes this browser and takes it out of her list. */
 export async function turnOff(): Promise<PushSettingsView> {
-  const subscription = await (await registration()).pushManager.getSubscription()
+  const subscription = await (
+    await registration()
+  ).pushManager.getSubscription()
   if (subscription === null) throw new PushError('failed')
   const view = await send({
     action: 'unsubscribe',
@@ -341,14 +406,21 @@ export async function turnOff(): Promise<PushSettingsView> {
 }
 
 /** Takes one of her browsers out of the list. */
-export const removeDevice = (endpoint: string) => send({ action: 'unsubscribe', endpoint })
+export const removeDevice = (endpoint: string) =>
+  send({ action: 'unsubscribe', endpoint })
 
 /** The Aviso kinds one of her browsers takes; null, every kind. */
-export const setKinds = (endpoint: string, kinds: string[] | null) => send({ action: 'kinds', endpoint, kinds })
+export const setKinds = (endpoint: string, kinds: string[] | null) =>
+  send({ action: 'kinds', endpoint, kinds })
 
 /** The kinds she ticked, or null when that is every kind there is (and
  * so also one a later map adds). */
-export function nextKinds(all: ReadonlyArray<string>, current: ReadonlyArray<string> | null, kind: string, checked: boolean): string[] | null {
+export function nextKinds(
+  all: ReadonlyArray<string>,
+  current: ReadonlyArray<string> | null,
+  kind: string,
+  checked: boolean,
+): string[] | null {
   const now = new Set(current ?? all)
   if (checked) now.add(kind)
   else now.delete(kind)

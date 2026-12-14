@@ -1,6 +1,10 @@
 import type { HistoryDay, PublicCommentJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
-import { historyWatchPath, watchPagePath, type ReactionAnswer } from '#/content/person-action'
+import {
+  historyWatchPath,
+  watchPagePath,
+  type ReactionAnswer,
+} from '#/content/person-action'
 import type { ReactionsData } from '#/platform/lists'
 import { shortDate, REACTIONS } from './dates'
 import { Notice } from './ds/notice'
@@ -33,7 +37,10 @@ export function HistoryDayScreen({
   notice?: ReactNode
 }) {
   const source = FEED.sources[day.source.kind] ?? FEED.otherSource
-  const when = day.day === null ? PROFILE.importDay.entered(shortDate(day.recorded)) : FEED.on(shortDate(day.day))
+  const when =
+    day.day === null
+      ? PROFILE.importDay.entered(shortDate(day.recorded))
+      : FEED.on(shortDate(day.day))
   return (
     <SocialPage
       title={FEED.watchedMany(author.name, day.watches.length)}
@@ -48,17 +55,33 @@ export function HistoryDayScreen({
       }}
     >
       <article className="flex flex-col gap-4">
-        {day.hidden && <Notice tone="alert">{REACTIONS.hidden(shortDate(day.hidden.on), day.hidden.reason)}</Notice>}
-        {day.visibility === 'private' && <Notice>{PROFILE.importDay.private}</Notice>}
+        {day.hidden && (
+          <Notice tone="alert">
+            {REACTIONS.hidden(shortDate(day.hidden.on), day.hidden.reason)}
+          </Notice>
+        )}
+        {day.visibility === 'private' && (
+          <Notice>{PROFILE.importDay.private}</Notice>
+        )}
         <ul className="flex flex-col gap-1">
           {day.watches.map((watch) => (
             <li key={watch.id} className="flex items-baseline gap-2">
-              <a href={watchPagePath(author.handle, watch)} className="tap-target text-body-m text-fg underline-offset-3 hover:underline">
+              <a
+                href={watchPagePath(author.handle, watch)}
+                className="tap-target text-body-m text-fg underline-offset-3 hover:underline"
+              >
                 {watch.title}
               </a>
-              {watch.year !== null && <span className="text-caption text-fg-2 tabular-nums">{watch.year}</span>}
+              {watch.year !== null && (
+                <span className="text-caption text-fg-2 tabular-nums">
+                  {watch.year}
+                </span>
+              )}
               {watch.rating !== null && (
-                <span aria-label={FEED.ratingLabel(watch.rating)} className="text-caption text-fg-2 tabular-nums">
+                <span
+                  aria-label={FEED.ratingLabel(watch.rating)}
+                  className="text-caption text-fg-2 tabular-nums"
+                >
                   {FEED.rating(watch.rating)}
                 </span>
               )}

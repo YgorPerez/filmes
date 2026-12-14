@@ -1,4 +1,11 @@
-import type { Found, PersonName, ReadingContext, Words, ReadField, ReadFields } from './reader.ts'
+import type {
+  Found,
+  PersonName,
+  ReadingContext,
+  Words,
+  ReadField,
+  ReadFields,
+} from './reader.ts'
 import { mergeReadFields } from './merge-fields.ts'
 
 // A Pessoa named in a sentence, as Presentes resolve (`attendees.ts`): by slug, name or nickname, here also without
@@ -9,7 +16,9 @@ export const nameAt = (
   words: Words,
   i: number,
   context: ReadingContext,
-): { readonly end: number; readonly people: ReadonlyArray<PersonName> } | undefined => {
+):
+  | { readonly end: number; readonly people: ReadonlyArray<PersonName> }
+  | undefined => {
   for (let size = context.longestName; size >= 1; size -= 1) {
     if (!words.span(i, i + size)) continue
     const key = Array.from({ length: size }, (_, at) => words.key(i + at))
@@ -20,7 +29,10 @@ export const nameAt = (
 }
 
 /** The item for one Pessoa, or the ambiguity for several. */
-export const personFound = (people: ReadonlyArray<PersonName>, item: (person: PersonName) => Found): Found => {
+export const personFound = (
+  people: ReadonlyArray<PersonName>,
+  item: (person: PersonName) => Found,
+): Found => {
   const [person] = people
   return people.length === 1 && person
     ? item(person)
@@ -59,7 +71,10 @@ export const ADDITION_FIELDS: ReadonlyArray<ReadField> = [
 ]
 
 /** The redo request `asked` with what an Acrescentar read. */
-export const withAddition = <R extends ReadFields>(asked: R, read: ReadFields): R => {
+export const withAddition = <R extends ReadFields>(
+  asked: R,
+  read: ReadFields,
+): R => {
   const year = read.since !== undefined || read.until !== undefined
   return mergeReadFields(
     {

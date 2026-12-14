@@ -1,5 +1,9 @@
 import { Effect } from 'effect'
-import { requestLine, GENOME_MIN_RELEVANCE, MOVIELENS_TAG_MIN_USERS } from '../../evidence/ruler.ts'
+import {
+  requestLine,
+  GENOME_MIN_RELEVANCE,
+  MOVIELENS_TAG_MIN_USERS,
+} from '../../evidence/ruler.ts'
 import { engineError, type Weights } from '../../runtime/EngineError.ts'
 import type { Candidate } from '../candidates.ts'
 import {
@@ -19,7 +23,14 @@ import { text, textOrNull, LINK_PREDICATE, num } from '../../sqlite/row.ts'
 import { listText } from '../../evidence/wording.ts'
 import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { searchKey } from '../../catalog/title.ts'
-import { noGenomeSql, resolveMoods, type Mood, readMoods, resolveTags, type Tag } from '../preferences.ts'
+import {
+  noGenomeSql,
+  resolveMoods,
+  type Mood,
+  readMoods,
+  resolveTags,
+  type Tag,
+} from '../preferences.ts'
 import { Run } from '../../runtime/Run.ts'
 import type { TagMinimums } from '../vetoes.ts'
 import {
@@ -56,7 +67,11 @@ const rangeText = (since: number | null, until: number | null): string => {
 /** What the films a short list let in despite the range are (#358): "de
  * antes de 1990", "de depois de 2015", "de fora de 2012 a 2016", "de
  * outros anos" (a range of one year, on both sides of it). */
-const outsideText = (films: ReadonlyArray<Candidate>, since: number | null, until: number | null): string => {
+const outsideText = (
+  films: ReadonlyArray<Candidate>,
+  since: number | null,
+  until: number | null,
+): string => {
   const before = films.some((f) => since !== null && (f.year ?? 0) < since)
   const after = films.some((f) => until !== null && (f.year ?? 0) > until)
   if (before && !after) return `de antes de ${since}`
@@ -65,9 +80,16 @@ const outsideText = (films: ReadonlyArray<Candidate>, since: number | null, unti
 }
 
 const year = (since: number | null, until: number | null): Constraint => {
-  const inside = (value: number) => (since === null || value >= since) && (until === null || value <= until)
+  const inside = (value: number) =>
+    (since === null || value >= since) && (until === null || value <= until)
   const line = (film: Candidate) =>
-    requestLine(film.id, `lançado em ${film.year}, ${rangeText(since, until)}`, 'IMDb', film.imdbDate, film.id)
+    requestLine(
+      film.id,
+      `lançado em ${film.year}, ${rangeText(since, until)}`,
+      'IMDb',
+      film.imdbDate,
+      film.id,
+    )
   return {
     name: 'year',
     toJson: () => ({ since, until }),
@@ -93,11 +115,17 @@ export const yearModule: ConstraintModule<YearRequest> = {
     Effect.gen(function* () {
       if (since === undefined && until === undefined) return undefined
       if (since !== undefined && until !== undefined && since > until)
-        return yield* engineError('invalid_usage', `--desde ${since} depois de --ate ${until}`)
+        return yield* engineError(
+          'invalid_usage',
+          `--desde ${since} depois de --ate ${until}`,
+        )
       return year(since ?? null, until ?? null)
     }),
   label: (stored) =>
-    rangeText((stored['since'] as number | null | undefined) ?? null, (stored['until'] as number | null | undefined) ?? null),
+    rangeText(
+      (stored['since'] as number | null | undefined) ?? null,
+      (stored['until'] as number | null | undefined) ?? null,
+    ),
 }
 
 // Idioma original [language] (P364): only when asked, passes the film that has the language asked among its
@@ -126,7 +154,11 @@ const language = (asked: string): Constraint => ({
       )) {
         const filmId = text(row, 'filme_id')
         if (verdicts.has(filmId)) continue
-        const names = [textOrNull(row, 'codigo') ?? '', text(row, 'rotulo'), text(row, 'idioma_id')].map(casefold)
+        const names = [
+          textOrNull(row, 'codigo') ?? '',
+          text(row, 'rotulo'),
+          text(row, 'idioma_id'),
+        ].map(casefold)
         if (names.includes(target))
           verdicts.set(
             filmId,
@@ -151,7 +183,8 @@ export const languageModule: ConstraintModule<LanguageRequest> = {
     Effect.gen(function* () {
       if (asked === undefined) return undefined
       const stripped = pyStrip(asked)
-      if (!stripped) return yield* engineError('invalid_usage', '--idioma vazio')
+      if (!stripped)
+        return yield* engineError('invalid_usage', '--idioma vazio')
       return language(stripped)
     }),
   label: (stored) => `idioma original: ${String(stored['language'])}`,
@@ -186,10 +219,12 @@ export const PERSON_PREDICATES: ReadonlyArray<string> = [
 
 const QID = /^Q\d+$/u
 
-const strings = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.map(String) : []
 
 /** "com Stanley Kubrick". */
-export const withPersonLabel = (names: ReadonlyArray<string>): string => `com ${listText(names)}`
+export const withPersonLabel = (names: ReadonlyArray<string>): string =>
+  `com ${listText(names)}`
 
 /** Each person's label, in the order asked; fails `unknown_target` on one
  * with no person edge in the Catálogo. */
@@ -203,7 +238,11 @@ const readNames = (db: Connection, people: ReadonlyArray<string>) =>
         id,
         JSON.stringify(PERSON_PREDICATES),
       )
-      if (row === undefined) return yield* engineError('unknown_target', `'${id}' não está no Catálogo`)
+      if (row === undefined)
+        return yield* engineError(
+          'unknown_target',
+          `'${id}' não está no Catálogo`,
+        )
       return text(row, 'rotulo')
     }),
   )
@@ -223,7 +262,9 @@ const withPerson = (people: ReadonlyArray<string>): Constraint => {
     result: () => ({}),
     replacesList: (stored) => {
       const before = new Set(strings(stored?.['people']))
-      return people.length !== before.size || people.some((id) => !before.has(id))
+      return (
+        people.length !== before.size || people.some((id) => !before.has(id))
+      )
     },
     evaluate: (context, films) =>
       Effect.gen(function* () {
@@ -242,7 +283,8 @@ const withPerson = (people: ReadonlyArray<string>): Constraint => {
   }
 }
 
-const storedPeople = (stored: StoredConstraint | undefined) => strings(stored?.['people'])
+const storedPeople = (stored: StoredConstraint | undefined) =>
+  strings(stored?.['people'])
 
 export const withPersonModule: ConstraintModule<WithPersonRequest> = {
   name: 'with_person',
@@ -250,13 +292,24 @@ export const withPersonModule: ConstraintModule<WithPersonRequest> = {
     Effect.gen(function* () {
       if (request.noWithPeople) {
         if (!request.session)
-          return yield* engineError('invalid_usage', 'noWithPeople só vale com uma Sessão: tira as pessoas que a Sessão trazia')
-        if (request.withPeople?.length) return yield* engineError('invalid_usage', 'withPeople e noWithPeople juntos: escolha um')
+          return yield* engineError(
+            'invalid_usage',
+            'noWithPeople só vale com uma Sessão: tira as pessoas que a Sessão trazia',
+          )
+        if (request.withPeople?.length)
+          return yield* engineError(
+            'invalid_usage',
+            'withPeople e noWithPeople juntos: escolha um',
+          )
         return undefined
       }
       const people = [...new Set(request.withPeople ?? [])]
       const wrong = people.find((id) => !QID.test(id))
-      if (wrong !== undefined) return yield* engineError('invalid_usage', `withPeople leva QIDs do Wikidata (veio '${wrong}')`)
+      if (wrong !== undefined)
+        return yield* engineError(
+          'invalid_usage',
+          `withPeople leva QIDs do Wikidata (veio '${wrong}')`,
+        )
       return people.length > 0 ? withPerson(people) : undefined
     }),
   label: (stored) => {
@@ -264,7 +317,8 @@ export const withPersonModule: ConstraintModule<WithPersonRequest> = {
     return withPersonLabel(names.length > 0 ? names : storedPeople(stored))
   },
   inherit: (request, stored) => {
-    if (!stored || request.withPeople?.length || request.noWithPeople) return request
+    if (!stored || request.withPeople?.length || request.noWithPeople)
+      return request
     const people = storedPeople(stored)
     return people.length > 0 ? { ...request, withPeople: people } : request
   },
@@ -293,7 +347,11 @@ const own = (alias: string, source: string, limit: number) =>
 
 /** The films whose TMDB keyword has the search key of one of `tags`, on a
  * film with no genome (#1404): a keyword is one of the film's own tags. */
-const keywordQuery = (tags: ReadonlyArray<string>, among: string, params: ReadonlyArray<string>): Query => {
+const keywordQuery = (
+  tags: ReadonlyArray<string>,
+  among: string,
+  params: ReadonlyArray<string>,
+): Query => {
   const keys = [...new Set(tags.map(searchKey))]
   return [
     `SELECT filme_id FROM palavras_chave_tmdb k WHERE palavra IN (SELECT palavra FROM palavras_tmdb_no_catalogo WHERE chave IN (${marks(keys)}))${among} AND ${noGenomeSql('k.filme_id')}`,
@@ -320,12 +378,24 @@ export const moodMembership = (
   readonly params: ReadonlyArray<string | number>
 } => {
   const genres = [...new Set(moods.flatMap((mood) => mood.imdbGenres))]
-  const tags = [...new Set(moods.filter((mood) => mood.imdbGenres.length === 0).flatMap((mood) => mood.tags))]
-  const among = within === undefined ? '' : ` AND ${size === 'wide' ? '+' : ''}filme_id IN (SELECT value FROM json_each(?))`
+  const tags = [
+    ...new Set(
+      moods
+        .filter((mood) => mood.imdbGenres.length === 0)
+        .flatMap((mood) => mood.tags),
+    ),
+  ]
+  const among =
+    within === undefined
+      ? ''
+      : ` AND ${size === 'wide' ? '+' : ''}filme_id IN (SELECT value FROM json_each(?))`
   const withinParams = within === undefined ? [] : [within]
   const queries: Query[] = []
   if (genres.length > 0)
-    queries.push([`SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(genres)})${among}`, [...genres, ...withinParams]])
+    queries.push([
+      `SELECT filme_id FROM generos_imdb WHERE genero IN (${marks(genres)})${among}`,
+      [...genres, ...withinParams],
+    ])
   if (tags.length > 0)
     queries.push(
       [
@@ -342,7 +412,8 @@ export const moodMembership = (
       ],
       keywordQuery(tags, among, withinParams),
     )
-  if (queries.length === 0) return { sql: 'SELECT NULL AS filme_id WHERE 0', params: [] }
+  if (queries.length === 0)
+    return { sql: 'SELECT NULL AS filme_id WHERE 0', params: [] }
   return {
     sql: queries.map(([sql]) => sql).join(' UNION '),
     params: queries.flatMap(([, params]) => params),
@@ -353,9 +424,16 @@ export const moodMembership = (
  * that one of `tags` backs as one of their own (#439), as a Tag do modelo
  * from `min_removal` or as a TMDB keyword on a film with no genome (#1404): what keeps a film in "só de um Clima", in "só
  * de uma tag" (#587) and in the list filters (#988). None without tags. */
-const ownTagQueries = (tags: ReadonlyArray<string>, within: string | undefined, weights: Weights): ReadonlyArray<Query> => {
+const ownTagQueries = (
+  tags: ReadonlyArray<string>,
+  within: string | undefined,
+  weights: Weights,
+): ReadonlyArray<Query> => {
   if (tags.length === 0) return []
-  const among = within === undefined ? '' : ' AND +filme_id IN (SELECT value FROM json_each(?))'
+  const among =
+    within === undefined
+      ? ''
+      : ' AND +filme_id IN (SELECT value FROM json_each(?))'
   const at = within === undefined ? [] : [within]
   return [
     [
@@ -375,10 +453,15 @@ const ownTagQueries = (tags: ReadonlyArray<string>, within: string | undefined, 
 }
 
 /** The films any of `queries` gives. */
-const filmsOf = (db: Connection, queries: ReadonlyArray<Query>): Effect.Effect<Set<string>, SqliteError> =>
+const filmsOf = (
+  db: Connection,
+  queries: ReadonlyArray<Query>,
+): Effect.Effect<Set<string>, SqliteError> =>
   Effect.gen(function* () {
     const out = new Set<string>()
-    for (const [sql, params] of queries) for (const row of yield* db.all(sql, ...params)) out.add(text(row, 'filme_id'))
+    for (const [sql, params] of queries)
+      for (const row of yield* db.all(sql, ...params))
+        out.add(text(row, 'filme_id'))
     return out
   })
 
@@ -398,7 +481,8 @@ export const moodFilms = (
   })
 
 /** "só assustador", "só pra rir ou romântico". */
-export const onlyMoodLabel = (names: ReadonlyArray<string>): string => `só ${names.join(' ou ')}`
+export const onlyMoodLabel = (names: ReadonlyArray<string>): string =>
+  `só ${names.join(' ou ')}`
 
 const onlyMood = (names: ReadonlyArray<string>): Constraint => ({
   name: 'only_mood',
@@ -411,19 +495,38 @@ const onlyMood = (names: ReadonlyArray<string>): Constraint => ({
       const run = yield* Run
       for (const warning of resolved.warnings) yield* run.warn(warning)
       for (const mood of resolved.moods.filter((m) => m.popularity !== null))
-        yield* run.warn(`o Clima '${mood.name}' só puxa a ordem e não tira filme.`)
+        yield* run.warn(
+          `o Clima '${mood.name}' só puxa a ordem e não tira filme.`,
+        )
       const moods = resolved.moods.filter((m) => m.popularity === null)
-      if (moods.length === 0) return new Map([...films.keys()].map((id) => [id, pass()]))
-      const keep = yield* moodFilms(context.db, moods, context.weights, filmsJson(films))
-      return new Map([...films.keys()].filter((id) => keep.has(id)).map((id) => [id, pass()]))
+      if (moods.length === 0)
+        return new Map([...films.keys()].map((id) => [id, pass()]))
+      const keep = yield* moodFilms(
+        context.db,
+        moods,
+        context.weights,
+        filmsJson(films),
+      )
+      return new Map(
+        [...films.keys()]
+          .filter((id) => keep.has(id))
+          .map((id) => [id, pass()]),
+      )
     }),
 })
 
 export const onlyMoodModule: ConstraintModule<OnlyMoodRequest> = {
   name: 'only_mood',
   read: (request) =>
-    Effect.succeed(request.onlyMoods && request.onlyMoods.length > 0 ? onlyMood([...new Set(request.onlyMoods)]) : undefined),
-  label: (stored) => onlyMoodLabel(Array.isArray(stored['moods']) ? stored['moods'].map(String) : []),
+    Effect.succeed(
+      request.onlyMoods && request.onlyMoods.length > 0
+        ? onlyMood([...new Set(request.onlyMoods)])
+        : undefined,
+    ),
+  label: (stored) =>
+    onlyMoodLabel(
+      Array.isArray(stored['moods']) ? stored['moods'].map(String) : [],
+    ),
 }
 
 /** How the Leitura do pedido labels the Climas it read as the only ones. */
@@ -473,19 +576,29 @@ const marked = (
     const out = new Map<string, string>()
     for (const [sql, params] of queries)
       for (const row of yield* db.all(sql, ...params))
-        if (!out.has(text(row, 'filme_id'))) out.set(text(row, 'filme_id'), text(row, 'tag'))
+        if (!out.has(text(row, 'filme_id')))
+          out.set(text(row, 'filme_id'), text(row, 'tag'))
     return out
   })
 
 /** A Clima of popularity has no tags or genres to remove by (#387): it
  * stays out of the Restrição, and the warning names its opposite. */
-const popularityWarning = (mood: Mood, vocabulary: ReadonlyArray<Mood>): string => {
-  const opposite = vocabulary.find((m) => m.popularity !== null && m.popularity !== mood.popularity)
-  return `o Clima '${mood.name}' só puxa a ordem e não tira filme` + (opposite ? `; peça o Clima ${opposite.name}.` : '.')
+const popularityWarning = (
+  mood: Mood,
+  vocabulary: ReadonlyArray<Mood>,
+): string => {
+  const opposite = vocabulary.find(
+    (m) => m.popularity !== null && m.popularity !== mood.popularity,
+  )
+  return (
+    `o Clima '${mood.name}' só puxa a ordem e não tira filme` +
+    (opposite ? `; peça o Clima ${opposite.name}.` : '.')
+  )
 }
 
 /** "nada assustador", "nada leve nem tenso". */
-export const noMoodLabel = (names: ReadonlyArray<string>): string => `nada ${names.join(' nem ')}`
+export const noMoodLabel = (names: ReadonlyArray<string>): string =>
+  `nada ${names.join(' nem ')}`
 
 const noMood = (names: ReadonlyArray<string>): Constraint => ({
   name: 'no_mood',
@@ -499,9 +612,13 @@ const noMood = (names: ReadonlyArray<string>): Constraint => ({
       const run = yield* Run
       for (const warning of resolved.warnings) yield* run.warn(warning)
       const vocabulary = yield* readMoods
-      for (const mood of resolved.moods.filter((m) => m.popularity !== null)) yield* run.warn(popularityWarning(mood, vocabulary))
+      for (const mood of resolved.moods.filter((m) => m.popularity !== null))
+        yield* run.warn(popularityWarning(mood, vocabulary))
       const moods = resolved.moods.filter((m) => m.popularity === null)
-      const out = moods.length === 0 ? new Map<string, string>() : yield* marked(context.db, moods, context.weights, films)
+      const out =
+        moods.length === 0
+          ? new Map<string, string>()
+          : yield* marked(context.db, moods, context.weights, films)
       return new Map(
         [...films.keys()].map((id) => {
           const tag = out.get(id)
@@ -514,8 +631,15 @@ const noMood = (names: ReadonlyArray<string>): Constraint => ({
 export const noMoodModule: ConstraintModule<NoMoodRequest> = {
   name: 'no_mood',
   read: (request) =>
-    Effect.succeed(request.noMoods && request.noMoods.length > 0 ? noMood([...new Set(request.noMoods)]) : undefined),
-  label: (stored) => noMoodLabel(Array.isArray(stored['moods']) ? stored['moods'].map(String) : []),
+    Effect.succeed(
+      request.noMoods && request.noMoods.length > 0
+        ? noMood([...new Set(request.noMoods)])
+        : undefined,
+    ),
+  label: (stored) =>
+    noMoodLabel(
+      Array.isArray(stored['moods']) ? stored['moods'].map(String) : [],
+    ),
 }
 
 /** How the Leitura do pedido labels the Climas it read as turned away. */
@@ -531,7 +655,8 @@ export interface OnlyTagRequest {
   readonly onlyTags?: ReadonlyArray<string>
 }
 
-const tagsMarks = (items: ReadonlyArray<unknown>) => items.map(() => '?').join(',')
+const tagsMarks = (items: ReadonlyArray<unknown>) =>
+  items.map(() => '?').join(',')
 
 /** The queries of the films (among `within`, a JSON list, when given) one
  * of the Tags backs: "só de uma tag" and the list filters (#988) keep by
@@ -541,9 +666,14 @@ export const tagMembership = (
   weights: Weights,
   within?: string,
 ): ReadonlyArray<readonly [string, ReadonlyArray<string | number>]> => {
-  const among = within === undefined ? '' : ' AND +filme_id IN (SELECT value FROM json_each(?))'
+  const among =
+    within === undefined
+      ? ''
+      : ' AND +filme_id IN (SELECT value FROM json_each(?))'
   const at = within === undefined ? [] : [within]
-  const names = [...new Set(tags.flatMap((t) => [...t.genome, ...t.movielens, ...t.tmdb]))]
+  const names = [
+    ...new Set(tags.flatMap((t) => [...t.genome, ...t.movielens, ...t.tmdb])),
+  ]
   const genres = [...new Set(tags.flatMap((t) => t.genres))]
   const imdb = [...new Set(tags.flatMap((t) => t.imdbGenres))]
   const queries = [...ownTagQueries(names, within, weights)]
@@ -553,7 +683,10 @@ export const tagMembership = (
       [...genres, ...at],
     ])
   if (imdb.length > 0)
-    queries.push([`SELECT filme_id FROM generos_imdb WHERE genero IN (${tagsMarks(imdb)})${among}`, [...imdb, ...at]])
+    queries.push([
+      `SELECT filme_id FROM generos_imdb WHERE genero IN (${tagsMarks(imdb)})${among}`,
+      [...imdb, ...at],
+    ])
   return queries
 }
 
@@ -563,7 +696,8 @@ const kept = (
   tags: ReadonlyArray<Tag>,
   weights: Weights,
   films: ReadonlyMap<string, Candidate>,
-): Effect.Effect<Set<string>, SqliteError> => filmsOf(db, tagMembership(tags, weights, filmsJson(films)))
+): Effect.Effect<Set<string>, SqliteError> =>
+  filmsOf(db, tagMembership(tags, weights, filmsJson(films)))
 
 /** "só a tag heist", "só as tags heist ou time loop". */
 export const onlyTagLabel = (names: ReadonlyArray<string>): string =>
@@ -579,17 +713,34 @@ const onlyTag = (names: ReadonlyArray<string>): Constraint => ({
       const resolved = yield* resolveTags(context.db, names)
       const run = yield* Run
       for (const warning of resolved.warnings) yield* run.warn(warning)
-      if (resolved.tags.length === 0) return new Map([...films.keys()].map((id) => [id, pass()]))
-      const keep = yield* kept(context.db, resolved.tags, context.weights, films)
-      return new Map([...films.keys()].filter((id) => keep.has(id)).map((id) => [id, pass()]))
+      if (resolved.tags.length === 0)
+        return new Map([...films.keys()].map((id) => [id, pass()]))
+      const keep = yield* kept(
+        context.db,
+        resolved.tags,
+        context.weights,
+        films,
+      )
+      return new Map(
+        [...films.keys()]
+          .filter((id) => keep.has(id))
+          .map((id) => [id, pass()]),
+      )
     }),
 })
 
 export const onlyTagModule: ConstraintModule<OnlyTagRequest> = {
   name: 'only_tag',
   read: (request) =>
-    Effect.succeed(request.onlyTags && request.onlyTags.length > 0 ? onlyTag([...new Set(request.onlyTags)]) : undefined),
-  label: (stored) => onlyTagLabel(Array.isArray(stored['tags']) ? stored['tags'].map(String) : []),
+    Effect.succeed(
+      request.onlyTags && request.onlyTags.length > 0
+        ? onlyTag([...new Set(request.onlyTags)])
+        : undefined,
+    ),
+  label: (stored) =>
+    onlyTagLabel(
+      Array.isArray(stored['tags']) ? stored['tags'].map(String) : [],
+    ),
 }
 
 /** How the Leitura do pedido labels the tags it read as the only ones. */
@@ -604,20 +755,28 @@ export interface TagRequest {
   readonly tags?: ReadonlyArray<string>
 }
 
-export const tagLabel = (names: ReadonlyArray<string>): string => `${names.length === 1 ? 'tag' : 'tags'} ${names.join(', ')}`
+export const tagLabel = (names: ReadonlyArray<string>): string =>
+  `${names.length === 1 ? 'tag' : 'tags'} ${names.join(', ')}`
 
 const tag = (names: ReadonlyArray<string>): Constraint => ({
   name: 'tag',
   toJson: () => ({ tags: [...names] }),
   stored: () => ({ name: 'tag', tags: [...names] }),
   result: () => ({}),
-  evaluate: (_context, films) => Effect.succeed(new Map([...films.keys()].map((id) => [id, pass()]))),
+  evaluate: (_context, films) =>
+    Effect.succeed(new Map([...films.keys()].map((id) => [id, pass()]))),
 })
 
 export const tagModule: ConstraintModule<TagRequest> = {
   name: 'tag',
-  read: (request) => Effect.succeed(request.tags && request.tags.length > 0 ? tag([...new Set(request.tags)]) : undefined),
-  label: (stored) => tagLabel(Array.isArray(stored['tags']) ? stored['tags'].map(String) : []),
+  read: (request) =>
+    Effect.succeed(
+      request.tags && request.tags.length > 0
+        ? tag([...new Set(request.tags)])
+        : undefined,
+    ),
+  label: (stored) =>
+    tagLabel(Array.isArray(stored['tags']) ? stored['tags'].map(String) : []),
 }
 
 /** How the Leitura do pedido labels the tags it read. */
@@ -655,7 +814,8 @@ const off: Constraint = {
   toJson: () => ({ off: true }),
   stored: () => ({ name: 'child', off: true }),
   result: () => ({}),
-  evaluate: (_context, films) => Effect.succeed(new Map([...films.keys()].map((id) => [id, pass()]))),
+  evaluate: (_context, films) =>
+    Effect.succeed(new Map([...films.keys()].map((id) => [id, pass()]))),
 }
 
 interface RatingRow {
@@ -677,7 +837,9 @@ const beats = (next: RatingRow, current: RatingRow): boolean => {
   const currentClassInd = CLASSIND_PROPERTIES.has(current.property)
   if (nextClassInd !== currentClassInd) return nextClassInd
   if (next.age !== current.age) return next.age > current.age
-  return SYSTEM_ORDER.indexOf(next.system) < SYSTEM_ORDER.indexOf(current.system)
+  return (
+    SYSTEM_ORDER.indexOf(next.system) < SYSTEM_ORDER.indexOf(current.system)
+  )
 }
 
 /** A rating to judge, with the Fact it comes from. */
@@ -692,7 +854,8 @@ interface Judged {
 }
 
 /** The film's line: "classificação L (MPA G convertida)". */
-const childLine = (rating: string, from: string) => `classificação ${rating} (${from})`
+const childLine = (rating: string, from: string) =>
+  `classificação ${rating} (${from})`
 
 const CHILD_LINE = /^classificação (L|6|10|12|14|16|18) \((.+)\)$/u
 
@@ -720,7 +883,9 @@ const SYSTEM_COUNTRY: ReadonlyArray<readonly [string, string]> = [
 /** "convertida do FSK 6 (Alemanha)": the label and, when known, its
  * country. */
 const convertedFrom = (label: string) => {
-  const country = SYSTEM_COUNTRY.find(([system]) => label.startsWith(`${system} `))?.[1]
+  const country = SYSTEM_COUNTRY.find(([system]) =>
+    label.startsWith(`${system} `),
+  )?.[1]
   return `convertida do ${label}${country === undefined ? '' : ` (${country})`}`
 }
 
@@ -739,10 +904,16 @@ export const childRatingOf = (line: string): ChildRating | undefined => {
 }
 
 /** The line's "de onde": the system, or the label converted. */
-const fromOf = ({ system, label, converted }: Pick<Judged, 'system' | 'label' | 'converted'>) => {
+const fromOf = ({
+  system,
+  label,
+  converted,
+}: Pick<Judged, 'system' | 'label' | 'converted'>) => {
   // Some systems already put their name in the label ("FSK 6"); others do
   // not ("12A" of the BBFC).
-  const fullLabel = label.startsWith(`${system} `) ? label : `${system} ${label}`
+  const fullLabel = label.startsWith(`${system} `)
+    ? label
+    : `${system} ${label}`
   return converted ? `${fullLabel} convertida` : system
 }
 
@@ -750,11 +921,22 @@ const judge = (age: number, filmId: string, judged: Judged): Pass | Drop => {
   const { rating } = judged
   if (ratingAge(rating) > age) return drop()
   const from = fromOf(judged)
-  return pass([requestLine(filmId, childLine(rating, from), judged.source, judged.date, judged.factId)])
+  return pass([
+    requestLine(
+      filmId,
+      childLine(rating, from),
+      judged.source,
+      judged.date,
+      judged.factId,
+    ),
+  ])
 }
 
 /** Film → the rating that holds among its stored ones. */
-const readRatings = (db: Connection, films: ReadonlyArray<string>): Effect.Effect<ReadonlyMap<string, RatingRow>, SqliteError> =>
+const readRatings = (
+  db: Connection,
+  films: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyMap<string, RatingRow>, SqliteError> =>
   Effect.gen(function* () {
     const ratings = new Map<string, RatingRow>()
     for (const row of yield* db.all(
@@ -776,7 +958,8 @@ const readRatings = (db: Connection, films: ReadonlyArray<string>): Effect.Effec
       }
       const filmId = text(row, 'filme_id')
       const current = ratings.get(filmId)
-      if (current === undefined || beats(next, current)) ratings.set(filmId, next)
+      if (current === undefined || beats(next, current))
+        ratings.set(filmId, next)
     }
     return ratings
   })
@@ -785,17 +968,24 @@ const readRatings = (db: Connection, films: ReadonlyArray<string>): Effect.Effec
  * ClassInd for, as the child Restrição would read it and the card says it
  * (#1222): the Ficha shows it. Null with ClassInd, or with none stored. */
 export const convertedRatings = (db: Connection, films: readonly string[]) =>
-  Effect.map(readRatings(db, films), (ratings) => (film: string): ChildRating | null => {
-    const row = ratings.get(film)
-    if (row === undefined || !row.converted) return null
-    return childRatingOf(childLine(row.rating, fromOf(row))) ?? null
-  })
+  Effect.map(
+    readRatings(db, films),
+    (ratings) =>
+      (film: string): ChildRating | null => {
+        const row = ratings.get(film)
+        if (row === undefined || !row.converted) return null
+        return childRatingOf(childLine(row.rating, fromOf(row))) ?? null
+      },
+  )
 
 /** A show's verdict by its TMDB content rating; out with none. */
 const showRating = (age: number, showId: string) =>
   Effect.gen(function* () {
     const answer = yield* (yield* Tmdb).contentRating(showId)
-    const converted = answer === undefined ? undefined : convertTmdbRating(answer.country, answer.label)
+    const converted =
+      answer === undefined
+        ? undefined
+        : convertTmdbRating(answer.country, answer.label)
     if (answer === undefined || converted === undefined) return drop()
     const [system, rating] = converted
     return judge(age, showId, {
@@ -821,7 +1011,11 @@ const child = (age: number): Constraint => {
       Effect.gen(function* () {
         // `adultos` is a few hundred rows: read whole, it costs less than
         // building the `json_each` list.
-        const adults = new Set((yield* context.db.all('SELECT filme_id FROM adultos')).map((row) => text(row, 'filme_id')))
+        const adults = new Set(
+          (yield* context.db.all('SELECT filme_id FROM adultos')).map((row) =>
+            text(row, 'filme_id'),
+          ),
+        )
         const ratings = yield* readRatings(context.db, [...films.keys()])
         return new Map<string, Verdict>(
           [...films.keys()].map((filmId) => {
@@ -872,12 +1066,17 @@ export const childModule: ConstraintModule<ChildRequest> = {
       if (age === undefined) return undefined
       if (age === false) return off
       if (!(age >= 0 && age <= MAX_CHILD_AGE))
-        return yield* engineError('invalid_usage', `--crianca: idade de 0 a ${MAX_CHILD_AGE} (sem idade vale L)`)
+        return yield* engineError(
+          'invalid_usage',
+          `--crianca: idade de 0 a ${MAX_CHILD_AGE} (sem idade vale L)`,
+        )
       return child(age)
     }),
   label: (stored) => {
     if (childOff(stored)) return 'sem limite de idade'
     const age = stored['age']
-    return typeof age === 'number' && age !== 0 ? `com criança de ${age} anos` : 'com criança'
+    return typeof age === 'number' && age !== 0
+      ? `com criança de ${age} anos`
+      : 'com criança'
   },
 }

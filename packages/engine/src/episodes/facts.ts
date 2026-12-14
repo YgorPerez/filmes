@@ -16,7 +16,8 @@ import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 
 const EPISODES_FOLDER = 'episodes'
 
-export const episodesFile = (slug: string): string => `${EPISODES_FOLDER}/${slug}.md`
+export const episodesFile = (slug: string): string =>
+  `${EPISODES_FOLDER}/${slug}.md`
 
 const TITLE = '## Episódios vistos'
 
@@ -47,16 +48,31 @@ const LINE = new RegExp(
 const clean = (label: string) => label.replaceAll(' · ', ' - ')
 
 const episodeLine = (e: WatchedEpisode): string => {
-  const fields = [e.date, e.source, `${clean(e.showLabel)} (${e.show})`, `${clean(e.episodeLabel)} (${e.episode})`]
+  const fields = [
+    e.date,
+    e.source,
+    `${clean(e.showLabel)} (${e.show})`,
+    `${clean(e.episodeLabel)} (${e.episode})`,
+  ]
   if (e.undated) fields.push('sem data')
-  if (e.rating !== null) fields.push(`nota ${String(e.rating).replace('.', ',')}`)
+  if (e.rating !== null)
+    fields.push(`nota ${String(e.rating).replace('.', ',')}`)
   return `- ${fields.join(' · ')}`
 }
 
-const parseLine = (file: string, index: number, text: string): Effect.Effect<WatchedEpisode, EngineError> => {
+const parseLine = (
+  file: string,
+  index: number,
+  text: string,
+): Effect.Effect<WatchedEpisode, EngineError> => {
   const g = LINE.exec(text.trimEnd())?.groups
   if (g === undefined || !isIsoDate(g.date ?? ''))
-    return Effect.fail(engineError('invalid_data', `${file}, linha ${index + 1}: episódio fora do formato: ${text}`))
+    return Effect.fail(
+      engineError(
+        'invalid_data',
+        `${file}, linha ${index + 1}: episódio fora do formato: ${text}`,
+      ),
+    )
   return Effect.succeed({
     date: g.date!,
     undated: g.undated !== undefined,
@@ -70,7 +86,9 @@ const parseLine = (file: string, index: number, text: string): Effect.Effect<Wat
 }
 
 /** Her watched episodes, in the file's order; none without a file. */
-export const readHistory = (slug: string): Effect.Effect<readonly WatchedEpisode[], EngineError, DataStore> =>
+export const readHistory = (
+  slug: string,
+): Effect.Effect<readonly WatchedEpisode[], EngineError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const path = episodesFile(slug)
@@ -81,7 +99,10 @@ export const readHistory = (slug: string): Effect.Effect<readonly WatchedEpisode
 
 /** The watched episodes of a history file's text; `file` names it in an
  * error. */
-export const parseHistory = (file: string, text: string): Effect.Effect<readonly WatchedEpisode[], EngineError> => {
+export const parseHistory = (
+  file: string,
+  text: string,
+): Effect.Effect<readonly WatchedEpisode[], EngineError> => {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
   return Effect.forEach(
     lines.flatMap((line, i) => (line.startsWith('- ') ? [[i, line]] : [])),
@@ -90,22 +111,29 @@ export const parseHistory = (file: string, text: string): Effect.Effect<readonly
 }
 
 /** Writes her history whole; an empty one removes the file. */
-export const writeHistory = (slug: string, episodes: readonly WatchedEpisode[]): Effect.Effect<void, EngineError, DataStore> =>
+export const writeHistory = (
+  slug: string,
+  episodes: readonly WatchedEpisode[],
+): Effect.Effect<void, EngineError, DataStore> =>
   Effect.flatMap(DataStore, (store) =>
     episodes.length === 0
       ? store.remove(episodesFile(slug))
-      : store.write(episodesFile(slug), `${TITLE}\n\n${episodes.map(episodeLine).join('\n')}\n`),
+      : store.write(
+          episodesFile(slug),
+          `${TITLE}\n\n${episodes.map(episodeLine).join('\n')}\n`,
+        ),
   )
 
 /** The slugs that have a history file. */
-const historySlugs: Effect.Effect<readonly string[], EngineError, DataStore> = Effect.map(
-  Effect.flatMap(DataStore, (store) => store.list(EPISODES_FOLDER)),
-  (paths) =>
-    paths
-      .map((p) => p.slice(EPISODES_FOLDER.length + 1))
-      .filter((name) => name.endsWith('.md') && !name.includes('/'))
-      .map((name) => name.slice(0, -3)),
-)
+const historySlugs: Effect.Effect<readonly string[], EngineError, DataStore> =
+  Effect.map(
+    Effect.flatMap(DataStore, (store) => store.list(EPISODES_FOLDER)),
+    (paths) =>
+      paths
+        .map((p) => p.slice(EPISODES_FOLDER.length + 1))
+        .filter((name) => name.endsWith('.md') && !name.includes('/'))
+        .map((name) => name.slice(0, -3)),
+  )
 
 // The Fatos of the episode history in the database (#513). Each watched episode is a row of `episodios_vistos`;
 // each Série de TV with one is a Já visto of hers (the `ja_vistos` view has a row per show, so the Já visto signal
@@ -116,21 +144,31 @@ const historySlugs: Effect.Effect<readonly string[], EngineError, DataStore> = E
 /** Rated episodes a show needs for a derived Nota. */
 const DERIVED_RATING_MIN = 3
 
-const watchedId = (slug: string, episode: string): string => factId('episodios_vistos', slug, episode)
+const watchedId = (slug: string, episode: string): string =>
+  factId('episodios_vistos', slug, episode)
 
-const showSeenId = (slug: string, show: string): string => factId('series_vistas', slug, show)
+const showSeenId = (slug: string, show: string): string =>
+  factId('series_vistas', slug, show)
 
-const derivedId = (slug: string, show: string): string => factId('notas_de_episodios', slug, show)
+const derivedId = (slug: string, show: string): string =>
+  factId('notas_de_episodios', slug, show)
 
 const median = (sorted: readonly number[]): number => {
   const mid = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
+  return sorted.length % 2 === 1
+    ? sorted[mid]!
+    : (sorted[mid - 1]! + sorted[mid]!) / 2
 }
 
 /** The latest of the episodes, by date then by line. */
-const latest = (episodes: readonly WatchedEpisode[]): WatchedEpisode => episodes.reduce((a, b) => (b.date >= a.date ? b : a))
+const latest = (episodes: readonly WatchedEpisode[]): WatchedEpisode =>
+  episodes.reduce((a, b) => (b.date >= a.date ? b : a))
 
-const insertWatched = (db: Connection, slug: string, history: readonly WatchedEpisode[]) =>
+const insertWatched = (
+  db: Connection,
+  slug: string,
+  history: readonly WatchedEpisode[],
+) =>
   Effect.forEach(
     history,
     (e) =>
@@ -152,13 +190,24 @@ const insertWatched = (db: Connection, slug: string, history: readonly WatchedEp
   )
 
 /** The derived Notas of her shows with no Nota of their own. */
-const refreshDerived = (db: Connection, slug: string, history: readonly WatchedEpisode[]) =>
+const refreshDerived = (
+  db: Connection,
+  slug: string,
+  history: readonly WatchedEpisode[],
+) =>
   Effect.gen(function* () {
-    yield* db.run("DELETE FROM notas WHERE pessoa = ? AND fato_id LIKE 'notas_de_episodios:%'", slug)
+    yield* db.run(
+      "DELETE FROM notas WHERE pessoa = ? AND fato_id LIKE 'notas_de_episodios:%'",
+      slug,
+    )
     const rated = history.filter((e) => e.rating !== null)
     for (const [show, episodes] of Map.groupBy(rated, (e) => e.show)) {
       if (episodes.length < DERIVED_RATING_MIN) continue
-      const own = yield* db.get('SELECT 1 AS found FROM notas WHERE pessoa = ? AND filme_id = ?', slug, show)
+      const own = yield* db.get(
+        'SELECT 1 AS found FROM notas WHERE pessoa = ? AND filme_id = ?',
+        slug,
+        show,
+      )
       if (own !== undefined) continue
       const last = latest(episodes)
       const ratings = episodes.map((e) => e.rating!).sort((a, b) => a - b)
@@ -175,7 +224,10 @@ const refreshDerived = (db: Connection, slug: string, history: readonly WatchedE
   })
 
 /** Replaces her episode rows with her file's, and her derived Notas. */
-export const syncEpisodes = (db: Connection, slug: string): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+export const syncEpisodes = (
+  db: Connection,
+  slug: string,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     const history = yield* readHistory(slug)
     yield* db.run('DELETE FROM episodios_vistos WHERE pessoa = ?', slug)
@@ -186,14 +238,19 @@ export const syncEpisodes = (db: Connection, slug: string): Effect.Effect<void, 
 /** Every history file, as a rebuild or the start-up reload loads them;
  * after the Notas of the imports and the Sessions, which a derived Nota
  * yields to. */
-export const loadEpisodes = (db: Connection): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
-  Effect.flatMap(historySlugs, (slugs) => Effect.forEach(slugs, (slug) => syncEpisodes(db, slug), { discard: true }))
+export const loadEpisodes = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+  Effect.flatMap(historySlugs, (slugs) =>
+    Effect.forEach(slugs, (slug) => syncEpisodes(db, slug), { discard: true }),
+  )
 
 /** The start-up reload's step: every history, in its own write. */
-export const reloadEpisodes: Effect.Effect<void, EngineError | SqliteError, Sqlite | DataStore> = Effect.flatMap(
-  Sqlite,
-  (sqlite) => sqlite.write(loadEpisodes),
-)
+export const reloadEpisodes: Effect.Effect<
+  void,
+  EngineError | SqliteError,
+  Sqlite | DataStore
+> = Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadEpisodes))
 
 // Episodes an import brings into a Pessoa's episode history (#514): the Trakt export and the TV Time backups
 // (#517). Each resolved episode becomes a line of her `episodes/<slug>.md` with the import's Fonte, so an episode

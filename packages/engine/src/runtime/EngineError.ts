@@ -204,7 +204,10 @@ const ERROR_REASONS = [
 
 export type ErrorReason = (typeof ERROR_REASONS)[number]
 
-export class EngineError extends Schema.TaggedError<EngineError, { readonly brand: unique symbol }>()('EngineError', {
+export class EngineError extends Schema.TaggedError<
+  EngineError,
+  { readonly brand: unique symbol }
+>()('EngineError', {
   code: Schema.Literals(ERROR_CODES),
   /** PT-BR, shown as is. */
   message: Schema.String,
@@ -212,8 +215,14 @@ export class EngineError extends Schema.TaggedError<EngineError, { readonly bran
 }) {}
 
 /** Shorthand for `new EngineError({ code, message, reason })`. */
-export const engineError = (code: ErrorCode, message: string, reason?: ErrorReason): EngineError =>
-  new EngineError(reason === undefined ? { code, message } : { code, message, reason })
+export const engineError = (
+  code: ErrorCode,
+  message: string,
+  reason?: ErrorReason,
+): EngineError =>
+  new EngineError(
+    reason === undefined ? { code, message } : { code, message, reason },
+  )
 
 // `weights.toml`, the numbers `avaliar` calibrates (Python's weights file, with the English keys of ADR 0002). The
 // Força rules are not here: they are fixed in code.
@@ -330,11 +339,15 @@ const Weights = Schema.Struct({
   bet: Schema.Struct({
     position: Count,
     min_predicted: Weight,
-    min_predicted_floor: Weight.check(Schema.isBetween({ minimum: 1, maximum: 10 })),
+    min_predicted_floor: Weight.check(
+      Schema.isBetween({ minimum: 1, maximum: 10 }),
+    ),
     max_facts: Count,
     prior_successes: Weight.check(Schema.isGreaterThan(0)),
     prior_failures: Weight.check(Schema.isGreaterThan(0)),
-    min_success_rate: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    min_success_rate: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
     max_predicted_increase: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
     stop_failures: Count,
   }),
@@ -345,8 +358,12 @@ const Weights = Schema.Struct({
    * (#439) a tag of the Clima may be to back it. */
   mood: Schema.Struct({
     weight: Weight,
-    genome_own_tags: Count.check(Schema.isBetween({ minimum: 1, maximum: OWN_TAG_POSITIONS })),
-    movielens_own_tags: Count.check(Schema.isBetween({ minimum: 1, maximum: OWN_TAG_POSITIONS })),
+    genome_own_tags: Count.check(
+      Schema.isBetween({ minimum: 1, maximum: OWN_TAG_POSITIONS }),
+    ),
+    movielens_own_tags: Count.check(
+      Schema.isBetween({ minimum: 1, maximum: OWN_TAG_POSITIONS }),
+    ),
   }),
   /** The Climas conhecido and desconhecido (#387): the bonus at the
    * extremes and the votes of the log scale's ends. */
@@ -412,7 +429,9 @@ const Weights = Schema.Struct({
     genome_tags_considered: Count,
     movielens_tags: Count,
     order_weight: Weight.check(Schema.isGreaterThanOrEqualTo(0)),
-    plot_embedding_min_cosine: Weight.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+    plot_embedding_min_cosine: Weight.check(
+      Schema.isBetween({ minimum: 0, maximum: 1 }),
+    ),
     /** By similarity source, in file order. */
     weight: Schema.Record(Schema.String, Weight),
   }),
@@ -495,7 +514,11 @@ type DataStoreKind = 'git' | 'sqlite'
 export type PathName = keyof typeof PATH_VARIABLES
 
 /** The variables with the on-demand sources' API keys. */
-export const SOURCE_KEY_VARIABLES = ['FILMES_OMDB_CHAVE', 'FILMES_DDD_CHAVE', 'FILMES_TMDB_CHAVE'] as const
+export const SOURCE_KEY_VARIABLES = [
+  'FILMES_OMDB_CHAVE',
+  'FILMES_DDD_CHAVE',
+  'FILMES_TMDB_CHAVE',
+] as const
 
 export type SourceKeyVariable = (typeof SOURCE_KEY_VARIABLES)[number]
 
@@ -540,10 +563,17 @@ const LocalToml = Schema.Struct({
  * one `invalid_config`, with the messages of Python's `ler_toml`. */
 const readToml = (path: string): Effect.Effect<unknown, EngineError> =>
   Effect.suspend(() => {
-    if (!existsSync(path)) return Effect.fail(engineError('missing_config', `arquivo de config não encontrado: ${path}`))
+    if (!existsSync(path))
+      return Effect.fail(
+        engineError(
+          'missing_config',
+          `arquivo de config não encontrado: ${path}`,
+        ),
+      )
     return Effect.try({
       try: (): unknown => parseToml(readFileSync(path, 'utf8')),
-      catch: (error) => engineError('invalid_config', `${path}: ${String(error)}`),
+      catch: (error) =>
+        engineError('invalid_config', `${path}: ${String(error)}`),
     })
   })
 
@@ -556,7 +586,9 @@ const readConfigFile = <S extends Schema.ConstraintDecoder<unknown>>(
   readToml(path).pipe(
     Effect.flatMap((parsed) =>
       Schema.decodeUnknownEffect(schema)(parsed).pipe(
-        Effect.mapError((error) => engineError('invalid_config', `${path}: ${error.message}`)),
+        Effect.mapError((error) =>
+          engineError('invalid_config', `${path}: ${error.message}`),
+        ),
       ),
     ),
   )
@@ -566,10 +598,18 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 /** `FILMES_HOJE`, checked: a real calendar date or `invalid_config`. */
 const checkToday = (value: string): Effect.Effect<string, EngineError> => {
   const match = ISO_DATE.exec(value)
-  const date = match ? new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : undefined
-  return date && !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value)
+  const date = match
+    ? new Date(
+        Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])),
+      )
+    : undefined
+  return date &&
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().startsWith(value)
     ? Effect.succeed(value)
-    : Effect.fail(engineError('invalid_config', `FILMES_HOJE inválido: '${value}'`))
+    : Effect.fail(
+        engineError('invalid_config', `FILMES_HOJE inválido: '${value}'`),
+      )
 }
 
 export interface EnvironmentShape {
@@ -583,7 +623,9 @@ export interface EnvironmentShape {
   /** `weights.toml`, decoded. */
   readonly weights: Weights
   /** The on-demand sources' API keys that are set. */
-  readonly sourceKeys: Readonly<Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>>>
+  readonly sourceKeys: Readonly<
+    Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>>
+  >
   /** `FILMES_DATA_REMOTE`: where filmes-dados is pushed. Unset, nothing is
    * pushed (tests and local runs). */
   readonly dataRemote: string | undefined
@@ -613,11 +655,16 @@ export interface EnvironmentShape {
   ) => Effect.Effect<S['Type'], EngineError>
 }
 
-export class Environment extends Context.Service<Environment, EnvironmentShape>()('@filmes/engine/runtime/Environment') {
+export class Environment extends Context.Service<
+  Environment,
+  EnvironmentShape
+>()('@filmes/engine/runtime/Environment') {
   /** The environment of a process, from its variables. Fails when the config
    * folder, the weights or `FILMES_HOJE` are missing or broken: nothing in
    * the engine works without them. */
-  static readonly layerFrom = (vars: Vars): Layer.Layer<Environment, EngineError> =>
+  static readonly layerFrom = (
+    vars: Vars,
+  ): Layer.Layer<Environment, EngineError> =>
     Layer.effect(Environment, makeEnvironment(vars))
 }
 
@@ -631,7 +678,10 @@ const resolvePaths = (
   config: string,
   local: Partial<Record<PathName, string>>,
 ): Partial<Record<PathName, string>> => {
-  const storage = join(get('XDG_DATA_HOME') ?? join(get('HOME') ?? homedir(), '.local', 'share'), 'filmes')
+  const storage = join(
+    get('XDG_DATA_HOME') ?? join(get('HOME') ?? homedir(), '.local', 'share'),
+    'filmes',
+  )
   const defaults: Partial<Record<PathName, string>> = {
     catalog: join(storage, 'catalogo'),
     versions: join(config, 'catalog-versions.json'),
@@ -651,8 +701,12 @@ const resolvePaths = (
   return paths
 }
 
-const readSourceKeys = (get: Getter): Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>> => {
-  const sourceKeys: Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>> = {}
+const readSourceKeys = (
+  get: Getter,
+): Partial<Record<SourceKeyVariable, Redacted.Redacted<string>>> => {
+  const sourceKeys: Partial<
+    Record<SourceKeyVariable, Redacted.Redacted<string>>
+  > = {}
   for (const name of SOURCE_KEY_VARIABLES) {
     const value = get(name)
     if (value !== undefined) sourceKeys[name] = Redacted.make(value)
@@ -675,16 +729,29 @@ const pathIn =
   }
 
 const makeConfigReader = (config: string) => {
-  const configCache = new WeakMap<object, Map<ConfigName, { readonly stamp: string; readonly value: unknown }>>()
-  return <S extends Schema.ConstraintDecoder<unknown>>(name: ConfigName, schema: S): Effect.Effect<S['Type'], EngineError> =>
+  const configCache = new WeakMap<
+    object,
+    Map<ConfigName, { readonly stamp: string; readonly value: unknown }>
+  >()
+  return <S extends Schema.ConstraintDecoder<unknown>>(
+    name: ConfigName,
+    schema: S,
+  ): Effect.Effect<S['Type'], EngineError> =>
     Effect.suspend(() => {
       const path = join(config, `${name}.toml`)
       const stat = statSync(path, { throwIfNoEntry: false })
-      if (stat === undefined) return Effect.fail(engineError('missing_config', `arquivo de config não encontrado: ${path}`))
+      if (stat === undefined)
+        return Effect.fail(
+          engineError(
+            'missing_config',
+            `arquivo de config não encontrado: ${path}`,
+          ),
+        )
       const stamp = `${stat.mtimeMs}:${stat.size}`
       let byName = configCache.get(schema)
       const cached = byName?.get(name)
-      if (cached !== undefined && cached.stamp === stamp) return Effect.succeed(cached.value as S['Type'])
+      if (cached !== undefined && cached.stamp === stamp)
+        return Effect.succeed(cached.value as S['Type'])
       return readConfigFile(path, schema).pipe(
         Effect.tap((value) =>
           Effect.sync(() => {
@@ -702,16 +769,29 @@ const makeConfigReader = (config: string) => {
 const parseRuntimeOptions = Effect.fnUntraced(function* (get: Getter) {
   const dataStore = get('FILMES_DATA_STORE') ?? 'git'
   if (dataStore !== 'git' && dataStore !== 'sqlite')
-    return yield* engineError('invalid_config', `FILMES_DATA_STORE inválido: '${dataStore}' (git ou sqlite)`)
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_DATA_STORE inválido: '${dataStore}' (git ou sqlite)`,
+    )
   const maintenance = get('FILMES_MAINTENANCE') ?? '0'
   if (maintenance !== '0' && maintenance !== '1')
-    return yield* engineError('invalid_config', `FILMES_MAINTENANCE inválido: '${maintenance}' (0 ou 1)`)
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_MAINTENANCE inválido: '${maintenance}' (0 ou 1)`,
+    )
   const mmap = get('FILMES_SQLITE_MMAP_MB') ?? String(DEFAULT_MMAP_MB)
   if (!/^\d{1,6}$/u.test(mmap))
-    return yield* engineError('invalid_config', `FILMES_SQLITE_MMAP_MB inválido: '${mmap}' (um número de MB)`)
-  const resultCache = get('FILMES_RESULT_CACHE_MB') ?? String(DEFAULT_RESULT_CACHE_MB)
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_SQLITE_MMAP_MB inválido: '${mmap}' (um número de MB)`,
+    )
+  const resultCache =
+    get('FILMES_RESULT_CACHE_MB') ?? String(DEFAULT_RESULT_CACHE_MB)
   if (!/^\d{1,5}$/u.test(resultCache))
-    return yield* engineError('invalid_config', `FILMES_RESULT_CACHE_MB inválido: '${resultCache}' (um número de MB)`)
+    return yield* engineError(
+      'invalid_config',
+      `FILMES_RESULT_CACHE_MB inválido: '${resultCache}' (um número de MB)`,
+    )
   const pinned = get('FILMES_HOJE')
   return {
     dataStore: dataStore as 'git' | 'sqlite',
@@ -733,9 +813,14 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
     )
 
   const localFile = get('FILMES_LOCAL') ?? join(config, 'local.toml')
-  const local = existsSync(localFile) ? ((yield* readConfigFile(localFile, LocalToml)).paths ?? {}) : {}
+  const local = existsSync(localFile)
+    ? ((yield* readConfigFile(localFile, LocalToml)).paths ?? {})
+    : {}
   const paths = resolvePaths(get, config, local)
-  const weights = yield* readConfigFile(get('FILMES_PESOS') ?? join(config, 'weights.toml'), Weights)
+  const weights = yield* readConfigFile(
+    get('FILMES_PESOS') ?? join(config, 'weights.toml'),
+    Weights,
+  )
   const options = yield* parseRuntimeOptions(get)
   const dataKey = get('FILMES_DATA_KEY')
   const usersPool = new DatabasePool()
@@ -756,10 +841,11 @@ const makeEnvironment = Effect.fnUntraced(function* (vars: Vars) {
 
 /** Where the derived SQLite lives on this machine (`FILMES_BANCO`, or
  * `[paths] database` in local.toml), for `pnpm db:pull`. */
-export const databasePath: Effect.Effect<string, EngineError, Environment> = Effect.gen(function* () {
-  const environment = yield* Environment
-  return yield* environment.path('database')
-})
+export const databasePath: Effect.Effect<string, EngineError, Environment> =
+  Effect.gen(function* () {
+    const environment = yield* Environment
+    return yield* environment.path('database')
+  })
 
 // Today's date, the engine's clock. `FILMES_HOJE` pins it (tests); otherwise it is the date in America/Sao_Paulo,
 // from Effect's `Clock`, so a `TestClock` moves it. Python's `date.today()` was the host's local date, which is BRT
@@ -784,7 +870,11 @@ export class Today extends Context.Service<
       const { fixedToday } = yield* Environment
       const date =
         fixedToday === undefined
-          ? Effect.map(DateTime.now, (now) => DateTime.formatIsoDate(DateTime.setZoneNamedUnsafe(now, TIME_ZONE)))
+          ? Effect.map(DateTime.now, (now) =>
+              DateTime.formatIsoDate(
+                DateTime.setZoneNamedUnsafe(now, TIME_ZONE),
+              ),
+            )
           : Effect.succeed(fixedToday)
       return Today.of({ date })
     }),

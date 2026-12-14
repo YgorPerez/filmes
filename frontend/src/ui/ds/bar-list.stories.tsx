@@ -2,7 +2,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import farol from '../fixture-posters/tt9000101.svg?url'
 import milagres from '../fixture-posters/tt9000601.svg?url'
-import { BarList, Histogram, HistogramPair, LineChart, CalendarHeat } from './bar-list'
+import {
+  BarList,
+  Histogram,
+  HistogramPair,
+  LineChart,
+  CalendarHeat,
+} from './bar-list'
 import { ChartTable, StatTile } from './stat-tile'
 
 export default { title: 'Design system/BarList' } satisfies Meta
@@ -34,7 +40,9 @@ export const BarListPeople: BarListStory = {
       name: 'Diretores mais vistos',
     })
     await expect(within(list).getAllByRole('listitem')).toHaveLength(4)
-    await expect(within(list).getByRole('link', { name: 'Helena Prado' })).toBeVisible()
+    await expect(
+      within(list).getByRole('link', { name: 'Helena Prado' }),
+    ).toBeVisible()
   },
 }
 
@@ -227,7 +235,9 @@ export const LineChartSatisfaction: LineChartStory = {
       name: 'Satisfação nas últimas Sessões',
     })
     await expect(within(table).getAllByText('90%')).toHaveLength(2)
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      window.innerWidth,
+    )
   },
 }
 
@@ -235,7 +245,11 @@ export const LineChartSatisfaction: LineChartStory = {
 export const LineChartOnePoint: LineChartStory = {
   render: (args) => <lineChartMeta.component {...args} />,
   parameters: lineChartMeta.parameters,
-  args: { ...lineChartMeta.args, labels: ['5/12'], series: [{ person: person(4, 'Quim'), values: [0.5] }] },
+  args: {
+    ...lineChartMeta.args,
+    labels: ['5/12'],
+    series: [{ person: person(4, 'Quim'), values: [0.5] }],
+  },
 }
 
 // A year of Assistidas as a calendar (#611).
@@ -261,9 +275,13 @@ export const CalendarHeatYear: CalendarHeatStory = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const table = canvas.getByRole('table', { name: 'Assistidas em 2026' })
-    await expect(within(table).getAllByRole('row')).toHaveLength(new Set(DAYS.map((day) => day.date)).size + 1)
+    await expect(within(table).getAllByRole('row')).toHaveLength(
+      new Set(DAYS.map((day) => day.date)).size + 1,
+    )
     // 53 weeks scroll inside the calendar, never the page.
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      window.innerWidth,
+    )
   },
 }
 

@@ -61,8 +61,16 @@ export function TriChip({
     >
       {state === 'include' && <Icon name="check" size={16} />}
       {state === 'exclude' && <Icon name="exclude" size={16} />}
-      <span className={cx(strike && state === 'exclude' && 'line-through decoration-2')}>{label}</span>
-      {state !== 'none' && <span className="sr-only">, {TRI_STATE_WORDS[state]}</span>}
+      <span
+        className={cx(
+          strike && state === 'exclude' && 'line-through decoration-2',
+        )}
+      >
+        {label}
+      </span>
+      {state !== 'none' && (
+        <span className="sr-only">, {TRI_STATE_WORDS[state]}</span>
+      )}
     </button>
   )
 }
@@ -95,7 +103,10 @@ export function FieldLabel({
       </span>
       {children}
       {error && (
-        <span id={error.id} className="flex items-start gap-2xs text-meta text-ink">
+        <span
+          id={error.id}
+          className="flex items-start gap-2xs text-meta text-ink"
+        >
           <InlineIcon name="alert" className="mt-px size-4 shrink-0" />
           {error.text}
         </span>

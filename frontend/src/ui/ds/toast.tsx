@@ -1,4 +1,13 @@
-import { createContext, use, useEffect, useEffectEvent, useRef, useState, type FocusEvent, type ReactNode } from 'react'
+import {
+  createContext,
+  use,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FocusEvent,
+  type ReactNode,
+} from 'react'
 import { cx } from './cx'
 import { Icon } from './icons'
 
@@ -43,7 +52,8 @@ export function ToastRegion({
       tabIndex={focusOnMount ? -1 : undefined}
       onFocus={() => setFocused(true)}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          setFocused(false)
       }}
       className={
         docked
@@ -90,7 +100,9 @@ export function Toast({
         look.box,
       )}
     >
-      {tone === 'ok' && <Icon name="check" size={18} className="shrink-0 text-ok" />}
+      {tone === 'ok' && (
+        <Icon name="check" size={18} className="shrink-0 text-ok" />
+      )}
       <p className="flex-1 text-body-m">{message}</p>
       {action && (
         <button
@@ -109,7 +121,10 @@ export function Toast({
           type="button"
           aria-label="Fechar aviso"
           onClick={onClose}
-          className={cx('inline-flex size-11 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2', look.outline)}
+          className={cx(
+            'inline-flex size-11 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-2',
+            look.outline,
+          )}
         >
           <Icon name="close" size={18} />
         </button>
@@ -141,7 +156,8 @@ function useHeld() {
       onPointerLeave: () => setOver(false),
       onFocus: () => setFocused(true),
       onBlur: (event: FocusEvent<HTMLDivElement>) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false)
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          setFocused(false)
       },
     },
   }

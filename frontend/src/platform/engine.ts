@@ -39,7 +39,9 @@ export interface PeopleDirectory {
 }
 
 export function peopleDirectory(engine: Engine): PeopleDirectory {
-  const ask = async (effect: ReturnType<typeof ownerByEmail>): Promise<PersonIdentity | null> => {
+  const ask = async (
+    effect: ReturnType<typeof ownerByEmail>,
+  ): Promise<PersonIdentity | null> => {
     const outcome = await engine.run(effect)
     if (outcome.exitCode === 0) return outcome.output
     const { code, message } = outcome.output.error
@@ -47,7 +49,8 @@ export function peopleDirectory(engine: Engine): PeopleDirectory {
     return null
   }
   return {
-    byEmail: (email, ownersOnly = false) => ask(ownersOnly ? ownerByEmail(email) : personByEmail(email)),
+    byEmail: (email, ownersOnly = false) =>
+      ask(ownersOnly ? ownerByEmail(email) : personByEmail(email)),
     bySlug: (slug) => ask(personByLoginSlug(slug)),
   }
 }
@@ -91,8 +94,13 @@ const processEngine = (): Engine =>
 /** The admin worker's entry (#1032). The build bundles it beside the
  * server's entry (`vite.worker.config.ts`); in development and in the
  * tests, the engine runs its source. */
-const adminWorkerFile = (production: boolean, entry: string | undefined): string | undefined =>
-  production && entry !== undefined ? join(dirname(entry), 'admin-worker.mjs') : undefined
+const adminWorkerFile = (
+  production: boolean,
+  entry: string | undefined,
+): string | undefined =>
+  production && entry !== undefined
+    ? join(dirname(entry), 'admin-worker.mjs')
+    : undefined
 
 let adminJobs: AdminJobs | undefined
 
@@ -112,7 +120,10 @@ export const appAdminJobs = (): AdminJobs => {
 export const asRequestAccount = (base: Engine): Engine => ({
   run: (effect, options) => {
     const account = requestAccount()
-    return base.run(effect, account === undefined ? options : { account, ...options })
+    return base.run(
+      effect,
+      account === undefined ? options : { account, ...options },
+    )
   },
   dispose: base.dispose,
 })
@@ -130,17 +141,23 @@ let link: Engine | undefined
 
 /** The process's engine, as the request's Conta, each call timed into
  * the request's `Server-Timing` (#888). */
-export const appEngine = (): Engine => (app ??= timedEngine(asRequestAccount(processEngine())))
+export const appEngine = (): Engine =>
+  (app ??= timedEngine(asRequestAccount(processEngine())))
 
 /** The process's engine, for the links, timed as `appEngine`. */
-export const appLinkEngine = (): Engine => (link ??= timedEngine(asSessionLink(processEngine())))
+export const appLinkEngine = (): Engine =>
+  (link ??= timedEngine(asSessionLink(processEngine())))
 
 /** Reloads filmes-dados into the live database (#104): the database
  * `db:publish` swapped in was built from an older filmes-dados than the one
  * the app has been writing to. Never rejects: a failure goes to the log and
  * the app serves what the database has (the pages that cannot work say the
  * engine is not ready). */
-export async function reloadOnStart(engine: Engine, database: string | undefined, log: (line: string) => void): Promise<void> {
+export async function reloadOnStart(
+  engine: Engine,
+  database: string | undefined,
+  log: (line: string) => void,
+): Promise<void> {
   if (database === undefined) {
     log('engine: no FILMES_DATABASE yet, nothing to reload')
     return
@@ -149,8 +166,13 @@ export async function reloadOnStart(engine: Engine, database: string | undefined
   const outcome = await engine.run(reloadData)
   const ms = Math.round(performance.now() - started)
   if (outcome.exitCode === 0)
-    log(`engine: reloaded ${outcome.output.people.length} Pessoas and ${outcome.output.sessions.length} Sessions in ${ms}ms`)
-  else log(`engine: reload: ${outcome.output.error.code}: ${outcome.output.error.message}`)
+    log(
+      `engine: reloaded ${outcome.output.people.length} Pessoas and ${outcome.output.sessions.length} Sessions in ${ms}ms`,
+    )
+  else
+    log(
+      `engine: reload: ${outcome.output.error.code}: ${outcome.output.error.message}`,
+    )
 }
 
 let ready: Promise<void> | undefined
@@ -158,19 +180,33 @@ let ready: Promise<void> | undefined
 /** The start-up reload of the process's engine, started on the first call;
  * the server waits for it before each request. */
 export const engineReady = (): Promise<void> =>
-  (ready ??= reloadOnStart(appEngine(), serverEnv(process.env).FILMES_DATABASE, (line) => console.log(line)))
+  (ready ??= reloadOnStart(
+    appEngine(),
+    serverEnv(process.env).FILMES_DATABASE,
+    (line) => console.log(line),
+  ))
 
 /** Reads what the Galeria's live count reads first (#1085), then measures
  * each Pessoa's seeds of the Grade de sementes (#1557), once after the
  * start-up reload, so the first Dono to open the filters or Pedir filme
  * after a restart does not wait. Never rejects: a failure goes to the log,
  * and the page computes as before. */
-export async function warmOnStart(engine: Engine, log: (line: string) => void): Promise<void> {
-  const timed = async <A>(run: () => Promise<Outcome<A>>, done: (value: A, ms: number) => string) => {
+export async function warmOnStart(
+  engine: Engine,
+  log: (line: string) => void,
+): Promise<void> {
+  const timed = async <A>(
+    run: () => Promise<Outcome<A>>,
+    done: (value: A, ms: number) => string,
+  ) => {
     const started = performance.now()
     const outcome = await run()
     const ms = Math.round(performance.now() - started)
-    log(outcome.exitCode === 0 ? done(outcome.output, ms) : `engine: warm: ${outcome.output.error.code}: ${outcome.output.error.message}`)
+    log(
+      outcome.exitCode === 0
+        ? done(outcome.output, ms)
+        : `engine: warm: ${outcome.output.error.code}: ${outcome.output.error.message}`,
+    )
   }
   await timed(
     () => engine.run(warmGallery),
@@ -184,7 +220,8 @@ export async function warmOnStart(engine: Engine, log: (line: string) => void): 
 
 /** The warm-up of the process's engine, for the server to start once
  * `engineReady` is done. */
-export const warmEngine = (): Promise<void> => warmOnStart(appEngine(), (line) => console.log(line))
+export const warmEngine = (): Promise<void> =>
+  warmOnStart(appEngine(), (line) => console.log(line))
 
 /** Writes an engine error the Dono cannot fix from the page to the server
  * log (`docker logs`), so whoever runs the server sees why. */

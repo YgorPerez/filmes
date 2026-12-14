@@ -54,11 +54,20 @@ const stageReload = (db: Connection) =>
     const publish: string[] = []
     const tables = [...partial, ...replaced]
     for (const table of tables) {
-      const schema = yield* db.get("SELECT sql FROM main.sqlite_schema WHERE type = 'table' AND name = ?", table)
-      const keys = yield* db.all("SELECT name FROM pragma_table_info(?, 'main') WHERE pk > 0 ORDER BY pk", table)
+      const schema = yield* db.get(
+        "SELECT sql FROM main.sqlite_schema WHERE type = 'table' AND name = ?",
+        table,
+      )
+      const keys = yield* db.all(
+        "SELECT name FROM pragma_table_info(?, 'main') WHERE pk > 0 ORDER BY pk",
+        table,
+      )
       const key = keys.map((row) => String(row['name'])).join(', ')
-      yield* db.exec(String(schema?.['sql']).replace(/^CREATE TABLE /, 'CREATE TEMP TABLE '))
-      if (partial.includes(table)) yield* db.exec(`INSERT INTO temp.${table} SELECT * FROM main.${table}`)
+      yield* db.exec(
+        String(schema?.['sql']).replace(/^CREATE TABLE /, 'CREATE TEMP TABLE '),
+      )
+      if (partial.includes(table))
+        yield* db.exec(`INSERT INTO temp.${table} SELECT * FROM main.${table}`)
       publish.push(`
         DELETE FROM main.${table} WHERE (${key}) NOT IN (SELECT ${key} FROM temp.${table});
         INSERT OR REPLACE INTO main.${table}
@@ -67,11 +76,15 @@ const stageReload = (db: Connection) =>
     // Session loaders remove the old facts of each session individually.
     for (const table of ['notas', 'ja_visto', 'declarados', 'reacoes'])
       yield* db.exec(`CREATE INDEX temp.${table}_session ON ${table}(sessao)`)
-    yield* db.exec('CREATE INDEX temp.ratings_person ON notas(pessoa, filme_id)')
-    // Parents can disappear before their children. Check at COMMIT.
-    return ['PRAGMA defer_foreign_keys = ON;', ...publish, ...tables.reverse().map((table) => `DROP TABLE temp.${table};`)].join(
-      '\n',
+    yield* db.exec(
+      'CREATE INDEX temp.ratings_person ON notas(pessoa, filme_id)',
     )
+    // Parents can disappear before their children. Check at COMMIT.
+    return [
+      'PRAGMA defer_foreign_keys = ON;',
+      ...publish,
+      ...tables.reverse().map((table) => `DROP TABLE temp.${table};`),
+    ].join('\n')
   })
 
 // The start-up reload (#104, inventory §6.2). The derived database is built on servidor-azul (`db:publish`) from a
@@ -108,7 +121,12 @@ const reloadSteps = Effect.gen(function* () {
   yield* reloadFavorites
   // A Pessoa or a Session the store no longer has (an account deleted
   // since the build, #606) leaves no row behind.
-  yield* (yield* Sqlite).write((db) => Effect.andThen(keepPeopleRows(db, people), dropAbsentSessions(db, sessions)))
+  yield* (yield* Sqlite).write((db) =>
+    Effect.andThen(
+      keepPeopleRows(db, people),
+      dropAbsentSessions(db, sessions),
+    ),
+  )
   return { people, sessions } satisfies DataReload
 })
 

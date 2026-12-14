@@ -1,6 +1,14 @@
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
-import { input, type Command, routeInput, submit, segment, field, searchAsked } from './form-fields'
+import {
+  input,
+  type Command,
+  routeInput,
+  submit,
+  segment,
+  field,
+  searchAsked,
+} from './form-fields'
 import { requestContext, parameter } from '#/platform/form-post'
 
 // The Listas' pages read through these (#596, map #459); the import of the engine's side is inside each handler, so
@@ -40,7 +48,10 @@ export const readPublicList = createServerFn({ method: 'GET' })
     return appPublicList(data.handle, data.id, context.owner?.person ?? null)
   })
 
-const householdActionInput = input({ action: 'acao', name: 'nome', person: 'pessoa' }, { services: 'servico' })
+const householdActionInput = input(
+  { action: 'acao', name: 'nome', person: 'pessoa' },
+  { services: 'servico' },
+)
 export type HouseholdActionInput = ReturnType<typeof householdActionInput.read>
 export type HouseholdActionCommand = Command<HouseholdActionInput>
 
@@ -49,7 +60,9 @@ const householdCollectionInput = input({
   film: 'filme',
   format: 'formato',
 })
-export type HouseholdCollectionInput = ReturnType<typeof householdCollectionInput.read>
+export type HouseholdCollectionInput = ReturnType<
+  typeof householdCollectionInput.read
+>
 export type HouseholdCollectionCommand = Command<HouseholdCollectionInput>
 
 export const householdListInput = input({
@@ -61,10 +74,15 @@ export type HouseholdListInput = ReturnType<typeof householdListInput.read>
 export type HouseholdListCommand = Command<HouseholdListInput>
 
 const householdDefaultsInput = input({}, {}, 'filters')
-export type HouseholdDefaultsInput = ReturnType<typeof householdDefaultsInput.read>
+export type HouseholdDefaultsInput = ReturnType<
+  typeof householdDefaultsInput.read
+>
 export type HouseholdDefaultsCommand = Command<HouseholdDefaultsInput>
 
-const householdShowsInput = input({ action: 'acao', show: 'serie', upTo: 'ate', now: 'agora' }, { episodes: 'episodio' })
+const householdShowsInput = input(
+  { action: 'acao', show: 'serie', upTo: 'ate', now: 'agora' },
+  { episodes: 'episodio' },
+)
 type HouseholdShowsInput = ReturnType<typeof householdShowsInput.read>
 export type HouseholdShowsCommand = Command<HouseholdShowsInput>
 
@@ -87,56 +105,86 @@ const householdActionMutation = createServerFn({ method: 'POST' })
   .validator(routeInput('household', householdActionInput))
   .handler(async ({ data }) => {
     const { serveHouseholdAction } = await import('#/platform/households')
-    return serveHouseholdAction({ ...requestContext(), data: data.input }, parameter(data.id))
+    return serveHouseholdAction(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
-export const householdActionSubmit = submit(householdActionMutation, (form, url) => ({
-  household: segment(url, 2),
-  input: householdActionInput.read(form),
-}))
+export const householdActionSubmit = submit(
+  householdActionMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdActionInput.read(form),
+  }),
+)
 
 const householdCollectionMutation = createServerFn({ method: 'POST' })
   .validator(routeInput('household', householdCollectionInput))
   .handler(async ({ data }) => {
     const { serveHouseholdCollection } = await import('#/platform/households')
-    return serveHouseholdCollection({ ...requestContext(), data: data.input }, parameter(data.id))
+    return serveHouseholdCollection(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
-export const householdCollectionSubmit = submit(householdCollectionMutation, (form, url) => ({
-  household: segment(url, 2),
-  input: householdCollectionInput.read(form),
-}))
+export const householdCollectionSubmit = submit(
+  householdCollectionMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdCollectionInput.read(form),
+  }),
+)
 
 const householdListMutation = createServerFn({ method: 'POST' })
   .validator(routeInput('household', householdListInput))
   .handler(async ({ data }) => {
     const { serveHouseholdList } = await import('#/platform/lists')
-    return serveHouseholdList({ ...requestContext(), data: data.input }, parameter(data.id))
+    return serveHouseholdList(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
-export const householdListSubmit = submit(householdListMutation, (form, url) => ({
-  household: segment(url, 2),
-  input: householdListInput.read(form),
-}))
+export const householdListSubmit = submit(
+  householdListMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdListInput.read(form),
+  }),
+)
 
 const householdDefaultsMutation = createServerFn({ method: 'POST' })
   .validator(routeInput('household', householdDefaultsInput))
   .handler(async ({ data }) => {
     const { serveHouseholdDefaults } = await import('#/platform/households')
-    return serveHouseholdDefaults({ ...requestContext(), data: data.input }, parameter(data.id))
+    return serveHouseholdDefaults(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
-export const householdDefaultsSubmit = submit(householdDefaultsMutation, (form, url) => ({
-  household: segment(url, 2),
-  input: householdDefaultsInput.read(form),
-}))
+export const householdDefaultsSubmit = submit(
+  householdDefaultsMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdDefaultsInput.read(form),
+  }),
+)
 
 const householdShowsMutation = createServerFn({ method: 'POST' })
   .validator(routeInput('household', householdShowsInput))
   .handler(async ({ data }) => {
     const { serveHouseholdShows } = await import('#/platform/lists')
-    return serveHouseholdShows({ ...requestContext(), data: data.input }, parameter(data.id))
+    return serveHouseholdShows(
+      { ...requestContext(), data: data.input },
+      parameter(data.id),
+    )
   })
-export const householdShowsSubmit = submit(householdShowsMutation, (form, url) => ({
-  household: segment(url, 2),
-  input: householdShowsInput.read(form),
-}))
+export const householdShowsSubmit = submit(
+  householdShowsMutation,
+  (form, url) => ({
+    household: segment(url, 2),
+    input: householdShowsInput.read(form),
+  }),
+)
 
 const householdCreateMutation = createServerFn({ method: 'POST' })
   .validator(householdCreateInput.decode)
@@ -144,7 +192,10 @@ const householdCreateMutation = createServerFn({ method: 'POST' })
     const { serveHouseholdCreate } = await import('#/platform/households')
     return serveHouseholdCreate({ ...requestContext(), data })
   })
-export const householdCreateSubmit = submit(householdCreateMutation, householdCreateInput.read)
+export const householdCreateSubmit = submit(
+  householdCreateMutation,
+  householdCreateInput.read,
+)
 
 const linkListMutation = createServerFn({ method: 'POST' })
   .validator(linkListInput.decode)
@@ -174,8 +225,10 @@ function listId(data: { id: string }) {
 }
 
 export function listEdit(data: ListEdit): ListEdit {
-  if (typeof data.ranked !== 'boolean' || !Array.isArray(data.items)) throw new Error('Invalid list')
-  if (data.visibility !== 'public' && data.visibility !== 'private') throw new Error('Invalid visibility')
+  if (typeof data.ranked !== 'boolean' || !Array.isArray(data.items))
+    throw new Error('Invalid list')
+  if (data.visibility !== 'public' && data.visibility !== 'private')
+    throw new Error('Invalid visibility')
   return {
     ...listId(data),
     title: text(data.title),
@@ -190,7 +243,11 @@ export function listEdit(data: ListEdit): ListEdit {
   }
 }
 
-export function editOf(id: string, items: ListEdit['items'], form: FormData): ListEdit {
+export function editOf(
+  id: string,
+  items: ListEdit['items'],
+  form: FormData,
+): ListEdit {
   return {
     id,
     title: field(form, 'titulo') ?? '',
@@ -254,7 +311,9 @@ export const moderationActionInput = input({
   text: 'texto',
   back: 'voltar',
 })
-export type ModerationActionInput = ReturnType<typeof moderationActionInput.read>
+export type ModerationActionInput = ReturnType<
+  typeof moderationActionInput.read
+>
 export type ModerationActionCommand = Command<ModerationActionInput>
 
 const profileSwitchInput = input({ publicProfile: 'publico' })
@@ -293,7 +352,10 @@ const moderationActionMutation = createServerFn({ method: 'POST' })
     const { serveModerationAction } = await import('#/platform/lists')
     return serveModerationAction({ ...requestContext(), data })
   })
-export const moderationActionSubmit = submit(moderationActionMutation, moderationActionInput.read)
+export const moderationActionSubmit = submit(
+  moderationActionMutation,
+  moderationActionInput.read,
+)
 
 const profileSwitchMutation = createServerFn({ method: 'POST' })
   .validator(profileSwitchInput.decode)
@@ -301,7 +363,10 @@ const profileSwitchMutation = createServerFn({ method: 'POST' })
     const { serveProfileSwitch } = await import('#/platform/lists')
     return serveProfileSwitch({ ...requestContext(), data })
   })
-export const profileSwitchSubmit = submit(profileSwitchMutation, profileSwitchInput.read)
+export const profileSwitchSubmit = submit(
+  profileSwitchMutation,
+  profileSwitchInput.read,
+)
 
 const showHistoryMutation = createServerFn({ method: 'POST' })
   .validator(showHistoryInput.decode)
@@ -309,7 +374,10 @@ const showHistoryMutation = createServerFn({ method: 'POST' })
     const { serveShowHistory } = await import('#/platform/lists')
     return serveShowHistory({ ...requestContext(), data })
   })
-export const showHistorySubmit = submit(showHistoryMutation, showHistoryInput.read)
+export const showHistorySubmit = submit(
+  showHistoryMutation,
+  showHistoryInput.read,
+)
 
 const reactionsMutation = createServerFn({ method: 'POST' })
   .validator(reactionsInput.decode)
@@ -320,13 +388,18 @@ const reactionsMutation = createServerFn({ method: 'POST' })
 export const reactionsSubmit = submit(reactionsMutation, reactionsInput.read)
 
 const followMutation = createServerFn({ method: 'POST' })
-  .validator((data: { handle: string; input: ReturnType<typeof followInput.read> }) => ({
-    handle: data.handle,
-    input: followInput.decode(data.input),
-  }))
+  .validator(
+    (data: { handle: string; input: ReturnType<typeof followInput.read> }) => ({
+      handle: data.handle,
+      input: followInput.decode(data.input),
+    }),
+  )
   .handler(async ({ data }) => {
     const { serveFollow } = await import('#/platform/lists')
-    return serveFollow({ ...requestContext(), data: data.input }, parameter(data.handle))
+    return serveFollow(
+      { ...requestContext(), data: data.input },
+      parameter(data.handle),
+    )
   })
 export const followSubmit = submit(followMutation, (form, url) => ({
   handle: segment(url, 2),

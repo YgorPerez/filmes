@@ -46,7 +46,10 @@ const CARD_WIDTH = 'min(100cqw, 460px, calc(100cqh * 2 / 3))'
 
 /** The card's place: the top one where the drag or the throw puts it,
  * the one behind smaller, growing as the top one goes. */
-const cardStyle = (top: Top | undefined, behind: { progress: number } | undefined): CSSProperties =>
+const cardStyle = (
+  top: Top | undefined,
+  behind: { progress: number } | undefined,
+): CSSProperties =>
   top
     ? { ...top.style, width: CARD_WIDTH }
     : {
@@ -140,7 +143,9 @@ function CardPoster({ film, top }: { film: Film; top: boolean }) {
         // A long word wraps whole inside the card, never cut at its edge
         // (#1105) nor broken inside (#1426): the type follows the card.
         <span aria-hidden="true" className="@container mb-[40%] w-full">
-          <span className="card-title block px-2xl font-stretch-condensed text-balance text-fg-2">{film.title}</span>
+          <span className="card-title block px-2xl font-stretch-condensed text-balance text-fg-2">
+            {film.title}
+          </span>
         </span>
       }
     />
@@ -179,7 +184,14 @@ type CardTextProps = {
  * title, the ClassInd badge, the public facts, her own Nota prevista, and
  * what the film is about and why it is here: the synopsis's first
  * sentence and her first reason (#939), two lines each at most. */
-function CardText({ film, titleId, heading, prediction, synopsis, reason }: CardTextProps) {
+function CardText({
+  film,
+  titleId,
+  heading,
+  prediction,
+  synopsis,
+  reason,
+}: CardTextProps) {
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-2xs">
       {/* A film that came in after her last Voto (#380), over the
@@ -211,9 +223,14 @@ function CardText({ film, titleId, heading, prediction, synopsis, reason }: Card
           ))}
         </p>
       </div>
-      {prediction && <p className="text-caption text-fg tabular-nums">{prediction}</p>}
+      {prediction && (
+        <p className="text-caption text-fg tabular-nums">{prediction}</p>
+      )}
       {synopsis && (
-        <p lang={film.sheet?.synopsisLanguage} className="line-clamp-2 text-caption text-fg-2">
+        <p
+          lang={film.sheet?.synopsisLanguage}
+          className="line-clamp-2 text-caption text-fg-2"
+        >
           {synopsis}
         </p>
       )}

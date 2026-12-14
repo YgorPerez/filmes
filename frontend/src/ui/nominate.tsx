@@ -1,8 +1,29 @@
 import { AppLink, BusyLabel } from './ds/button'
-import { nominateSubmit, readNominateSearch, pairwiseAnswerSubmit } from '#/content/session-link'
-import type { FilmMatch, SeenCheckFilm, SeenCheckSaga, SeenCheckPerson } from '@filmes/engine'
-import { useState, useRef, type InputHTMLAttributes, type ReactNode, type Ref, useEffect, type RefObject } from 'react'
-import { NOMINATE_POST, YOUR_NOMINATION, type LinkNominateReply } from '#/content/catalog-search'
+import {
+  nominateSubmit,
+  readNominateSearch,
+  pairwiseAnswerSubmit,
+} from '#/content/session-link'
+import type {
+  FilmMatch,
+  SeenCheckFilm,
+  SeenCheckSaga,
+  SeenCheckPerson,
+} from '@filmes/engine'
+import {
+  useState,
+  useRef,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type Ref,
+  useEffect,
+  type RefObject,
+} from 'react'
+import {
+  NOMINATE_POST,
+  YOUR_NOMINATION,
+  type LinkNominateReply,
+} from '#/content/catalog-search'
 import { readNominateCheck, readOwnerNominateCheck } from '#/content/sessions'
 import type { SearchAnswer } from '#/platform/people'
 import { buttonVariants } from './session-actions'
@@ -17,8 +38,21 @@ import {
   type SearchAnswer as SessionNominateSearchAnswer,
 } from './film-search'
 import { Alert, Notice } from './ds/notice'
-import { NOMINATE, SEEN_CHECK, VOCE, gridTiles, nominationReply, postNominate, type SendNominate } from './gallery-query'
-import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS, CHOSEN_CHECKED } from './ds/button-class'
+import {
+  NOMINATE,
+  SEEN_CHECK,
+  VOCE,
+  gridTiles,
+  nominationReply,
+  postNominate,
+  type SendNominate,
+} from './gallery-query'
+import {
+  FIELD,
+  FIELD_LENS_ROOM,
+  SEARCH_LENS,
+  CHOSEN_CHECKED,
+} from './ds/button-class'
 import { InlineIcon } from './ds/icons'
 import { SearchResultRow } from './catalog-combobox'
 import { SessionCover } from './session-frame'
@@ -72,7 +106,9 @@ type CheckNominations = (films: readonly string[]) => Promise<NominateRefusals>
 
 /** The ids of the films `answer` found, as one key. */
 const filmsOf = (answer: NominateResultsSearchAnswer | null) =>
-  answer && 'found' in answer ? answer.found.films.map((film) => film.id).join(' ') : ''
+  answer && 'found' in answer
+    ? answer.found.films.map((film) => film.id).join(' ')
+    : ''
 
 /** The films the check marked so far, and `hear`, for each answer of the
  * search as it lands (`useLiveSearch`'s `onLand`): each search is checked
@@ -125,7 +161,13 @@ function NominateButton({
       onClick={() => onNominate(film)}
       className={buttonVariants({ variant: 'commit' })}
     >
-      <BusyLabel busy={busy === film.id} label={busy === film.id ? NOMINATE.sending : NOMINATE.buttonLabel(wontEnter)} pending={NOMINATE.sending} />
+      <BusyLabel
+        busy={busy === film.id}
+        label={
+          busy === film.id ? NOMINATE.sending : NOMINATE.buttonLabel(wontEnter)
+        }
+        pending={NOMINATE.sending}
+      />
     </button>
   )
 }
@@ -134,7 +176,11 @@ function NominateButton({
  * #1357), where the others' Indicar stands. */
 function YoursButton() {
   return (
-    <button type="button" disabled className={buttonVariants({ variant: 'commit' })}>
+    <button
+      type="button"
+      disabled
+      className={buttonVariants({ variant: 'commit' })}
+    >
       {NOMINATE.yours}
     </button>
   )
@@ -142,7 +188,10 @@ function YoursButton() {
 
 /** The films that would enter first, the refused after, each part in
  * the search's order (#1238): the first row is one she can tap. */
-const enteringFirst = (films: readonly FilmMatch[], refusals: NominateRefusals) => [
+const enteringFirst = (
+  films: readonly FilmMatch[],
+  refusals: NominateRefusals,
+) => [
   ...films.filter((f) => refusals[f.id] === undefined),
   ...films.filter((f) => refusals[f.id] !== undefined),
 ]
@@ -161,14 +210,22 @@ function NominateResults({
 }) {
   const films = 'found' in answer ? answer.found.films : []
   const covers = useSearchCovers(films.map((f) => f.id))
-  if ('refused' in answer) return <Alert>{answer.refused === 'curta' ? NOMINATE.short : NOMINATE.unavailable}</Alert>
+  if ('refused' in answer)
+    return (
+      <Alert>
+        {answer.refused === 'curta' ? NOMINATE.short : NOMINATE.unavailable}
+      </Alert>
+    )
   if (films.length === 0) return <p className="text-fg-2">{NOMINATE.none}</p>
   return (
     <ul className="flex flex-col">
       {enteringFirst(films, refusals).map((film) => {
         const why = refusals[film.id]
         return (
-          <li key={film.id} className="flex flex-wrap items-center justify-between gap-sm border-b border-line py-sm last:border-b-0">
+          <li
+            key={film.id}
+            className="flex flex-wrap items-center justify-between gap-sm border-b border-line py-sm last:border-b-0"
+          >
             <SearchResultRow
               item={filmItem(film)}
               poster={covers[film.id] ?? null}
@@ -179,7 +236,11 @@ function NominateResults({
                 why === undefined || why === YOUR_NOMINATION ? undefined : why
               }
             />
-            {why === YOUR_NOMINATION ? <YoursButton /> : action(film, why !== undefined)}
+            {why === YOUR_NOMINATION ? (
+              <YoursButton />
+            ) : (
+              action(film, why !== undefined)
+            )}
           </li>
         )
       })}
@@ -207,10 +268,20 @@ function NominateRefusal({ reason }: { reason: string }) {
 /** The invitation on the link's film list: a question, then the way in;
  * once her Indicação is in (`yours`, its title), what another one does
  * (#1298). */
-export function NominateInvite({ href, yours }: { href: string; yours?: string }) {
+export function NominateInvite({
+  href,
+  yours,
+}: {
+  href: string
+  yours?: string
+}) {
   return (
     <section className="flex flex-col gap-sm">
-      <p className="max-w-[60ch] text-pretty text-fg-2">{yours === undefined ? NOMINATE.inviteLead : NOMINATE.invitedLead(yours)}</p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">
+        {yours === undefined
+          ? NOMINATE.inviteLead
+          : NOMINATE.invitedLead(yours)}
+      </p>
       <AppLink
         href={href}
         className={buttonVariants({
@@ -249,7 +320,16 @@ type LiveNominateProps = {
  * are marked with why they would not enter, and Indicar posts in the
  * background: a refusal stays on the page, the film that went in goes to
  * the film list. */
-function LiveNominate({ link, query, answer, refusals, search, check, send, go }: LiveNominateProps) {
+function LiveNominate({
+  link,
+  query,
+  answer,
+  refusals,
+  search,
+  check,
+  send,
+  go,
+}: LiveNominateProps) {
   const { refusals: marks, hear } = useNominationCheck(check, refusals)
   const live = useLiveSearch(true, query, answer, search, hear)
   const [busy, setBusy] = useState<string | null>(null)
@@ -269,12 +349,17 @@ function LiveNominate({ link, query, answer, refusals, search, check, send, go }
       return
     }
     setBusy(null)
-    setReply('refused' in sent ? NOMINATE.refused(sent.refused) : NOMINATE.failed)
+    setReply(
+      'refused' in sent ? NOMINATE.refused(sent.refused) : NOMINATE.failed,
+    )
   }
 
   return (
     <div className="flex flex-col gap-lg">
-      <NominateField value={live.query} onChange={(event) => live.setQuery(event.target.value)} />
+      <NominateField
+        value={live.query}
+        onChange={(event) => live.setQuery(event.target.value)}
+      />
       {reply !== null && <Alert>{reply}</Alert>}
       <div aria-live="polite" className="flex flex-col gap-sm">
         {live.searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
@@ -282,7 +367,14 @@ function LiveNominate({ link, query, answer, refusals, search, check, send, go }
           <NominateResults
             answer={live.answer}
             refusals={marks}
-            action={(film, wontEnter) => <NominateButton film={film} busy={busy} wontEnter={wontEnter} onNominate={nominate} />}
+            action={(film, wontEnter) => (
+              <NominateButton
+                film={film}
+                busy={busy}
+                wontEnter={wontEnter}
+                onNominate={nominate}
+              />
+            )}
           />
         )}
       </div>
@@ -330,10 +422,14 @@ export function NominatePage({
   go = goTo,
 }: NominatePageProps) {
   const [apps] = useState(() => linkCalls(link))
-  const refusals = yours === null ? checked : { ...checked, [yours]: YOUR_NOMINATION }
+  const refusals =
+    yours === null ? checked : { ...checked, [yours]: YOUR_NOMINATION }
   return (
     <section aria-labelledby="indicar" className="flex flex-col gap-lg">
-      <h1 id="indicar" className="text-display font-stretch-condensed text-balance">
+      <h1
+        id="indicar"
+        className="text-display font-stretch-condensed text-balance"
+      >
         {NOMINATE.title}
       </h1>
       <p className="max-w-[60ch] text-pretty text-fg-2">{NOMINATE.lead}</p>
@@ -370,7 +466,8 @@ const linkCalls = (link: NominateLink) => {
     presente: link.person,
   }
   return {
-    search: (text: string) => readNominateSearch({ data: { ...fields, buscar: text } }),
+    search: (text: string) =>
+      readNominateSearch({ data: { ...fields, buscar: text } }),
     check: ((films) =>
       readNominateCheck({
         data: { ...fields, filmes: [...films] },
@@ -399,15 +496,19 @@ function useSagaMarks(sagas: ReadonlyArray<SeenCheckSaga>) {
     else next.delete(id)
     return next
   }
-  const checked = (saga: SeenCheckSaga) => unseen(saga).filter((f) => !off.has(f.id)).length
+  const checked = (saga: SeenCheckSaga) =>
+    unseen(saga).filter((f) => !off.has(f.id)).length
   return {
     marked,
     off,
     checked,
     /** How many films the marked sagas post. */
-    count: sagas.filter((s) => marked.has(s.id)).reduce((sum, s) => sum + checked(s), 0),
+    count: sagas
+      .filter((s) => marked.has(s.id))
+      .reduce((sum, s) => sum + checked(s), 0),
     toggle: (id: string, on: boolean) => setMarked((was) => flip(was, id, on)),
-    toggleFilm: (id: string, on: boolean) => setOff((was) => flip(was, id, !on)),
+    toggleFilm: (id: string, on: boolean) =>
+      setOff((was) => flip(was, id, !on)),
   }
 }
 
@@ -433,12 +534,18 @@ function SagaTile({
   const name = SEEN_CHECK.saga(saga.label, saga.films.length)
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
-      <label className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs ${CHOSEN_CHECKED}`}>
+      <label
+        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs ${CHOSEN_CHECKED}`}
+      >
         <span className="relative">
           <SessionCover
             poster={cover.poster}
             title={saga.label}
-            sizes={dense ? '(min-width: 560px) 96px, 30vw' : '(min-width: 560px) 120px, 45vw'}
+            sizes={
+              dense
+                ? '(min-width: 560px) 96px, 30vw'
+                : '(min-width: 560px) 120px, 45vw'
+            }
             className="w-full [&_.cover-title]:pt-7"
           />
           <input
@@ -448,7 +555,10 @@ function SagaTile({
             className="absolute top-xs right-xs size-5 accent-brand"
           />
         </span>
-        <span aria-hidden="true" className="line-clamp-2 min-w-0 text-caption text-fg-2 group-has-checked/tile:text-fg">
+        <span
+          aria-hidden="true"
+          className="line-clamp-2 min-w-0 text-caption text-fg-2 group-has-checked/tile:text-fg"
+        >
           {name}
         </span>
       </label>
@@ -467,10 +577,20 @@ function SagaTile({
 /** One marked saga's list under the grid: every film of it in release
  * order, checked; one she has a Já visto of stays checked and is not
  * posted. */
-function SagaList({ saga, person, marks }: { saga: SeenCheckSaga; person: string; marks: SagaMarks }) {
+function SagaList({
+  saga,
+  person,
+  marks,
+}: {
+  saga: SeenCheckSaga
+  person: string
+  marks: SagaMarks
+}) {
   return (
     <fieldset id={sagaAnchor(person, saga.id)} className="scroll-mt-lg">
-      <legend className="mb-xs text-pretty text-fg">{SEEN_CHECK.sagaLead(saga.label)}</legend>
+      <legend className="mb-xs text-pretty text-fg">
+        {SEEN_CHECK.sagaLead(saga.label)}
+      </legend>
       <ul className="flex flex-col">
         {saga.films.map((film) => (
           <li key={film.id}>
@@ -486,7 +606,9 @@ function SagaList({ saga, person, marks }: { saga: SeenCheckSaga; person: string
               />
               <span className="min-w-0 text-pretty">
                 {SEEN_CHECK.film(film.title, film.year)}
-                {film.seen && <span className="text-fg-2"> · {SEEN_CHECK.sagaSeen}</span>}
+                {film.seen && (
+                  <span className="text-fg-2"> · {SEEN_CHECK.sagaSeen}</span>
+                )}
               </span>
             </label>
           </li>
@@ -497,7 +619,15 @@ function SagaList({ saga, person, marks }: { saga: SeenCheckSaga; person: string
 }
 
 /** The marked sagas' lists, after the grid, in the grid's order. */
-function MarkedSagas({ sagas, person, marks }: { sagas: ReadonlyArray<SeenCheckSaga>; person: string; marks: SagaMarks }) {
+function MarkedSagas({
+  sagas,
+  person,
+  marks,
+}: {
+  sagas: ReadonlyArray<SeenCheckSaga>
+  person: string
+  marks: SagaMarks
+}) {
   const open = sagas.filter((s) => marks.marked.has(s.id))
   if (open.length === 0) return null
   return (
@@ -536,12 +666,18 @@ function FilmToggle({
 }) {
   return (
     <li className="flex min-w-0 flex-col gap-2xs">
-      <label className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs ${CHOSEN_CHECKED}`}>
+      <label
+        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs ${CHOSEN_CHECKED}`}
+      >
         <span className="relative">
           <SessionCover
             poster={film.poster}
             title={film.title}
-            sizes={dense ? '(min-width: 560px) 96px, 30vw' : '(min-width: 560px) 120px, 45vw'}
+            sizes={
+              dense
+                ? '(min-width: 560px) 96px, 30vw'
+                : '(min-width: 560px) 120px, 45vw'
+            }
             className="w-full [&_.cover-title]:pt-7"
           />
           <input
@@ -554,7 +690,9 @@ function FilmToggle({
         </span>
         {/* Two lines at most (#934), broken between syllables, never
          * mid-syllable (#1291): a long title never spills past its poster. */}
-        <span className="line-clamp-2 min-w-0 text-caption text-fg-2 group-has-checked/tile:text-fg">{SEEN_CHECK.film(film.title, film.year)}</span>
+        <span className="line-clamp-2 min-w-0 text-caption text-fg-2 group-has-checked/tile:text-fg">
+          {SEEN_CHECK.film(film.title, film.year)}
+        </span>
       </label>
       {marked && (
         <AppLink
@@ -585,7 +723,9 @@ function MarkedRatings({
   if (films.length === 0) return null
   return (
     <div className="flex flex-col gap-lg">
-      <p className="max-w-[60ch] text-pretty text-fg-2">{SEEN_CHECK.ratingsLead}</p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">
+        {SEEN_CHECK.ratingsLead}
+      </p>
       {films.map((film) => (
         <div
           key={film.id}
@@ -596,7 +736,11 @@ function MarkedRatings({
             onRate(film.id, input.value)
           }}
         >
-          <RatingScale name={`nota-${film.id}`} label={SEEN_CHECK.rating(SEEN_CHECK.film(film.title, film.year))} ends={false} />
+          <RatingScale
+            name={`nota-${film.id}`}
+            label={SEEN_CHECK.rating(SEEN_CHECK.film(film.title, film.year))}
+            ends={false}
+          />
         </div>
       ))}
     </div>
@@ -619,13 +763,24 @@ type PersonGridProps = {
  * key (`fields`), folded under "Mostrar os filmes": the grid is 30
  * posters, dense (#967), and the swipe stays in view until she opens it.
  * Open when the last post failed. */
-function PersonGrid({ person, action, fields, open, kind, row = false, failed = false }: PersonGridProps) {
+function PersonGrid({
+  person,
+  action,
+  fields,
+  open,
+  kind,
+  row = false,
+  failed = false,
+}: PersonGridProps) {
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
   const [ratings, setRatings] = useState<Readonly<Record<string, string>>>({})
   const sagaMarks = useSagaMarks(person.sagas)
   const count = person.films.length
   return (
-    <details open={open} className={row ? 'group' : 'group border-t border-line'}>
+    <details
+      open={open}
+      className={row ? 'group' : 'group border-t border-line'}
+    >
       <summary
         className={
           row
@@ -640,8 +795,12 @@ function PersonGrid({ person, action, fields, open, kind, row = false, failed = 
         ) : (
           // The link's line says what a tap does, open or folded (#1291).
           <>
-            <span className="group-open:hidden">{SEEN_CHECK.showOwn(count, kind)}</span>
-            <span className="hidden group-open:inline">{SEEN_CHECK.hideOwn(count, kind)}</span>
+            <span className="group-open:hidden">
+              {SEEN_CHECK.showOwn(count, kind)}
+            </span>
+            <span className="hidden group-open:inline">
+              {SEEN_CHECK.hideOwn(count, kind)}
+            </span>
             <InlineIcon
               name="chevron"
               className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
@@ -699,10 +858,17 @@ function RowSummary({ count, kind }: { count: number; kind: TitleKind }) {
   return (
     <>
       <span className="min-w-0 flex-1">
-        <span className="block text-title-s">{SEEN_CHECK.markOwn(count, kind)}</span>
-        <span className="mt-0.5 block text-caption text-pretty text-fg-2">{SEEN_CHECK.lead([VOCE], kind)}</span>
+        <span className="block text-title-s">
+          {SEEN_CHECK.markOwn(count, kind)}
+        </span>
+        <span className="mt-0.5 block text-caption text-pretty text-fg-2">
+          {SEEN_CHECK.lead([VOCE], kind)}
+        </span>
       </span>
-      <InlineIcon name="chevron" className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none" />
+      <InlineIcon
+        name="chevron"
+        className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
+      />
     </>
   )
 }
@@ -712,20 +878,41 @@ function RowSummary({ count, kind }: { count: number; kind: TitleKind }) {
  * the link, the Votar bar lets go of the foot while it is open; on the
  * Cartaz (not `dense`), above the phone's tabs. The bleed matches the box
  * around it. */
-function SendBar({ busy, marked, dense }: { busy: boolean; marked: number; dense: boolean }) {
+function SendBar({
+  busy,
+  marked,
+  dense,
+}: {
+  busy: boolean
+  marked: number
+  dense: boolean
+}) {
   return (
     <div
       data-seen-bar=""
       className={`sticky z-20 flex flex-wrap items-center justify-between gap-sm border-t border-line bg-raised pt-sm ${
-        dense ? 'bottom-0 -mx-xl px-xl pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg' : 'bottom-tab-room -mx-lg px-lg pb-sm min-[900px]:bottom-0'
+        dense
+          ? 'bottom-0 -mx-xl px-xl pb-tab-safe max-[480px]:-mx-lg max-[480px]:px-lg'
+          : 'bottom-tab-room -mx-lg px-lg pb-sm min-[900px]:bottom-0'
       }`}
     >
-      <span aria-live="polite" className="text-caption font-bold text-fg tabular-nums">
-        <BusyLabel busy={busy} label={SEEN_CHECK.marked(marked)} pending={SEEN_CHECK.sending} />
+      <span
+        aria-live="polite"
+        className="text-caption font-bold text-fg tabular-nums"
+      >
+        <BusyLabel
+          busy={busy}
+          label={SEEN_CHECK.marked(marked)}
+          pending={SEEN_CHECK.sending}
+        />
       </span>
       {/* Off until a film is marked (#1425): at "Nenhum marcado" there is
           nothing to send, and the velvet fill is for the one action. */}
-      <button type="submit" disabled={busy || marked === 0} className={buttonVariants()}>
+      <button
+        type="submit"
+        disabled={busy || marked === 0}
+        className={buttonVariants()}
+      >
         {SEEN_CHECK.send}
       </button>
     </div>
@@ -733,7 +920,19 @@ function SendBar({ busy, marked, dense }: { busy: boolean; marked: number; dense
 }
 
 /** The grid's form: the marks, their Notas and "Pronto". */
-function PersonForm({ person, action, fields, marked, sagaMarks, ratings, onRate, onToggle, kind, dense, row = false }: PersonFormProps) {
+function PersonForm({
+  person,
+  action,
+  fields,
+  marked,
+  sagaMarks,
+  ratings,
+  onRate,
+  onToggle,
+  kind,
+  dense,
+  row = false,
+}: PersonFormProps) {
   return (
     <ValidatedForm
       submit={linkSeenCheckSubmit}
@@ -745,14 +944,29 @@ function PersonForm({ person, action, fields, marked, sagaMarks, ratings, onRate
       {(busy) => (
         <>
           <fieldset>
-            <legend className="sr-only">{SEEN_CHECK.legend(person.name, kind)}</legend>
+            <legend className="sr-only">
+              {SEEN_CHECK.legend(person.name, kind)}
+            </legend>
             {/* Two columns on a phone (#934), five from 560px; on the
                 link, where she scrolls 30 films on a phone, three and six
                 (#967). */}
-            <ul className={dense ? 'grid grid-cols-3 gap-xs min-[560px]:grid-cols-6' : 'grid grid-cols-2 gap-sm min-[560px]:grid-cols-5'}>
+            <ul
+              className={
+                dense
+                  ? 'grid grid-cols-3 gap-xs min-[560px]:grid-cols-6'
+                  : 'grid grid-cols-2 gap-sm min-[560px]:grid-cols-5'
+              }
+            >
               {gridTiles(person.films, person.sagas).map((tile) =>
                 tile.kind === 'saga' ? (
-                  <SagaTile key={tile.saga.id} saga={tile.saga} cover={tile.cover} person={person.person} marks={sagaMarks} dense={dense} />
+                  <SagaTile
+                    key={tile.saga.id}
+                    saga={tile.saga}
+                    cover={tile.cover}
+                    person={person.person}
+                    marks={sagaMarks}
+                    dense={dense}
+                  />
                 ) : (
                   <FilmToggle
                     key={tile.film.id}
@@ -767,9 +981,24 @@ function PersonForm({ person, action, fields, marked, sagaMarks, ratings, onRate
               )}
             </ul>
           </fieldset>
-          <MarkedSagas sagas={person.sagas} person={person.person} marks={sagaMarks} />
-          <MarkedRatings films={person.films.filter((f) => marked.has(f.id))} person={person.person} onRate={onRate} />
-          <SendBar busy={busy} marked={[...marked].filter((id) => (ratings[id] ?? '') !== '').length + sagaMarks.count} dense={dense} />
+          <MarkedSagas
+            sagas={person.sagas}
+            person={person.person}
+            marks={sagaMarks}
+          />
+          <MarkedRatings
+            films={person.films.filter((f) => marked.has(f.id))}
+            person={person.person}
+            onRate={onRate}
+          />
+          <SendBar
+            busy={busy}
+            marked={
+              [...marked].filter((id) => (ratings[id] ?? '') !== '').length +
+              sagaMarks.count
+            }
+            dense={dense}
+          />
         </>
       )}
     </ValidatedForm>
@@ -783,16 +1012,35 @@ function PersonForm({ person, action, fields, marked, sagaMarks, ratings, onRate
  * the link (`fields`) to `/participar/vistos`, which records them and
  * redoes the Session keeping the Mantidos. Nothing when she has no films
  * to mark. The Cartaz has no grid (#1509). */
-function OwnSeenCheck({ person, fields, failed }: { person: SeenCheckPerson | null; fields: Readonly<Record<string, string>>; failed: boolean }) {
+function OwnSeenCheck({
+  person,
+  fields,
+  failed,
+}: {
+  person: SeenCheckPerson | null
+  fields: Readonly<Record<string, string>>
+  failed: boolean
+}) {
   if (!person || person.films.length === 0) return null
   return (
-    <section aria-labelledby="quem-ja-viu" className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl max-[480px]:p-lg">
+    <section
+      aria-labelledby="quem-ja-viu"
+      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl max-[480px]:p-lg"
+    >
       <h2 id="quem-ja-viu" className="text-title-m">
         {SEEN_CHECK.title}
       </h2>
-      <p className="max-w-[60ch] text-pretty text-fg-2">{SEEN_CHECK.lead([VOCE], 'film')}</p>
+      <p className="max-w-[60ch] text-pretty text-fg-2">
+        {SEEN_CHECK.lead([VOCE], 'film')}
+      </p>
       {failed && <Alert>{SEEN_CHECK.failed}</Alert>}
-      <PersonGrid person={person} action="/participar/vistos" fields={fields} open={failed} kind="film" />
+      <PersonGrid
+        person={person}
+        action="/participar/vistos"
+        fields={fields}
+        open={failed}
+        kind="film"
+      />
     </section>
   )
 }
@@ -816,12 +1064,23 @@ export function LinkSeenCheck({
    * films (#1413). */
   row?: boolean
 }) {
-  if (answered === 'feito') return <Notice tone="ok">{SEEN_CHECK.done(left)}</Notice>
+  if (answered === 'feito')
+    return <Notice tone="ok">{SEEN_CHECK.done(left)}</Notice>
   if (row)
     return person && person.films.length > 0 ? (
-      <PersonGrid person={person} action="/participar/vistos" fields={link} open={answered === 'erro'} failed={answered === 'erro'} kind="film" row />
+      <PersonGrid
+        person={person}
+        action="/participar/vistos"
+        fields={link}
+        open={answered === 'erro'}
+        failed={answered === 'erro'}
+        kind="film"
+        row
+      />
     ) : null
-  return <OwnSeenCheck person={person} fields={link} failed={answered === 'erro'} />
+  return (
+    <OwnSeenCheck person={person} fields={link} failed={answered === 'erro'} />
+  )
 }
 
 // The Dono's Indicação on her Cartaz (#935): a sheet over the page with
@@ -850,11 +1109,24 @@ const ownerCheck =
  * tap outside and a drag down close it (`onClose`).
  * `onDone` gets the reply once a film went in. `send`, `search` and
  * `check` are the app's unless a story gives its own. */
-export function NominateSheet({ session, onClose, onDone, send = postNominate, search = searchFilms, check }: NominateSheetProps) {
+export function NominateSheet({
+  session,
+  onClose,
+  onDone,
+  send = postNominate,
+  search = searchFilms,
+  check,
+}: NominateSheetProps) {
   const field = useRef<HTMLInputElement | null>(null)
   const [checkFilms] = useState(() => check ?? ownerCheck(session))
   const { refusals, hear } = useNominationCheck(checkFilms)
-  const { query, setQuery, answer, searching } = useLiveSearch(true, '', null, search, hear)
+  const { query, setQuery, answer, searching } = useLiveSearch(
+    true,
+    '',
+    null,
+    search,
+    hear,
+  )
   const [busy, setBusy] = useState<string | null>(null)
   const [refused, setRefused] = useState<string | null>(null)
 
@@ -884,7 +1156,11 @@ export function NominateSheet({ session, onClose, onDone, send = postNominate, s
     >
       <div className="flex flex-col gap-lg">
         <p className="text-pretty text-fg-2">{NOMINATE.lead}</p>
-        <NominateField ref={field} value={query} onChange={(event) => setQuery(event.target.value)} />
+        <NominateField
+          ref={field}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
         {refused !== null && <Alert>{refused}</Alert>}
         <div aria-live="polite" className="flex flex-col gap-sm">
           {searching && <p className="text-fg-2">{NOMINATE.searching}</p>}
@@ -892,7 +1168,14 @@ export function NominateSheet({ session, onClose, onDone, send = postNominate, s
             <NominateResults
               answer={answer}
               refusals={refusals}
-              action={(film, wontEnter) => <NominateButton film={film} busy={busy} wontEnter={wontEnter} onNominate={nominate} />}
+              action={(film, wontEnter) => (
+                <NominateButton
+                  film={film}
+                  busy={busy}
+                  wontEnter={wontEnter}
+                  onNominate={nominate}
+                />
+              )}
             />
           )}
         </div>
@@ -930,8 +1213,16 @@ function Choice({
       data-chosen={busy && chosen ? '' : undefined}
       className="flex min-h-[64px] cursor-pointer flex-col items-stretch gap-sm rounded-md border border-line bg-raised p-sm text-left text-control-m text-fg hover:border-fg active:border-fg disabled:cursor-default disabled:opacity-60 data-[chosen]:border-2 data-[chosen]:border-fg data-[chosen]:opacity-100"
     >
-      <SessionCover poster={film.poster} title={film.title} sizes="(min-width: 560px) 210px, 45vw" load="eager" className="w-full" />
-      <span className="text-balance">{PAIRWISE.film(film.title, film.year)}</span>
+      <SessionCover
+        poster={film.poster}
+        title={film.title}
+        sizes="(min-width: 560px) 210px, 45vw"
+        load="eager"
+        className="w-full"
+      />
+      <span className="text-balance">
+        {PAIRWISE.film(film.title, film.year)}
+      </span>
     </button>
   )
 }
@@ -946,7 +1237,14 @@ function Choice({
 export function PairwiseQuestion(props: PairwiseProps) {
   const groups = props.page?.groups
   return groups ? (
-    <GroupPickQuestion groups={groups} link={props.link} failed={props.failed} back={props.back} owner={props.owner} dona={props.dona} />
+    <GroupPickQuestion
+      groups={groups}
+      link={props.link}
+      failed={props.failed}
+      back={props.back}
+      owner={props.owner}
+      dona={props.dona}
+    />
   ) : (
     <PairQuestion {...props} />
   )
@@ -985,14 +1283,22 @@ function PairsDone({
 }) {
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-      <h1 id="pergunta" ref={heading} tabIndex={-1} className="text-display font-stretch-condensed text-balance">
+      <h1
+        id="pergunta"
+        ref={heading}
+        tabIndex={-1}
+        className="text-display font-stretch-condensed text-balance"
+      >
         {done ? PAIRWISE.doneTitle : PAIRWISE.noneTitle}
       </h1>
       {kept && <Notice tone="ok">{GROUP_PICK.kept}</Notice>}
       <p role="status" className="max-w-[60ch] text-pretty text-fg-2">
         {done ? PAIRWISE.done(owner, dona) : PAIRWISE.none}
       </p>
-      <AppLink href={back} className={buttonVariants({ className: 'self-start' })}>
+      <AppLink
+        href={back}
+        className={buttonVariants({ className: 'self-start' })}
+      >
         {PAIRWISE.back}
       </AppLink>
     </section>
@@ -1016,17 +1322,32 @@ function PairFields({
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-sm text-caption text-fg-2">
-        <p ref={progress} tabIndex={-1} aria-live="polite" className="font-bold text-fg tabular-nums">
+        <p
+          ref={progress}
+          tabIndex={-1}
+          aria-live="polite"
+          className="font-bold text-fg tabular-nums"
+        >
           {PAIRWISE.progress(page.answered + 1, page.total)}
         </p>
         <p>
-          <BusyLabel busy={busy} label={PAIRWISE.canStop} pending={PAIRWISE.saving} />
+          <BusyLabel
+            busy={busy}
+            label={PAIRWISE.canStop}
+            pending={PAIRWISE.saving}
+          />
         </p>
       </div>
 
       <div className="grid grid-cols-2 gap-md min-[560px]:max-w-[440px]">
         {pair.map((film) => (
-          <Choice key={film.id} film={film} busy={busy} chosen={chosen === film.id} onChoose={() => setChosen(film.id)} />
+          <Choice
+            key={film.id}
+            film={film}
+            busy={busy}
+            chosen={chosen === film.id}
+            onChoose={() => setChosen(film.id)}
+          />
         ))}
       </div>
       <button
@@ -1059,20 +1380,43 @@ function useAnswerFocus(answered: number, pair: PairwisePage['pair']) {
   return { progress, thanks }
 }
 
-function PairQuestion({ page, link, failed = false, back, owner = null, dona = false, kept = false }: PairwiseProps) {
+function PairQuestion({
+  page,
+  link,
+  failed = false,
+  back,
+  owner = null,
+  dona = false,
+  kept = false,
+}: PairwiseProps) {
   const pair = page?.pair ?? null
   const { progress, thanks } = useAnswerFocus(page?.answered ?? 0, pair)
-  if (page !== null && pair === null) return <PairsDone done={page.answered > 0} owner={owner} dona={dona} back={back} heading={thanks} kept={kept} />
+  if (page !== null && pair === null)
+    return (
+      <PairsDone
+        done={page.answered > 0}
+        owner={owner}
+        dona={dona}
+        back={back}
+        heading={thanks}
+        kept={kept}
+      />
+    )
   return (
     <section aria-labelledby="pergunta" className="flex flex-col gap-lg">
-      <h1 id="pergunta" className="text-display font-stretch-condensed text-balance">
+      <h1
+        id="pergunta"
+        className="text-display font-stretch-condensed text-balance"
+      >
         {PAIRWISE.title}
       </h1>
       {page === null || pair === null ? (
         <Alert>{PAIRWISE.unavailable}</Alert>
       ) : (
         <>
-          <p className="max-w-[60ch] text-pretty text-fg-2">{PAIRWISE.lead(owner, dona)}</p>
+          <p className="max-w-[60ch] text-pretty text-fg-2">
+            {PAIRWISE.lead(owner, dona)}
+          </p>
           {kept && <Notice tone="ok">{GROUP_PICK.kept}</Notice>}
           {failed && <Alert>{PAIRWISE.failed}</Alert>}
           {/* One form per pair (#1037): the next pair never inherits the
@@ -1091,7 +1435,14 @@ function PairQuestion({ page, link, failed = false, back, owner = null, dona = f
             label={PAIRWISE.title}
             className="flex flex-col gap-md"
           >
-            {(busy) => <PairFields page={page} pair={pair} busy={busy} progress={progress} />}
+            {(busy) => (
+              <PairFields
+                page={page}
+                pair={pair}
+                busy={busy}
+                progress={progress}
+              />
+            )}
           </ValidatedForm>
         </>
       )}

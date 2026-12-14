@@ -8,10 +8,12 @@ import { pushAlertQuery, readPushAlert } from './operations'
 
 /** The credits page's sources (`CREDITS`, #292), read on the server so the
  * engine stays out of the browser's bundle. Public: no Dono needed. */
-export const readCredits = createServerFn({ method: 'GET' }).handler(async () => {
-  const { CREDITS } = await import('@filmes/engine')
-  return CREDITS.map(({ source, url, notice }) => ({ source, url, notice }))
-})
+export const readCredits = createServerFn({ method: 'GET' }).handler(
+  async () => {
+    const { CREDITS } = await import('@filmes/engine')
+    return CREDITS.map(({ source, url, notice }) => ({ source, url, notice }))
+  },
+)
 
 // A film's Notas de conteúdo (#639), loaded when its section opens: for a logged-in Dono, or with the Link da Sessão
 // the page was opened by.
@@ -34,8 +36,10 @@ const readContentNotes = createServerFn({ method: 'GET' })
   })
 
 /** The loader of a page under the Link da Sessão: its key goes along. */
-export const linkContentNotes = (link: { sessao?: string; chave?: string; presente?: string }) => (film: string) =>
-  readContentNotes({ data: { ...link, filme: film } })
+export const linkContentNotes =
+  (link: { sessao?: string; chave?: string; presente?: string }) =>
+  (film: string) =>
+    readContentNotes({ data: { ...link, filme: film } })
 
 // The posters of a Catálogo search's results (#924): the result row asks for them once the films are on screen, so
 // the search itself never waits on TMDB.
@@ -46,7 +50,15 @@ const MAX_FILMS = 12
 /** The ids of `value` that are IMDb film ids, each once, at most
  * `MAX_FILMS`. */
 const coverIds = (value: unknown): readonly string[] =>
-  Array.isArray(value) ? [...new Set(value.filter((id): id is string => typeof id === 'string' && /^tt\d+$/.test(id)))].slice(0, MAX_FILMS) : []
+  Array.isArray(value)
+    ? [
+        ...new Set(
+          value.filter(
+            (id): id is string => typeof id === 'string' && /^tt\d+$/.test(id),
+          ),
+        ),
+      ].slice(0, MAX_FILMS)
+    : []
 
 /** The posters of some films, for a logged-in Dono. */
 export const readSearchCovers = createServerFn({ method: 'GET' })
@@ -72,9 +84,16 @@ const readSiteOrigin = createServerFn({ method: 'GET' }).handler(async () => {
 
 /** What a title's page reads beside the title: the admin's push strip
  * and the site's address, the browser's own once the page is there. */
-export const readTitleFrame = (owner: { admin: boolean } | null, queryClient?: QueryClient) =>
+export const readTitleFrame = (
+  owner: { admin: boolean } | null,
+  queryClient?: QueryClient,
+) =>
   Promise.all([
-    owner?.admin ? (queryClient ? queryClient.ensureQueryData(pushAlertQuery) : readPushAlert()) : null,
+    owner?.admin
+      ? queryClient
+        ? queryClient.ensureQueryData(pushAlertQuery)
+        : readPushAlert()
+      : null,
     typeof window === 'undefined' ? readSiteOrigin() : window.location.origin,
   ])
 
@@ -93,10 +112,13 @@ export const readTitleBundle = createServerFn({ method: 'GET' })
     }
   })
   .handler(async ({ context, data }) => {
-    const { appFilmPage, appFilmSocial, appFriendsWatched, appWatchProviders } = await import('#/platform/film-page')
+    const { appFilmPage, appFilmSocial, appFriendsWatched, appWatchProviders } =
+      await import('#/platform/film-page')
     const [page, friends, providers, social] = await Promise.all([
       appFilmPage(data.id, context.owner),
-      data.includeFriends && context.owner !== null ? appFriendsWatched(data.id, context.owner) : null,
+      data.includeFriends && context.owner !== null
+        ? appFriendsWatched(data.id, context.owner)
+        : null,
       appWatchProviders(data.id),
       appFilmSocial(data.id, context.owner?.person ?? null),
     ])
@@ -129,7 +151,8 @@ const readPredictionBreakdown = createServerFn({ method: 'GET' })
     const film = filmParam(search.filme)
     const person = search.pessoa
     if (film === undefined) throw new Error('film required')
-    if (typeof person !== 'string' || !SLUG.test(person)) throw new Error('person required')
+    if (typeof person !== 'string' || !SLUG.test(person))
+      throw new Error('person required')
     return { film, person, link: sessionLinkSearch(search) }
   })
   .handler(async ({ context, data }) => {
@@ -141,11 +164,14 @@ const readPredictionBreakdown = createServerFn({ method: 'GET' })
   })
 
 /** The loader of a Dono's page. */
-export const ownerPredictionBreakdown = (person: string, film: string) => readPredictionBreakdown({ data: { pessoa: person, filme: film } })
+export const ownerPredictionBreakdown = (person: string, film: string) =>
+  readPredictionBreakdown({ data: { pessoa: person, filme: film } })
 
 /** The loader of a page under the Link da Sessão: its key goes along. */
-export const linkPredictionBreakdown = (link: { sessao?: string; chave?: string; presente?: string }) => (person: string, film: string) =>
-  readPredictionBreakdown({ data: { ...link, pessoa: person, filme: film } })
+export const linkPredictionBreakdown =
+  (link: { sessao?: string; chave?: string; presente?: string }) =>
+  (person: string, film: string) =>
+    readPredictionBreakdown({ data: { ...link, pessoa: person, filme: film } })
 
 /** What `/nome/<id>` shows (`namePage`), with the logged-in Dono's marks;
  * with no Dono, the Catálogo's part alone (#1633): the engine reads
@@ -191,7 +217,10 @@ export const ARRIVALS_PATH = '/chegou'
 
 /** The `next` of the page before, as the engine gave it; anything else is
  * the first page. */
-const arrivalsBefore = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' && value.length <= 200 ? value : undefined)
+const arrivalsBefore = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' && value.length <= 200
+    ? value
+    : undefined
 
 /** A page of what arrived on the Serviços of the logged-in Dono's Casas. */
 export const readArrivalsPage = createServerFn({ method: 'GET' })
@@ -210,7 +239,8 @@ export const readArrivalsPage = createServerFn({ method: 'GET' })
 
 /** `?antes=` of `/feed`: the `next` of the page before, as the engine gave
  * it; anything else is the first page. */
-export const feedBefore = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
+export const feedBefore = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined
 
 /** A page of the logged-in Pessoa's Feed. */
 export const readFeedPage = createServerFn({ method: 'GET' })
@@ -228,7 +258,8 @@ export const readFeedPage = createServerFn({ method: 'GET' })
 // the server, so nothing here imports the engine outside a handler.
 
 /** The cursor a read takes: the page before's `next`. */
-const beforeOf = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
+const beforeOf = (value: unknown) =>
+  typeof value === 'string' && value !== '' ? value : undefined
 
 /** A page of the logged-in Dono's Histórico, or null when the engine cannot run. A request with no Dono is refused: the page
  * gate does not protect a server function. */
@@ -251,7 +282,10 @@ export const readMyHistory = createServerFn({ method: 'GET' })
 export const readProfileHistory = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
-    const { handle, before, asFollower } = (value ?? {}) as Record<string, unknown>
+    const { handle, before, asFollower } = (value ?? {}) as Record<
+      string,
+      unknown
+    >
     return {
       handle: pathSlug(handle),
       before: beforeOf(before),
@@ -261,7 +295,8 @@ export const readProfileHistory = createServerFn({ method: 'GET' })
   .handler(async ({ context, data }) => {
     const { appHistoryPage } = await import('#/platform/lists')
     const viewer = context.owner?.person ?? null
-    const as = data.asFollower && viewer === data.handle ? 'follower' : ('self' as const)
+    const as =
+      data.asFollower && viewer === data.handle ? 'follower' : ('self' as const)
     const page = await appHistoryPage(data.handle, viewer, data.before, as)
     return page === 'unknown' ? null : page
   })
@@ -271,7 +306,8 @@ export const readProfileHistory = createServerFn({ method: 'GET' })
 
 /** The `next` of the page before, as the engine gave it; anything else is
  * the first page. */
-const cursorOf = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined)
+const cursorOf = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined
 
 /** A page of the Resenhas the logged-in Pessoa sees. */
 export const readWriteupsPage = createServerFn({ method: 'GET' })

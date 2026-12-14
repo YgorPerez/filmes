@@ -13,13 +13,30 @@ import {
   type Pass,
 } from '../constraints.ts'
 import { FILM_SERIES } from '../../catalog/dumps.ts'
-import { engineError, Environment, type Weights, type EngineError } from '../../runtime/EngineError.ts'
+import {
+  engineError,
+  Environment,
+  type Weights,
+  type EngineError,
+} from '../../runtime/EngineError.ts'
 import { text, textOrNull } from '../../sqlite/row.ts'
 import type { Connection, SqliteError, Row } from '../../sqlite/Sqlite.ts'
 import type { Candidate } from '../candidates.ts'
 import { displayTitleSql, keywordLabels } from '../../catalog/title.ts'
-import { requestLine, makeEvidence, guessStrength, type Evidence, similarStrength } from '../../evidence/ruler.ts'
-import { durationText, ratingText, integerText, listText, neighborhoodText } from '../../evidence/wording.ts'
+import {
+  requestLine,
+  makeEvidence,
+  guessStrength,
+  type Evidence,
+  similarStrength,
+} from '../../evidence/ruler.ts'
+import {
+  durationText,
+  ratingText,
+  integerText,
+  listText,
+  neighborhoodText,
+} from '../../evidence/wording.ts'
 import {
   checkListFilters,
   isEmptyListFilters,
@@ -48,7 +65,15 @@ import {
   topicState,
 } from '../../sources/Source.ts'
 import { pyStrip, factId, compareTuple } from '../../compat/text.ts'
-import { isMapping, isSequence, pyStrValue, pyTruthy, yamlToJson, type YamlMapping, type YamlValue } from '../../data/yaml.ts'
+import {
+  isMapping,
+  isSequence,
+  pyStrValue,
+  pyTruthy,
+  yamlToJson,
+  type YamlMapping,
+  type YamlValue,
+} from '../../data/yaml.ts'
 import { currentVersion, readSession, shownFilms } from '../../sessions/file.ts'
 import { gesturedFilms } from '../../sessions/facts.ts'
 import { taggedByGroup } from '../vetoes.ts'
@@ -90,14 +115,18 @@ interface ExceptionsRequest {
 const filmsOf = (stored: StoredConstraint | undefined): string[] =>
   Array.isArray(stored?.['films']) ? stored['films'].map(String) : []
 
-const exceptions = (films: ReadonlyArray<string>, spared: ReadonlyArray<string>): Constraint => ({
+const exceptions = (
+  films: ReadonlyArray<string>,
+  spared: ReadonlyArray<string>,
+): Constraint => ({
   name: 'exceptions',
   exempts: new Set(films),
   ...(spared.length > 0 && { spares: new Set(spared) }),
   toJson: () => ({ films: [...films] }),
   stored: () => ({ name: 'exceptions', films: [...films] }),
   result: () => ({}),
-  evaluate: (_context, candidates) => Effect.succeed(new Map([...candidates.keys()].map((id) => [id, pass()]))),
+  evaluate: (_context, candidates) =>
+    Effect.succeed(new Map([...candidates.keys()].map((id) => [id, pass()]))),
 })
 
 const exceptionsModule: ConstraintModule<ExceptionsRequest> = {
@@ -105,14 +134,20 @@ const exceptionsModule: ConstraintModule<ExceptionsRequest> = {
   read: (request) => {
     const spared = request.sparedKept ?? []
     const films = [...new Set([...(request.exceptions ?? []), ...spared])]
-    return Effect.succeed(films.length > 0 ? exceptions(films, spared) : undefined)
+    return Effect.succeed(
+      films.length > 0 ? exceptions(films, spared) : undefined,
+    )
   },
   label: (stored) => {
     const count = filmsOf(stored).length
-    return count === 1 ? '1 filme trazido de volta' : `${count} filmes trazidos de volta`
+    return count === 1
+      ? '1 filme trazido de volta'
+      : `${count} filmes trazidos de volta`
   },
   inherit: (request, stored) => {
-    const films = [...new Set([...filmsOf(stored), ...(request.exceptions ?? [])])]
+    const films = [
+      ...new Set([...filmsOf(stored), ...(request.exceptions ?? [])]),
+    ]
     return films.length > 0 ? { ...request, exceptions: films } : request
   },
 }
@@ -165,17 +200,27 @@ const LABELS: Readonly<Record<SeriesOrderMode, string>> = {
 
 /** "A", "A e B", "A, B e C". */
 const andList = (items: ReadonlyArray<string>): string =>
-  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items.at(-1) ?? ''}`
+  items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1) ?? ''}`
 
 /** "X", "X nem Y", "X, Y nem Z". */
 const norList = (items: ReadonlyArray<string>): string =>
-  items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} nem ${items.at(-1) ?? ''}`
+  items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} nem ${items.at(-1) ?? ''}`
 
 /** Who did not see what ("Teo não viu Cais 2"), with each Pessoa as
  * `nameOf` writes her. */
-export const unseenText = (unseen: ReadonlyArray<UnseenBefore>, nameOf: (slug: string) => string): string =>
+export const unseenText = (
+  unseen: ReadonlyArray<UnseenBefore>,
+  nameOf: (slug: string) => string,
+): string =>
   unseen
-    .map(({ people, films }) => `${andList(people.map(nameOf))} não ${people.length === 1 ? 'viu' : 'viram'} ${norList(films)}`)
+    .map(
+      ({ people, films }) =>
+        `${andList(people.map(nameOf))} não ${people.length === 1 ? 'viu' : 'viram'} ${norList(films)}`,
+    )
     .join('; ')
 
 /** Whether release date `a` comes before `b`: by the year and, when both
@@ -198,12 +243,22 @@ const modeOf = (stored: StoredConstraint | undefined): SeriesOrderMode => {
 }
 
 /** The films before `film` that each Presente must have seen, or none. */
-const required = (mode: SeriesOrderMode, film: Member, members: ReadonlyArray<Member>): ReadonlyArray<Member> => {
+const required = (
+  mode: SeriesOrderMode,
+  film: Member,
+  members: ReadonlyArray<Member>,
+): ReadonlyArray<Member> => {
   const date = film.date
   if (date === null) return []
-  const earlier = members.filter((m) => m.id !== film.id && m.date !== null && before(m.date, date))
+  const earlier = members.filter(
+    (m) => m.id !== film.id && m.date !== null && before(m.date, date),
+  )
   if (mode === 'all') return earlier
-  return earlier.filter((m) => earlier.every((other) => other.date === null || !before(m.date ?? '', other.date)))
+  return earlier.filter((m) =>
+    earlier.every(
+      (other) => other.date === null || !before(m.date ?? '', other.date),
+    ),
+  )
 }
 
 const PASSED = pass()
@@ -252,7 +307,12 @@ const unseenBefore = (
 ): UnseenBefore[] => {
   const groups = new Map<string, { people: string[]; films: string[] }>()
   for (const person of attendees) {
-    const missing = mode === 'all' ? needed.filter((m) => !saw(person, m)) : needed.some((m) => saw(person, m)) ? [] : needed
+    const missing =
+      mode === 'all'
+        ? needed.filter((m) => !saw(person, m))
+        : needed.some((m) => saw(person, m))
+          ? []
+          : needed
     if (missing.length === 0) continue
     const titles = missing.map((m) => m.title)
     const key = JSON.stringify(titles)
@@ -263,12 +323,21 @@ const unseenBefore = (
   return [...groups.values()]
 }
 
-const evaluateSeriesOrder = (mode: SeriesOrderMode, context: ConstraintContext, films: ReadonlyMap<string, Candidate>) =>
+const evaluateSeriesOrder = (
+  mode: SeriesOrderMode,
+  context: ConstraintContext,
+  films: ReadonlyMap<string, Candidate>,
+) =>
   Effect.gen(function* () {
     const { db, attendees } = context
-    const everyone = new Map([...films.keys()].map((id): [string, Verdict] => [id, PASSED]))
+    const everyone = new Map(
+      [...films.keys()].map((id): [string, Verdict] => [id, PASSED]),
+    )
     if (mode === 'off') return everyone
-    const series = yield* readSeries(db, new Map([...films].filter(([, film]) => film.kind === 'film')))
+    const series = yield* readSeries(
+      db,
+      new Map([...films].filter(([, film]) => film.kind === 'film')),
+    )
     if (series.size === 0) return everyone
     const members = [...series.values()].flat()
     const seen = new Set(
@@ -280,7 +349,8 @@ const evaluateSeriesOrder = (mode: SeriesOrderMode, context: ConstraintContext, 
         JSON.stringify([...new Set(members.map((m) => m.id))]),
       )).map((row) => `${text(row, 'pessoa')} ${text(row, 'filme_id')}`),
     )
-    const saw = (person: string, film: Member) => seen.has(`${person} ${film.id}`)
+    const saw = (person: string, film: Member) =>
+      seen.has(`${person} ${film.id}`)
     const names = new Map(
       (yield* db.all(
         'SELECT slug, nome FROM pessoas WHERE slug IN (SELECT value FROM json_each(?))',
@@ -331,7 +401,9 @@ const seriesOrderModule: ConstraintModule<SeriesOrderRequest> = {
     }),
   label: (stored) => LABELS[modeOf(stored)],
   inherit: (request, stored) =>
-    request.seriesOrder !== undefined || stored === undefined ? request : { ...request, seriesOrder: modeOf(stored) },
+    request.seriesOrder !== undefined || stored === undefined
+      ? request
+      : { ...request, seriesOrder: modeOf(stored) },
 }
 
 // Duração máxima [duration]: passes the film that fits the time asked (`restricoes/duracao.py`). A film with no
@@ -380,7 +452,11 @@ export const durationModule: ConstraintModule<DurationRequest> = {
   read: ({ maxDuration }) =>
     Effect.gen(function* () {
       if (maxDuration === undefined) return undefined
-      if (maxDuration < 1) return yield* engineError('invalid_usage', '--duracao-max precisa ser 1 minuto ou mais')
+      if (maxDuration < 1)
+        return yield* engineError(
+          'invalid_usage',
+          '--duracao-max precisa ser 1 minuto ou mais',
+        )
       return duration(maxDuration)
     }),
   label: (stored) => `até ${durationText(stored['max_minutes'] as number)}`,
@@ -424,10 +500,15 @@ export const minDurationModule: ConstraintModule<MinDurationRequest> = {
   read: ({ minDuration: min }) =>
     Effect.gen(function* () {
       if (min === undefined) return undefined
-      if (min < 1) return yield* engineError('invalid_usage', 'a duração mínima precisa ser 1 minuto ou mais')
+      if (min < 1)
+        return yield* engineError(
+          'invalid_usage',
+          'a duração mínima precisa ser 1 minuto ou mais',
+        )
       return minDuration(min)
     }),
-  label: (stored) => `pelo menos ${durationText(stored['min_minutes'] as number)}`,
+  label: (stored) =>
+    `pelo menos ${durationText(stored['min_minutes'] as number)}`,
 }
 
 // Nota mínima [min_rating] (#648): "só coisa nota 8". Above the Catálogo's fixed floor (`[catalog]
@@ -446,10 +527,13 @@ const MIN_RATING_STEP = 0.5
 
 /** Whether `rating` is one the Restrição takes. */
 export const validMinRating = (rating: number): boolean =>
-  rating >= MIN_RATING_LOWEST && rating <= MIN_RATING_HIGHEST && Number.isInteger(rating / MIN_RATING_STEP)
+  rating >= MIN_RATING_LOWEST &&
+  rating <= MIN_RATING_HIGHEST &&
+  Number.isInteger(rating / MIN_RATING_STEP)
 
 /** "nota 8+ no IMDb". */
-export const minRatingLabel = (rating: number): string => `nota ${ratingText(rating)}+ no IMDb`
+export const minRatingLabel = (rating: number): string =>
+  `nota ${ratingText(rating)}+ no IMDb`
 
 const minRating = (rating: number): Constraint => ({
   name: 'min_rating',
@@ -462,7 +546,8 @@ const minRating = (rating: number): Constraint => ({
         [...films.values()]
           .filter(
             (film) =>
-              rating <= context.weights.catalog.min_imdb_rating || (film.imdbRating !== null && film.imdbRating >= rating),
+              rating <= context.weights.catalog.min_imdb_rating ||
+              (film.imdbRating !== null && film.imdbRating >= rating),
           )
           .map((film) => [film.id, pass()]),
       ),
@@ -502,7 +587,13 @@ const minVotes = (votes: number): Constraint => ({
   stored: () => ({ name: 'min_votes', votes }),
   result: () => ({}),
   evaluate: (_, films) =>
-    Effect.succeed(new Map([...films.values()].filter((film) => film.votes >= votes).map((film) => [film.id, pass()]))),
+    Effect.succeed(
+      new Map(
+        [...films.values()]
+          .filter((film) => film.votes >= votes)
+          .map((film) => [film.id, pass()]),
+      ),
+    ),
 })
 
 const minVotesModule: ConstraintModule<MinVotesRequest> = {
@@ -510,8 +601,15 @@ const minVotesModule: ConstraintModule<MinVotesRequest> = {
   read: ({ minVotes: votes }) =>
     Effect.gen(function* () {
       if (votes === undefined) return undefined
-      if (!Number.isInteger(votes) || votes < MIN_VOTES_LOWEST || votes > MIN_VOTES_HIGHEST)
-        return yield* engineError('invalid_usage', `os votos mínimos vão de 1.000 a 1.000.000 (veio ${integerText(votes)})`)
+      if (
+        !Number.isInteger(votes) ||
+        votes < MIN_VOTES_LOWEST ||
+        votes > MIN_VOTES_HIGHEST
+      )
+        return yield* engineError(
+          'invalid_usage',
+          `os votos mínimos vão de 1.000 a 1.000.000 (veio ${integerText(votes)})`,
+        )
       return minVotes(votes)
     }),
   label: (stored) => `${integerText(Number(stored['votes']))}+ votos no IMDb`,
@@ -563,9 +661,14 @@ const listFilters = (filters: ListFilters): Constraint => {
           filmsJson(films),
           ...lists.clauses.flatMap((clause) => clause.params),
         )
-        const keyless = (yield* Environment).sourceKeys.FILMES_TMDB_CHAVE === undefined
-        if (lists.services !== null && keyless) yield* (yield* Run).warn(WITHOUT_KEY)
-        services = keyless || lists.services === null ? null : yield* withAliases(lists.services)
+        const keyless =
+          (yield* Environment).sourceKeys.FILMES_TMDB_CHAVE === undefined
+        if (lists.services !== null && keyless)
+          yield* (yield* Run).warn(WITHOUT_KEY)
+        services =
+          keyless || lists.services === null
+            ? null
+            : yield* withAliases(lists.services)
         const verdict: Verdict = services === null ? pass() : 'pending'
         return new Map(rows.map((row) => [text(row, 'id'), verdict]))
       }),
@@ -580,7 +683,9 @@ const listFilters = (filters: ListFilters): Constraint => {
 }
 
 const storedSide = (value: unknown): ListFilter | undefined =>
-  typeof value === 'object' && value !== null ? (value as ListFilter) : undefined
+  typeof value === 'object' && value !== null
+    ? (value as ListFilter)
+    : undefined
 
 const storedFilters = (stored: StoredConstraint): ListFilters => {
   const include = storedSide(stored['include'])
@@ -602,7 +707,9 @@ const storedFilters = (stored: StoredConstraint): ListFilters => {
 
 const storedNames = (stored: StoredConstraint) => {
   const names = stored['names']
-  return typeof names === 'object' && names !== null ? (names as Record<string, string>) : {}
+  return typeof names === 'object' && names !== null
+    ? (names as Record<string, string>)
+    : {}
 }
 
 const listFiltersModule: ConstraintModule<ListFiltersRequest> = {
@@ -613,9 +720,12 @@ const listFiltersModule: ConstraintModule<ListFiltersRequest> = {
       yield* checkListFilters(filters)
       return listFilters(normalListFilters(filters))
     }),
-  label: (stored) => listFiltersLabel(storedFilters(stored), storedNames(stored)),
+  label: (stored) =>
+    listFiltersLabel(storedFilters(stored), storedNames(stored)),
   inherit: (request, stored) =>
-    request.filters !== undefined || stored === undefined ? request : { ...request, filters: storedFilters(stored) },
+    request.filters !== undefined || stored === undefined
+      ? request
+      : { ...request, filters: storedFilters(stored) },
 }
 
 // Só filmes que ninguém viu [unseen]: the film some Presente has seen is out (`restricoes/sem_ja_visto.py`). On by
@@ -649,7 +759,11 @@ const on: Constraint = {
         ...context.attendees,
       )
       const seen = new Set(rows.map((row) => text(row, 'filme_id')))
-      return new Map([...films.keys()].filter((id) => !seen.has(id)).map((id) => [id, pass()]))
+      return new Map(
+        [...films.keys()]
+          .filter((id) => !seen.has(id))
+          .map((id) => [id, pass()]),
+      )
     }),
 }
 
@@ -659,14 +773,21 @@ const off: Constraint = {
   toJson: () => ({ off: true }),
   stored: () => ({ name: 'unseen', off: true }),
   result: () => ({}),
-  evaluate: (_context, films) => Effect.succeed(new Map([...films.keys()].map((id) => [id, pass()]))),
+  evaluate: (_context, films) =>
+    Effect.succeed(new Map([...films.keys()].map((id) => [id, pass()]))),
 }
 
 export const unseenModule: ConstraintModule<UnseenRequest> = {
   name: 'unseen',
-  read: (request) => Effect.succeed(request.unseen === true ? on : request.unseen === false ? off : undefined),
+  read: (request) =>
+    Effect.succeed(
+      request.unseen === true ? on : request.unseen === false ? off : undefined,
+    ),
   label: (stored) => (unseenOff(stored) ? 'já vistos também' : 'ninguém viu'),
-  inherit: (request, stored) => (request.unseen !== undefined ? request : { ...request, unseen: !unseenOff(stored) }),
+  inherit: (request, stored) =>
+    request.unseen !== undefined
+      ? request
+      : { ...request, unseen: !unseenOff(stored) },
 }
 
 // Só das listas [watchlist_only]: "das nossas listas", "da watchlist" (#504). Only the film on some Presente's
@@ -691,14 +812,22 @@ const watchlistOnly: Constraint = {
         `SELECT DISTINCT w.filme_id ${WANTED} AND w.pessoa IN (${context.attendees.map(() => '?').join(', ')})`,
         ...context.attendees,
       )
-      const wanted = new Set([...rows.map((row) => text(row, 'filme_id')), ...(context.householdFilms ?? [])])
-      return new Map([...films.keys()].filter((id) => wanted.has(id)).map((id) => [id, pass()]))
+      const wanted = new Set([
+        ...rows.map((row) => text(row, 'filme_id')),
+        ...(context.householdFilms ?? []),
+      ])
+      return new Map(
+        [...films.keys()]
+          .filter((id) => wanted.has(id))
+          .map((id) => [id, pass()]),
+      )
     }),
 }
 
 export const watchlistOnlyModule: ConstraintModule<WatchlistOnlyRequest> = {
   name: 'watchlist_only',
-  read: (request) => Effect.succeed(request.watchlistOnly ? watchlistOnly : undefined),
+  read: (request) =>
+    Effect.succeed(request.watchlistOnly ? watchlistOnly : undefined),
   label: () => 'só das listas',
 }
 
@@ -734,8 +863,14 @@ const ViewingWITHOUT_KEY =
 
 /** Whether one of `services` offers the film to watch without paying for
  * it alone: by subscription, free or with ads. */
-const onOurs = (offers: WatchProviders | null, services: ReadonlySet<number>): boolean =>
-  offers !== null && [...offers.flatrate, ...offers.free, ...offers.ads].some((offer) => services.has(offer.id))
+const onOurs = (
+  offers: WatchProviders | null,
+  services: ReadonlySet<number>,
+): boolean =>
+  offers !== null &&
+  [...offers.flatrate, ...offers.free, ...offers.ads].some((offer) =>
+    services.has(offer.id),
+  )
 
 /** The line of a film the Casa owns (#656): no Fato, no utility. The
  * Session keeps it with the film for the Cartaz (`sessions/open.ts`). */
@@ -755,7 +890,10 @@ const inCollection = (filmId: string) =>
     countsAsFact: false,
   })
 
-const onlyOurs = (services: ReadonlyArray<number>, household: string | undefined): Constraint => {
+const onlyOurs = (
+  services: ReadonlyArray<number>,
+  household: string | undefined,
+): Constraint => {
   let ours: ReadonlySet<number> = new Set(services)
   const asked = {
     services: [...services],
@@ -769,17 +907,28 @@ const onlyOurs = (services: ReadonlyArray<number>, household: string | undefined
     reach: (weights) => weights.watch_providers.reach,
     evaluate: (_, films) =>
       Effect.gen(function* () {
-        const owned = new Set(household === undefined ? [] : (yield* readCollection(household)).map((f) => f.film))
+        const owned = new Set(
+          household === undefined
+            ? []
+            : (yield* readCollection(household)).map((f) => f.film),
+        )
         const { sourceKeys } = yield* Environment
         const keyless = sourceKeys.FILMES_TMDB_CHAVE === undefined
-        if (keyless && services.length > 0) yield* (yield* Run).warn(ViewingWITHOUT_KEY)
+        if (keyless && services.length > 0)
+          yield* (yield* Run).warn(ViewingWITHOUT_KEY)
         if (!keyless && services.length > 0) {
           // A service under another TMDB id is the same service (#1186).
           const known = yield* (yield* Tmdb).streamingServices
           if (known !== null) ours = sameServiceIds(known, new Set(services))
         }
-        const rest: Verdict = services.length === 0 ? drop() : keyless ? pass() : 'pending'
-        return new Map([...films.keys()].map((id) => [id, owned.has(id) ? pass([inCollection(id)]) : rest]))
+        const rest: Verdict =
+          services.length === 0 ? drop() : keyless ? pass() : 'pending'
+        return new Map(
+          [...films.keys()].map((id) => [
+            id,
+            owned.has(id) ? pass([inCollection(id)]) : rest,
+          ]),
+        )
       }),
     resolve: (_, film, consult) =>
       Effect.gen(function* () {
@@ -807,10 +956,19 @@ const onlyOursModule: ConstraintModule<OnlyOursRequest> = {
       const services = asked?.services ?? []
       const household = asked?.household
       if (services.length === 0 && household === undefined) return undefined
-      if (household !== undefined && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(household))
-        return yield* engineError('invalid_usage', 'onlyOurs: household é o slug de uma Casa')
+      if (
+        household !== undefined &&
+        !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(household)
+      )
+        return yield* engineError(
+          'invalid_usage',
+          'onlyOurs: household é o slug de uma Casa',
+        )
       if (!services.every((id) => Number.isSafeInteger(id) && id > 0))
-        return yield* engineError('invalid_usage', 'onlyOurs: cada serviço é o id de um provedor do TMDB')
+        return yield* engineError(
+          'invalid_usage',
+          'onlyOurs: cada serviço é o id de um provedor do TMDB',
+        )
       return onlyOurs([...new Set(services)], household)
     }),
   label: () => ONLY_OURS_LABEL,
@@ -863,7 +1021,9 @@ interface OutOfSessionRequest {
 
 /** The ids of `--manter`/`--trocar`, in order, commas accepted, no
  * repeats (`_ids`). */
-export const requestIds = (items: ReadonlyArray<string> | undefined): string[] => [
+export const requestIds = (
+  items: ReadonlyArray<string> | undefined,
+): string[] => [
   ...new Set(
     (items ?? [])
       .flatMap((item) => item.split(','))
@@ -878,9 +1038,15 @@ const idsOf = (value: YamlValue | undefined): string[] =>
 /** What the Dono swapped in the current version: the Cartaz's Trocar,
  * `swap` and, with `keep`, what does not stay of its screen. The refazer
  * writes this in the version that leaves (`trocados_agora`). */
-export const swappedNow = (version: YamlMapping, keep: ReadonlyArray<string>, swap: ReadonlyArray<string>): Set<string> => {
+export const swappedNow = (
+  version: YamlMapping,
+  keep: ReadonlyArray<string>,
+  swap: ReadonlyArray<string>,
+): Set<string> => {
   const now = new Set([...idsOf(version.get('swapped')), ...swap])
-  if (keep.length > 0) for (const film of shownFilms(version)) if (!keep.includes(film.id)) now.add(film.id)
+  if (keep.length > 0)
+    for (const film of shownFilms(version))
+      if (!keep.includes(film.id)) now.add(film.id)
   return now
 }
 
@@ -894,7 +1060,8 @@ const swappedIn = (versions: ReadonlyArray<YamlMapping>): Set<string> => {
       const dropped = version.get('dropped')
       if (pyTruthy(dropped) && isSequence(dropped))
         for (const item of dropped)
-          if (isMapping(item) && item.get('cause') === 'swapped') swapped.add(pyStrValue(item.get('id') ?? null))
+          if (isMapping(item) && item.get('cause') === 'swapped')
+            swapped.add(pyStrValue(item.get('id') ?? null))
     }
   }
   return swapped
@@ -912,7 +1079,8 @@ const seenIn = (
     const everyone = new Set(now)
     for (const version of versions) {
       const attendees = yamlToJson(version.get('attendees') ?? null)
-      if (Array.isArray(attendees)) for (const p of attendees) everyone.add(String(p))
+      if (Array.isArray(attendees))
+        for (const p of attendees) everyone.add(String(p))
     }
     const people = [...everyone].sort()
     for (const version of versions) {
@@ -931,7 +1099,11 @@ const seenIn = (
     return seen
   })
 
-const outOfSession = (session: string, keep: ReadonlyArray<string>, swap: ReadonlyArray<string>): Constraint => ({
+const outOfSession = (
+  session: string,
+  keep: ReadonlyArray<string>,
+  swap: ReadonlyArray<string>,
+): Constraint => ({
   name: 'out_of_session',
   toJson: () => ({}),
   stored: () => ({ name: 'out_of_session' }),
@@ -943,7 +1115,12 @@ const outOfSession = (session: string, keep: ReadonlyArray<string>, swap: Readon
     Effect.gen(function* () {
       const { frontmatter: front } = yield* readSession(session)
       const earlier = front.get('versions')
-      const versions = [...(pyTruthy(earlier) && isSequence(earlier) ? earlier.filter(isMapping) : []), currentVersion(front)]
+      const versions = [
+        ...(pyTruthy(earlier) && isSequence(earlier)
+          ? earlier.filter(isMapping)
+          : []),
+        currentVersion(front),
+      ]
       const current = versions.at(-1) ?? currentVersion(front)
       const onScreen = new Set(shownFilms(current).map((f) => f.id))
       const kept = new Set(keep.filter((id) => onScreen.has(id)))
@@ -954,7 +1131,13 @@ const outOfSession = (session: string, keep: ReadonlyArray<string>, swap: Readon
       return new Map(
         [...films.keys()].map((id): [string, Verdict] => [
           id,
-          kept.has(id) ? pass() : seen.has(id) ? drop('seen') : swapped.has(id) ? drop('swapped') : pass(),
+          kept.has(id)
+            ? pass()
+            : seen.has(id)
+              ? drop('seen')
+              : swapped.has(id)
+                ? drop('swapped')
+                : pass(),
         ]),
       )
     }),
@@ -966,8 +1149,13 @@ const outOfSessionModule: ConstraintModule<OutOfSessionRequest> = {
     Effect.gen(function* () {
       const swap = requestIds(request.swap)
       if (swap.length > 0 && !request.session)
-        return yield* engineError('invalid_usage', '--trocar só vale com --sessao: são filmes que a Sessão mostrou')
-      return request.session ? outOfSession(request.session, requestIds(request.keep), swap) : undefined
+        return yield* engineError(
+          'invalid_usage',
+          '--trocar só vale com --sessao: são filmes que a Sessão mostrou',
+        )
+      return request.session
+        ? outOfSession(request.session, requestIds(request.keep), swap)
+        : undefined
     }),
   label: () => 'nada trocado nem já visto nesta Sessão',
 }
@@ -983,7 +1171,10 @@ interface NoSlowRequest {
 
 /** The Restrição `name` that takes out the films the tag group `group` of
  * `tag_vetoes.toml` marks, in any genre (also Nada violento's, #539). */
-const tagGroupConstraint = (name: ConstraintName, group: string): Constraint => ({
+const tagGroupConstraint = (
+  name: ConstraintName,
+  group: string,
+): Constraint => ({
   name,
   byTag: true,
   toJson: () => ({}),
@@ -1021,7 +1212,8 @@ const noViolence = tagGroupConstraint('no_violence', 'violent')
 
 export const noViolenceModule: ConstraintModule<NoViolenceRequest> = {
   name: 'no_violence',
-  read: (request) => Effect.succeed(request.noViolence ? noViolence : undefined),
+  read: (request) =>
+    Effect.succeed(request.noViolence ? noViolence : undefined),
   label: () => 'nada violento',
 }
 
@@ -1097,8 +1289,14 @@ const marked = (
          ORDER BY tag`,
       [...items],
     ])
-  return Effect.forEach(queries, ([sql, params]) => db.all(sql, ...params)).pipe(
-    Effect.map((results) => results.flat().map((row) => [text(row, 'filme_id'), text(row, 'tag')] as const)),
+  return Effect.forEach(queries, ([sql, params]) =>
+    db.all(sql, ...params),
+  ).pipe(
+    Effect.map((results) =>
+      results
+        .flat()
+        .map((row) => [text(row, 'filme_id'), text(row, 'tag')] as const),
+    ),
   )
 }
 
@@ -1126,15 +1324,26 @@ const noSad: Constraint = {
   stored: () => ({ name: 'no_sad' }),
   /** The films removed by signal. */
   result: (drops) => ({
-    bySignal: Object.fromEntries(SIGNALS.map((signal) => [signal, drops.get(signal) ?? 0])),
+    bySignal: Object.fromEntries(
+      SIGNALS.map((signal) => [signal, drops.get(signal) ?? 0]),
+    ),
   }),
   evaluate: (context, films) =>
     Effect.gen(function* () {
-      const lists = yield* (yield* Environment).readConfig('sadness', SadnessToml)
+      const lists = yield* (yield* Environment).readConfig(
+        'sadness',
+        SadnessToml,
+      )
       const found = new Map<string, readonly [SadSignal, string]>()
       for (const signal of SIGNALS)
-        for (const [filmId, tag] of yield* marked(context.db, lists[signal], context.weights.no_sad, signal))
-          if (films.has(filmId) && !found.has(filmId)) found.set(filmId, [signal, tag])
+        for (const [filmId, tag] of yield* marked(
+          context.db,
+          lists[signal],
+          context.weights.no_sad,
+          signal,
+        ))
+          if (films.has(filmId) && !found.has(filmId))
+            found.set(filmId, [signal, tag])
       // Whether the film has any tag: two lookups on the `(filme_id, tag)`
       // index per film, instead of the catalog-wide UNION.
       const tagged = yield* context.db.all(
@@ -1147,7 +1356,12 @@ const noSad: Constraint = {
       return new Map<string, Verdict>(
         [...films.keys()].map((filmId) => {
           const signal = found.get(filmId)
-          return [filmId, signal === undefined ? passes(filmId, withTags.has(filmId)) : tagDrop(signal[1], signal[0])]
+          return [
+            filmId,
+            signal === undefined
+              ? passes(filmId, withTags.has(filmId))
+              : tagDrop(signal[1], signal[0]),
+          ]
         }),
       )
     }),
@@ -1244,8 +1458,15 @@ const readReferences = (db: Connection, films: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const references = new Map<string, Row>()
     for (const id of films) {
-      const row = yield* db.get(`SELECT *, ${displayTitleSql('filmes')} AS exibido FROM filmes WHERE id = ?`, id)
-      if (row === undefined) return yield* engineError('invalid_usage', `--parecido ${id}: filme fora do Catálogo`)
+      const row = yield* db.get(
+        `SELECT *, ${displayTitleSql('filmes')} AS exibido FROM filmes WHERE id = ?`,
+        id,
+      )
+      if (row === undefined)
+        return yield* engineError(
+          'invalid_usage',
+          `--parecido ${id}: filme fora do Catálogo`,
+        )
       references.set(id, row)
     }
     return references
@@ -1253,7 +1474,8 @@ const readReferences = (db: Connection, films: ReadonlyArray<string>) =>
 
 /** Whether the pair shares an IMDb genre (#534); a pair where one side
  * has no IMDb genre has no `genre` source and is not held back. */
-const sharesGenre = (pair: Pair): boolean => (pair.sources.get('genre') ?? 1) > 0
+const sharesGenre = (pair: Pair): boolean =>
+  (pair.sources.get('genre') ?? 1) > 0
 
 /** The pairs and the order by mean similarity among the remaining Candidates. */
 const orderBySimilarity = (
@@ -1265,17 +1487,32 @@ const orderBySimilarity = (
 ) =>
   Effect.gen(function* () {
     const pairs = new Map<string, Map<string, Pair>>()
-    for (const id of references.keys()) pairs.set(id, yield* measure(db, id, config, model, alive.keys()))
+    for (const id of references.keys())
+      pairs.set(id, yield* measure(db, id, config, model, alive.keys()))
     const sharing = new Set(
-      [...pairs.values()].flatMap((ofReference) => [...ofReference].filter(([, pair]) => sharesGenre(pair)).map(([id]) => id)),
+      [...pairs.values()].flatMap((ofReference) =>
+        [...ofReference]
+          .filter(([, pair]) => sharesGenre(pair))
+          .map(([id]) => id),
+      ),
     )
     const values = new Map<string, number>()
     for (const ofReference of pairs.values())
       for (const [filmId, pair] of ofReference)
         if (!references.has(filmId) && sharing.has(filmId))
-          values.set(filmId, (values.get(filmId) ?? 0) + pairValue(pair, config.weight) / references.size)
-    const key = (id: string) => [-(values.get(id) ?? 0), -(alive.get(id)?.votes ?? 0), id]
-    const ordered = [...values.keys()].sort((a, b) => compareTuple(key(a), key(b)))
+          values.set(
+            filmId,
+            (values.get(filmId) ?? 0) +
+              pairValue(pair, config.weight) / references.size,
+          )
+    const key = (id: string) => [
+      -(values.get(id) ?? 0),
+      -(alive.get(id)?.votes ?? 0),
+      id,
+    ]
+    const ordered = [...values.keys()].sort((a, b) =>
+      compareTuple(key(a), key(b)),
+    )
     return { pairs, ordered }
   })
 
@@ -1293,14 +1530,18 @@ const verdictOf = (
     const pair = pairs.get(referenceId)?.get(filmId)
     return pair ? [{ referenceId, reference, pair }] : []
   })
-  const value = ({ pair }: { pair: Pair }) => pairValue(pair, weights.similar.weight)
+  const value = ({ pair }: { pair: Pair }) =>
+    pairValue(pair, weights.similar.weight)
   const closest = ofFilm.reduce((a, b) => (value(b) > value(a) ? b : a))
   const bonus = (similar: Pair) =>
     similar === closest.pair
-      ? (weights.similar.order_weight * value(closest)) / weights.strength.multiplier[similarStrength()]
+      ? (weights.similar.order_weight * value(closest)) /
+        weights.strength.multiplier[similarStrength()]
       : 0
   return pass(
-    ofFilm.map(({ referenceId, reference, pair }) => line(reference, referenceId, filmId, pair, bonus(pair), keywordLabel)),
+    ofFilm.map(({ referenceId, reference, pair }) =>
+      line(reference, referenceId, filmId, pair, bonus(pair), keywordLabel),
+    ),
   )
 }
 
@@ -1335,12 +1576,17 @@ const similar = (films: ReadonlyArray<string>): Constraint => {
         const { weights } = context
         const keywordLabel = yield* keywordLabels
         const verdicts = new Map<string, Pass>()
-        for (const filmId of ordered) verdicts.set(filmId, verdictOf(filmId, references, pairs, weights, keywordLabel))
+        for (const filmId of ordered)
+          verdicts.set(
+            filmId,
+            verdictOf(filmId, references, pairs, weights, keywordLabel),
+          )
         return verdicts
       }),
     listWarning: (found, count) => {
       if (found >= count) return null
-      if (found === 1) return `só 1 parecido com ${listText(titles)} passou nas Restrições`
+      if (found === 1)
+        return `só 1 parecido com ${listText(titles)} passou nas Restrições`
       return `só ${found} parecidos com ${listText(titles)} passaram nas Restrições`
     },
   }
@@ -1356,8 +1602,15 @@ export const similarModule: ConstraintModule<SimilarRequest> = {
     Effect.gen(function* () {
       if (request.noSimilar) {
         if (!request.session)
-          return yield* engineError('invalid_usage', '--sem-parecido só vale com --sessao: tira o parecido que a Sessão trazia')
-        if (request.similar?.length) return yield* engineError('invalid_usage', '--parecido e --sem-parecido juntos: escolha um')
+          return yield* engineError(
+            'invalid_usage',
+            '--sem-parecido só vale com --sessao: tira o parecido que a Sessão trazia',
+          )
+        if (request.similar?.length)
+          return yield* engineError(
+            'invalid_usage',
+            '--parecido e --sem-parecido juntos: escolha um',
+          )
         return undefined
       }
       const ids = (request.similar ?? [])
@@ -1368,13 +1621,18 @@ export const similarModule: ConstraintModule<SimilarRequest> = {
     }),
   label: (stored) => {
     const titles = stored['titles']
-    const names = Array.isArray(titles) && titles.length > 0 ? titles.map(String) : storedFilms(stored)
+    const names =
+      Array.isArray(titles) && titles.length > 0
+        ? titles.map(String)
+        : storedFilms(stored)
     return `parecidos com ${listText(names)}`
   },
   inherit: (request, stored) => {
     if (!stored || request.similar?.length || request.noSimilar) return request
     const films = storedFilms(stored)
-    return films.length > 0 ? { ...request, similar: films } : { ...request, similar: undefined }
+    return films.length > 0
+      ? { ...request, similar: films }
+      : { ...request, similar: undefined }
   },
 }
 
@@ -1407,14 +1665,20 @@ const trigger = (themes: ReadonlyArray<string>): Constraint => ({
   toJson: () => ({ themes: [...themes] }),
   stored: () => ({ name: 'trigger', themes: [...themes] }),
   result: () => ({}),
-  evaluate: (_, films) => Effect.succeed(new Map<string, Verdict>([...films.keys()].map((id) => [id, 'pending']))),
+  evaluate: (_, films) =>
+    Effect.succeed(
+      new Map<string, Verdict>([...films.keys()].map((id) => [id, 'pending'])),
+    ),
   resolve: (_, film, consult) =>
     Effect.gen(function* () {
-      const topics = consult ? yield* (yield* DoesTheDogDie).topics(film.id) : undefined
+      const topics = consult
+        ? yield* (yield* DoesTheDogDie).topics(film.id)
+        : undefined
       const lines: Evidence[] = []
       for (const asked of themes) {
         const topic = topics ? findTopic(topics, asked) : undefined
-        if (topics === undefined || topic === undefined) lines.push(noInformation(film.id, asked))
+        if (topics === undefined || topic === undefined)
+          lines.push(noInformation(film.id, asked))
         else if (topicState(topic) === 'yes') return drop()
         else
           lines.push(
@@ -1437,7 +1701,8 @@ const triggerModule: ConstraintModule<TriggerRequest> = {
     Effect.gen(function* () {
       if (!triggers || triggers.length === 0) return undefined
       const themes = [...new Set(triggers.map((t) => pyStrip(t)))]
-      if (!themes.every((t) => t !== '')) return yield* engineError('invalid_usage', '--gatilho vazio')
+      if (!themes.every((t) => t !== ''))
+        return yield* engineError('invalid_usage', '--gatilho vazio')
       return trigger(themes)
     }),
   label: (stored) => {
@@ -1479,7 +1744,9 @@ export type ConstraintRequest = YearRequest &
   ExceptionsRequest
 
 /** The Restrições ported so far, in `CONSTRAINT_ORDER`. */
-export const CONSTRAINT_MODULES: ReadonlyArray<ConstraintModule<ConstraintRequest>> = [
+export const CONSTRAINT_MODULES: ReadonlyArray<
+  ConstraintModule<ConstraintRequest>
+> = [
   yearModule,
   childModule,
   durationModule,
@@ -1522,8 +1789,11 @@ export const readConstraints = <R extends ConstraintRequest>(
  * that name any more (the `no_repeat` a Session stored before #66). */
 export const constraintLabel = (
   stored: StoredConstraint,
-  modules: ReadonlyArray<Pick<ConstraintModule<never>, 'name' | 'label'>> = CONSTRAINT_MODULES,
-): string | null => modules.find((module) => module.name === stored.name)?.label(stored) ?? null
+  modules: ReadonlyArray<
+    Pick<ConstraintModule<never>, 'name' | 'label'>
+  > = CONSTRAINT_MODULES,
+): string | null =>
+  modules.find((module) => module.name === stored.name)?.label(stored) ?? null
 
 /** The Restrições the engine turns on by itself (`out_of_session`, #66):
  * they filter, and the "Saiu" lines say so, but a summary of what the Dono
@@ -1538,7 +1808,8 @@ export const askedConstraintLabel = (stored: StoredConstraint): string | null =>
 
 /** The stored Restrições of the current version, by name (the last one
  * wins, as in Python's dict). */
-const byName = (stored: ReadonlyArray<StoredConstraint>) => new Map(stored.map((s) => [s.name, s]))
+const byName = (stored: ReadonlyArray<StoredConstraint>) =>
+  new Map(stored.map((s) => [s.name, s]))
 
 /** On a refazer: each file with `inherit` gets its Restrição as the
  * current version stored it, and may put it back in the request (Python's
@@ -1550,7 +1821,10 @@ export const inheritConstraints = <R extends ConstraintRequest>(
 ): R => {
   const current = byName(stored)
   return modules.reduce<R>(
-    (inherited, module) => (module.inherit ? module.inherit(inherited, current.get(module.name)) : inherited),
+    (inherited, module) =>
+      module.inherit
+        ? module.inherit(inherited, current.get(module.name))
+        : inherited,
     request,
   )
 }
@@ -1568,5 +1842,9 @@ export const replacingList = (
 /** What the Session stores of the Restrições asked for: all but the
  * duration, which `max_duration` holds (Python's `_contexto`), and the
  * ones a refazer brings by itself (`unstored`). */
-export const storedConstraints = (asked: ReadonlyArray<Constraint>): ReadonlyArray<StoredConstraint> =>
-  asked.filter((c) => c.name !== 'duration' && !c.unstored).map((c) => c.stored())
+export const storedConstraints = (
+  asked: ReadonlyArray<Constraint>,
+): ReadonlyArray<StoredConstraint> =>
+  asked
+    .filter((c) => c.name !== 'duration' && !c.unstored)
+    .map((c) => c.stored())

@@ -6,7 +6,20 @@ import { FOLLOWER_VIEW } from './came-from'
 // year left out when the caller says it is the current one. Code, not a
 // component: a screen's `Meta` line and the page titles take it.
 
-export const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] as const
+export const MONTHS = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+] as const
 
 export const MONTH_NAMES = [
   'janeiro',
@@ -32,7 +45,12 @@ const DAY = /^(\d{4})-(\d{2})-(\d{2})/
 function partsOf(iso: string) {
   const match = DAY.exec(iso)
   if (!match) return null
-  const [, year, month, day] = match.map(Number) as [number, number, number, number]
+  const [, year, month, day] = match.map(Number) as [
+    number,
+    number,
+    number,
+    number,
+  ]
   if (month < 1 || month > 12 || day < 1 || day > 31) return null
   return { year, month, day }
 }
@@ -120,7 +138,8 @@ export const QUICK_REACTION = {
   session: 'Ver a Sessão',
   failed: 'Não deu para anotar agora. Tente de novo daqui a pouco.',
   expired: 'Este link expirou',
-  expiredLead: 'Peça um novo pra quem te mandou, ou dê a nota pela Sessão no filmes.',
+  expiredLead:
+    'Peça um novo pra quem te mandou, ou dê a nota pela Sessão no filmes.',
   /** The way out of an expired link (#1239): the home, or the login. */
   expiredHome: 'Abrir o filmes',
   noFilm: 'Ainda não sabemos o que vocês viram',
@@ -139,7 +158,8 @@ export const QUICK_REACTION = {
   },
 } as const
 
-const count = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
+const count = (n: number, one: string, many: string) =>
+  `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
 export const REACTIONS = {
   title: 'Curtidas e comentários',
@@ -170,7 +190,8 @@ export const REACTIONS = {
     removeSure: 'Apagar comentário',
     removing: 'Apagando…',
   },
-  hidden: (on: string, reason: string) => `Oculto pela moderação em ${on}${reason ? `: ${reason}` : ''}. Só quem escreveu e os admins veem.`,
+  hidden: (on: string, reason: string) =>
+    `Oculto pela moderação em ${on}${reason ? `: ${reason}` : ''}. Só quem escreveu e os admins veem.`,
   answers: {
     comentado: 'Comentário publicado.',
     editado: 'Comentário salvo.',
@@ -184,7 +205,8 @@ export const REACTIONS = {
 } as const
 
 /** The answers that say something went through. */
-export const DONE_ANSWERS: ReadonlySet<ReactionAnswer> = new Set<ReactionAnswer>(['comentado', 'editado', 'apagado'])
+export const DONE_ANSWERS: ReadonlySet<ReactionAnswer> =
+  new Set<ReactionAnswer>(['comentado', 'editado', 'apagado'])
 
 export const TAB_LANDINGS = {
   today: {

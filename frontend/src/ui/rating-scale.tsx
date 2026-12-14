@@ -84,14 +84,22 @@ export type RatingScaleProps = FieldProps | TapProps | SubmitProps
  * Galeria's rating strip shows them too (#1297). */
 export function RatingEnds() {
   return (
-    <div aria-hidden="true" className="flex justify-between text-meta text-fg-2">
+    <div
+      aria-hidden="true"
+      className="flex justify-between text-meta text-fg-2"
+    >
       <span>{RATING_SCALE.low}</span>
       <span>{RATING_SCALE.high}</span>
     </div>
   )
 }
 
-function Radios({ name, defaultValue, formValue = String, required }: Pick<FieldProps, 'name' | 'defaultValue' | 'formValue' | 'required'>) {
+function Radios({
+  name,
+  defaultValue,
+  formValue = String,
+  required,
+}: Pick<FieldProps, 'name' | 'defaultValue' | 'formValue' | 'required'>) {
   return (
     <div className="@container">
       <div className={GRID}>
@@ -114,7 +122,17 @@ function Radios({ name, defaultValue, formValue = String, required }: Pick<Field
   )
 }
 
-function Buttons({ onRate, submit, value, disabled }: { onRate?: (n: number) => void; submit?: string; value?: number | null; disabled?: boolean }) {
+function Buttons({
+  onRate,
+  submit,
+  value,
+  disabled,
+}: {
+  onRate?: (n: number) => void
+  submit?: string
+  value?: number | null
+  disabled?: boolean
+}) {
   return (
     <div className="@container">
       <div className={GRID}>
@@ -140,8 +158,15 @@ function Buttons({ onRate, submit, value, disabled }: { onRate?: (n: number) => 
 
 export function RatingScale(props: RatingScaleProps) {
   const id = useId()
-  const { label = RATING_SCALE.label, showLabel = true, hint, ends = true } = props
-  const nameClass = showLabel ? 'mb-xs font-display text-field-label' : 'sr-only'
+  const {
+    label = RATING_SCALE.label,
+    showLabel = true,
+    hint,
+    ends = true,
+  } = props
+  const nameClass = showLabel
+    ? 'mb-xs font-display text-field-label'
+    : 'sr-only'
   const hintLine = hint && <p className="text-meta text-fg-2">{hint}</p>
   if (props.onRate || props.submit !== undefined)
     return (
@@ -150,7 +175,12 @@ export function RatingScale(props: RatingScaleProps) {
           {label}
         </span>
         {hintLine}
-        <Buttons onRate={props.onRate} submit={props.submit} value={props.value} disabled={'disabled' in props ? props.disabled : undefined} />
+        <Buttons
+          onRate={props.onRate}
+          submit={props.submit}
+          value={props.value}
+          disabled={'disabled' in props ? props.disabled : undefined}
+        />
         {ends && <RatingEnds />}
       </div>
     )
@@ -158,11 +188,23 @@ export function RatingScale(props: RatingScaleProps) {
     <fieldset className="flex min-w-0 flex-col gap-xs">
       <legend className={nameClass}>{label}</legend>
       {hintLine}
-      <Radios name={props.name} defaultValue={props.defaultValue} formValue={props.formValue} required={props.required} />
+      <Radios
+        name={props.name}
+        defaultValue={props.defaultValue}
+        formValue={props.formValue}
+        required={props.required}
+      />
       {ends && <RatingEnds />}
       {props.none !== undefined && (
         <div className="flex flex-wrap gap-xs">
-          <Option type="radio" name={props.name} value="" defaultChecked={props.defaultValue === null || props.defaultValue === undefined}>
+          <Option
+            type="radio"
+            name={props.name}
+            value=""
+            defaultChecked={
+              props.defaultValue === null || props.defaultValue === undefined
+            }
+          >
             {props.none}
           </Option>
         </div>

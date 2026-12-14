@@ -29,8 +29,15 @@ describe('household', () => {
     const sessions = await c.ok('open_sessions', {})
     assert.equal(sessions.sessions[0].id, output.session.id)
     const outsider = await connect(fixture, 'vera')
-    assert.deepEqual((await outsider.error('recommend', { household: 'casa-do-bruno' })).error.code, 'unknown_household')
-    assert.equal((await c.error('recommend', { count: 3 })).error.code, 'invalid_usage')
+    assert.deepEqual(
+      (await outsider.error('recommend', { household: 'casa-do-bruno' })).error
+        .code,
+      'unknown_household',
+    )
+    assert.equal(
+      (await c.error('recommend', { count: 3 })).error.code,
+      'invalid_usage',
+    )
   })
 })
 
@@ -104,7 +111,10 @@ describe('household collection', () => {
         count: 5,
         onlyOurs: { services: [8] },
       })
-      assert.deepEqual(opened.films.map((f: { title: string }) => f.title).sort(), ['As Horas Lentas', 'Sal & Ferrugem'])
+      assert.deepEqual(
+        opened.films.map((f: { title: string }) => f.title).sort(),
+        ['As Horas Lentas', 'Sal & Ferrugem'],
+      )
       assert.equal(opened.constraints.only_ours.household, 'casa-do-bruno')
 
       const removed = await c.ok('household', {

@@ -24,7 +24,10 @@ export function TmdbImage({
   sizes,
   load = 'lazy',
   ...rest
-}: Omit<ComponentPropsWithRef<'img'>, 'src' | 'srcSet' | 'sizes' | 'width' | 'height' | 'loading'> & {
+}: Omit<
+  ComponentPropsWithRef<'img'>,
+  'src' | 'srcSet' | 'sizes' | 'width' | 'height' | 'loading'
+> & {
   src: string
   kind: TmdbImageKind
   /** The slot's width, as the `sizes` attribute (`"(min-width: 560px)

@@ -1,5 +1,9 @@
 import { pyIsoInstantUtc, factId, pyFloat } from '../compat/text.ts'
-import { engineError, type EngineError, Environment } from '../runtime/EngineError.ts'
+import {
+  engineError,
+  type EngineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import {
   pyJsonLoads,
   type PyJson,
@@ -21,16 +25,28 @@ import {
 } from './stored.ts'
 import { Zip, ZipError } from './zip.ts'
 import { Effect, Option, Result } from 'effect'
-import { type ImportedEpisode, mergeImportedEpisodes, syncEpisodes } from '../episodes/facts.ts'
+import {
+  type ImportedEpisode,
+  mergeImportedEpisodes,
+  syncEpisodes,
+} from '../episodes/facts.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
-import { type Connection, type Row, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  type Row,
+  type SqliteError,
+  Sqlite,
+} from '../sqlite/Sqlite.ts'
 import { basename } from 'node:path'
 import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { readPeople, resolvePerson, savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 import { applyTraktEdits } from '../people/trakt-edits.ts'
-import { TRAKT_ATTRIBUTION, type Attribution } from '../recommendation/attributions.ts'
+import {
+  TRAKT_ATTRIBUTION,
+  type Attribution,
+} from '../recommendation/attributions.ts'
 import type { Run } from '../runtime/Run.ts'
 import { isMapping, pyStrValue } from '../data/yaml.ts'
 import {
@@ -103,16 +119,23 @@ export const posixName = (path: string): string =>
     .at(-1) ?? ''
 
 /** A member the Trakt reader takes: a ratings or history JSON. */
-export const isTraktFile = (path: string): boolean => !path.endsWith('/') && FILE.test(posixName(path))
+export const isTraktFile = (path: string): boolean =>
+  !path.endsWith('/') && FILE.test(posixName(path))
 
 const invalid = (message: string) => engineError('invalid_file', message)
 
-const isObject = (value: PyJson | undefined): value is Map<string, PyJson> => value instanceof Map
+const isObject = (value: PyJson | undefined): value is Map<string, PyJson> =>
+  value instanceof Map
 
 /** `str(value)` matching `[1-9][0-9]*`: a str as it is, or a positive int
  * (a float's repr always has a "." or an "e"). */
 const tmdbId = (value: PyJson | undefined): string | null => {
-  const text = typeof value === 'string' ? value : typeof value === 'bigint' ? String(value) : null
+  const text =
+    typeof value === 'string'
+      ? value
+      : typeof value === 'bigint'
+        ? String(value)
+        : null
   return text !== null && /^[1-9][0-9]*$/.test(text) ? text : null
 }
 
@@ -131,10 +154,15 @@ const idsOf = (data: Map<string, PyJson>): TraktFilm => {
   }
 }
 
-const rowsOf = (content: Buffer, file: string, field: DateField): TraktRow[] => {
+const rowsOf = (
+  content: Buffer,
+  file: string,
+  field: DateField,
+): TraktRow[] => {
   const loaded = pyJsonLoads(content)
   if (loaded === null) throw invalid(`${file}: JSON inválido`)
-  if (!Array.isArray(loaded.value)) throw invalid(`${file}: o JSON deve conter uma lista`)
+  if (!Array.isArray(loaded.value))
+    throw invalid(`${file}: o JSON deve conter uma lista`)
   const rows: TraktRow[] = []
   loaded.value.forEach((item, index) => {
     const where = `${file}, item ${index + 1}`
@@ -151,7 +179,8 @@ const rowsOf = (content: Buffer, file: string, field: DateField): TraktRow[] => 
     let rating: number | null = null
     if (field === 'rated_at') {
       const value = item.get('rating')
-      if (typeof value !== 'bigint' || value < 1n || value > 10n) throw invalid(`${where}: nota fora da escala inteira de 1 a 10`)
+      if (typeof value !== 'bigint' || value < 1n || value > 10n)
+        throw invalid(`${where}: nota fora da escala inteira de 1 a 10`)
       rating = Number(value) / 2
     }
     const at = item.get(field)
@@ -173,27 +202,39 @@ const rowsOf = (content: Buffer, file: string, field: DateField): TraktRow[] => 
 const traktFiles = (content: Uint8Array) =>
   new Zip(Buffer.from(content)).members().flatMap((member) => {
     const match = FILE.exec(posixName(member.name))
-    return match !== null && !member.name.endsWith('/') ? [{ member, field: DATE_FIELDS[match[1] ?? ''] ?? 'rated_at' }] : []
+    return match !== null && !member.name.endsWith('/')
+      ? [{ member, field: DATE_FIELDS[match[1] ?? ''] ?? 'rated_at' }]
+      : []
   })
 
 /** Whether a Trakt export that reads has a watchlist file, even an empty
  * one. */
-const hasTraktWatchlist = (content: Uint8Array): boolean => traktFiles(content).some(({ field }) => field === 'listed_at')
+const hasTraktWatchlist = (content: Uint8Array): boolean =>
+  traktFiles(content).some(({ field }) => field === 'listed_at')
 
 /** The rows of a Trakt export (`zip_trakt.ler`): `name` is the file's name,
  * for the messages. The watched-movies summary counts only when the export
  * has no history. Throws the `EngineError` Python raised. */
-export const readTraktExport = (name: string, content: Uint8Array): TraktRow[] => {
+export const readTraktExport = (
+  name: string,
+  content: Uint8Array,
+): TraktRow[] => {
   try {
     const files = traktFiles(content)
-    if (files.length === 0) throw invalid(`${name}: ZIP sem notas ou histórico do Trakt`)
+    if (files.length === 0)
+      throw invalid(`${name}: ZIP sem notas ou histórico do Trakt`)
     const history = files.some(({ field }) => field === 'watched_at')
     return files
       .filter(({ field }) => !(history && field === 'last_watched_at'))
       .flatMap(({ member, field }) => rowsOf(member.read(), member.name, field))
   } catch (error) {
-    if (error instanceof ZipError) throw invalid(`${name}: ZIP do Trakt inválido`)
-    if (error instanceof Error && error.message.startsWith('NotImplementedError')) throw invalid(`${name}: ZIP do Trakt inválido`)
+    if (error instanceof ZipError)
+      throw invalid(`${name}: ZIP do Trakt inválido`)
+    if (
+      error instanceof Error &&
+      error.message.startsWith('NotImplementedError')
+    )
+      throw invalid(`${name}: ZIP do Trakt inválido`)
     throw error
   }
 }
@@ -224,12 +265,16 @@ interface TraktTv {
   readonly episodes: readonly TraktEpisodeRow[]
 }
 
-const objectOf = (value: PyJson | undefined): Map<string, PyJson> => (isObject(value) ? value : new Map())
+const objectOf = (value: PyJson | undefined): Map<string, PyJson> =>
+  isObject(value) ? value : new Map()
 
 const smallInt = (value: PyJson | undefined): number | null =>
-  typeof value === 'bigint' && value >= 0n && value < 100_000n ? Number(value) : null
+  typeof value === 'bigint' && value >= 0n && value < 100_000n
+    ? Number(value)
+    : null
 
-const instantOf = (value: PyJson | undefined): string | null => (typeof value === 'string' ? pyIsoInstantUtc(value) : null)
+const instantOf = (value: PyJson | undefined): string | null =>
+  typeof value === 'string' ? pyIsoInstantUtc(value) : null
 
 const episodeOf = (data: Map<string, PyJson>): TraktEpisode => {
   const { name, imdb } = idsOf(data)
@@ -244,7 +289,9 @@ const episodeOf = (data: Map<string, PyJson>): TraktEpisode => {
 /** A rating from 1 to 10, or null when the item has none that fits. */
 const ratingOf = (item: Map<string, PyJson>): number | null => {
   const value = item.get('rating')
-  return typeof value === 'bigint' && value >= 1n && value <= 10n ? Number(value) : null
+  return typeof value === 'bigint' && value >= 1n && value <= 10n
+    ? Number(value)
+    : null
 }
 
 /** The episodes of a `watched-shows` item, each at its last watch. */
@@ -257,7 +304,9 @@ const watchedShow = (item: Map<string, PyJson>): TraktEpisodeRow[] => {
     if (!Array.isArray(episodes)) return []
     return episodes.flatMap((found) => {
       const data = objectOf(found)
-      const instant = instantOf(data.get('last_watched_at')) ?? instantOf(item.get('last_watched_at'))
+      const instant =
+        instantOf(data.get('last_watched_at')) ??
+        instantOf(item.get('last_watched_at'))
       if (instant === null) return []
       const episode: TraktEpisode = {
         name: null,
@@ -275,7 +324,8 @@ const watchedShow = (item: Map<string, PyJson>): TraktEpisodeRow[] => {
  * export still come in. */
 const tvItem = (item: Map<string, PyJson>, field: DateField): TraktTv => {
   const none: TraktTv = { shows: [], episodes: [] }
-  if (field === 'last_watched_at') return item.has('show') ? { shows: [], episodes: watchedShow(item) } : none
+  if (field === 'last_watched_at')
+    return item.has('show') ? { shows: [], episodes: watchedShow(item) } : none
   const kind = item.get('type')
   const instant = instantOf(item.get(field))
   if (instant === null || !isObject(item.get('show'))) return none
@@ -293,14 +343,16 @@ const tvItem = (item: Map<string, PyJson>, field: DateField): TraktTv => {
     return { shows: [row], episodes: [] }
   }
   const data = item.get('episode')
-  if (kind !== 'episode' || field === 'listed_at' || !isObject(data)) return none
+  if (kind !== 'episode' || field === 'listed_at' || !isObject(data))
+    return none
   const episode = episodeOf(data)
   return { shows: [], episodes: [{ show, episode, instant, rating }] }
 }
 
 const tvOf = (content: Buffer, field: DateField): TraktTv => {
   const loaded = pyJsonLoads(content)
-  const items = loaded !== null && Array.isArray(loaded.value) ? loaded.value : []
+  const items =
+    loaded !== null && Array.isArray(loaded.value) ? loaded.value : []
   const read = items.filter(isObject).map((item) => tvItem(item, field))
   return {
     shows: read.flatMap((r) => r.shows),
@@ -325,14 +377,18 @@ const readTraktTv = (content: Uint8Array): TraktTv => {
 
 /** A kept snapshot of a Trakt profile, its lists by key: throws the
  * `EngineError` of a file that does not read. */
-const snapshotLists = (name: string, content: Uint8Array): Record<string, unknown> => {
+const snapshotLists = (
+  name: string,
+  content: Uint8Array,
+): Record<string, unknown> => {
   let snapshot: unknown
   try {
     snapshot = JSON.parse(Buffer.from(content).toString('utf8'))
   } catch {
     throw invalid(`${name}: JSON inválido`)
   }
-  if (typeof snapshot !== 'object' || snapshot === null) throw invalid(`${name}: o JSON deve conter um objeto`)
+  if (typeof snapshot !== 'object' || snapshot === null)
+    throw invalid(`${name}: o JSON deve conter um objeto`)
   return snapshot as Record<string, unknown>
 }
 
@@ -341,8 +397,17 @@ const snapshotLists = (name: string, content: Uint8Array): Record<string, unknow
  * `history`, `ratings` and `watchlist`, read as the export's files. */
 const readTraktSnapshot = (name: string, content: Uint8Array): TraktRow[] => {
   const lists = snapshotLists(name, content)
-  const read = (key: string, field: DateField) => rowsOf(Buffer.from(JSON.stringify(lists[key] ?? [])), `${name}: ${key}`, field)
-  return [...read('history', 'watched_at'), ...read('ratings', 'rated_at'), ...read('watchlist', 'listed_at')]
+  const read = (key: string, field: DateField) =>
+    rowsOf(
+      Buffer.from(JSON.stringify(lists[key] ?? [])),
+      `${name}: ${key}`,
+      field,
+    )
+  return [
+    ...read('history', 'watched_at'),
+    ...read('ratings', 'rated_at'),
+    ...read('watchlist', 'listed_at'),
+  ]
 }
 
 /** The snapshot's lists of the Séries de TV (#515), each as the export file
@@ -357,11 +422,16 @@ const SNAPSHOT_TV: ReadonlyArray<readonly [string, DateField]> = [
 /** The shows and episodes of a kept snapshot, read as `readTraktTv` reads
  * an export's (#515), and whether it has the show watchlist: a snapshot
  * read before #515, or whose watchlist did not answer, has none. */
-const readTraktSnapshotTv = (name: string, content: Uint8Array): TraktTv & { readonly hasWatchlist: boolean } => {
+const readTraktSnapshotTv = (
+  name: string,
+  content: Uint8Array,
+): TraktTv & { readonly hasWatchlist: boolean } => {
   const lists = snapshotLists(name, content)
   const read = SNAPSHOT_TV.map(([key, field]) => {
     const items = lists[key]
-    return Array.isArray(items) ? tvOf(Buffer.from(JSON.stringify(items)), field) : { shows: [], episodes: [] }
+    return Array.isArray(items)
+      ? tvOf(Buffer.from(JSON.stringify(items)), field)
+      : { shows: [], episodes: [] }
   })
   return {
     shows: read.flatMap((r) => r.shows),
@@ -393,16 +463,31 @@ const SELECT = `SELECT e.id, e.serie_id, e.temporada, e.numero, e.titulo,
   JOIN filmes f ON f.id = e.serie_id AND f.kind = 'show'`
 
 /** The episodes at the row's place in its show: one, or none. */
-const byPlace = (db: Connection, row: TraktEpisodeRow): Effect.Effect<readonly Row[], SqliteError> => {
+const byPlace = (
+  db: Connection,
+  row: TraktEpisodeRow,
+): Effect.Effect<readonly Row[], SqliteError> => {
   const { season, number } = row.episode
-  if (row.show.imdb === null || season === null || number === null) return Effect.succeed([])
-  return db.all(`${SELECT} WHERE e.serie_id = ? AND e.temporada = ? AND e.numero = ?`, row.show.imdb, season, number)
+  if (row.show.imdb === null || season === null || number === null)
+    return Effect.succeed([])
+  return db.all(
+    `${SELECT} WHERE e.serie_id = ? AND e.temporada = ? AND e.numero = ?`,
+    row.show.imdb,
+    season,
+    number,
+  )
 }
 
-const find = (db: Connection, row: TraktEpisodeRow): Effect.Effect<Row | undefined, SqliteError> =>
+const find = (
+  db: Connection,
+  row: TraktEpisodeRow,
+): Effect.Effect<Row | undefined, SqliteError> =>
   Effect.gen(function* () {
     const imdb = row.episode.imdb
-    const direct = imdb === null ? undefined : yield* db.get(`${SELECT} WHERE e.id = ?`, imdb)
+    const direct =
+      imdb === null
+        ? undefined
+        : yield* db.get(`${SELECT} WHERE e.id = ?`, imdb)
     if (direct !== undefined) return direct
     const placed = yield* byPlace(db, row)
     return placed.length === 1 ? placed[0] : undefined
@@ -412,7 +497,9 @@ const labelOf = (found: Row): string => {
   const season = numOrNull(found, 'temporada')
   const number = numOrNull(found, 'numero')
   const title = text(found, 'titulo')
-  return season === null || number === null ? title : `T${season}E${number} ${title}`
+  return season === null || number === null
+    ? title
+    : `T${season}E${number} ${title}`
 }
 
 const unresolvedOf = (row: TraktEpisodeRow): TraktUnresolvedEpisode => ({
@@ -424,7 +511,12 @@ const unresolvedOf = (row: TraktEpisodeRow): TraktUnresolvedEpisode => ({
 })
 
 const placeKey = (row: TraktEpisodeRow) =>
-  JSON.stringify([row.show.imdb ?? row.show.name, row.episode.season, row.episode.number, row.episode.imdb])
+  JSON.stringify([
+    row.show.imdb ?? row.show.name,
+    row.episode.season,
+    row.episode.number,
+    row.episode.imdb,
+  ])
 
 /** One episode from its rows: the earliest instant, the latest rating. */
 const merged = (found: Row, rows: readonly TraktEpisodeRow[]) => {
@@ -442,7 +534,10 @@ const merged = (found: Row, rows: readonly TraktEpisodeRow[]) => {
 
 /** The export's episodes the Catálogo has, each once, and the ones it does
  * not have, each once. */
-const resolveTraktEpisodes = (db: Connection, rows: readonly TraktEpisodeRow[]): Effect.Effect<TraktEpisodes, SqliteError> =>
+const resolveTraktEpisodes = (
+  db: Connection,
+  rows: readonly TraktEpisodeRow[],
+): Effect.Effect<TraktEpisodes, SqliteError> =>
   Effect.gen(function* () {
     const found = new Map<string, { row: Row; rows: TraktEpisodeRow[] }>()
     const unresolved = new Map<string, TraktUnresolvedEpisode>()
@@ -481,11 +576,18 @@ export const TRAKT_KIND = 'trakt'
 const FACT_TABLES = ['notas', 'ja_visto', 'watchlist'] as const
 
 /** Refuses a database built before the imports (`abrir_escrita`). */
-export const requireImportTables = (db: Connection): Effect.Effect<void, EngineError | SqliteError> =>
+export const requireImportTables = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError> =>
   Effect.gen(function* () {
-    const current = yield* db.get("SELECT 1 FROM sqlite_master WHERE name = 'itens_letterboxd'")
+    const current = yield* db.get(
+      "SELECT 1 FROM sqlite_master WHERE name = 'itens_letterboxd'",
+    )
     if (current === undefined)
-      return yield* engineError('outdated_database', 'o banco ainda não tem o import do Letterboxd. Rode `reconstruir`.')
+      return yield* engineError(
+        'outdated_database',
+        'o banco ainda não tem o import do Letterboxd. Rode `reconstruir`.',
+      )
   })
 
 /** An export's film rows, its show rows, and whether it has a watchlist
@@ -494,7 +596,10 @@ interface TraktExportRows extends ExportRows<TraktRow> {
   readonly shows: readonly TraktRow[]
 }
 
-const readExport = (name: string, content: Uint8Array): Effect.Effect<TraktExportRows, EngineError> =>
+const readExport = (
+  name: string,
+  content: Uint8Array,
+): Effect.Effect<TraktExportRows, EngineError> =>
   attempt(() => {
     const rows = readTraktExport(name, content)
     return {
@@ -514,15 +619,22 @@ interface PersonTraktRows {
  * those of her latest API snapshot, which has her whole profile; the
  * watchlist only from the latest of them with one. The shows come the same
  * way (#515); a snapshot read before them has no show watchlist. */
-const personTraktRows = (person: Person): Effect.Effect<PersonTraktRows, EngineError, Environment | DataStore> =>
+const personTraktRows = (
+  person: Person,
+): Effect.Effect<PersonTraktRows, EngineError, Environment | DataStore> =>
   Effect.gen(function* () {
-    const exports = yield* storedImports(person, TRAKT_KIND, (path, content) => readExport(basename(path), content))
-    const snapshots = yield* storedImports(person, TRAKT_API_KIND, (path, content) =>
-      attempt(() => ({
-        rows: readTraktSnapshot(basename(path), content),
-        hasWatchlist: true,
-        tv: readTraktSnapshotTv(basename(path), content),
-      })),
+    const exports = yield* storedImports(person, TRAKT_KIND, (path, content) =>
+      readExport(basename(path), content),
+    )
+    const snapshots = yield* storedImports(
+      person,
+      TRAKT_API_KIND,
+      (path, content) =>
+        attempt(() => ({
+          rows: readTraktSnapshot(basename(path), content),
+          hasWatchlist: true,
+          tv: readTraktSnapshotTv(basename(path), content),
+        })),
     )
     const latest = snapshots.at(-1)
     const isWatchlist = (row: TraktRow) => row.watchlist
@@ -531,9 +643,17 @@ const personTraktRows = (person: Person): Effect.Effect<PersonTraktRows, EngineE
       hasWatchlist: e.hasWatchlist,
     }))
     return {
-      films: withLatestWatchlist(latest === undefined ? exports : [...exports, latest], isWatchlist),
+      films: withLatestWatchlist(
+        latest === undefined ? exports : [...exports, latest],
+        isWatchlist,
+      ),
       shows: withLatestWatchlist(
-        latest === undefined ? showRows : [...showRows, { rows: latest.tv.shows, hasWatchlist: latest.tv.hasWatchlist }],
+        latest === undefined
+          ? showRows
+          : [
+              ...showRows,
+              { rows: latest.tv.shows, hasWatchlist: latest.tv.hasWatchlist },
+            ],
         isWatchlist,
       ),
     }
@@ -592,7 +712,11 @@ export interface TraktPlay {
 export const traktPlays = (
   db: Connection,
   person: Person,
-): Effect.Effect<ReadonlyMap<string, TraktPlay>, EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  ReadonlyMap<string, TraktPlay>,
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
     const rows = yield* personTraktRows(person)
     const films = yield* resolveTraktRows(db, rows.films)
@@ -600,11 +724,14 @@ export const traktPlays = (
     const plays = new Map<string, TraktPlay>()
     for (const [row, [film]] of [...films.found, ...shows.found])
       if (!row.watchlist && row.rating === null)
-        plays.set(factId(TRAKT_KIND, 'ja_visto', person.slug, film, row.instant), {
-          film,
-          instant: row.instant,
-          play: row.play ?? null,
-        })
+        plays.set(
+          factId(TRAKT_KIND, 'ja_visto', person.slug, film, row.instant),
+          {
+            film,
+            instant: row.instant,
+            play: row.play ?? null,
+          },
+        )
     return plays
   })
 
@@ -636,7 +763,13 @@ const traktUnresolvedOf = (film: TraktFilm): TraktUnresolved => ({
   trakt: film.trakt === null ? null : Number(film.trakt),
 })
 
-const keyOf = (film: TraktFilm) => JSON.stringify([film.name, film.imdb, film.tmdb, film.trakt?.toString() ?? null])
+const keyOf = (film: TraktFilm) =>
+  JSON.stringify([
+    film.name,
+    film.imdb,
+    film.tmdb,
+    film.trakt?.toString() ?? null,
+  ])
 
 /** Each row whose film the Catálogo has, with its tconst, and the films it
  * does not have, each once. */
@@ -648,11 +781,15 @@ const resolveTraktRows = (db: Connection, rows: readonly TraktRow[]) =>
   })
 
 /** A show by its IMDb id: a Série de TV of the Catálogo. */
-const resolveShow = (db: Connection, { imdb }: TraktFilm): Effect.Effect<FilmResolution, SqliteError> =>
+const resolveShow = (
+  db: Connection,
+  { imdb }: TraktFilm,
+): Effect.Effect<FilmResolution, SqliteError> =>
   imdb === null
     ? Effect.succeed(null)
-    : Effect.map(db.get("SELECT 1 FROM filmes WHERE id = ? AND kind = 'show'", imdb), (row) =>
-        row === undefined ? null : ([imdb, 'imdb'] as const),
+    : Effect.map(
+        db.get("SELECT 1 FROM filmes WHERE id = ? AND kind = 'show'", imdb),
+        (row) => (row === undefined ? null : ([imdb, 'imdb'] as const)),
       )
 
 const resolveShowRows = (db: Connection, rows: readonly TraktRow[]) =>
@@ -667,18 +804,32 @@ const resolveShowRows = (db: Connection, rows: readonly TraktRow[]) =>
 export const traktLeftOut = (
   db: Connection,
   person: Person,
-): Effect.Effect<LeftOutFilm[], EngineError | SqliteError, Environment | DataStore> =>
+): Effect.Effect<
+  LeftOutFilm[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
   Effect.gen(function* () {
-    const { unresolved } = yield* resolveTraktRows(db, (yield* personTraktRows(person)).films)
+    const { unresolved } = yield* resolveTraktRows(
+      db,
+      (yield* personTraktRows(person)).films,
+    )
     return unresolved.map(leftOutFilm)
   })
 
 /** `_carregar_pessoa`: replaces the Pessoa's Trakt Fatos by those of the
  * rows. */
-const loadPersonTrakt = (db: Connection, person: Person, rows: PersonTraktRows): Effect.Effect<TraktReport, SqliteError> =>
+const loadPersonTrakt = (
+  db: Connection,
+  person: Person,
+  rows: PersonTraktRows,
+): Effect.Effect<TraktReport, SqliteError> =>
   Effect.gen(function* () {
     for (const table of FACT_TABLES)
-      yield* db.run(`DELETE FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'trakt:%'`, person.slug)
+      yield* db.run(
+        `DELETE FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'trakt:%'`,
+        person.slug,
+      )
     const source = `Trakt de ${person.name}`
     const resolved = { imdb: new Set<string>(), tmdb: new Set<string>() }
     const { found, unresolved } = yield* resolveTraktRows(db, rows.films)
@@ -689,7 +840,8 @@ const loadPersonTrakt = (db: Connection, person: Person, rows: PersonTraktRows):
     // A direct id wins the count when more than one export has the film.
     for (const id of resolved.imdb) resolved.tmdb.delete(id)
     const shows = yield* resolveShowRows(db, rows.shows)
-    for (const [row, [id]] of shows.found) yield* insertFact(db, person.slug, source, id, row)
+    for (const [row, [id]] of shows.found)
+      yield* insertFact(db, person.slug, source, id, row)
     yield* applyTraktEdits(db, person.slug, source, person.traktEdits ?? [])
     return {
       resolved: { imdb: resolved.imdb.size, tmdb: resolved.tmdb.size },
@@ -702,11 +854,14 @@ const loadPersonTrakt = (db: Connection, person: Person, rows: PersonTraktRows):
   })
 
 /** Redoes every Pessoa's Trakt Fatos (`carregar`): the rebuild. */
-export const loadTrakt = (db: Connection): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
+export const loadTrakt = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, Environment | DataStore> =>
   Effect.gen(function* () {
     for (const person of yield* readPeople) {
       const rows = yield* personTraktRows(person)
-      if (rows.films.length + rows.shows.length > 0) yield* loadPersonTrakt(db, person, rows)
+      if (rows.films.length + rows.shows.length > 0)
+        yield* loadPersonTrakt(db, person, rows)
     }
   })
 
@@ -714,15 +869,18 @@ export const loadTrakt = (db: Connection): Effect.Effect<void, EngineError | Sql
  * runs on start (#104). Unlike `loadTrakt`, which a rebuild runs on an
  * empty database, it also drops the Fatos of a Pessoa who has no export
  * left (removed after the database was built). */
-export const reloadTrakt: Effect.Effect<void, EngineError | SqliteError, Environment | Sqlite | DataStore> = Effect.flatMap(
-  Sqlite,
-  (sqlite) =>
-    sqlite.write((db) =>
-      Effect.gen(function* () {
-        for (const table of FACT_TABLES) yield* db.run(`DELETE FROM ${table} WHERE fato_id LIKE 'trakt:%'`)
-        yield* loadTrakt(db)
-      }),
-    ),
+export const reloadTrakt: Effect.Effect<
+  void,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> = Effect.flatMap(Sqlite, (sqlite) =>
+  sqlite.write((db) =>
+    Effect.gen(function* () {
+      for (const table of FACT_TABLES)
+        yield* db.run(`DELETE FROM ${table} WHERE fato_id LIKE 'trakt:%'`)
+      yield* loadTrakt(db)
+    }),
+  ),
 )
 
 /** Redoes the Pessoa's Trakt Fatos from the exports she has now, even none
@@ -737,10 +895,17 @@ export const reloadPersonTrakt = (
     yield* syncEpisodes(db, person.slug)
   })
 
-export type TraktFactCounts = Readonly<Record<'ratings' | 'seen' | 'watchlist', number>>
+export type TraktFactCounts = Readonly<
+  Record<'ratings' | 'seen' | 'watchlist', number>
+>
 
 /** Her Trakt Fatos on titles of one kind. */
-const countFacts = (db: Connection, slug: string, kind: 'film' | 'show', table: (typeof FACT_TABLES)[number]) =>
+const countFacts = (
+  db: Connection,
+  slug: string,
+  kind: 'film' | 'show',
+  table: (typeof FACT_TABLES)[number],
+) =>
   Effect.map(
     db.get(
       `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND fato_id LIKE 'trakt:%'
@@ -752,7 +917,10 @@ const countFacts = (db: Connection, slug: string, kind: 'film' | 'show', table: 
   )
 
 /** Her Trakt Fatos on films. */
-export const traktFactCounts = (db: Connection, slug: string): Effect.Effect<TraktFactCounts, SqliteError> =>
+export const traktFactCounts = (
+  db: Connection,
+  slug: string,
+): Effect.Effect<TraktFactCounts, SqliteError> =>
   Effect.gen(function* () {
     return {
       ratings: yield* countFacts(db, slug, 'film', 'notas'),
@@ -764,7 +932,10 @@ export const traktFactCounts = (db: Connection, slug: string): Effect.Effect<Tra
 /** Her Trakt Fatos on Séries de TV (#514): Notas and watchlist. */
 type TraktShowCounts = Readonly<Record<'ratings' | 'watchlist', number>>
 
-const traktShowCounts = (db: Connection, slug: string): Effect.Effect<TraktShowCounts, SqliteError> =>
+const traktShowCounts = (
+  db: Connection,
+  slug: string,
+): Effect.Effect<TraktShowCounts, SqliteError> =>
   Effect.gen(function* () {
     return {
       ratings: yield* countFacts(db, slug, 'show', 'notas'),
@@ -817,7 +988,12 @@ const mergeTraktEpisodes = (
 ): Effect.Effect<TraktEpisodesImported, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     const { episodes, unresolved } = yield* resolveTraktEpisodes(db, rows)
-    const merged = yield* mergeImportedEpisodes(db, person.slug, `Trakt de ${person.name}`, episodes)
+    const merged = yield* mergeImportedEpisodes(
+      db,
+      person.slug,
+      `Trakt de ${person.name}`,
+      episodes,
+    )
     return { new: merged.added, rated: merged.rated, unresolved }
   })
 
@@ -825,7 +1001,11 @@ const mergeTraktEpisodes = (
  * ZIP and reloads her Trakt Fatos from all her exports. */
 export const importTrakt = (
   input: TraktImportInput,
-): Effect.Effect<TraktImport, EngineError | SqliteError | GitError, Environment | Sqlite | Run | DataStore> =>
+): Effect.Effect<
+  TraktImport,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | DataStore
+> =>
   Effect.gen(function* () {
     // Read first: a file that does not read is refused before it is kept.
     yield* readExport(input.original, input.content)
@@ -844,9 +1024,23 @@ export const importTrakt = (
           const taste = yield* tasteSnapshot(db, person.slug)
           // Kept before loading, so the Fatos are those a rebuild gives:
           // the same file imported again stays where it was recorded.
-          const kept = yield* storeImport(person, TRAKT_KIND, input.original, input.content, 'zip')
-          const report = yield* loadPersonTrakt(db, kept.person, yield* personTraktRows(kept.person))
-          const episodes = yield* mergeTraktEpisodes(db, kept.person, yield* attempt(() => readTraktTv(input.content).episodes))
+          const kept = yield* storeImport(
+            person,
+            TRAKT_KIND,
+            input.original,
+            input.content,
+            'zip',
+          )
+          const report = yield* loadPersonTrakt(
+            db,
+            kept.person,
+            yield* personTraktRows(kept.person),
+          )
+          const episodes = yield* mergeTraktEpisodes(
+            db,
+            kept.person,
+            yield* attempt(() => readTraktTv(input.content).episodes),
+          )
           const after = yield* traktFactCounts(db, person.slug)
           const showsAfter = yield* traktShowCounts(db, person.slug)
           return {
@@ -899,7 +1093,8 @@ export const linkedTraktUser = (person: Person): string | null => {
     .filter(isMapping)
     .filter((record) => record.get('kind') === TRAKT_API_KIND)
     .at(-1)
-  const original = latest === undefined ? '' : pyStrValue(latest.get('original') ?? null)
+  const original =
+    latest === undefined ? '' : pyStrValue(latest.get('original') ?? null)
   return original.startsWith('@') ? original.slice(1) : null
 }
 
@@ -955,14 +1150,21 @@ const dropOlderSnapshots = (person: Person, kept: string) =>
     const store = yield* DataStore
     const old = person.imports
       .filter(isMapping)
-      .filter((record) => record.get('kind') === TRAKT_API_KIND && pyStrValue(record.get('file') ?? null) !== kept)
+      .filter(
+        (record) =>
+          record.get('kind') === TRAKT_API_KIND &&
+          pyStrValue(record.get('file') ?? null) !== kept,
+      )
     if (old.length === 0) return person
     const updated: Person = {
       ...person,
-      imports: person.imports.filter((record) => !old.includes(record as never)),
+      imports: person.imports.filter(
+        (record) => !old.includes(record as never),
+      ),
     }
     yield* savePerson(updated)
-    for (const record of old) yield* store.remove(pyStrValue(record.get('file') ?? null))
+    for (const record of old)
+      yield* store.remove(pyStrValue(record.get('file') ?? null))
     return updated
   })
 
@@ -973,7 +1175,9 @@ const showsFailedWarning = (name: string, reason: string) =>
 /** The lists of her latest snapshot, or none. */
 const latestSnapshot = (person: Person) =>
   Effect.map(
-    storedImports(person, TRAKT_API_KIND, (path, content) => attempt(() => snapshotLists(path, content))),
+    storedImports(person, TRAKT_API_KIND, (path, content) =>
+      attempt(() => snapshotLists(path, content)),
+    ),
     (all) => all.at(-1) ?? {},
   )
 
@@ -996,19 +1200,38 @@ const readTrakt = (
     if (user === null)
       return yield* engineError(
         'invalid_usage',
-        input.unlinked ?? `${person.name} não conectou o Trakt nem tem um usuário do Trakt`,
+        input.unlinked ??
+          `${person.name} não conectou o Trakt nem tem um usuário do Trakt`,
         'trakt_not_linked',
       )
     if (user !== 'me' && !TRAKT_USER.test(user))
-      return yield* engineError('invalid_usage', `${JSON.stringify(user)} não é um usuário do Trakt`, 'trakt_user_missing')
+      return yield* engineError(
+        'invalid_usage',
+        `${JSON.stringify(user)} não é um usuário do Trakt`,
+        'trakt_user_missing',
+      )
     const lists = yield* readTraktLists(user, connection.clientId, token).pipe(
       Effect.catchTag('SourceFailure', (failure) =>
-        Effect.fail(engineError('source_unavailable', `o Trakt não respondeu (${failure.reason})`)),
+        Effect.fail(
+          engineError(
+            'source_unavailable',
+            `o Trakt não respondeu (${failure.reason})`,
+          ),
+        ),
       ),
     )
-    if (lists === 'missing') return yield* engineError('invalid_usage', `o Trakt não tem o usuário ${user}`, 'trakt_user_missing')
+    if (lists === 'missing')
+      return yield* engineError(
+        'invalid_usage',
+        `o Trakt não tem o usuário ${user}`,
+        'trakt_user_missing',
+      )
     if (lists === 'private')
-      return yield* engineError('source_unavailable', `o perfil ${user} do Trakt é privado`, 'trakt_private')
+      return yield* engineError(
+        'source_unavailable',
+        `o perfil ${user} do Trakt é privado`,
+        'trakt_private',
+      )
     const { shows, showsFailed, ...films } = lists
     // A list of the shows that did not answer: the one before, if any.
     const before = showsFailed === null ? {} : yield* latestSnapshot(person)
@@ -1018,58 +1241,78 @@ const readTrakt = (
         return Array.isArray(list) ? [[key, list]] : []
       }),
     )
-    const content = Buffer.from(`${JSON.stringify({ user, ...films, ...kept })}\n`)
+    const content = Buffer.from(
+      `${JSON.stringify({ user, ...films, ...kept })}\n`,
+    )
     const writer = yield* DataStore
-    return yield* writer.transaction({ author: input.author, message: `sync trakt ${person.slug}: ${user}` }, (db) =>
-      Effect.gen(function* () {
-        yield* requireImportTables(db)
-        const before = yield* traktFactCounts(db, person.slug)
-        const showsBefore = yield* traktShowCounts(db, person.slug)
-        const taste = yield* tasteSnapshot(db, person.slug)
-        const kept = yield* storeImport(person, TRAKT_API_KIND, user === 'me' ? CONNECTED : `@${user}`, content, 'json')
-        const current = yield* dropOlderSnapshots(kept.person, kept.file)
-        const report = yield* loadPersonTrakt(db, current, yield* personTraktRows(current))
-        const episodes = yield* mergeTraktEpisodes(
-          db,
-          current,
-          yield* attempt(() => readTraktSnapshotTv(kept.file, content).episodes),
-        )
-        const after = yield* traktFactCounts(db, person.slug)
-        const showsAfter = yield* traktShowCounts(db, person.slug)
-        const done: TraktSync = {
-          ...report,
-          person: person.slug,
-          user,
-          file: kept.file,
-          newFile: kept.new,
-          facts: after,
-          changes: yield* tasteChange(db, person.slug, TRAKT_KIND, taste),
-          newFacts: {
-            ratings: after.ratings - before.ratings,
-            seen: after.seen - before.seen,
-            watchlist: after.watchlist - before.watchlist,
-          },
-          showFacts: showsAfter,
-          newShowFacts: {
-            ratings: showsAfter.ratings - showsBefore.ratings,
-            watchlist: showsAfter.watchlist - showsBefore.watchlist,
-          },
-          episodes,
-          attributions: [TRAKT_ATTRIBUTION],
-          ...(showsFailed !== null && {
-            showsMissing: true,
-            warnings: [showsFailedWarning(person.name, showsFailed)],
-          }),
-        }
-        return done
-      }),
+    return yield* writer.transaction(
+      { author: input.author, message: `sync trakt ${person.slug}: ${user}` },
+      (db) =>
+        Effect.gen(function* () {
+          yield* requireImportTables(db)
+          const before = yield* traktFactCounts(db, person.slug)
+          const showsBefore = yield* traktShowCounts(db, person.slug)
+          const taste = yield* tasteSnapshot(db, person.slug)
+          const kept = yield* storeImport(
+            person,
+            TRAKT_API_KIND,
+            user === 'me' ? CONNECTED : `@${user}`,
+            content,
+            'json',
+          )
+          const current = yield* dropOlderSnapshots(kept.person, kept.file)
+          const report = yield* loadPersonTrakt(
+            db,
+            current,
+            yield* personTraktRows(current),
+          )
+          const episodes = yield* mergeTraktEpisodes(
+            db,
+            current,
+            yield* attempt(
+              () => readTraktSnapshotTv(kept.file, content).episodes,
+            ),
+          )
+          const after = yield* traktFactCounts(db, person.slug)
+          const showsAfter = yield* traktShowCounts(db, person.slug)
+          const done: TraktSync = {
+            ...report,
+            person: person.slug,
+            user,
+            file: kept.file,
+            newFile: kept.new,
+            facts: after,
+            changes: yield* tasteChange(db, person.slug, TRAKT_KIND, taste),
+            newFacts: {
+              ratings: after.ratings - before.ratings,
+              seen: after.seen - before.seen,
+              watchlist: after.watchlist - before.watchlist,
+            },
+            showFacts: showsAfter,
+            newShowFacts: {
+              ratings: showsAfter.ratings - showsBefore.ratings,
+              watchlist: showsAfter.watchlist - showsBefore.watchlist,
+            },
+            episodes,
+            attributions: [TRAKT_ATTRIBUTION],
+            ...(showsFailed !== null && {
+              showsMissing: true,
+              warnings: [showsFailedWarning(person.name, showsFailed)],
+            }),
+          }
+          return done
+        }),
     )
   })
 
 /** Reads the Pessoa's Trakt and keeps it (`sincronizar agora`). */
 export const syncTrakt = (
   input: TraktSyncInput,
-): Effect.Effect<TraktSync, EngineError | SqliteError | GitError, Environment | Sqlite | Run | DataStore | Transport> =>
+): Effect.Effect<
+  TraktSync,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | DataStore | Transport
+> =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
     if (connection === null)
@@ -1080,7 +1323,8 @@ export const syncTrakt = (
       )
     const person = yield* resolvePerson(input.person)
     const typed = input.user?.trim().replace(/^@/, '') || undefined
-    const token = typed === undefined ? yield* tokenOf(connection, person.slug) : null
+    const token =
+      typed === undefined ? yield* tokenOf(connection, person.slug) : null
     if (token !== TRAKT_REVOKED)
       return yield* readTrakt(connection, person, {
         user: typed,
@@ -1103,7 +1347,8 @@ export const syncTrakt = (
     }
   })
 
-const SESSION_WARNING = (name: string) => `Não deu para atualizar o Trakt de ${name}; a Sessão usa o que já estava.`
+const SESSION_WARNING = (name: string) =>
+  `Não deu para atualizar o Trakt de ${name}; a Sessão usa o que já estava.`
 
 /** Before a new Session (#269): reads the Trakt of each Presente who
  * connected hers or has a username, so what she watched yesterday is a
@@ -1112,7 +1357,11 @@ const SESSION_WARNING = (name: string) => `Não deu para atualizar o Trakt de ${
 export const syncAttendeesTrakt = (
   attendees: ReadonlyArray<string>,
   author: Author,
-): Effect.Effect<string[], never, Environment | Sqlite | Run | DataStore | Transport> =>
+): Effect.Effect<
+  string[],
+  never,
+  Environment | Sqlite | Run | DataStore | Transport
+> =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
     if (connection === null) return []
@@ -1121,7 +1370,8 @@ export const syncAttendeesTrakt = (
       const person = yield* Effect.option(resolvePerson(name))
       if (Option.isNone(person)) continue
       const token = yield* tokenOf(connection, person.value.slug)
-      if (token === TRAKT_REVOKED) warnings.push(traktRevokedWarning(person.value.name))
+      if (token === TRAKT_REVOKED)
+        warnings.push(traktRevokedWarning(person.value.name))
       const bearer = token === TRAKT_REVOKED ? null : token
       if (bearer === null && linkedTraktUser(person.value) === null) continue
       const synced = yield* Effect.result(
@@ -1132,11 +1382,13 @@ export const syncAttendeesTrakt = (
         }).pipe(
           Effect.timeoutOrElse({
             duration: '20 seconds',
-            orElse: () => Effect.fail(engineError('source_unavailable', 'timeout')),
+            orElse: () =>
+              Effect.fail(engineError('source_unavailable', 'timeout')),
           }),
         ),
       )
-      if (Result.isFailure(synced)) warnings.push(SESSION_WARNING(person.value.name))
+      if (Result.isFailure(synced))
+        warnings.push(SESSION_WARNING(person.value.name))
       else warnings.push(...(synced.success.warnings ?? []))
     }
     return warnings

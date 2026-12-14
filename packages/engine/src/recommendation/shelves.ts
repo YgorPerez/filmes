@@ -101,7 +101,11 @@ export interface ShelfPage {
   readonly next: number | null
 }
 
-type ShelvesEffect<A> = Effect.Effect<A, EngineError | SqliteError, EngineServices | Run>
+type ShelvesEffect<A> = Effect.Effect<
+  A,
+  EngineError | SqliteError,
+  EngineServices | Run
+>
 
 /** The shelves computed today, per Pessoa, for the life of the process. */
 export class ShelfCache extends Context.Service<
@@ -109,7 +113,11 @@ export class ShelfCache extends Context.Service<
   {
     /** `session` keys the films of today's Session: a Session opened or
      * redone since asks for the shelves again. */
-    readonly get: (person: string, date: string, session: string) => FullShelves | undefined
+    readonly get: (
+      person: string,
+      date: string,
+      session: string,
+    ) => FullShelves | undefined
     /** Keeps `shelves`, and forgets every other day's. */
     readonly set: (shelves: FullShelves, session: string) => void
     /** Drops hers: what she changed shows before the day ends. */
@@ -119,14 +127,20 @@ export class ShelfCache extends Context.Service<
   static readonly layer: Layer.Layer<ShelfCache> = Layer.effect(
     ShelfCache,
     Effect.sync(() => {
-      const kept = new Map<string, { readonly shelves: FullShelves; readonly session: string }>()
+      const kept = new Map<
+        string,
+        { readonly shelves: FullShelves; readonly session: string }
+      >()
       return ShelfCache.of({
         get: (person, date, session) => {
           const found = kept.get(person)
-          return found?.shelves.date === date && found.session === session ? found.shelves : undefined
+          return found?.shelves.date === date && found.session === session
+            ? found.shelves
+            : undefined
         },
         set: (shelves, session) => {
-          for (const [person, old] of kept) if (old.shelves.date !== shelves.date) kept.delete(person)
+          for (const [person, old] of kept)
+            if (old.shelves.date !== shelves.date) kept.delete(person)
           kept.set(shelves.person, { shelves, session })
         },
         forget: (person) => {
@@ -139,17 +153,25 @@ export class ShelfCache extends Context.Service<
 
 /** Her Climas, the most frequent in her last Sessions first (on a tie,
  * the one used last), filled up from `FALLBACK_MOODS`. */
-const moodsOf = (person: string, sessions: ReadonlyArray<SessionSummary>): ShelvesEffect<ReadonlyArray<string>> =>
+const moodsOf = (
+  person: string,
+  sessions: ReadonlyArray<SessionSummary>,
+): ShelvesEffect<ReadonlyArray<string>> =>
   Effect.gen(function* () {
     const counts = new Map<string, number>()
     for (const session of sessions
       .filter((s) => Array.isArray(s.attendees) && s.attendees.includes(person))
       .slice(0, SESSIONS_READ))
-      for (const name of new Set(session.moods)) counts.set(name, (counts.get(name) ?? 0) + 1)
-    const frequent = [...counts].toSorted(([, a], [, b]) => b - a).map(([name]) => name)
+      for (const name of new Set(session.moods))
+        counts.set(name, (counts.get(name) ?? 0) + 1)
+    const frequent = [...counts]
+      .toSorted(([, a], [, b]) => b - a)
+      .map(([name]) => name)
     const { moods } = yield* resolveMoods([...frequent, ...FALLBACK_MOODS])
     const out: string[] = []
-    for (const mood of moods) if (mood.popularity === null && !out.includes(mood.name)) out.push(mood.name)
+    for (const mood of moods)
+      if (mood.popularity === null && !out.includes(mood.name))
+        out.push(mood.name)
     return out.slice(0, MOOD_SHELVES)
   })
 
@@ -158,8 +180,14 @@ const attends = (session: SessionSummary, person: string) =>
 
 /** The films of the Session Hoje shows today: her latest open Session of
  * today, its list and its Hoje é este. */
-const todaySessionFilms = (person: string, sessions: ReadonlyArray<SessionSummary>, today: string): ReadonlyArray<string> => {
-  const open = sessions.find((s) => s.open && s.date === today && attends(s, person))
+const todaySessionFilms = (
+  person: string,
+  sessions: ReadonlyArray<SessionSummary>,
+  today: string,
+): ReadonlyArray<string> => {
+  const open = sessions.find(
+    (s) => s.open && s.date === today && attends(s, person),
+  )
   if (open === undefined) return []
   const listed = Array.isArray(open.recommendation) ? open.recommendation : []
   const films = listed.flatMap((film: unknown) => {
@@ -169,10 +197,12 @@ const todaySessionFilms = (person: string, sessions: ReadonlyArray<SessionSummar
   return open.tonight === null ? films : [open.tonight, ...films]
 }
 
-const capitalized = (name: string) => name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)
+const capitalized = (name: string) =>
+  name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)
 
 /** The films of a shelf's first page. */
-const firstPage = (key: ShelfKey) => (key === 'bet' ? BET_SHELF_SIZE : SHELF_PAGE)
+const firstPage = (key: ShelfKey) =>
+  key === 'bet' ? BET_SHELF_SIZE : SHELF_PAGE
 
 const slugOf = (key: ShelfKey, mood?: string) =>
   key === 'for_you'
@@ -201,7 +231,8 @@ const shelvesIn = (
         slug: slugOf(shelf.key, shelf.mood),
         total: shelf.films.length,
       })
-      for (const film of shelf.films.slice(0, firstPage(shelf.key))) shown.add(film.id)
+      for (const film of shelf.films.slice(0, firstPage(shelf.key)))
+        shown.add(film.id)
     }
     add({
       key: 'for_you',
@@ -238,7 +269,9 @@ const compute = (
     const moods = yield* moodsOf(person, sessions)
     // The Aposta reads her stored Notas previstas when fresh (#1703).
     const stored = yield* freshPredictions(person)
-    const shelves = yield* (yield* Sqlite).read((db) => shelvesIn(db, person, moods, new Set(sessionFilms), stored))
+    const shelves = yield* (yield* Sqlite).read((db) =>
+      shelvesIn(db, person, moods, new Set(sessionFilms), stored),
+    )
     const warnings = [...new Set(yield* (yield* Run).warnings)]
     return { person, date, shelves, warnings }
   })
@@ -267,7 +300,9 @@ const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
 const firstPages = new WeakMap<FullShelves, Shelves>()
 
 /** Her shelves, each with its first page. */
-export const shelves = (request: ShelvesRequest): Effect.Effect<Shelves, EngineError | SqliteError, EngineServices | Run> =>
+export const shelves = (
+  request: ShelvesRequest,
+): Effect.Effect<Shelves, EngineError | SqliteError, EngineServices | Run> =>
   Effect.map(fullShelves(request), (out) => {
     const kept = firstPages.get(out)
     if (kept !== undefined) return kept
@@ -285,17 +320,26 @@ export const shelves = (request: ShelvesRequest): Effect.Effect<Shelves, EngineE
 /** A page of one of her shelves (#1479), from `cursor` on, in the order
  * of `shelves`: its first page with `cursor` 0 and `size` 12 is the row
  * the home opens on. A shelf she has none of today is `not_found`. */
-export const shelfPage = (request: ShelfPageRequest): Effect.Effect<ShelfPage, EngineError | SqliteError, EngineServices | Run> =>
+export const shelfPage = (
+  request: ShelfPageRequest,
+): Effect.Effect<ShelfPage, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
     const size = request.size ?? SHELF_PAGE
     const cursor = request.cursor ?? 0
     if (!SHELF_PAGE_SIZES.includes(size))
-      return yield* engineError('invalid_usage', 'Uma página de Prateleira tem 12 ou 24 filmes.')
+      return yield* engineError(
+        'invalid_usage',
+        'Uma página de Prateleira tem 12 ou 24 filmes.',
+      )
     if (!Number.isInteger(cursor) || cursor < 0 || cursor > SHELF_MAX)
-      return yield* engineError('invalid_usage', `O cursor vai de 0 a ${SHELF_MAX}.`)
+      return yield* engineError(
+        'invalid_usage',
+        `O cursor vai de 0 a ${SHELF_MAX}.`,
+      )
     const out = yield* fullShelves(request)
     const found = out.shelves.find((s) => s.slug === request.shelf)
-    if (found === undefined) return yield* engineError('not_found', 'Esta Prateleira não existe hoje.')
+    if (found === undefined)
+      return yield* engineError('not_found', 'Esta Prateleira não existe hoje.')
     const { films, ...shelf } = found
     const end = cursor + size
     return {
@@ -354,14 +398,22 @@ export interface Tip {
   readonly warnings: ReadonlyArray<string>
 }
 
-type TipEffect<A> = Effect.Effect<A, EngineError | SqliteError, EngineServices | Run>
+type TipEffect<A> = Effect.Effect<
+  A,
+  EngineError | SqliteError,
+  EngineServices | Run
+>
 
 /** A uniform in [0, 1) from 48 bits of the key's SHA-256. */
-const uniform = (key: string): number => createHash('sha256').update(key).digest().readUIntBE(0, 6) / 2 ** 48
+const uniform = (key: string): number =>
+  createHash('sha256').update(key).digest().readUIntBE(0, 6) / 2 ** 48
 
 /** The film of `films` (each at its position) drawn at `u` in [0, 1),
  * position k weighing 1/k. */
-const pick = (films: ReadonlyArray<RecommendedFilm>, u: number): RecommendedFilm => {
+const pick = (
+  films: ReadonlyArray<RecommendedFilm>,
+  u: number,
+): RecommendedFilm => {
   const total = films.reduce((sum, film) => sum + 1 / film.position, 0)
   let edge = u * total
   for (const film of films) {
@@ -372,15 +424,26 @@ const pick = (films: ReadonlyArray<RecommendedFilm>, u: number): RecommendedFilm
 }
 
 /** Where to watch, as Só o que temos takes it. */
-const where = (request: TipRequest, person: string): TipEffect<Pick<ConstraintRequest, 'onlyOurs'>> =>
+const where = (
+  request: TipRequest,
+  person: string,
+): TipEffect<Pick<ConstraintRequest, 'onlyOurs'>> =>
   Effect.gen(function* () {
     const services = request.services ?? []
-    if (request.household === undefined) return services.length === 0 ? {} : { onlyOurs: { services } }
+    if (request.household === undefined)
+      return services.length === 0 ? {} : { onlyOurs: { services } }
     if (services.length > 0)
-      return yield* engineError('invalid_usage', 'a Dica é nos Serviços de uma Casa ou em `services`, não nos dois')
+      return yield* engineError(
+        'invalid_usage',
+        'a Dica é nos Serviços de uma Casa ou em `services`, não nos dois',
+      )
     const dono = yield* resolvePerson('dono')
     const household = yield* visible(request.household, dono)
-    if (!household.members.includes(person)) return yield* engineError('unknown_household', `nenhuma Casa '${request.household}'`)
+    if (!household.members.includes(person))
+      return yield* engineError(
+        'unknown_household',
+        `nenhuma Casa '${request.household}'`,
+      )
     return {
       onlyOurs: { services: household.services, household: household.slug },
     }
@@ -393,7 +456,8 @@ const moodOf = (name: string | undefined) =>
     if (name === undefined) return { request: {}, moods: [] as string[] }
     const { moods, warnings } = yield* resolveMoods([name])
     const mood = moods[0]
-    if (mood === undefined) return yield* engineError('invalid_usage', warnings[0] ?? name)
+    if (mood === undefined)
+      return yield* engineError('invalid_usage', warnings[0] ?? name)
     return {
       request: mood.popularity === null ? { onlyMoods: [mood.name] } : {},
       moods: [mood.name],
@@ -401,7 +465,10 @@ const moodOf = (name: string | undefined) =>
   })
 
 /** The first `TIP_POOL` films of her Recomendação for what she asked. */
-const pool = (request: TipRequest, person: string): TipEffect<ReadonlyArray<RecommendedFilm>> =>
+const pool = (
+  request: TipRequest,
+  person: string,
+): TipEffect<ReadonlyArray<RecommendedFilm>> =>
   Effect.gen(function* () {
     const mood = yield* moodOf(request.mood)
     const constraints = yield* readConstraints({

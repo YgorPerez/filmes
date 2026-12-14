@@ -4,7 +4,11 @@ import { dirname, join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { Effect } from 'effect'
 import { isIsoDate } from '../compat/text.ts'
-import { Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
@@ -96,7 +100,8 @@ const parseDump = (source: string): EmbeddingsDump => {
     )
       throw new Error(`${where(at + 1)}: filme inválido`)
     const bytes = Buffer.from(film['vector'], 'base64')
-    if (bytes.length !== dims) throw new Error(`${where(at + 1)}: vetor de ${bytes.length} dimensões`)
+    if (bytes.length !== dims)
+      throw new Error(`${where(at + 1)}: vetor de ${bytes.length} dimensões`)
     return {
       tconst: film['tconst'],
       textHash: film['text_hash'],
@@ -128,7 +133,11 @@ const formatDump = (dump: EmbeddingsDump): string =>
           tconst: film.tconst,
           text_hash: film.textHash,
           date: film.date,
-          vector: Buffer.from(film.values.buffer, film.values.byteOffset, film.values.length).toString('base64'),
+          vector: Buffer.from(
+            film.values.buffer,
+            film.values.byteOffset,
+            film.values.length,
+          ).toString('base64'),
         }),
       ),
   ]
@@ -144,17 +153,29 @@ const manifestDumps = (versions: string): Record<string, unknown> => {
 
 /** The manifest's pin of the dump while its file is in the catalog: what
  * `update` keeps, since no download makes it. */
-export const keptEmbeddings = (versions: string, catalog: string): PinnedDump | undefined => {
+export const keptEmbeddings = (
+  versions: string,
+  catalog: string,
+): PinnedDump | undefined => {
   const pin = manifestDumps(versions)[EMBEDDINGS]
   if (!isRecord(pin) || typeof pin['sha256'] !== 'string') return undefined
-  return existsSync(join(catalog, pin['sha256'], EMBEDDINGS)) ? (pin as unknown as PinnedDump) : undefined
+  return existsSync(join(catalog, pin['sha256'], EMBEDDINGS))
+    ? (pin as unknown as PinnedDump)
+    : undefined
 }
 
 /** The pinned dump, without checking its SHA-256 (the rebuild does). */
-const readPinned = (versions: string, catalog: string): EmbeddingsDump | undefined => {
+const readPinned = (
+  versions: string,
+  catalog: string,
+): EmbeddingsDump | undefined => {
   const pin = keptEmbeddings(versions, catalog)
   if (pin === undefined) return undefined
-  return parseDump(gunzipSync(readFileSync(join(catalog, pin.sha256, EMBEDDINGS))).toString('utf8'))
+  return parseDump(
+    gunzipSync(readFileSync(join(catalog, pin.sha256, EMBEDDINGS))).toString(
+      'utf8',
+    ),
+  )
 }
 
 /** What a batch of vectors starts from: the database, the sources' cache,
@@ -168,7 +189,9 @@ export const embeddingsPlan: Effect.Effect<
     readonly minRating: number
     readonly today: string
     /** The pinned dump's model and films; none without a dump. */
-    readonly pinned: { readonly model: string; readonly films: ReadonlyArray<string> } | undefined
+    readonly pinned:
+      | { readonly model: string; readonly films: ReadonlyArray<string> }
+      | undefined
   },
   EngineError,
   Environment | Run
@@ -186,24 +209,35 @@ export const embeddingsPlan: Effect.Effect<
     minVotes: environment.weights.catalog.min_votes,
     minRating: environment.weights.catalog.min_imdb_rating,
     today: (yield* Run).today,
-    pinned: pinned === undefined ? undefined : { model: pinned.model, films: pinned.films.map((f) => f.tconst) },
+    pinned:
+      pinned === undefined
+        ? undefined
+        : { model: pinned.model, films: pinned.films.map((f) => f.tconst) },
   }
 })
 
 /** The vectors, refused when one is out of shape or of another size than
  * the others. */
-const checkVectors = (model: string, vectors: ReadonlyArray<EmbeddingVector>): Effect.Effect<number, EngineError> =>
+const checkVectors = (
+  model: string,
+  vectors: ReadonlyArray<EmbeddingVector>,
+): Effect.Effect<number, EngineError> =>
   Effect.gen(function* () {
     if (model.trim() === '') return yield* invalid('modelo vazio')
     if (vectors.length === 0) return yield* invalid('nenhum vetor')
     const dims = vectors[0]!.vector.length
     const seen = new Set<string>()
     for (const { tconst, textHash, vector } of vectors) {
-      if (!IMDB_ID.test(tconst)) return yield* invalid(`ID do IMDb inválido: ${tconst}`)
+      if (!IMDB_ID.test(tconst))
+        return yield* invalid(`ID do IMDb inválido: ${tconst}`)
       if (seen.has(tconst)) return yield* invalid(`${tconst} repetido`)
       seen.add(tconst)
       if (textHash === '') return yield* invalid(`${tconst} sem text_hash`)
-      if (dims === 0 || vector.length !== dims || !vector.every((value) => Number.isFinite(value)))
+      if (
+        dims === 0 ||
+        vector.length !== dims ||
+        !vector.every((value) => Number.isFinite(value))
+      )
         return yield* invalid(`vetor de ${tconst} fora do formato`)
     }
     return dims
@@ -220,7 +254,9 @@ const quantize = (
     readonly floats: ReadonlyArray<number>
   }>,
 ): Pick<EmbeddingsDump, 'scales' | 'films'> => {
-  const scales = Array.from({ length: dims }, (_, d) => Math.max(0, ...films.map((film) => Math.abs(film.floats[d]!))))
+  const scales = Array.from({ length: dims }, (_, d) =>
+    Math.max(0, ...films.map((film) => Math.abs(film.floats[d]!))),
+  )
   return {
     scales,
     films: films.map((film) => ({
@@ -228,7 +264,12 @@ const quantize = (
       textHash: film.textHash,
       date: film.date,
       values: Int8Array.from(film.floats, (value, d) =>
-        scales[d] === 0 ? 0 : Math.max(-127, Math.min(127, Math.round((value / scales[d]!) * 127))),
+        scales[d] === 0
+          ? 0
+          : Math.max(
+              -127,
+              Math.min(127, Math.round((value / scales[d]!) * 127)),
+            ),
       ),
     })),
   }
@@ -249,7 +290,11 @@ interface EmbeddingsMerged {
 
 /** The kept films of the pinned dump, dequantized, without the ones the
  * new vectors replace, then the new vectors dated today. */
-const mergedFilms = (kept: ReturnType<typeof readPinned> | undefined, vectors: ReadonlyArray<EmbeddingVector>, today: string) => {
+const mergedFilms = (
+  kept: ReturnType<typeof readPinned> | undefined,
+  vectors: ReadonlyArray<EmbeddingVector>,
+  today: string,
+) => {
   const incoming = new Set(vectors.map((v) => v.tconst))
   return [
     ...(kept?.films ?? [])
@@ -258,7 +303,10 @@ const mergedFilms = (kept: ReturnType<typeof readPinned> | undefined, vectors: R
         tconst: film.tconst,
         textHash: film.textHash,
         date: film.date,
-        floats: Array.from(film.values, (value, d) => (value / 127) * kept!.scales[d]!),
+        floats: Array.from(
+          film.values,
+          (value, d) => (value / 127) * kept!.scales[d]!,
+        ),
       })),
     ...vectors.map((vector) => ({
       tconst: vector.tconst,
@@ -312,7 +360,9 @@ export const mergeEmbeddings = (request: {
     })
     const kept = previous?.model === request.model ? previous : undefined
     if (kept !== undefined && kept.dims !== dims)
-      return yield* invalid(`${request.model} tem ${kept.dims} dimensões no dump, e os vetores têm ${dims}`)
+      return yield* invalid(
+        `${request.model} tem ${kept.dims} dimensões no dump, e os vetores têm ${dims}`,
+      )
     const films = mergedFilms(kept, request.vectors, today)
     const bytes = gzipSync(
       formatDump({
@@ -354,12 +404,27 @@ export const loadEmbeddings = (
 ): Effect.Effect<void, EngineError | SqliteError> =>
   Effect.gen(function* () {
     if (dump === undefined)
-      return yield* Effect.logWarning(`${EMBEDDINGS} ausente no manifesto: o rebuild segue sem os vetores do enredo`)
+      return yield* Effect.logWarning(
+        `${EMBEDDINGS} ausente no manifesto: o rebuild segue sem os vetores do enredo`,
+      )
     const parsed = yield* Effect.try({
-      try: () => parseDump(gunzipSync(readFileSync(dumpPath(catalog, EMBEDDINGS, dump))).toString('utf8')),
-      catch: (error) => engineError('invalid_catalog', error instanceof Error ? error.message : String(error)),
+      try: () =>
+        parseDump(
+          gunzipSync(
+            readFileSync(dumpPath(catalog, EMBEDDINGS, dump)),
+          ).toString('utf8'),
+        ),
+      catch: (error) =>
+        engineError(
+          'invalid_catalog',
+          error instanceof Error ? error.message : String(error),
+        ),
     })
-    const films = new Set((yield* db.all("SELECT id FROM filmes WHERE kind = 'film'")).map((row) => text(row, 'id')))
+    const films = new Set(
+      (yield* db.all("SELECT id FROM filmes WHERE kind = 'film'")).map((row) =>
+        text(row, 'id'),
+      ),
+    )
     yield* db.run(
       'INSERT INTO modelos_de_vetor (modelo, dimensoes, escalas) VALUES (?, ?, ?)',
       parsed.model,
@@ -371,7 +436,15 @@ export const loadEmbeddings = (
       (function* () {
         for (const film of parsed.films)
           if (films.has(film.tconst))
-            yield [film.tconst, parsed.model, new Uint8Array(film.values.buffer, film.values.byteOffset, film.values.length)]
+            yield [
+              film.tconst,
+              parsed.model,
+              new Uint8Array(
+                film.values.buffer,
+                film.values.byteOffset,
+                film.values.length,
+              ),
+            ]
       })(),
     )
   })

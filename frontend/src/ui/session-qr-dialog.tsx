@@ -12,7 +12,9 @@ import { PARTICIPATION, SESSION_QR } from './billboard-lines'
  * with a quiet zone of 2 modules on paper. */
 function qrPath(url: string) {
   const { data, size } = encode(url, { ecc: 'M', border: 2 })
-  const squares = data.flatMap((row, y) => row.flatMap((dark, x) => (dark ? [`M${x} ${y}h1v1h-1z`] : [])))
+  const squares = data.flatMap((row, y) =>
+    row.flatMap((dark, x) => (dark ? [`M${x} ${y}h1v1h-1z`] : [])),
+  )
   return { d: squares.join(''), size }
 }
 
@@ -51,7 +53,15 @@ function JoinCode({ url, code }: { url: string; code: string }) {
 }
 
 /** Opens as a modal once mounted; Esc and Fechar close it. */
-export function QrDialog({ url, code, onClose }: { url: string; code: string | null; onClose: () => void }) {
+export function QrDialog({
+  url,
+  code,
+  onClose,
+}: {
+  url: string
+  code: string | null
+  onClose: () => void
+}) {
   const heading = useId()
   const dialog = useRef<HTMLDialogElement | null>(null)
   return (
@@ -77,7 +87,12 @@ export function QrDialog({ url, code, onClose }: { url: string; code: string | n
         </div>
         {code && <JoinCode url={url} code={code} />}
         {/* For whoever is not in the room (#655). */}
-        <ShareButton url={url} title={PARTICIPATION.shareTitle} text={PARTICIPATION.shareText} className={buttonVariants({ variant: 'option' })} />
+        <ShareButton
+          url={url}
+          title={PARTICIPATION.shareTitle}
+          text={PARTICIPATION.shareText}
+          className={buttonVariants({ variant: 'option' })}
+        />
         {/* The link itself, to open or long-press and copy; it left the
             ⋯ menu (#1037). */}
         <AppLink href={url} className={buttonVariants({ variant: 'link' })}>
@@ -85,7 +100,11 @@ export function QrDialog({ url, code, onClose }: { url: string; code: string | n
         </AppLink>
         {/* A button, not a `method="dialog"` form: on the web the dialog
             sits inside the Cartaz's form. */}
-        <button type="button" className={buttonVariants({ variant: 'option' })} onClick={() => dialog.current?.close()}>
+        <button
+          type="button"
+          className={buttonVariants({ variant: 'option' })}
+          onClick={() => dialog.current?.close()}
+        >
           {SESSION_QR.close}
         </button>
       </div>

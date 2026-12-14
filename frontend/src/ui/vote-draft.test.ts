@@ -1,10 +1,29 @@
 // @vitest-environment happy-dom
 import { describe, afterEach, expect, it, vi, test } from 'vite-plus/test'
-import { draftKey, readDraft, writeDraft, BATCH_SIZE, afterDeck, afterUndo, batchOf, noChanges } from './vote-sides'
+import {
+  draftKey,
+  readDraft,
+  writeDraft,
+  BATCH_SIZE,
+  afterDeck,
+  afterUndo,
+  batchOf,
+  noChanges,
+} from './vote-sides'
 import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query'
 import { cursorListQuery } from './social-queries'
-import { parseDraft, undoLast, withRating, withSkipped, withoutRating } from './import-status'
-import { mergeRequestDraft, parseRequestDraft, type RequestDraft } from './request-summary'
+import {
+  parseDraft,
+  undoLast,
+  withRating,
+  withSkipped,
+  withoutRating,
+} from './import-status'
+import {
+  mergeRequestDraft,
+  parseRequestDraft,
+  type RequestDraft,
+} from './request-summary'
 
 describe('vote-draft', () => {
   // The swipe in progress kept across a reload (#967).
@@ -36,7 +55,10 @@ describe('vote-draft', () => {
     expect(readDraft('k', ['a'])).toEqual(none)
     localStorage.setItem('k', JSON.stringify({ a: 'maybe' }))
     expect(readDraft('k', ['a'])).toEqual(none)
-    localStorage.setItem('k', JSON.stringify({ a: { vote: 'maybe', rewatch: 1 } }))
+    localStorage.setItem(
+      'k',
+      JSON.stringify({ a: { vote: 'maybe', rewatch: 1 } }),
+    )
     expect(readDraft('k', ['a'])).toEqual(none)
   })
 
@@ -123,7 +145,9 @@ describe('vote-refill', () => {
     current = 'predicted'
     await observer.refetch()
 
-    const films = observer.getCurrentResult().data!.pages.flatMap((page) => page?.films ?? [])
+    const films = observer
+      .getCurrentResult()
+      .data!.pages.flatMap((page) => page?.films ?? [])
     expect(films).toEqual(['f', 'c', 'a', 'e'])
     client.clear()
   })
@@ -145,7 +169,13 @@ describe('vote-refill', () => {
   describe('batchOf (#1586)', () => {
     test('5 films of her round she does not have yet, in its order', () => {
       const round = films('a', 'b', 'c', 'd', 'e', 'f', 'g', 'h')
-      expect(batchOf(round, films('b', 'x')).map((f) => f.id)).toEqual(['a', 'c', 'd', 'e', 'f'])
+      expect(batchOf(round, films('b', 'x')).map((f) => f.id)).toEqual([
+        'a',
+        'c',
+        'd',
+        'e',
+        'f',
+      ])
       expect(BATCH_SIZE).toBe(5)
       expect(batchOf(films('a'), films('a'))).toEqual([])
     })
@@ -172,7 +202,12 @@ describe('vote-refill', () => {
   describe('afterUndo (#1586)', () => {
     test('a card that came in its place and she has not reached goes', () => {
       const deck = films('a', 'b', 'c', 'r', 'd')
-      expect(afterUndo(deck, 3, 3, ['r']).films.map((f) => f.id)).toEqual(['a', 'b', 'c', 'd'])
+      expect(afterUndo(deck, 3, 3, ['r']).films.map((f) => f.id)).toEqual([
+        'a',
+        'b',
+        'c',
+        'd',
+      ])
       // Reached already: it stays.
       expect(afterUndo(deck, 4, 3, ['r']).films).toBe(deck)
     })
@@ -266,7 +301,9 @@ describe('rating-draft', () => {
     })
 
     it('adds shortcut seeds to the saved values without removing existing ones', () => {
-      expect(mergeRequestDraft(draft, { similar: 'tt1,tt2', people: 'iara' })).toEqual({
+      expect(
+        mergeRequestDraft(draft, { similar: 'tt1,tt2', people: 'iara' }),
+      ).toEqual({
         controls: [
           { name: 'pedido', value: 'uma comédia' },
           { name: 'parecido', value: 'tt1,tt2' },

@@ -45,7 +45,14 @@ import {
   TMDB_COLLECTION_WORDING,
 } from '../../evidence/wording.ts'
 import { FILMES_SOURCE, WATCHLIST_SERVICES } from '../../people/people.ts'
-import { text, kindOf, num, numOrNull, textOrNull, LINK_PREDICATE } from '../../sqlite/row.ts'
+import {
+  text,
+  kindOf,
+  num,
+  numOrNull,
+  textOrNull,
+  LINK_PREDICATE,
+} from '../../sqlite/row.ts'
 import {
   candidatesJson,
   type Signal,
@@ -62,7 +69,12 @@ import { factId, pyFloat, pyInt, pythonError } from '../../compat/text.ts'
 import { SEEN_AGAINST } from '../../people/actions.ts'
 import { Environment, engineError } from '../../runtime/EngineError.ts'
 import type { Row } from '../../sqlite/Sqlite.ts'
-import { displayTitleSql, labelAsIs, portugueseLabelSql, type GenreLabel } from '../../catalog/title.ts'
+import {
+  displayTitleSql,
+  labelAsIs,
+  portugueseLabelSql,
+  type GenreLabel,
+} from '../../catalog/title.ts'
 import { predictRatings } from '../similarity.ts'
 import { pyStrValue, type YamlMapping } from '../../data/yaml.ts'
 import { readSession, sessionIds } from '../../sessions/file.ts'
@@ -87,7 +99,12 @@ const wording = (list: string, at = 'na '): PluralWording => ({
 /** Each import's line, by the start of its `fato_id`; another CSV's
  * (#645) names no site. */
 const LINE: Readonly<Record<string, PluralWording>> = {
-  ...Object.fromEntries(Object.entries(WATCHLIST_SERVICES).map(([key, name]) => [key, wording(`lista do ${name}`)])),
+  ...Object.fromEntries(
+    Object.entries(WATCHLIST_SERVICES).map(([key, name]) => [
+      key,
+      wording(`lista do ${name}`),
+    ]),
+  ),
   csv: wording('numa lista importada', ''),
 }
 
@@ -96,7 +113,11 @@ const OWN = wording(`sua lista do ${FILMES_SOURCE}`)
 const OTHERS = wording(`lista do ${FILMES_SOURCE}`)
 
 /** The plurals of the watchlist's lines. */
-export const WATCHLIST_PLURALS: ReadonlyArray<PluralWording> = [...Object.values(LINE), OWN, OTHERS]
+export const WATCHLIST_PLURALS: ReadonlyArray<PluralWording> = [
+  ...Object.values(LINE),
+  OWN,
+  OTHERS,
+]
 
 /** The line of a row, by its fato_id and its Fonte. */
 const lineOf = (factId: string, source: string): PluralWording | undefined => {
@@ -227,7 +248,10 @@ const seen: Signal = {
     ),
 }
 
-export const AwardsToml = Schema.Record(Schema.String, Schema.Struct({ win: Schema.String, nomination: Schema.String }))
+export const AwardsToml = Schema.Record(
+  Schema.String,
+  Schema.Struct({ win: Schema.String, nomination: Schema.String }),
+)
 
 export const AWARDS_TABLE = 'awards'
 
@@ -239,7 +263,10 @@ export const awards: Signal = {
       const weights = round.weights.awards
       if (round.candidates.size === 0) return []
 
-      const labels = yield* (yield* Environment).readConfig('awards', AwardsToml)
+      const labels = yield* (yield* Environment).readConfig(
+        'awards',
+        AwardsToml,
+      )
       const rows = yield* round.db.all(
         `SELECT filme_id, entidade_id, predicado, fato_id, fonte, data
            FROM arestas
@@ -305,7 +332,10 @@ export const curatedLists: Signal = {
       const weights = round.weights.curated_lists
       if (round.candidates.size === 0) return []
 
-      const lists = yield* (yield* Environment).readConfig('curated_lists', CuratedListsToml)
+      const lists = yield* (yield* Environment).readConfig(
+        'curated_lists',
+        CuratedListsToml,
+      )
       const candidates = JSON.stringify([...round.candidates.keys()])
       // A film with the festival's top prize, won or nominated, already
       // says it competed there: winning implies competing.
@@ -314,8 +344,12 @@ export const curatedLists: Signal = {
           `SELECT filme_id, entidade_id FROM arestas
             WHERE predicado IN ('premio', 'indicacao')
               AND entidade_id IN (SELECT value FROM json_each(?))`,
-          JSON.stringify(Object.values(lists).flatMap((list) => list.top_prize ?? [])),
-        )).map((row) => `${String(row['filme_id'])} ${String(row['entidade_id'])}`),
+          JSON.stringify(
+            Object.values(lists).flatMap((list) => list.top_prize ?? []),
+          ),
+        )).map(
+          (row) => `${String(row['filme_id'])} ${String(row['entidade_id'])}`,
+        ),
       )
       const rows = yield* round.db.all(
         `SELECT filme_id, entidade_id, fato_id, fonte, data
@@ -337,7 +371,11 @@ export const curatedLists: Signal = {
         const list = lists[listId]!
         const seen = byFilm.get(filmId) ?? new Set<string>()
         if (seen.has(listId)) continue
-        if (list.top_prize !== undefined && prizes.has(`${filmId} ${list.top_prize}`)) continue
+        if (
+          list.top_prize !== undefined &&
+          prizes.has(`${filmId} ${list.top_prize}`)
+        )
+          continue
         // The first line carries the whole bonus, however many lists match.
         lines.push(
           makeEvidence({
@@ -489,10 +527,17 @@ ORDER BY v.vizinho_id, v.fato_id
 const neighborSeed = (round: Round, person: string, row: Row) => {
   const kind = kindOf(text(row, 'nota_tipo')) as SeedKind
   const rating = num(row, 'nota')
-  const [strength, direction] = seedStrength(kind, scaleOf(round, person), rating, text(row, 'nota_data'), round.today, {
-    fromFeedback: textOrNull(row, 'sessao') !== null,
-    pairwise: num(row, 'par_a_par') === 1,
-  })
+  const [strength, direction] = seedStrength(
+    kind,
+    scaleOf(round, person),
+    rating,
+    text(row, 'nota_data'),
+    round.today,
+    {
+      fromFeedback: textOrNull(row, 'sessao') !== null,
+      pairwise: num(row, 'par_a_par') === 1,
+    },
+  )
   if (direction < 0) return null
   const film = filmText(text(row, 'titulo'), numOrNull(row, 'ano'))
   return {
@@ -500,7 +545,12 @@ const neighborSeed = (round: Round, person: string, row: Row) => {
     film,
     opening: `${seedText(kind, rating, film)}${ownScaleText(kind, rating, [strength, direction])}`,
     belowCut: belowNeighborhoodCut(kind, rating),
-    decay: seedDecay(kind, text(row, 'nota_data'), round.today, round.weights.rating_decay),
+    decay: seedDecay(
+      kind,
+      text(row, 'nota_data'),
+      round.today,
+      round.weights.rating_decay,
+    ),
   }
 }
 
@@ -517,7 +567,8 @@ const neighbors: Signal = {
           person,
           row,
           seed.strength,
-          (base, both) => `${seed.opening}; ${neighborhoodText(base, both, seed.belowCut)}`,
+          (base, both) =>
+            `${seed.opening}; ${neighborhoodText(base, both, seed.belowCut)}`,
           seed.decay,
         )
       })
@@ -542,7 +593,9 @@ const tasteNeighbors: Signal = {
     Effect.gen(function* () {
       const { weight, neutral_band } = round.weights.taste_neighbors
       if (!weight) return []
-      const origin = yield* round.db.get('SELECT fonte, data FROM fonte_gosto_movielens LIMIT 1')
+      const origin = yield* round.db.get(
+        'SELECT fonte, data FROM fonte_gosto_movielens LIMIT 1',
+      )
       if (origin === undefined) return []
       const out: Evidence[] = []
       for (const [filmId, p] of yield* predictRatings(round, person)) {
@@ -608,7 +661,11 @@ const tmdbRecommendations: Signal = {
   module: 'recomendacoes_tmdb',
   forPerson: (round, person) =>
     Effect.gen(function* () {
-      const rows = yield* round.db.all(RECOMMENDATIONS, person, candidatesJson(round))
+      const rows = yield* round.db.all(
+        RECOMMENDATIONS,
+        person,
+        candidatesJson(round),
+      )
       return rows.flatMap((row) => evidence(round, person, row))
     }),
 }
@@ -627,7 +684,10 @@ const group: Signal = {
   module: 'grupo',
   forFilm: (round) =>
     Effect.gen(function* () {
-      const axes = yield* (yield* Environment).readConfig('group_alone', GroupAloneToml)
+      const axes = yield* (yield* Environment).readConfig(
+        'group_alone',
+        GroupAloneToml,
+      )
       const inGroup = round.attendees.length > 1
       const tags = (inGroup ? axes.group : axes.alone) ?? []
       return yield* strongest(
@@ -742,7 +802,10 @@ const groupPick: Signal = {
       const rows = yield* round.db.all(PICKS, person)
       if (rows.length === 0) return []
       const rated = new Set(
-        (yield* round.db.all('SELECT filme_id FROM notas_vigentes WHERE pessoa = ?', person)).map((row) => text(row, 'filme_id')),
+        (yield* round.db.all(
+          'SELECT filme_id FROM notas_vigentes WHERE pessoa = ?',
+          person,
+        )).map((row) => text(row, 'filme_id')),
       )
       const titles = new Map<string, string[]>()
       for (const row of rows) {
@@ -759,11 +822,19 @@ const groupPick: Signal = {
           film: filmText(text(row, 'titulo'), numOrNull(row, 'ano')),
         })
       }
-      const neighbors = yield* round.db.all(GroupNEIGHBORS, JSON.stringify([...seeds.keys()]), candidatesJson(round))
+      const neighbors = yield* round.db.all(
+        GroupNEIGHBORS,
+        JSON.stringify([...seeds.keys()]),
+        candidatesJson(round),
+      )
       return neighbors.flatMap((row) => {
         const seed = seeds.get(text(row, 'semente'))!
-        return neighborEvidence(round, person, row, groupPickStrength(), (base, both) =>
-          groupPickText(seed.titles, seed.film, base, both),
+        return neighborEvidence(
+          round,
+          person,
+          row,
+          groupPickStrength(),
+          (base, both) => groupPickText(seed.titles, seed.film, base, both),
         )
       })
     }),
@@ -792,8 +863,14 @@ const swapsOf = (round: Round, front: YamlMapping) =>
     const date = pyStrValue(front.get('date') ?? null)
     const { days } = round.weights.recent_swaps
     const attendees = [...everyAttendee(front)]
-    if (!withinDays(date, round.today, days) || !attendees.some((p) => round.attendees.includes(p))) return []
-    const swaps = [...explicitSwapsOf(front)].filter((id) => round.candidates.has(id))
+    if (
+      !withinDays(date, round.today, days) ||
+      !attendees.some((p) => round.attendees.includes(p))
+    )
+      return []
+    const swaps = [...explicitSwapsOf(front)].filter((id) =>
+      round.candidates.has(id),
+    )
     if (swaps.length === 0) return []
     const seen = yield* round.db.all(
       `SELECT DISTINCT filme_id FROM ja_vistos
@@ -815,20 +892,26 @@ const recentSwapCounts = (round: Round) =>
     const ids = yield* sessionIds.pipe(Effect.orElseSucceed(() => []))
     for (const id of ids) {
       if (id === round.session) continue
-      const session = yield* readSession(id).pipe(Effect.orElseSucceed(() => null))
+      const session = yield* readSession(id).pipe(
+        Effect.orElseSucceed(() => null),
+      )
       if (session === null) continue
       for (const swap of yield* swapsOf(round, session.frontmatter)) {
         const before = counts.get(swap.id)
         counts.set(swap.id, {
           sessions: (before?.sessions ?? 0) + 1,
-          date: before !== undefined && before.date > swap.date ? before.date : swap.date,
+          date:
+            before !== undefined && before.date > swap.date
+              ? before.date
+              : swap.date,
         })
       }
     }
     return counts
   })
 
-const sessionsText = (n: number) => (n === 1 ? 'trocado em 1 Sessão recente' : `trocado em ${n} Sessões recentes`)
+const sessionsText = (n: number) =>
+  n === 1 ? 'trocado em 1 Sessão recente' : `trocado em ${n} Sessões recentes`
 
 const recentSwaps: Signal = {
   module: 'trocado_recente',
@@ -868,7 +951,9 @@ const recentSwaps: Signal = {
  * The chip then gives way to the slider's line: the larger bonus counts,
  * not the sum, and a step pulling to the Clima is at least the chip's. */
 const pulledBySlider = (round: Round, m: Mood): boolean =>
-  SLIDERS.some((slider) => slider.pulls?.(round.panel.get(slider.name) ?? 0, m) === true)
+  SLIDERS.some(
+    (slider) => slider.pulls?.(round.panel.get(slider.name) ?? 0, m) === true,
+  )
 
 const mood: Signal = {
   module: 'clima',
@@ -883,7 +968,8 @@ const mood: Signal = {
     return Effect.map(
       Effect.forEach(moods, (m) =>
         Effect.map(moodLines(round, m), (lines) => {
-          if (!refill?.moods.some((extra) => extra.name === m.name)) return lines
+          if (!refill?.moods.some((extra) => extra.name === m.name))
+            return lines
           const repeated = requested.has(m.name)
           return lines.flatMap((line) => {
             if (refill.kept(line.filmId)) return repeated ? [line] : []
@@ -905,7 +991,9 @@ const panel: Signal = {
   forFilm: (round) =>
     Effect.map(
       Effect.forEach(SLIDERS, (slider) =>
-        slider.forFilm === undefined ? Effect.succeed([]) : slider.forFilm(round, round.panel.get(slider.name) ?? 0),
+        slider.forFilm === undefined
+          ? Effect.succeed([])
+          : slider.forFilm(round, round.panel.get(slider.name) ?? 0),
       ),
       (lines) => lines.flat(),
     ),
@@ -940,7 +1028,9 @@ const panel: Signal = {
 // through here (`stated.ts`) and takes no elo weight.
 
 /** How each link reads. `seed` null: the link makes no seed Evidence. */
-const WORDING: Readonly<Record<Link, { readonly seed: string | null; readonly node: string }>> = {
+const WORDING: Readonly<
+  Record<Link, { readonly seed: string | null; readonly node: string }>
+> = {
   director: { seed: 'também de {}', node: 'dirigido por {}' },
   writer: { seed: 'também escrito por {}', node: 'escrito por {}' },
   cast: { seed: 'também com {}', node: 'com {} no elenco' },
@@ -963,7 +1053,8 @@ const LIST_MAX = 3
 const GENRES = (film: string): string =>
   `(SELECT group_concat(g.genero, ',') FROM generos_imdb g WHERE g.filme_id = ${film}) AS generos`
 
-const genresOf = (row: Row): ReadonlyArray<string> => textOrNull(row, 'generos')?.split(',') ?? []
+const genresOf = (row: Row): ReadonlyArray<string> =>
+  textOrNull(row, 'generos')?.split(',') ?? []
 
 const SEED_COLUMNS = `n.filme_id,
        n.fato_id AS nota_fato, n.nota, n.data AS nota_data, n.fonte AS nota_fonte,
@@ -1047,7 +1138,8 @@ ORDER BY c.filme_id, c.entidade_id
  * loses. */
 const BY_ENTITY_MAX = 2000
 
-const fill = (template: string, entity: string): string => template.replace('{}', () => entity)
+const fill = (template: string, entity: string): string =>
+  template.replace('{}', () => entity)
 
 /** A high seed: a Nota by its percentile, a stated rating by its value. A
  * pairwise answer's Nota is weak (`seedStrength`), so never high. */
@@ -1067,15 +1159,24 @@ export const HIGH_RATINGS_PLURAL: PluralWording = {
  * (#509) or, with both, titles. */
 const titleNoun = (high: ReadonlyArray<Row>, n: number): string => {
   const kinds = new Set(high.map((s) => text(s, 'kind')))
-  const [one, many] = kinds.size > 1 ? ['título', 'títulos'] : kinds.has('show') ? ['série', 'séries'] : ['filme', 'filmes']
+  const [one, many] =
+    kinds.size > 1
+      ? ['título', 'títulos']
+      : kinds.has('show')
+        ? ['série', 'séries']
+        : ['filme', 'filmes']
   return n === 1 ? one : many
 }
 
 const highRatings = (high: ReadonlyArray<Row>): string => {
   const n = high.length
-  const films = high.slice(0, LIST_MAX).map((s) => filmText(text(s, 'titulo'), numOrNull(s, 'ano')))
+  const films = high
+    .slice(0, LIST_MAX)
+    .map((s) => filmText(text(s, 'titulo'), numOrNull(s, 'ano')))
   const start = `como ${n} ${titleNoun(high, n)}${HIGH_RATINGS_PLURAL.one}`
-  return n > LIST_MAX ? `${start}, entre eles ${listText(films)}` : `${start}: ${listText(films)}`
+  return n > LIST_MAX
+    ? `${start}, entre eles ${listText(films)}`
+    : `${start}: ${listText(films)}`
 }
 
 /** One link, as the Evidence of its edges reads it. */
@@ -1111,16 +1212,28 @@ interface EvidenceOutput {
   readonly seeds: Map<string, Evidence>
 }
 
-const seedEvidence = (path: LinkPath, edge: Edge, seedTemplate: string, s: Row): Evidence => {
+const seedEvidence = (
+  path: LinkPath,
+  edge: Edge,
+  seedTemplate: string,
+  s: Row,
+): Evidence => {
   const { round, person, scale, link, weight } = path
   const { today, weights } = round
   const kind = kindOf(text(s, 'nota_tipo')) as SeedKind
   const rating = num(s, 'nota')
   const date = text(s, 'nota_data')
-  const [seedStrengthValue, direction] = seedStrength(kind, scale, rating, date, today, {
-    fromFeedback: textOrNull(s, 'nota_sessao') !== null,
-    pairwise: num(s, 'par_a_par') === 1,
-  })
+  const [seedStrengthValue, direction] = seedStrength(
+    kind,
+    scale,
+    rating,
+    date,
+    today,
+    {
+      fromFeedback: textOrNull(s, 'nota_sessao') !== null,
+      pairwise: num(s, 'par_a_par') === 1,
+    },
+  )
   const start =
     seedText(kind, rating, filmText(text(s, 'titulo'), numOrNull(s, 'ano'))) +
     ownScaleText(kind, rating, [seedStrengthValue, direction])
@@ -1130,11 +1243,18 @@ const seedEvidence = (path: LinkPath, edge: Edge, seedTemplate: string, s: Row):
     text: `${start}, ${fill(seedTemplate, edge.entity)}`,
     source: text(s, 'nota_fonte'),
     date,
-    strength: edge.adjust(genreStrength(linkStrength(seedStrengthValue, link), link, sharesGenre(genresOf(s), edge.genres))),
+    strength: edge.adjust(
+      genreStrength(
+        linkStrength(seedStrengthValue, link),
+        link,
+        sharesGenre(genresOf(s), edge.genres),
+      ),
+    ),
     kind,
     factId: text(s, 'nota_fato'),
     link: edge.link,
-    base: weight * direction * seedDecay(kind, date, today, weights.rating_decay),
+    base:
+      weight * direction * seedDecay(kind, date, today, weights.rating_decay),
   })
 }
 
@@ -1151,7 +1271,11 @@ const edgeEvidence = (path: LinkPath, edge: Edge, into: EvidenceOutput) => {
       // node: the strongest link counts.
       const key = `${candidate}\0${text(s, 'nota_fato')}`
       const before = into.seeds.get(key)
-      if (before === undefined || Math.abs(contribution(evidence, weights)) > Math.abs(contribution(before, weights)))
+      if (
+        before === undefined ||
+        Math.abs(contribution(evidence, weights)) >
+          Math.abs(contribution(before, weights))
+      )
         into.seeds.set(key, evidence)
     }
 
@@ -1191,17 +1315,25 @@ const linkEvidence = (path: LinkPath) =>
 
     const byEntityWalk = path.link !== 'genre' && byEntity.size <= BY_ENTITY_MAX
     const edges = yield* byEntityWalk
-      ? db.all(EDGES_BY_ENTITY, params[0], JSON.stringify([...byEntity.keys()]), candidatesJson(path.round))
+      ? db.all(
+          EDGES_BY_ENTITY,
+          params[0],
+          JSON.stringify([...byEntity.keys()]),
+          candidatesJson(path.round),
+        )
       : db.all(EDGES, ...params, candidatesJson(path.round))
     return (into: EvidenceOutput) => {
       for (const row of edges) {
         const candidate = text(row, 'candidato')
-        const linked = (byEntity.get(text(row, 'entidade_id')) ?? []).filter((s) => text(s, 'filme_id') !== candidate)
+        const linked = (byEntity.get(text(row, 'entidade_id')) ?? []).filter(
+          (s) => text(s, 'filme_id') !== candidate,
+        )
         const [first] = linked
         if (first === undefined) continue
         const credited = numOrNull(row, 'principal')
         const principal = credited === null ? null : credited !== 0
-        const adjust = (strength: Strength): Strength => castStrength(strength, principal)
+        const adjust = (strength: Strength): Strength =>
+          castStrength(strength, principal)
         edgeEvidence(
           path,
           {
@@ -1220,10 +1352,17 @@ const linkEvidence = (path: LinkPath) =>
     }
   })
 
-const collectionEvidence = Effect.fnUntraced(function* (path: LinkPath, into: EvidenceOutput) {
+const collectionEvidence = Effect.fnUntraced(function* (
+  path: LinkPath,
+  into: EvidenceOutput,
+) {
   const { round, person } = path
   const byCandidate = new Map<string, Row[]>()
-  for (const row of yield* round.db.all(TMDB_COLLECTION_SEEDS, person, candidatesJson(round))) {
+  for (const row of yield* round.db.all(
+    TMDB_COLLECTION_SEEDS,
+    person,
+    candidatesJson(round),
+  )) {
     const id = text(row, 'candidato')
     const linked = byCandidate.get(id)
     if (linked === undefined) byCandidate.set(id, [row])
@@ -1251,7 +1390,10 @@ const collectionEvidence = Effect.fnUntraced(function* (path: LinkPath, into: Ev
   }
 })
 
-const contentPaths = Effect.fnUntraced(function* (round: Round, person: string) {
+const contentPaths = Effect.fnUntraced(function* (
+  round: Round,
+  person: string,
+) {
   const { weights } = round
   const scale = scaleOf(round, person)
   const paths: LinkPath[] = []
@@ -1259,7 +1401,10 @@ const contentPaths = Effect.fnUntraced(function* (round: Round, person: string) 
 
   for (const [link, linkWeight] of Object.entries(weights.path.weight)) {
     if (!isLink(link)) {
-      return yield* engineError('invalid_config', `[path.weight] ${link}: o caminho de conteúdo não sabe redigir esse predicado`)
+      return yield* engineError(
+        'invalid_config',
+        `[path.weight] ${link}: o caminho de conteúdo não sabe redigir esse predicado`,
+      )
     }
     const weight = own?.[link] ?? linkWeight
     if (weight === 0) continue
@@ -1270,7 +1415,8 @@ const contentPaths = Effect.fnUntraced(function* (round: Round, person: string) 
       link,
       weight,
       wording: WORDING[link],
-      entityLabel: link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
+      entityLabel:
+        link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
     }
     paths.push(path)
   }
@@ -1336,9 +1482,16 @@ const TABLES = [
 
 /** "; do gênero faroeste", or nothing for a genre with no Portuguese
  * words (#1058). */
-const linkText = (predicate: string, entity: string, genreLabel: GenreLabel, portuguese: boolean): string => {
+const linkText = (
+  predicate: string,
+  entity: string,
+  genreLabel: GenreLabel,
+  portuguese: boolean,
+): string => {
   const name = predicate === 'genero' ? genreLabel(entity, portuguese) : entity
-  return name === null ? '' : `; ${(LINK[predicate] ?? `${predicate}: {}`).replace('{}', () => name)}`
+  return name === null
+    ? ''
+    : `; ${(LINK[predicate] ?? `${predicate}: {}`).replace('{}', () => name)}`
 }
 
 const stated: Signal = {
@@ -1366,7 +1519,8 @@ const stated: Signal = {
           seen.add(key)
           const reaction = text(row, 'reacao')
           const direction = DIRECTION[reaction]
-          if (direction === undefined) throw pythonError('KeyError', `'${reaction}'`)
+          if (direction === undefined)
+            throw pythonError('KeyError', `'${reaction}'`)
           out.push(
             makeEvidence({
               person,
@@ -1379,7 +1533,12 @@ const stated: Signal = {
               )}`,
               source: text(row, 'fonte'),
               date: text(row, 'data'),
-              strength: statedStrength(kind, num(row, 'especifico') !== 0, text(row, 'data'), round.today),
+              strength: statedStrength(
+                kind,
+                num(row, 'especifico') !== 0,
+                text(row, 'data'),
+                round.today,
+              ),
               kind,
               factId: text(row, 'fato_id'),
               base: weight * direction,

@@ -1,4 +1,11 @@
-import { type ReactNode, useId, useState, useRef, type RefObject, type ComponentProps } from 'react'
+import {
+  type ReactNode,
+  useId,
+  useState,
+  useRef,
+  type RefObject,
+  type ComponentProps,
+} from 'react'
 import { buttonClass, FIELD, formButtonClass } from './ds/button-class'
 import {
   type CollectionNotice,
@@ -42,13 +49,28 @@ import { ValidatedForm, useHydrated } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
 import { TargetField, type Describe } from './film-lookup'
 import { BusyLabel, AppLink } from './ds/button'
-import { HOUSEHOLD_DEFAULTS, HISTORY, HOUSEHOLDS, WANTED_COPY, membersOf } from './household-settings'
+import {
+  HOUSEHOLD_DEFAULTS,
+  HISTORY,
+  HOUSEHOLDS,
+  WANTED_COPY,
+  membersOf,
+} from './household-settings'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './request-summary'
 import { householdYearInReviewPath, sessionPath } from '#/content/paths'
 import { weekdayDate, shortDate, YOU_BACK } from './dates'
 import { ReviewYears, GroupStatsSections } from './stats'
-import { Meta, OwnerTag, Alert as ProgramsAlert, Item, Items, PlainNotice as ProgramsPlainNotice, Submit, ActionTextField } from './person-parts'
+import {
+  Meta,
+  OwnerTag,
+  Alert as ProgramsAlert,
+  Item,
+  Items,
+  PlainNotice as ProgramsPlainNotice,
+  Submit,
+  ActionTextField,
+} from './person-parts'
 import type { HouseholdListSection, HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
 import { ARRIVALS_PATH } from '#/content/film-page'
@@ -64,7 +86,12 @@ import { Screen, Panel } from './ds/page-head'
 import { Avatar, RowArrow } from './ds/avatar'
 import { programsSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
-import { PROGRAM_SAVE_REFUSALS, PROGRAMS_ACTION, type ProgramAnswer, type ProgramSaveRefusal } from '#/content/gallery-search'
+import {
+  PROGRAM_SAVE_REFUSALS,
+  PROGRAMS_ACTION,
+  type ProgramAnswer,
+  type ProgramSaveRefusal,
+} from '#/content/gallery-search'
 import type { MyPrograms } from '#/platform/operations'
 import type { SessionPreset } from '#/platform/sessions'
 import { PROGRAM_ANSWERS, PROGRAM_DONE, PROGRAMS } from './billboard-lines'
@@ -108,9 +135,15 @@ const COLLECTION = {
   empty: 'A Casa ainda não tem nenhum filme na Coleção.',
   /** The folded section's line (#938); empty, what goes there, not one
    * more "nenhum" on the page (#1239). */
-  count: (films: number) => (films === 0 ? 'os filmes em disco ou arquivo' : films === 1 ? '1 filme' : `${films} filmes`),
+  count: (films: number) =>
+    films === 0
+      ? 'os filmes em disco ou arquivo'
+      : films === 1
+        ? '1 filme'
+        : `${films} filmes`,
   /** The Coleção could not be read: the page says so, without the forms. */
-  unavailable: 'Não deu para abrir a Coleção agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para abrir a Coleção agora. Tente de novo daqui a pouco.',
   formats: { disc: 'disco', file: 'arquivo' },
   format: 'Como a Casa tem',
   formatChoices: { disco: 'Em disco (DVD, Blu-ray)', arquivo: 'Em arquivo' },
@@ -122,7 +155,8 @@ const COLLECTION = {
   remove: 'Tirar',
   removing: 'Salvando…',
   removeLabel: (title: string) => `Tirar ${title} da Coleção`,
-  titled: (title: string, year: number | null) => (year === null ? title : `${title} (${year})`),
+  titled: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
   notices: {
     posto: 'Filme na Coleção.',
     tirado: 'Filme fora da Coleção.',
@@ -145,7 +179,8 @@ const SERVICES = {
   searchPlaceholder: 'ex.: Looke, Telecine',
   noMatch: (query: string) => `Nenhum serviço do Brasil com “${query}”.`,
   /** TMDB's list did not open: the Casa can drop a service, not gain one. */
-  offline: 'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr.',
+  offline:
+    'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr.',
   none: 'A Casa ainda não tem nenhum serviço.',
   /** The folded section's line with none (#1239): what to do there. */
   pick: 'escolha os streamings da Casa',
@@ -163,8 +198,10 @@ const HOUSEHOLD_STATS = {
   lead: 'Todas as Sessões desta Casa: o que pediram, o que viram e quem puxou a escolha. A Satisfação conta só as Sessões da Casa.',
   /** The folded section's line (#938); with no Session there is no
    * section (#1461). */
-  count: (sessions: number) => (sessions === 1 ? '1 Sessão' : `${sessions} Sessões`),
-  unavailable: 'Não deu para carregar as estatísticas da Casa agora. Tente de novo daqui a pouco.',
+  count: (sessions: number) =>
+    sessions === 1 ? '1 Sessão' : `${sessions} Sessões`,
+  unavailable:
+    'Não deu para carregar as estatísticas da Casa agora. Tente de novo daqui a pouco.',
 }
 
 // A Casa's Coleção (#656), on its page after the Serviços: the films it has on disc or as a file, which Só o que
@@ -174,13 +211,21 @@ const HOUSEHOLD_STATS = {
 // many films it has; it opens when its form came back.
 
 /** One film: its title, how the Casa has it, and "Tirar". */
-function FilmRow({ household, film }: { household: string; film: CollectionFilm }) {
+function FilmRow({
+  household,
+  film,
+}: {
+  household: string
+  film: CollectionFilm
+}) {
   const title = COLLECTION.titled(film.title, film.year)
   return (
     <li className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t">
       <span className="flex min-w-0 flex-1 basis-[200px] flex-wrap items-baseline gap-x-sm">
         <span className="font-display text-row-title">{title}</span>
-        <span className="text-meta text-ink-2">{COLLECTION.formats[film.format]}</span>
+        <span className="text-meta text-ink-2">
+          {COLLECTION.formats[film.format]}
+        </span>
       </span>
       <RemoveFold label={COLLECTION.remove} what={title}>
         <ValidatedForm
@@ -197,7 +242,11 @@ function FilmRow({ household, film }: { household: string; film: CollectionFilm 
                 // The confirmation is the danger step (#1428).
                 className={buttonClass({ variant: 'danger' })}
               >
-                <BusyLabel busy={busy} label={COLLECTION.removeLabel(film.title)} pending={COLLECTION.removing} />
+                <BusyLabel
+                  busy={busy}
+                  label={COLLECTION.removeLabel(film.title)}
+                  pending={COLLECTION.removing}
+                />
               </button>
             </>
           )}
@@ -224,17 +273,33 @@ function AddForm({ household }: { household: string }) {
               only where the row is too narrow for both. */}
           <div className="flex flex-wrap items-end justify-between gap-md">
             <fieldset className="flex flex-col gap-sm">
-              <legend className="mb-sm font-display text-field-label">{COLLECTION.format}</legend>
+              <legend className="mb-sm font-display text-field-label">
+                {COLLECTION.format}
+              </legend>
               <div className="flex flex-wrap gap-sm">
                 {(['disco', 'arquivo'] as const).map((value) => (
-                  <Option key={value} type="radio" name="formato" value={value} defaultChecked={value === 'disco'}>
+                  <Option
+                    key={value}
+                    type="radio"
+                    name="formato"
+                    value={value}
+                    defaultChecked={value === 'disco'}
+                  >
                     {COLLECTION.formatChoices[value]}
                   </Option>
                 ))}
               </div>
             </fieldset>
-            <button type="submit" disabled={busy} className={buttonClass({ variant: 'secondary' })}>
-              <BusyLabel busy={busy} label={COLLECTION.add} pending={COLLECTION.adding} />
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClass({ variant: 'secondary' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={COLLECTION.add}
+                pending={COLLECTION.adding}
+              />
             </button>
           </div>
         </>
@@ -258,8 +323,14 @@ function HouseholdCollectionSection({
   refusal?: CollectionRefusal
 }) {
   return (
-    <FoldSection id="colecao" title={COLLECTION.title} summary={films === null ? undefined : COLLECTION.count(films.length)}>
-      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{COLLECTION.lead}</p>
+    <FoldSection
+      id="colecao"
+      title={COLLECTION.title}
+      summary={films === null ? undefined : COLLECTION.count(films.length)}
+    >
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {COLLECTION.lead}
+      </p>
       {notice && <PlainNotice>{COLLECTION.notices[notice]}</PlainNotice>}
       {refusal && <Alert>{COLLECTION.refusals[refusal]}</Alert>}
       {films === null ? (
@@ -277,7 +348,10 @@ function HouseholdCollectionSection({
           )}
           {/* A changed Coleção draws a new form: the film just put in
               leaves the search, so it is not added twice (#1041). */}
-          <AddForm key={films.map((f) => `${f.film}:${f.format}`).join(',')} household={household} />
+          <AddForm
+            key={films.map((f) => `${f.film}:${f.format}`).join(',')}
+            household={household}
+          />
         </>
       )}
     </FoldSection>
@@ -349,10 +423,18 @@ function HouseholdDefaultsSection({
 
 /** What she said of the film, in words; null with no reaction. */
 const reactionText = (r: HouseholdReaction): string | null =>
-  r.rating !== null ? HISTORY.rating(r.name, r.rating) : r.report === null ? null : HISTORY.report[r.report](r.name)
+  r.rating !== null
+    ? HISTORY.rating(r.name, r.rating)
+    : r.report === null
+      ? null
+      : HISTORY.report[r.report](r.name)
 
 /** What each member has of the Satisfação over the Casa's Sessões. */
-function SatisfactionList({ satisfaction }: { satisfaction: HouseholdHistoryView['satisfaction'] }) {
+function SatisfactionList({
+  satisfaction,
+}: {
+  satisfaction: HouseholdHistoryView['satisfaction']
+}) {
   return satisfaction.length === 0 ? (
     <p className="text-meta text-ink-2">{HISTORY.noSatisfaction}</p>
   ) : (
@@ -373,23 +455,41 @@ type HouseholdHistorySectionProps = {
 }
 
 /** The Casa's Sessões; `history` null when they did not open. */
-function HouseholdHistorySection({ household, history }: HouseholdHistorySectionProps) {
+function HouseholdHistorySection({
+  household,
+  history,
+}: HouseholdHistorySectionProps) {
   const heading = useId()
   return (
-    <section aria-labelledby={heading} className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
+    <section
+      aria-labelledby={heading}
+      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    >
       <div className="flex flex-col gap-xs">
         <h2 id={heading} className="font-display text-title">
           {HISTORY.title}
         </h2>
-        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{HISTORY.lead}</p>
-        {history && <ReviewYears years={history.reviewYears} pathOf={(year) => householdYearInReviewPath(household, year)} />}
+        <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+          {HISTORY.lead}
+        </p>
+        {history && (
+          <ReviewYears
+            years={history.reviewYears}
+            pathOf={(year) => householdYearInReviewPath(household, year)}
+          />
+        )}
       </div>
       {history === null ? (
         <Alert>{HISTORY.unavailable}</Alert>
       ) : history.sessions.length === 0 ? (
         <div className="flex flex-col items-start gap-md">
-          <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{HISTORY.none}</p>
-          <AppLink href={`/sessoes/nova?${new URLSearchParams({ casa: household }).toString()}`} className={buttonClass({ variant: 'secondary' })}>
+          <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+            {HISTORY.none}
+          </p>
+          <AppLink
+            href={`/sessoes/nova?${new URLSearchParams({ casa: household }).toString()}`}
+            className={buttonClass({ variant: 'secondary' })}
+          >
             {HISTORY.start}
           </AppLink>
         </div>
@@ -403,8 +503,15 @@ function HouseholdHistorySection({ household, history }: HouseholdHistorySection
                   href={sessionPath(s.id)}
                   className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
                 >
-                  <span className="font-semibold">{s.open ? HISTORY.open : (s.film ?? HISTORY.nothingChosen)}</span>
-                  <Meta parts={[weekdayDate(s.date), ...s.reactions.map(reactionText)]} />
+                  <span className="font-semibold">
+                    {s.open ? HISTORY.open : (s.film ?? HISTORY.nothingChosen)}
+                  </span>
+                  <Meta
+                    parts={[
+                      weekdayDate(s.date),
+                      ...s.reactions.map(reactionText),
+                    ]}
+                  />
                 </AppLink>
               </li>
             ))}
@@ -422,7 +529,15 @@ function HouseholdHistorySection({ household, history }: HouseholdHistorySection
 const t = WANTED_COPY
 
 /** A film's Tirar. */
-function RemoveForm({ household, film, title }: { household: string; film: string; title: string }) {
+function RemoveForm({
+  household,
+  film,
+  title,
+}: {
+  household: string
+  film: string
+  title: string
+}) {
   return (
     <RemoveFold label={t.remove} what={title}>
       <ValidatedForm
@@ -439,7 +554,11 @@ function RemoveForm({ household, film, title }: { household: string; film: strin
               // The confirmation is the danger step (#1428).
               className={buttonClass({ variant: 'danger' })}
             >
-              <BusyLabel busy={busy} label={t.removeLabel(title)} pending={t.removing} />
+              <BusyLabel
+                busy={busy}
+                label={t.removeLabel(title)}
+                pending={t.removing}
+              />
             </button>
           </>
         )}
@@ -449,20 +568,36 @@ function RemoveForm({ household, film, title }: { household: string; film: strin
 }
 
 /** The films on the list, each with who put it and Tirar. */
-function ListedFilms({ household, films }: { household: string; films: HouseholdListSection['films'] }) {
-  if (films.length === 0) return <p className="text-meta text-ink-2">{t.empty}</p>
+function ListedFilms({
+  household,
+  films,
+}: {
+  household: string
+  films: HouseholdListSection['films']
+}) {
+  if (films.length === 0)
+    return <p className="text-meta text-ink-2">{t.empty}</p>
   return (
     <ul className="flex flex-col">
       {films.map((film) => (
-        <li key={film.film} className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t">
+        <li
+          key={film.film}
+          className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t"
+        >
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="font-display text-row-title">
               {film.title}
               <span className="font-body text-ink-2">{t.year(film.year)}</span>
             </span>
-            <span className="text-meta text-ink-2">{t.added(film.addedByName, shortDate(film.addedOn))}</span>
+            <span className="text-meta text-ink-2">
+              {t.added(film.addedByName, shortDate(film.addedOn))}
+            </span>
           </span>
-          <RemoveForm household={household} film={film.film} title={film.title} />
+          <RemoveForm
+            household={household}
+            film={film.film}
+            title={film.title}
+          />
         </li>
       ))}
     </ul>
@@ -471,7 +606,13 @@ function ListedFilms({ household, films }: { household: string; films: Household
 
 /** The Catálogo search, the same as the Coleção's: one more film. "Pôr na
  * lista" is quiet until a film is picked, then the form's velvet (#1282). */
-function HouseholdListAddForm({ household, describe }: { household: string; describe?: Describe }) {
+function HouseholdListAddForm({
+  household,
+  describe,
+}: {
+  household: string
+  describe?: Describe
+}) {
   const [picked, setPicked] = useState(false)
   return (
     <ValidatedForm
@@ -483,7 +624,13 @@ function HouseholdListAddForm({ household, describe }: { household: string; desc
     >
       {(busy) => (
         <>
-          <TargetField name="filme" label={t.film} scope="films" describe={describe} onPick={(target) => setPicked(target !== null)} />
+          <TargetField
+            name="filme"
+            label={t.film}
+            scope="films"
+            describe={describe}
+            onPick={(target) => setPicked(target !== null)}
+          />
           <button
             type="submit"
             disabled={busy}
@@ -516,12 +663,21 @@ function HouseholdListPanel({
 }) {
   const heading = useId()
   return (
-    <section id="lista" aria-labelledby={heading} className="flex scroll-mt-10 flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
+    <section
+      id="lista"
+      aria-labelledby={heading}
+      className="flex scroll-mt-10 flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    >
       <h2 id={heading} className="font-display text-title">
         {t.title}
       </h2>
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{t.lead}</p>
-      {notice && (notice === 'falha' || notice === 'filme' ? <Alert>{t.notices[notice]}</Alert> : <PlainNotice>{t.notices[notice]}</PlainNotice>)}
+      {notice &&
+        (notice === 'falha' || notice === 'filme' ? (
+          <Alert>{t.notices[notice]}</Alert>
+        ) : (
+          <PlainNotice>{t.notices[notice]}</PlainNotice>
+        ))}
       {section === null ? (
         <Alert>{t.failedList}</Alert>
       ) : (
@@ -552,7 +708,8 @@ const COMMON_SERVICES = 12
 const MATCHES = 8
 
 /** Lower case without accents, for the search. */
-const folded = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const folded = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 /** One service as a toggle: its logo and name, marked when the Casa has
  * it. */
@@ -578,7 +735,9 @@ function Toggle({
           className="size-5 shrink-0 accent-ink"
         />
         <ServiceLogo name={name} logo={service.logo} />
-        <span className="min-w-0 font-display text-control text-ink">{name}</span>
+        <span className="min-w-0 font-display text-control text-ink">
+          {name}
+        </span>
       </label>
     </li>
   )
@@ -600,10 +759,13 @@ function Others({ rest, picked, toggle }: OthersProps) {
   // what is typed would be lost, so it waits disabled (#984).
   const live = useHydrated()
   // The Casa's, and each one toggled here, stay in place when unmarked.
-  const [kept, setKept] = useState<ReadonlySet<number>>(() => new Set(rest.filter((s) => picked.has(s.id)).map((s) => s.id)))
+  const [kept, setKept] = useState<ReadonlySet<number>>(
+    () => new Set(rest.filter((s) => picked.has(s.id)).map((s) => s.id)),
+  )
   const typed = folded(query.trim())
   const pattern = new RegExp(typed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-  const found = typed === '' ? [] : rest.filter((s) => pattern.test(folded(s.name)))
+  const found =
+    typed === '' ? [] : rest.filter((s) => pattern.test(folded(s.name)))
   const matches = found.filter((s) => !kept.has(s.id)).slice(0, MATCHES)
   const shown = [...rest.filter((s) => kept.has(s.id)), ...matches]
   return (
@@ -623,7 +785,9 @@ function Others({ rest, picked, toggle }: OthersProps) {
           className={`${FIELD} w-full`}
         />
       </FieldLabel>
-      {typed !== '' && found.length === 0 && <p className="text-meta text-ink-2">{SERVICES.noMatch(query.trim())}</p>}
+      {typed !== '' && found.length === 0 && (
+        <p className="text-meta text-ink-2">{SERVICES.noMatch(query.trim())}</p>
+      )}
       {shown.length > 0 && (
         <ul aria-label={SERVICES.search} className={GRID}>
           {shown.map((service) => (
@@ -646,8 +810,13 @@ function Others({ rest, picked, toggle }: OthersProps) {
 /** The Serviços picked on the form: the Casa's, then each pressed. A
  * service marked or unmarked before the page hydrates counts as the box
  * shows it, read under `boxes` (#984). */
-function usePicked(services: HouseholdServices, boxes: RefObject<HTMLElement | null>) {
-  const { marked, mark } = useMarkedAtHydration(boxes, () => services.chosen.map((s) => String(s.id)))
+function usePicked(
+  services: HouseholdServices,
+  boxes: RefObject<HTMLElement | null>,
+) {
+  const { marked, mark } = useMarkedAtHydration(boxes, () =>
+    services.chosen.map((s) => String(s.id)),
+  )
   const picked: ReadonlySet<number> = new Set([...marked].map(Number))
   const toggle = (id: number, on: boolean) => mark(String(id), on)
   return { picked, toggle }
@@ -657,17 +826,31 @@ function usePicked(services: HouseholdServices, boxes: RefObject<HTMLElement | n
 function ServicesSubmit({ busy, listed }: { busy: boolean; listed: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-md">
-      <button type="submit" disabled={busy} className={buttonClass({ variant: 'secondary' })}>
-        <BusyLabel busy={busy} label={SERVICES.save} pending={SERVICES.saving} />
+      <button
+        type="submit"
+        disabled={busy}
+        className={buttonClass({ variant: 'secondary' })}
+      >
+        <BusyLabel
+          busy={busy}
+          label={SERVICES.save}
+          pending={SERVICES.saving}
+        />
       </button>
-      {listed && <span className="text-source text-ink-2">{SERVICES.attribution}</span>}
+      {listed && (
+        <span className="text-source text-ink-2">{SERVICES.attribution}</span>
+      )}
     </div>
   )
 }
 
 /** The fold's summary: the Casa's services, or what to do with none. */
 const summaryOf = (services: HouseholdServices) =>
-  services.chosen.length === 0 ? SERVICES.pick : services.chosen.map((s) => s.name ?? SERVICES.unknownName(s.id)).join(', ')
+  services.chosen.length === 0
+    ? SERVICES.pick
+    : services.chosen
+        .map((s) => s.name ?? SERVICES.unknownName(s.id))
+        .join(', ')
 
 type HouseholdServicesSectionProps = {
   /** The Casa's slug. */
@@ -677,20 +860,32 @@ type HouseholdServicesSectionProps = {
   open?: boolean
 }
 
-function HouseholdServicesSection({ household, services, open = true }: HouseholdServicesSectionProps) {
+function HouseholdServicesSection({
+  household,
+  services,
+  open = true,
+}: HouseholdServicesSectionProps) {
   const boxes = useRef<HTMLDivElement>(null)
   const { picked, toggle } = usePicked(services, boxes)
   // A service TMDB lists under another id shows under the Casa's (#938).
   const held = new Set(services.chosen.map((s) => s.id))
-  const offered = services.offered === null ? null : asHeld(services.offered, held)
+  const offered =
+    services.offered === null ? null : asHeld(services.offered, held)
   const common = offered?.slice(0, COMMON_SERVICES) ?? []
   const rest = offered?.slice(COMMON_SERVICES) ?? []
   // The Casa's that the list does not give (or all, without it).
   const listed = new Set(offered?.map((s) => s.id))
   const unlisted = services.chosen.filter((s) => !listed.has(s.id))
   return (
-    <FoldSection id="servicos" title={SERVICES.title} summary={summaryOf(services)} open={open}>
-      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{SERVICES.lead}</p>
+    <FoldSection
+      id="servicos"
+      title={SERVICES.title}
+      summary={summaryOf(services)}
+      open={open}
+    >
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {SERVICES.lead}
+      </p>
       <ValidatedForm
         submit={householdActionSubmit}
         values={{ acao: 'servicos' }}
@@ -708,20 +903,35 @@ function HouseholdServicesSection({ household, services, open = true }: Househol
             )}
             <div ref={boxes} className="flex flex-col gap-lg">
               {common.length + unlisted.length > 0 && (
-                <ul aria-label={offered === null ? SERVICES.title : SERVICES.common} className={GRID}>
+                <ul
+                  aria-label={
+                    offered === null ? SERVICES.title : SERVICES.common
+                  }
+                  className={GRID}
+                >
                   {[...common, ...unlisted].map((service) => (
-                    <Toggle key={service.id} service={service} checked={picked.has(service.id)} onChange={(on) => toggle(service.id, on)} />
+                    <Toggle
+                      key={service.id}
+                      service={service}
+                      checked={picked.has(service.id)}
+                      onChange={(on) => toggle(service.id, on)}
+                    />
                   ))}
                 </ul>
               )}
-              {rest.length > 0 && <Others rest={rest} picked={picked} toggle={toggle} />}
+              {rest.length > 0 && (
+                <Others rest={rest} picked={picked} toggle={toggle} />
+              )}
             </div>
             <ServicesSubmit busy={busy} listed={offered !== null} />
           </>
         )}
       </ValidatedForm>
       {services.chosen.length > 0 && (
-        <AppLink href={ARRIVALS_PATH} className="flex min-h-touch items-center self-start text-meta text-ink underline underline-offset-3">
+        <AppLink
+          href={ARRIVALS_PATH}
+          className="flex min-h-touch items-center self-start text-meta text-ink underline underline-offset-3"
+        >
           {SERVICES.arrivals}
         </AppLink>
       )}
@@ -750,10 +960,16 @@ function HouseholdShows({
   /** What the last form did (`?serie=&resultado=`). */
   done?: ShowDone
 }) {
-  if (shows.watching.length === 0 && shows.finished.length === 0 && !done) return null
+  if (shows.watching.length === 0 && shows.finished.length === 0 && !done)
+    return null
   return (
     <div className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-xl">
-      <ShowListSection shows={shows} target={householdTarget(shows.household)} finished {...(done && { done })} />
+      <ShowListSection
+        shows={shows}
+        target={householdTarget(shows.household)}
+        finished
+        {...(done && { done })}
+      />
       <p className="text-meta text-ink-2">{SHOW_PROGRESS.together}</p>
     </div>
   )
@@ -772,14 +988,23 @@ function HouseholdStatsSection({ stats }: { stats: GroupStatsPage | null }) {
     <FoldSection
       id="estatisticas"
       title={HOUSEHOLD_STATS.title}
-      summary={stats === null ? undefined : HOUSEHOLD_STATS.count(stats.stats.sessions)}
+      summary={
+        stats === null ? undefined : HOUSEHOLD_STATS.count(stats.stats.sessions)
+      }
       boxed={false}
     >
-      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{HOUSEHOLD_STATS.lead}</p>
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {HOUSEHOLD_STATS.lead}
+      </p>
       {stats === null ? (
         <Alert>{HOUSEHOLD_STATS.unavailable}</Alert>
       ) : (
-        <GroupStatsSections stats={stats.stats} covers={stats.covers} members={membersOf(stats.people)} names={stats.names} />
+        <GroupStatsSections
+          stats={stats.stats}
+          covers={stats.covers}
+          members={membersOf(stats.people)}
+          names={stats.names}
+        />
       )}
     </FoldSection>
   )
@@ -829,9 +1054,20 @@ function ActionForm({
 }
 
 /** A section of the page: a card with its title. */
-function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string
+  title: string
+  children: ReactNode
+}) {
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl">
+    <section
+      aria-labelledby={id}
+      className="flex flex-col gap-lg rounded-card border border-rule bg-surface p-xl"
+    >
       <h2 id={id} className="font-display text-title">
         {title}
       </h2>
@@ -858,17 +1094,28 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
   return (
     <li className="flex min-h-touch flex-wrap items-center justify-between gap-sm border-rule py-xs not-first:border-t">
       <span className="flex min-w-0 flex-wrap items-center gap-sm">
-        <Avatar person={{ color, initial: initialOf(member.name), name: member.name }} />
+        <Avatar
+          person={{ color, initial: initialOf(member.name), name: member.name }}
+        />
         <span className="font-display text-row-title">{member.name}</span>
         {member.owner && <OwnerTag />}
         {(self || last) && (
-          <span className="text-meta text-ink-2">{[self ? page.you : null, last ? page.lastOwner : null].filter(Boolean).join(' · ')}</span>
+          <span className="text-meta text-ink-2">
+            {[self ? page.you : null, last ? page.lastOwner : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </span>
         )}
       </span>
       {!last && self && <LeaveRow slug={slug} member={member} />}
       {!last && !self && (
         <RemoveFold label={page.remove} what={member.name}>
-          <ActionForm values={{ pessoa: member.person }} slug={slug} action="tirar" label={page.removeLabel(member.name)}>
+          <ActionForm
+            values={{ pessoa: member.person }}
+            slug={slug}
+            action="tirar"
+            label={page.removeLabel(member.name)}
+          >
             {(busy) => (
               <>
                 <button
@@ -878,7 +1125,11 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
                   // danger step, the row's Tirar is quiet (#1428).
                   className={buttonClass({ variant: 'danger' })}
                 >
-                  <BusyLabel busy={busy} label={page.removeLabel(member.name)} pending={page.removing} />
+                  <BusyLabel
+                    busy={busy}
+                    label={page.removeLabel(member.name)}
+                    pending={page.removing}
+                  />
                 </button>
               </>
             )}
@@ -902,13 +1153,27 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
       >
         {page.leave}
       </summary>
-      <ActionForm values={{ pessoa: member.person }} slug={slug} action="tirar" label={page.leave} className="flex flex-col items-start gap-sm pt-sm">
+      <ActionForm
+        values={{ pessoa: member.person }}
+        slug={slug}
+        action="tirar"
+        label={page.leave}
+        className="flex flex-col items-start gap-sm pt-sm"
+      >
         {(busy) => (
           <>
             <p className="text-meta text-pretty text-ink-2">{page.leaveLead}</p>
 
-            <button type="submit" disabled={busy} className={buttonClass({ variant: 'danger' })}>
-              <BusyLabel busy={busy} label={page.leaveConfirm} pending={page.removing} />
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonClass({ variant: 'danger' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={page.leaveConfirm}
+                pending={page.removing}
+              />
             </button>
           </>
         )}
@@ -940,7 +1205,11 @@ function Members({ household, self }: MembersProps) {
           />
         ))}
       </ul>
-      {household.others.length === 0 ? <p className="text-meta text-ink-2">{page.everyone}</p> : <AddMember household={household} />}
+      {household.others.length === 0 ? (
+        <p className="text-meta text-ink-2">{page.everyone}</p>
+      ) : (
+        <AddMember household={household} />
+      )}
     </Section>
   )
 }
@@ -949,14 +1218,27 @@ function Members({ household, self }: MembersProps) {
 function AddMember({ household }: { household: HouseholdPage }) {
   const field = useId()
   return (
-    <ActionForm slug={household.household} action="por" label={page.add} className="flex flex-wrap items-end gap-md border-t border-rule pt-lg">
+    <ActionForm
+      slug={household.household}
+      action="por"
+      label={page.add}
+      className="flex flex-wrap items-end gap-md border-t border-rule pt-lg"
+    >
       {(busy) => (
         <>
           <label htmlFor={field} className="flex flex-1 flex-col gap-xs">
-            <span className="font-display text-field-label">{page.addLabel}</span>
+            <span className="font-display text-field-label">
+              {page.addLabel}
+            </span>
             {/* No one by default (#938): the first was a guest a tap
                 on "Pôr na Casa" put in without a choice. */}
-            <select id={field} name="pessoa" required defaultValue="" className={`${FIELD} w-full`}>
+            <select
+              id={field}
+              name="pessoa"
+              required
+              defaultValue=""
+              className={`${FIELD} w-full`}
+            >
               <option value="" disabled>
                 {page.choose}
               </option>
@@ -980,8 +1262,14 @@ function AddMember({ household }: { household: HouseholdPage }) {
 function DeleteRow({ household }: { household: HouseholdPage }) {
   return (
     <FoldRow id="excluir" name="casa-gerir" summary={page.delete}>
-      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">{page.deleteLead}</p>
-      <ActionForm slug={household.household} action="excluir" label={page.delete}>
+      <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
+        {page.deleteLead}
+      </p>
+      <ActionForm
+        slug={household.household}
+        action="excluir"
+        label={page.delete}
+      >
         {(busy) => (
           <button
             type="submit"
@@ -993,7 +1281,11 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
             })}
           >
             <Icon name="trash" size={20} className="shrink-0" />
-            <BusyLabel busy={busy} label={page.deleteConfirm(household.name)} pending={page.deleting} />
+            <BusyLabel
+              busy={busy}
+              label={page.deleteConfirm(household.name)}
+              pending={page.deleting}
+            />
           </button>
         )}
       </ActionForm>
@@ -1004,16 +1296,44 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
 /** Renaming and deleting, in the ⋯ of the head: rare, and the delete
  * asks first. The menu and the rename fold open when its name came back
  * refused. */
-function Manage({ household, refusal }: { household: HouseholdPage; refusal?: HouseholdRefusal }) {
+function Manage({
+  household,
+  refusal,
+}: {
+  household: HouseholdPage
+  refusal?: HouseholdRefusal
+}) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   const problem = useId()
   return (
-    <RowMenu label={page.menu} open={nameRefused} panelClassName="w-72 max-w-[calc(100vw-2rem)] px-3">
-      <FoldRow id="renomear" name="casa-gerir" summary={page.rename} open={nameRefused} rule={false}>
-        <ActionForm slug={household.household} action="renomear" label={page.rename} className="flex flex-col gap-md">
+    <RowMenu
+      label={page.menu}
+      open={nameRefused}
+      panelClassName="w-72 max-w-[calc(100vw-2rem)] px-3"
+    >
+      <FoldRow
+        id="renomear"
+        name="casa-gerir"
+        summary={page.rename}
+        open={nameRefused}
+        rule={false}
+      >
+        <ActionForm
+          slug={household.household}
+          action="renomear"
+          label={page.rename}
+          className="flex flex-col gap-md"
+        >
           {(busy) => (
             <>
-              <FieldLabel label={page.renameField} error={nameRefused ? { id: problem, text: HOUSEHOLDS.refusals[refusal] } : undefined}>
+              <FieldLabel
+                label={page.renameField}
+                error={
+                  nameRefused
+                    ? { id: problem, text: HOUSEHOLDS.refusals[refusal] }
+                    : undefined
+                }
+              >
                 <input
                   type="text"
                   name="nome"
@@ -1034,7 +1354,11 @@ function Manage({ household, refusal }: { household: HouseholdPage; refusal?: Ho
                   className: 'self-start',
                 })}
               >
-                <BusyLabel busy={busy} label={page.renameSubmit} pending={page.renaming} />
+                <BusyLabel
+                  busy={busy}
+                  label={page.renameSubmit}
+                  pending={page.renaming}
+                />
               </button>
             </>
           )}
@@ -1051,9 +1375,15 @@ type HouseholdScreenProps = {
   notice?: HouseholdNotice
   refusal?: HouseholdRefusal
   /** The Padrões' Climas and what their form heard back (#489). */
-  defaults?: Omit<ComponentProps<typeof HouseholdDefaultsSection>, 'slug' | 'defaults' | 'hasServices'>
+  defaults?: Omit<
+    ComponentProps<typeof HouseholdDefaultsSection>,
+    'slug' | 'defaults' | 'hasServices'
+  >
   /** The Coleção and what its forms heard back (#656). */
-  collection?: Omit<ComponentProps<typeof HouseholdCollectionSection>, 'household'>
+  collection?: Omit<
+    ComponentProps<typeof HouseholdCollectionSection>,
+    'household'
+  >
   /** The Lista da Casa's section (#502), which its route reads apart. */
   list?: Omit<Parameters<typeof HouseholdListPanel>[0], 'household'>
   /** Its Estatísticas (#626), which its route reads apart; null when they
@@ -1066,7 +1396,13 @@ type HouseholdScreenProps = {
 
 /** What the Casa's last form heard back (the name and the rest are the
  * screen's head). */
-function HouseholdHead({ notice, refusal }: { notice?: HouseholdNotice; refusal?: HouseholdRefusal }) {
+function HouseholdHead({
+  notice,
+  refusal,
+}: {
+  notice?: HouseholdNotice
+  refusal?: HouseholdRefusal
+}) {
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
     <>
@@ -1078,13 +1414,35 @@ function HouseholdHead({ notice, refusal }: { notice?: HouseholdNotice; refusal?
 
 /** The Casa's page. `household` is null when the engine cannot run on this
  * server; `self` is the logged-in Dono's Pessoa. */
-export function HouseholdScreen({ household, self, notice, refusal, defaults, collection, list, stats, shows }: HouseholdScreenProps) {
+export function HouseholdScreen({
+  household,
+  self,
+  notice,
+  refusal,
+  defaults,
+  collection,
+  list,
+  stats,
+  shows,
+}: HouseholdScreenProps) {
   return (
     <Screen
       title={household === null ? HOUSEHOLDS.title : household.name}
-      lead={household === null ? undefined : page.meta(household.members.length, household.createdBy, shortDate(household.createdOn))}
+      lead={
+        household === null
+          ? undefined
+          : page.meta(
+              household.members.length,
+              household.createdBy,
+              shortDate(household.createdOn),
+            )
+      }
       back={{ href: '/casas', label: page.back }}
-      actions={household === null ? undefined : <Manage household={household} refusal={refusal} />}
+      actions={
+        household === null ? undefined : (
+          <Manage household={household} refusal={refusal} />
+        )
+      }
     >
       {household === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
@@ -1100,11 +1458,24 @@ export function HouseholdScreen({ household, self, notice, refusal, defaults, co
               {...defaults}
             />
           )}
-          <HouseholdServicesSection household={household.household} services={household.services} />
-          {collection && <HouseholdCollectionSection household={household.household} {...collection} />}
-          {list && <HouseholdListPanel household={household.household} {...list} />}
+          <HouseholdServicesSection
+            household={household.household}
+            services={household.services}
+          />
+          {collection && (
+            <HouseholdCollectionSection
+              household={household.household}
+              {...collection}
+            />
+          )}
+          {list && (
+            <HouseholdListPanel household={household.household} {...list} />
+          )}
           {shows && <HouseholdShows {...shows} />}
-          <HouseholdHistorySection household={household.household} history={household.history} />
+          <HouseholdHistorySection
+            household={household.household}
+            history={household.history}
+          />
           {stats !== undefined && <HouseholdStatsSection stats={stats} />}
         </>
       )}
@@ -1125,7 +1496,9 @@ function HouseholdRow({ entry }: { entry: HouseholdEntry }) {
       >
         <span className="flex min-w-0 flex-1 flex-col justify-center gap-2xs py-sm pl-xl">
           <span className="font-display text-row-title">{entry.name}</span>
-          <span className="text-meta text-ink-2">{HOUSEHOLDS.members(entry.members.map((m) => m.name))}</span>
+          <span className="text-meta text-ink-2">
+            {HOUSEHOLDS.members(entry.members.map((m) => m.name))}
+          </span>
         </span>
         <span className="flex items-center px-xl">
           <RowArrow />
@@ -1166,7 +1539,10 @@ export function HouseholdList({
               ))}
             </ul>
           )}
-          <AppLink href={NEW_HOUSEHOLD_PATH} className={buttonClass({ className: 'self-start' })}>
+          <AppLink
+            href={NEW_HOUSEHOLD_PATH}
+            className={buttonClass({ className: 'self-start' })}
+          >
             {HOUSEHOLDS.create}
           </AppLink>
         </>
@@ -1180,7 +1556,12 @@ export function HouseholdList({
 function PersonBox({ person }: { person: HouseholdPerson }) {
   return (
     <label className="flex min-h-touch cursor-pointer items-center gap-md">
-      <input type="checkbox" name="pessoas" value={person.person} className="size-6 shrink-0 accent-ink" />
+      <input
+        type="checkbox"
+        name="pessoas"
+        value={person.person}
+        className="size-6 shrink-0 accent-ink"
+      />
       <span className="font-semibold">{person.name}</span>
     </label>
   )
@@ -1195,23 +1576,41 @@ function WhoField({ people }: { people: HouseholdPerson[] }) {
   const copy = HOUSEHOLDS.new
   return (
     <fieldset className="flex flex-col">
-      <legend className="mb-xs font-display text-field-label">{copy.who}</legend>
+      <legend className="mb-xs font-display text-field-label">
+        {copy.who}
+      </legend>
       {people.length === 0 ? (
         <p className="text-meta text-ink-2">{copy.nobody}</p>
       ) : (
-        people.map((person) => <PersonBox key={person.person} person={person} />)
+        people.map((person) => (
+          <PersonBox key={person.person} person={person} />
+        ))
       )}
     </fieldset>
   )
 }
 
 /** The new Casa's name, with why it was refused. */
-function NameField({ name, refusal }: { name?: string; refusal?: HouseholdRefusal }) {
+function NameField({
+  name,
+  refusal,
+}: {
+  name?: string
+  refusal?: HouseholdRefusal
+}) {
   const copy = HOUSEHOLDS.new
   const problem = useId()
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
-    <FieldLabel label={copy.name} hint={copy.nameHint} error={nameRefused ? { id: problem, text: HOUSEHOLDS.refusals[refusal] } : undefined}>
+    <FieldLabel
+      label={copy.name}
+      hint={copy.nameHint}
+      error={
+        nameRefused
+          ? { id: problem, text: HOUSEHOLDS.refusals[refusal] }
+          : undefined
+      }
+    >
       <input
         type="text"
         name="nome"
@@ -1227,22 +1626,49 @@ function NameField({ name, refusal }: { name?: string; refusal?: HouseholdRefusa
   )
 }
 
-export function NewHousehold({ people, refusal, name }: { people: HouseholdPerson[] | null; refusal?: HouseholdRefusal; name?: string }) {
+export function NewHousehold({
+  people,
+  refusal,
+  name,
+}: {
+  people: HouseholdPerson[] | null
+  refusal?: HouseholdRefusal
+  name?: string
+}) {
   const copy = HOUSEHOLDS.new
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
-    <Screen title={copy.title} lead={copy.lead} back={{ href: '/casas', label: copy.back }}>
+    <Screen
+      title={copy.title}
+      lead={copy.lead}
+      back={{ href: '/casas', label: copy.back }}
+    >
       {people === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
-        <ValidatedForm submit={householdCreateSubmit} action={NEW_HOUSEHOLD_POST} label={copy.title} className="flex flex-col gap-xl">
+        <ValidatedForm
+          submit={householdCreateSubmit}
+          action={NEW_HOUSEHOLD_POST}
+          label={copy.title}
+          className="flex flex-col gap-xl"
+        >
           {(busy) => (
             <>
-              {refusal && !nameRefused && <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>}
+              {refusal && !nameRefused && (
+                <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>
+              )}
               <NameField name={name} refusal={refusal} />
               <WhoField people={people} />
-              <button type="submit" disabled={busy} className={buttonClass({ className: 'self-start' })}>
-                <BusyLabel busy={busy} label={copy.submit} pending={copy.submitting} />
+              <button
+                type="submit"
+                disabled={busy}
+                className={buttonClass({ className: 'self-start' })}
+              >
+                <BusyLabel
+                  busy={busy}
+                  label={copy.submit}
+                  pending={copy.submitting}
+                />
               </button>
             </>
           )}
@@ -1256,7 +1682,8 @@ export function NewHousehold({ people, refusal, name }: { people: HouseholdPerso
 // or taken out. The list has the ones the app comes with too (#1154): editing one makes her version of it, and
 // "Restaurar padrões" brings them back as they came; only her own have Excluir (#1364).
 
-const isSaveRefusal = (value: unknown): value is ProgramSaveRefusal => (PROGRAM_SAVE_REFUSALS as readonly unknown[]).includes(value)
+const isSaveRefusal = (value: unknown): value is ProgramSaveRefusal =>
+  (PROGRAM_SAVE_REFUSALS as readonly unknown[]).includes(value)
 
 /** "Salvar como Programa", the last chip of a session form's Programas
  * and Climas (#1157): it opens its small form in place, the name and its
@@ -1264,15 +1691,28 @@ const isSaveRefusal = (value: unknown): value is ProgramSaveRefusal => (PROGRAM_
  * disclosure, so it opens before the JavaScript. Open, and the name
  * marked, when the form came back refused for it (`refusal`); open with a
  * notice once `saved`. */
-export function SaveProgram({ refusal, saved = false, busy = false }: { refusal?: string; saved?: boolean; busy?: boolean }) {
+export function SaveProgram({
+  refusal,
+  saved = false,
+  busy = false,
+}: {
+  refusal?: string
+  saved?: boolean
+  busy?: boolean
+}) {
   const { save } = PROGRAMS
   const refused = isSaveRefusal(refusal) ? refusal : undefined
   return (
-    <details id="salvar-programa" open={saved || refused !== undefined} className="scroll-mt-2xl open:basis-full">
+    <details
+      id="salvar-programa"
+      open={saved || refused !== undefined}
+      className="scroll-mt-2xl open:basis-full"
+    >
       <summary
         className={formButtonClass({
           variant: 'option',
-          className: 'w-fit list-none gap-sm [&::-webkit-details-marker]:hidden',
+          className:
+            'w-fit list-none gap-sm [&::-webkit-details-marker]:hidden',
         })}
       >
         <InlineIcon
@@ -1284,7 +1724,12 @@ export function SaveProgram({ refusal, saved = false, busy = false }: { refusal?
       <div className="mt-sm flex flex-col gap-md rounded-field border border-rule p-xl">
         {saved && <ProgramsPlainNotice>{save.saved}</ProgramsPlainNotice>}
         <p className="text-meta text-ink-2">{save.lead}</p>
-        <ActionTextField name="programa-nome" label={save.name} hint={save.nameHint} refusal={refused && PROGRAMS.refusals[refused]} />
+        <ActionTextField
+          name="programa-nome"
+          label={save.name}
+          hint={save.nameHint}
+          refusal={refused && PROGRAMS.refusals[refused]}
+        />
         <Submit name="salvar-programa" value="sim" disabled={busy}>
           {save.submit}
         </Submit>
@@ -1324,7 +1769,15 @@ function ProgramForm({
 
 /** "Editar": the name and what the Programa marks, the fields of a Casa's
  * Padrões. `id` leads the form's ids. */
-function Edit({ id, program, choices }: { id: string; program: SessionPreset; choices: MyPrograms['choices'] }) {
+function Edit({
+  id,
+  program,
+  choices,
+}: {
+  id: string
+  program: SessionPreset
+  choices: MyPrograms['choices']
+}) {
   const { list } = PROGRAMS
   return (
     // A plain button that opens the form under it (#1364): drawn as a
@@ -1349,7 +1802,13 @@ function Edit({ id, program, choices }: { id: string; program: SessionPreset; ch
           choices={choices}
           submit={{ idle: list.editSubmit, busy: list.editSubmitting }}
         >
-          <ActionTextField name="nome" label={list.name} hint={PROGRAMS.save.nameHint} defaultValue={program.name} required />
+          <ActionTextField
+            name="nome"
+            label={list.name}
+            hint={PROGRAMS.save.nameHint}
+            defaultValue={program.name}
+            required
+          />
         </PresetFieldsForm>
       </div>
     </details>
@@ -1359,11 +1818,20 @@ function Edit({ id, program, choices }: { id: string; program: SessionPreset; ch
 function Remove({ name }: { name: string }) {
   const { list } = PROGRAMS
   return (
-    <ProgramForm values={{ acao: 'tirar', nome: name }} label={list.removeLabel(name)} className="shrink-0">
+    <ProgramForm
+      values={{ acao: 'tirar', nome: name }}
+      label={list.removeLabel(name)}
+      className="shrink-0"
+    >
       {(busy) => (
         <>
           {/* The danger outline (#1364): it takes the Programa away. */}
-          <button type="submit" disabled={busy} aria-label={list.removeLabel(name)} className={buttonClass({ variant: 'danger' })}>
+          <button
+            type="submit"
+            disabled={busy}
+            aria-label={list.removeLabel(name)}
+            className={buttonClass({ variant: 'danger' })}
+          >
             {list.remove}
           </button>
         </>
@@ -1386,7 +1854,11 @@ function Answer({ answer }: { answer?: ProgramAnswer }) {
 function Restore() {
   const { list } = PROGRAMS
   return (
-    <ProgramForm values={{ acao: 'restaurar' }} label={list.restore} className="flex flex-col gap-sm">
+    <ProgramForm
+      values={{ acao: 'restaurar' }}
+      label={list.restore}
+      className="flex flex-col gap-sm"
+    >
       {(busy) => (
         <>
           <p className="text-meta text-ink-2">{list.restoreLead}</p>
@@ -1407,14 +1879,21 @@ const ownerOf = (program: SessionPreset) => {
 
 /** Only a Programa she made has Excluir (#1364): one of the app's, changed
  * or not, goes back by "Restaurar padrões", never away. */
-const removable = (program: SessionPreset) => program.own && program.overrides !== true
+const removable = (program: SessionPreset) =>
+  program.own && program.overrides !== true
 
 /** Meu gosto's "Programas": the ones she sees, the app's and hers, each
  * with what it marks, "Editar" and, on hers, "Excluir", and "Restaurar padrões"
  * once she changed one of the app's. `programs` is null when the engine
  * cannot run here: no section then. `answer`: what the last post did
  * (`?programa=`). */
-export function ProgramList({ programs: mine, answer }: { programs: MyPrograms | null; answer?: ProgramAnswer }) {
+export function ProgramList({
+  programs: mine,
+  answer,
+}: {
+  programs: MyPrograms | null
+  answer?: ProgramAnswer
+}) {
   const { list } = PROGRAMS
   if (mine === null) return null
   const { programs, changed, choices } = mine
@@ -1423,10 +1902,22 @@ export function ProgramList({ programs: mine, answer }: { programs: MyPrograms |
       <Answer answer={answer} />
       <Items empty={list.empty}>
         {programs.map((program, index) => (
-          <Item key={program.name} actions={removable(program) && <Remove name={program.name} />}>
+          <Item
+            key={program.name}
+            actions={removable(program) && <Remove name={program.name} />}
+          >
             <span className="font-semibold">{program.name}</span>
-            <Meta parts={[ownerOf(program), presetSummary(program.fields, choices.sliders)]} />
-            <Edit id={`programa-${index}`} program={program} choices={choices} />
+            <Meta
+              parts={[
+                ownerOf(program),
+                presetSummary(program.fields, choices.sliders),
+              ]}
+            />
+            <Edit
+              id={`programa-${index}`}
+              program={program}
+              choices={choices}
+            />
           </Item>
         ))}
       </Items>

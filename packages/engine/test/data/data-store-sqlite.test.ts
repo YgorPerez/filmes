@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { join, dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
@@ -24,7 +30,8 @@ import { execFileSync, spawnSync } from 'node:child_process'
 describe('data store sqlite', () => {
   const IARA: Author = { name: 'Iara', email: 'iara@example.org' }
 
-  const store = <A, E>(use: (s: DataStoreShape) => Effect.Effect<A, E>) => Effect.flatMap(DataStore, use)
+  const store = <A, E>(use: (s: DataStoreShape) => Effect.Effect<A, E>) =>
+    Effect.flatMap(DataStore, use)
 
   /** The fixture with the sqlite store over a users.sqlite of the test's
    * own, empty. */
@@ -124,10 +131,17 @@ describe('data store sqlite', () => {
         vars,
       )
       await fixture.ok(
-        store((s) => s.transaction({ author: IARA, message: 'nada' }, () => Effect.void)),
+        store((s) =>
+          s.transaction({ author: IARA, message: 'nada' }, () => Effect.void),
+        ),
         vars,
       )
-      expect(query(usersDb, 'SELECT author_name, author_email, message, paths FROM changes')).toEqual([
+      expect(
+        query(
+          usersDb,
+          'SELECT author_name, author_email, message, paths FROM changes',
+        ),
+      ).toEqual([
         {
           author_name: 'Iara',
           author_email: 'iara@example.org',
@@ -141,7 +155,9 @@ describe('data store sqlite', () => {
       const { fixture, vars } = useSqlite()
       const seen = await fixture.ok(
         store((s) =>
-          s.transaction({ author: ENGINE_AUTHOR, message: 'x' }, () => Effect.andThen(s.write('a.md', 'novo\n'), s.read('a.md'))),
+          s.transaction({ author: ENGINE_AUTHOR, message: 'x' }, () =>
+            Effect.andThen(s.write('a.md', 'novo\n'), s.read('a.md')),
+          ),
         ),
         vars,
       )
@@ -155,7 +171,9 @@ describe('data store sqlite', () => {
           s.transaction({ author: IARA, message: 'falha' }, (db) =>
             Effect.gen(function* () {
               yield* s.write('people/zed.md', 'zed\n')
-              yield* db.run("UPDATE pessoas SET nome = 'Outro' WHERE slug = 'bruno'")
+              yield* db.run(
+                "UPDATE pessoas SET nome = 'Outro' WHERE slug = 'bruno'",
+              )
               return yield* engineError('invalid_data', 'no meio')
             }),
           ),
@@ -170,7 +188,12 @@ describe('data store sqlite', () => {
         ),
       ).toBe(null)
       expect(query(usersDb, 'SELECT * FROM changes')).toEqual([])
-      expect(query(fixture.database, "SELECT nome FROM pessoas WHERE slug = 'bruno'")).toEqual([{ nome: 'Bruno' }])
+      expect(
+        query(
+          fixture.database,
+          "SELECT nome FROM pessoas WHERE slug = 'bruno'",
+        ),
+      ).toEqual([{ nome: 'Bruno' }])
     })
 
     test('two concurrent transactions from two fibers run one after the other', async () => {
@@ -198,10 +221,16 @@ describe('data store sqlite', () => {
     test('users.sqlite is in WAL mode and keeps its writes across a restart', async () => {
       const { fixture, usersDb, vars } = useSqlite()
       await fixture.ok(
-        store((s) => s.transaction({ author: IARA, message: 'x' }, () => s.write('a.md', 'ficou\n'))),
+        store((s) =>
+          s.transaction({ author: IARA, message: 'x' }, () =>
+            s.write('a.md', 'ficou\n'),
+          ),
+        ),
         vars,
       )
-      expect(query(usersDb, 'PRAGMA journal_mode')).toEqual([{ journal_mode: 'wal' }])
+      expect(query(usersDb, 'PRAGMA journal_mode')).toEqual([
+        { journal_mode: 'wal' },
+      ])
       // `fixture.ok` disposes its engine: this read is another process's.
       expect(
         await fixture.ok(
@@ -214,7 +243,11 @@ describe('data store sqlite', () => {
     test('users.sqlite defaults to beside the database, named after it', async () => {
       const { fixture } = useSqlite()
       await fixture.ok(
-        store((s) => s.transaction({ author: IARA, message: 'x' }, () => s.write('a.md', 'x'))),
+        store((s) =>
+          s.transaction({ author: IARA, message: 'x' }, () =>
+            s.write('a.md', 'x'),
+          ),
+        ),
         { FILMES_DATA_STORE: 'sqlite' },
       )
       expect(existsSync(join(fixture.root, 'filmes-users.sqlite'))).toBe(true)
@@ -264,7 +297,8 @@ describe('data store sqlite', () => {
 describe('data transfer', () => {
   const git = (cwd: string, ...args: string[]): string => {
     const env: Record<string, string | undefined> = {}
-    for (const [name, value] of Object.entries(process.env)) if (!name.startsWith('GIT_')) env[name] = value
+    for (const [name, value] of Object.entries(process.env))
+      if (!name.startsWith('GIT_')) env[name] = value
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
@@ -321,13 +355,16 @@ describe('data transfer', () => {
 
   const errorOf = (outcome: Outcome<unknown>) => {
     expect(outcome.exitCode).not.toBe(0)
-    return (outcome.output as { error: { code: string; message: string } }).error
+    return (outcome.output as { error: { code: string; message: string } })
+      .error
   }
 
   const changes = (usersDb: string) => {
     const db = new DatabaseSync(usersDb, { readOnly: true })
     try {
-      return db.prepare('SELECT author_name, message, paths FROM changes ORDER BY id').all()
+      return db
+        .prepare('SELECT author_name, message, paths FROM changes ORDER BY id')
+        .all()
     } finally {
       db.close()
     }
@@ -359,7 +396,9 @@ describe('data transfer', () => {
         head,
       })
       const rows = changes(String(vars['FILMES_USERS_DB']))
-      expect(rows.map((row) => row['message'])).toEqual([`imported from filmes-dados ${head}`])
+      expect(rows.map((row) => row['message'])).toEqual([
+        `imported from filmes-dados ${head}`,
+      ])
     })
 
     test('copies only the tracked files', async () => {
@@ -382,7 +421,9 @@ describe('data transfer', () => {
       committedData(fixture)
       put(fixture.data, 'people/new.md', '---\nname: Nova\n---\n')
 
-      const error = errorOf(await fixture.run(importData(fixture.data), sqliteVars(fixture)))
+      const error = errorOf(
+        await fixture.run(importData(fixture.data), sqliteVars(fixture)),
+      )
 
       expect(error.code).toBe('invalid_usage')
       expect(error.message).toContain('people/new.md')
@@ -391,7 +432,9 @@ describe('data transfer', () => {
     test('refuses a folder that is not a git work tree', async () => {
       const fixture = useFixture()
 
-      const error = errorOf(await fixture.run(importData(fixture.data), sqliteVars(fixture)))
+      const error = errorOf(
+        await fixture.run(importData(fixture.data), sqliteVars(fixture)),
+      )
 
       expect(error.code).toBe('invalid_usage')
     })
@@ -452,16 +495,23 @@ describe('data transfer', () => {
       const error = errorOf(await fixture.run(exportData(elsewhere), vars))
 
       expect(error.code).toBe('invalid_usage')
-      expect(readFileSync(join(elsewhere, 'keep.txt'), 'utf8')).toBe('someone else’s\n')
+      expect(readFileSync(join(elsewhere, 'keep.txt'), 'utf8')).toBe(
+        'someone else’s\n',
+      )
     })
   })
 
   /** Every table of the database, its rows sorted. */
   const content = async (fixture: Fixture, vars: Vars) => {
-    const rows = async (sql: string) => (await fixture.ok(consult(sql), vars)).rows
+    const rows = async (sql: string) =>
+      (await fixture.ok(consult(sql), vars)).rows
     const all: Record<string, string[]> = {}
-    for (const [table] of await rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"))
-      all[String(table)] = (await rows(`SELECT * FROM "${String(table)}"`)).map((row) => JSON.stringify(row)).sort()
+    for (const [table] of await rows(
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+    ))
+      all[String(table)] = (await rows(`SELECT * FROM "${String(table)}"`))
+        .map((row) => JSON.stringify(row))
+        .sort()
     return all
   }
 
@@ -481,7 +531,9 @@ describe('data transfer', () => {
     await fixture.ok(rebuild, original)
     await fixture.ok(rebuild, exported)
 
-    expect(await content(fixture, exported)).toEqual(await content(fixture, original))
+    expect(await content(fixture, exported)).toEqual(
+      await content(fixture, original),
+    )
   })
 })
 
@@ -492,7 +544,8 @@ describe('nightly', () => {
 
   const git = (cwd: string, ...args: string[]): string => {
     const env: Record<string, string | undefined> = {}
-    for (const [name, value] of Object.entries(process.env)) if (!name.startsWith('GIT_')) env[name] = value
+    for (const [name, value] of Object.entries(process.env))
+      if (!name.startsWith('GIT_')) env[name] = value
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
@@ -522,7 +575,8 @@ describe('nightly', () => {
     git(fixture.data, 'init', '--quiet', '-b', 'master')
     git(fixture.data, 'add', '--all')
     git(fixture.data, 'commit', '--quiet', '-m', 'initial')
-    if (history) git(fixture.data, 'commit', '--quiet', '--allow-empty', '-m', 'second')
+    if (history)
+      git(fixture.data, 'commit', '--quiet', '--allow-empty', '-m', 'second')
     git(fixture.data, 'remote', 'add', 'origin', remote)
     git(fixture.data, 'push', '--quiet', '-u', 'origin', 'master')
     const backups = join(fixture.root, 'backups')
@@ -537,7 +591,9 @@ describe('nightly', () => {
   }
 
   const write = (author: Author, message: string, path: string, text: string) =>
-    Effect.flatMap(DataStore, (store) => store.transaction({ author, message }, () => store.write(path, text)))
+    Effect.flatMap(DataStore, (store) =>
+      store.transaction({ author, message }, () => store.write(path, text)),
+    )
 
   /** The remote's commits, newest first: `author <email>|subject|body`. */
   const remoteLog = (remote: string): string[] =>
@@ -548,15 +604,22 @@ describe('nightly', () => {
 
   const errorOf = (outcome: Outcome<unknown>) => {
     expect(outcome.exitCode).not.toBe(0)
-    return (outcome.output as { error: { code: string; message: string } }).error
+    return (outcome.output as { error: { code: string; message: string } })
+      .error
   }
 
   describe('the nightly export to filmes-dados', () => {
     test('one commit that replaces the history, with the messages of both writes; nothing the second time', async () => {
       const fixture = useFixture()
       const { remote, backups, vars } = await nightOn(fixture)
-      await fixture.ok(write(IARA, 'veto iara: terror', 'people/zz-iara-note.md', 'oi\n'), vars)
-      await fixture.ok(write(BRUNO, 'skip bruno: Cais 2', 'people/zz-bruno-note.md', 'olá\n'), vars)
+      await fixture.ok(
+        write(IARA, 'veto iara: terror', 'people/zz-iara-note.md', 'oi\n'),
+        vars,
+      )
+      await fixture.ok(
+        write(BRUNO, 'skip bruno: Cais 2', 'people/zz-bruno-note.md', 'olá\n'),
+        vars,
+      )
 
       const first = await fixture.ok(nightlyBackup, vars)
 
@@ -569,7 +632,9 @@ describe('nightly', () => {
       expect(body).toContain('Iara: veto iara: terror')
       expect(body).toContain('Bruno: skip bruno: Cais 2')
       expect(body).not.toContain('@example.org')
-      expect(git(remote, 'show', 'master:people/zz-bruno-note.md')).toBe('olá\n')
+      expect(git(remote, 'show', 'master:people/zz-bruno-note.md')).toBe(
+        'olá\n',
+      )
       expect(first).toMatchObject({
         date: '2026-11-20',
         export: { written: 2, removed: 0 },
@@ -597,7 +662,9 @@ describe('nightly', () => {
       expect(git(fixture.data, 'rev-list', '--all').trim()).toBe(night.commit)
       expect(git(remote, 'rev-list', '--all').trim()).toBe(night.commit)
       expect(git(remote, 'rev-parse', 'master^{tree}').trim()).toBe(tree)
-      expect(remoteLog(remote)[0]).toMatch(/^filmes <>\|nightly export 2026-11-20\|/)
+      expect(remoteLog(remote)[0]).toMatch(
+        /^filmes <>\|nightly export 2026-11-20\|/,
+      )
 
       const again = await fixture.ok(nightlyBackup, vars)
 
@@ -629,9 +696,13 @@ describe('nightly', () => {
       expect(log[0]).toContain('Bruno: second night')
       expect(log[0]).not.toContain('first night')
       expect(git(remote, 'rev-list', '--all').trim()).toBe(night.commit)
-      expect(git(remote, 'ls-tree', '-r', '--name-only', 'master')).not.toContain('gone.md')
+      expect(
+        git(remote, 'ls-tree', '-r', '--name-only', 'master'),
+      ).not.toContain('gone.md')
       // Nor does the clone keep the night before.
-      expect(() => git(fixture.data, 'cat-file', '-e', first)).toThrow(/Command failed/)
+      expect(() => git(fixture.data, 'cat-file', '-e', first)).toThrow(
+        /Command failed/,
+      )
     })
 
     test('does not overwrite a remote that moved since the last push', async () => {
@@ -659,7 +730,10 @@ describe('nightly', () => {
       await fixture.ok(write(IARA, 'pushed night', 'a.md', '0\n'), vars)
       await fixture.ok(nightlyBackup, vars)
       await fixture.ok(write(IARA, 'failed night', 'a.md', '1\n'), vars)
-      const nowhere = { ...vars, FILMES_DATA_REMOTE: join(fixture.root, 'x.git') }
+      const nowhere = {
+        ...vars,
+        FILMES_DATA_REMOTE: join(fixture.root, 'x.git'),
+      }
 
       const failed = await fixture.ok(nightlyBackup, nowhere)
 
@@ -711,8 +785,12 @@ describe('nightly', () => {
       const { backups, vars } = await nightOn(fixture)
       mkdirSync(backups, { recursive: true })
       for (let day = 1; day <= 19; day++)
-        writeFileSync(join(backups, `users-2026-11-${String(day).padStart(2, '0')}.sqlite`), 'old')
-      for (let day = 10; day <= 31; day++) writeFileSync(join(backups, `users-2026-10-${day}.sqlite`), 'old')
+        writeFileSync(
+          join(backups, `users-2026-11-${String(day).padStart(2, '0')}.sqlite`),
+          'old',
+        )
+      for (let day = 10; day <= 31; day++)
+        writeFileSync(join(backups, `users-2026-10-${day}.sqlite`), 'old')
       writeFileSync(join(backups, 'notes.txt'), 'not a copy')
 
       const night = await fixture.ok(nightlyBackup, {
@@ -754,7 +832,14 @@ describe('nightly', () => {
       const { backups, vars } = await nightOn(fixture)
       mkdirSync(backups, { recursive: true })
       // The job failed for weeks: the 7 newest copies reach back to October.
-      for (const date of ['2026-10-01', '2026-10-20', '2026-10-21', '2026-10-22', '2026-10-23', '2026-10-24'])
+      for (const date of [
+        '2026-10-01',
+        '2026-10-20',
+        '2026-10-21',
+        '2026-10-22',
+        '2026-10-23',
+        '2026-10-24',
+      ])
         writeFileSync(join(backups, `users-${date}.sqlite`), 'old')
 
       const night = await fixture.ok(nightlyBackup, vars)
@@ -765,7 +850,11 @@ describe('nightly', () => {
         'users-2026-10-24.sqlite',
         'users-2026-11-20.sqlite',
       ])
-      expect(night.removed).toEqual(['users-2026-10-21.sqlite', 'users-2026-10-20.sqlite', 'users-2026-10-01.sqlite'])
+      expect(night.removed).toEqual([
+        'users-2026-10-21.sqlite',
+        'users-2026-10-20.sqlite',
+        'users-2026-10-01.sqlite',
+      ])
     })
   })
 
@@ -801,11 +890,15 @@ describe('nightly', () => {
         'process.stdout.write(String((await engine.run(storeAnswers)).exitCode))',
       ].join('\n')
 
-      const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
-        env: { ...process.env, ENGINE_VARS: JSON.stringify(vars) },
-        encoding: 'utf8',
-        timeout: 20_000,
-      })
+      const child = spawnSync(
+        process.execPath,
+        ['--input-type=module', '-e', script],
+        {
+          env: { ...process.env, ENGINE_VARS: JSON.stringify(vars) },
+          encoding: 'utf8',
+          timeout: 20_000,
+        },
+      )
 
       expect(child.stdout.trim()).toBe('0')
       expect(child.status).toBe(0)

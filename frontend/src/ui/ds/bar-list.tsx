@@ -27,7 +27,14 @@ export interface BarItem {
 }
 
 // One class per person colour, written out so Tailwind finds them.
-const FILL = ['fill-person-1', 'fill-person-2', 'fill-person-3', 'fill-person-4', 'fill-person-5', 'fill-person-6']
+const FILL = [
+  'fill-person-1',
+  'fill-person-2',
+  'fill-person-3',
+  'fill-person-4',
+  'fill-person-5',
+  'fill-person-6',
+]
 
 /** The bar: its length is `share` (0 to 1) of the row's width, in ink's
  * stamp or a Pessoa's colour. The Estatísticas' progress draws its "n de
@@ -37,7 +44,9 @@ export function Bar({ share, color }: { share: number; color?: number }) {
     <svg aria-hidden="true" className="h-2 w-full" focusable="false">
       <rect className="fill-surface-2" height="100%" rx="2" width="100%" />
       <rect
-        className={color === undefined ? 'fill-stamp' : FILL[(color - 1) % FILL.length]}
+        className={
+          color === undefined ? 'fill-stamp' : FILL[(color - 1) % FILL.length]
+        }
         height="100%"
         rx="2"
         width={`${Math.max(share * 100, share > 0 ? 1 : 0)}%`}
@@ -62,21 +71,36 @@ function Row({
     <span className="flex min-w-0 flex-1 flex-col gap-2xs">
       <span className="flex items-baseline justify-between gap-sm text-body">
         {item.href ? (
-          <AppLink className="min-w-0 wrap-anywhere text-ink underline" href={item.href}>
+          <AppLink
+            className="min-w-0 wrap-anywhere text-ink underline"
+            href={item.href}
+          >
             {item.label}
           </AppLink>
         ) : (
           <span className="min-w-0 wrap-anywhere text-ink">{item.label}</span>
         )}
-        <span className="font-display text-meta-strong text-ink tabular-nums">{formatNumber(item.value)}</span>
+        <span className="font-display text-meta-strong text-ink tabular-nums">
+          {formatNumber(item.value)}
+        </span>
       </span>
-      {item.detail === undefined ? null : <span className="text-meta text-ink-2">{item.detail}</span>}
+      {item.detail === undefined ? null : (
+        <span className="text-meta text-ink-2">{item.detail}</span>
+      )}
       {bar && <Bar share={max > 0 ? item.value / max : 0} color={color} />}
     </span>
   )
   return (
     <li className="flex items-center gap-sm">
-      {item.poster === undefined ? null : <FilmCover small poster={item.poster} title={item.label} sizes="40px" className="w-10" />}
+      {item.poster === undefined ? null : (
+        <FilmCover
+          small
+          poster={item.poster}
+          title={item.label}
+          sizes="40px"
+          className="w-10"
+        />
+      )}
       {item.expanded === undefined ? (
         summary
       ) : (
@@ -115,9 +139,20 @@ export function BarList({
   const max = scale ?? Math.max(0, ...items.map((item) => item.value))
   const bars = !(flat ?? ties(items))
   return (
-    <ol aria-label={caption} data-chart start={start} className="flex flex-col gap-md">
+    <ol
+      aria-label={caption}
+      data-chart
+      start={start}
+      className="flex flex-col gap-md"
+    >
       {items.map((item) => (
-        <Row key={`${item.label}-${item.href ?? ''}`} item={item} max={max} color={color} bar={bars} />
+        <Row
+          key={`${item.label}-${item.href ?? ''}`}
+          item={item}
+          max={max}
+          color={color}
+          bar={bars}
+        />
       ))}
     </ol>
   )
@@ -163,7 +198,14 @@ export interface HistogramSeries {
 }
 
 // One class per person colour, written out so Tailwind finds them.
-const HISTOGRAM_PAIR_FILL = ['bg-person-1', 'bg-person-2', 'bg-person-3', 'bg-person-4', 'bg-person-5', 'bg-person-6']
+const HISTOGRAM_PAIR_FILL = [
+  'bg-person-1',
+  'bg-person-2',
+  'bg-person-3',
+  'bg-person-4',
+  'bg-person-5',
+  'bg-person-6',
+]
 
 /** The plot's height, in px: tall enough that a Nota with a tenth of her
  * Notas is a column one reads (#1455). */
@@ -172,7 +214,9 @@ const PLOT = 176
 /** Her share of Notas on each of 1 to 10, 0 to 1. */
 const sharesOf = (counts: readonly number[]) => {
   const total = counts.reduce((sum, n) => sum + n, 0)
-  return Array.from({ length: 10 }, (_, index) => (total > 0 ? (counts[index] ?? 0) / total : 0))
+  return Array.from({ length: 10 }, (_, index) =>
+    total > 0 ? (counts[index] ?? 0) / total : 0,
+  )
 }
 
 const percent = (share: number) => `${Math.round(share * 100)}%`
@@ -202,7 +246,10 @@ export function HistogramPair({
       <div aria-hidden="true" className="grid w-full grid-cols-10">
         {Array.from({ length: 10 }, (_, index) => (
           <div key={index} className="flex min-w-0 flex-col items-center">
-            <div className="flex w-full items-end justify-center gap-px border-b border-rule-strong" style={{ height: PLOT }}>
+            <div
+              className="flex w-full items-end justify-center gap-px border-b border-rule-strong"
+              style={{ height: PLOT }}
+            >
               {series.map(({ person }, side) => (
                 <span
                   key={person.name}
@@ -220,7 +267,10 @@ export function HistogramPair({
       <ChartTable
         caption={caption}
         head={['Nota', ...series.map((s) => s.person.name)]}
-        rows={Array.from({ length: 10 }, (_, index) => [String(index + 1), ...shares.map((s) => percent(s[index] ?? 0))])}
+        rows={Array.from({ length: 10 }, (_, index) => [
+          String(index + 1),
+          ...shares.map((s) => percent(s[index] ?? 0)),
+        ])}
       />
     </figure>
   )
@@ -245,9 +295,24 @@ export interface LineSeries {
 }
 
 // One class per person colour, written out so Tailwind finds them.
-const STROKE = ['stroke-person-1', 'stroke-person-2', 'stroke-person-3', 'stroke-person-4', 'stroke-person-5', 'stroke-person-6']
-const LINE_CHART_FILL = ['fill-person-1', 'fill-person-2', 'fill-person-3', 'fill-person-4', 'fill-person-5', 'fill-person-6']
-const classOf = (classes: string[], person: Person) => classes[(person.color - 1) % classes.length]
+const STROKE = [
+  'stroke-person-1',
+  'stroke-person-2',
+  'stroke-person-3',
+  'stroke-person-4',
+  'stroke-person-5',
+  'stroke-person-6',
+]
+const LINE_CHART_FILL = [
+  'fill-person-1',
+  'fill-person-2',
+  'fill-person-3',
+  'fill-person-4',
+  'fill-person-5',
+  'fill-person-6',
+]
+const classOf = (classes: string[], person: Person) =>
+  classes[(person.color - 1) % classes.length]
 
 /** A label's slot, the plot's height and the margins round it, in px. The
  * side margin is half a label ("20 nov"), so the first and last are whole. */
@@ -258,13 +323,24 @@ const SIDE = 24
 const BOTTOM = 18
 
 /** Where a point goes: its slot and its height between 0 and `max`. */
-const at = (index: number, value: number, max: number, left = SIDE, step = STEP) => ({
+const at = (
+  index: number,
+  value: number,
+  max: number,
+  left = SIDE,
+  step = STEP,
+) => ({
   x: left + index * step,
   y: PAD + LINE_CHART_PLOT - (max > 0 ? (value / max) * LINE_CHART_PLOT : 0),
 })
 
 /** The line through her points, broken at each gap. */
-function pathOf(values: LineSeries['values'], max: number, left: number, step: number) {
+function pathOf(
+  values: LineSeries['values'],
+  max: number,
+  left: number,
+  step: number,
+) {
   let path = ''
   let drawing = false
   values.forEach((value, index) => {
@@ -277,9 +353,20 @@ function pathOf(values: LineSeries['values'], max: number, left: number, step: n
 }
 
 /** Her line and, on her last point, her initial in her colour. */
-function SeriesLine({ series, max, left, step }: { series: LineSeries; max: number; left: number; step: number }) {
+function SeriesLine({
+  series,
+  max,
+  left,
+  step,
+}: {
+  series: LineSeries
+  max: number
+  left: number
+  step: number
+}) {
   const last = series.values.findLastIndex((value) => value !== null)
-  const end = last < 0 ? null : at(last, series.values[last] ?? 0, max, left, step)
+  const end =
+    last < 0 ? null : at(last, series.values[last] ?? 0, max, left, step)
   return (
     <g>
       <path
@@ -291,8 +378,19 @@ function SeriesLine({ series, max, left, step }: { series: LineSeries; max: numb
       />
       {end ? (
         <g>
-          <circle className={classOf(LINE_CHART_FILL, series.person)} cx={end.x} cy={end.y} r="9" />
-          <text className="fill-on-person font-display text-avatar" dominantBaseline="central" textAnchor="middle" x={end.x} y={end.y}>
+          <circle
+            className={classOf(LINE_CHART_FILL, series.person)}
+            cx={end.x}
+            cy={end.y}
+            r="9"
+          />
+          <text
+            className="fill-on-person font-display text-avatar"
+            dominantBaseline="central"
+            textAnchor="middle"
+            x={end.x}
+            y={end.y}
+          >
             {series.person.initial}
           </text>
         </g>
@@ -307,15 +405,36 @@ const AXIS = 36
 /** The scale at the left (#1362): the bottom and the top, each a faint
  * line across with its value ("0%", "100%"), so a line near the top reads
  * as high, not as the chart's middle. */
-function Axis({ top, width, format }: { top: number; width: number; format: (value: number) => string }) {
+function Axis({
+  top,
+  width,
+  format,
+}: {
+  top: number
+  width: number
+  format: (value: number) => string
+}) {
   return (
     <g>
       {[...new Set([0, top])].map((value) => {
         const y = at(0, value, top).y
         return (
           <g key={value}>
-            <line className="stroke-rule" strokeDasharray="2 3" x1={AXIS} x2={width} y1={y + 0.5} y2={y + 0.5} />
-            <text className="fill-ink-2 text-tab tabular-nums" dominantBaseline="central" textAnchor="end" x={AXIS - 6} y={y}>
+            <line
+              className="stroke-rule"
+              strokeDasharray="2 3"
+              x1={AXIS}
+              x2={width}
+              y1={y + 0.5}
+              y2={y + 0.5}
+            />
+            <text
+              className="fill-ink-2 text-tab tabular-nums"
+              dominantBaseline="central"
+              textAnchor="end"
+              x={AXIS - 6}
+              y={y}
+            >
               {format(value)}
             </text>
           </g>
@@ -332,7 +451,9 @@ function useRoom() {
   useEffect(() => {
     const box = ref.current
     if (box === null || typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => setRoom(entry?.contentRect.width ?? 0))
+    const observer = new ResizeObserver(([entry]) =>
+      setRoom(entry?.contentRect.width ?? 0),
+    )
     observer.observe(box)
     return () => observer.disconnect()
   }, [])
@@ -360,32 +481,68 @@ export function LineChart({
   /** The scale at the left, its bottom and top written in `format`. */
   ticks?: boolean
 }) {
-  const top = max ?? Math.max(0, ...series.flatMap((one) => one.values.map((v) => v ?? 0)))
+  const top =
+    max ??
+    Math.max(0, ...series.flatMap((one) => one.values.map((v) => v ?? 0)))
   const left = SIDE + (ticks ? AXIS : 0)
   const [box, room] = useRoom()
   const gaps = Math.max(labels.length - 1, 0)
-  const step = gaps > 0 ? Math.max(STEP, Math.floor((room - left - SIDE) / gaps)) : STEP
+  const step =
+    gaps > 0 ? Math.max(STEP, Math.floor((room - left - SIDE) / gaps)) : STEP
   const width = left + SIDE + gaps * step
   const height = PAD + LINE_CHART_PLOT + PAD + BOTTOM
   return (
     <figure className="m-0 flex w-full flex-col gap-sm">
-      <div aria-label={caption} className="scrollbar-pointer overflow-x-auto" ref={box} role="region" tabIndex={0}>
-        <svg aria-hidden="true" focusable="false" height={height} viewBox={`0 0 ${width} ${height}`} width={width}>
+      <div
+        aria-label={caption}
+        className="scrollbar-pointer overflow-x-auto"
+        ref={box}
+        role="region"
+        tabIndex={0}
+      >
+        <svg
+          aria-hidden="true"
+          focusable="false"
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          width={width}
+        >
           {ticks && <Axis top={top} width={width} format={format} />}
-          <line className="stroke-rule-strong" x1={ticks ? AXIS : 0} x2={width} y1={PAD + LINE_CHART_PLOT + 0.5} y2={PAD + LINE_CHART_PLOT + 0.5} />
+          <line
+            className="stroke-rule-strong"
+            x1={ticks ? AXIS : 0}
+            x2={width}
+            y1={PAD + LINE_CHART_PLOT + 0.5}
+            y2={PAD + LINE_CHART_PLOT + 0.5}
+          />
           {labels.map((label, index) => (
-            <text key={index} className="fill-ink-2 text-tab" textAnchor="middle" x={left + index * step} y={height - 4}>
+            <text
+              key={index}
+              className="fill-ink-2 text-tab"
+              textAnchor="middle"
+              x={left + index * step}
+              y={height - 4}
+            >
               {label}
             </text>
           ))}
           {series.map((one) => (
-            <SeriesLine key={one.person.name} series={one} max={top} left={left} step={step} />
+            <SeriesLine
+              key={one.person.name}
+              series={one}
+              max={top}
+              left={left}
+              step={step}
+            />
           ))}
         </svg>
       </div>
       <ul aria-hidden="true" className="flex flex-wrap gap-md">
         {series.map(({ person }) => (
-          <li key={person.name} className="flex items-center gap-xs text-meta text-ink">
+          <li
+            key={person.name}
+            className="flex items-center gap-xs text-meta text-ink"
+          >
             <Avatar person={person} />
             {person.name}
           </li>
@@ -417,7 +574,20 @@ export interface CalendarDay {
   readonly count: number
 }
 
-const MONTHS = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.']
+const MONTHS = [
+  'jan.',
+  'fev.',
+  'mar.',
+  'abr.',
+  'mai.',
+  'jun.',
+  'jul.',
+  'ago.',
+  'set.',
+  'out.',
+  'nov.',
+  'dez.',
+]
 
 /** A day's square, the step to the next, and the month row on top, in px. */
 const CELL = 12
@@ -429,7 +599,8 @@ const DAY_MS = 86_400_000
 const LEVEL = ['', 'opacity-40', 'opacity-60', 'opacity-80', 'opacity-100']
 
 /** A day's fill: `surface-2` without films, else `stamp` by how many. */
-const fillOf = (count: number) => (count > 0 ? `fill-stamp ${LEVEL[Math.min(count, 4)]}` : 'fill-surface-2')
+const fillOf = (count: number) =>
+  count > 0 ? `fill-stamp ${LEVEL[Math.min(count, 4)]}` : 'fill-surface-2'
 
 const utc = (date: string) => Date.parse(`${date}T00:00:00Z`)
 
@@ -469,10 +640,16 @@ export function CalendarHeat({
   const cells = daysOf(year)
   const width = ((cells.at(-1)?.column ?? 0) + 1) * CALENDAR_HEAT_STEP
   const height = TOP + 7 * CALENDAR_HEAT_STEP
-  const withFilms = days.filter((day) => day.count > 0).toSorted((a, b) => utc(a.date) - utc(b.date))
+  const withFilms = days
+    .filter((day) => day.count > 0)
+    .toSorted((a, b) => utc(a.date) - utc(b.date))
   const lastDate = withFilms.at(-1)?.date
   const lastColumn = cells.find((cell) => cell.date === lastDate)?.column
-  const scroller = useScrollToLatest<HTMLDivElement>(lastColumn === undefined ? 1 : ((lastColumn + 1) * CALENDAR_HEAT_STEP) / width)
+  const scroller = useScrollToLatest<HTMLDivElement>(
+    lastColumn === undefined
+      ? 1
+      : ((lastColumn + 1) * CALENDAR_HEAT_STEP) / width,
+  )
   return (
     <figure data-chart className="m-0 flex w-full flex-col gap-xs">
       {/* The title the eye reads; the table's caption is the one a screen
@@ -480,12 +657,28 @@ export function CalendarHeat({
       <p aria-hidden="true" className="text-meta font-semibold text-ink">
         {caption}
       </p>
-      <div aria-label={caption} className="scrollbar-pointer w-full overflow-x-auto" ref={scroller} role="region" tabIndex={0}>
-        <svg aria-hidden="true" focusable="false" className="block h-auto w-full" style={{ minWidth: width }} viewBox={`0 0 ${width} ${height}`}>
+      <div
+        aria-label={caption}
+        className="scrollbar-pointer w-full overflow-x-auto"
+        ref={scroller}
+        role="region"
+        tabIndex={0}
+      >
+        <svg
+          aria-hidden="true"
+          focusable="false"
+          className="block h-auto w-full"
+          style={{ minWidth: width }}
+          viewBox={`0 0 ${width} ${height}`}
+        >
           {cells.map((cell) => (
             <g key={cell.date}>
               {cell.monthStart === null ? null : (
-                <text className="fill-ink-2 text-tab" x={cell.column * CALENDAR_HEAT_STEP} y={TOP - 4}>
+                <text
+                  className="fill-ink-2 text-tab"
+                  x={cell.column * CALENDAR_HEAT_STEP}
+                  y={TOP - 4}
+                >
                   {MONTHS[cell.monthStart]}
                 </text>
               )}
@@ -501,7 +694,11 @@ export function CalendarHeat({
           ))}
         </svg>
       </div>
-      <ChartTable caption={caption} head={['Dia', 'Filmes']} rows={withFilms.map((day) => [dayName(day.date), day.count])} />
+      <ChartTable
+        caption={caption}
+        head={['Dia', 'Filmes']}
+        rows={withFilms.map((day) => [dayName(day.date), day.count])}
+      />
     </figure>
   )
 }

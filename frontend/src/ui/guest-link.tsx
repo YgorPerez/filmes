@@ -1,8 +1,23 @@
-import { type GuestImportRefusal, type JoinRefusal, GUEST_JOIN_ACTION, type GuestImportNotice, type GuestImportForm } from '#/content/paths'
+import {
+  type GuestImportRefusal,
+  type JoinRefusal,
+  GUEST_JOIN_ACTION,
+  type GuestImportNotice,
+  type GuestImportForm,
+} from '#/content/paths'
 import { AppLink, BusyLabel } from './ds/button'
-import { guestImportSubmit, quickReactionImportSubmit } from '#/content/operations'
+import {
+  guestImportSubmit,
+  quickReactionImportSubmit,
+} from '#/content/operations'
 import { guestJoinSubmit } from '#/content/session-link'
-import { useId, useState, type ReactNode, useContext, type MouseEvent } from 'react'
+import {
+  useId,
+  useState,
+  type ReactNode,
+  useContext,
+  type MouseEvent,
+} from 'react'
 import { buttonVariants, controlValues } from './session-actions'
 import { FIELD, formButtonClass } from './ds/button-class'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
@@ -16,7 +31,13 @@ import { PERSON_IMPORTS, GUEST_IMPORT, MORE_REFUSALS } from './import-status'
 import { householdListSubmit, linkListSubmit } from '#/content/lists'
 import { householdListPath, LINK_LIST_PATH } from '#/content/session-request'
 import type { WantedList } from '#/platform/session-link'
-import { WANTED_COPY, CardWanted, InReplyForm, SheetWanted, type ListLink } from './household-settings'
+import {
+  WANTED_COPY,
+  CardWanted,
+  InReplyForm,
+  SheetWanted,
+  type ListLink,
+} from './household-settings'
 import { MarkText, PRESSED_PILL } from './ds/option'
 import { useMutationSubmit } from './mutation-submit'
 
@@ -36,14 +57,17 @@ const GUEST_JOIN = {
   refusals: {
     nome: 'Escreva o seu nome.',
     longo: 'Esse nome é comprido demais: use até 40 letras.',
-    existe: 'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
+    existe:
+      'Esse nome já é de outra pessoa no filmes: acrescente um sobrenome.',
     // Without the name (an old link's `quem`): the line says it plainly.
     presente: 'Esse nome já está na lista: toque no nome acima.',
-    limite: 'A conta de quem te mandou o link já cuida do máximo de Pessoas. Peça pra essa pessoa tirar alguém ou pôr você na lista.',
+    limite:
+      'A conta de quem te mandou o link já cuida do máximo de Pessoas. Peça pra essa pessoa tirar alguém ou pôr você na lista.',
     falha: 'Não deu para entrar agora. Tente de novo daqui a pouco.',
   } satisfies Record<JoinRefusal, string>,
   /** The name is a Presente's of this Session (#1099). */
-  present: (name: string) => `${capitalized(name)} já está na lista: toque no nome acima.`,
+  present: (name: string) =>
+    `${capitalized(name)} já está na lista: toque no nome acima.`,
 } as const
 
 function capitalized(text: string): string {
@@ -58,13 +82,25 @@ function capitalized(text: string): string {
 
 /** Why the server refused her last name: a Presente's says whose. */
 const refusalText = (refusal: JoinRefusal, present?: string) =>
-  refusal === 'presente' && present !== undefined ? GUEST_JOIN.present(present) : GUEST_JOIN.refusals[refusal]
+  refusal === 'presente' && present !== undefined
+    ? GUEST_JOIN.present(present)
+    : GUEST_JOIN.refusals[refusal]
 
 /** Her name, with why the server refused the last one. */
-function NameField({ refusal, present }: { refusal?: JoinRefusal; present?: string }) {
+function NameField({
+  refusal,
+  present,
+}: {
+  refusal?: JoinRefusal
+  present?: string
+}) {
   const problem = useId()
   return (
-    <FieldLabel label={GUEST_JOIN.name} hint={GUEST_JOIN.nameHint} error={refusal && { id: problem, text: refusalText(refusal, present) }}>
+    <FieldLabel
+      label={GUEST_JOIN.name}
+      hint={GUEST_JOIN.nameHint}
+      error={refusal && { id: problem, text: refusalText(refusal, present) }}
+    >
       <input
         type="text"
         name="nome"
@@ -83,7 +119,8 @@ function NameField({ refusal, present }: { refusal?: JoinRefusal; present?: stri
  * on the page before the post, focused (#1236). */
 const emptyName = (form: HTMLFormElement): boolean => {
   const name = form.elements.namedItem('nome')
-  if (!(name instanceof HTMLInputElement) || name.value.trim() !== '') return false
+  if (!(name instanceof HTMLInputElement) || name.value.trim() !== '')
+    return false
   name.focus()
   return true
 }
@@ -101,14 +138,26 @@ type GuestJoinProps = {
 /** "Não estou na lista", folded under the names: her name, and she joins
  * the night. Open when the server refused the name it got. No browser
  * bubble: an empty name is told in Portuguese under the field. */
-export function GuestJoin({ session, token, owner, refusal, present }: GuestJoinProps) {
+export function GuestJoin({
+  session,
+  token,
+  owner,
+  refusal,
+  present,
+}: GuestJoinProps) {
   const [empty, setEmpty] = useState(false)
   const shown = empty ? 'nome' : refusal
   return (
-    <details open={refusal !== undefined} className="group rounded-md border border-line bg-raised p-lg">
+    <details
+      open={refusal !== undefined}
+      className="group rounded-md border border-line bg-raised p-lg"
+    >
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {GUEST_JOIN.open}
-        <InlineIcon name="chevron" className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none" />
+        <InlineIcon
+          name="chevron"
+          className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
+        />
       </summary>
       <ValidatedForm
         submit={guestJoinSubmit}
@@ -125,9 +174,19 @@ export function GuestJoin({ session, token, owner, refusal, present }: GuestJoin
         {(busy) => (
           <>
             <NameField refusal={shown} present={present} />
-            <p className="max-w-[60ch] text-caption text-pretty text-fg-2">{GUEST_JOIN.lead(owner)}</p>
-            <button type="submit" disabled={busy} className={buttonVariants({ className: 'self-start' })}>
-              <BusyLabel busy={busy} label={GUEST_JOIN.join} pending={GUEST_JOIN.joining} />
+            <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
+              {GUEST_JOIN.lead(owner)}
+            </p>
+            <button
+              type="submit"
+              disabled={busy}
+              className={buttonVariants({ className: 'self-start' })}
+            >
+              <BusyLabel
+                busy={busy}
+                label={GUEST_JOIN.join}
+                pending={GUEST_JOIN.joining}
+              />
             </button>
           </>
         )}
@@ -139,7 +198,13 @@ export function GuestJoin({ session, token, owner, refusal, present }: GuestJoin
 /** The way to bring her Letterboxd or Trakt: on a guest's film list, on
  * Como foi and on Meu gosto right after a claim (#1295), each with its
  * own lead. */
-export function GuestTasteInvite({ href, lead = GUEST_IMPORT.inviteLead }: { href: string; lead?: string }) {
+export function GuestTasteInvite({
+  href,
+  lead = GUEST_IMPORT.inviteLead,
+}: {
+  href: string
+  lead?: string
+}) {
   return (
     <aside className="flex flex-col gap-xs rounded-md border border-line bg-raised p-lg">
       <h2 className="text-title-s">{GUEST_IMPORT.title}</h2>
@@ -184,7 +249,11 @@ function ProfileForm({
           <>
             <h2 className="text-title-s">{copy.title}</h2>
 
-            <FieldLabel label={copy.user} hint={copy.hint} error={error ? { id: problem, text: error } : undefined}>
+            <FieldLabel
+              label={copy.user}
+              hint={copy.hint}
+              error={error ? { id: problem, text: error } : undefined}
+            >
               <input
                 type="text"
                 name="usuario"
@@ -205,7 +274,11 @@ function ProfileForm({
                 className: 'self-start',
               })}
             >
-              <BusyLabel busy={busy} label={copy.send} pending={GUEST_IMPORT.sending} />
+              <BusyLabel
+                busy={busy}
+                label={copy.send}
+                pending={GUEST_IMPORT.sending}
+              />
             </button>
           </>
         )
@@ -215,7 +288,15 @@ function ProfileForm({
 }
 
 /** Either service's exported ZIP. */
-function FileForm({ action, refused, afterNight }: { afterNight: boolean; action: string; refused?: string }) {
+function FileForm({
+  action,
+  refused,
+  afterNight,
+}: {
+  afterNight: boolean
+  action: string
+  refused?: string
+}) {
   const { file } = GUEST_IMPORT
   return (
     <ValidatedForm
@@ -248,7 +329,11 @@ function FileForm({ action, refused, afterNight }: { afterNight: boolean; action
               className: 'self-start',
             })}
           >
-            <BusyLabel busy={busy} label={file.send} pending={GUEST_IMPORT.sending} />
+            <BusyLabel
+              busy={busy}
+              label={file.send}
+              pending={GUEST_IMPORT.sending}
+            />
           </button>
         </>
       )}
@@ -263,9 +348,21 @@ type ImportDoneProps = {
 }
 
 /** What the last post brought; after the night, no list was redone. */
-function ImportDone({ done, afterNight }: { done: ImportDoneProps; afterNight: boolean }) {
+function ImportDone({
+  done,
+  afterNight,
+}: {
+  done: ImportDoneProps
+  afterNight: boolean
+}) {
   const said = afterNight ? GUEST_IMPORT.afterNight.done : GUEST_IMPORT.done
-  return <Notice tone="ok">{done.notice === 'repetido' ? GUEST_IMPORT.repeated : said(done.ratings, done.seen)}</Notice>
+  return (
+    <Notice tone="ok">
+      {done.notice === 'repetido'
+        ? GUEST_IMPORT.repeated
+        : said(done.ratings, done.seen)}
+    </Notice>
+  )
 }
 
 /** Which form a refusal belongs under. */
@@ -285,12 +382,26 @@ const PLACE: Record<GuestImportRefusal, 'rss' | 'trakt' | 'file' | 'page'> = {
 
 /** Trakt and the ZIP, folded under the Letterboxd profile; open when the
  * refusal belongs to one of them (#1295). */
-function OtherWays({ open, summary = GUEST_IMPORT.otherWays, children }: { open: boolean; summary?: string; children: ReactNode }) {
+function OtherWays({
+  open,
+  summary = GUEST_IMPORT.otherWays,
+  children,
+}: {
+  open: boolean
+  summary?: string
+  children: ReactNode
+}) {
   return (
-    <details open={open} className="group rounded-md border border-line bg-raised p-lg">
+    <details
+      open={open}
+      className="group rounded-md border border-line bg-raised p-lg"
+    >
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {summary}
-        <InlineIcon name="chevron" className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none" />
+        <InlineIcon
+          name="chevron"
+          className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
+        />
       </summary>
       <div className="flex flex-col gap-lg pt-md">{children}</div>
     </details>
@@ -332,8 +443,18 @@ function ImportForms({
         recommended
       />
       <OtherWays open={place === 'trakt' || place === 'file'}>
-        <ProfileForm afterNight={afterNight} action={action} kind="trakt" copy={GUEST_IMPORT.trakt} refused={place === 'trakt' ? said : undefined} />
-        <FileForm afterNight={afterNight} action={action} refused={place === 'file' ? said : undefined} />
+        <ProfileForm
+          afterNight={afterNight}
+          action={action}
+          kind="trakt"
+          copy={GUEST_IMPORT.trakt}
+          refused={place === 'trakt' ? said : undefined}
+        />
+        <FileForm
+          afterNight={afterNight}
+          action={action}
+          refused={place === 'file' ? said : undefined}
+        />
       </OtherWays>
       {more}
     </>
@@ -365,14 +486,29 @@ type GuestImportProps = {
  * name), or either's exported ZIP. `done` is what the last post brought;
  * `refusal`, why it did not run. Someone who did not join by the link
  * only reads that this is not for her. */
-export function GuestImport({ guest, action, back, refusal, done, afterNight = false, more, sagas, skip }: GuestImportProps) {
+export function GuestImport({
+  guest,
+  action,
+  back,
+  refusal,
+  done,
+  afterNight = false,
+  more,
+  sagas,
+  skip,
+}: GuestImportProps) {
   return (
     <section aria-labelledby="trazer-gosto" className="flex flex-col gap-lg">
-      <h1 id="trazer-gosto" className="text-display font-stretch-condensed text-balance">
+      <h1
+        id="trazer-gosto"
+        className="text-display font-stretch-condensed text-balance"
+      >
         {GUEST_IMPORT.title}
       </h1>
       {!guest ? (
-        <p className="max-w-[60ch] text-pretty text-fg-2">{GUEST_IMPORT.notGuest}</p>
+        <p className="max-w-[60ch] text-pretty text-fg-2">
+          {GUEST_IMPORT.notGuest}
+        </p>
       ) : (
         <>
           <ImportForms
@@ -386,8 +522,15 @@ export function GuestImport({ guest, action, back, refusal, done, afterNight = f
           {sagas}
         </>
       )}
-      <AppLink href={skip ?? back} className={buttonVariants({ variant: 'link', className: 'self-start' })}>
-        {skip ? GUEST_IMPORT.skip : afterNight ? GUEST_IMPORT.afterNight.back : GUEST_IMPORT.back}
+      <AppLink
+        href={skip ?? back}
+        className={buttonVariants({ variant: 'link', className: 'self-start' })}
+      >
+        {skip
+          ? GUEST_IMPORT.skip
+          : afterNight
+            ? GUEST_IMPORT.afterNight.back
+            : GUEST_IMPORT.back}
       </AppLink>
     </section>
   )
@@ -410,7 +553,13 @@ type MoreSourcesProps = {
 
 /** A file of another site the Importar reads: the server tells which by
  * what it holds. */
-function OtherFileForm({ action, refused }: { action: string; refused?: string }) {
+function OtherFileForm({
+  action,
+  refused,
+}: {
+  action: string
+  refused?: string
+}) {
   const { other, picker } = PERSON_IMPORTS
   const copy = GUEST_IMPORT.more.file
   return (
@@ -444,7 +593,11 @@ function OtherFileForm({ action, refused }: { action: string; refused?: string }
               className: 'self-start',
             })}
           >
-            <BusyLabel busy={busy} label={copy.send} pending={GUEST_IMPORT.sending} />
+            <BusyLabel
+              busy={busy}
+              label={copy.send}
+              pending={GUEST_IMPORT.sending}
+            />
           </button>
         </>
       )}
@@ -455,13 +608,28 @@ function OtherFileForm({ action, refused }: { action: string; refused?: string }
 /** Every other source of the Importar, folded under Letterboxd and Trakt
  * (#1490): how to get each site's file, the file, and a CSV of anywhere
  * with its columns. Open when the last post of one came back refused. */
-export function GuestMoreSources({ more, refusal }: { more: MoreSourcesProps; refusal?: GuestImportRefusal }) {
+export function GuestMoreSources({
+  more,
+  refusal,
+}: {
+  more: MoreSourcesProps
+  refusal?: GuestImportRefusal
+}) {
   const said = refusal && MORE_REFUSALS[refusal]
   return (
     <OtherWays open={said !== undefined} summary={GUEST_IMPORT.more.title}>
       <ServiceGuides />
-      <OtherFileForm action={more.file} refused={more.from === 'outro' ? said : undefined} />
-      <CsvMapper slug={more.person} preview={more.preview} action={more.csv} refused={more.from === 'csv' ? said : undefined} plain />
+      <OtherFileForm
+        action={more.file}
+        refused={more.from === 'outro' ? said : undefined}
+      />
+      <CsvMapper
+        slug={more.person}
+        preview={more.preview}
+        action={more.csv}
+        refused={more.from === 'csv' ? said : undefined}
+        plain
+      />
     </OtherWays>
   )
 }
@@ -477,7 +645,8 @@ export function GuestMoreSources({ more, refusal }: { more: MoreSourcesProps; re
  * cannot nest (the browser drops it, and the pill would post the reply),
  * so the Cartaz puts it after the reply form (`CardWantedForms`) and the
  * pill's fields name it (`form`). */
-const wantedFormId = (household: string, film: string) => `lista-${household}-${film}`
+const wantedFormId = (household: string, film: string) =>
+  `lista-${household}-${film}`
 
 type PillProps = {
   list: WantedList
@@ -508,11 +677,22 @@ const pillValues = ({ film, back, link }: PillProps, on: boolean) => ({
   }),
 })
 
-function PillFields({ on, busy, form, onPress, ...pill }: PillProps & PillState) {
+function PillFields({
+  on,
+  busy,
+  form,
+  onPress,
+  ...pill
+}: PillProps & PillState) {
   return (
     <>
       <button
-        ref={form ? (button) => controlValues(pillValues(pill, on))(button?.form ?? null) : undefined}
+        ref={
+          form
+            ? (button) =>
+                controlValues(pillValues(pill, on))(button?.form ?? null)
+            : undefined
+        }
         type="submit"
         form={form}
         disabled={busy}
@@ -602,7 +782,11 @@ function WantedToggle({
     <div className={`flex flex-wrap gap-sm ${className ?? ''}`}>
       {lists.map((list) => {
         const pill = { list, film, back, link, one: lists.length === 1 }
-        return inReply ? <ReplyPill key={list.household} {...pill} /> : <Pill key={list.household} {...pill} />
+        return inReply ? (
+          <ReplyPill key={list.household} {...pill} />
+        ) : (
+          <Pill key={list.household} {...pill} />
+        )
       })}
     </div>
   )
@@ -619,20 +803,39 @@ export function CardWantedToggle({
 }): ReactNode {
   const wanted = useContext(CardWanted)
   if (wanted === null) return null
-  return <WantedToggle lists={wanted.lists} film={film} back={wanted.back} className={className} />
+  return (
+    <WantedToggle
+      lists={wanted.lists}
+      film={film}
+      back={wanted.back}
+      className={className}
+    />
+  )
 }
 
 /** The film sheet's "Queremos ver", when its page gave a list. */
 export function SheetWantedToggle({ film }: { film: string }): ReactNode {
   const wanted = useContext(SheetWanted)
   if (wanted === null) return null
-  return <WantedToggle lists={[wanted.list]} film={film} back={wanted.back} link={wanted.link} className="justify-center" />
+  return (
+    <WantedToggle
+      lists={[wanted.list]}
+      film={film}
+      back={wanted.back}
+      link={wanted.link}
+      className="justify-center"
+    />
+  )
 }
 
 /** The forms the pills of a Cartaz in reply post by (`InReplyForm`), one
  * per film and list, after the reply form; empty, the fields are the
  * pills'. */
-export function CardWantedForms({ films }: { films: readonly string[] }): ReactNode {
+export function CardWantedForms({
+  films,
+}: {
+  films: readonly string[]
+}): ReactNode {
   const wanted = useContext(CardWanted)
   if (wanted === null) return null
   // One hidden box: each empty form, a flex item of the page, added one

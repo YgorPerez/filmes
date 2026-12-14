@@ -9,7 +9,15 @@ import {
   type VirtualItem,
   type VirtualizerOptions,
 } from '@tanstack/react-virtual'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { cx } from './cx'
 import { Button } from './button'
 import { PosterCardSkeleton } from './poster'
@@ -104,7 +112,9 @@ function useListPlace(list: RefObject<HTMLElement | null>) {
     const measure = () => {
       const top = element.getBoundingClientRect().top + window.scrollY
       const gap = Number.parseFloat(getComputedStyle(element).rowGap) || 0
-      setPlace((was) => (was.top === top && was.gap === gap ? was : { top, gap }))
+      setPlace((was) =>
+        was.top === top && was.gap === gap ? was : { top, gap },
+      )
     }
     // A browser without the observer (a test's DOM) measures once.
     if (typeof ResizeObserver === 'undefined') return measure()
@@ -152,10 +162,14 @@ class WindowRows {
   readonly virtualizer: Virtualizer<Window, HTMLLIElement>
 
   constructor(options: RowOptions) {
-    this.virtualizer = new Virtualizer<Window, HTMLLIElement>(this.optionsOf(options))
+    this.virtualizer = new Virtualizer<Window, HTMLLIElement>(
+      this.optionsOf(options),
+    )
   }
 
-  private optionsOf(options: RowOptions): VirtualizerOptions<Window, HTMLLIElement> {
+  private optionsOf(
+    options: RowOptions,
+  ): VirtualizerOptions<Window, HTMLLIElement> {
     return {
       count: options.count,
       estimateSize: () => options.estimateRow,
@@ -197,7 +211,12 @@ class WindowRows {
     const drawn = this.virtualizer.getVirtualItems()
     const total = this.virtualizer.getTotalSize()
     const seen = this.virtualizer.range?.endIndex ?? -1
-    if (drawn !== this.rows.drawn || total !== this.rows.total || seen !== this.rows.seen) this.rows = { drawn, total, seen }
+    if (
+      drawn !== this.rows.drawn ||
+      total !== this.rows.total ||
+      seen !== this.rows.seen
+    )
+      this.rows = { drawn, total, seen }
     return this.rows
   }
 }
@@ -266,7 +285,10 @@ export function VirtualGrid<T>({
   }, [seen, rows, onEnd])
   const first = drawn[0]
   const last = drawn.at(-1)
-  const [from, to] = hydrated && first && last ? [first.index * count, (last.index + 1) * count] : [0, items.length]
+  const [from, to] =
+    hydrated && first && last
+      ? [first.index * count, (last.index + 1) * count]
+      : [0, items.length]
   const padding =
     hydrated && first && last
       ? {
@@ -338,7 +360,10 @@ export function LoadMore({
       {loading && skeletons > 0 && shape === 'cards' && (
         <div className="grid w-full grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
           {Array.from({ length: skeletons }, (_, i) => (
-            <PosterCardSkeleton key={i} className={i >= 3 ? 'max-[559px]:hidden' : undefined} />
+            <PosterCardSkeleton
+              key={i}
+              className={i >= 3 ? 'max-[559px]:hidden' : undefined}
+            />
           ))}
         </div>
       )}

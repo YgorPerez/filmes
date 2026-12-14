@@ -31,7 +31,8 @@ vi.mock('#/content/operations', async (original) => ({
 }))
 
 type Fn = (context: object) => unknown
-const option = (route: { options: object }, name: string) => (route.options as Record<string, unknown>)[name] as Fn
+const option = (route: { options: object }, name: string) =>
+  (route.options as Record<string, unknown>)[name] as Fn
 
 /** What a call threw, or `undefined` when it returned. */
 async function thrown(run: () => unknown) {
@@ -49,7 +50,8 @@ beforeEach(() => {
 })
 
 describe('a Pessoa’s Retrospectiva', () => {
-  const load = (ano: string) => option(PersonReview, 'loader')({ params: { pessoa: 'ana', ano } })
+  const load = (ano: string) =>
+    option(PersonReview, 'loader')({ params: { pessoa: 'ana', ano } })
 
   it('reads the year of the address', async () => {
     answers.page = { review: {} }
@@ -65,7 +67,8 @@ describe('a Pessoa’s Retrospectiva', () => {
 })
 
 describe('a Casa’s Retrospectiva', () => {
-  const load = (ano: string) => option(HouseholdReview, 'loader')({ params: { casa: 'casa-1', ano } })
+  const load = (ano: string) =>
+    option(HouseholdReview, 'loader')({ params: { casa: 'casa-1', ano } })
 
   it('reads the Casa’s year, and is the 404 otherwise', async () => {
     expect(isNotFound(await thrown(() => load('x')))).toBe(true)
@@ -77,7 +80,8 @@ describe('a Casa’s Retrospectiva', () => {
 })
 
 describe('a group’s Retrospectiva', () => {
-  const load = (ano: string, people: string[]) => option(GroupReview, 'loader')({ params: { ano }, deps: { people } })
+  const load = (ano: string, people: string[]) =>
+    option(GroupReview, 'loader')({ params: { ano }, deps: { people } })
 
   it('needs a year and somebody', async () => {
     expect(isNotFound(await thrown(() => load('2025', [])))).toBe(true)

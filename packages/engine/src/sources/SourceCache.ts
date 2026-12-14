@@ -79,7 +79,12 @@ const openFile = (path: string): DatabaseSync => {
  * cache for many films, and the evaluation's grid ranks thousands of times. */
 const readStatements = new WeakMap<DatabaseSync, StatementSync>()
 
-const readAnswer = (opened: DatabaseSync, source: string, key: string, today: string): MemoryEntry | undefined => {
+const readAnswer = (
+  opened: DatabaseSync,
+  source: string,
+  key: string,
+  today: string,
+): MemoryEntry | undefined => {
   let statement = readStatements.get(opened)
   if (statement === undefined) {
     statement = opened.prepare(
@@ -132,7 +137,9 @@ const writeAnswer = (
   const { source, key, body, today } = answer
   const expiresOn = addDays(today, validityDays)
   opened
-    .prepare('INSERT OR REPLACE INTO respostas (fonte, chave, corpo, obtido_em, expira_em) VALUES (?, ?, ?, ?, ?)')
+    .prepare(
+      'INSERT OR REPLACE INTO respostas (fonte, chave, corpo, obtido_em, expira_em) VALUES (?, ?, ?, ?, ?)',
+    )
     .run(source, key, JSON.stringify(body), today, expiresOn)
   return { body, fetchedOn: today, expiresOn }
 }
@@ -167,7 +174,10 @@ const makeMemoryLru = () => {
 
 /** `read` over a connection that may not be there. */
 const readFrom =
-  (connection: Effect.Effect<DatabaseSync | undefined, CacheError>, memory: ReturnType<typeof makeMemoryLru>) =>
+  (
+    connection: Effect.Effect<DatabaseSync | undefined, CacheError>,
+    memory: ReturnType<typeof makeMemoryLru>,
+  ) =>
   (source: string, key: string, today: string) => {
     const hit = memory.get(source, key, today)
     if (hit !== undefined) return Effect.succeed(hit)
@@ -178,7 +188,9 @@ const readFrom =
             try: () => {
               const entry = readAnswer(opened, source, key, today)
               if (entry !== undefined) memory.set(source, key, entry)
-              return entry === undefined ? undefined : { body: entry.body, fetchedOn: entry.fetchedOn }
+              return entry === undefined
+                ? undefined
+                : { body: entry.body, fetchedOn: entry.fetchedOn }
             },
             catch: fail,
           }),
@@ -187,7 +199,10 @@ const readFrom =
 
 /** `readMany` over a connection that may not be there. */
 const readManyFrom =
-  (connection: Effect.Effect<DatabaseSync | undefined, CacheError>, memory: ReturnType<typeof makeMemoryLru>) =>
+  (
+    connection: Effect.Effect<DatabaseSync | undefined, CacheError>,
+    memory: ReturnType<typeof makeMemoryLru>,
+  ) =>
   (source: string, keys: ReadonlyArray<string>, today: string) =>
     Effect.suspend(() => {
       const result = new Map<string, CachedAnswer>()
@@ -203,7 +218,12 @@ const readManyFrom =
           ? Effect.succeed(result)
           : Effect.try({
               try: () => {
-                for (const [key, entry] of readManyAnswers(opened, source, missing, today)) {
+                for (const [key, entry] of readManyAnswers(
+                  opened,
+                  source,
+                  missing,
+                  today,
+                )) {
                   memory.set(source, key, entry)
                   result.set(key, {
                     body: entry.body,
@@ -221,7 +241,11 @@ export class SourceCache extends Context.Service<
   SourceCache,
   {
     /** The answer of `source` for `key` that is still valid `today`. */
-    readonly read: (source: string, key: string, today: string) => Effect.Effect<CachedAnswer | undefined, CacheError>
+    readonly read: (
+      source: string,
+      key: string,
+      today: string,
+    ) => Effect.Effect<CachedAnswer | undefined, CacheError>
     /** The answers of `source` for `keys` that are still valid `today`,
      * fetched in one batched query (after checking the in-memory LRU). */
     readonly readMany: (
@@ -231,7 +255,11 @@ export class SourceCache extends Context.Service<
     ) => Effect.Effect<ReadonlyMap<string, CachedAnswer>, CacheError>
     /** `read`, without creating the file when there is none (the import
      * queue only looks at what an earlier import fetched). */
-    readonly peek: (source: string, key: string, today: string) => Effect.Effect<CachedAnswer | undefined, CacheError>
+    readonly peek: (
+      source: string,
+      key: string,
+      today: string,
+    ) => Effect.Effect<CachedAnswer | undefined, CacheError>
     /** Keeps `body`, valid while today is before `today + validityDays`. */
     readonly write: (
       source: string,
@@ -242,57 +270,68 @@ export class SourceCache extends Context.Service<
     ) => Effect.Effect<CachedAnswer, CacheError>
   }
 >()('@filmes/engine/sources/SourceCache') {
-  static readonly layer: Layer.Layer<SourceCache, never, Environment> = Layer.effect(
-    SourceCache,
-    Effect.gen(function* () {
-      const environment = yield* Environment
-      const memory = makeMemoryLru()
-      let db: DatabaseSync | undefined
-      yield* Effect.addFinalizer(() =>
-        Effect.sync(() => {
-          db?.close()
-          db = undefined
-        }),
-      )
+  static readonly layer: Layer.Layer<SourceCache, never, Environment> =
+    Layer.effect(
+      SourceCache,
+      Effect.gen(function* () {
+        const environment = yield* Environment
+        const memory = makeMemoryLru()
+        let db: DatabaseSync | undefined
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            db?.close()
+            db = undefined
+          }),
+        )
 
-      /** The connection, opened (and the file created) on first use. */
-      const open: Effect.Effect<DatabaseSync, CacheError> = Effect.suspend(() =>
-        db !== undefined
-          ? Effect.succeed(db)
-          : Effect.flatMap(environment.path('cache'), (path) =>
+        /** The connection, opened (and the file created) on first use. */
+        const open: Effect.Effect<DatabaseSync, CacheError> = Effect.suspend(
+          () =>
+            db !== undefined
+              ? Effect.succeed(db)
+              : Effect.flatMap(environment.path('cache'), (path) =>
+                  Effect.try({
+                    try: () => {
+                      db = openFile(path)
+                      return db
+                    },
+                    catch: fail,
+                  }),
+                ),
+        )
+
+        /** The connection when the file is there; never creates it. */
+        const openExisting: Effect.Effect<
+          DatabaseSync | undefined,
+          CacheError
+        > = Effect.suspend(() =>
+          db !== undefined
+            ? Effect.succeed(db)
+            : Effect.flatMap(environment.path('cache'), (path) =>
+                existsSync(path) ? open : Effect.undefined,
+              ),
+        )
+
+        return SourceCache.of({
+          read: readFrom(open, memory),
+          readMany: readManyFrom(openExisting, memory),
+          peek: readFrom(openExisting, memory),
+          write: (source, key, body, today, validityDays) =>
+            Effect.flatMap(open, (opened) =>
               Effect.try({
                 try: () => {
-                  db = openFile(path)
-                  return db
+                  const entry = writeAnswer(
+                    opened,
+                    { source, key, body, today },
+                    validityDays,
+                  )
+                  memory.set(source, key, entry)
+                  return { body: entry.body, fetchedOn: entry.fetchedOn }
                 },
                 catch: fail,
               }),
             ),
-      )
-
-      /** The connection when the file is there; never creates it. */
-      const openExisting: Effect.Effect<DatabaseSync | undefined, CacheError> = Effect.suspend(() =>
-        db !== undefined
-          ? Effect.succeed(db)
-          : Effect.flatMap(environment.path('cache'), (path) => (existsSync(path) ? open : Effect.undefined)),
-      )
-
-      return SourceCache.of({
-        read: readFrom(open, memory),
-        readMany: readManyFrom(openExisting, memory),
-        peek: readFrom(openExisting, memory),
-        write: (source, key, body, today, validityDays) =>
-          Effect.flatMap(open, (opened) =>
-            Effect.try({
-              try: () => {
-                const entry = writeAnswer(opened, { source, key, body, today }, validityDays)
-                memory.set(source, key, entry)
-                return { body: entry.body, fetchedOn: entry.fetchedOn }
-              },
-              catch: fail,
-            }),
-          ),
-      })
-    }),
-  )
+        })
+      }),
+    )
 }

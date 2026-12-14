@@ -21,9 +21,28 @@ import {
   searchSagasTool,
   searchTagsTool,
 } from './catalog.ts'
-import { consultTool, evaluateTool, exportTool, importQueueTool, importTool } from './admin.ts'
-import { historyTool, householdTool, listAddFilmTool, listCreateTool, listsTool, personTool, statsTool } from './people.ts'
-import { recommendTool, shelvesTool, surpriseTool, tipTool } from './recommendation.ts'
+import {
+  consultTool,
+  evaluateTool,
+  exportTool,
+  importQueueTool,
+  importTool,
+} from './admin.ts'
+import {
+  historyTool,
+  householdTool,
+  listAddFilmTool,
+  listCreateTool,
+  listsTool,
+  personTool,
+  statsTool,
+} from './people.ts'
+import {
+  recommendTool,
+  shelvesTool,
+  surpriseTool,
+  tipTool,
+} from './recommendation.ts'
 
 // The served tools, in the order `tools/list` shows them.
 

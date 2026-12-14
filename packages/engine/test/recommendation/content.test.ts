@@ -1,4 +1,10 @@
-import { readFileSync, writeFileSync, appendFileSync, cpSync, existsSync } from 'node:fs'
+import {
+  readFileSync,
+  writeFileSync,
+  appendFileSync,
+  cpSync,
+  existsSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -73,14 +79,17 @@ import { Effect } from 'effect'
 import * as names from '../python-names.ts'
 
 describe('content', () => {
-  const all = (fixture: Fixture, count = 100, vars = {}) => engineRecommendation(fixture, { attendees: ['dono'], count }, vars)
+  const all = (fixture: Fixture, count = 100, vars = {}) =>
+    engineRecommendation(fixture, { attendees: ['dono'], count }, vars)
 
   describe('the content path', () => {
     test('a predicate left out of the weights is no path', async () => {
       const fixture = useFixture()
       const engine = weightsWith(fixture, '\nwriter = 0.8\n', '\n')
 
-      expect(evidenceOf(await all(fixture, 100, engine), 'Maré Cheia', 'bruno')).toEqual([['sem fato', 'weak', 'guess', 0]])
+      expect(
+        evidenceOf(await all(fixture, 100, engine), 'Maré Cheia', 'bruno'),
+      ).toEqual([['sem fato', 'weak', 'guess', 0]])
     })
 
     test('a predicate the path cannot word is invalid config', async () => {
@@ -88,7 +97,10 @@ describe('content', () => {
       const fixture = useFixture()
       const weights = join(fixture.root, 'weights-test.toml')
       const text = readFileSync(join(fixture.config, 'weights.toml'), 'utf8')
-      writeFileSync(weights, text.replace('\nwriter = 0.8\n', '\nwriter = 0.8\npais = 0.1\n'))
+      writeFileSync(
+        weights,
+        text.replace('\nwriter = 0.8\n', '\nwriter = 0.8\npais = 0.1\n'),
+      )
 
       const outcome = await fixture.run(recommend({ attendees: ['dono'] }), {
         FILMES_PESOS: weights,
@@ -96,7 +108,8 @@ describe('content', () => {
       expect(outcome.output).toEqual({
         error: {
           code: 'invalid_config',
-          message: '[path.weight] pais: o caminho de conteúdo não sabe redigir esse predicado',
+          message:
+            '[path.weight] pais: o caminho de conteúdo não sabe redigir esse predicado',
         },
       })
     })
@@ -117,7 +130,9 @@ describe('content', () => {
       await castWeight(fixture, 0)
       await castWeight(fixture)
 
-      expect(evidenceOf(await all(fixture, 60), 'Voo Noturno', 'bruno')[0]?.[1]).toBe('moderate')
+      expect(
+        evidenceOf(await all(fixture, 60), 'Voo Noturno', 'bruno')[0]?.[1],
+      ).toBe('moderate')
     })
   })
 
@@ -130,15 +145,24 @@ describe('content', () => {
 
     test('a weaker Evidence still raises the utility', () => {
       const f = film(defaultUtility(), 'As Horas Lentas')
-      const contributions = (f.evidence['bruno'] ?? []).map((e) => e.contribution)
-      const [strongest] = [...contributions].sort((a, b) => Math.abs(b) - Math.abs(a))
+      const contributions = (f.evidence['bruno'] ?? []).map(
+        (e) => e.contribution,
+      )
+      const [strongest] = [...contributions].sort(
+        (a, b) => Math.abs(b) - Math.abs(a),
+      )
 
       expect(f.utility['bruno']).toBeGreaterThan(sigmoid(strongest ?? 0))
     })
   })
 
   describe('a link with no genre in common', () => {
-    const lowVotes = async (fixture: Fixture) => all(fixture, 200, weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900'))
+    const lowVotes = async (fixture: Fixture) =>
+      all(
+        fixture,
+        200,
+        weightsWith(fixture, 'min_votes = 1000', 'min_votes = 900'),
+      )
 
     const strengths = (out: Awaited<ReturnType<typeof all>>, title: string) =>
       evidenceOf(out, title, 'bruno')
@@ -163,10 +187,14 @@ describe('content', () => {
   describe('genre labels in the content path', () => {
     /** Poeira's genre as `label`, with only an English label on Wikidata. */
     const englishGenre = async (fixture: Fixture, label: string) => {
-      const read = (name: string) => readFileSync(join(ROOT, 'tests/fixture/catalogo', name), 'utf8')
+      const read = (name: string) =>
+        readFileSync(join(ROOT, 'tests/fixture/catalogo', name), 'utf8')
       return titledCatalog(fixture, {
         files: {
-          'entidades.csv': read('entidades.csv').replace('Q9001904,faroeste', `Q9001904,${label}`),
+          'entidades.csv': read('entidades.csv').replace(
+            'Q9001904,faroeste',
+            `Q9001904,${label}`,
+          ),
           'rotulos_wikidata.csv': `${read('rotulos_wikidata.csv')}Q9001904,,${label},,\n`,
         },
       })
@@ -186,14 +214,20 @@ describe('content', () => {
         vars,
       )
 
-      const declared = evidenceOf(await all(fixture, 100, vars), 'Poeira', 'bruno')
+      const declared = evidenceOf(
+        await all(fixture, 100, vars),
+        'Poeira',
+        'bruno',
+      )
       return { before, after, declared }
     })
 
     test('a genre with no Portuguese words still counts, with no line (#1058)', () => {
       const { before, after } = acidWestern()
 
-      expect(before.evidence['bruno']?.[0]?.text).toMatch(/^do gênero faroeste/u)
+      expect(before.evidence['bruno']?.[0]?.text).toMatch(
+        /^do gênero faroeste/u,
+      )
       expect(after.evidence['bruno']).toEqual([])
       expect(after.utility['bruno']).toBe(before.utility['bruno'])
     })
@@ -265,13 +299,20 @@ describe('critics', () => {
   const addCriticsFilms = async (fixture: Fixture): Promise<void> => {
     const catalog = join(fixture.root, 'catalog')
     cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
-    const csv = readFileSync(join(ROOT, 'tests/fixture/critics/filmes.csv'), 'utf8')
-    appendFileSync(join(catalog, 'filmes.csv'), csv.slice(csv.indexOf('\n') + 1))
+    const csv = readFileSync(
+      join(ROOT, 'tests/fixture/critics/filmes.csv'),
+      'utf8',
+    )
+    appendFileSync(
+      join(catalog, 'filmes.csv'),
+      csv.slice(csv.indexOf('\n') + 1),
+    )
     await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
   }
 
-  const criticsOf = (item: { filmLines: ReadonlyArray<{ source: string | null }> }) =>
-    item.filmLines.filter((line) => line.source === 'OMDb')
+  const criticsOf = (item: {
+    filmLines: ReadonlyArray<{ source: string | null }>
+  }) => item.filmLines.filter((line) => line.source === 'OMDb')
 
   describe("the critics' score", () => {
     test('a recorded OMDb answer gives the lines and moves the film up', async () => {
@@ -298,9 +339,14 @@ describe('critics', () => {
       expect(criticsOf(film(out, 'Meia-Luz'))).toEqual([])
       expect(out.warnings).toEqual([])
 
-      const model = await fixture.ok(billboardModel({ session: out.session.id }))
+      const model = await fixture.ok(
+        billboardModel({ session: out.session.id }),
+      )
       const cardOf = (id: string) => model.films.find((card) => card.id === id)
-      expect(cardOf(scored.id)?.critics).toEqual(['93% no Rotten Tomatoes', 'nota 81 no Metacritic'])
+      expect(cardOf(scored.id)?.critics).toEqual([
+        '93% no Rotten Tomatoes',
+        'nota 81 no Metacritic',
+      ])
       expect(cardOf(film(out, 'Meia-Luz').id)?.critics).toBeUndefined()
     })
   })
@@ -331,10 +377,14 @@ describe('critics', () => {
   // 31,623 (#386). In the fixture, Pequenos Milagres has 80,000 votes, Maré
   // Baixa 32,000, Dia de Feira 13,000 and Mar Aberto 1,000.
 
-  const popularityMoodAsk = (fixture: Fixture, moods: string[]): Promise<Recommendation> =>
+  const popularityMoodAsk = (
+    fixture: Fixture,
+    moods: string[],
+  ): Promise<Recommendation> =>
     engineRecommendation(fixture, { attendees: ['dono'], count: 100, moods })
 
-  const moodLines = (out: Recommendation, title: string) => film(out, title).filmLines.filter((l) => l.text.startsWith('Clima'))
+  const moodLines = (out: Recommendation, title: string) =>
+    film(out, title).filmLines.filter((l) => l.text.startsWith('Clima'))
 
   describe('the Clima conhecido', () => {
     test('a film below 31,623 votes gets no line, one just above a small one', async () => {
@@ -359,7 +409,10 @@ describe('critics', () => {
         },
       ])
       // (log10(13,000) − 3) / 3 = 0.371; 1 − 2 × 0.371 = 0.257; × 0.1.
-      expect(moodLines(out, 'Dia de Feira')[0]?.contribution).toBeCloseTo(0.0257, 4)
+      expect(moodLines(out, 'Dia de Feira')[0]?.contribution).toBeCloseTo(
+        0.0257,
+        4,
+      )
       expect(moodLines(out, 'Pequenos Milagres')).toEqual([])
     })
   })
@@ -371,7 +424,9 @@ describe('critics', () => {
       const unknown = await popularityMoodAsk(fixture, ['desconhecido'])
 
       expect(titles(unknown).sort()).toEqual(titles(without).sort())
-      expect(titles(unknown).indexOf('Mar Aberto')).toBeLessThan(titles(without).indexOf('Mar Aberto'))
+      expect(titles(unknown).indexOf('Mar Aberto')).toBeLessThan(
+        titles(without).indexOf('Mar Aberto'),
+      )
       // Dono has no Fact about Mar Aberto: it stays "só palpites".
       expect(film(unknown, 'Mar Aberto').onlyGuesses).toBe(true)
     })
@@ -379,8 +434,10 @@ describe('critics', () => {
 })
 
 describe('discovery', () => {
-  const top = async (fixture: Fixture, request: Parameters<typeof recommend>[0]) =>
-    (await fixture.ok(recommend(request))).films.map((f) => f.id)
+  const top = async (
+    fixture: Fixture,
+    request: Parameters<typeof recommend>[0],
+  ) => (await fixture.ok(recommend(request))).films.map((f) => f.id)
 
   // Shelves
 
@@ -396,14 +453,19 @@ describe('discovery', () => {
     JSON.parse(JSON.stringify(await fixture.ok(shelves({ person })))) as Shelves
 
   const shelf = (out: Shelves, key: string, mood?: string): Shelf | undefined =>
-    out.shelves.find((s) => s.key === key && (mood === undefined || s.mood === mood))
+    out.shelves.find(
+      (s) => s.key === key && (mood === undefined || s.mood === mood),
+    )
 
   const ids = (s: Shelf | undefined) => s?.films.map((film) => film.id) ?? []
 
   /** Teo's IMDb watchlist with these films, as the export writes it. */
   const imdbWatchlist = (films: ReadonlyArray<string>) =>
     new TextEncoder().encode(
-      ['Position,Const,Created,Title Type', ...films.map((id, i) => `${i + 1},${id},2025-04-12,Movie`)].join('\n') + '\n',
+      [
+        'Position,Const,Created,Title Type',
+        ...films.map((id, i) => `${i + 1},${id},2025-04-12,Movie`),
+      ].join('\n') + '\n',
     )
 
   /** The first films of the fixture's Catálogo with more than 1,000 votes. */
@@ -436,7 +498,9 @@ describe('discovery', () => {
     test('Para você is the plain Regra order with her alone and unseen', async () => {
       const fixture = useFixture()
       const out = forBruno()
-      const plain = await fixture.ok(recommend({ attendees: ['bruno'], count: 12, unseen: true }))
+      const plain = await fixture.ok(
+        recommend({ attendees: ['bruno'], count: 12, unseen: true }),
+      )
 
       expect(ids(shelf(out, 'for_you'))).toEqual(plain.films.map((f) => f.id))
     })
@@ -444,8 +508,11 @@ describe('discovery', () => {
     test('with no Session, the Clima shelves are leve, tenso and pra pensar', async () => {
       const out = forBruno()
 
-      expect(out.shelves.filter((s) => s.key === 'mood').map((s) => s.mood)).toEqual(expect.arrayContaining(['leve']))
-      for (const s of out.shelves.filter((s) => s.key === 'mood')) expect(['leve', 'tenso', 'pra pensar']).toContain(s.mood)
+      expect(
+        out.shelves.filter((s) => s.key === 'mood').map((s) => s.mood),
+      ).toEqual(expect.arrayContaining(['leve']))
+      for (const s of out.shelves.filter((s) => s.key === 'mood'))
+        expect(['leve', 'tenso', 'pra pensar']).toContain(s.mood)
     })
 
     test('Da sua lista only has her watchlist, without what Para você shows', async () => {
@@ -480,10 +547,15 @@ describe('discovery', () => {
     test('a shelf she has none of, or a page of another size, is refused', async () => {
       const fixture = useFixture()
 
-      const unknown = await fixture.run(shelfPage({ person: 'bruno', shelf: 'nenhuma' }))
-      const size = await fixture.run(shelfPage({ person: 'bruno', shelf: 'para-voce', size: 13 }))
+      const unknown = await fixture.run(
+        shelfPage({ person: 'bruno', shelf: 'nenhuma' }),
+      )
+      const size = await fixture.run(
+        shelfPage({ person: 'bruno', shelf: 'para-voce', size: 13 }),
+      )
 
-      const codeOf = (outcome: { output: unknown }) => (outcome.output as { error: { code: string } }).error.code
+      const codeOf = (outcome: { output: unknown }) =>
+        (outcome.output as { error: { code: string } }).error.code
       expect(codeOf(unknown)).toBe('not_found')
       expect(codeOf(size)).toBe('invalid_usage')
     })
@@ -511,7 +583,9 @@ describe('discovery', () => {
       }
     })
 
-  const brunoTips = suiteFixture((fixture) => fixture.ok(drawAll({ person: 'bruno' })))
+  const brunoTips = suiteFixture((fixture) =>
+    fixture.ok(drawAll({ person: 'bruno' })),
+  )
 
   describe('the Dica', () => {
     test('"Outra" never repeats a film and ends with none', async () => {
@@ -527,7 +601,9 @@ describe('discovery', () => {
       const films = draws.map((d) => d.film!.id)
       expect(new Set(films).size).toBe(films.length)
       expect(films.toSorted()).toEqual(first.toSorted())
-      expect(draws.map((d) => d.left)).toEqual(first.map((_, i) => first.length - 1 - i))
+      expect(draws.map((d) => d.left)).toEqual(
+        first.map((_, i) => first.length - 1 - i),
+      )
     })
   })
 
@@ -545,9 +621,13 @@ describe('discovery', () => {
       const titles = new Map(draws.map((d) => [d.reason?.name, d.reasonTitle]))
 
       // A director she loves; a writer is a link capped below strong.
-      expect(titles.get('Helena Prado')).toBe('Porque você gosta de Helena Prado')
+      expect(titles.get('Helena Prado')).toBe(
+        'Porque você gosta de Helena Prado',
+      )
       expect(titles.get('Ana Ruiz')).toBe('Escrito por Ana Ruiz')
-      expect(titles.get('Fronteira (2008)')).toBe('Porque você gostou de Fronteira (2008)')
+      expect(titles.get('Fronteira (2008)')).toBe(
+        'Porque você gostou de Fronteira (2008)',
+      )
     })
   })
 })
@@ -559,9 +639,12 @@ describe('group', () => {
   // Regra de escolha. Besides Bruno: Iara gave 3 to O Farol de Areia (Helena
   // Prado) and 4 to Fronteira (Rui Tavares); Teo has no Nota.
 
-  const ask = (fixture: Fixture, request: RecommendRequest) => engineRecommendation(fixture, request)
+  const ask = (fixture: Fixture, request: RecommendRequest) =>
+    engineRecommendation(fixture, request)
 
-  const brunoAndIara = suiteFixture((fixture) => ask(fixture, { attendees: ['dono', 'iara'], count: 50 }))
+  const brunoAndIara = suiteFixture((fixture) =>
+    ask(fixture, { attendees: ['dono', 'iara'], count: 50 }),
+  )
 
   const WITHOUT_FACT = {
     text: 'sem fato',
@@ -699,7 +782,8 @@ describe('group', () => {
   const linesOf = (out: Recommendation, title: string) =>
     out.films.find((f) => f.title === title)?.filmLines.map((l) => l.text) ?? []
 
-  const before = (out: Recommendation, a: string, b: string) => titles(out).indexOf(a) < titles(out).indexOf(b)
+  const before = (out: Recommendation, a: string, b: string) =>
+    titles(out).indexOf(a) < titles(out).indexOf(b)
 
   test('with few films seen, a film before 1970 sinks below a recent one of equal utility', async () => {
     const fixture = useFixture()
@@ -728,12 +812,22 @@ describe('group', () => {
   // Dono) disliked and Quim liked, Bruno is behind; step 1 weighs that as a
   // factor twice as big, step 5 not at all, as if the factor were 0.
 
-  const fairnessAsk = (fixture: Fixture, request: Partial<RecommendRequest>, vars = {}) =>
-    engineRecommendation(fixture, { attendees: ['dono', 'quim'], count: 50, ...request }, vars)
+  const fairnessAsk = (
+    fixture: Fixture,
+    request: Partial<RecommendRequest>,
+    vars = {},
+  ) =>
+    engineRecommendation(
+      fixture,
+      { attendees: ['dono', 'quim'], count: 50, ...request },
+      vars,
+    )
 
   /** A fixture where Bruno is behind Quim in the Satisfação. */
   const behind = async (fixture: Fixture): Promise<Fixture> => {
-    const opened = await fixture.ok(recommendSession({ attendees: ['dono', 'quim'], count: 5 }))
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'quim'], count: 5 }),
+    )
     await fixture.ok(
       recordFeedback({
         session: opened.session.id,
@@ -767,9 +861,14 @@ describe('group', () => {
     test('outside the default Regra the slider changes nothing', async () => {
       const fixture = await behind(useFixture())
 
-      expect(titles(await fairnessAsk(fixture, { rule: 'average', panel: { fairness: 1 } }))).toEqual(
-        titles(await fairnessAsk(fixture, { rule: 'average' })),
-      )
+      expect(
+        titles(
+          await fairnessAsk(fixture, {
+            rule: 'average',
+            panel: { fairness: 1 },
+          }),
+        ),
+      ).toEqual(titles(await fairnessAsk(fixture, { rule: 'average' })))
     })
   })
 
@@ -781,7 +880,10 @@ describe('group', () => {
 
   const COUNT = 30
 
-  const recentSwapsRanked = (fixture: Fixture, request: Partial<RecommendRequest>) =>
+  const recentSwapsRanked = (
+    fixture: Fixture,
+    request: Partial<RecommendRequest>,
+  ) =>
     engineRecommendation(fixture, {
       attendees: ['iara'],
       count: COUNT,
@@ -790,7 +892,11 @@ describe('group', () => {
 
   /** A Session for `attendees` whose Cartaz marks its 2nd film with `mark`;
    * returns that film. */
-  const swapInSession = async (fixture: Fixture, attendees: ReadonlyArray<string>, mark: string): Promise<string> => {
+  const swapInSession = async (
+    fixture: Fixture,
+    attendees: ReadonlyArray<string>,
+    mark: string,
+  ): Promise<string> => {
     const opened = JSON.parse(
       JSON.stringify(
         await fixture.ok(
@@ -843,7 +949,10 @@ describe('model tags', () => {
   // (Thriller; suspense 0.65, funny 0.45). More votes from the first to the
   // last.
 
-  const ask = (fixture: Fixture, request: Partial<RecommendRequest> = {}): Promise<Recommendation> =>
+  const ask = (
+    fixture: Fixture,
+    request: Partial<RecommendRequest> = {},
+  ): Promise<Recommendation> =>
     engineRecommendation(fixture, {
       attendees: ['teo'],
       since: 2026,
@@ -866,9 +975,17 @@ describe('model tags', () => {
     const out = await ask(fixture)
 
     // silly 0.75 removes Riso Solto; Meio Riso's silly 0.6 does not.
-    expect(titles(out)).toEqual(['Noite Fria', 'Riso Frouxo', 'Sem Tags', 'Noite Escura', 'Meio Riso'])
+    expect(titles(out)).toEqual([
+      'Noite Fria',
+      'Riso Frouxo',
+      'Sem Tags',
+      'Noite Escura',
+      'Meio Riso',
+    ])
     // Before the year: Turma do Recreio and Piada Pronta too (vetoes.test.ts).
-    expect(out.vetoes).toMatchObject([{ person: 'teo', target: 'silly_comedy', filmsRemoved: 3 }])
+    expect(out.vetoes).toMatchObject([
+      { person: 'teo', target: 'silly_comedy', filmsRemoved: 3 },
+    ])
   })
 
   describe('the tag search', () => {
@@ -900,8 +1017,12 @@ describe('model tags', () => {
       })
       const request = await fixture.ok(sessionRedoRequest(opened.session.id))
       expect(request.onlyTags).toEqual(['enemies to lovers'])
-      const board = await fixture.ok(billboardModel({ session: opened.session.id }))
-      expect(board.shortfall).toBe('Acabaram os filmes com a tag enemies to lovers: veio 1 dos 3 filmes pedidos.')
+      const board = await fixture.ok(
+        billboardModel({ session: opened.session.id }),
+      )
+      expect(board.shortfall).toBe(
+        'Acabaram os filmes com a tag enemies to lovers: veio 1 dos 3 filmes pedidos.',
+      )
     })
   })
 
@@ -920,7 +1041,11 @@ describe('model tags', () => {
   // Evidence for Bruno and Iara (neighbours of O Farol de Areia), so they tie
   // on taste. See the fixture's LEIAME.
 
-  const moodsAsk = (fixture: Fixture, moods: string[] = [], attendees: string[] = ['dono']): Promise<Recommendation> =>
+  const moodsAsk = (
+    fixture: Fixture,
+    moods: string[] = [],
+    attendees: string[] = ['dono'],
+  ): Promise<Recommendation> =>
     engineRecommendation(fixture, {
       attendees,
       count: 50,
@@ -948,10 +1073,20 @@ describe('model tags', () => {
   const withKeywords = async (fixture: Fixture): Promise<Fixture> => {
     const catalog = join(fixture.root, 'catalog')
     cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
-    for (const file of ['filmes.csv', 'genoma.csv', 'palavras_chave_tmdb.csv']) {
-      const csv = readFileSync(join(ROOT, 'tests/fixture/tmdb_keywords', file), 'utf8')
+    for (const file of [
+      'filmes.csv',
+      'genoma.csv',
+      'palavras_chave_tmdb.csv',
+    ]) {
+      const csv = readFileSync(
+        join(ROOT, 'tests/fixture/tmdb_keywords', file),
+        'utf8',
+      )
       const target = join(catalog, file)
-      appendFileSync(target, existsSync(target) ? csv.slice(csv.indexOf('\n') + 1) : csv)
+      appendFileSync(
+        target,
+        existsSync(target) ? csv.slice(csv.indexOf('\n') + 1) : csv,
+      )
     }
     await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
     return fixture
@@ -973,7 +1108,9 @@ describe('model tags', () => {
     test('films with no genome are similar by their keywords, the rarer in common first', async () => {
       const fixture = keywords()
 
-      const tiles = await fixture.ok(expandSeed({ attendees: ['dono'], filmId: 'tt9140401', shown: [] }))
+      const tiles = await fixture.ok(
+        expandSeed({ attendees: ['dono'], filmId: 'tt9140401', shown: [] }),
+      )
 
       // Mesmo Dia de Novo shares "time loop" and "heist", Outro Loop only
       // "time loop"; "aftercreditsstinger" is on all four and weighs 0. Loop
@@ -1013,10 +1150,16 @@ describe('neighbors', () => {
       expect(e?.text).toBe(
         'deu 10 de 10 a O Farol de Areia (2012); das 3.104 pessoas que deram 8 ou mais a ele, 64% fizeram o mesmo com este',
       )
-      expect([e?.strength, e?.source, e?.date]).toEqual(['strong', 'MovieLens ml-32m', '2023-10-13'])
+      expect([e?.strength, e?.source, e?.date]).toEqual([
+        'strong',
+        'MovieLens ml-32m',
+        '2023-10-13',
+      ])
       // Strong, ×0.8156 for the 5 of 2025-06-01 (a half-life of 5 years).
       expect(e?.contribution).toBe(0.8156)
-      const ids = await fixture.ok(consult("SELECT fato_id FROM vizinhos WHERE vizinho_id = 'tt9001001'"))
+      const ids = await fixture.ok(
+        consult("SELECT fato_id FROM vizinhos WHERE vizinho_id = 'tt9001001'"),
+      )
       expect(ids.rows.map(([id]) => id)).toContain(e?.factId)
     })
   })
@@ -1069,10 +1212,13 @@ describe('neighbors', () => {
   // and Deserto Branco (701), where Bruno has no Fact. Nobody shares the
   // default minimum of 10 films with him, so the other tests do not see them.
 
-  const bruno = (fixture: Fixture, vars: Vars) => engineRecommendation(fixture, { attendees: ['bruno'], count: 50 }, vars)
+  const bruno = (fixture: Fixture, vars: Vars) =>
+    engineRecommendation(fixture, { attendees: ['bruno'], count: 50 }, vars)
 
   const neighbours = (out: Recommendation, title: string) =>
-    (film(out, title).evidence['bruno'] ?? []).filter((e) => e.text.includes('gosto parecido'))
+    (film(out, title).evidence['bruno'] ?? []).filter((e) =>
+      e.text.includes('gosto parecido'),
+    )
 
   describe('the taste neighbours path', () => {
     test('a Nota from a pairwise answer does not choose the neighbours', async () => {
@@ -1080,12 +1226,20 @@ describe('neighbors', () => {
       // User 50 shares 2 of Bruno's films, one short of the minimum.
       const weights = tasteWeights(fixture, 5, 3)
       const before = await bruno(fixture, weights)
-      expect(neighbours(before, 'Pequenos Milagres')[0]?.text).toMatch(/^4 pessoas/)
+      expect(neighbours(before, 'Pequenos Milagres')[0]?.text).toMatch(
+        /^4 pessoas/,
+      )
       // Bruno prefers Pequenos Milagres, which every sample user rated, in a
       // pair; the Dono records it as a Nota of 3,5. It would be the third
       // film user 50 shares with him.
-      const { session } = await fixture.ok(recommendSession({ attendees: ['bruno'], count: 2 }), {}, { owner: 'bruno' })
-      const { pairs } = await fixture.ok(pairwiseQuestions({ session: session.id, person: 'bruno' }))
+      const { session } = await fixture.ok(
+        recommendSession({ attendees: ['bruno'], count: 2 }),
+        {},
+        { owner: 'bruno' },
+      )
+      const { pairs } = await fixture.ok(
+        pairwiseQuestions({ session: session.id, person: 'bruno' }),
+      )
       const pair = pairs.find((p) => p.some((f) => f.id === 'tt9000601'))!
       await fixture.ok(
         answerPairwise({
@@ -1097,11 +1251,19 @@ describe('neighbors', () => {
         {},
         { owner: 'bruno' },
       )
-      await fixture.ok(decidePairwise({ session: session.id, person: 'bruno', record: true }), {}, { owner: 'bruno' })
+      await fixture.ok(
+        decidePairwise({ session: session.id, person: 'bruno', record: true }),
+        {},
+        { owner: 'bruno' },
+      )
 
       const after = await bruno(fixture, weights)
-      expect(film(after, 'Pequenos Milagres').predictedRating).toEqual(film(before, 'Pequenos Milagres').predictedRating)
-      expect(neighbours(after, 'Pequenos Milagres')[0]?.text).toMatch(/^4 pessoas/)
+      expect(film(after, 'Pequenos Milagres').predictedRating).toEqual(
+        film(before, 'Pequenos Milagres').predictedRating,
+      )
+      expect(neighbours(after, 'Pequenos Milagres')[0]?.text).toMatch(
+        /^4 pessoas/,
+      )
     })
 
     test('below the minimum of films shared, there is no neighbour', async () => {
@@ -1120,7 +1282,9 @@ describe('neighbors', () => {
       // the same 0,817 is a 4,75, before the calibration.
       const out = await bruno(fixture, tasteWeights(fixture, 3, 5, 10))
 
-      expect(film(out, 'Pequenos Milagres').predictedRating?.['bruno']?.raw).toBeCloseTo(9.49, 2)
+      expect(
+        film(out, 'Pequenos Milagres').predictedRating?.['bruno']?.raw,
+      ).toBeCloseTo(9.49, 2)
     })
   })
 })
@@ -1136,16 +1300,25 @@ describe('prediction calibration', () => {
 
   /** Vera's Nota prevista of A Prova, with `pseudoCount` films toward no
    * correction. */
-  const veraOnProva = async (fixture: Fixture, catalog: Vars, pseudoCount: string) => {
+  const veraOnProva = async (
+    fixture: Fixture,
+    catalog: Vars,
+    pseudoCount: string,
+  ) => {
     const out = await engineRecommendation(
       fixture,
       { attendees: ['vera'], count: 50 },
       {
         ...catalog,
-        ...weightsWith(fixture, 'k = 50\nmin_shared = 10', 'k = 3\nmin_shared = 5', [
-          ['min_ratings = 20', 'min_ratings = 9'],
-          ['pseudo_count = 20', `pseudo_count = ${pseudoCount}`],
-        ]),
+        ...weightsWith(
+          fixture,
+          'k = 50\nmin_shared = 10',
+          'k = 3\nmin_shared = 5',
+          [
+            ['min_ratings = 20', 'min_ratings = 9'],
+            ['pseudo_count = 20', `pseudo_count = ${pseudoCount}`],
+          ],
+        ),
       },
     )
     return film(out, 'A Prova')
@@ -1155,10 +1328,13 @@ describe('prediction calibration', () => {
     test('averages the calibrated errors on the Já vi scale, each Nota left out', async () => {
       const fixture = useFixture()
       const catalog = await withKinderNeighbours(fixture)
-      const view = await fixture.ok(personView('vera', { predictionError: true }), {
-        ...catalog,
-        ...tasteWeights(fixture, 3, 5, 9),
-      })
+      const view = await fixture.ok(
+        personView('vera', { predictionError: true }),
+        {
+          ...catalog,
+          ...tasteWeights(fixture, 3, 5, 9),
+        },
+      )
 
       expect(view.predictionError?.films).toBe(9)
       // Each film is scored with the calibration fitted on the other 8, as
@@ -1201,13 +1377,19 @@ describe('prediction calibration', () => {
   const MARE_BAIXA = 'tt9000102'
 
   const tenNeighbours = (fixture: Fixture, z = '1.0') =>
-    weightsWith(fixture, 'k = 50\nmin_shared = 10', 'k = 10\nmin_shared = 1', [['z = 1.0', `z = ${z}`]])
+    weightsWith(fixture, 'k = 50\nmin_shared = 10', 'k = 10\nmin_shared = 1', [
+      ['z = 1.0', `z = ${z}`],
+    ])
 
   describe('the confidence of the Nota prevista', () => {
     test('the Cartaz reads it from what the version stored', async () => {
       const fixture = useFixture()
       const vars = tenNeighbours(fixture)
-      const { session } = await fixture.ok(recommendSession({ attendees: ['iara'], count: 50 }), vars, { owner: 'iara' })
+      const { session } = await fixture.ok(
+        recommendSession({ attendees: ['iara'], count: 50 }),
+        vars,
+        { owner: 'iara' },
+      )
 
       // The neighbours gone, the version keeps its raters, deviation and
       // residual.
@@ -1228,7 +1410,10 @@ describe('prediction calibration', () => {
 
   describe('the safe score', () => {
     const predictedOrder = async (fixture: Fixture, z: string) => {
-      const page = await fixture.ok(browseCatalog({ sort: 'predicted', person: 'iara', limit: 60 }), tenNeighbours(fixture, z))
+      const page = await fixture.ok(
+        browseCatalog({ sort: 'predicted', person: 'iara', limit: 60 }),
+        tenNeighbours(fixture, z),
+      )
       return page.films
     }
 
@@ -1243,7 +1428,9 @@ describe('prediction calibration', () => {
       const films = await predictedOrder(fixture, '1.0')
 
       // 5,14 against 5,08: Maré Baixa first, though its prediction is lower.
-      expect(place(films, MARE_BAIXA)).toBeLessThan(place(films, PEQUENOS_MILAGRES))
+      expect(place(films, MARE_BAIXA)).toBeLessThan(
+        place(films, PEQUENOS_MILAGRES),
+      )
       expect(films.find((f) => f.id === MARE_BAIXA)).toMatchObject({
         predicted: 6.8,
         confidence: 0.45,
@@ -1262,7 +1449,9 @@ describe('prediction calibration', () => {
       const fixture = useFixture()
       const films = await predictedOrder(fixture, '0.0')
 
-      expect(place(films, PEQUENOS_MILAGRES)).toBeLessThan(place(films, MARE_BAIXA))
+      expect(place(films, PEQUENOS_MILAGRES)).toBeLessThan(
+        place(films, MARE_BAIXA),
+      )
     })
   })
 
@@ -1270,7 +1459,9 @@ describe('prediction calibration', () => {
     test('a film out of the Catálogo is unknown_target', async () => {
       const fixture = useFixture()
 
-      const outcome = await fixture.run(predictionBreakdown({ person: 'bruno', film: 'tt0000000' }))
+      const outcome = await fixture.run(
+        predictionBreakdown({ person: 'bruno', film: 'tt0000000' }),
+      )
 
       expect(outcome).toMatchObject({
         exitCode: 1,
@@ -1322,7 +1513,13 @@ describe('evidence', () => {
   })
 
   test('a request line is strong metadata about the film, adding nothing', () => {
-    const line = requestLine('tt9000101', 'dura 1h44', 'IMDb', '2026-11-01', 'filmes:abc')
+    const line = requestLine(
+      'tt9000101',
+      'dura 1h44',
+      'IMDb',
+      '2026-11-01',
+      'filmes:abc',
+    )
 
     expect(line).toMatchObject({
       person: null,
@@ -1353,7 +1550,9 @@ describe('evidence', () => {
   })
 
   test('the printed keys are the output table’s', () => {
-    expect(evidenceToJson(withoutFact('bruno', 'tt9000101'), weights)).toStrictEqual({
+    expect(
+      evidenceToJson(withoutFact('bruno', 'tt9000101'), weights),
+    ).toStrictEqual({
       person: 'bruno',
       text: 'sem fato',
       source: null,
@@ -1400,7 +1599,9 @@ describe('evidence', () => {
     })
 
     test('is one half on an empty scale', () => {
-      expect(ratingPercentile(ratingScale(new Map(), new Map(), CUTS), 3)).toBe(0.5)
+      expect(ratingPercentile(ratingScale(new Map(), new Map(), CUTS), 3)).toBe(
+        0.5,
+      )
     })
   })
 
@@ -1414,7 +1615,11 @@ describe('evidence', () => {
     })
 
     test('her top 10% is strong, whatever the value', () => {
-      const scale = ratingScale(counts([3.5, 3, 3, 3, 2.5, 2.5, 2, 2, 1.5, 1]), new Map(), CUTS)
+      const scale = ratingScale(
+        counts([3.5, 3, 3, 3, 2.5, 2.5, 2, 2, 1.5, 1]),
+        new Map(),
+        CUTS,
+      )
       expect(ratingStrength(scale, 3.5)).toEqual(['strong', 1])
       // 1 is the bottom 5%: strong against; 2 sits at 30%: weak against.
       expect(ratingStrength(scale, 1)).toEqual(['strong', -1])
@@ -1461,19 +1666,28 @@ describe('evidence', () => {
 
   // Someone who gives 4 or more to almost everything: 2 is 0.05, 4 is 0.25,
   // 4.5 is 0.5, 5 is 0.8.
-  const TASTE_NEIGHBORS_ENTHUSIAST = ratingScale(counts([5, 5, 5, 5, 4.5, 4.5, 4, 4, 4, 2]), new Map(), CUTS)
+  const TASTE_NEIGHBORS_ENTHUSIAST = ratingScale(
+    counts([5, 5, 5, 5, 4.5, 4.5, 4, 4, 4, 2]),
+    new Map(),
+    CUTS,
+  )
 
   describe('the Nota at a percentile', () => {
     test('is the Nota of her scale with that percentile', () => {
       for (const rating of [2, 4, 4.5, 5])
-        expect(ratingAtPercentile(TASTE_NEIGHBORS_ENTHUSIAST, ratingPercentile(TASTE_NEIGHBORS_ENTHUSIAST, rating))).toBeCloseTo(
-          rating,
-        )
+        expect(
+          ratingAtPercentile(
+            TASTE_NEIGHBORS_ENTHUSIAST,
+            ratingPercentile(TASTE_NEIGHBORS_ENTHUSIAST, rating),
+          ),
+        ).toBeCloseTo(rating)
     })
 
     test('between two Notas of her scale, lies on the line between them', () => {
       // Halfway from 4 (0.25) to 4.5 (0.5).
-      expect(ratingAtPercentile(TASTE_NEIGHBORS_ENTHUSIAST, 0.375)).toBeCloseTo(4.25)
+      expect(ratingAtPercentile(TASTE_NEIGHBORS_ENTHUSIAST, 0.375)).toBeCloseTo(
+        4.25,
+      )
     })
 
     test('beyond her lowest or highest Nota, is that Nota', () => {
@@ -1482,12 +1696,20 @@ describe('evidence', () => {
     })
 
     test('the same percentile is a lower Nota for whoever rates lower', () => {
-      const harsh = ratingScale(counts([1, 2, 2, 3, 3, 3, 3.5, 3.5, 4, 5]), new Map(), CUTS)
-      expect(ratingAtPercentile(harsh, 0.5)).toBeLessThan(ratingAtPercentile(TASTE_NEIGHBORS_ENTHUSIAST, 0.5)!)
+      const harsh = ratingScale(
+        counts([1, 2, 2, 3, 3, 3, 3.5, 3.5, 4, 5]),
+        new Map(),
+        CUTS,
+      )
+      expect(ratingAtPercentile(harsh, 0.5)).toBeLessThan(
+        ratingAtPercentile(TASTE_NEIGHBORS_ENTHUSIAST, 0.5)!,
+      )
     })
 
     test('on an empty scale, there is none', () => {
-      expect(ratingAtPercentile(ratingScale(new Map(), new Map(), CUTS), 0.5)).toBeNull()
+      expect(
+        ratingAtPercentile(ratingScale(new Map(), new Map(), CUTS), 0.5),
+      ).toBeNull()
     })
   })
 
@@ -1516,9 +1738,15 @@ describe('evidence', () => {
   })
 })
 
-const herFilms = Array.from({ length: 9 }, (_, i) => `tt90210${String(i + 1).padStart(2, '0')}`)
+const herFilms = Array.from(
+  { length: 9 },
+  (_, i) => `tt90210${String(i + 1).padStart(2, '0')}`,
+)
 
-const theirLowFilms = Array.from({ length: 9 }, (_, i) => `tt90210${String(i + 11).padStart(2, '0')}`)
+const theirLowFilms = Array.from(
+  { length: 9 },
+  (_, i) => `tt90210${String(i + 11).padStart(2, '0')}`,
+)
 
 const PROVA = 'tt9021020'
 
@@ -1531,12 +1759,17 @@ const withKinderNeighbours = async (fixture: Fixture): Promise<Vars> => {
   const add = (table: string, lines: ReadonlyArray<string>) =>
     appendFileSync(join(catalog, `${table}.csv`), lines.join('\n') + '\n')
   add('filmes', [
-    ...[...herFilms, ...theirLowFilms].map((id, i) => `${id},Filme da Vera ${i + 1},2010,100,500,,film,`),
+    ...[...herFilms, ...theirLowFilms].map(
+      (id, i) => `${id},Filme da Vera ${i + 1},2010,100,500,,film,`,
+    ),
     `${PROVA},A Prova,2018,105,60000,,film,`,
   ])
   add(
     'notas',
-    herFilms.map((id, i) => `vera,${id},${herRating(i)},2025-0${i + 1}-01,Letterboxd da Vera`),
+    herFilms.map(
+      (id, i) =>
+        `vera,${id},${herRating(i)},2025-0${i + 1}-01,Letterboxd da Vera`,
+    ),
   )
   add(
     'notas_gosto_movielens',

@@ -1,5 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within, isInaccessible, spyOn, waitFor } from 'storybook/test'
+import {
+  expect,
+  userEvent,
+  within,
+  isInaccessible,
+  spyOn,
+  waitFor,
+} from 'storybook/test'
 import { Choices, Select, TextArea, TextField } from './field'
 import { dark, light } from './theme-decorators'
 import { FIELD } from './button-class'
@@ -41,18 +48,31 @@ export const FieldError: FieldStory = {
   render: (args) => <fieldMeta.component {...args} />,
   parameters: fieldMeta.parameters,
   decorators: fieldMeta.decorators,
-  args: { ...fieldMeta.args, error: 'Escreva um nome para a Lista.', hint: undefined },
+  args: {
+    ...fieldMeta.args,
+    error: 'Escreva um nome para a Lista.',
+    hint: undefined,
+  },
   play: async ({ canvasElement }) => {
     const field = within(canvasElement).getByRole('textbox')
     await expect(field).toHaveAttribute('aria-invalid', 'true')
-    await expect(field).toHaveAccessibleDescription('Escreva um nome para a Lista.')
+    await expect(field).toHaveAccessibleDescription(
+      'Escreva um nome para a Lista.',
+    )
   },
 }
 
 export const FieldSearch: FieldStory = {
   render: (args) => <fieldMeta.component {...args} />,
   parameters: fieldMeta.parameters,
-  args: { ...fieldMeta.args, label: 'Buscar', icon: 'search', type: 'search', placeholder: 'Filme, pessoa ou tag', hint: undefined },
+  args: {
+    ...fieldMeta.args,
+    label: 'Buscar',
+    icon: 'search',
+    type: 'search',
+    placeholder: 'Filme, pessoa ou tag',
+    hint: undefined,
+  },
   decorators: [dark],
 }
 
@@ -85,7 +105,13 @@ export const FieldSelectDark: FieldStory = {
   parameters: fieldMeta.parameters,
   args: fieldMeta.args,
   decorators: [dark],
-  render: () => <Select label="Década" error="Escolha uma década." options={[{ value: '', label: 'Qualquer' }]} />,
+  render: () => (
+    <Select
+      label="Década"
+      error="Escolha uma década."
+      options={[{ value: '', label: 'Qualquer' }]}
+    />
+  ),
 }
 
 /** A few lines of free text (#990). */
@@ -93,7 +119,13 @@ export const FieldArea: FieldStory = {
   parameters: fieldMeta.parameters,
   decorators: fieldMeta.decorators,
   args: fieldMeta.args,
-  render: () => <TextArea label="O que você acha deste filme?" hint="Fica no seu gosto e pesa nas próximas Sessões." name="texto" />,
+  render: () => (
+    <TextArea
+      label="O que você acha deste filme?"
+      hint="Fica no seu gosto e pesa nas próximas Sessões."
+      name="texto"
+    />
+  ),
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('textbox', {
@@ -142,11 +174,16 @@ export const FieldLabelWithHint: FieldLabelStory = {
   render: (args) => <fieldLabelMeta.component {...args} />,
   args: { ...fieldLabelMeta.args, hint: 'em minutos' },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('textbox', { name: /Duração máxima/ })).toBeVisible()
+    await expect(
+      within(canvasElement).getByRole('textbox', { name: /Duração máxima/ }),
+    ).toBeVisible()
   },
 }
 
-export const FieldLabelWithoutHint: FieldLabelStory = { render: (args) => <fieldLabelMeta.component {...args} />, args: fieldLabelMeta.args }
+export const FieldLabelWithoutHint: FieldLabelStory = {
+  render: (args) => <fieldLabelMeta.component {...args} />,
+  args: fieldLabelMeta.args,
+}
 
 /** A field the form would refuse: marked, with why under it (#268). */
 export const FieldLabelWithError: FieldLabelStory = {
@@ -159,10 +196,19 @@ export const FieldLabelWithError: FieldLabelStory = {
       id: 'alvo-erro',
       text: 'Falta o alvo: um filme ou uma entidade pelo ID (tt… ou Q…), ou um grupo de tags.',
     },
-    children: <input name="alvo" aria-invalid aria-describedby="alvo-erro" className={FIELD} />,
+    children: (
+      <input
+        name="alvo"
+        aria-invalid
+        aria-describedby="alvo-erro"
+        className={FIELD}
+      />
+    ),
   },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('textbox', { name: /^Alvo/ })).toHaveAccessibleDescription(/Falta o alvo/)
+    await expect(
+      within(canvasElement).getByRole('textbox', { name: /^Alvo/ }),
+    ).toHaveAccessibleDescription(/Falta o alvo/)
   },
 }
 
@@ -175,7 +221,8 @@ const filePickerMeta = {
     label: 'ZIP do Letterboxd',
     accept: '.zip,application/zip',
     extensions: ['.zip'],
-    wrongType: 'Esse não é o ZIP do Letterboxd: ele termina em .zip. Envie como baixou, sem abrir.',
+    wrongType:
+      'Esse não é o ZIP do Letterboxd: ele termina em .zip. Envie como baixou, sem abrir.',
     copy: {
       pick: 'Escolher o arquivo',
       none: 'Nenhum arquivo escolhido',
@@ -198,7 +245,9 @@ export const FilePickerEmpty: FilePickerStory = {
   decorators: filePickerMeta.decorators,
   args: filePickerMeta.args,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Escolher o arquivo')).toBeVisible()
+    await expect(
+      within(canvasElement).getByText('Escolher o arquivo'),
+    ).toBeVisible()
   },
 }
 
@@ -206,7 +255,11 @@ export const FilePickerEmpty: FilePickerStory = {
 export const FilePickerRefused: FilePickerStory = {
   render: (args) => <filePickerMeta.component {...args} />,
   decorators: filePickerMeta.decorators,
-  args: { ...filePickerMeta.args, error: 'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb nem do Simkl.' },
+  args: {
+    ...filePickerMeta.args,
+    error:
+      'Esse arquivo não parece ser do Letterboxd, do Trakt, do IMDb nem do Simkl.',
+  },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByRole('alert')).toBeVisible()
   },
@@ -250,7 +303,10 @@ export const HintOnHover: HintStory = {
     const box = word.getBoundingClientRect()
     const centre = box.left + box.width / 2
     const middle = box.top + box.height / 2
-    for (const y of [middle - 21, middle + 21]) await expect(word.contains(document.elementFromPoint(centre, y))).toBe(true)
+    for (const y of [middle - 21, middle + 21])
+      await expect(word.contains(document.elementFromPoint(centre, y))).toBe(
+        true,
+      )
   },
 }
 
@@ -264,7 +320,8 @@ export const HintWithoutAnchorPositioning: HintStory = {
     // Chrome has anchor positioning: say it has not, and turn it off.
     const supports = spyOn(CSS, 'supports').mockReturnValue(false)
     const off = document.createElement('style')
-    off.textContent = '[popover] { position-anchor: none !important; position-area: none !important }'
+    off.textContent =
+      '[popover] { position-anchor: none !important; position-area: none !important }'
     document.head.append(off)
     try {
       const canvas = within(canvasElement)
@@ -317,9 +374,13 @@ export const SegmentedFilmsOrShows: SegmentedStory = {
       name: 'Tipo',
     })
     await userEvent.click(within(group).getByRole('radio', { name: 'Séries' }))
-    await expect(within(group).getByRole('radio', { name: 'Séries' })).toBeChecked()
+    await expect(
+      within(group).getByRole('radio', { name: 'Séries' }),
+    ).toBeChecked()
     await userEvent.keyboard('{ArrowLeft}')
-    await expect(within(group).getByRole('radio', { name: 'Filmes' })).toBeChecked()
+    await expect(
+      within(group).getByRole('radio', { name: 'Filmes' }),
+    ).toBeChecked()
   },
 }
 
@@ -338,7 +399,9 @@ export const SegmentedWithLabel: SegmentedStory = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByText('Tipo')).toBeVisible()
-    await expect(canvas.getByRole('radiogroup', { name: 'Tipo' })).toBeInTheDocument()
+    await expect(
+      canvas.getByRole('radiogroup', { name: 'Tipo' }),
+    ).toBeInTheDocument()
   },
 }
 
@@ -368,8 +431,12 @@ export const SegmentedLinksFilmsOrShows: SegmentedLinksStory = {
     const nav = within(canvasElement).getByRole('navigation', {
       name: 'Filmes ou séries',
     })
-    await expect(within(nav).getByRole('link', { name: 'Filmes' })).toHaveAttribute('aria-current', 'page')
-    await expect(within(nav).getByRole('link', { name: 'Séries' })).not.toHaveAttribute('aria-current')
+    await expect(
+      within(nav).getByRole('link', { name: 'Filmes' }),
+    ).toHaveAttribute('aria-current', 'page')
+    await expect(
+      within(nav).getByRole('link', { name: 'Séries' }),
+    ).not.toHaveAttribute('aria-current')
   },
 }
 
@@ -462,7 +529,9 @@ export const SegmentedLinksScrollingToCurrent: SegmentedLinksStory = {
     await expect(nav.scrollLeft).toBeGreaterThan(0)
     await expect(nav.style.maskImage).toContain('to right')
     const current = within(nav).getByRole('link', { name: 'Avisos' })
-    await expect(current.getBoundingClientRect().right).toBeLessThanOrEqual(nav.getBoundingClientRect().right + 1)
+    await expect(current.getBoundingClientRect().right).toBeLessThanOrEqual(
+      nav.getBoundingClientRect().right + 1,
+    )
   },
 }
 

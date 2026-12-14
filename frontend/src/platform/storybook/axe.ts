@@ -14,7 +14,11 @@ async function violations(theme: 'light' | 'dark') {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
     rules: NOT_A_PAGE,
   })
-  return results.violations.flatMap((violation) => violation.nodes.map((node) => `${theme} ${violation.id}: ${node.target.join(' ')}`))
+  return results.violations.flatMap((violation) =>
+    violation.nodes.map(
+      (node) => `${theme} ${violation.id}: ${node.target.join(' ')}`,
+    ),
+  )
 }
 
 /** The violations in both themes; the root goes back to no theme. The

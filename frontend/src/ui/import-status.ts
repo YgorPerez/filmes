@@ -1,14 +1,25 @@
-import type { ChangedRating, ImportNotice, ImportRefusal, QueueNotice, QueueRefusal, RatingRefusal } from '#/content/gallery-search'
+import type {
+  ChangedRating,
+  ImportNotice,
+  ImportRefusal,
+  QueueNotice,
+  QueueRefusal,
+  RatingRefusal,
+} from '#/content/gallery-search'
 import type { SourceFilms } from '@filmes/engine'
 import { shortDate } from './dates'
 import type { GuestImportRefusal, JoinCodeRefusal } from '#/content/paths'
 import { ratingText } from './ds/nota'
 import { openStorage } from './billboard-marks'
 
-const count = (n: number, one: string, many: string) => (n === 1 ? `1 ${one}` : `${n} ${many}`)
+const count = (n: number, one: string, many: string) =>
+  n === 1 ? `1 ${one}` : `${n} ${many}`
 
 /** "a, b e c". */
-const andList = (parts: readonly string[]) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`)
+const andList = (parts: readonly string[]) =>
+  parts.length < 2
+    ? parts.join('')
+    : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
 
 /** What an import did to her Notas list (#274): the films with a first
  * Nota, the ones seen for the first time, the Notas it replaced (the
@@ -34,31 +45,44 @@ type Gave = {
 }
 
 /** "Maré Baixa (2015), de 9 para 1". */
-const changeText = ({ title, from, to }: ChangedRating) => `${title}, de ${from} para ${to}`
+const changeText = ({ title, from, to }: ChangedRating) =>
+  `${title}, de ${from} para ${to}`
 
 const changedText = (n: number, named: readonly ChangedRating[]) => {
   const rest = n - named.length
   const names = named.map(changeText).join('; ')
   const more = rest > 0 ? ` e mais ${count(rest, 'outra', 'outras')}` : ''
-  return n === 1 ? `1 Nota mudou: ${names}` : `${n} Notas mudaram: ${names}${more}`
+  return n === 1
+    ? `1 Nota mudou: ${names}`
+    : `${n} Notas mudaram: ${names}${more}`
 }
 
 function freshImports(ratings: number, seen: number, watchlist: number) {
   return [
     ratings > 0 && count(ratings, 'Nota nova', 'Notas novas'),
     seen > 0 && count(seen, 'Já visto novo', 'Já vistos novos'),
-    watchlist > 0 && count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
+    watchlist > 0 &&
+      count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
   ].filter((part) => part !== false)
 }
 
-const gave = ({ ratings, seen, changed = 0, changes = [], repeated = 0, watchlist = 0 }: Gave) => {
+const gave = ({
+  ratings,
+  seen,
+  changed = 0,
+  changes = [],
+  repeated = 0,
+  watchlist = 0,
+}: Gave) => {
   const fresh = freshImports(ratings, seen, watchlist)
   const sentences = [
     fresh.length > 0 && `entraram ${andList(fresh)}`,
     changed > 0 && changedText(changed, changes),
     repeated > 0 &&
       (fresh.length > 0 || changed > 0) &&
-      (repeated === 1 ? '1 filme ficou com a Nota que já tinha' : `${repeated} filmes ficaram com a Nota que já tinham`),
+      (repeated === 1
+        ? '1 filme ficou com a Nota que já tinha'
+        : `${repeated} filmes ficaram com a Nota que já tinham`),
   ].filter((part) => part !== false)
   if (sentences.length > 0) return sentences.join('. ')
   // Nothing her Notas list sees: one count, the one in the query (#932).
@@ -69,7 +93,8 @@ const gave = ({ ratings, seen, changed = 0, changes = [], repeated = 0, watchlis
 
 /** Whether the import changed her films: a Nota, a Já visto or a film on
  * the watchlist new, or a Nota changed (#932). */
-const news = ({ ratings, seen, changed = 0, watchlist = 0 }: Gave) => ratings + seen + changed + watchlist > 0
+const news = ({ ratings, seen, changed = 0, watchlist = 0 }: Gave) =>
+  ratings + seen + changed + watchlist > 0
 
 /** "O ZIP do Trakt entrou: entraram 2 Notas novas", but a full stop when
  * the first sentence of what it gave has a colon of its own, so two never
@@ -77,19 +102,25 @@ const news = ({ ratings, seen, changed = 0, watchlist = 0 }: Gave) => ratings + 
 const entered = (head: string, done: Gave) => {
   const body = gave(done)
   const first = body.split('. ')[0] ?? body
-  return first.includes(':') ? `${head}. ${body.charAt(0).toLocaleUpperCase('pt-BR')}${body.slice(1)}` : `${head}: ${body}`
+  return first.includes(':')
+    ? `${head}. ${body.charAt(0).toLocaleUpperCase('pt-BR')}${body.slice(1)}`
+    : `${head}: ${body}`
 }
 
 /** Why another site's film was left out (#348). */
 const NOT_IN_CATALOG = 'o Catálogo do filmes não tem'
 
-const left = (outside = 0) => (outside === 0 ? '' : ` ${count(outside, 'filme ficou', 'filmes ficaram')} de fora: ${NOT_IN_CATALOG}.`)
+const left = (outside = 0) =>
+  outside === 0
+    ? ''
+    : ` ${count(outside, 'filme ficou', 'filmes ficaram')} de fora: ${NOT_IN_CATALOG}.`
 
 /** " Séries de TV: entraram 2 séries e 5 episódios.", when any came. */
 const tv = ({ shows = 0, episodes = 0 }: Gave) => {
-  const parts = [shows > 0 && count(shows, 'série', 'séries'), episodes > 0 && count(episodes, 'episódio', 'episódios')].filter(
-    (part) => part !== false,
-  )
+  const parts = [
+    shows > 0 && count(shows, 'série', 'séries'),
+    episodes > 0 && count(episodes, 'episódio', 'episódios'),
+  ].filter((part) => part !== false)
   return parts.length === 0 ? '' : ` Séries de TV: entraram ${andList(parts)}.`
 }
 
@@ -103,10 +134,16 @@ const synced = (done: Gave) =>
       ? 'Trakt lido: nenhum filme novo.'
       : 'Trakt lido: nada novo desde a última vez.'
 
-const showsMissing = (done: Gave) => (done.showsMissing === true ? ' As séries não vieram desta vez: ficou o que já estava.' : '')
+const showsMissing = (done: Gave) =>
+  done.showsMissing === true
+    ? ' As séries não vieram desta vez: ficou o que já estava.'
+    : ''
 
 /** The Netflix history's series episodes, left out (#644). */
-const seriesLeft = (series = 0) => (series === 0 ? '' : ` ${count(series, 'episódio de série ficou', 'episódios de série ficaram')} de fora.`)
+const seriesLeft = (series = 0) =>
+  series === 0
+    ? ''
+    : ` ${count(series, 'episódio de série ficou', 'episódios de série ficaram')} de fora.`
 
 /** A site's films in the words of its notice: "2 Notas", "1 Já visto",
  * "1 filme na watchlist", the ones there are. */
@@ -114,7 +151,8 @@ const filmParts = ({ rated, seen, watchlist }: SourceFilms) =>
   [
     rated > 0 && count(rated, 'Nota', 'Notas'),
     seen > 0 && count(seen, 'Já visto', 'Já vistos'),
-    watchlist > 0 && count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
+    watchlist > 0 &&
+      count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
   ].filter((part) => part !== false)
 
 /** All three, a zero said too, so the summary of a site leaves nothing
@@ -122,8 +160,12 @@ const filmParts = ({ rated, seen, watchlist }: SourceFilms) =>
  * watchlist". A rated film is no Já visto of its own. */
 const allFilmParts = ({ rated, seen, watchlist }: SourceFilms) => [
   rated === 0 ? 'nenhuma Nota' : count(rated, 'Nota', 'Notas'),
-  seen === 0 ? 'nenhum Já visto sem Nota' : count(seen, 'Já visto sem Nota', 'Já vistos sem Nota'),
-  watchlist === 0 ? 'nenhum filme na watchlist' : count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
+  seen === 0
+    ? 'nenhum Já visto sem Nota'
+    : count(seen, 'Já visto sem Nota', 'Já vistos sem Nota'),
+  watchlist === 0
+    ? 'nenhum filme na watchlist'
+    : count(watchlist, 'filme na watchlist', 'filmes na watchlist'),
 ]
 
 /** Whose films went through the resolution queue: Letterboxd's, the TV
@@ -161,12 +203,16 @@ export const rssUser = (address: string) => {
 export const PERSON_IMPORTS = {
   /** Back to her page: Meu gosto, or her name. */
   back: (name: string, own: boolean) => (own ? 'Meu gosto' : name),
-  title: (name: string, own: boolean) => (own ? 'Importar e exportar' : `Importar e exportar: ${name}`),
+  title: (name: string, own: boolean) =>
+    own ? 'Importar e exportar' : `Importar e exportar: ${name}`,
   lead: (name: string, own: boolean) =>
-    own ? 'Traga o que você já viu e as Notas que deu em outro app.' : `Traga o que ${name} já viu e as Notas que deu em outro app.`,
+    own
+      ? 'Traga o que você já viu e as Notas que deu em outro app.'
+      : `Traga o que ${name} já viu e as Notas que deu em outro app.`,
   /** One row per source, each opening its own steps (#1421). */
   sources: {
-    title: (name: string, own: boolean) => (own ? 'De onde vêm as suas notas?' : `De onde vêm as notas de ${name}?`),
+    title: (name: string, own: boolean) =>
+      own ? 'De onde vêm as suas notas?' : `De onde vêm as notas de ${name}?`,
     letterboxd: 'Letterboxd',
     trakt: 'Trakt',
     other: 'Outro site ou planilha',
@@ -180,49 +226,77 @@ export const PERSON_IMPORTS = {
   /** After a notice of a replaced Nota: where to change it back. */
   changedLink: 'Ver e mudar as Notas',
   notices: {
-    letterboxd: (done: Gave) => `${entered('O ZIP do Letterboxd entrou', done)}.`,
+    letterboxd: (done: Gave) =>
+      `${entered('O ZIP do Letterboxd entrou', done)}.`,
     rss: (done: Gave) => `${entered('Perfil do Letterboxd lido', done)}.`,
-    trakt: (done: Gave) => `${entered('O ZIP do Trakt entrou', done)}.${left(done.outside)}${tv(done)}`,
-    imdb: (done: Gave) => `${entered('O CSV do IMDb entrou', done)}.${left(done.outside)}`,
-    simkl: (done: Gave) => `${entered('O backup do Simkl entrou', done)}.${left(done.outside)}`,
-    tvtime: (done: Gave) => `${entered('O backup do TV Time entrou', done)}.${left(done.outside)}`,
-    netflix: (done: Gave) => `${entered('O histórico da Netflix entrou', done)}.${seriesLeft(done.series)}`,
-    csv: (done: Gave) => `${entered('O CSV entrou', done)}.${left(done.outside)}`,
+    trakt: (done: Gave) =>
+      `${entered('O ZIP do Trakt entrou', done)}.${left(done.outside)}${tv(done)}`,
+    imdb: (done: Gave) =>
+      `${entered('O CSV do IMDb entrou', done)}.${left(done.outside)}`,
+    simkl: (done: Gave) =>
+      `${entered('O backup do Simkl entrou', done)}.${left(done.outside)}`,
+    tvtime: (done: Gave) =>
+      `${entered('O backup do TV Time entrou', done)}.${left(done.outside)}`,
+    netflix: (done: Gave) =>
+      `${entered('O histórico da Netflix entrou', done)}.${seriesLeft(done.series)}`,
+    csv: (done: Gave) =>
+      `${entered('O CSV entrou', done)}.${left(done.outside)}`,
     repetido: () => 'Esse arquivo já tinha entrado. Nada mudou.',
-    sincronizado: (done: Gave) => `${synced(done)}${left(done.outside)}${tv(done)}${showsMissing(done)}`,
+    sincronizado: (done: Gave) =>
+      `${synced(done)}${left(done.outside)}${tv(done)}${showsMissing(done)}`,
     reconectar: (done: Gave) =>
       `O Trakt recusou a conexão, e o filmes leu o perfil público: ${news(done) || (done.repeated ?? 0) > 0 ? gave(done) : tvCame(done) ? 'nenhum filme novo' : 'nada novo desde a última vez'}.${left(done.outside)}${tv(done)}${showsMissing(done)} Conecte o Trakt de novo para voltar a ler e enviar o histórico.`,
     enviado: (done: Gave) => {
       const parts = [
-        done.seen > 0 && count(done.seen, 'filme no histórico', 'filmes no histórico'),
+        done.seen > 0 &&
+          count(done.seen, 'filme no histórico', 'filmes no histórico'),
         done.ratings > 0 && count(done.ratings, 'Nota', 'Notas'),
       ].filter((part) => part !== false)
-      const unknown = (done.outside ?? 0) === 0 ? '' : ` ${count(done.outside ?? 0, 'filme ficou', 'filmes ficaram')} de fora: o Trakt não conhece.`
-      return parts.length === 0 ? `O Trakt já tinha tudo: nada novo foi enviado.${unknown}` : `Enviado ao Trakt: ${andList(parts)}.${unknown}`
+      const unknown =
+        (done.outside ?? 0) === 0
+          ? ''
+          : ` ${count(done.outside ?? 0, 'filme ficou', 'filmes ficaram')} de fora: o Trakt não conhece.`
+      return parts.length === 0
+        ? `O Trakt já tinha tudo: nada novo foi enviado.${unknown}`
+        : `Enviado ao Trakt: ${andList(parts)}.${unknown}`
     },
     removido: (done: Gave) =>
-      done.facts === 0 ? 'Import tirado. Nada saiu do gosto: outro import trazia o mesmo.' : 'Import tirado: o que só ele trazia saiu do gosto.',
+      done.facts === 0
+        ? 'Import tirado. Nada saiu do gosto: outro import trazia o mesmo.'
+        : 'Import tirado: o que só ele trazia saiu do gosto.',
   } satisfies Record<ImportNotice, (done: Gave) => string>,
   refusals: {
     pedido: 'Falta um campo ou um valor não vale. Confira o formulário.',
-    arquivo: 'Não deu para ler esse arquivo. Envie o ZIP como baixou, sem abrir, ou o CSV do IMDb como veio.',
-    origem: 'Esse arquivo não é do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix. Confira os passos acima.',
-    grande: 'O arquivo passa de 20 MB. O ZIP do Letterboxd, do Trakt ou do Simkl e o CSV do IMDb costumam ter poucos MB. Confira se é o certo.',
-    consentimento: 'Sem o sim da Pessoa, o filmes não lê o diário do Letterboxd. Pergunte e marque a caixa.',
+    arquivo:
+      'Não deu para ler esse arquivo. Envie o ZIP como baixou, sem abrir, ou o CSV do IMDb como veio.',
+    origem:
+      'Esse arquivo não é do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix. Confira os passos acima.',
+    grande:
+      'O arquivo passa de 20 MB. O ZIP do Letterboxd, do Trakt ou do Simkl e o CSV do IMDb costumam ter poucos MB. Confira se é o certo.',
+    consentimento:
+      'Sem o sim da Pessoa, o filmes não lê o diário do Letterboxd. Pergunte e marque a caixa.',
     usuario:
       'Isso não é um nome de perfil do Letterboxd. Use só o nome, que aparece no endereço do perfil (letterboxd.com/nome), ou o endereço inteiro.',
     rss: 'O Letterboxd não tem um perfil com esse nome. Confira como ele aparece no endereço do perfil (letterboxd.com/nome).',
     fonte: 'O Letterboxd não respondeu agora. Tente de novo daqui a pouco.',
     item: 'Esse import não está mais aqui.',
-    'trakt-usuario': 'O Trakt não tem um perfil com esse nome. Use o nome que aparece no endereço do perfil (trakt.tv/users/nome).',
-    'trakt-privado': 'Esse perfil do Trakt é privado. Torne-o público no Trakt, ou conecte a conta (só a própria Pessoa pode conectar).',
-    'trakt-sem': 'Ainda não há Trakt para ler. Conecte a conta ou escreva o nome do perfil público.',
-    'trakt-off': 'Este site ainda não lê o Trakt. Use o ZIP do Trakt, em De outro site.',
+    'trakt-usuario':
+      'O Trakt não tem um perfil com esse nome. Use o nome que aparece no endereço do perfil (trakt.tv/users/nome).',
+    'trakt-privado':
+      'Esse perfil do Trakt é privado. Torne-o público no Trakt, ou conecte a conta (só a própria Pessoa pode conectar).',
+    'trakt-sem':
+      'Ainda não há Trakt para ler. Conecte a conta ou escreva o nome do perfil público.',
+    'trakt-off':
+      'Este site ainda não lê o Trakt. Use o ZIP do Trakt, em De outro site.',
     'trakt-fonte': 'O Trakt não respondeu agora. Tente de novo daqui a pouco.',
-    'trakt-recusou': 'O Trakt recusou a conexão. Conecte o Trakt de novo para enviar.',
-    'trakt-envio': 'O envio ao Trakt parou no meio. Envie de novo: o que já foi não se repete.',
-    exportar: 'Não deu para gerar o arquivo agora. Tente de novo daqui a pouco.',
-    'limite-imports': 'Sua conta já fez o máximo de imports de hoje. Tente de novo amanhã.',
+    'trakt-recusou':
+      'O Trakt recusou a conexão. Conecte o Trakt de novo para enviar.',
+    'trakt-envio':
+      'O envio ao Trakt parou no meio. Envie de novo: o que já foi não se repete.',
+    exportar:
+      'Não deu para gerar o arquivo agora. Tente de novo daqui a pouco.',
+    'limite-imports':
+      'Sua conta já fez o máximo de imports de hoje. Tente de novo amanhã.',
     indisponivel: 'Não deu para importar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para importar. O erro ficou registrado.',
   } satisfies Record<ImportRefusal, string>,
@@ -232,30 +306,46 @@ export const PERSON_IMPORTS = {
     title: 'O que já entrou',
     /** The films that went through the resolution: Letterboxd's, and the
      * TV Time backup's, which go through the same one. */
-    letterboxd: (films: number, from: Resolved = 'letterboxd') => `${RESOLVED[from]}: ${count(films, 'filme', 'filmes')}`,
+    letterboxd: (films: number, from: Resolved = 'letterboxd') =>
+      `${RESOLVED[from]}: ${count(films, 'filme', 'filmes')}`,
     /** What the resolution did, in one sentence, only the counts there
      * are (#1363: "0 achados" read as "nothing found"): "6 filmes
      * entraram e 1 ficou de fora. 1 filme a gente não achou sozinho: diga
      * qual é." Never all zero: the line shows once a film came. */
-    summary: ({ found, outside, queued }: { found: number; outside: number; queued: number }) => {
+    summary: ({
+      found,
+      outside,
+      queued,
+    }: {
+      found: number
+      outside: number
+      queued: number
+    }) => {
       const went = [
-        found > 0 && (found === 1 ? '1 filme entrou' : `${found} filmes entraram`),
+        found > 0 &&
+          (found === 1 ? '1 filme entrou' : `${found} filmes entraram`),
         outside > 0 &&
-          (found > 0 ? `${outside} ${outside === 1 ? 'ficou' : 'ficaram'} de fora` : count(outside, 'filme ficou de fora', 'filmes ficaram de fora')),
+          (found > 0
+            ? `${outside} ${outside === 1 ? 'ficou' : 'ficaram'} de fora`
+            : count(outside, 'filme ficou de fora', 'filmes ficaram de fora')),
       ].filter((part) => part !== false)
       const sentences = [
         went.length > 0 && andList(went),
-        queued > 0 && `${count(queued, 'filme', 'filmes')} a gente não achou sozinho: diga qual é`,
+        queued > 0 &&
+          `${count(queued, 'filme', 'filmes')} a gente não achou sozinho: diga qual é`,
       ].filter((part) => part !== false)
       return `${sentences.join('. ')}.`
     },
-    seeOutside: (n: number) => (n === 1 ? 'Ver o filme deixado de fora' : `Ver os ${n} deixados de fora`),
+    seeOutside: (n: number) =>
+      n === 1 ? 'Ver o filme deixado de fora' : `Ver os ${n} deixados de fora`,
     /** What another site gave in all, by film, in the words of its
      * notice (#274), every count said (#932): "Trakt: 2 Notas, nenhum Já
      * visto sem Nota e nenhum filme na watchlist". */
     site: (site: string, films: SourceFilms) => {
       // Every film left out (#348): the line stays, for the fold under it.
-      return films.rated + films.seen + films.watchlist === 0 ? `${site}: nenhum filme entrou` : `${site}: ${andList(allFilmParts(films))}`
+      return films.rated + films.seen + films.watchlist === 0
+        ? `${site}: nenhum filme entrou`
+        : `${site}: ${andList(allFilmParts(films))}`
     },
     /** Under the lines: they count everything the files gave, the notice
      * only what the last one brought (#932). */
@@ -285,7 +375,11 @@ export const PERSON_IMPORTS = {
     /** A Trakt read names the profile it read, as the profile form does
      * (#274), or her connected account. */
     kind: (kind: string, original = '') =>
-      kind === 'trakt-api' ? (original.startsWith('@') ? 'Perfil do Trakt' : 'Conta do Trakt') : (KINDS[kind] ?? kind),
+      kind === 'trakt-api'
+        ? original.startsWith('@')
+          ? 'Perfil do Trakt'
+          : 'Conta do Trakt'
+        : (KINDS[kind] ?? kind),
     on: (date: string) => `em ${shortDate(date)}`,
     remove: 'Tirar',
     removeLabel: (original: string) => `Tirar ${original}`,
@@ -293,7 +387,10 @@ export const PERSON_IMPORTS = {
      * the site (`gone`), and the way back, since nothing undoes it. */
     removeWarning: (gone: SourceFilms | null) => {
       const parts = gone === null ? [] : filmParts(gone)
-      const what = parts.length > 0 ? `Saem do gosto ${andList(parts)} que vieram deste arquivo.` : 'O que só este arquivo trazia sai do gosto.'
+      const what =
+        parts.length > 0
+          ? `Saem do gosto ${andList(parts)} que vieram deste arquivo.`
+          : 'O que só este arquivo trazia sai do gosto.'
       return `${what} As decisões da fila continuam valendo. Para voltar atrás, importe o arquivo de novo.`
     },
     removeConfirm: 'Tirar este import',
@@ -316,7 +413,8 @@ export const PERSON_IMPORTS = {
     send: {
       title: 'Envie o ZIP aqui',
       file: 'ZIP do Letterboxd',
-      wrongType: 'Esse não é o ZIP do Letterboxd: ele termina em .zip. Envie como baixou, sem abrir.',
+      wrongType:
+        'Esse não é o ZIP do Letterboxd: ele termina em .zip. Envie como baixou, sem abrir.',
       submit: 'Importar o ZIP',
       busy: 'Importando…',
     },
@@ -332,7 +430,8 @@ export const PERSON_IMPORTS = {
     title: 'Perfil do Letterboxd',
     user: 'Nome do perfil no Letterboxd',
     userHint: 'como em letterboxd.com/nome',
-    consent: (name: string) => `${name} concordou que o filmes leia o diário público do Letterboxd e guarde as Notas`,
+    consent: (name: string) =>
+      `${name} concordou que o filmes leia o diário público do Letterboxd e guarde as Notas`,
     submit: 'Ler o perfil',
     /** A profile read before: the same "Ler agora" as the results. */
     update: (user: string) => `Ler agora (${user})`,
@@ -357,8 +456,10 @@ export const PERSON_IMPORTS = {
     title: 'De outro site',
     lead: 'IMDb, Simkl, Netflix ou o backup do TV Time. Baixe o arquivo no site de cada um, pelo navegador, e envie aqui como veio.',
     file: 'Arquivo do IMDb, do Simkl, da Netflix ou do TV Time',
-    wrongType: 'Esse arquivo não é de nenhum deles: o Simkl e o TV Time dão um .zip, e o IMDb e a Netflix um .csv.',
-    how: (service: string) => `Como baixar ${service === 'Netflix' ? 'da' : 'do'} ${service}`,
+    wrongType:
+      'Esse arquivo não é de nenhum deles: o Simkl e o TV Time dão um .zip, e o IMDb e a Netflix um .csv.',
+    how: (service: string) =>
+      `Como baixar ${service === 'Netflix' ? 'da' : 'do'} ${service}`,
     services: [
       {
         service: 'IMDb',
@@ -372,7 +473,11 @@ export const PERSON_IMPORTS = {
       {
         service: 'Simkl',
         href: 'https://docs.simkl.org/how-to-use-simkl/advanced-usage/import-export-data/exporting-from-simkl/export-data-formats',
-        steps: ['No Simkl, abra “Apps” e depois “Export”.', 'Escolha “.zip archive with .json file” e baixe.', 'Envie o ZIP aqui, sem abrir.'],
+        steps: [
+          'No Simkl, abra “Apps” e depois “Export”.',
+          'Escolha “.zip archive with .json file” e baixe.',
+          'Envie o ZIP aqui, sem abrir.',
+        ],
       },
       {
         service: 'TV Time',
@@ -409,7 +514,10 @@ export const PERSON_IMPORTS = {
 /** A no-break space: a runtime never wraps inside its value (#923). */
 const NBSP = String.fromCharCode(160)
 
-const minutes = (n: number) => (n < 60 ? `${n}${NBSP}min` : `${Math.floor(n / 60)}${NBSP}h${NBSP}${String(n % 60).padStart(2, '0')}`)
+const minutes = (n: number) =>
+  n < 60
+    ? `${n}${NBSP}min`
+    : `${Math.floor(n / 60)}${NBSP}h${NBSP}${String(n % 60).padStart(2, '0')}`
 
 /** A country or a language by its code, in Portuguese ("Alemanha",
  * "alemão"); the code itself where the runtime has no name for it. */
@@ -424,7 +532,10 @@ const displayName = (type: 'region' | 'language', code: string) => {
 /** A CSV's source names its file: "CSV notas.csv". */
 const CSV = 'CSV '
 
-const names = (people: readonly string[]) => (people.length === 1 ? people[0] : `${people.slice(0, -1).join(', ')} e ${people.at(-1)}`)
+const names = (people: readonly string[]) =>
+  people.length === 1
+    ? people[0]
+    : `${people.slice(0, -1).join(', ')} e ${people.at(-1)}`
 
 export const QUEUE = {
   back: 'Importar',
@@ -447,11 +558,13 @@ export const QUEUE = {
   rating: (rating: number, source: string, who: string) =>
     `${who} deu ${rating} · ${source.startsWith(CSV) ? 'da planilha' : source === 'Netflix' ? 'da Netflix' : `do ${source}`}`,
   /** The file a CSV's Nota came from, after the line, if any. */
-  ratingFile: (source: string) => (source.startsWith(CSV) ? source.slice(CSV.length) : null),
+  ratingFile: (source: string) =>
+    source.startsWith(CSV) ? source.slice(CSV.length) : null,
   you: 'Você',
   candidates: 'Pode ser um destes',
   pick: 'É este',
-  pickLabel: (title: string, detail: string | null) => (detail ? `É este: ${title}, ${detail}` : `É este: ${title}`),
+  pickLabel: (title: string, detail: string | null) =>
+    detail ? `É este: ${title}, ${detail}` : `É este: ${title}`,
   poster: (title: string) => `Cartaz de ${title}`,
   /** What tells twins apart (#274): "Helena Prado · 1 h 44 · Brasil",
    * and the original language when it is not Portuguese. Null when TMDB
@@ -470,7 +583,9 @@ export const QUEUE = {
     const parts = [
       directors.length > 0 ? `Direção: ${names(directors)}` : null,
       runtime === null ? null : minutes(runtime),
-      countries.length > 0 ? countries.map((code) => displayName('region', code)).join(', ') : null,
+      countries.length > 0
+        ? countries.map((code) => displayName('region', code)).join(', ')
+        : null,
       language === null ? null : `em ${displayName('language', language)}`,
     ].filter((part) => part !== null)
     return parts.length === 0 ? null : parts.join(' · ')
@@ -494,7 +609,8 @@ export const QUEUE = {
   filmHint: 'do IMDb (tt…) ou do TMDB',
   discard: 'Tirar da fila',
   /** What both reasons do, said once over them (#932). */
-  discardLead: 'Os dois tiram o filme da fila de todas as Pessoas que o têm, e a Nota dele não conta. Dá para desfazer.',
+  discardLead:
+    'Os dois tiram o filme da fila de todas as Pessoas que o têm, e a Nota dele não conta. Dá para desfazer.',
   /** The reasons, one button each: what the engine records, and what each
    * one is for (#932). */
   reasons: [
@@ -511,7 +627,8 @@ export const QUEUE = {
   ],
   reasonLabel: (reason: string, title: string) => `${reason}: ${title}`,
   reprocess: 'Procurar de novo',
-  reprocessLead: 'O TMDB pode achar agora o que não achou no import. Procurar de novo pergunta a ele os filmes que ainda esperam.',
+  reprocessLead:
+    'O TMDB pode achar agora o que não achou no import. Procurar de novo pergunta a ele os filmes que ainda esperam.',
   /** A button while its post runs. */
   busy: {
     confirm: 'Confirmando…',
@@ -519,16 +636,25 @@ export const QUEUE = {
     reprocess: 'Procurando…',
     reopen: 'Desfazendo…',
   },
-  item: (name: string, year: number | null) => (year === null ? name : `${name} (${year})`),
+  item: (name: string, year: number | null) =>
+    year === null ? name : `${name} (${year})`,
   /** What the last decision did, naming the film when the route says it. */
   notices: {
-    confirmado: (title?: string) => (title ? `Pronto, as Notas de ${title} entraram.` : 'Pronto, as Notas desse filme entraram.'),
-    descartado: (title?: string) => (title ? `${title} saiu da fila.` : 'O filme saiu da fila.'),
-    reaberto: (title?: string) => (title ? `${title} voltou para a fila.` : 'O filme voltou para a fila.'),
+    confirmado: (title?: string) =>
+      title
+        ? `Pronto, as Notas de ${title} entraram.`
+        : 'Pronto, as Notas desse filme entraram.',
+    descartado: (title?: string) =>
+      title ? `${title} saiu da fila.` : 'O filme saiu da fila.',
+    reaberto: (title?: string) =>
+      title ? `${title} voltou para a fila.` : 'O filme voltou para a fila.',
     igual: () => 'Já estava decidido assim.',
     reprocessado: (_title?: string, resolved = 0, left = 0) =>
       `Procurei de novo: ${count(resolved, 'filme saiu', 'filmes saíram')} da fila, ${left === 1 ? '1 continua' : `${left} continuam`}.`,
-  } satisfies Record<QueueNotice, (title?: string, resolved?: number, left?: number) => string>,
+  } satisfies Record<
+    QueueNotice,
+    (title?: string, resolved?: number, left?: number) => string
+  >,
   undo: 'Desfazer',
   undoLabel: (title: string) => `Desfazer a decisão sobre ${title}`,
   /** TMDB's notice, in Portuguese. */
@@ -536,7 +662,8 @@ export const QUEUE = {
   refusals: {
     pedido: 'Falta um campo ou um valor não vale. Confira o formulário.',
     filme: 'Cole um link de filme do IMDb ou do TMDB, ou o tt… dele.',
-    'sem-imdb': 'O TMDB não tem o ID do IMDb desse filme. Procure o título no Catálogo, ou cole o link do IMDb.',
+    'sem-imdb':
+      'O TMDB não tem o ID do IMDb desse filme. Procure o título no Catálogo, ou cole o link do IMDb.',
     item: 'Esse filme não está mais na fila. Alguém decidiu antes ou desfez a decisão.',
     indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para salvar. O erro ficou registrado.',
@@ -547,7 +674,9 @@ export const QUEUE = {
 function broughtParts(ratings: number, seen: number): string | null {
   const parts = [
     ...(ratings > 0 ? [ratings === 1 ? '1 nota' : `${ratings} notas`] : []),
-    ...(seen > 0 ? [seen === 1 ? '1 filme visto' : `${seen} filmes vistos`] : []),
+    ...(seen > 0
+      ? [seen === 1 ? '1 filme visto' : `${seen} filmes vistos`]
+      : []),
   ]
   return parts.length === 0 ? null : parts.join(' e ')
 }
@@ -556,11 +685,14 @@ export const GUEST_IMPORT = {
   title: 'Traga o seu gosto',
   invite: 'Trazer meu Letterboxd ou Trakt',
   lead: 'Com o que você já viu e deu nota, o filmes acerta mais pra você hoje e nas próximas. Entra direto, sem esperar ninguém aprovar.',
-  inviteLead: 'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes refaz a lista com o seu gosto.',
+  inviteLead:
+    'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes refaz a lista com o seu gosto.',
   /** On Como foi, once she gave her Nota (#1295, #1356). */
-  afterRatingLead: 'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes acerta mais pra você nas próximas noites.',
+  afterRatingLead:
+    'Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes acerta mais pra você nas próximas noites.',
   /** On Meu gosto, right after she claimed her Pessoa (#1295). */
-  claimedLead: 'A conta agora é sua. Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes acerta mais pra você.',
+  claimedLead:
+    'A conta agora é sua. Tem Letterboxd ou Trakt? Traga o que você já viu e o filmes acerta mais pra você.',
   /** Trakt and the ZIP, folded under the Letterboxd profile (#1295). */
   otherWays: 'Usa Trakt ou tem o arquivo?',
   letterboxd: {
@@ -589,7 +721,9 @@ export const GUEST_IMPORT = {
   sending: 'Trazendo…',
   done: (ratings: number, seen: number) => {
     const brought = broughtParts(ratings, seen)
-    return brought === null ? 'Pronto, mas nada de novo entrou.' : `Pronto: entraram ${brought}. A lista da noite foi refeita com o seu gosto.`
+    return brought === null
+      ? 'Pronto, mas nada de novo entrou.'
+      : `Pronto: entraram ${brought}. A lista da noite foi refeita com o seu gosto.`
   },
   repeated: 'Esse arquivo já tinha entrado: nada mudou.',
   /** Back on her films after the Sagas picker (#1490). */
@@ -599,12 +733,15 @@ export const GUEST_IMPORT = {
   afterNight: {
     done: (ratings: number, seen: number) => {
       const brought = broughtParts(ratings, seen)
-      return brought === null ? 'Pronto, mas nada de novo entrou.' : `Pronto: entraram ${brought}. O filmes acerta mais pra você nas próximas noites.`
+      return brought === null
+        ? 'Pronto, mas nada de novo entrou.'
+        : `Pronto: entraram ${brought}. O filmes acerta mais pra você nas próximas noites.`
     },
     back: 'Voltar à sua nota',
   },
   /** Right after "Não estou na lista" (#1490): before anything else. */
-  startLead: 'Antes de votar, traga o que você já viu: com isso, o filmes acerta mais pra você hoje. Entra direto, sem esperar ninguém aprovar.',
+  startLead:
+    'Antes de votar, traga o que você já viu: com isso, o filmes acerta mais pra você hoje. Entra direto, sem esperar ninguém aprovar.',
   /** The step's way out: the Escolha de grupo, the par a par, her films. */
   skip: 'Pular',
   /** Every other source of the Importar, folded under Letterboxd and
@@ -617,12 +754,14 @@ export const GUEST_IMPORT = {
     },
     refusals: {
       arquivo: 'Escolha o arquivo que o site te mandou.',
-      origem: 'Esse arquivo não é de nenhum desses sites: mande como o site te deu, sem abrir.',
+      origem:
+        'Esse arquivo não é de nenhum desses sites: mande como o site te deu, sem abrir.',
       grande: 'Esse arquivo é grande demais.',
       pedido: 'Escolha as colunas e veja a prévia de novo.',
     },
   },
-  notGuest: 'Só quem entrou pelo link nesta noite traz o próprio gosto por aqui.',
+  notGuest:
+    'Só quem entrou pelo link nesta noite traz o próprio gosto por aqui.',
   back: 'Voltar aos filmes',
   refusals: {
     arquivo: 'Escolha o .zip que o Letterboxd ou o Trakt te mandou.',
@@ -630,8 +769,10 @@ export const GUEST_IMPORT = {
     origem: 'Esse arquivo não é do Letterboxd nem do Trakt.',
     usuario: 'Não achamos esse usuário no Letterboxd.',
     'trakt-usuario': 'Não achamos esse usuário no Trakt.',
-    'trakt-privado': 'Esse perfil do Trakt é privado: deixe-o público ou mande o arquivo.',
-    fonte: 'O Letterboxd ou o Trakt não respondeu. Tente de novo daqui a pouco.',
+    'trakt-privado':
+      'Esse perfil do Trakt é privado: deixe-o público ou mande o arquivo.',
+    fonte:
+      'O Letterboxd ou o Trakt não respondeu. Tente de novo daqui a pouco.',
     'trakt-off': 'O Trakt não está ligado aqui. Mande o arquivo.',
     pedido: 'Não deu para entender o pedido. Tente de novo.',
     falha: 'Não deu para trazer o seu gosto.',
@@ -656,11 +797,13 @@ export const JOIN_CODE = {
 } as const
 
 /** The fold's refusals in its own words, by the form that posted. */
-export const MORE_REFUSALS: Partial<Record<GuestImportRefusal, string>> = GUEST_IMPORT.more.refusals
+export const MORE_REFUSALS: Partial<Record<GuestImportRefusal, string>> =
+  GUEST_IMPORT.more.refusals
 
 /** Whether a refusal of the fold's forms is told under them, not over the
  * page. */
-export const moreRefusal = (refusal: GuestImportRefusal | undefined) => refusal !== undefined && MORE_REFUSALS[refusal] !== undefined
+export const moreRefusal = (refusal: GuestImportRefusal | undefined) =>
+  refusal !== undefined && MORE_REFUSALS[refusal] !== undefined
 
 /** "1 episódio", "3 episódios". */
 const episodes = (n: number) => (n === 1 ? '1 episódio' : `${n} episódios`)
@@ -669,33 +812,42 @@ export const SHOW_PROGRESS = {
   title: 'Continuar assistindo',
   finished: 'Séries que terminou',
   /** "T2E5 a seguir". */
-  next: (code: string | null) => (code ? `${code} a seguir` : 'Próximo episódio'),
+  next: (code: string | null) =>
+    code ? `${code} a seguir` : 'Próximo episódio',
   /** "Terminou em T3E1". */
   last: (code: string | null) => (code ? `Terminou em ${code}` : 'Terminou'),
   seen: 'Vi',
   /** A Casa's (#526): they watched it together. */
   seenTogether: 'Vimos',
   /** Under the title on a Casa's page (#526). */
-  together: 'Onde a Casa parou em cada série, pelas Sessões com todos ou pelo que vocês marcam aqui. O que você marca pela Casa vale para cada um.',
+  together:
+    'Onde a Casa parou em cada série, pelas Sessões com todos ou pelo que vocês marcam aqui. O que você marca pela Casa vale para cada um.',
   /** The button's name for a screen reader: which episode of which show. */
-  seenLabel: (seen: string, code: string | null, show: string) => `${seen} ${code ?? 'o próximo episódio'} de ${show}`,
+  seenLabel: (seen: string, code: string | null, show: string) =>
+    `${seen} ${code ?? 'o próximo episódio'} de ${show}`,
   sheet: 'Marcar episódios',
   sheetLabel: (show: string) => `Marcar episódios de ${show}`,
   pick: 'Último episódio visto',
   /** "Temporada 2". */
-  season: (n: number | null) => (n === null ? 'Sem temporada' : `Temporada ${n}`),
+  season: (n: number | null) =>
+    n === null ? 'Sem temporada' : `Temporada ${n}`,
   /** "T2E5 · O Farol": the closed select shows the season too (#1299). */
   option: (season: number | null, number: number | null, title: string) =>
-    number === null ? title : `${season === null ? '' : `T${season}`}E${number} · ${title}`,
+    number === null
+      ? title
+      : `${season === null ? '' : `T${season}`}E${number} · ${title}`,
   markUpTo: 'Marcar até aqui',
   marking: 'Salvando…',
   /** What the last form did, beside the list. */
   marked: (show: string, n: number) =>
-    n === 0 ? `${show}: esses episódios já estavam marcados.` : `${show}: ${episodes(n)} marcado${n === 1 ? '' : 's'}.`,
+    n === 0
+      ? `${show}: esses episódios já estavam marcados.`
+      : `${show}: ${episodes(n)} marcado${n === 1 ? '' : 's'}.`,
   undo: 'Desfazer',
   undoLabel: (show: string) => `Desfazer o que marquei em ${show}`,
   undone: (show: string) => `${show}: desfeito.`,
-  refused: (show: string) => `${show}: não deu para marcar. Tente de novo daqui a pouco.`,
+  refused: (show: string) =>
+    `${show}: não deu para marcar. Tente de novo daqui a pouco.`,
   /** A show the notice names that left the list. */
   someShow: 'A série',
 } as const
@@ -706,7 +858,9 @@ const notas = (n: number) => (n === 1 ? '1 Nota' : `${n} Notas`)
 const RATING_DRAFT_NBSP = String.fromCharCode(160)
 
 const ratingDraftMinutes = (n: number) =>
-  n < 60 ? `${n}${RATING_DRAFT_NBSP}min` : `${Math.floor(n / 60)}${RATING_DRAFT_NBSP}h${RATING_DRAFT_NBSP}${String(n % 60).padStart(2, '0')}`
+  n < 60
+    ? `${n}${RATING_DRAFT_NBSP}min`
+    : `${Math.floor(n / 60)}${RATING_DRAFT_NBSP}h${RATING_DRAFT_NBSP}${String(n % 60).padStart(2, '0')}`
 
 export const RATINGS = {
   back: 'Meu gosto',
@@ -727,7 +881,8 @@ export const RATINGS = {
   undo: 'Voltar ao anterior',
   undoLabel: (title: string) => `Voltar a ${title}`,
   /** What a screen reader hears after a tap. */
-  announceRated: (rating: number, title: string) => `Nota ${rating} para ${title}.`,
+  announceRated: (rating: number, title: string) =>
+    `Nota ${rating} para ${title}.`,
   announceSkipped: (title: string) => `${title} pulado.`,
   announceUndone: (title: string) => `De volta a ${title}.`,
   /** Where the Fila's card was (#571); the link's words are not the
@@ -738,13 +893,17 @@ export const RATINGS = {
     link: 'Abrir a Galeria para avaliar',
   },
   /** The bar: how many she has, toward the goal until she reaches it. */
-  progress: (n: number, goal: number) => (n < goal ? `${n} de ${goal} Notas` : notas(n)),
+  progress: (n: number, goal: number) =>
+    n < goal ? `${n} de ${goal} Notas` : notas(n),
   progressLabel: (n: number, goal: number) =>
-    n < goal ? `${notas(n)} de ${goal}, contando as que ainda não foram salvas` : `${notas(n)}, contando as que ainda não foram salvas`,
+    n < goal
+      ? `${notas(n)} de ${goal}, contando as que ainda não foram salvas`
+      : `${notas(n)}, contando as que ainda não foram salvas`,
   bar: 'Suas Notas desta vez',
   /** The goal reached: the card waits behind "Continuar dando notas". */
   goal: (goal: number) => `${goal} Notas. Já dá para pedir filme.`,
-  goalLead: 'Toque em Pronto para gravar as que faltam. Quanto mais Notas, melhor a escolha.',
+  goalLead:
+    'Toque em Pronto para gravar as que faltam. Quanto mais Notas, melhor a escolha.',
   more: 'Continuar dando notas',
   ask: 'Pedir filme',
   draft: 'Ainda não salvas',
@@ -756,7 +915,10 @@ export const RATINGS = {
   nothing: 'Dê nota a pelo menos um filme.',
   /** Pronto while its post runs. */
   writing: 'Salvando…',
-  written: (n: number) => (n === 0 ? 'Nada novo: você já tinha essas Notas.' : `${notas(n)} salva${n === 1 ? '' : 's'} no seu gosto.`),
+  written: (n: number) =>
+    n === 0
+      ? 'Nada novo: você já tinha essas Notas.'
+      : `${notas(n)} salva${n === 1 ? '' : 's'} no seu gosto.`,
   /** After Pronto, in the hand note. */
   writtenNext: 'Pronto. Já dá para pedir filme.',
   moreRatings: 'Dar mais notas',
@@ -769,14 +931,17 @@ export const RATINGS = {
   /** A film she already gave a Nota (#274). */
   yourRating: (rating: number) => `sua nota ${ratingText(rating)}`,
   /** A film found with a Nota in the draft (#923). */
-  pendingRating: (rating: number) => `nota ${ratingText(rating)}, ainda não salva`,
+  pendingRating: (rating: number) =>
+    `nota ${ratingText(rating)}, ainda não salva`,
   change: 'Mudar',
   changeLabel: (title: string) => `Mudar a Nota de ${title}`,
-  ratedNow: (rating: number) => `Sua nota: ${rating}. Toque em outra para mudar.`,
+  ratedNow: (rating: number) =>
+    `Sua nota: ${rating}. Toque em outra para mudar.`,
   refusals: {
     pedido: 'Não deu para salvar. As Notas continuam aqui; tente de novo.',
     alvo: 'Um dos filmes não está no Catálogo. Tire-o e tente de novo.',
-    indisponivel: 'Não deu para salvar agora. As Notas continuam aqui; tente de novo daqui a pouco.',
+    indisponivel:
+      'Não deu para salvar agora. As Notas continuam aqui; tente de novo daqui a pouco.',
     falha: 'Não deu para salvar. O erro ficou registrado.',
   } satisfies Record<RatingRefusal, string>,
 }
@@ -811,9 +976,13 @@ const emptyDraft = (): Draft => ({
 
 const storageKey = (person: string) => `filmes-notas:${person}`
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const ids = (value: unknown): string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [])
+const ids = (value: unknown): string[] =>
+  Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === 'string')
+    : []
 
 function ratingFrom(value: unknown): DraftRating | null {
   if (!isRecord(value)) return null
@@ -847,9 +1016,11 @@ export function parseDraft(text: string | null): Draft {
 }
 
 /** The stored draft's text, null when there is none or no storage. */
-export const storedDraft = (person: string): string | null => openStorage()?.getItem(storageKey(person)) ?? null
+export const storedDraft = (person: string): string | null =>
+  openStorage()?.getItem(storageKey(person)) ?? null
 
-export const loadDraft = (person: string): Draft => parseDraft(storedDraft(person))
+export const loadDraft = (person: string): Draft =>
+  parseDraft(storedDraft(person))
 
 /** Whoever reads a draft hears of a change: in this tab by `saveDraft`,
  * in another by the storage event. */
@@ -881,10 +1052,17 @@ export function settle(draft: Draft, written: boolean): Draft {
 }
 
 /** The history with `film` last. */
-const last = (history: readonly string[], film: string) => [...history.filter((id) => id !== film), film]
+const last = (history: readonly string[], film: string) => [
+  ...history.filter((id) => id !== film),
+  film,
+]
 
 /** The draft with the film's Nota, given or changed. */
-export const withRating = (draft: Draft, film: { id: string; title: string; year: number | null }, rating: number): Draft => ({
+export const withRating = (
+  draft: Draft,
+  film: { id: string; title: string; year: number | null },
+  rating: number,
+): Draft => ({
   ...draft,
   ratings: {
     ...draft.ratings,
@@ -912,7 +1090,8 @@ export function withoutRating(draft: Draft, film: string): Draft {
 }
 
 /** The film of the last Nota or "Não vi" still in the draft, if any. */
-export const lastTaken = (draft: Draft): string | undefined => draft.history.at(-1)
+export const lastTaken = (draft: Draft): string | undefined =>
+  draft.history.at(-1)
 
 /** The draft without its last Nota or "Não vi" ("Voltar ao anterior"): the
  * film comes back to the card. */

@@ -1,4 +1,9 @@
-import type { HouseholdDefaultsRefusal, HouseholdNotice, HouseholdRefusal, HouseholdListNotice } from '#/content/session-request'
+import type {
+  HouseholdDefaultsRefusal,
+  HouseholdNotice,
+  HouseholdRefusal,
+  HouseholdListNotice,
+} from '#/content/session-request'
 import { ratingText } from './ds/nota'
 import type { ReportLevel, PanelSlider } from '@filmes/engine'
 import { personColors } from '@filmes/engine/person-colors'
@@ -15,7 +20,8 @@ export const HOUSEHOLD_DEFAULTS = {
   submit: 'Salvar padrões',
   submitting: 'Salvando…',
   saved: 'Padrões salvos.',
-  unavailable: 'Não deu para carregar os Climas agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para carregar os Climas agora. Tente de novo daqui a pouco.',
   refusals: {
     duracao: 'A duração precisa ser um número de minutos.',
     anos: 'Os anos precisam estar entre 1870 e 2100, o primeiro antes do segundo.',
@@ -50,7 +56,8 @@ export const HISTORY = {
   satisfactionLabel: 'Satisfação nas Sessões da Casa',
   /** Nobody reacted in one yet. */
   noSatisfaction: 'Ninguém disse ainda o que achou de uma Sessão da Casa.',
-  unavailable: 'Não deu para carregar as Sessões da Casa agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para carregar as Sessões da Casa agora. Tente de novo daqui a pouco.',
   open: 'Sessão aberta',
   nothingChosen: 'Não viram nada',
   /** The chosen film the Catálogo does not have (#1034). */
@@ -64,7 +71,10 @@ export const HISTORY = {
 } as const
 
 /** "Bruno, Iara e Teo". */
-const names = (list: readonly string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} e ${list.at(-1)}`)
+const names = (list: readonly string[]) =>
+  list.length < 2
+    ? list.join('')
+    : `${list.slice(0, -1).join(', ')} e ${list.at(-1)}`
 
 const people = (n: number) => (n === 1 ? '1 pessoa' : `${n} pessoas`)
 
@@ -74,7 +84,8 @@ export const HOUSEHOLDS = {
   empty: 'Você ainda não está em nenhuma Casa.',
   members: names,
   people,
-  unavailable: 'Não deu para abrir as Casas agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para abrir as Casas agora. Tente de novo daqui a pouco.',
   deleted: 'Casa excluída. As Sessões dela continuam em Sessões.',
   gone: 'Essa Casa não existe mais, ou você não está mais nela.',
   create: 'Nova Casa',
@@ -85,13 +96,15 @@ export const HOUSEHOLDS = {
     name: 'Nome da Casa',
     nameHint: 'ex.: Casa da praia, Vôlei de domingo',
     who: 'Quem mais está na Casa',
-    nobody: 'Ainda não há outras Pessoas. Crie em Pessoas e ponha na Casa depois.',
+    nobody:
+      'Ainda não há outras Pessoas. Crie em Pessoas e ponha na Casa depois.',
     submit: 'Criar Casa',
     submitting: 'Salvando…',
   },
   page: {
     back: 'Casas',
-    meta: (members: number, by: string, on: string) => `${people(members)} · criada por ${by} em ${on}`,
+    meta: (members: number, by: string, on: string) =>
+      `${people(members)} · criada por ${by} em ${on}`,
     members: 'Quem está',
     you: 'você',
     lastOwner: 'último Dono',
@@ -100,7 +113,8 @@ export const HOUSEHOLDS = {
     removing: 'Salvando…',
     /** Herself (#1044): leaving, not removing, and asked first. */
     leave: 'Sair da Casa',
-    leaveLead: 'Você deixa de ver a Casa, as Sessões dela e a lista. Para voltar, outro Dono da Casa põe você de novo.',
+    leaveLead:
+      'Você deixa de ver a Casa, as Sessões dela e a lista. Para voltar, outro Dono da Casa põe você de novo.',
     leaveConfirm: 'Sair',
     add: 'Pôr na Casa',
     addLabel: 'Pessoa',
@@ -115,7 +129,8 @@ export const HOUSEHOLDS = {
     renameSubmit: 'Salvar nome',
     renaming: 'Salvando…',
     delete: 'Excluir Casa',
-    deleteLead: 'A Casa sai para todos que estão nela. As Sessões feitas com ela ficam em Sessões, e o gosto de cada um fica como está.',
+    deleteLead:
+      'A Casa sai para todos que estão nela. As Sessões feitas com ela ficam em Sessões, e o gosto de cada um fica como está.',
     deleteConfirm: (name: string) => `Excluir “${name}” de vez`,
     deleting: 'Salvando…',
   },
@@ -132,9 +147,11 @@ export const HOUSEHOLDS = {
     pessoa: 'Essa Pessoa não existe mais.',
     quem: 'Escolha quem pôr na Casa.',
     fora: 'Essa Pessoa já não estava na Casa.',
-    'ultimo-dono': 'É o último Dono da Casa. Ponha outro Dono antes de tirar este.',
+    'ultimo-dono':
+      'É o último Dono da Casa. Ponha outro Dono antes de tirar este.',
     servico: 'Esse serviço não está na lista do Brasil.',
-    'servicos-fora': 'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr. Tente de novo daqui a pouco.',
+    'servicos-fora':
+      'A lista de serviços do Brasil não abriu agora. Dá para tirar um serviço, mas não pôr. Tente de novo daqui a pouco.',
     acao: 'O formulário veio incompleto. Tente de novo.',
     indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
     falha: 'Não deu para salvar. O erro ficou registrado.',
@@ -144,7 +161,10 @@ export const HOUSEHOLDS = {
 const count = (n: number) => n.toLocaleString('pt-BR')
 
 /** "Bruno", "Bruno e Iara", "Bruno, Iara e Teo". */
-const together = (names: readonly string[]) => (names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`)
+const together = (names: readonly string[]) =>
+  names.length <= 1
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 /** A share of 0 to 1 as a whole percent: "75%". */
 
@@ -152,7 +172,8 @@ const together = (names: readonly string[]) => (names.length <= 1 ? names.join('
 export const YOU = 'você'
 
 /** A name at the start of a label: "Você", not "você". */
-export const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+export const capitalized = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1)
 
 export const GROUP_STATS = {
   /** "Estatísticas de Iara e Teo"; with the Dono who looks, "Suas
@@ -167,7 +188,8 @@ export const GROUP_STATS = {
     names.length === 1
       ? `As Sessões em que ${names[0]} esteve, de todos os tempos: o que pediu, o que viu e quem puxou a escolha.`
       : `As Sessões que ${together(names)} dividiram, de todos os tempos: o que pediram, o que viram e quem puxou a escolha.`,
-  unavailable: 'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
   empty: (names: readonly string[]) =>
     names.length === 1
       ? `${capitalized(names[0] ?? '')} ainda não esteve em nenhuma Sessão.`
@@ -198,7 +220,9 @@ export const GROUP_STATS = {
         ? ratingText(rating)
         : reaction === null
           ? 'sem reação'
-          : { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' }[reaction],
+          : { liked: 'gostou', neutral: 'neutro', disliked: 'não gostou' }[
+              reaction
+            ],
   },
   pickedBy: {
     title: 'Puxou a escolha',
@@ -237,7 +261,8 @@ export const GROUP_STATS = {
     lead: 'Quanto as Notas de cada par concordam, nos filmes a que os dois deram Nota.',
     caption: 'Compatibilidade de cada par',
     corner: 'Pessoa',
-    cell: (agreement: number, shared: number) => `${percent(agreement)} · ${count(shared)} ${shared === 1 ? 'filme' : 'filmes'}`,
+    cell: (agreement: number, shared: number) =>
+      `${percent(agreement)} · ${count(shared)} ${shared === 1 ? 'filme' : 'filmes'}`,
     few: 'poucos filmes',
   },
 }
@@ -260,7 +285,10 @@ export interface Member {
   readonly initial: string
 }
 
-export const membersOf = (people: GroupStatsPage['people'], viewer?: string): Member[] => {
+export const membersOf = (
+  people: GroupStatsPage['people'],
+  viewer?: string,
+): Member[] => {
   const colors = personColors(people.map((p) => p.slug))
   return people.map((p) => ({
     ...p,
@@ -281,7 +309,10 @@ export const nameIn =
 const SOMEONE = 'outra Pessoa'
 
 /** "A", "A e B", "A, B e C". */
-const joined = (items: readonly string[]) => (items.length <= 1 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} e ${items.at(-1) ?? ''}`)
+const joined = (items: readonly string[]) =>
+  items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1) ?? ''}`
 
 const year = (y: number | null) => (y === null ? '' : ` (${y})`)
 
@@ -316,8 +347,10 @@ export const WANTED_COPY = {
     return `${joined(ordered)} ${ordered.length === 1 ? 'viu' : 'viram'} em ${on}`
   },
   /** The toggle of a card or the film sheet. */
-  toggle: (name: string, one: boolean) => (one ? 'Queremos ver' : `Queremos ver · ${name}`),
-  toggleLabel: (name: string, on: boolean) => (on ? `Tirar da lista de ${name}` : `Pôr na lista de ${name}`),
+  toggle: (name: string, one: boolean) =>
+    one ? 'Queremos ver' : `Queremos ver · ${name}`,
+  toggleLabel: (name: string, on: boolean) =>
+    on ? `Tirar da lista de ${name}` : `Pôr na lista de ${name}`,
 } as const
 
 // What a page gives the "Queremos ver" pills (#502, `household-list-toggle.tsx`): the Cartaz's lists for its cards,
@@ -368,7 +401,8 @@ export const DJ_PANEL = {
   done: 'Pronto',
   /** A step of Conhecido do gosto ↔ Descoberta in the list's films
    * (#1424): "Arriscar: 2 de 5 filmes". */
-  risk: (bets: number, size: number) => `Arriscar: ${bets} de ${size} ${size === 1 ? 'filme' : 'filmes'}`,
+  risk: (bets: number, size: number) =>
+    `Arriscar: ${bets} de ${size} ${size === 1 ? 'filme' : 'filmes'}`,
 } as const
 
 /** The step whose label is the Clima `mood`, if a slider has one. */
@@ -382,4 +416,7 @@ export const stepOfMood = (sliders: readonly PanelSlider[], mood: string) => {
 
 /** The Climas the chips show: every one but those a slider has as a
  * step. */
-export const chipMoods = (sliders: readonly PanelSlider[], moods: readonly string[]) => moods.filter((mood) => stepOfMood(sliders, mood) === null)
+export const chipMoods = (
+  sliders: readonly PanelSlider[],
+  moods: readonly string[],
+) => moods.filter((mood) => stepOfMood(sliders, mood) === null)

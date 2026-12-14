@@ -1,9 +1,20 @@
 import { Effect } from 'effect'
 import { factId, pyInt, casefold, pySum } from '../compat/text.ts'
-import { makeEvidence, type Evidence, criticsStrength, contribution } from '../evidence/ruler.ts'
+import {
+  makeEvidence,
+  type Evidence,
+  criticsStrength,
+  contribution,
+} from '../evidence/ruler.ts'
 import type { EngineError, Weights } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
-import { Omdb, OMDB_NAME, DDD_ATTRIBUTION, DDD_NAME, JUSTWATCH_ATTRIBUTION } from '../sources/Source.ts'
+import {
+  Omdb,
+  OMDB_NAME,
+  DDD_ATTRIBUTION,
+  DDD_NAME,
+  JUSTWATCH_ATTRIBUTION,
+} from '../sources/Source.ts'
 import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
 
@@ -23,14 +34,27 @@ export const CRITICS_TABLE = 'critics'
 export const criticsLines = (
   filmId: string,
   weight: number,
-): Effect.Effect<ReadonlyArray<Evidence>, EngineError | SqliteError, Omdb | Run> =>
+): Effect.Effect<
+  ReadonlyArray<Evidence>,
+  EngineError | SqliteError,
+  Omdb | Run
+> =>
   Effect.gen(function* () {
     const answer = yield* (yield* Omdb).critics(filmId)
     if (answer === undefined) return []
     const scores: Array<readonly [string, number, string]> = []
     if (answer.rottenTomatoes !== undefined)
-      scores.push(['Rotten Tomatoes', answer.rottenTomatoes, `${answer.rottenTomatoes}% no Rotten Tomatoes`])
-    if (answer.metacritic !== undefined) scores.push(['Metacritic', answer.metacritic, `nota ${answer.metacritic} no Metacritic`])
+      scores.push([
+        'Rotten Tomatoes',
+        answer.rottenTomatoes,
+        `${answer.rottenTomatoes}% no Rotten Tomatoes`,
+      ])
+    if (answer.metacritic !== undefined)
+      scores.push([
+        'Metacritic',
+        answer.metacritic,
+        `nota ${answer.metacritic} no Metacritic`,
+      ])
     return scores.map(([source, value, text]) =>
       makeEvidence({
         person: null,
@@ -184,17 +208,20 @@ export const CREDITS: ReadonlyArray<Credit> = [
     source: 'OMDb',
     url: 'https://www.omdbapi.com',
     notice:
-      'Dados do OMDb (https://www.omdbapi.com), sob licença CC BY-NC 4.0 ' + '(https://creativecommons.org/licenses/by-nc/4.0/)',
+      'Dados do OMDb (https://www.omdbapi.com), sob licença CC BY-NC 4.0 ' +
+      '(https://creativecommons.org/licenses/by-nc/4.0/)',
   },
   {
     source: 'Rotten Tomatoes',
     url: 'https://www.rottentomatoes.com',
-    notice: 'Rotten Tomatoes® e Tomatometer® são marcas da Fandango; o filmes não é endossado por ela.',
+    notice:
+      'Rotten Tomatoes® e Tomatometer® são marcas da Fandango; o filmes não é endossado por ela.',
   },
   {
     source: 'Metacritic',
     url: 'https://www.metacritic.com',
-    notice: 'Metacritic e Metascore são marcas da Fandom; o filmes não é endossado por ela.',
+    notice:
+      'Metacritic e Metascore são marcas da Fandom; o filmes não é endossado por ela.',
   },
   {
     source: 'Does the Dog Die',
@@ -229,11 +256,14 @@ export const CREDITS: ReadonlyArray<Credit> = [
 ]
 
 /** The attributions of the sources named, each once, in the fixed order. */
-export const attributionsOf = (sources: Iterable<string | null>): ReadonlyArray<Attribution> => {
+export const attributionsOf = (
+  sources: Iterable<string | null>,
+): ReadonlyArray<Attribution> => {
   const used = [...sources].filter((s): s is string => !!s).map(casefold)
-  return TEXTS.filter(({ source }) => source === ALWAYS || used.some((name) => name.includes(casefold(source)))).map(
-    ({ source, text }) => ({ source, text }),
-  )
+  return TEXTS.filter(
+    ({ source }) =>
+      source === ALWAYS || used.some((name) => name.includes(casefold(source))),
+  ).map(({ source, text }) => ({ source, text }))
 }
 
 // A Presente's individual utility of a film, from 0 to 1, or unknown (null) with no Evidence backed by a Fact
@@ -250,12 +280,16 @@ export const attributionsOf = (sources: Iterable<string | null>): ReadonlyArray<
 
 /** Larger magnitude first; equal ones keep their order (Python's stable
  * `sorted(key=abs, reverse=True)`). */
-const byMagnitude = (a: number, b: number): number => (Math.abs(a) > Math.abs(b) ? -1 : Math.abs(a) < Math.abs(b) ? 1 : 0)
+const byMagnitude = (a: number, b: number): number =>
+  Math.abs(a) > Math.abs(b) ? -1 : Math.abs(a) < Math.abs(b) ? 1 : 0
 
 /** Each Evidence's contribution, those through the same elo summed into
  * one count: the strongest whole, the others at `same_link_weight`. A
  * count stands where its strongest Evidence stood. */
-const linkCounts = (evidence: ReadonlyArray<Evidence>, weights: Pick<Weights, 'strength' | 'utility'>): number[] => {
+const linkCounts = (
+  evidence: ReadonlyArray<Evidence>,
+  weights: Pick<Weights, 'strength' | 'utility'>,
+): number[] => {
   const ranked = evidence
     .map((e) => ({ link: e.link, value: contribution(e, weights) }))
     .sort((a, b) => byMagnitude(a.value, b.value))
@@ -285,6 +319,8 @@ export const individualUtility = (
   )
     .sort(byMagnitude)
     .map((c, i) => (i === 0 ? c : c * weights.utility.decay ** i))
-  const sum = pySum(decayed) + pySum(withFact.filter((e) => e.seen).map((e) => contribution(e, weights)))
+  const sum =
+    pySum(decayed) +
+    pySum(withFact.filter((e) => e.seen).map((e) => contribution(e, weights)))
   return 1 / (1 + Math.exp(-weights.utility.k * sum))
 }

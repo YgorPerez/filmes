@@ -3,7 +3,15 @@ import { expect, within, userEvent } from 'storybook/test'
 import backdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import poster from '../fixture-posters/tt9000101.svg?url'
 import { Button } from './button'
-import { FilmHeader, FilmHeaderSkeleton, FilmRow, FilmRowSkeleton, EvidenceKey, EvidenceLine, StrengthMark } from './film-header'
+import {
+  FilmHeader,
+  FilmHeaderSkeleton,
+  FilmRow,
+  FilmRowSkeleton,
+  EvidenceKey,
+  EvidenceLine,
+  StrengthMark,
+} from './film-header'
 import { dark, light } from './theme-decorators'
 import { FilmCover, FilmTitle } from './film-cover'
 import { Avatar } from './avatar'
@@ -45,7 +53,9 @@ export const FilmHeaderHeader: FilmHeaderStory = {
   args: filmHeaderMeta.args,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('heading', { level: 1 })).toHaveTextContent('Ainda Estou Aqui')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Ainda Estou Aqui',
+    )
     await expect(page.getByText('previsto')).toBeVisible()
   },
 }
@@ -102,7 +112,10 @@ export const FilmHeaderBackdrop: FilmHeaderStory = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByTestId('film-backdrop')).toBeInTheDocument()
-    await expect(page.getByRole('link', { name: /IMDb/ })).toHaveAttribute('href', 'https://www.imdb.com/title/tt9000101/')
+    await expect(page.getByRole('link', { name: /IMDb/ })).toHaveAttribute(
+      'href',
+      'https://www.imdb.com/title/tt9000101/',
+    )
   },
 }
 
@@ -136,7 +149,9 @@ export const FilmRowLink: FilmRowStory = {
   decorators: filmRowMeta.decorators,
   args: filmRowMeta.args,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole('link')).toHaveTextContent('Central do Brasil')
+    await expect(within(canvasElement).getByRole('link')).toHaveTextContent(
+      'Central do Brasil',
+    )
   },
 }
 
@@ -145,7 +160,11 @@ export const FilmRowWithAction: FilmRowStory = {
   render: (args) => <filmRowMeta.component {...args} />,
   parameters: filmRowMeta.parameters,
   decorators: filmRowMeta.decorators,
-  args: { ...filmRowMeta.args, end: <Button variant="secondary">Já vi</Button>, predicted: null },
+  args: {
+    ...filmRowMeta.args,
+    end: <Button variant="secondary">Já vi</Button>,
+    predicted: null,
+  },
 }
 
 export const FilmRowNoLink: FilmRowStory = {
@@ -186,7 +205,9 @@ export const FilmCoverWithTitle: FilmCoverStory = {
   render: (args) => <filmCoverMeta.component {...args} />,
   args: filmCoverMeta.args,
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Um Sonho de Liberdade')).toBeVisible()
+    await expect(
+      within(canvasElement).getByText('Um Sonho de Liberdade'),
+    ).toBeVisible()
   },
 }
 
@@ -205,9 +226,15 @@ export const FilmCoverSmall: FilmCoverStory = {
 /** A poster that does not load: the title on the cover. */
 export const FilmCoverBrokenPoster: FilmCoverStory = {
   render: (args) => <filmCoverMeta.component {...args} />,
-  args: { ...filmCoverMeta.args, poster: '/nao-existe.jpg', title: 'Vento Norte' },
+  args: {
+    ...filmCoverMeta.args,
+    poster: '/nao-existe.jpg',
+    title: 'Vento Norte',
+  },
   play: async ({ canvasElement }) => {
-    await expect(await within(canvasElement).findByText('Vento Norte')).toBeVisible()
+    await expect(
+      await within(canvasElement).findByText('Vento Norte'),
+    ).toBeVisible()
   },
 }
 
@@ -216,14 +243,23 @@ export const FilmCoverBrokenPoster: FilmCoverStory = {
  * essenci", #1105). */
 export const FilmCoverNarrowLongTitle: FilmCoverStory = {
   render: (args) => <filmCoverMeta.component {...args} />,
-  args: { ...filmCoverMeta.args, title: 'O Agente da U.N.C.L.E.: Noir essencial', sizes: '64px', className: 'w-16' },
+  args: {
+    ...filmCoverMeta.args,
+    title: 'O Agente da U.N.C.L.E.: Noir essencial',
+    sizes: '64px',
+    className: 'w-16',
+  },
   play: async ({ canvasElement }) => {
     const title = within(canvasElement).getByText(/U\.N\.C\.L\.E\./)
     await expect(title.scrollWidth).toBeLessThanOrEqual(title.clientWidth)
     await expect(title.scrollHeight).toBeLessThanOrEqual(title.clientHeight)
     const box = title.parentElement?.getBoundingClientRect()
-    await expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(box?.bottom ?? 0)
-    await expect(title.getBoundingClientRect().top - (box?.top ?? 0)).toBeLessThanOrEqual(10)
+    await expect(title.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      box?.bottom ?? 0,
+    )
+    await expect(
+      title.getBoundingClientRect().top - (box?.top ?? 0),
+    ).toBeLessThanOrEqual(10)
   },
 }
 
@@ -239,7 +275,9 @@ export const FilmCoverSmallSameHeight: FilmCoverStory = {
   ),
   args: { ...filmCoverMeta.args, small: true },
   play: async ({ canvasElement }) => {
-    const heights = [...canvasElement.querySelectorAll('.aspect-\\[2\\/3\\]')].map((box) => box.getBoundingClientRect().height)
+    const heights = [
+      ...canvasElement.querySelectorAll('.aspect-\\[2\\/3\\]'),
+    ].map((box) => box.getBoundingClientRect().height)
     await expect(heights).toHaveLength(3)
     await expect(new Set(heights).size).toBe(1)
     await expect(heights[0]).toBeCloseTo(60, 0)
@@ -266,7 +304,9 @@ export const FilmTitleWithOriginal: FilmTitleStory = {
   args: filmTitleMeta.args,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('heading', { name: 'Um Sonho de Liberdade' })).toBeVisible()
+    await expect(
+      canvas.getByRole('heading', { name: 'Um Sonho de Liberdade' }),
+    ).toBeVisible()
     const original = canvas.getByText('The Shawshank Redemption')
     await expect(original).toBeVisible()
     // The original is under the heading, not in it, and says no language
@@ -290,8 +330,10 @@ export const FilmTitleLongTitles: FilmTitleStory = {
   render: (args) => <filmTitleMeta.component {...args} />,
   args: {
     ...filmTitleMeta.args,
-    title: 'O Senhor dos Anéis: A Sociedade do Anel, Versão Estendida do Diretor',
-    original: 'The Lord of the Rings: The Fellowship of the Ring (Extended Edition)',
+    title:
+      'O Senhor dos Anéis: A Sociedade do Anel, Versão Estendida do Diretor',
+    original:
+      'The Lord of the Rings: The Fellowship of the Ring (Extended Edition)',
   },
   decorators: [
     (FilmTitleStory) => (
@@ -301,7 +343,9 @@ export const FilmTitleLongTitles: FilmTitleStory = {
     ),
   ],
   play: async ({ canvasElement }) => {
-    await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth + 1)
+    await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(
+      canvasElement.clientWidth + 1,
+    )
   },
 }
 
@@ -320,7 +364,10 @@ export const FilmTitleInAList: FilmTitleStory = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('link')).toHaveAttribute('href', '/filme/tt0069293')
+    await expect(canvas.getByRole('link')).toHaveAttribute(
+      'href',
+      '/filme/tt0069293',
+    )
     await expect(canvas.getByRole('link')).toHaveTextContent('Solaris (1972)')
     await expect(canvas.getByText('Солярис')).toHaveAttribute('lang', 'ru')
   },
@@ -329,9 +376,16 @@ export const FilmTitleInAList: FilmTitleStory = {
 /** A Portuguese original is the page's language: no `lang`. */
 export const FilmTitlePortugueseOriginal: FilmTitleStory = {
   render: (args) => <filmTitleMeta.component {...args} />,
-  args: { ...filmTitleMeta.args, title: 'Tropa de Elite', original: 'Tropa de Elite 1', originalLanguage: 'pt' },
+  args: {
+    ...filmTitleMeta.args,
+    title: 'Tropa de Elite',
+    original: 'Tropa de Elite 1',
+    originalLanguage: 'pt',
+  },
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByText('Tropa de Elite 1')).not.toHaveAttribute('lang')
+    await expect(
+      within(canvasElement).getByText('Tropa de Elite 1'),
+    ).not.toHaveAttribute('lang')
   },
 }
 
@@ -341,11 +395,16 @@ function Lines() {
   return (
     <div className="flex flex-col gap-3">
       <EvidenceKey />
-      <ul aria-label="Por que pode ser para você" className="flex flex-col gap-3">
+      <ul
+        aria-label="Por que pode ser para você"
+        className="flex flex-col gap-3"
+      >
         <EvidenceLine strength="strong" source="Letterboxd do Bruno">
           deu 10 de 10 a Cais (2010), da mesma série
         </EvidenceLine>
-        <EvidenceLine strength="moderate">3 pessoas de gosto parecido deram 9,6 de 10 em média a este filme</EvidenceLine>
+        <EvidenceLine strength="moderate">
+          3 pessoas de gosto parecido deram 9,6 de 10 em média a este filme
+        </EvidenceLine>
         <EvidenceLine strength="weak" against>
           deu 4 de 10 a O Farol de Areia (2012), também de Helena Prado
         </EvidenceLine>
@@ -399,8 +458,12 @@ export const EvidenceLineMarks: EvidenceLineStory = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByRole('img', { name: 'Força palpite' })).toHaveAttribute('data-level', '0')
-    await expect(page.getAllByRole('img', { name: 'Força forte' })).toHaveLength(2)
+    await expect(
+      page.getByRole('img', { name: 'Força palpite' }),
+    ).toHaveAttribute('data-level', '0')
+    await expect(
+      page.getAllByRole('img', { name: 'Força forte' }),
+    ).toHaveLength(2)
   },
 }
 
@@ -432,7 +495,9 @@ export const EvidenceLineGroupedElo: EvidenceLineStory = {
   ),
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await expect(page.getByText('com Maria Bello, de Os Suspeitos e Gente Grande')).toBeVisible()
+    await expect(
+      page.getByText('com Maria Bello, de Os Suspeitos e Gente Grande'),
+    ).toBeVisible()
     await userEvent.click(page.getByText('ver de onde vem'))
     await expect(page.getByText('Fonte: Wikidata')).toBeVisible()
   },
@@ -440,11 +505,13 @@ export const EvidenceLineGroupedElo: EvidenceLineStory = {
 
 // Each Presente's colour, as an avatar, filled and hollow (without a Fato).
 
-const PEOPLE = ['Bruno', 'Vera', 'Iara', 'Quim', 'Lia', 'Teo'].map((name, index) => ({
-  color: index + 1,
-  initial: name[0] ?? '',
-  name,
-}))
+const PEOPLE = ['Bruno', 'Vera', 'Iara', 'Quim', 'Lia', 'Teo'].map(
+  (name, index) => ({
+    color: index + 1,
+    initial: name[0] ?? '',
+    name,
+  }),
+)
 
 const avatarMeta = {
   component: Avatar,
@@ -453,7 +520,10 @@ const avatarMeta = {
 
 type AvatarStory = StoryObj<typeof avatarMeta>
 
-export const AvatarOne: AvatarStory = { render: (args) => <avatarMeta.component {...args} />, args: avatarMeta.args }
+export const AvatarOne: AvatarStory = {
+  render: (args) => <avatarMeta.component {...args} />,
+  args: avatarMeta.args,
+}
 
 export const AvatarColors: AvatarStory = {
   args: avatarMeta.args,

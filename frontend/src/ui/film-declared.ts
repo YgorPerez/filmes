@@ -1,4 +1,9 @@
-import { type FilmNotice, type FilmRefusal, type StatementSide, REWATCH_STATEMENT } from '#/content/person-action'
+import {
+  type FilmNotice,
+  type FilmRefusal,
+  type StatementSide,
+  REWATCH_STATEMENT,
+} from '#/content/person-action'
 import { ratingText } from './ds/nota'
 import type {
   ClassIndRating,
@@ -28,7 +33,8 @@ export const FILM_ACTIONS = {
   yourRating: 'Sua nota',
   /** Her Nota now and its day, the scale's name over the cells that
    * change it (#923, #1087): the one line that says it. */
-  ratingNow: (value: string, date: string) => `Sua nota: ${ratingText(value)} · ${date}`,
+  ratingNow: (value: string, date: string) =>
+    `Sua nota: ${ratingText(value)} · ${date}`,
   /** Under the scale (#970): a tap on a number gives the Nota. */
   rateHint: 'Um toque no número grava a nota.',
   want: 'Quero ver',
@@ -64,7 +70,8 @@ export const FILM_ACTIONS = {
     film: 'O que você acha deste filme?',
     show: 'O que você acha desta série?',
   } satisfies ByKind,
-  statementHint: 'fica no seu gosto; a favor ou contra pesa nas próximas Sessões',
+  statementHint:
+    'fica no seu gosto; a favor ou contra pesa nas próximas Sessões',
   side: 'Isso conta',
   sides: {
     'a-favor': 'a favor',
@@ -126,23 +133,27 @@ export const FILM_DETAILS = {
 } as const
 
 /** What a screen reader says of the ClassInd badge. */
-export const ageRatingLabel = (rating: ClassIndRating) => (rating === 'L' ? 'Livre' : `Classificação indicativa: ${rating} anos`)
+export const ageRatingLabel = (rating: ClassIndRating) =>
+  rating === 'L' ? 'Livre' : `Classificação indicativa: ${rating} anos`
 
 /** Another country's rating beside the facts (#1369): the age and the
  * country in words, "12 (Alemanha)", never ClassInd's coloured seal. */
-export const foreignRating = (rating: ClassIndRating, country: string | null) => `${rating === 'L' ? 'Livre' : rating} (${country ?? 'outro país'})`
+export const foreignRating = (rating: ClassIndRating, country: string | null) =>
+  `${rating === 'L' ? 'Livre' : rating} (${country ?? 'outro país'})`
 
 /** What a screen reader says before it. */
 export const foreignRatingPrefix = 'Classificação de outro país: '
 
-const films = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`
+const films = (n: number) =>
+  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`
 
 export const FILM_LIST = {
   films,
   ranked: 'numerada',
   private: 'privada',
   /** The way back names where it goes, her Perfil (#1372). */
-  back: (name: string | null) => (name === null ? 'Seu Perfil' : `Perfil de ${name}`),
+  back: (name: string | null) =>
+    name === null ? 'Seu Perfil' : `Perfil de ${name}`,
   empty: 'Nenhum filme nesta Lista ainda.',
   emptyHint: 'Os filmes aparecem aqui quando entrarem na Lista.',
   position: (n: number) => `${n}º`,
@@ -181,7 +192,8 @@ export const MY_LISTS_COPY = {
     falha: 'Não deu para fazer isso com esta Lista.',
     indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
   },
-  unavailable: 'Não deu para abrir as Listas agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para abrir as Listas agora. Tente de novo daqui a pouco.',
 } as const
 
 export const LIST_EDITOR = {
@@ -214,7 +226,8 @@ export const LIST_EDITOR = {
     down: (title: string) => `Descer ${title}`,
     remove: (title: string) => `Tirar ${title}`,
     removeText: 'Tirar',
-    moved: (title: string, place: number, total: number) => `${title} no ${place}º lugar de ${total}.`,
+    moved: (title: string, place: number, total: number) =>
+      `${title} no ${place}º lugar de ${total}.`,
     added: (title: string) => `${title} entrou no fim da Lista.`,
     already: (title: string) => `${title} já está na Lista.`,
     removed: (title: string) => `${title} saiu da Lista.`,
@@ -247,7 +260,8 @@ const n = (count: number) => count.toLocaleString('pt-BR')
 
 export const FILM_SOCIAL = {
   lists: {
-    title: (count: number) => `Em ${n(count)} ${count === 1 ? 'Lista' : 'Listas'}`,
+    title: (count: number) =>
+      `Em ${n(count)} ${count === 1 ? 'Lista' : 'Listas'}`,
     by: (name: string) => `de ${name}`,
     all: (count: number) => `Ver as ${n(count)} Listas`,
   },
@@ -255,12 +269,15 @@ export const FILM_SOCIAL = {
     title: 'Nos Favoritos de',
     tabs: { friends: 'Amigos', everyone: 'Todos' },
     /** "esta série" on a Série de TV's page. */
-    noFriends: (kind: 'film' | 'show' = 'film') => `Ninguém que você segue tem ${kind === 'show' ? 'esta série' : 'este filme'} nos Favoritos.`,
-    more: (count: number) => `e mais ${n(count)} ${count === 1 ? 'pessoa' : 'pessoas'}`,
+    noFriends: (kind: 'film' | 'show' = 'film') =>
+      `Ninguém que você segue tem ${kind === 'show' ? 'esta série' : 'este filme'} nos Favoritos.`,
+    more: (count: number) =>
+      `e mais ${n(count)} ${count === 1 ? 'pessoa' : 'pessoas'}`,
   },
   page: {
     title: (film: string) => `Listas com ${film}`,
-    total: (count: number) => `${n(count)} ${count === 1 ? 'Lista pública' : 'Listas públicas'}`,
+    total: (count: number) =>
+      `${n(count)} ${count === 1 ? 'Lista pública' : 'Listas públicas'}`,
     empty: 'Nenhuma Lista pública tem este título.',
     emptyHint: 'Quando alguém o puser numa Lista pública, ela aparece aqui.',
     previous: 'Página anterior',
@@ -295,7 +312,10 @@ export const NAME_PAGE = {
   billing: (place: number) => `${place}º no elenco`,
   /** A film's roles in a sentence: "Direção, roteiro e 3º no elenco". */
   rolesLine: (parts: readonly string[]) => {
-    const line = parts.length < 2 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
+    const line =
+      parts.length < 2
+        ? (parts[0] ?? '')
+        : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
     return line.charAt(0).toUpperCase() + line.slice(1)
   },
   rated: (value: number) => `sua nota: ${ratingText(value)}`,
@@ -312,7 +332,8 @@ export const NAME_PAGE = {
       1.5: 'conta mais',
       2: 'conta bem mais',
     }
-    const step = steps[factor] ?? `vale ${factor.toLocaleString('pt-BR')} vezes o padrão`
+    const step =
+      steps[factor] ?? `vale ${factor.toLocaleString('pt-BR')} vezes o padrão`
     const films = rated === 1 ? '1 filme' : `${rated} filmes`
     return `${ROLES[role]}: ${step} · ${films} com sua nota`
   },
@@ -321,7 +342,9 @@ export const NAME_PAGE = {
   /** The person from TMDB (#1536): the photo's text and the birth line. */
   photo: (name: string) => `Foto de ${name}`,
   born: (date: string | null, place: string | null) =>
-    date !== null && place !== null ? `Nasceu em ${date}, em ${place}.` : `Nasceu em ${date ?? place}.`,
+    date !== null && place !== null
+      ? `Nasceu em ${date}, em ${place}.`
+      : `Nasceu em ${date ?? place}.`,
   about: 'Sobre',
   statement: (text: string) => `Você disse: “${text}”`,
   unavailableTitle: 'A página não abriu',
@@ -335,10 +358,16 @@ export const NAME_PAGE = {
 
 /** The Declarado she wrote of the film herself, the latest; the
  * Reveria's line is not one she wrote. */
-export const declaredOf = (viewer: FilmPageViewer) => viewer.statements.findLast((s) => s.kind === 'said' && s.text !== REWATCH_STATEMENT) ?? null
+export const declaredOf = (viewer: FilmPageViewer) =>
+  viewer.statements.findLast(
+    (s) => s.kind === 'said' && s.text !== REWATCH_STATEMENT,
+  ) ?? null
 
 /** "a", "a e b", "a, b e c". */
-const andList = (items: readonly string[]) => (items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`)
+const andList = (items: readonly string[]) =>
+  items.length <= 1
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
 
 export const FILM_PAGE = {
   series: (name: string) => `Série: ${name}`,
@@ -366,7 +395,8 @@ export const FILM_PAGE = {
   veto: (text: string, target: string) => `Seu Veto: “${text}” (${target})`,
   statement: (text: string) => `Você disse: “${text}”`,
   /** The tags her Letterboxd brought (#930): never "Você disse: tag: …". */
-  tags: (tags: readonly string[]) => `Você marcou com ${tags.length === 1 ? 'a tag' : 'as tags'} ${andList(tags)}`,
+  tags: (tags: readonly string[]) =>
+    `Você marcou com ${tags.length === 1 ? 'a tag' : 'as tags'} ${andList(tags)}`,
   /** Her review from the Letterboxd (#930), shown as her text, without
    * quotes around it. */
   review: 'Sua resenha',
@@ -456,7 +486,13 @@ export const PEOPLE_SECTION_ID = 'fatos-de-cada-um'
 export const SECTION_SCROLL = 'scroll-mt-4 min-[900px]:scroll-mt-20'
 
 /** The crew the Ficha técnica shows, in its order. */
-export const CREW_ROLES: ReadonlyArray<keyof FilmCrew> = ['director', 'writer', 'cinematography', 'producer', 'music']
+export const CREW_ROLES: ReadonlyArray<keyof FilmCrew> = [
+  'director',
+  'writer',
+  'cinematography',
+  'producer',
+  'music',
+]
 
 /** Whether the Ficha técnica has anything to show. */
 export const hasDetails = (details: FilmDetails) =>
@@ -486,7 +522,10 @@ export const fichaOf = (page: FilmPage): FilmDetails =>
       }
 
 /** The sections `page` has, so no shortcut leads nowhere. */
-export const sectionsOf = (page: FilmPage, providers: unknown): FilmSection[] => {
+export const sectionsOf = (
+  page: FilmPage,
+  providers: unknown,
+): FilmSection[] => {
   const has: Record<FilmSection, boolean> = {
     watch: providers != null,
     synopsis: Boolean(page.synopsis),
@@ -512,10 +551,14 @@ export const useContentNotesLoader = () => useContext(ContentNotesLoader)
 // card, the film sheet). No loader, as in the MCP Apps view, and the line only says the number.
 
 /** A Pessoa's breakdown on a film: null when it may not, or failed. */
-export type LoadPredictionBreakdown = (person: string, film: string) => Promise<PredictionBreakdown | null>
+export type LoadPredictionBreakdown = (
+  person: string,
+  film: string,
+) => Promise<PredictionBreakdown | null>
 
 /** The page's loader; none, no panel. */
-export const PredictionBreakdownLoader = createContext<LoadPredictionBreakdown | null>(null)
+export const PredictionBreakdownLoader =
+  createContext<LoadPredictionBreakdown | null>(null)
 
 /** Each country the engine names after a converted rating, with the
  * article it takes in Portuguese. */
@@ -531,7 +574,10 @@ const COUNTRY_OF: Readonly<Record<string, string>> = {
 
 /** The country a converted rating came from, by its name in Portuguese
  * ("Alemanha"); null when the engine didn't name one. */
-export const ratingCountry = (from: string): string | null => (from.startsWith('convertida ') ? (/\(([^()]+)\)$/u.exec(from)?.[1] ?? null) : null)
+export const ratingCountry = (from: string): string | null =>
+  from.startsWith('convertida ')
+    ? (/\(([^()]+)\)$/u.exec(from)?.[1] ?? null)
+    : null
 
 /** Where a badge's rating came from, as a parent reads it (#1277): ClassInd
  * as it is, and another country's rating by its country only ("convertida
@@ -549,10 +595,24 @@ const count = (n: number) => n.toLocaleString('pt-BR')
 /** A mean on 1 to 10 with one decimal at most: "8,3". */
 export const oneDecimal = (value: number) => Math.round(value * 10) / 10
 
-const MONTHS = ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'] as const
+const MONTHS = [
+  'jan.',
+  'fev.',
+  'mar.',
+  'abr.',
+  'mai.',
+  'jun.',
+  'jul.',
+  'ago.',
+  'set.',
+  'out.',
+  'nov.',
+  'dez.',
+] as const
 
 /** A month of `YYYY-MM`, short: "jan.". */
-export const monthName = (month: string) => MONTHS[Number(month.slice(5, 7)) - 1] ?? month
+export const monthName = (month: string) =>
+  MONTHS[Number(month.slice(5, 7)) - 1] ?? month
 
 /** A day of `YYYY-MM-DD`, short, as the Retrospectiva says it (#1044):
  * "5 jan", with the year when `withYear`: "5 jan 2025". */
@@ -562,7 +622,11 @@ const dayName = (date: string, withYear: boolean) =>
 /** Her Notas of Séries de TV, out of the films' count: why Avaliar and Meu
  * gosto, which count every Nota, say more (#1106). */
 const showsApart = (n: number) =>
-  n === 0 ? '' : n === 1 ? ' A Nota de 1 série fica fora desta conta.' : ` As Notas de ${count(n)} séries ficam fora desta conta.`
+  n === 0
+    ? ''
+    : n === 1
+      ? ' A Nota de 1 série fica fora desta conta.'
+      : ` As Notas de ${count(n)} séries ficam fora desta conta.`
 
 /** A signed difference to one place: "+1,2", "−0,4", "0". */
 const signed = (value: number) => {
@@ -570,7 +634,8 @@ const signed = (value: number) => {
   return value > 0 ? `+${text}` : value < 0 ? `−${text}` : text
 }
 
-const statsKindsFilms = (n: number) => (n === 1 ? '1 filme' : `${count(n)} filmes`)
+const statsKindsFilms = (n: number) =>
+  n === 1 ? '1 filme' : `${count(n)} filmes`
 
 export const STATS = {
   gallery: 'Ver na Galeria',
@@ -578,7 +643,8 @@ export const STATS = {
   /** A title the Catálogo no longer has (#1034). */
   outsideCatalog: 'Um filme fora do Catálogo',
   seen: 'Vistos',
-  title: (own: boolean, name: string) => (own ? 'Suas estatísticas' : `Estatísticas de ${name}`),
+  title: (own: boolean, name: string) =>
+    own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
   lead: (own: boolean, name: string, year: number | null) => {
     const when = year === null ? 'de todos os tempos' : `em ${year}`
     return own
@@ -597,9 +663,12 @@ export const STATS = {
   tabs: { label: 'Período', all: 'Sempre' },
   /** A year tab without an Assistida. */
   emptyYear: (own: boolean, name: string, year: number) =>
-    own ? `Você não tem nenhum filme visto com data em ${year}.` : `${name} não tem nenhum filme visto com data em ${year}.`,
+    own
+      ? `Você não tem nenhum filme visto com data em ${year}.`
+      : `${name} não tem nenhum filme visto com data em ${year}.`,
   back: (own: boolean, name: string) => (own ? 'Você' : name),
-  unavailable: 'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
   empty: (own: boolean, name: string) =>
     own
       ? 'Você ainda não tem nenhum filme visto. Importe seu Letterboxd ou dê Notas, e as estatísticas aparecem aqui.'
@@ -613,7 +682,9 @@ export const STATS = {
   },
   /** The films outside the hours. */
   withoutDuration: (n: number) =>
-    n === 1 ? '1 filme sem duração conhecida ficou fora das horas.' : `${count(n)} filmes sem duração conhecida ficaram fora das horas.`,
+    n === 1
+      ? '1 filme sem duração conhecida ficou fora das horas.'
+      : `${count(n)} filmes sem duração conhecida ficaram fora das horas.`,
   ratings: {
     title: 'Notas',
     caption: 'Quantos filmes com cada Nota, de 1 a 10',
@@ -661,18 +732,24 @@ export const STATS = {
   /** The list under "Ver todos", for a screen reader: "Gêneros mais
    * vistos, por filmes: os outros". */
   restCaption: (caption: string) => `${caption}: os outros`,
-  watchedCaption: (title: string, unit = 'filmes') => `${title} mais vistos, por ${unit}`,
-  ratedCaption: (title: string) => `${title} de maior nota, pela média de 1 a 10`,
+  watchedCaption: (title: string, unit = 'filmes') =>
+    `${title} mais vistos, por ${unit}`,
+  ratedCaption: (title: string) =>
+    `${title} de maior nota, pela média de 1 a 10`,
   /** No item has enough rated films for "Maior nota". */
   fewRated: 'Ainda faltam filmes com Nota para esta lista.',
   calendar: {
     title: 'Calendário',
-    streak: (weeks: number) => (weeks === 1 ? 'semana na maior sequência' : 'semanas seguidas, a maior sequência'),
+    streak: (weeks: number) =>
+      weeks === 1
+        ? 'semana na maior sequência'
+        : 'semanas seguidas, a maior sequência',
     /** One day only (#927, #969): "1 semana", in weeks as the streak
      * counts, not "de 10 jan a 10 jan". The year only when the two days'
      * differ, or for a single day (#1044). */
     streakSpan: (start: string, end: string) => {
-      if (start === end) return `A maior sequência de semanas com filme: 1 semana (${dayName(start, true)}).`
+      if (start === end)
+        return `A maior sequência de semanas com filme: 1 semana (${dayName(start, true)}).`
       const years = start.slice(0, 4) !== end.slice(0, 4)
       return `A maior sequência de semanas com filme foi de ${dayName(start, years)} a ${dayName(end, years)}${years ? '' : ` de ${end.slice(0, 4)}`}.`
     },
@@ -680,10 +757,12 @@ export const STATS = {
      * the viewings with a day only. */
     undated: (dated: number) =>
       `O calendário conta ${dated === 1 ? 'a 1 vez' : `as ${count(dated)} vezes`} com data; os filmes vistos sem dia ficam fora dele.`,
-    busyDays: (n: number) => (n === 1 ? 'dia com 2 ou mais filmes' : 'dias com 2 ou mais filmes'),
+    busyDays: (n: number) =>
+      n === 1 ? 'dia com 2 ou mais filmes' : 'dias com 2 ou mais filmes',
     first: (n: number) => (n === 1 ? 'primeira vez' : 'primeiras vezes'),
     repeats: (n: number) => (n === 1 ? 'Reprise' : 'Reprises'),
-    inYear: (year: number, n: number) => `${n === 1 ? 'lançado' : 'lançados'} em ${year}`,
+    inYear: (year: number, n: number) =>
+      `${n === 1 ? 'lançado' : 'lançados'} em ${year}`,
     earlier: (n: number) => (n === 1 ? 'lançado antes' : 'lançados antes'),
     heat: (year: number) => `Filmes por dia em ${year}`,
     months: 'Filmes por mês',
@@ -695,10 +774,20 @@ export const STATS = {
     weekdayNames: ['seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.', 'dom.'],
     /** A bar's name and the title of the films it opens (#1724): "34
      * filmes em 2024", "5 filmes em março de 2024", "2 filmes às terças". */
-    bar: (n: number, when: string) => `${count(n)} ${n === 1 ? 'filme' : 'filmes'} ${when}`,
+    bar: (n: number, when: string) =>
+      `${count(n)} ${n === 1 ? 'filme' : 'filmes'} ${when}`,
     inYearBar: (year: string) => `em ${year}`,
-    inMonthBar: (month: string) => `em ${MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`,
-    onWeekday: ['às segundas', 'às terças', 'às quartas', 'às quintas', 'às sextas', 'aos sábados', 'aos domingos'],
+    inMonthBar: (month: string) =>
+      `em ${MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`,
+    onWeekday: [
+      'às segundas',
+      'às terças',
+      'às quartas',
+      'às quintas',
+      'às sextas',
+      'aos sábados',
+      'aos domingos',
+    ],
     /** Under the films of a bar: back to the calendar, closing them. */
     closeBar: 'Fechar',
   },
@@ -710,7 +799,10 @@ export const STATS = {
     lead: (who: string | null, mean: number, shareAbove: number) => {
       const gap = oneDecimal(mean)
       const amount = Math.abs(gap).toLocaleString('pt-BR')
-      const gives = gap === 0 ? 'a mesma nota que o IMDb' : `${amount} a ${gap > 0 ? 'mais' : 'menos'} que o IMDb`
+      const gives =
+        gap === 0
+          ? 'a mesma nota que o IMDb'
+          : `${amount} a ${gap > 0 ? 'mais' : 'menos'} que o IMDb`
       const share = `${Math.round(shareAbove * 100)}%`
       return who === null
         ? `Você dá em média ${gives}; em ${share} dos filmes, a sua nota é maior.`
@@ -718,12 +810,15 @@ export const STATS = {
     },
     above: 'Mais acima do IMDb',
     below: 'Mais abaixo do IMDb',
-    row: (rating: number, imdb: number, difference: number) => `${count(rating)} · IMDb ${imdb.toLocaleString('pt-BR')} · ${signed(difference)}`,
+    row: (rating: number, imdb: number, difference: number) =>
+      `${count(rating)} · IMDb ${imdb.toLocaleString('pt-BR')} · ${signed(difference)}`,
   },
   progress: {
     title: 'Progresso',
     lead: (year: number | null) =>
-      year === null ? 'Quantos filmes de cada lista foram vistos.' : `Quantos filmes de cada lista foram vistos em ${year}.`,
+      year === null
+        ? 'Quantos filmes de cada lista foram vistos.'
+        : `Quantos filmes de cada lista foram vistos em ${year}.`,
     lists: 'Listas',
     /** A curated list's label is a line of the film ("na Criterion
      * Collection"); here it names the list: "Criterion Collection". */
@@ -740,11 +835,17 @@ export const STATS = {
     of: (seen: number, total: number) => `${count(seen)} de ${count(total)}`,
     series: 'Séries de filmes',
     /** A group past its first five (#1362): "Ver todas as 70". */
-    showAll: (n: number, feminine: boolean) => (feminine ? `Ver todas as ${count(n)}` : `Ver todos os ${count(n)}`),
+    showAll: (n: number, feminine: boolean) =>
+      feminine ? `Ver todas as ${count(n)}` : `Ver todos os ${count(n)}`,
     complete: 'completa',
     missing: (title: string) => `falta ${title}`,
     watchlist: 'Watchlist',
-    watchlistLead: (current: number, listed: number, seen: number, year: number | null) =>
+    watchlistLead: (
+      current: number,
+      listed: number,
+      seen: number,
+      year: number | null,
+    ) =>
       `${statsKindsFilms(current)} na lista agora. Dos ${statsKindsFilms(listed)} que já estiveram nela, ${count(seen)} ${seen === 1 ? 'foi visto' : 'foram vistos'}${year === null ? '' : ` em ${year}`}.`,
   },
   /** Her Séries de TV (#629). */
@@ -755,7 +856,8 @@ export const STATS = {
     tiles: {
       shows: (n: number) => (n === 1 ? 'série' : 'séries'),
       episodes: (n: number) => (n === 1 ? 'episódio' : 'episódios'),
-      hours: (n: number) => (n === 1 ? 'hora de episódios' : 'horas de episódios'),
+      hours: (n: number) =>
+        n === 1 ? 'hora de episódios' : 'horas de episódios',
       finished: (n: number) => (n === 1 ? 'terminada' : 'terminadas'),
     },
     started: (n: number, year: number | null) =>
@@ -763,7 +865,9 @@ export const STATS = {
         ? `${n === 1 ? '1 série começada' : `${count(n)} séries começadas`} com data.`
         : `${n === 1 ? '1 série começada' : `${count(n)} séries começadas`} em ${year}.`,
     withoutDuration: (n: number) =>
-      n === 1 ? '1 episódio sem duração conhecida ficou fora das horas.' : `${count(n)} episódios sem duração conhecida ficaram fora das horas.`,
+      n === 1
+        ? '1 episódio sem duração conhecida ficou fora das horas.'
+        : `${count(n)} episódios sem duração conhecida ficaram fora das horas.`,
     months: 'Episódios por mês',
     monthsHead: ['Mês', 'Episódios'] as const,
     years: 'Episódios por ano',
@@ -777,7 +881,9 @@ export const STATS = {
     unit: 'séries',
     /** "Vila Serena (2019–2022)", "(2015–)" while it runs. */
     label: (title: string, year: number | null, endYear: number | null) =>
-      year === null ? title : `${title} (${endYear === null ? `${year}–` : endYear === year ? year : `${year}–${endYear}`})`,
+      year === null
+        ? title
+        : `${title} (${endYear === null ? `${year}–` : endYear === year ? year : `${year}–${endYear}`})`,
     empty: (own: boolean, name: string, year: number | null) => {
       const when = year === null ? '' : ` com data em ${year}`
       return own
@@ -790,20 +896,24 @@ export const STATS = {
     hours: (n: number) => (n === 1 ? 'hora no total' : 'horas no total'),
   },
   /** The link from her page. */
-  link: (own: boolean, name: string) => (own ? 'Suas estatísticas' : `Estatísticas de ${name}`),
+  link: (own: boolean, name: string) =>
+    own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
 }
 
 // What the Estatísticas count (#629, map #586): whether a period has a Série de TV. The years its tabs offer come
 // from the engine (`tabs`, #1085), whatever the page counts.
 
 /** Whether she has anything to show: a show or an episode in the period. */
-export const hasShows = (shows: StatsShows) => shows.shows > 0 || shows.episodes > 0
+export const hasShows = (shows: StatsShows) =>
+  shows.shows > 0 || shows.episodes > 0
 
 const yearInReviewCardFilmsCount = (n: number) => n.toLocaleString('pt-BR')
 
-const yearInReviewCardFilmsFilms = (n: number) => (n === 1 ? '1 filme' : `${yearInReviewCardFilmsCount(n)} filmes`)
+const yearInReviewCardFilmsFilms = (n: number) =>
+  n === 1 ? '1 filme' : `${yearInReviewCardFilmsCount(n)} filmes`
 
-const hours = (n: number) => (n === 1 ? '1 hora' : `${yearInReviewCardFilmsCount(n)} horas`)
+const hours = (n: number) =>
+  n === 1 ? '1 hora' : `${yearInReviewCardFilmsCount(n)} horas`
 
 export const YEAR_IN_REVIEW_CARD = {
   heading: 'RETROSPECTIVA',
@@ -812,7 +922,8 @@ export const YEAR_IN_REVIEW_CARD = {
   films: (n: number) => (n === 1 ? 'filme' : 'filmes'),
   hours: (n: number) => (n === 1 ? 'hora' : 'horas'),
   viewings: (n: number) => (n === 1 ? 'vez' : 'vezes'),
-  summary: (filmCount: number, hourCount: number) => `${yearInReviewCardFilmsFilms(filmCount)} · ${hours(hourCount)}`,
+  summary: (filmCount: number, hourCount: number) =>
+    `${yearInReviewCardFilmsFilms(filmCount)} · ${hours(hourCount)}`,
   top: 'As maiores Notas',
   firstAndLast: 'O primeiro e o último',
   rating: ratingText,
@@ -822,9 +933,11 @@ export const YEAR_IN_REVIEW_CARD = {
     share: 'Compartilhar',
     download: 'Baixar imagem',
     /** The file the phone saves or shares. */
-    fileName: (handle: string, year: number) => `retrospectiva-${year}-${handle}.png`,
+    fileName: (handle: string, year: number) =>
+      `retrospectiva-${year}-${handle}.png`,
     title: yearInReviewTitle,
-    failed: 'Não deu para compartilhar a imagem. Tente de novo ou baixe a imagem.',
+    failed:
+      'Não deu para compartilhar a imagem. Tente de novo ou baixe a imagem.',
   },
 }
 
@@ -832,13 +945,17 @@ export const YEAR_IN_REVIEW_CARD = {
 const endSentence = (text: string) => (text.endsWith('.') ? text : `${text}.`)
 
 export const YEAR_IN_REVIEW = {
-  title: (own: boolean, name: string, year: number) => (own ? `Sua Retrospectiva de ${year}` : `Retrospectiva de ${year} de ${name}`),
+  title: (own: boolean, name: string, year: number) =>
+    own
+      ? `Sua Retrospectiva de ${year}`
+      : `Retrospectiva de ${year} de ${name}`,
   lead: (own: boolean, name: string, year: number) =>
     own
       ? `O seu ${year} no cinema, contado pelos filmes que você viu com data.`
       : `O ${year} de ${name} no cinema, contado pelos filmes que viu com data.`,
   back: 'Estatísticas',
-  unavailable: 'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
+  unavailable:
+    'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
   empty: (own: boolean, name: string, year: number) =>
     own
       ? `Nenhum filme com data de quando você viu em ${year}. O diário do Letterboxd, o histórico do Trakt e as Sessões contadas dão essa data.`
@@ -855,7 +972,8 @@ export const YEAR_IN_REVIEW = {
   tiles: {
     films: (n: number) => (n === 1 ? 'filme' : 'filmes'),
     hours: (n: number) => (n === 1 ? 'hora' : 'horas'),
-    viewings: (n: number) => (n === 1 ? 'vez, com as Reprises' : 'vezes, com as Reprises'),
+    viewings: (n: number) =>
+      n === 1 ? 'vez, com as Reprises' : 'vezes, com as Reprises',
   },
   withoutDuration: (n: number) =>
     n === 1
@@ -895,7 +1013,12 @@ export const YEAR_IN_REVIEW = {
   },
   sessions: {
     title: 'Sessões',
-    count: (n: number) => (n === 0 ? 'Nenhuma Sessão no ano.' : n === 1 ? '1 Sessão no ano.' : `${yearInReviewCardFilmsCount(n)} Sessões no ano.`),
+    count: (n: number) =>
+      n === 0
+        ? 'Nenhuma Sessão no ano.'
+        : n === 1
+          ? '1 Sessão no ano.'
+          : `${yearInReviewCardFilmsCount(n)} Sessões no ano.`,
     favourite: 'O Filme escolhido de que mais gostou',
     liked: 'gostou',
   },
@@ -904,13 +1027,22 @@ export const YEAR_IN_REVIEW = {
     title: 'Séries do ano',
     lead: (episodes: number, shows: number) =>
       `${episodes === 1 ? '1 episódio' : `${yearInReviewCardFilmsCount(episodes)} episódios`} de ${shows === 1 ? '1 série' : `${yearInReviewCardFilmsCount(shows)} séries`}.`,
-    hours: (n: number) => (n === 1 ? '1 hora de episódios.' : `${yearInReviewCardFilmsCount(n)} horas de episódios.`),
-    started: (n: number) => (n === 1 ? '1 série começada no ano.' : `${yearInReviewCardFilmsCount(n)} séries começadas no ano.`),
+    hours: (n: number) =>
+      n === 1
+        ? '1 hora de episódios.'
+        : `${yearInReviewCardFilmsCount(n)} horas de episódios.`,
+    started: (n: number) =>
+      n === 1
+        ? '1 série começada no ano.'
+        : `${yearInReviewCardFilmsCount(n)} séries começadas no ano.`,
     most: 'As mais vistas',
-    episodes: (n: number) => (n === 1 ? '1 episódio' : `${yearInReviewCardFilmsCount(n)} episódios`),
+    episodes: (n: number) =>
+      n === 1 ? '1 episódio' : `${yearInReviewCardFilmsCount(n)} episódios`,
     finished: 'Terminou',
     empty: (own: boolean, name: string, year: number) =>
-      own ? `Nenhum episódio com data de quando você viu em ${year}.` : `Nenhum episódio com data de quando ${name} viu em ${year}.`,
+      own
+        ? `Nenhum episódio com data de quando você viu em ${year}.`
+        : `Nenhum episódio com data de quando ${name} viu em ${year}.`,
   },
   /** The link from a year's tab of the Estatísticas (#621). */
   link: {
@@ -924,12 +1056,17 @@ export type CardFormat = 'story' | 'og'
 
 /** The films the card shows: her highest Notas, else the first and the
  * last of the year. */
-export const cardFilms = (review: PublicYearInReview, format: CardFormat): ReadonlyArray<StatsFilm> => {
+export const cardFilms = (
+  review: PublicYearInReview,
+  format: CardFormat,
+): ReadonlyArray<StatsFilm> => {
   const films =
     review.top.length > 0
       ? review.top
       : [review.first, review.last].filter(
-          (film, i, all): film is NonNullable<typeof film> => film !== null && all.findIndex((other) => other?.filmId === film.filmId) === i,
+          (film, i, all): film is NonNullable<typeof film> =>
+            film !== null &&
+            all.findIndex((other) => other?.filmId === film.filmId) === i,
         )
   return films.slice(0, format === 'story' ? 5 : 3)
 }

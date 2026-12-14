@@ -1,7 +1,16 @@
 import { createServerFn } from '@tanstack/react-start'
-import { setResponseHeaders, getRequest, setResponseStatus } from '@tanstack/react-start/server'
+import {
+  setResponseHeaders,
+  getRequest,
+  setResponseStatus,
+} from '@tanstack/react-start/server'
 import { ownerMiddleware } from './owner'
-import { sessionLinkHeaders, sessionLinkSearch, voteSearch, type SessionLinkSearch } from './paths'
+import {
+  sessionLinkHeaders,
+  sessionLinkSearch,
+  voteSearch,
+  type SessionLinkSearch,
+} from './paths'
 import { nominateSearch } from './catalog-search'
 import { csvPreviewRequest, isSagaId } from './gallery-search'
 import { input, type Command, submit } from './form-fields'
@@ -11,7 +20,8 @@ import { requestContext } from '#/platform/form-post'
 // the group swipe's deck (#182) and Quem já viu? (#543). Each answers with the link's headers. The link and the deck
 // also know the logged-in Dono, if any: only she opens them as the opener (her Cartaz's Votar, #376).
 
-const linkSearch = (value: unknown) => sessionLinkSearch((value ?? {}) as Record<string, unknown>)
+const linkSearch = (value: unknown) =>
+  sessionLinkSearch((value ?? {}) as Record<string, unknown>)
 
 /** The link, revalidated (`resolveSessionLink`), or null; without it,
  * whether the link was issued for a Session that closed since. */
@@ -20,7 +30,8 @@ export const readSessionLink = createServerFn({ method: 'GET' })
   .validator(linkSearch)
   .handler(async ({ data, context }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
-    const { appSessionLink, appClosedSessionLink } = await import('#/platform/film-page')
+    const { appSessionLink, appClosedSessionLink } =
+      await import('#/platform/film-page')
     const link = await appSessionLink(data, context.owner?.person ?? null)
     return {
       link,
@@ -109,7 +120,9 @@ export const readVoteBatch = createServerFn({ method: 'GET' })
 /** The Indicação's film search for the chosen Presente (#506), or null. */
 export const readNominateSearch = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((value: unknown) => nominateSearch((value ?? {}) as Record<string, unknown>))
+  .validator((value: unknown) =>
+    nominateSearch((value ?? {}) as Record<string, unknown>),
+  )
   .handler(async ({ data, context }) => {
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appNominateAnswer } = await import('#/platform/session-votes')
@@ -119,7 +132,10 @@ export const readNominateSearch = createServerFn({ method: 'GET' })
 // The server functions of the guest's "Traga o seu gosto" on the Link da Sessão (#1490): the mapped CSV's preview and
 // the Sagas. Each checks the link and that it chose a guest of the Session, and answers with the link's headers.
 
-const linkOf = (value: unknown) => sessionLinkSearch(((value ?? {}) as { link?: Record<string, unknown> }).link ?? {})
+const linkOf = (value: unknown) =>
+  sessionLinkSearch(
+    ((value ?? {}) as { link?: Record<string, unknown> }).link ?? {},
+  )
 
 /** A mapped CSV's preview for the guest (#645): nothing written. A POST,
  * for the file's text. */
@@ -188,9 +204,14 @@ const pairwiseAnswerInput = input({
   second: 'b',
   choice: 'escolha',
 })
-export type PairwiseAnswerCommand = Command<ReturnType<typeof pairwiseAnswerInput.read>>
+export type PairwiseAnswerCommand = Command<
+  ReturnType<typeof pairwiseAnswerInput.read>
+>
 
-const groupPickInput = input({ session: 'sessao', token: 'chave', person: 'presente', action: 'acao' }, { groups: 'grupo' })
+const groupPickInput = input(
+  { session: 'sessao', token: 'chave', person: 'presente', action: 'acao' },
+  { groups: 'grupo' },
+)
 export type GroupPickCommand = Command<ReturnType<typeof groupPickInput.read>>
 
 export const votesInput = input(
@@ -240,7 +261,10 @@ const pairwiseAnswerMutation = createServerFn({ method: 'POST' })
     const { servePairwiseAnswer } = await import('#/platform/film-page')
     return servePairwiseAnswer({ ...requestContext(), data })
   })
-export const pairwiseAnswerSubmit = submit(pairwiseAnswerMutation, pairwiseAnswerInput.read)
+export const pairwiseAnswerSubmit = submit(
+  pairwiseAnswerMutation,
+  pairwiseAnswerInput.read,
+)
 
 const groupPickMutation = createServerFn({ method: 'POST' })
   .validator(groupPickInput.decode)
@@ -251,10 +275,15 @@ const groupPickMutation = createServerFn({ method: 'POST' })
 export const groupPickSubmit = submit(groupPickMutation, groupPickInput.read)
 
 const votesMutation = createServerFn({ method: 'POST' })
-  .validator((data: { search: SessionLinkSearch; input: ReturnType<typeof votesInput.read> }) => ({
-    search: sessionLinkSearch(data.search),
-    input: votesInput.decode(data.input),
-  }))
+  .validator(
+    (data: {
+      search: SessionLinkSearch
+      input: ReturnType<typeof votesInput.read>
+    }) => ({
+      search: sessionLinkSearch(data.search),
+      input: votesInput.decode(data.input),
+    }),
+  )
   .handler(async ({ data }) => {
     const { serveVotes } = await import('#/platform/film-page')
     return serveVotes({
@@ -271,7 +300,11 @@ export const votesSubmit = submit(votesMutation, (form, url) => ({
 // The Como foi page's server function (#581): the link, checked, with the Session link's headers (no cache, no
 // referrer, no index).
 
-const quickReactionInput = (data: { session: string; person: string; chave?: string }) => ({
+const quickReactionInput = (data: {
+  session: string
+  person: string
+  chave?: string
+}) => ({
   session: String(data.session),
   person: String(data.person),
   chave: typeof data.chave === 'string' ? data.chave : '',
@@ -287,7 +320,11 @@ export const readQuickReaction = createServerFn({ method: 'GET' })
     // A refused or expired key is gone for good: 410, with the same page
     // (#939). Only the page's own load sets the status; a server
     // function's serialized answer has none of its own.
-    if (view.state === 'expired' && new URL(getRequest().url).pathname.startsWith('/como-foi/')) setResponseStatus(410)
+    if (
+      view.state === 'expired' &&
+      new URL(getRequest().url).pathname.startsWith('/como-foi/')
+    )
+      setResponseStatus(410)
     return view
   })
 
@@ -299,6 +336,10 @@ export const readQuickReactionTaste = createServerFn({ method: 'GET' })
     setResponseHeaders(new Headers(sessionLinkHeaders))
     const { appQuickReactionTaste } = await import('#/platform/imports')
     const taste = await appQuickReactionTaste(data)
-    if (taste === 'expired' && new URL(getRequest().url).pathname.startsWith('/como-foi/')) setResponseStatus(410)
+    if (
+      taste === 'expired' &&
+      new URL(getRequest().url).pathname.startsWith('/como-foi/')
+    )
+      setResponseStatus(410)
     return taste
   })

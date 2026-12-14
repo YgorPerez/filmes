@@ -21,7 +21,13 @@ type Match = {
 
 /** A field of the loader's data, when it is there. */
 const read = (data: unknown, ...path: string[]): unknown =>
-  path.reduce<unknown>((value, key) => (typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined), data)
+  path.reduce<unknown>(
+    (value, key) =>
+      typeof value === 'object' && value !== null
+        ? (value as Record<string, unknown>)[key]
+        : undefined,
+    data,
+  )
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
@@ -82,25 +88,31 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
 }
 
 /** "Sessões · filmes"; "filmes" with no name. */
-const pageTitle = (name?: string | null) => (name ? `${name} · filmes` : 'filmes')
+const pageTitle = (name?: string | null) =>
+  name ? `${name} · filmes` : 'filmes'
 
 /** The title of the page the router matched: "Página não encontrada" when
  * an address leads nowhere, else the outermost route whose loader says it
  * `covers` its children (it shows in their place: the link closed), else
  * the deepest route's, else "filmes". */
 export function titleOf(matches: readonly Match[]): string {
-  if (matches.some((m) => m.status === 'notFound' || m._notFound === true)) return pageTitle(NOT_FOUND)
+  if (matches.some((m) => m.status === 'notFound' || m._notFound === true))
+    return pageTitle(NOT_FOUND)
   const cover = matches.find((m) => read(m.loaderData, 'covers') === true)
   const title = cover && TITLES[cover.routeId]
   if (typeof title === 'function') return pageTitle(title(cover?.loaderData))
   for (const match of [...matches].reverse()) {
     const title = TITLES[match.routeId]
-    if (title !== undefined) return pageTitle(typeof title === 'string' ? title : title(match.loaderData))
+    if (title !== undefined)
+      return pageTitle(
+        typeof title === 'string' ? title : title(match.loaderData),
+      )
   }
   return pageTitle(null)
 }
 
-export const yearInReviewTitle = (name: string, year: number) => `Retrospectiva de ${year} de ${name}`
+export const yearInReviewTitle = (name: string, year: number) =>
+  `Retrospectiva de ${year} de ${name}`
 
 // The page's body, for a layer portalled out of a form (the film's sheet, Indicar): null on the server and in the
 // first render, the body once hydrated, so no render reads `document` before the browser has one.
@@ -125,7 +137,13 @@ export function usePageBody(): HTMLElement | null {
 /** The way this browser installs: none, the native prompt, the steps of
  * the Android menu or of the iPhone's Share, or "open it in the browser"
  * first, on each phone. */
-export type InstallPath = 'none' | 'prompt' | 'android-menu' | 'ios' | 'in-app-android' | 'in-app-ios'
+export type InstallPath =
+  | 'none'
+  | 'prompt'
+  | 'android-menu'
+  | 'ios'
+  | 'in-app-android'
+  | 'in-app-ios'
 
 /** A path that shows steps in the sheet (the prompt shows the browser's). */
 export type StepsPath = Exclude<InstallPath, 'none' | 'prompt'>
@@ -147,9 +165,11 @@ const ANDROID = /\bAndroid\b/u
 // The apps that open links in a browser of their own: Facebook and Messenger (FBAN, FBAV, FB_IAB), Instagram,
 // WhatsApp, Line, TikTok, LinkedIn, Snapchat, X, the Google app on the iPhone (GSA) and any Android WebView (`;
 // wv)`).
-const IN_APP = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|\bLine\/|musical_ly|Bytedance|TikTok|LinkedInApp|Snapchat|Twitter|\bGSA\/|; wv\)/u
+const IN_APP =
+  /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|\bLine\/|musical_ly|Bytedance|TikTok|LinkedInApp|Snapchat|Twitter|\bGSA\/|; wv\)/u
 
-const isApple = ({ userAgent, maxTouchPoints }: BrowserTraits) => APPLE.test(userAgent) || (MAC.test(userAgent) && maxTouchPoints > 1)
+const isApple = ({ userAgent, maxTouchPoints }: BrowserTraits) =>
+  APPLE.test(userAgent) || (MAC.test(userAgent) && maxTouchPoints > 1)
 
 /** Whether the page is open inside another app's browser. */
 const isInAppBrowser = (userAgent: string) => IN_APP.test(userAgent)
@@ -159,7 +179,8 @@ function installPath(browser: BrowserTraits): InstallPath {
   const apple = isApple(browser)
   const android = !apple && ANDROID.test(browser.userAgent)
   if (!apple && !android) return 'none'
-  if (isInAppBrowser(browser.userAgent)) return apple ? 'in-app-ios' : 'in-app-android'
+  if (isInAppBrowser(browser.userAgent))
+    return apple ? 'in-app-ios' : 'in-app-android'
   if (apple) return 'ios'
   return browser.prompt ? 'prompt' : 'android-menu'
 }
@@ -230,7 +251,9 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener)
 }
 
-const standalone = () => window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+const standalone = () =>
+  window.matchMedia('(display-mode: standalone)').matches ||
+  (navigator as { standalone?: boolean }).standalone === true
 
 let last: { state: InstallState; path: InstallPath } | null = null
 

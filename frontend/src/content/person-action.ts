@@ -1,5 +1,10 @@
 import type { ChoiceSettingsInput } from '#/content/form-fields'
-import type { Bonus, ChoiceSettings, ChoiceValues, FlagReason } from '@filmes/engine'
+import type {
+  Bonus,
+  ChoiceSettings,
+  ChoiceValues,
+  FlagReason,
+} from '@filmes/engine'
 import { within, oneOf } from './form-fields'
 import { MY_TASTE, personPath, titlePath } from './paths'
 import type { PersonActionInput, PersonCreateInput } from './people-mutations'
@@ -13,7 +18,15 @@ import type { StremioFormInput } from '#/content/people-mutations'
 // `?feito=<notice>` or `?erro=<refusal>`. Shared by the page and the server (`platform/film-actions.ts`), so nothing here
 // imports the engine.
 
-const FILM_ACTIONS = ['nota', 'vetar', 'remover-veto', 'declarar', 'quero-ver', 'tirar-da-lista', 'vez'] as const
+const FILM_ACTIONS = [
+  'nota',
+  'vetar',
+  'remover-veto',
+  'declarar',
+  'quero-ver',
+  'tirar-da-lista',
+  'vez',
+] as const
 
 /** A Nota, a Veto on the film or one taken out, a Declarado about the film, or the film put on her Lista do filmes or taken
  * off it (#970). A Nota that `replaces` her current one edits it in place, when it is in her file; a Declarado that
@@ -63,11 +76,18 @@ const SIDE_REACTIONS: Record<StatementSide, 'like' | 'dislike' | null> = {
 }
 
 /** Where "Isso conta" starts after a Nota (#1542): 6 or more is for the film, 5 or less against it. */
-export const sideOfRating = (rating: number): StatementSide => (rating >= 6 ? 'a-favor' : 'contra')
+export const sideOfRating = (rating: number): StatementSide =>
+  rating >= 6 ? 'a-favor' : 'contra'
 
 /** The side of a Declarado she already wrote. */
-export const sideOfReaction = (reaction: 'love' | 'like' | 'dislike' | 'hate' | null): StatementSide =>
-  reaction === null ? 'misto' : reaction === 'love' || reaction === 'like' ? 'a-favor' : 'contra'
+export const sideOfReaction = (
+  reaction: 'love' | 'like' | 'dislike' | 'hate' | null,
+): StatementSide =>
+  reaction === null
+    ? 'misto'
+    : reaction === 'love' || reaction === 'like'
+      ? 'a-favor'
+      : 'contra'
 
 /** A Nota this low offers the Veto of the film beside the Declarado (#1542). */
 export const VETO_OFFER_MAX = 3
@@ -77,7 +97,10 @@ const FACT_ID = /^[a-z_]+:[\w-]+$/
 
 type FilmActionReader = (form: FilmActionInput) => FilmAction | null
 
-const FILM_ACTION_READERS: Record<(typeof FILM_ACTIONS)[number], FilmActionReader> = {
+const FILM_ACTION_READERS: Record<
+  (typeof FILM_ACTIONS)[number],
+  FilmActionReader
+> = {
   nota: (form) => {
     const rating = form.rating?.trim() || undefined
     const replaces = form.replaces?.trim() || undefined
@@ -173,7 +196,8 @@ export const filmSearch = (search: Record<string, unknown>) => ({
 })
 
 /** Where the film page's forms post. */
-export const filmActionPath = (film: string) => `/filme/${encodeURIComponent(film)}/acao`
+export const filmActionPath = (film: string) =>
+  `/filme/${encodeURIComponent(film)}/acao`
 
 /** The Declarado a Já vi, mas reveria writes (the engine's `REWATCH_TEXT`,
  * #401): the page reads it to know the film is marked. */
@@ -187,10 +211,12 @@ export const REWATCH_STATEMENT = 'já vi, mas reveria'
 // the fragment back to `#stremio`.
 
 /** The add-on's manifest on this site. */
-export const stremioManifest = (origin: string, token: string) => `${origin}/stremio/${token}/manifest.json`
+export const stremioManifest = (origin: string, token: string) =>
+  `${origin}/stremio/${token}/manifest.json`
 
 /** The link that opens Stremio's install screen for the add-on. */
-export const stremioInstall = (origin: string, token: string) => stremioManifest(origin, token).replace(/^https?:/, 'stremio:')
+export const stremioInstall = (origin: string, token: string) =>
+  stremioManifest(origin, token).replace(/^https?:/, 'stremio:')
 
 /** The fragment that brings the token to the page, once. */
 export const STREMIO_LINK_FRAGMENT = 'stremio-link='
@@ -225,10 +251,15 @@ export const isStremioAnswer = within(STREMIO_ANSWERS)
 const BACKS = ['inicio', 'pagina'] as const
 type Back = (typeof BACKS)[number]
 
-export type StremioFormAction = { kind: 'connect' } | { kind: 'disconnect' } | { kind: 'answer'; film: string; rating: number | null; back: Back }
+export type StremioFormAction =
+  | { kind: 'connect' }
+  | { kind: 'disconnect' }
+  | { kind: 'answer'; film: string; rating: number | null; back: Back }
 
 /** The form as an action; null for one the page does not send. */
-export function parseStremioAction(form: StremioFormInput): StremioFormAction | null {
+export function parseStremioAction(
+  form: StremioFormInput,
+): StremioFormAction | null {
   const kind = form.action
   if (kind === 'conectar') return { kind: 'connect' }
   if (kind === 'desconectar') return { kind: 'disconnect' }
@@ -243,11 +274,19 @@ export function parseStremioAction(form: StremioFormInput): StremioFormAction | 
 }
 
 /** Her page: Meu gosto for the logged-in Dono herself. */
-export const pageOf = (slug: string, viewer: string) => (slug === viewer ? '/meu-gosto' : `/pessoas/${slug}`)
+export const pageOf = (slug: string, viewer: string) =>
+  slug === viewer ? '/meu-gosto' : `/pessoas/${slug}`
 
 /** Where an answer goes back to, at the Stremio ficha or the home's questions. */
-export const stremioBack = (slug: string, viewer: string, answer: StremioAnswer, back: Back = 'pagina') =>
-  back === 'inicio' ? `/?stremio=${answer}#stremio` : `${pageOf(slug, viewer)}?stremio=${answer}#stremio`
+export const stremioBack = (
+  slug: string,
+  viewer: string,
+  answer: StremioAnswer,
+  back: Back = 'pagina',
+) =>
+  back === 'inicio'
+    ? `/?stremio=${answer}#stremio`
+    : `${pageOf(slug, viewer)}?stremio=${answer}#stremio`
 
 // Como o app escolhe (#1000, map #985): a screen of Meu gosto where the logged-in Pessoa sets, for herself, the Candidate
 // minimums (films and series), the weight of each elo and the bonuses. The elo weights took the place of the Ajuste (#1300):
@@ -270,49 +309,82 @@ export type ChoiceRefusal = (typeof CHOICE_REFUSALS)[number]
 export const isChoiceRefusal = within(CHOICE_REFUSALS)
 
 /** The screen of another Pessoa (#1300); her own without one. */
-export const choicePathOf = (person?: string) => (person === undefined ? CHOICE_PATH : `${CHOICE_PATH}?pessoa=${encodeURIComponent(person)}`)
+export const choicePathOf = (person?: string) =>
+  person === undefined
+    ? CHOICE_PATH
+    : `${CHOICE_PATH}?pessoa=${encodeURIComponent(person)}`
 
-export const choiceBack = (answer: { done: ChoiceDone } | { refusal: ChoiceRefusal }, person?: string) => {
+export const choiceBack = (
+  answer: { done: ChoiceDone } | { refusal: ChoiceRefusal },
+  person?: string,
+) => {
   const path = choicePathOf(person)
   const joint = path.includes('?') ? '&' : '?'
-  return 'done' in answer ? `${path}${joint}feito=${answer.done}` : `${path}${joint}erro=${answer.refusal}`
+  return 'done' in answer
+    ? `${path}${joint}feito=${answer.done}`
+    : `${path}${joint}erro=${answer.refusal}`
 }
 
 /** The elos the screen weighs, the engine's `[path.weight]` keys. */
-export const CHOICE_LINKS = ['director', 'writer', 'cast', 'cinematography', 'producer', 'series', 'creator', 'genre'] as const
+export const CHOICE_LINKS = [
+  'director',
+  'writer',
+  'cast',
+  'cinematography',
+  'producer',
+  'series',
+  'creator',
+  'genre',
+] as const
 export type ChoiceLink = (typeof CHOICE_LINKS)[number]
 
 /** The Pessoa the post is for, when not the poster herself. */
-export const choicePersonOf = (form: ChoiceSettingsInput) => form.person?.trim() || undefined
+export const choicePersonOf = (form: ChoiceSettingsInput) =>
+  form.person?.trim() || undefined
 
 /** The minimum IMDb ratings the screen offers, from 5 to 9. */
 export const RATING_STEPS = [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9] as const
 
 /** The minimum votes it offers. The Catálogo has the titles with 100 or more. */
-export const VOTE_STEPS = [100, 500, 1000, 5000, 10_000, 25_000, 50_000, 100_000] as const
+export const VOTE_STEPS = [
+  100, 500, 1000, 5000, 10_000, 25_000, 50_000, 100_000,
+] as const
 
 /** The multiples of the default an elo or a bonus takes. */
 export const WEIGHT_STEPS = [0, 0.5, 1, 1.5, 2] as const
 
 /** A field's name: `film-min_rating`, `link-director`, `bonus-era`. */
-export const minimumField = (kind: 'film' | 'show', key: 'min_rating' | 'min_votes') => `${kind}-${key}`
+export const minimumField = (
+  kind: 'film' | 'show',
+  key: 'min_rating' | 'min_votes',
+) => `${kind}-${key}`
 export const linkField = (link: string) => `link-${link}`
 export const bonusField = (bonus: Bonus) => `bonus-${bonus}`
 
 /** A step's value as the form sends it: four places at most. */
-export const stepValue = (value: number) => String(Math.round(value * 10_000) / 10_000)
+export const stepValue = (value: number) =>
+  String(Math.round(value * 10_000) / 10_000)
 
 /** The form's numbers, as the engine takes them: every field the form has, by part; `defaults` gives the elos and bonuses to
  * read. A field that is not a number is left out (the default). */
-export const parseChoiceForm = (form: ChoiceSettingsInput, defaults: ChoiceValues): ChoiceSettings => {
+export const parseChoiceForm = (
+  form: ChoiceSettingsInput,
+  defaults: ChoiceValues,
+): ChoiceSettings => {
   const number = (name: string) => {
     const value = form.settings[name]?.[0]?.trim() || undefined
     if (value === undefined) return undefined
     const parsed = Number(value)
     return Number.isFinite(parsed) ? parsed : undefined
   }
-  const part = (entries: ReadonlyArray<readonly [string, number | undefined]>) =>
-    Object.fromEntries(entries.filter((entry): entry is [string, number] => entry[1] !== undefined))
+  const part = (
+    entries: ReadonlyArray<readonly [string, number | undefined]>,
+  ) =>
+    Object.fromEntries(
+      entries.filter(
+        (entry): entry is [string, number] => entry[1] !== undefined,
+      ),
+    )
   const minimums = (kind: 'film' | 'show') =>
     part([
       ['min_rating', number(minimumField(kind, 'min_rating'))],
@@ -321,13 +393,24 @@ export const parseChoiceForm = (form: ChoiceSettingsInput, defaults: ChoiceValue
   return {
     film: minimums('film'),
     show: minimums('show'),
-    links: part(Object.keys(defaults.links).map((link) => [link, number(linkField(link))])),
-    bonuses: part((Object.keys(defaults.bonuses) as Bonus[]).map((bonus) => [bonus, number(bonusField(bonus))])),
+    links: part(
+      Object.keys(defaults.links).map((link) => [
+        link,
+        number(linkField(link)),
+      ]),
+    ),
+    bonuses: part(
+      (Object.keys(defaults.bonuses) as Bonus[]).map((bonus) => [
+        bonus,
+        number(bonusField(bonus)),
+      ]),
+    ),
   }
 }
 
 /** Whether the post is "Voltar ao padrão". */
-export const isReset = (form: ChoiceSettingsInput) => form.action?.trim() === 'padrao'
+export const isReset = (form: ChoiceSettingsInput) =>
+  form.action?.trim() === 'padrao'
 
 // What a Pessoa's page can ask (`POST /pessoas/<slug>/acao`) and what it hears back in its query: `?feito=<notice>`
 // or `?erro=<refusal>`. Shared by the page and the server (`platform/people.ts`), so nothing here imports the engine.
@@ -485,14 +568,17 @@ const veto: Reader = (form) => {
   const group = form.group?.trim() || undefined
   const target = form.target?.trim() || undefined
   if (group !== undefined && target !== undefined) return null
-  if (group !== undefined) return { kind: 'veto', text, target: group, group: true }
+  if (group !== undefined)
+    return { kind: 'veto', text, target: group, group: true }
   if (!target || !ID.test(target)) return null
   return { kind: 'veto', text, target, group: false }
 }
 
 const skip: Reader = (form) => {
   const text = form.text?.trim() || undefined
-  return text ? { kind: 'skip', text, subject: form.subject?.trim() || undefined } : null
+  return text
+    ? { kind: 'skip', text, subject: form.subject?.trim() || undefined }
+    : null
 }
 
 const answer: Reader = (form) => {
@@ -525,7 +611,9 @@ const edit: Reader = (form) => {
   }
   if (what === 'veto') {
     const read = veto(form)
-    return read?.kind === 'veto' ? { kind: 'edit', what, id, text: read.text, target: read.target } : null
+    return read?.kind === 'veto'
+      ? { kind: 'edit', what, id, text: read.text, target: read.target }
+      : null
   }
   const read = statement(what === 'stated' ? 'state' : 'report')(form)
   if (read?.kind !== 'state' && read?.kind !== 'report') return null
@@ -548,7 +636,9 @@ const grant: Reader = (form) => {
 /** The keeper by her own Pessoa's slug (#518). */
 const dropKeeper: Reader = (form) => {
   const keeper = form.keeper?.trim() || undefined
-  return keeper && /^[\w-]+$/.test(keeper) ? { kind: 'dropKeeper', keeper } : null
+  return keeper && /^[\w-]+$/.test(keeper)
+    ? { kind: 'dropKeeper', keeper }
+    : null
 }
 
 /** The most Favoritos a Pessoa has, as the engine's `FAVORITES_MAX`. */
@@ -564,7 +654,9 @@ const favorites: Reader = (form) => {
     films.push(film)
   }
   if (films.length > FAVORITES_MAX) return null
-  return films.every((film) => /^tt\d+$/.test(film)) ? { kind: 'favorites', films } : null
+  return films.every((film) => /^tt\d+$/.test(film))
+    ? { kind: 'favorites', films }
+    : null
 }
 
 /** The name she goes by (#926): the engine checks what else a name must be. */
@@ -577,7 +669,9 @@ const rename: Reader = (form) => {
 const birthYear: Reader = (form) => {
   if (form.remove?.trim()) return { kind: 'birthYear', birthYear: null }
   const year = form.year?.trim() || undefined
-  return year && /^\d{4}$/.test(year) ? { kind: 'birthYear', birthYear: Number(year) } : null
+  return year && /^\d{4}$/.test(year)
+    ? { kind: 'birthYear', birthYear: Number(year) }
+    : null
 }
 
 const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
@@ -599,7 +693,8 @@ const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
 }
 
 /** An action only an admin may take: giving or taking a Pessoa's access. */
-export const isAccessAction = (action: PersonAction) => action.kind === 'grant' || action.kind === 'revoke'
+export const isAccessAction = (action: PersonAction) =>
+  action.kind === 'grant' || action.kind === 'revoke'
 
 /** What is wrong with one field of a form, for the page to mark it before the post (#268): `required`, empty; `id`, not a
  * tt… or Q…; `film`, not a tt…; `rating`, off the scale; `target`, a Veto with neither an id nor a tag group; `both`, a Veto
@@ -607,18 +702,33 @@ export const isAccessAction = (action: PersonAction) => action.kind === 'grant' 
  * result picked (#447). */
 export type FieldProblem = {
   field: string
-  problem: 'required' | 'id' | 'film' | 'rating' | 'target' | 'reaction' | 'both' | 'unpicked'
+  problem:
+    | 'required'
+    | 'id'
+    | 'film'
+    | 'rating'
+    | 'target'
+    | 'reaction'
+    | 'both'
+    | 'unpicked'
 }
 
 const statementProblem = (form: PersonActionInput): FieldProblem | null => {
   const target = form.target?.trim() || undefined
   if (!form.text?.trim()) return { field: 'texto', problem: 'required' }
-  if (target !== undefined && !ID.test(target)) return { field: 'alvo', problem: 'id' }
-  if (form.reaction?.trim() && target === undefined) return { field: 'alvo', problem: 'reaction' }
+  if (target !== undefined && !ID.test(target))
+    return { field: 'alvo', problem: 'id' }
+  if (form.reaction?.trim() && target === undefined)
+    return { field: 'alvo', problem: 'reaction' }
   return null
 }
 
-const PROBLEMS: Partial<Record<(typeof PERSON_ACTIONS)[number], (form: PersonActionInput) => FieldProblem | null>> = {
+const PROBLEMS: Partial<
+  Record<
+    (typeof PERSON_ACTIONS)[number],
+    (form: PersonActionInput) => FieldProblem | null
+  >
+> = {
   declarar: statementProblem,
   relatar: statementProblem,
   visto: (form) => {
@@ -626,12 +736,14 @@ const PROBLEMS: Partial<Record<(typeof PERSON_ACTIONS)[number], (form: PersonAct
     const rating = form.rating?.trim() || undefined
     if (!film) return { field: 'filme', problem: 'required' }
     if (!/^tt\d+$/.test(film)) return { field: 'filme', problem: 'film' }
-    if (rating !== undefined && !RATING.test(rating)) return { field: 'nota', problem: 'rating' }
+    if (rating !== undefined && !RATING.test(rating))
+      return { field: 'nota', problem: 'rating' }
     return null
   },
   vetar: (form) => {
     const target = form.target?.trim() || undefined
-    if (form.group?.trim()) return target === undefined ? null : { field: 'alvo', problem: 'both' }
+    if (form.group?.trim())
+      return target === undefined ? null : { field: 'alvo', problem: 'both' }
     if (target === undefined) return { field: 'alvo', problem: 'target' }
     return ID.test(target) ? null : { field: 'alvo', problem: 'id' }
   },
@@ -639,15 +751,23 @@ const PROBLEMS: Partial<Record<(typeof PERSON_ACTIONS)[number], (form: PersonAct
     const what = oneOf(REMOVABLE, form.what?.trim() || undefined)
     if (what === 'seen') {
       const rating = form.rating?.trim() || undefined
-      return rating !== undefined && !RATING.test(rating) ? { field: 'nota', problem: 'rating' } : null
+      return rating !== undefined && !RATING.test(rating)
+        ? { field: 'nota', problem: 'rating' }
+        : null
     }
     if (what === 'veto') return PROBLEMS.vetar?.(form) ?? null
     return statementProblem(form)
   },
-  responder: (form) => (form.text?.trim() ? null : { field: 'texto', problem: 'required' }),
-  'dar-acesso': (form) => (form.email?.trim() ? null : { field: 'email', problem: 'required' }),
-  renomear: (form) => (form.name?.trim() ? null : { field: 'nome', problem: 'required' }),
-  nascimento: (form) => (form.remove?.trim() || form.year?.trim() ? null : { field: 'ano', problem: 'required' }),
+  responder: (form) =>
+    form.text?.trim() ? null : { field: 'texto', problem: 'required' },
+  'dar-acesso': (form) =>
+    form.email?.trim() ? null : { field: 'email', problem: 'required' },
+  renomear: (form) =>
+    form.name?.trim() ? null : { field: 'nome', problem: 'required' },
+  nascimento: (form) =>
+    form.remove?.trim() || form.year?.trim()
+      ? null
+      : { field: 'ano', problem: 'required' },
   favoritos: (form) => {
     if (!form.add?.trim()) return null
     const film = form.film?.trim() || undefined
@@ -671,8 +791,10 @@ export const searchFieldOf = (name: string) => `${name}_busca`
 /** A name typed in a target's search with no result picked (#447): it is not a target, and a Veto or a Declarado without one
  * would go wrong. A Veto's tag group takes the target's place. */
 const unpicked = (form: PersonActionInput): FieldProblem | null => {
-  if (form.filmSearch?.trim() && !form.film?.trim()) return { field: 'filme', problem: 'unpicked' }
-  if (form.targetSearch?.trim() && !form.target?.trim() && !form.group?.trim()) return { field: 'alvo', problem: 'unpicked' }
+  if (form.filmSearch?.trim() && !form.film?.trim())
+    return { field: 'filme', problem: 'unpicked' }
+  if (form.targetSearch?.trim() && !form.target?.trim() && !form.group?.trim())
+    return { field: 'alvo', problem: 'unpicked' }
   return null
 }
 
@@ -722,17 +844,29 @@ export function spotOf(form: PersonActionInput): string | undefined {
   return SPOTS[kind]
 }
 
-const PROBLEM_KINDS = ['required', 'id', 'film', 'rating', 'target', 'reaction', 'both', 'unpicked'] as const
+const PROBLEM_KINDS = [
+  'required',
+  'id',
+  'film',
+  'rating',
+  'target',
+  'reaction',
+  'both',
+  'unpicked',
+] as const
 
 /** A field problem as `?campo=` carries it: `alvo:target`. */
-export const problemParam = ({ field: name, problem }: FieldProblem) => `${name}:${problem}`
+export const problemParam = ({ field: name, problem }: FieldProblem) =>
+  `${name}:${problem}`
 
 /** `?campo=` read back; undefined when it is not one. */
 export function readProblemParam(value: unknown): FieldProblem | undefined {
   if (typeof value !== 'string') return undefined
   const [name, problem] = value.split(':')
   const kind = oneOf(PROBLEM_KINDS, problem)
-  return name && /^[a-z]+$/.test(name) && kind ? { field: name, problem: kind } : undefined
+  return name && /^[a-z]+$/.test(name) && kind
+    ? { field: name, problem: kind }
+    : undefined
 }
 
 /** What happened, in `?feito=`. */
@@ -808,7 +942,10 @@ const isPersonNotice = within(PERSON_NOTICES)
 export const isPersonRefusal = within(PERSON_REFUSALS)
 
 /** A fato_id in the query (`vetos:3f2a…`), or undefined. */
-const factIdParam = (value: unknown) => (typeof value === 'string' && /^[a-z_]+:[\w-]+$/.test(value) ? value : undefined)
+const factIdParam = (value: unknown) =>
+  typeof value === 'string' && /^[a-z_]+:[\w-]+$/.test(value)
+    ? value
+    : undefined
 
 /** The query of a Pessoa's page and Meu gosto: what the last form did (`feito`, `erro`), where (`em`) and, refused, the
  * field it was (`campo`); before the JavaScript, the item open for editing (`editar`); after an edit, the item it saved
@@ -816,9 +953,15 @@ const factIdParam = (value: unknown) => (typeof value === 'string' && /^[a-z_]+:
 export const personSearch = (search: Record<string, unknown>) => ({
   feito: isPersonNotice(search.feito) ? search.feito : undefined,
   erro: isPersonRefusal(search.erro) ? search.erro : undefined,
-  em: typeof search.em === 'string' && /^[a-z-]+$/.test(search.em) ? search.em : undefined,
+  em:
+    typeof search.em === 'string' && /^[a-z-]+$/.test(search.em)
+      ? search.em
+      : undefined,
   // Kept as the text it came as: the router writes the query back from what this gives. `readProblemParam` reads it.
-  campo: readProblemParam(search.campo) === undefined ? undefined : (search.campo as string),
+  campo:
+    readProblemParam(search.campo) === undefined
+      ? undefined
+      : (search.campo as string),
   // The item open for editing before the JavaScript (#330): its fato_id.
   editar: factIdParam(search.editar),
   // The item an edit just saved (#330): its fato_id, marked on the page.
@@ -920,7 +1063,8 @@ export const queryOfTyped = (typed: TypedPerson): TypedQuery => ({
 
 /** The typed values a page keeps from its query: strings only. */
 export function typedQuery(search: Record<string, unknown>): TypedQuery {
-  const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
+  const text = (value: unknown) =>
+    typeof value === 'string' && value !== '' ? value : undefined
   return {
     nome: text(search.nome),
     apelidos: text(search.apelidos),
@@ -942,7 +1086,9 @@ export const typedOfQuery = (query: TypedQuery): TypedPerson => ({
 /** The new Pessoa, or why the form cannot make one. The engine checks the rest (the slug, the address, who has it). An
  * e-mail typed for someone who is not a Dono is left out: only a Dono has one, to log in; so is a birth year typed for a
  * Dono, who is no child. */
-export function parseNewPerson(form: PersonCreateInput): NewPersonForm | 'nome' | 'email' | 'nascimento' {
+export function parseNewPerson(
+  form: PersonCreateInput,
+): NewPersonForm | 'nome' | 'email' | 'nascimento' {
   const typed = typedPerson(form)
   if (!typed.name) return 'nome'
   const aliases = (typed.aliases ?? '')
@@ -998,7 +1144,8 @@ export type HistoryPost =
 const HISTORY_FORM_FACT_ID = /^[a-z_]+:[\w-]+$/
 const HISTORY_FORM_RATING = /^(?:[1-9]|10)$/
 
-const idOf = (id: string | undefined) => (id !== undefined && HISTORY_FORM_FACT_ID.test(id) ? id : undefined)
+const idOf = (id: string | undefined) =>
+  id !== undefined && HISTORY_FORM_FACT_ID.test(id) ? id : undefined
 
 function fieldsOf(form: HistoryInput): HistoryFields | null {
   const typed = form.day?.trim() || undefined
@@ -1009,7 +1156,9 @@ function fieldsOf(form: HistoryInput): HistoryFields | null {
   const text = form.thought?.trim() || null
   if (text !== null && text.length > WATCH_TEXT_MAX) return null
   return {
-    ...(form.unknownDay !== undefined ? { watched: null } : day !== undefined && { watched: day }),
+    ...(form.unknownDay !== undefined
+      ? { watched: null }
+      : day !== undefined && { watched: day }),
     rating: rating === undefined ? null : Number(rating),
     rewatch: form.rewatch !== undefined,
     text,
@@ -1063,7 +1212,13 @@ export const isHistoryWarning = within(HISTORY_WARNINGS)
 
 /** The origin of an editable item, by its source; none for an import's other than Trakt's. */
 export const originOf = (kind: string): HistoryOrigin | null =>
-  kind === 'app' ? 'app' : kind === 'trakt' ? 'trakt' : kind === 'session' ? 'sessao' : null
+  kind === 'app'
+    ? 'app'
+    : kind === 'trakt'
+      ? 'trakt'
+      : kind === 'session'
+        ? 'sessao'
+        : null
 
 // Curtidas and Comentários públicos on a page (#602, map #459): what their forms post (`REACTIONS_SEND_PATH`) and what the
 // page hears back in `?reacao=`. The read a page's loader makes is in `reactions.ts`. A watch that was an entry of the
@@ -1076,24 +1231,37 @@ export const REACTIONS_SEND_PATH = '/reacoes/enviar'
 
 /** The public page of a watch of her Histórico (#1743), by its id or by
  * the id of the Diário entry it was (#1744), or of an import day (#1747). */
-export const historyWatchPath = (handle: string, id: string) => `/u/${encodeURIComponent(handle)}/historico/${encodeURIComponent(id)}`
+export const historyWatchPath = (handle: string, id: string) =>
+  `/u/${encodeURIComponent(handle)}/historico/${encodeURIComponent(id)}`
 
 /** The public page of a film she watched, from her Perfil's "Já viu" (#1682, map #1676). */
-export const watchedPath = (handle: string, film: string) => `/u/${encodeURIComponent(handle)}/viu/${encodeURIComponent(film)}`
+export const watchedPath = (handle: string, film: string) =>
+  `/u/${encodeURIComponent(handle)}/viu/${encodeURIComponent(film)}`
 
 /** A watch's own page, where its Curtidas and comments are (#1747): by the
  * id of the Diário entry it was (#1744), else by its own. */
-export const watchPagePath = (handle: string, watch: { readonly target: string; readonly id: string }) =>
-  historyWatchPath(handle, watch.target.startsWith('diary:') ? watch.target.slice('diary:'.length) : watch.id)
+export const watchPagePath = (
+  handle: string,
+  watch: { readonly target: string; readonly id: string },
+) =>
+  historyWatchPath(
+    handle,
+    watch.target.startsWith('diary:')
+      ? watch.target.slice('diary:'.length)
+      : watch.id,
+  )
 
 /** An item a Curtida or a comment is about: `diary:<id>`, `list:<id>`, `seen:<slug>.<tconst>`, a film she watched (#1678),
  * or `imports:<slug>.<kind>.<day>`, an import day (#1747). */
-const TARGET = /^(?:(?:diary|list):[0-9a-z-]+|seen:[0-9a-z-]+\.[0-9a-z]+|imports:[0-9a-z-]+\.[a-z]+\.r?\d{4}-\d{2}-\d{2})$/
+const TARGET =
+  /^(?:(?:diary|list):[0-9a-z-]+|seen:[0-9a-z-]+\.[0-9a-z]+|imports:[0-9a-z-]+\.[a-z]+\.r?\d{4}-\d{2}-\d{2})$/
 
-const isReactionTarget = (value: unknown): value is string => typeof value === 'string' && TARGET.test(value)
+const isReactionTarget = (value: unknown): value is string =>
+  typeof value === 'string' && TARGET.test(value)
 
 /** A comment's id: the day it was written and a number. */
-const isCommentId = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}-\d+$/.test(value)
+const isCommentId = (value: unknown): value is string =>
+  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}-\d+$/.test(value)
 
 /** A path of this site to go back to, with no query: never another site's (`//host`). The only escape is the `:` of a
  * watch's id (`%3A`, #1747). */
@@ -1126,7 +1294,9 @@ export function parseReactionForm(form: ReactionsInput): ReactionPost | null {
           }
         : null
     case 'comentar':
-      return isReactionTarget(target) ? { kind: 'comment', target, text, back } : null
+      return isReactionTarget(target)
+        ? { kind: 'comment', target, text, back }
+        : null
     case 'editar-comentario':
       return isCommentId(id) ? { kind: 'edit', id, text, back } : null
     case 'apagar-comentario':
@@ -1156,11 +1326,19 @@ export type ReactionAnswer = (typeof REACTION_ANSWERS)[number]
 export const isReactionAnswer = within(REACTION_ANSWERS)
 
 /** `?comentario=`, the comment whose edit form is open. */
-export const commentParam = (value: unknown): string | undefined => (isCommentId(value) ? value : undefined)
+export const commentParam = (value: unknown): string | undefined =>
+  isCommentId(value) ? value : undefined
 
 /** Where a post goes back: the page, with the answer and the comment
  * whose form stays open, at the hearts or the comments. */
-export function reactionsHref(back: string, { answer, editing, at }: { answer?: ReactionAnswer; editing?: string; at?: string } = {}): string {
+export function reactionsHref(
+  back: string,
+  {
+    answer,
+    editing,
+    at,
+  }: { answer?: ReactionAnswer; editing?: string; at?: string } = {},
+): string {
   const query = new URLSearchParams()
   if (answer) query.set('reacao', answer)
   if (editing) query.set('comentario', editing)
@@ -1169,7 +1347,8 @@ export function reactionsHref(back: string, { answer, editing, at }: { answer?: 
 }
 
 /** `<kind>:<id>` when it is an item Curtidas and comments are about, else null. */
-export const reactionTarget = (value: unknown): string | null => (isReactionTarget(value) ? value : null)
+export const reactionTarget = (value: unknown): string | null =>
+  isReactionTarget(value) ? value : null
 
 // Continuar assistindo (#520): the forms that mark a Pessoa's episodes (`POST /series/marcar`) and what the page hears back
 // in its query. Shared by the pages and the server (`platform/show-progress.ts`), so nothing here imports the engine.
@@ -1189,7 +1368,9 @@ export type ShowFormWhere = (typeof WHERE)[number]
 /** What a marking form asks: every episode of the show up to `upTo` (with `now`, "Vi": the one she just watched, dated
  * today), or taking out the ones a marking just marked (the undo). Whose list it is the form says apart: a Pessoa's
  * (`ShowAction`) or a Casa's (#526, its address). */
-export type ShowMarking = { kind: 'mark'; show: string; upTo: string; now: boolean } | { kind: 'undo'; show: string; episodes: string[] }
+export type ShowMarking =
+  | { kind: 'mark'; show: string; upTo: string; now: boolean }
+  | { kind: 'undo'; show: string; episodes: string[] }
 
 /** A marking of a Pessoa's list. */
 export type ShowAction = ShowMarking & { person: string }
@@ -1199,8 +1380,12 @@ export function parseShowMarking(form: ShowActionInput): ShowMarking | null {
   const show = form.show?.trim() || undefined
   if (!show || !EPISODE.test(show)) return null
   if (form.action?.trim() === 'desfazer') {
-    const episodes = [...new Set(form.episodes.map((value) => value.trim()).filter(Boolean))]
-    return episodes.length > 0 && episodes.every((e) => EPISODE.test(e)) ? { kind: 'undo', show, episodes } : null
+    const episodes = [
+      ...new Set(form.episodes.map((value) => value.trim()).filter(Boolean)),
+    ]
+    return episodes.length > 0 && episodes.every((e) => EPISODE.test(e))
+      ? { kind: 'undo', show, episodes }
+      : null
   }
   const upTo = form.upTo?.trim() || undefined
   return upTo && EPISODE.test(upTo)
@@ -1221,16 +1406,25 @@ export function parseShowAction(form: ShowActionInput): ShowAction | null {
 }
 
 /** The page the form names (`voltar`); her page by default. */
-export const whereOf = (form: ShowActionInput): ShowFormWhere => oneOf(WHERE, form.back?.trim() || undefined) ?? 'pessoa'
+export const whereOf = (form: ShowActionInput): ShowFormWhere =>
+  oneOf(WHERE, form.back?.trim() || undefined) ?? 'pessoa'
 
 /** The address of the page a form comes back to. */
-export const showPagePath = (where: ShowFormWhere, person: string, self: boolean, show: string) => {
+export const showPagePath = (
+  where: ShowFormWhere,
+  person: string,
+  self: boolean,
+  show: string,
+) => {
   if (where === 'inicio') return '/'
   return where === 'titulo' ? titlePath(show, 'show') : personPath(person, self)
 }
 
 /** What the last marking did, as the query says it. */
-export type ShowDone = { kind: 'marked'; show: string; episodes: string[] } | { kind: 'undone'; show: string } | { kind: 'refused'; show: string }
+export type ShowDone =
+  | { kind: 'marked'; show: string; episodes: string[] }
+  | { kind: 'undone'; show: string }
+  | { kind: 'refused'; show: string }
 
 const RESULTS = ['marcado', 'desfeito', 'recusado'] as const
 
@@ -1257,9 +1451,19 @@ export type ShowSearch = {
 }
 
 export const showSearch = (search: Record<string, unknown>): ShowSearch => ({
-  serie: typeof search.serie === 'string' && EPISODE.test(search.serie) ? search.serie : undefined,
-  resultado: oneOf(RESULTS, typeof search.resultado === 'string' ? search.resultado : undefined),
-  marcados: typeof search.marcados === 'string' && /^(?:tt\d+(?:,tt\d+)*)?$/.test(search.marcados) ? search.marcados : undefined,
+  serie:
+    typeof search.serie === 'string' && EPISODE.test(search.serie)
+      ? search.serie
+      : undefined,
+  resultado: oneOf(
+    RESULTS,
+    typeof search.resultado === 'string' ? search.resultado : undefined,
+  ),
+  marcados:
+    typeof search.marcados === 'string' &&
+    /^(?:tt\d+(?:,tt\d+)*)?$/.test(search.marcados)
+      ? search.marcados
+      : undefined,
 })
 
 /** `showSearch` read back as what happened; undefined for none. */
@@ -1288,11 +1492,19 @@ export const MODERATION_ACTION = '/moderacao/acao'
 export const BLOCKED_PATH = '/amigos/bloqueados'
 
 /** A public Perfil's address (#594). */
-export const profilePath = (handle: string) => `/u/${encodeURIComponent(handle)}`
+export const profilePath = (handle: string) =>
+  `/u/${encodeURIComponent(handle)}`
 
 /** The reasons of a Denúncia, in the dialog's order: the engine's
  * `FLAG_REASONS` (a test checks they match), here for the browser. */
-export const FLAG_REASONS = ['spam', 'harassment', 'hate', 'sexual', 'spoiler', 'other'] as const satisfies readonly FlagReason[]
+export const FLAG_REASONS = [
+  'spam',
+  'harassment',
+  'hate',
+  'sexual',
+  'spoiler',
+  'other',
+] as const satisfies readonly FlagReason[]
 
 /** Each reason as the dialog, the queue and the notice of an Oculto say it. */
 export const FLAG_REASON_LABELS: Readonly<Record<FlagReason, string>> = {
@@ -1305,20 +1517,38 @@ export const FLAG_REASON_LABELS: Readonly<Record<FlagReason, string>> = {
 }
 
 /** What a form did. */
-const MODERATION_NOTICES = ['denunciado', 'bloqueado', 'desbloqueado', 'ocultado', 'mantido', 'perfil-ocultado', 'item-ocultado'] as const
+const MODERATION_NOTICES = [
+  'denunciado',
+  'bloqueado',
+  'desbloqueado',
+  'ocultado',
+  'mantido',
+  'perfil-ocultado',
+  'item-ocultado',
+] as const
 export type ModerationNotice = (typeof MODERATION_NOTICES)[number]
 const isModerationNotice = within(MODERATION_NOTICES)
 
 /** Why a form did nothing: a request the page never sends, a reason "outro" without a text, a target gone or no longer seen,
  * and the engine's failures (`form-post.ts`). */
-const MODERATION_REFUSALS = ['pedido', 'texto', 'sumiu', 'indisponivel', 'falha'] as const
+const MODERATION_REFUSALS = [
+  'pedido',
+  'texto',
+  'sumiu',
+  'indisponivel',
+  'falha',
+] as const
 export type ModerationRefusal = (typeof MODERATION_REFUSALS)[number]
 const isModerationRefusal = within(MODERATION_REFUSALS)
 
 /** The page's notice or refusal, from its query. */
 export const moderationSearch = (search: Record<string, unknown>) => ({
-  moderacao: isModerationNotice(search.moderacao) ? search.moderacao : undefined,
-  'moderacao-erro': isModerationRefusal(search['moderacao-erro']) ? search['moderacao-erro'] : undefined,
+  moderacao: isModerationNotice(search.moderacao)
+    ? search.moderacao
+    : undefined,
+  'moderacao-erro': isModerationRefusal(search['moderacao-erro'])
+    ? search['moderacao-erro']
+    : undefined,
 })
 
 /** A form's request. */
@@ -1332,15 +1562,21 @@ const MODERATION_FORM_TARGET = /^[a-z]+:[^\s/]+$/
 const HANDLE = /^[a-z0-9-]+$/
 const FLAG_ID = /^[0-9]+$/
 
-const matching = (value: string | undefined, pattern: RegExp) => (value !== undefined && pattern.test(value) ? value : undefined)
+const matching = (value: string | undefined, pattern: RegExp) =>
+  value !== undefined && pattern.test(value) ? value : undefined
 
 type Parse = (form: ModerationActionInput) => ModerationAction | undefined
 
 /** A target and a reason: a Denúncia, or an admin's Ocultar of an item. */
 const aboutTarget = (form: ModerationActionInput) => {
-  const target = matching(form.target?.trim() || undefined, MODERATION_FORM_TARGET)
+  const target = matching(
+    form.target?.trim() || undefined,
+    MODERATION_FORM_TARGET,
+  )
   const reason = oneOf(FLAG_REASONS, form.reason?.trim() || undefined)
-  return target === undefined || reason === undefined ? undefined : { target, reason }
+  return target === undefined || reason === undefined
+    ? undefined
+    : { target, reason }
 }
 
 const onProfile =
@@ -1376,9 +1612,13 @@ const PARSERS: Readonly<Record<string, Parse>> = {
 }
 
 /** The form as an action; undefined for a form the pages never send. */
-export function parseModeration(form: ModerationActionInput): ModerationAction | undefined {
+export function parseModeration(
+  form: ModerationActionInput,
+): ModerationAction | undefined {
   const acao = form.action?.trim() || undefined
-  return acao !== undefined && Object.hasOwn(PARSERS, acao) ? PARSERS[acao]?.(form) : undefined
+  return acao !== undefined && Object.hasOwn(PARSERS, acao)
+    ? PARSERS[acao]?.(form)
+    : undefined
 }
 
 /** The pages a Moderação form goes back to: a Perfil, and the pages of a watch or an import day of her Histórico (#1747: a
@@ -1390,7 +1630,9 @@ const MODERATION_FORM_BACK =
 /** The page in `voltar`, when it is one of them; Meu gosto otherwise. */
 export const moderationBack = (form: ModerationActionInput): string => {
   const back = form.back?.trim() || undefined
-  return back !== undefined && MODERATION_FORM_BACK.test(back) ? back : '/meu-gosto'
+  return back !== undefined && MODERATION_FORM_BACK.test(back)
+    ? back
+    : '/meu-gosto'
 }
 
 // "Restaurar de um pacote" (#642), beside "Baixar meus dados" on Meu gosto: the upload posts to `RESTORE_PATH`, which comes
@@ -1400,7 +1642,15 @@ export const moderationBack = (form: ModerationActionInput): string => {
 export const RESTORE_PATH = '/meus-dados/restaurar'
 
 /** Why a restore did not go through, in `?restauro-erro=`. */
-const RESTORE_REFUSALS = ['sem-arquivo', 'nao-e-pacote', 'versao', 'sem-conta', 'expirou', 'falha', 'indisponivel'] as const
+const RESTORE_REFUSALS = [
+  'sem-arquivo',
+  'nao-e-pacote',
+  'versao',
+  'sem-conta',
+  'expirou',
+  'falha',
+  'indisponivel',
+] as const
 
 export type RestoreRefusal = (typeof RESTORE_REFUSALS)[number]
 
@@ -1409,7 +1659,12 @@ const TOKEN = /^[0-9a-f-]{36}$/u
 
 /** Meu gosto's search params of the restore. */
 export const restoreSearch = (search: Record<string, unknown>) => ({
-  restaurar: typeof search.restaurar === 'string' && TOKEN.test(search.restaurar) ? search.restaurar : undefined,
+  restaurar:
+    typeof search.restaurar === 'string' && TOKEN.test(search.restaurar)
+      ? search.restaurar
+      : undefined,
   restauro: search.restauro === 'feito' ? ('feito' as const) : undefined,
-  'restauro-erro': within(RESTORE_REFUSALS)(search['restauro-erro']) ? search['restauro-erro'] : undefined,
+  'restauro-erro': within(RESTORE_REFUSALS)(search['restauro-erro'])
+    ? search['restauro-erro']
+    : undefined,
 })

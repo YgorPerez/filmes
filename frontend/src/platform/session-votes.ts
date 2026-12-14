@@ -1,6 +1,22 @@
-import type { PairwiseDecisionCommand, PhoneVotesCommand } from '#/content/session-mutations'
-import type { GroupPickCommand, PairwiseAnswerCommand, VotesCommand, NominateCommand } from '#/content/session-link'
-import { type Result, authorize, isResult, destination, rejected, failureOf, identity } from './form-post'
+import type {
+  PairwiseDecisionCommand,
+  PhoneVotesCommand,
+} from '#/content/session-mutations'
+import type {
+  GroupPickCommand,
+  PairwiseAnswerCommand,
+  VotesCommand,
+  NominateCommand,
+} from '#/content/session-link'
+import {
+  type Result,
+  authorize,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+  identity,
+} from './form-post'
 import {
   answerGroupPick,
   answerPairwise,
@@ -67,10 +83,18 @@ import {
 import { fromThisSite, serverEnv } from './server-env'
 import { sessionOwner } from './push'
 import { chipMoods } from '#/ui/household-settings'
-import { YOUR_NOMINATION, type LinkNominateReply } from '#/content/catalog-search'
+import {
+  YOUR_NOMINATION,
+  type LinkNominateReply,
+} from '#/content/catalog-search'
 import { catalogSearch, type SearchAnswer, type Viewer } from './people'
 import type { LinkSeenCheckCommand } from '#/content/form-fields'
-import { seenCheckFilms, parseNominate, type NominateAnswer, type NominationSession } from '#/content/gallery-search'
+import {
+  seenCheckFilms,
+  parseNominate,
+  type NominateAnswer,
+  type NominationSession,
+} from '#/content/gallery-search'
 import type { NominateFromGalleryCommand } from '#/content/gallery'
 
 // The Perguntas par a par [pairwise questions] on the web (#181). A Presente, through the Link da Sessão, answers
@@ -106,20 +130,31 @@ export type PairwisePage = {
 }
 
 /** The page for the Presente the link chose, or null without one. */
-export async function pairwisePage(search: SessionLinkSearch, engine: Engine, database: string): Promise<PairwisePage | null> {
+export async function pairwisePage(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+): Promise<PairwisePage | null> {
   const link = await resolveSessionLink(search, engine, database, null)
   if (!link?.selected) return null
   const request = { session: link.session, person: link.selected.person }
-  const [asked, picks] = await Promise.all([engine.run(pairwiseQuestions(request)), engine.run(groupPickQuestion(request))])
+  const [asked, picks] = await Promise.all([
+    engine.run(pairwiseQuestions(request)),
+    engine.run(groupPickQuestion(request)),
+  ])
   if (asked.exitCode !== 0 || picks.exitCode !== 0) {
-    for (const failed of [asked, picks]) if (failed.exitCode !== 0) logEngineError(failed)
+    for (const failed of [asked, picks])
+      if (failed.exitCode !== 0) logEngineError(failed)
     return null
   }
   const { answered, pairs } = asked.output
   const total = answered + pairs.length
   const next = pairs[0]
   const groups = picks.output ?? []
-  const byId = await cardsById(engine, [...(next ?? []).map((film) => film.id), ...groups.flatMap((group) => group.films.map((film) => film.id))])
+  const byId = await cardsById(engine, [
+    ...(next ?? []).map((film) => film.id),
+    ...groups.flatMap((group) => group.films.map((film) => film.id)),
+  ])
   const withCover = (film: FilmRef): PairFilm => {
     const card = byId.get(film.id)
     return { ...film, poster: card?.poster ?? null }
@@ -133,7 +168,10 @@ export async function pairwisePage(search: SessionLinkSearch, engine: Engine, da
 }
 
 /** The groups to pick, each film with its cover (#415). */
-const pickGroups = (groups: ReadonlyArray<GroupChoice>, withCover: (film: FilmRef) => PairFilm): NonNullable<PairwisePage['groups']> => ({
+const pickGroups = (
+  groups: ReadonlyArray<GroupChoice>,
+  withCover: (film: FilmRef) => PairFilm,
+): NonNullable<PairwisePage['groups']> => ({
   max: MAX_GROUP_PICKS,
   choices: groups.map((group) => ({
     ...group,
@@ -191,7 +229,12 @@ export async function pairwiseAnswerAction(
   const [a, b] = [form.first, form.second]
   const choice = form.choice || null
   if (!a || !b) return destination(`${back}&erro=1`)
-  return answered(await engine.run(answerPairwise({ session, person, films: [a, b], choice })), back)
+  return answered(
+    await engine.run(
+      answerPairwise({ session, person, films: [a, b], choice }),
+    ),
+    back,
+  )
 }
 
 /** `POST /participar/perguntas/grupos`: keeps the groups she picked
@@ -200,7 +243,12 @@ export async function pairwiseAnswerAction(
  * were kept; `erro=1` when it was not kept.
  * A link that no longer opens goes to `/participar`. Only a form of this
  * site. */
-async function groupPickAction(request: GroupPickCommand, engine: Engine, database: string, origin: string | undefined): Promise<Result> {
+async function groupPickAction(
+  request: GroupPickCommand,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+): Promise<Result> {
   const post = await linkAnswer(request, engine, database, origin)
   if (isResult(post)) return post
   const { session, person, back } = post
@@ -209,12 +257,19 @@ async function groupPickAction(request: GroupPickCommand, engine: Engine, databa
   const groups = none ? [] : form.groups
   if (!none && groups.length === 0) return destination(`${back}&erro=1`)
   // Kept groups say so on the pairs (#1099); "Nenhum" kept nothing.
-  return answered(await engine.run(answerGroupPick({ session, person, groups })), back, none ? '' : '&grupos=1')
+  return answered(
+    await engine.run(answerGroupPick({ session, person, groups })),
+    back,
+    none ? '' : '&grupos=1',
+  )
 }
 
 /** The answers that wait for the Dono, by Presente; none when the engine
  * could not read them (the reason is in the log). */
-export async function pairwiseWaiting(session: string, engine: Engine): Promise<ReadonlyArray<WaitingAnswers>> {
+export async function pairwiseWaiting(
+  session: string,
+  engine: Engine,
+): Promise<ReadonlyArray<WaitingAnswers>> {
   const read = await engine.run(pairwiseAnswers(session))
   if (read.exitCode === 0) return read.output
   logEngineError(read)
@@ -239,7 +294,8 @@ export async function pairwiseDecisionAction(
   const form = request.data
   const person = form.person
   const decision = form.decision
-  if (!person || (decision !== 'gravar' && decision !== 'descartar')) return destination(`${page}?erro=indisponivel`)
+  if (!person || (decision !== 'gravar' && decision !== 'descartar'))
+    return destination(`${page}?erro=indisponivel`)
   const record = DECISIONS[decision]
   const done = await engine.run(decidePairwise({ session, person, record }), {
     owner: poster.person,
@@ -248,13 +304,20 @@ export async function pairwiseDecisionAction(
     logEngineError(done)
     return destination(`${page}?erro=indisponivel`)
   }
-  return destination(`${page}?feito=${record ? 'perguntas-gravadas' : 'perguntas-descartadas'}`)
+  return destination(
+    `${page}?feito=${record ? 'perguntas-gravadas' : 'perguntas-descartadas'}`,
+  )
 }
 
 /** The route of a Presente's group pick (#415), for the app. */
 export const serveGroupPick = (request: GroupPickCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return groupPickAction(request, appLinkEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return groupPickAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }
 
 // The group swipe on the Link da Sessão (#182). A Presente votes yes or no on each film of the screen, or says she
@@ -311,7 +374,9 @@ export async function filmSheets(
   moods: readonly string[]
 }> {
   const made = await engine.run(
-    billboardModel(viewer === 'all' ? { session } : { session, viewers: [viewer] }),
+    billboardModel(
+      viewer === 'all' ? { session } : { session, viewers: [viewer] },
+    ),
     viewer === 'all' ? {} : { owner: viewer },
   )
   if (made.exitCode !== 0) {
@@ -394,7 +459,11 @@ export async function voteDeck(
   if (!link?.selected) return null
   // The Dono sees everyone's, as on the Cartaz (map #375).
   const [{ people, sheets, moods }, { waits, round }] = await Promise.all([
-    filmSheets(engine, link.session, link.selected.owner ? 'all' : link.selected.person),
+    filmSheets(
+      engine,
+      link.session,
+      link.selected.owner ? 'all' : link.selected.person,
+    ),
     turnOf(engine, link.session, link.selected.person),
   ])
   // Her own Indicação counts as her sim (#967): it is not offered back
@@ -424,13 +493,21 @@ export async function voteDeck(
   const asked = search.fora?.split(',') ?? []
   if (asked.length === 0) return deck
   const onScreen = new Set(link.films.map((f) => f.id))
-  const stale = await shownTitles(engine, link.session, (id) => asked.includes(id) && !onScreen.has(id))
+  const stale = await shownTitles(
+    engine,
+    link.session,
+    (id) => asked.includes(id) && !onScreen.has(id),
+  )
   return stale.length > 0 ? { ...deck, stale } : deck
 }
 
 /** The films whose match waits only on `person`'s yes (#1511), and her
  * next round's films (#1529); none when the Session does not read. */
-async function turnOf(engine: Engine, session: string, person: string): Promise<{ waits: ReadonlySet<string>; round: readonly string[] }> {
+async function turnOf(
+  engine: Engine,
+  session: string,
+  person: string,
+): Promise<{ waits: ReadonlySet<string>; round: readonly string[] }> {
   const read = await engine.run(readSession(session))
   if (read.exitCode !== 0) return { waits: new Set(), round: [] }
   const front = read.output.frontmatter
@@ -453,12 +530,20 @@ async function tutorialDue(engine: Engine, person: string) {
  * tutorial (#1341), signed by herself when she is the logged-in Dono, else
  * by the Session's Dono (ADR 0005). False when the link does not open or
  * the write failed. */
-export async function swipeTutorialDoneByLink(search: SessionLinkSearch, engine: Engine, database: string, viewer: string | null): Promise<boolean> {
+export async function swipeTutorialDoneByLink(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+  viewer: string | null,
+): Promise<boolean> {
   const link = await resolveSessionLink(search, engine, database, viewer)
   if (!link?.selected) return false
   const person = link.selected.person
-  const by = person === viewer ? person : await sessionOwner(engine, link.session)
-  const done = await engine.run(swipeTutorialDone({ person, ...(by !== undefined && { by }) }))
+  const by =
+    person === viewer ? person : await sessionOwner(engine, link.session)
+  const done = await engine.run(
+    swipeTutorialDone({ person, ...(by !== undefined && { by }) }),
+  )
   if (done.exitCode === 0) return true
   logEngineError(done)
   return false
@@ -466,7 +551,11 @@ export async function swipeTutorialDoneByLink(search: SessionLinkSearch, engine:
 
 /** The titles of the films some version of the Session showed that
  * `pick` takes, once each: only a film the Session showed is named. */
-async function shownTitles(engine: Engine, session: string, pick: (id: string) => boolean): Promise<string[]> {
+async function shownTitles(
+  engine: Engine,
+  session: string,
+  pick: (id: string) => boolean,
+): Promise<string[]> {
   const read = await engine.run(readSession(session))
   if (read.exitCode !== 0) return []
   const titles = new Map(
@@ -528,7 +617,12 @@ type RedoExtras = {
 
 /** The Sessão redone after the votes, with `keep` kept; false when the
  * engine could not redo it. */
-async function redoKeeping(engine: Engine, session: string, keep: readonly string[], extras: RedoExtras = {}): Promise<boolean> {
+async function redoKeeping(
+  engine: Engine,
+  session: string,
+  keep: readonly string[],
+  extras: RedoExtras = {},
+): Promise<boolean> {
   // Named apart, so `Server-Timing` tells the two calls (#1084).
   const redoRequest = () => engine.run(sessionRedoRequest(session))
   const asked = await redoRequest()
@@ -536,7 +630,8 @@ async function redoKeeping(engine: Engine, session: string, keep: readonly strin
     logEngineError(asked)
     return false
   }
-  const redoList = (request: Parameters<typeof recommendSession>[0]) => engine.run(recommendSession(request))
+  const redoList = (request: Parameters<typeof recommendSession>[0]) =>
+    engine.run(recommendSession(request))
   const chosen = {
     ...asked.output,
     ...(extras.moods?.length && { moods: [...extras.moods] }),
@@ -552,9 +647,14 @@ async function redoKeeping(engine: Engine, session: string, keep: readonly strin
 
 /** `asked` with the words of her request, as the Cartaz's acrescentar
  * reads them (#549): a reading that fails leaves it as it was. */
-async function withRequest<R extends Parameters<typeof withAddition>[0]>(engine: Engine, asked: R, words: string | undefined) {
+async function withRequest<R extends Parameters<typeof withAddition>[0]>(
+  engine: Engine,
+  asked: R,
+  words: string | undefined,
+) {
   if (!words?.trim()) return asked
-  const readWords = () => engine.run(readRequest({ text: words, fields: ADDITION_FIELDS }))
+  const readWords = () =>
+    engine.run(readRequest({ text: words, fields: ADDITION_FIELDS }))
   const read = await readWords()
   if (read.exitCode !== 0) {
     logEngineError(read)
@@ -565,7 +665,9 @@ async function withRequest<R extends Parameters<typeof withAddition>[0]>(engine:
 
 /** Her Nada agradou? in a deck's form (#1586): the Climas and the words
  * she asked for, or null when she asked nothing. */
-function requestOf(form: Pick<VotesCommand['data'], 'moods' | 'request'>): RedoExtras | null {
+function requestOf(
+  form: Pick<VotesCommand['data'], 'moods' | 'request'>,
+): RedoExtras | null {
   const moods = form.moods
   const words = form.request
   const request = typeof words === 'string' ? words.trim() : ''
@@ -577,7 +679,9 @@ function requestOf(form: Pick<VotesCommand['data'], 'moods' | 'request'>): RedoE
 }
 
 /** What a não saved at once, or its Desfazer, answers (#1586). */
-export type NoAnswer = { ok: true; replacements: readonly string[] } | { ok: false; closed: boolean }
+export type NoAnswer =
+  | { ok: true; replacements: readonly string[] }
+  | { ok: false; closed: boolean }
 
 /** Her não on `film`, saved the moment she taps it (#1586): her Trocado
  * at once, and the Session redone in the background with what stays. */
@@ -620,7 +724,9 @@ export async function undoNoByLink(
   const undone = await oneAtATime(session, async () => {
     const link = await resolveSessionLink(search, engine, database, viewer)
     if (!link?.selected) return null
-    return engine.run(undoNo({ session: link.session, person: link.selected.person, film }))
+    return engine.run(
+      undoNo({ session: link.session, person: link.selected.person, film }),
+    )
   })
   if (undone === null) return { ok: false, closed: false }
   if (undone.exitCode !== 0) return refused(undone)
@@ -640,14 +746,28 @@ function refused(outcome: { output: ErrorOutput }): NoAnswer {
 /** The redo after a não saved or taken back, queued and not waited for:
  * the next deck waits for it in the queue, and the Cartaz through
  * `holding`. */
-function queueRedo(engine: Engine, session: string, keep: readonly string[], extras: RedoExtras) {
-  void holding(session, () => oneAtATime(session, () => redoKeeping(engine, session, keep, extras)))
+function queueRedo(
+  engine: Engine,
+  session: string,
+  keep: readonly string[],
+  extras: RedoExtras,
+) {
+  void holding(session, () =>
+    oneAtATime(session, () => redoKeeping(engine, session, keep, extras)),
+  )
 }
 
 /** Her next batch (#1586): her deck once every redo queued before it
  * ran, so it reads the list her nãos rebuilt. */
-export function voteBatch(search: SessionLinkSearch, engine: Engine, database: string, viewer: string | null): Promise<VoteDeck | null> {
-  return oneAtATime(search.sessao ?? '', () => voteDeck(search, engine, database, viewer))
+export function voteBatch(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+  viewer: string | null,
+): Promise<VoteDeck | null> {
+  return oneAtATime(search.sessao ?? '', () =>
+    voteDeck(search, engine, database, viewer),
+  )
 }
 
 /** `POST /participar/votos?sessao=…&chave=…&presente=…`: records the
@@ -663,7 +783,12 @@ export async function voteAction(
 ): Promise<Result> {
   if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
   const { search } = request
-  const back = () => destination(search.sessao && search.chave ? sessionLinkPath(search.sessao, search.chave, search.presente) : '/participar')
+  const back = () =>
+    destination(
+      search.sessao && search.chave
+        ? sessionLinkPath(search.sessao, search.chave, search.presente)
+        : '/participar',
+    )
   const form = request.data
   return oneAtATime(search.sessao ?? '', async () => {
     const link = await resolveSessionLink(search, engine, database, viewer)
@@ -673,8 +798,19 @@ export async function voteAction(
     // deck says so.
     const stale = form.yes.filter((film) => !onScreen.has(film))
     const deck = (outcome: { feito?: VoteNotice; erro?: VoteRefusal }) =>
-      destination(votePath('votar', search, stale.length > 0 && outcome.feito ? { ...outcome, fora: stale.slice(0, 10).join(',') } : outcome))
-    const votes = [...form.yes.map((film) => ({ film, vote: 'yes' as const })), ...form.no.map((film) => ({ film, vote: 'no' as const }))]
+      destination(
+        votePath(
+          'votar',
+          search,
+          stale.length > 0 && outcome.feito
+            ? { ...outcome, fora: stale.slice(0, 10).join(',') }
+            : outcome,
+        ),
+      )
+    const votes = [
+      ...form.yes.map((film) => ({ film, vote: 'yes' as const })),
+      ...form.no.map((film) => ({ film, vote: 'no' as const })),
+    ]
     const seen = [
       ...form.liked.map((film) => ({
         film,
@@ -698,7 +834,8 @@ export async function voteAction(
       }),
     )
     // Hoje é este closed the Votos (#398): the link's film list says so.
-    if (cast.exitCode !== 0 && cast.output.error.reason === 'votes_closed') return back()
+    if (cast.exitCode !== 0 && cast.output.error.reason === 'votes_closed')
+      return back()
     if (cast.exitCode !== 0) {
       logEngineError(cast)
       return deck({ erro: failureOf(cast) })
@@ -706,7 +843,8 @@ export async function voteAction(
     // The match (#1511): the Votos closed on tonight's film, and the
     // link's list says "Deu match". A no in the same envio still redoes.
     if (cast.output.match !== null) {
-      if (cast.output.regenerate) await redoKeeping(engine, link.session, cast.output.keep)
+      if (cast.output.regenerate)
+        await redoKeeping(engine, link.session, cast.output.keep)
       return back()
     }
     // Her round had no sim (#1529): more films, in the same turn. Only a
@@ -716,9 +854,12 @@ export async function voteAction(
     // Her Nada agradou? (#1586): the list redone with what she asked for.
     const asked = requestOf(form)
     if (asked !== null)
-      return (await redoKeeping(engine, link.session, cast.output.keep, asked)) ? deck({ feito: 'pedido' }) : deck({ erro: 'regerar' })
+      return (await redoKeeping(engine, link.session, cast.output.keep, asked))
+        ? deck({ feito: 'pedido' })
+        : deck({ erro: 'regerar' })
     if (!cast.output.regenerate) return done('votado')
-    if (!(await redoKeeping(engine, link.session, cast.output.keep))) return deck({ erro: 'regerar' })
+    if (!(await redoKeeping(engine, link.session, cast.output.keep)))
+      return deck({ erro: 'regerar' })
     return done(cast.output.dropped.length > 0 ? 'regerada' : 'atualizada')
   })
 }
@@ -766,10 +907,17 @@ export type PhoneDeal = {
 
 /** The Dono's link of `session`, revalidated; null when she is not among
  * its Presentes, the Session is closed or the key is missing. */
-async function ownerLink(session: string, owner: string, engine: Engine, database: string): Promise<SessionLinkView | null> {
+async function ownerLink(
+  session: string,
+  owner: string,
+  engine: Engine,
+  database: string,
+): Promise<SessionLinkView | null> {
   const path = signedSessionLinkPath(session, owner, database)
   if (path === null) return null
-  const search = sessionLinkSearch(Object.fromEntries(new URL(path, 'http://link').searchParams))
+  const search = sessionLinkSearch(
+    Object.fromEntries(new URL(path, 'http://link').searchParams),
+  )
   const link = await resolveSessionLink(search, engine, database, owner)
   return link?.selected?.person === owner ? link : null
 }
@@ -780,14 +928,22 @@ function turnOrder(turns: readonly string[], ask: DealAsk): string[] {
   const away = new Set(ask.away)
   const at = ask.after === null ? -1 : turns.indexOf(ask.after)
   const from = ask.again && at !== -1 ? at : at + 1
-  return [...turns.slice(from), ...turns.slice(0, from)].filter((p) => !away.has(p))
+  return [...turns.slice(from), ...turns.slice(0, from)].filter(
+    (p) => !away.has(p),
+  )
 }
 
 /** A film of the phone's decks: its card on the Link da Sessão (a bare
  * one for a film the Link has no card for), its sheet and who said sim. */
 const phoneFilmOf =
-  (cards: ReadonlyMap<string, SessionLinkView['films'][number]>, sheets: ReadonlyMap<string, FilmSheet>) =>
-  (film: { id: string; title?: string | null }, yes: readonly string[] = []): PhoneFilm => ({
+  (
+    cards: ReadonlyMap<string, SessionLinkView['films'][number]>,
+    sheets: ReadonlyMap<string, FilmSheet>,
+  ) =>
+  (
+    film: { id: string; title?: string | null },
+    yes: readonly string[] = [],
+  ): PhoneFilm => ({
     ...(cards.get(film.id) ?? {
       position: 0,
       id: film.id,
@@ -802,14 +958,26 @@ const phoneFilmOf =
 
 /** The next turn of the open `session` on the phone of `owner`, a Dono
  * among its Presentes; null when the Session does not open for her. */
-export async function phoneDeal(session: string, owner: string, ask: DealAsk, engine: Engine, database: string): Promise<PhoneDeal | null> {
-  const [link, read] = await Promise.all([ownerLink(session, owner, engine, database), engine.run(readSession(session))])
+export async function phoneDeal(
+  session: string,
+  owner: string,
+  ask: DealAsk,
+  engine: Engine,
+  database: string,
+): Promise<PhoneDeal | null> {
+  const [link, read] = await Promise.all([
+    ownerLink(session, owner, engine, database),
+    engine.run(readSession(session)),
+  ])
   if (!link || read.exitCode !== 0) return null
   const front = read.output.frontmatter
   const { people, sheets, moods } = await filmSheets(engine, session, 'all')
   const cards = new Map(link.films.map((film) => [film.id, film]))
   const asFilm = phoneFilmOf(cards, sheets)
-  const turns = [...link.attendees.filter((p) => p.person === owner), ...link.attendees.filter((p) => p.person !== owner)]
+  const turns = [
+    ...link.attendees.filter((p) => p.person === owner),
+    ...link.attendees.filter((p) => p.person !== owner),
+  ]
   const base = {
     people,
     moods,
@@ -842,7 +1010,8 @@ export async function phoneDeal(session: string, owner: string, ask: DealAsk, en
   const away = new Set(ask.away)
   const here = turns.map((p) => p.person).filter((p) => !away.has(p))
   const match = matchAmong(front, here)
-  if (match !== undefined) return { ...base, tonight: null, match: asFilm({ id: match }) }
+  if (match !== undefined)
+    return { ...base, tonight: null, match: asFilm({ id: match }) }
   const most = mostYes(front, here)
   return { ...base, tonight: null, most: most ? asFilm(most) : null }
 }
@@ -898,7 +1067,11 @@ export async function phoneVoteAction(
   const person = form.person
   return oneAtATime(session, async () => {
     const link = await ownerLink(session, poster.person, engine, database)
-    if (typeof person !== 'string' || !link?.attendees.some((p) => p.person === person)) return answer(404)
+    if (
+      typeof person !== 'string' ||
+      !link?.attendees.some((p) => p.person === person)
+    )
+      return answer(404)
     // Desfazer on a não saved at once (#1586).
     const undone = form.undo
     if (typeof undone === 'string') {
@@ -929,7 +1102,8 @@ export async function phoneVoteAction(
     }
     // Her Nada agradou? (#1586): the list redone with what she asked for.
     const asked = requestOf(form)
-    if (asked !== null || cast.output.regenerate) await redoKeeping(engine, session, cast.output.keep, asked ?? {})
+    if (asked !== null || cast.output.regenerate)
+      await redoKeeping(engine, session, cast.output.keep, asked ?? {})
     return answer(204)
   })
 }
@@ -948,7 +1122,14 @@ export const servePhoneVotes = (request: PhoneVotesCommand, id: string) =>
   // and a Cartaz read meanwhile waits instead (#1584).
   holding(id, async () => {
     const { owner, origin } = await identity(request.http)
-    return phoneVoteAction(request, owner, id, appEngine(), serverEnv().AUTH_DATABASE_PATH, origin)
+    return phoneVoteAction(
+      request,
+      owner,
+      id,
+      appEngine(),
+      serverEnv().AUTH_DATABASE_PATH,
+      origin,
+    )
   })
 
 // The Indicação on the Link da Sessão (#506): any Presente, the Dono too (by her login, from her Cartaz), searches
@@ -969,7 +1150,12 @@ async function nominateAnswer(
   viewer: string | null,
 ): Promise<SearchAnswer | null> {
   if (search.buscar === undefined) return null
-  const link = await resolveSessionLink(sessionLinkSearch(search), engine, database, viewer)
+  const link = await resolveSessionLink(
+    sessionLinkSearch(search),
+    engine,
+    database,
+    viewer,
+  )
   if (!link?.selected) return null
   return catalogSearch(engine.run, search.buscar, 'films')
 }
@@ -985,7 +1171,10 @@ async function nominationRefusals(
   owner?: string,
 ): Promise<Record<string, string>> {
   if (films.length === 0) return {}
-  const checked = await engine.run(nominationCheck({ session, person, films }), owner === undefined ? undefined : { owner })
+  const checked = await engine.run(
+    nominationCheck({ session, person, films }),
+    owner === undefined ? undefined : { owner },
+  )
   if (checked.exitCode !== 0) {
     logEngineError(checked)
     return {}
@@ -1002,9 +1191,19 @@ async function nominateCheckAnswer(
   database: string,
   viewer: string | null,
 ): Promise<Record<string, string>> {
-  const link = await resolveSessionLink(sessionLinkSearch(search), engine, database, viewer)
+  const link = await resolveSessionLink(
+    sessionLinkSearch(search),
+    engine,
+    database,
+    viewer,
+  )
   if (!link?.selected) return {}
-  const refusals = await nominationRefusals(engine, link.session, link.selected.person, films)
+  const refusals = await nominationRefusals(
+    engine,
+    link.session,
+    link.selected.person,
+    films,
+  )
   // Her own Indicação is already in: it offers no Indicar (#1298).
   const asked = new Set(films)
   const yours = link.films.filter((f) => f.nomination?.yours && asked.has(f.id))
@@ -1019,7 +1218,13 @@ async function nominateCheckAnswer(
  * with `recusa` (the engine's reason) when the film does not pass, or
  * `erro=1` when it failed. A link that no longer opens goes to
  * `/participar`. */
-async function nominateAction(request: NominateCommand, engine: Engine, database: string, origin: string | undefined, viewer: string | null) {
+async function nominateAction(
+  request: NominateCommand,
+  engine: Engine,
+  database: string,
+  origin: string | undefined,
+  viewer: string | null,
+) {
   if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
   const { session, token, person, film: chosen } = request.data
   const search = sessionLinkSearch({
@@ -1034,7 +1239,9 @@ async function nominateAction(request: NominateCommand, engine: Engine, database
     if (!link?.selected || !search.chave) return answer({ next: '/participar' })
     const { person } = link.selected
     if (!film || !/^tt\d+$/.test(film)) return answer({ error: true })
-    const done = await engine.run(nominateFilm({ session: link.session, person, film }))
+    const done = await engine.run(
+      nominateFilm({ session: link.session, person, film }),
+    )
     // The film list says it went in (#935).
     if (done.exitCode === 0) {
       const next = `${sessionLinkPath(link.session, search.chave, person)}&indicado=${film}`
@@ -1048,17 +1255,35 @@ async function nominateAction(request: NominateCommand, engine: Engine, database
 }
 
 /** The page's film search, for the app. */
-export const appNominateAnswer = (search: Record<string, unknown> & { buscar?: string | undefined }, viewer: string | null) =>
-  nominateAnswer(search, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+export const appNominateAnswer = (
+  search: Record<string, unknown> & { buscar?: string | undefined },
+  viewer: string | null,
+) => nominateAnswer(search, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The page's check, for the app. */
-export const appNominateCheck = (search: Record<string, unknown>, films: readonly string[], viewer: string | null) =>
-  nominateCheckAnswer(search, films, appEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+export const appNominateCheck = (
+  search: Record<string, unknown>,
+  films: readonly string[],
+  viewer: string | null,
+) =>
+  nominateCheckAnswer(
+    search,
+    films,
+    appEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    viewer,
+  )
 
 /** The Indicação's route, for the app. */
 export const serveNominate = async (request: NominateCommand) => {
   const { owner, origin } = await identity(request.http)
-  return nominateAction(request, appEngine(), serverEnv().AUTH_DATABASE_PATH, origin, owner?.person ?? null)
+  return nominateAction(
+    request,
+    appEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    origin,
+    owner?.person ?? null,
+  )
 }
 
 // Quem já viu? on the web (#543). For a Presente with fewer Notas than the
@@ -1073,7 +1298,10 @@ export const serveNominate = async (request: NominateCommand) => {
 
 /** The Quem já viu? of Session `id`, by Presente; none when no one is
  * below the minimum, the Session is told, or the engine failed (logged). */
-export async function sessionSeenCheck(id: string, engine: Engine): Promise<ReadonlyArray<SeenCheckPerson>> {
+export async function sessionSeenCheck(
+  id: string,
+  engine: Engine,
+): Promise<ReadonlyArray<SeenCheckPerson>> {
   const check = await engine.run(seenCheck(id))
   if (check.exitCode === 0) return check.output.people
   logEngineError(check)
@@ -1082,14 +1310,21 @@ export async function sessionSeenCheck(id: string, engine: Engine): Promise<Read
 
 /** The Quem já viu? of the Presente the link chose, or null without one,
  * or when she is not below the minimum. */
-export async function linkSeenCheck(search: SessionLinkSearch, engine: Engine, database: string): Promise<SeenCheckPerson | null> {
+export async function linkSeenCheck(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+): Promise<SeenCheckPerson | null> {
   const link = await resolveSessionLink(search, engine, database, null)
   return link ? seenCheckOfLink(link, engine) : null
 }
 
 /** `linkSeenCheck` of a link already resolved (`resolveSessionLink`), so
  * the link's page resolves it once (#1041). */
-async function seenCheckOfLink(link: Pick<SessionLinkView, 'session' | 'selected' | 'films'>, engine: Engine): Promise<SeenCheckPerson | null> {
+async function seenCheckOfLink(
+  link: Pick<SessionLinkView, 'session' | 'selected' | 'films'>,
+  engine: Engine,
+): Promise<SeenCheckPerson | null> {
   if (!link.selected) return null
   const person = link.selected.person
   const people = await sessionSeenCheck(link.session, engine)
@@ -1097,13 +1332,20 @@ async function seenCheckOfLink(link: Pick<SessionLinkView, 'session' | 'selected
   if (!own) return null
   // A film she already voted on, or her own Indicação, is not asked again:
   // her Voto said what she thinks of it (#967).
-  const answered = new Set(link.films.filter((f) => f.mine !== null || f.nomination?.yours).map((f) => f.id))
+  const answered = new Set(
+    link.films
+      .filter((f) => f.mine !== null || f.nomination?.yours)
+      .map((f) => f.id),
+  )
   return withoutFilms(own, answered)
 }
 
 /** `person` without the films of `answered`: a saga cover keeps the films
  * of it still in her grid, and needs 2 of them (#1491). */
-function withoutFilms(person: SeenCheckPerson, answered: ReadonlySet<string>): SeenCheckPerson {
+function withoutFilms(
+  person: SeenCheckPerson,
+  answered: ReadonlySet<string>,
+): SeenCheckPerson {
   return {
     ...person,
     films: person.films.filter((f) => !answered.has(f.id)),
@@ -1146,7 +1388,8 @@ export async function linkSeenCheckAction(
   // What left the list (#1226): her marked films that were on it.
   const onList = new Set(link.films.map((f) => f.id))
   const left = films.filter((f) => onList.has(f.film)).length
-  if (done.exitCode === 0) return destination(`${home}&vistos=feito&saiu=${left}`)
+  if (done.exitCode === 0)
+    return destination(`${home}&vistos=feito&saiu=${left}`)
   if (done.output.error.code !== 'invalid_usage') logEngineError(done)
   return destination(`${home}&vistos=erro`)
 }
@@ -1155,12 +1398,18 @@ export async function linkSeenCheckAction(
 
 /** The Quem já viu? of the Presente the link chose, for the app. */
 /** `seenCheckOfLink` for the app. */
-export const appSeenCheckOfLink = (link: SessionLinkView) => seenCheckOfLink(link, appEngine())
+export const appSeenCheckOfLink = (link: SessionLinkView) =>
+  seenCheckOfLink(link, appEngine())
 
 /** The route of a Presente's own marks on the link, for the app. */
 export const serveLinkSeenCheck = (request: LinkSeenCheckCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return linkSeenCheckAction(request, appEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return linkSeenCheckAction(
+    request,
+    appEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }
 
 // The Galeria's Indicação (#567, map #452): a poster's menu lists the open Sessions where the logged-in Dono is a
@@ -1169,20 +1418,33 @@ export const serveLinkSeenCheck = (request: LinkSeenCheckCommand) => {
 // Session's Votos, nominations and redos run one at a time. Server only.
 
 /** Her open Sessions as the engine gives them, or null when it fails. */
-async function hersOpen(engine: Engine, person: string): Promise<OpenSession[] | null> {
+async function hersOpen(
+  engine: Engine,
+  person: string,
+): Promise<OpenSession[] | null> {
   const open = await engine.run(openSessions, { owner: person })
   if (open.exitCode !== 0) {
     logEngineError(open)
     return null
   }
-  return open.output.sessions.filter((s) => new Set(attendeeSlugs(s.attendees)).has(person))
+  return open.output.sessions.filter((s) =>
+    new Set(attendeeSlugs(s.attendees)).has(person),
+  )
 }
 
 /** The open Sessions where `person` is a Presente, the latest first, each
  * with the names of the others; none when the engine fails. */
-async function nominationSessions(engine: Engine, person: string): Promise<NominationSession[]> {
-  const [sessions, people] = await Promise.all([hersOpen(engine, person), engine.run(readPeople)])
-  const names = new Map(people.exitCode === 0 ? people.output.map((p) => [p.slug, p.name]) : [])
+async function nominationSessions(
+  engine: Engine,
+  person: string,
+): Promise<NominationSession[]> {
+  const [sessions, people] = await Promise.all([
+    hersOpen(engine, person),
+    engine.run(readPeople),
+  ])
+  const names = new Map(
+    people.exitCode === 0 ? people.output.map((p) => [p.slug, p.name]) : [],
+  )
   return (sessions ?? []).map((s) => ({
     id: s.id,
     date: s.date,
@@ -1200,7 +1462,11 @@ function refusalOf(output: ErrorOutput): NominateAnswer {
 }
 
 /** Nominates `film` for her open Session `session`. */
-async function nominate(engine: Engine, person: string, { session, film }: { session: string; film: string }): Promise<NominateAnswer> {
+async function nominate(
+  engine: Engine,
+  person: string,
+  { session, film }: { session: string; film: string },
+): Promise<NominateAnswer> {
   const sessions = await hersOpen(engine, person)
   if (sessions === null) return { error: 'indisponivel' }
   const found = sessions.find((s) => s.id === session)
@@ -1215,7 +1481,12 @@ async function nominate(engine: Engine, person: string, { session, film }: { ses
 
 /** Film → why it would not enter her open Session `session` (#1077), as
  * the Cartaz's sheet marks its search; empty for a Session she is not in. */
-async function nominationCheckAsOwner(engine: Engine, person: string, session: string, films: readonly string[]): Promise<Record<string, string>> {
+async function nominationCheckAsOwner(
+  engine: Engine,
+  person: string,
+  session: string,
+  films: readonly string[],
+): Promise<Record<string, string>> {
   const sessions = await hersOpen(engine, person)
   if (!sessions?.some((s) => s.id === session)) return {}
   return nominationRefusals(engine, session, person, films, person)
@@ -1224,23 +1495,39 @@ async function nominationCheckAsOwner(engine: Engine, person: string, session: s
 /** `POST /galeria/indicar`: nominates the form's film for the form's
  * Session as the logged-in Dono, who signs the commit, and answers the
  * page's script in JSON. */
-async function nominateFromGalleryAction(request: NominateFromGalleryCommand, owner: Viewer | null, engine: Engine, origin: string | undefined) {
+async function nominateFromGalleryAction(
+  request: NominateFromGalleryCommand,
+  owner: Viewer | null,
+  engine: Engine,
+  origin: string | undefined,
+) {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const asked = parseNominate(request.data)
-  const answer = asked === null ? ({ error: 'pedido' } as const) : await oneAtATime(asked.session, () => nominate(engine, poster.person, asked))
+  const answer =
+    asked === null
+      ? ({ error: 'pedido' } as const)
+      : await oneAtATime(asked.session, () =>
+          nominate(engine, poster.person, asked),
+        )
   return { value: answer }
 }
 
 /** The Indicação for the app, as the logged-in Dono. */
-export const serveNominateFromGallery = async (request: NominateFromGalleryCommand) => {
+export const serveNominateFromGallery = async (
+  request: NominateFromGalleryCommand,
+) => {
   const { owner, origin } = await identity(request.http)
   return nominateFromGalleryAction(request, owner, appEngine(), origin)
 }
 
 /** Her open Sessions, for the app. */
-export const appNominationSessions = (person: string) => nominationSessions(appEngine(), person)
+export const appNominationSessions = (person: string) =>
+  nominationSessions(appEngine(), person)
 
 /** The sheet's check, for the app. */
-export const appNominationCheck = (person: string, session: string, films: readonly string[]) =>
-  nominationCheckAsOwner(appEngine(), person, session, films)
+export const appNominationCheck = (
+  person: string,
+  session: string,
+  films: readonly string[],
+) => nominationCheckAsOwner(appEngine(), person, session, films)

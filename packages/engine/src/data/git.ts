@@ -10,8 +10,21 @@ import {
   realpathSync,
 } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
-import { Effect, Schema, Clock, Queue, Redacted, Ref, Semaphore, type Scope } from 'effect'
-import { engineError, type EngineError, type EnvironmentShape } from '../runtime/EngineError.ts'
+import {
+  Effect,
+  Schema,
+  Clock,
+  Queue,
+  Redacted,
+  Ref,
+  Semaphore,
+  type Scope,
+} from 'effect'
+import {
+  engineError,
+  type EngineError,
+  type EnvironmentShape,
+} from '../runtime/EngineError.ts'
 import { spawn } from 'node:child_process'
 import { observer } from '../sqlite/observer.ts'
 
@@ -33,11 +46,23 @@ const byCodePoint = (a: string, b: string): number => {
 
 /** A document's path, checked: relative, inside filmes-dados, with "/".
  * The empty path is filmes-dados itself. */
-export const documentPath = (path: string): Effect.Effect<string, EngineError> =>
+export const documentPath = (
+  path: string,
+): Effect.Effect<string, EngineError> =>
   Effect.suspend(() => {
     const clean = path === '' ? '' : posix.normalize(path)
-    if (path.includes('\\') || posix.isAbsolute(path) || clean === '..' || clean.startsWith('../'))
-      return Effect.fail(engineError('invalid_usage', `caminho fora do repo de dados: '${path}'`))
+    if (
+      path.includes('\\') ||
+      posix.isAbsolute(path) ||
+      clean === '..' ||
+      clean.startsWith('../')
+    )
+      return Effect.fail(
+        engineError(
+          'invalid_usage',
+          `caminho fora do repo de dados: '${path}'`,
+        ),
+      )
     return Effect.succeed(clean === '.' ? '' : clean.replace(/\/$/, ''))
   })
 
@@ -80,19 +105,34 @@ export const folderDocuments = (env: EnvironmentShape) => {
       }),
     ready: Effect.gen(function* () {
       const root = yield* env.path('data')
-      if (!(yield* Effect.sync(() => existsSync(root) && statSync(root).isDirectory())))
-        return yield* engineError('missing_data', `repo de dados não encontrado em ${root}`)
+      if (
+        !(yield* Effect.sync(
+          () => existsSync(root) && statSync(root).isDirectory(),
+        ))
+      )
+        return yield* engineError(
+          'missing_data',
+          `repo de dados não encontrado em ${root}`,
+        )
     }),
     readBytes: (path: string) =>
       Effect.flatMap(locate(path), (file) =>
         Effect.sync((): Uint8Array | null => {
           if (!isFile(file)) return null
           const bytes = readFileSync(file)
-          return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+          return new Uint8Array(
+            bytes.buffer,
+            bytes.byteOffset,
+            bytes.byteLength,
+          )
         }),
       ),
     read: (path: string) =>
-      Effect.flatMap(locate(path), (file) => Effect.sync(() => (isFile(file) ? utf8.decode(readFileSync(file)) : null))),
+      Effect.flatMap(locate(path), (file) =>
+        Effect.sync(() =>
+          isFile(file) ? utf8.decode(readFileSync(file)) : null,
+        ),
+      ),
     list: (prefix: string) =>
       Effect.gen(function* () {
         const folder = yield* documentPath(prefix)
@@ -112,7 +152,10 @@ export const folderDocuments = (env: EnvironmentShape) => {
           }
         }),
       ),
-    remove: (path: string) => Effect.flatMap(locate(path), (file) => Effect.sync(() => rmSync(file, { force: true }))),
+    remove: (path: string) =>
+      Effect.flatMap(locate(path), (file) =>
+        Effect.sync(() => rmSync(file, { force: true })),
+      ),
   }
 }
 
@@ -121,7 +164,10 @@ export const folderDocuments = (env: EnvironmentShape) => {
 // leaking from a hook that runs the tests would point git at another repository.
 
 /** git refused, or could not run. At an edge it is `internal`. */
-export class GitError extends Schema.TaggedError<GitError, { readonly brand: unique symbol }>()('GitError', {
+export class GitError extends Schema.TaggedError<
+  GitError,
+  { readonly brand: unique symbol }
+>()('GitError', {
   message: Schema.String,
 }) {}
 
@@ -132,13 +178,17 @@ interface GitResult {
 }
 
 /** The last lines of what git said, for a message. */
-const tail = (text: string): string => text.trim().split('\n').slice(-5).join('\n')
+const tail = (text: string): string =>
+  text.trim().split('\n').slice(-5).join('\n')
 
 /** The environment of a git call: the process's, without `GIT_*`, plus
  * `extra`. */
-const gitEnv = (extra: Readonly<Record<string, string>>): Record<string, string | undefined> => {
+const gitEnv = (
+  extra: Readonly<Record<string, string>>,
+): Record<string, string | undefined> => {
   const env: Record<string, string | undefined> = {}
-  for (const [name, value] of Object.entries(process.env)) if (!name.startsWith('GIT_')) env[name] = value
+  for (const [name, value] of Object.entries(process.env))
+    if (!name.startsWith('GIT_')) env[name] = value
   return {
     ...env,
     LC_ALL: 'C',
@@ -159,12 +209,22 @@ export const runGit = (
     try: (signal) =>
       new Promise<GitResult>((resolve, reject) => {
         observer?.gitFork()
-        const child = spawn('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgSign=false', ...args], {
-          cwd,
-          env: gitEnv(extra),
-          signal,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        })
+        const child = spawn(
+          'git',
+          [
+            '-c',
+            'core.hooksPath=/dev/null',
+            '-c',
+            'commit.gpgSign=false',
+            ...args,
+          ],
+          {
+            cwd,
+            env: gitEnv(extra),
+            signal,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          },
+        )
         let stdout = ''
         let stderr = ''
         child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
@@ -174,7 +234,9 @@ export const runGit = (
           stderr += chunk
         })
         child.on('error', reject)
-        child.on('close', (code) => resolve({ code: code ?? -1, stdout, stderr }))
+        child.on('close', (code) =>
+          resolve({ code: code ?? -1, stdout, stderr }),
+        )
       }),
     catch: (cause) =>
       new GitError({
@@ -256,7 +318,8 @@ export interface Repo {
 }
 
 /** A path as one word of the shell command git runs for ssh. */
-const shellQuote = (word: string): string => `'${word.replaceAll("'", `'\\''`)}'`
+const shellQuote = (word: string): string =>
+  `'${word.replaceAll("'", `'\\''`)}'`
 
 /** The data folder, and whether it is the top of its own repository. */
 const openRepoIn = (
@@ -266,9 +329,15 @@ const openRepoIn = (
   Effect.gen(function* () {
     yield* documents.ready
     const root = yield* documents.locate('')
-    const top = yield* runGit(root, ['rev-parse', '--show-toplevel']).pipe(Effect.orElseSucceed(() => undefined))
+    const top = yield* runGit(root, ['rev-parse', '--show-toplevel']).pipe(
+      Effect.orElseSucceed(() => undefined),
+    )
     const isRepo =
-      top !== undefined && top.code === 0 && (yield* Effect.sync(() => realpathSync(top.stdout.trim()) === realpathSync(root)))
+      top !== undefined &&
+      top.code === 0 &&
+      (yield* Effect.sync(
+        () => realpathSync(top.stdout.trim()) === realpathSync(root),
+      ))
     if (!isRepo && remote !== undefined)
       return yield* engineError(
         'missing_data',
@@ -283,13 +352,22 @@ const scrub = (text: string, keyPath: string | undefined): string => {
   return clean
 }
 
-const branchOf = (root: string) => Effect.map(git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']), (out) => out.trim())
+const branchOf = (root: string) =>
+  Effect.map(git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']), (out) =>
+    out.trim(),
+  )
 
 /** What the remote-tracking branch names, or '' (the remote branch must
  * not exist) before the first fetch or push. */
 const trackingOf = (root: string, branch: string) =>
-  Effect.map(runGit(root, ['rev-parse', '--verify', '--quiet', `refs/remotes/${REMOTE}/${branch}`]), (result) =>
-    result.code === 0 ? result.stdout.trim() : '',
+  Effect.map(
+    runGit(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `refs/remotes/${REMOTE}/${branch}`,
+    ]),
+    (result) => (result.code === 0 ? result.stdout.trim() : ''),
   )
 
 /** The commits not on the remote yet: how many, and the subjects of the
@@ -297,24 +375,41 @@ const trackingOf = (root: string, branch: string) =>
 const queueIn = (root: string, branch: string) =>
   Effect.gen(function* () {
     const tracking = `refs/remotes/${REMOTE}/${branch}`
-    const known = yield* runGit(root, ['rev-parse', '--verify', '--quiet', tracking])
+    const known = yield* runGit(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      tracking,
+    ])
     const range = known.code === 0 ? `${tracking}..HEAD` : 'HEAD'
-    const count = Number((yield* git(root, ['rev-list', '--count', range])).trim())
-    const subjects = count === 0 ? '' : yield* git(root, ['log', `--max-count=${QUEUED_SHOWN}`, '--format=%s', range])
+    const count = Number(
+      (yield* git(root, ['rev-list', '--count', range])).trim(),
+    )
+    const subjects =
+      count === 0
+        ? ''
+        : yield* git(root, [
+            'log',
+            `--max-count=${QUEUED_SHOWN}`,
+            '--format=%s',
+            range,
+          ])
     return {
       pending: count,
       queued: subjects.split('\n').filter((line) => line !== ''),
     }
   })
 
-const pendingIn = (root: string, branch: string) => Effect.map(queueIn(root, branch), (queue) => queue.pending)
+const pendingIn = (root: string, branch: string) =>
+  Effect.map(queueIn(root, branch), (queue) => queue.pending)
 
 /** The remote named `origin` points at `FILMES_DATA_REMOTE`. */
 const ensureRemote = (root: string, url: string) =>
   Effect.gen(function* () {
     const current = yield* runGit(root, ['remote', 'get-url', REMOTE])
     if (current.code !== 0) yield* git(root, ['remote', 'add', REMOTE, url])
-    else if (current.stdout.trim() !== url) yield* git(root, ['remote', 'set-url', REMOTE, url])
+    else if (current.stdout.trim() !== url)
+      yield* git(root, ['remote', 'set-url', REMOTE, url])
   })
 
 const sshEnv = (keyPath: string | undefined): Record<string, string> =>
@@ -347,9 +442,14 @@ interface Pushing {
 
 const NO_QUEUE = { pending: 0, queued: [] } as const
 
-const iso = (time: number | null) => (time === null ? null : new Date(time).toISOString())
+const iso = (time: number | null) =>
+  time === null ? null : new Date(time).toISOString()
 
-const statusWith = (pushing: Pushing, queue: { pending: number; queued: ReadonlyArray<string> }, enabled: boolean) =>
+const statusWith = (
+  pushing: Pushing,
+  queue: { pending: number; queued: ReadonlyArray<string> },
+  enabled: boolean,
+) =>
   Effect.gen(function* () {
     const f = yield* Ref.get(pushing.failures)
     const lastPushed = yield* Ref.get(pushing.lastPushed)
@@ -365,11 +465,13 @@ const statusWith = (pushing: Pushing, queue: { pending: number; queued: Readonly
     } satisfies PushStatus
   })
 
-const alertStatusOf = (pushing: Pushing): Effect.Effect<PushStatus> => statusWith(pushing, NO_QUEUE, pushing.remote !== undefined)
+const alertStatusOf = (pushing: Pushing): Effect.Effect<PushStatus> =>
+  statusWith(pushing, NO_QUEUE, pushing.remote !== undefined)
 
 const queueStatus = (pushing: Pushing): Effect.Effect<PushStatus> =>
   Effect.gen(function* () {
-    if (pushing.remote === undefined) return yield* statusWith(pushing, NO_QUEUE, false)
+    if (pushing.remote === undefined)
+      return yield* statusWith(pushing, NO_QUEUE, false)
     const repo = yield* pushing.openRepo
     if (!repo.git) return yield* statusWith(pushing, NO_QUEUE, false)
     const branch = yield* branchOf(repo.root)
@@ -402,12 +504,23 @@ const attempt = (pushing: Pushing, url: string) =>
     const branch = yield* branchOf(repo.root)
     if ((yield* pendingIn(repo.root, branch)) === 0) return false
     yield* ensureRemote(repo.root, url)
-    const lease = pushing.replaces ? [`--force-with-lease=refs/heads/${branch}:${yield* trackingOf(repo.root, branch)}`] : []
-    yield* git(repo.root, ['push', '--quiet', ...lease, REMOTE, `HEAD:refs/heads/${branch}`], sshEnv(pushing.keyPath))
+    const lease = pushing.replaces
+      ? [
+          `--force-with-lease=refs/heads/${branch}:${yield* trackingOf(repo.root, branch)}`,
+        ]
+      : []
+    yield* git(
+      repo.root,
+      ['push', '--quiet', ...lease, REMOTE, `HEAD:refs/heads/${branch}`],
+      sshEnv(pushing.keyPath),
+    )
     return true
   })
 
-const pushWith = (pushing: Pushing, pushLock: Semaphore.Semaphore): Effect.Effect<PushStatus> =>
+const pushWith = (
+  pushing: Pushing,
+  pushLock: Semaphore.Semaphore,
+): Effect.Effect<PushStatus> =>
   pushing.remote === undefined
     ? statusWith(pushing, NO_QUEUE, false)
     : pushLock.withPermits(1)(
@@ -417,7 +530,11 @@ const pushWith = (pushing: Pushing, pushLock: Semaphore.Semaphore): Effect.Effec
             onSuccess: (pushed) =>
               Effect.gen(function* () {
                 yield* Ref.set(pushing.failures, NO_FAILURES)
-                if (pushed) yield* Ref.set(pushing.lastPushed, yield* Clock.currentTimeMillis)
+                if (pushed)
+                  yield* Ref.set(
+                    pushing.lastPushed,
+                    yield* Clock.currentTimeMillis,
+                  )
               }),
           }),
           Effect.andThen(queueStatus(pushing)),
@@ -433,13 +550,16 @@ const drain = (kicks: Queue.Queue<void>, push: Effect.Effect<PushStatus>) =>
     for (;;) {
       const after = yield* push
       if (after.pending === 0 || after.failures === 0) return
-      yield* Queue.take(kicks).pipe(Effect.timeoutOption(wait === 1 ? RETRY_FIRST : `${wait} minutes`))
+      yield* Queue.take(kicks).pipe(
+        Effect.timeoutOption(wait === 1 ? RETRY_FIRST : `${wait} minutes`),
+      )
       wait = Math.min(wait * 2, RETRY_LAST_MINUTES)
     }
   })
 
 /** `env`'s filmes-dados as a repository; see `Pusher.openRepo`. */
-export const repoOf = (env: EnvironmentShape) => openRepoIn(folderDocuments(env), env.dataRemote)
+export const repoOf = (env: EnvironmentShape) =>
+  openRepoIn(folderDocuments(env), env.dataRemote)
 
 /** The push side of a store over filmes-dados. */
 interface Pusher {
@@ -458,13 +578,16 @@ interface Pusher {
 
 /** The pusher of `env`'s filmes-dados. With a remote, its background fiber
  * lives as long as the scope and is kicked once at the start. */
-export const makePusher = (env: EnvironmentShape): Effect.Effect<Pusher, never, Scope.Scope> =>
+export const makePusher = (
+  env: EnvironmentShape,
+): Effect.Effect<Pusher, never, Scope.Scope> =>
   Effect.gen(function* () {
     const remote = env.dataRemote
     const pushing: Pushing = {
       openRepo: repoOf(env),
       remote,
-      keyPath: env.dataKey === undefined ? undefined : Redacted.value(env.dataKey),
+      keyPath:
+        env.dataKey === undefined ? undefined : Redacted.value(env.dataKey),
       replaces: env.dataStore === 'sqlite',
       failures: yield* Ref.make<Failures>(NO_FAILURES),
       lastPushed: yield* Ref.make<number | null>(null),

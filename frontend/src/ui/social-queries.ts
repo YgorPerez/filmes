@@ -1,7 +1,24 @@
-import { readArrivalsPage, readFeedPage, readWriteupsPage, readMyHistory, readProfileHistory } from '#/content/film-page'
-import { readFriendsLanding, readFollowList, readProfilePage } from '#/content/owner'
+import {
+  readArrivalsPage,
+  readFeedPage,
+  readWriteupsPage,
+  readMyHistory,
+  readProfileHistory,
+} from '#/content/film-page'
+import {
+  readFriendsLanding,
+  readFollowList,
+  readProfilePage,
+} from '#/content/owner'
 import type { ArrivalsScreenPage } from '#/platform/people'
-import type { FeedScreenPage, WriteupsScreenPage, FollowListPage, FollowSide, ProfilePage, HistoryScreenPage } from '#/platform/lists'
+import type {
+  FeedScreenPage,
+  WriteupsScreenPage,
+  FollowListPage,
+  FollowSide,
+  ProfilePage,
+  HistoryScreenPage,
+} from '#/platform/lists'
 import {
   type QueryClient,
   infiniteQueryOptions,
@@ -27,16 +44,22 @@ const LIST_STALE = Number.POSITIVE_INFINITY
  * (`nextOf`, null on the last). `read` reads the page after `cursor`, the
  * first without one; a page that cannot be read is null, and after the
  * first it fails the fetch, so the screen can ask for it again. */
-export function cursorListQuery<P>(queryKey: QueryKey, read: (cursor: string | undefined) => Promise<P | null>, nextOf: (page: P) => string | null) {
+export function cursorListQuery<P>(
+  queryKey: QueryKey,
+  read: (cursor: string | undefined) => Promise<P | null>,
+  nextOf: (page: P) => string | null,
+) {
   return infiniteQueryOptions({
     queryKey,
     queryFn: async ({ pageParam }) => {
       const page = await read(pageParam)
-      if (page === null && pageParam !== undefined) throw new Error('page unavailable')
+      if (page === null && pageParam !== undefined)
+        throw new Error('page unavailable')
       return page
     },
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last: P | null) => (last === null ? null : nextOf(last)) ?? undefined,
+    getNextPageParam: (last: P | null) =>
+      (last === null ? null : nextOf(last)) ?? undefined,
     staleTime: LIST_STALE,
     retry: 1,
   })
@@ -74,7 +97,9 @@ export function useListPages<P>(query: CursorListQuery<P>): ListPages<P> {
  * pages stay, `pending`, so the screen keeps its header and waits only in
  * the grid, never the whole page's skeleton. Null before any list came
  * (the loader fills the first, so only a failed read). */
-export function useKeptListPages<P>(query: CursorListQuery<P>): (ListPages<P> & { readonly pending: boolean }) | null {
+export function useKeptListPages<P>(
+  query: CursorListQuery<P>,
+): (ListPages<P> & { readonly pending: boolean }) | null {
   const result = useInfiniteQuery({
     ...query,
     placeholderData: keepPreviousData,
@@ -99,7 +124,8 @@ export function useKeptListPages<P>(query: CursorListQuery<P>): (ListPages<P> & 
 // others by page number, which is the cursor here. Client-safe.
 
 /** The page number a cursor holds; the first without one. */
-const pageOf = (cursor: string | undefined) => (cursor === undefined ? 1 : Number(cursor))
+const pageOf = (cursor: string | undefined) =>
+  cursor === undefined ? 1 : Number(cursor)
 
 /** The cursor of the page after `page`, when `more`. */
 const after = (page: number, more: boolean) => (more ? String(page + 1) : null)
@@ -114,7 +140,11 @@ const feedQuery = () =>
 
 /** A Feed route's loader (`/feed`, Amigos, #1456): the Feed's first page into its query and the people search for `pessoa`.
  * The engine that cannot run is the page that failed to open, with nothing kept. */
-export async function loadFeed(client: QueryClient, pessoa: string, reviews = false) {
+export async function loadFeed(
+  client: QueryClient,
+  pessoa: string,
+  reviews = false,
+) {
   const feedKey = feedQuery().queryKey
   const writeupsKey = writeupsQuery().queryKey
   const { people, feed, writeups } = await readFriendsLanding({
@@ -126,7 +156,8 @@ export async function loadFeed(client: QueryClient, pessoa: string, reviews = fa
   })
   if (feed === null) throw new Error('feed unavailable')
   if (writeups === null) throw new Error('writeups unavailable')
-  if (feed !== undefined) client.setQueryData(feedKey, { pages: [feed], pageParams: [undefined] })
+  if (feed !== undefined)
+    client.setQueryData(feedKey, { pages: [feed], pageParams: [undefined] })
   if (writeups !== undefined)
     client.setQueryData(writeupsKey, {
       pages: [writeups],
@@ -177,7 +208,8 @@ export const arrivalsQuery = () =>
 export const profileQuery = (handle: string, asFollower = false) =>
   cursorListQuery<ProfilePage | 'unknown'>(
     asFollower ? ['perfil', handle, 'seguidor'] : ['perfil', handle],
-    () => readProfilePage({ data: { handle, ...(asFollower && { asFollower }) } }),
+    () =>
+      readProfilePage({ data: { handle, ...(asFollower && { asFollower }) } }),
     () => null,
   )
 
@@ -192,7 +224,9 @@ export const myHistoryQuery = () =>
 /** The Histórico on the Perfil at `handle` (#1743), or its follower's view, a page at a time by the engine's cursor. */
 export const profileHistoryQuery = (handle: string, asFollower = false) =>
   cursorListQuery<HistoryScreenPage>(
-    asFollower ? ['perfil', handle, 'historico', 'seguidor'] : ['perfil', handle, 'historico'],
+    asFollower
+      ? ['perfil', handle, 'historico', 'seguidor']
+      : ['perfil', handle, 'historico'],
     (before) => readProfileHistory({ data: { handle, before, asFollower } }),
     (page) => page.next,
   )
@@ -201,13 +235,17 @@ export const profileHistoryQuery = (handle: string, asFollower = false) =>
 export const followListQuery = (handle: string, side: FollowSide) =>
   cursorListQuery<FollowListPage | 'unknown'>(
     ['seguir', handle, side],
-    (cursor) => readFollowList({ data: { handle, side, page: pageOf(cursor) } }),
-    (page) => (page === 'unknown' ? null : after(page.list.page, page.list.more)),
+    (cursor) =>
+      readFollowList({ data: { handle, side, page: pageOf(cursor) } }),
+    (page) =>
+      page === 'unknown' ? null : after(page.list.page, page.list.more),
   )
 
 /** The follow list the pages hold: whose it is (the first page's) and the
  * people in order; null when the first could not be read. */
-export function followListView(pages: ReadonlyArray<FollowListPage | 'unknown' | null>) {
+export function followListView(
+  pages: ReadonlyArray<FollowListPage | 'unknown' | null>,
+) {
   const first = pages[0]
   if (first === undefined || first === null || first === 'unknown') return null
   const read = pages.filter((page) => page !== null && page !== 'unknown')
@@ -222,7 +260,9 @@ export function followListView(pages: ReadonlyArray<FollowListPage | 'unknown' |
 }
 
 /** The Perfil the pages hold: the first page's Perfil, Favoritos and Listas; null when it could not be read. */
-export function profileView(pages: ReadonlyArray<ProfilePage | 'unknown' | null>) {
+export function profileView(
+  pages: ReadonlyArray<ProfilePage | 'unknown' | null>,
+) {
   const first = pages[0]
   if (first === undefined || first === null || first === 'unknown') return null
   return {

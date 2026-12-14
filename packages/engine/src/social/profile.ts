@@ -1,11 +1,40 @@
 import { Effect } from 'effect'
 import { isIsoDate } from '../compat/text.ts'
-import { existingUsers, DataStore, ENGINE_AUTHOR, accountByPerson, readAccounts, writeAccounts } from '../data/DataStore.ts'
-import { formatMarkdown, parseMarkdown, isMapping, isSequence, pyStrValue, type YamlValue } from '../data/yaml.ts'
-import { type PersonWriteError, type WrittenBy, savePersonAndSync, writePerson, type PersonServices } from '../people/actions.ts'
-import { readPersonBySlug, favoritesOf, type FavoriteJson, resolvePerson } from '../people/people.ts'
+import {
+  existingUsers,
+  DataStore,
+  ENGINE_AUTHOR,
+  accountByPerson,
+  readAccounts,
+  writeAccounts,
+} from '../data/DataStore.ts'
+import {
+  formatMarkdown,
+  parseMarkdown,
+  isMapping,
+  isSequence,
+  pyStrValue,
+  type YamlValue,
+} from '../data/yaml.ts'
+import {
+  type PersonWriteError,
+  type WrittenBy,
+  savePersonAndSync,
+  writePerson,
+  type PersonServices,
+} from '../people/actions.ts'
+import {
+  readPersonBySlug,
+  favoritesOf,
+  type FavoriteJson,
+  resolvePerson,
+} from '../people/people.ts'
 import { AccountAccess, Run, type ResultCache } from '../runtime/Run.ts'
-import { type Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  type Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import {
   blockedPairs,
@@ -49,18 +78,22 @@ interface Follow {
 const followsFile = (slug: string) => `${FOLLOWS_FOLDER}/${slug}.md`
 
 /** The follower's slug, from a file name under `follows/`. */
-const followerOf = (path: string) => path.slice(FOLLOWS_FOLDER.length + 1, -'.md'.length)
+const followerOf = (path: string) =>
+  path.slice(FOLLOWS_FOLDER.length + 1, -'.md'.length)
 
 const decodeFollow = (file: string, item: YamlValue) => {
   const fields = isMapping(item) ? item : new Map<string, YamlValue>()
   const person = fields.get('person')
   const since = pyStrValue(fields.get('since') ?? null)
-  if (typeof person !== 'string' || !isIsoDate(since)) return Effect.fail(engineError('invalid_data', `${file}: Seguir inválido`))
+  if (typeof person !== 'string' || !isIsoDate(since))
+    return Effect.fail(engineError('invalid_data', `${file}: Seguir inválido`))
   return Effect.succeed({ person, since })
 }
 
 /** Whom the Pessoa follows, as her document keeps them; none without one. */
-const readFollows = (slug: string): Effect.Effect<readonly Follow[], EngineError, DataStore> =>
+const readFollows = (
+  slug: string,
+): Effect.Effect<readonly Follow[], EngineError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const path = followsFile(slug)
@@ -68,14 +101,22 @@ const readFollows = (slug: string): Effect.Effect<readonly Follow[], EngineError
     if (text === null) return []
     const file = yield* store.locate(path)
     const { frontmatter } = yield* parseMarkdown(file, text)
-    const list = isMapping(frontmatter) ? (frontmatter.get('following') ?? []) : null
-    if (!isSequence(list)) return yield* engineError('invalid_data', `${file}: 'following' não é uma lista`)
+    const list = isMapping(frontmatter)
+      ? (frontmatter.get('following') ?? [])
+      : null
+    if (!isSequence(list))
+      return yield* engineError(
+        'invalid_data',
+        `${file}: 'following' não é uma lista`,
+      )
     return yield* Effect.forEach(list, (item) => decodeFollow(file, item))
   })
 
 /** The Pessoas `slug` follows whose Perfil she may see now, by slug: a
  * closed Perfil and a Bloqueio drop out (#1156). */
-export const followedBy = (slug: string): Effect.Effect<readonly string[], EngineError, DataStore | Environment> =>
+export const followedBy = (
+  slug: string,
+): Effect.Effect<readonly string[], EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     const follows = yield* readFollows(slug)
     if (follows.length === 0) return []
@@ -84,19 +125,31 @@ export const followedBy = (slug: string): Effect.Effect<readonly string[], Engin
   })
 
 /** Her rows of `follows`, as her document has them. */
-const syncFollows = (db: Connection, follower: string, follows: readonly Follow[]) =>
+const syncFollows = (
+  db: Connection,
+  follower: string,
+  follows: readonly Follow[],
+) =>
   Effect.gen(function* () {
     yield* db.run('DELETE FROM follows WHERE follower = ?', follower)
     yield* Effect.forEach(
       follows,
-      (f) => db.run('INSERT INTO follows (follower, followed, since) VALUES (?, ?, ?)', follower, f.person, f.since),
+      (f) =>
+        db.run(
+          'INSERT INTO follows (follower, followed, since) VALUES (?, ?, ?)',
+          follower,
+          f.person,
+          f.since,
+        ),
       { discard: true },
     )
   })
 
 /** Every `follows/` document into the table (the rebuild step and the
  * start-up reload). */
-export const loadFollows = (db: Connection): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+export const loadFollows = (
+  db: Connection,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     yield* db.run('DELETE FROM follows')
@@ -107,10 +160,11 @@ export const loadFollows = (db: Connection): Effect.Effect<void, EngineError | S
   })
 
 /** The start-up reload of `follows`. */
-export const reloadFollows: Effect.Effect<void, EngineError | SqliteError, Environment | Sqlite | DataStore> = Effect.flatMap(
-  Sqlite,
-  (sqlite) => sqlite.write(loadFollows),
-)
+export const reloadFollows: Effect.Effect<
+  void,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> = Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadFollows))
 
 // --- follow and unfollow -----------------------------------------------------
 
@@ -131,7 +185,11 @@ export interface FollowResult {
 const follower = Effect.gen(function* () {
   const access = yield* AccountAccess
   if (access === null)
-    return yield* engineError('invalid_usage', 'só quem entrou com a própria Conta segue um Perfil', 'no_account')
+    return yield* engineError(
+      'invalid_usage',
+      'só quem entrou com a própria Conta segue um Perfil',
+      'no_account',
+    )
   return access.self
 })
 
@@ -139,24 +197,33 @@ const follower = Effect.gen(function* () {
 const saveFollows = (
   input: FollowInput,
   message: string,
-  change: (follows: readonly Follow[], self: string) => Effect.Effect<readonly Follow[] | null, EngineError, Run>,
+  change: (
+    follows: readonly Follow[],
+    self: string,
+  ) => Effect.Effect<readonly Follow[] | null, EngineError, Run>,
 ) =>
   Effect.gen(function* () {
     const self = yield* follower
     const store = yield* DataStore
-    return yield* store.transactionFiles({ author: input.author ?? ENGINE_AUTHOR, message }, (db) =>
-      Effect.gen(function* () {
-        const changed = yield* change(yield* readFollows(self), self)
-        if (changed === null) return false
-        yield* writeFollows(db, self, changed)
-        return true
-      }),
+    return yield* store.transactionFiles(
+      { author: input.author ?? ENGINE_AUTHOR, message },
+      (db) =>
+        Effect.gen(function* () {
+          const changed = yield* change(yield* readFollows(self), self)
+          if (changed === null) return false
+          yield* writeFollows(db, self, changed)
+          return true
+        }),
     )
   })
 
 /** Her document whole, and her rows when there is a database; inside a
  * transaction. */
-const writeFollows = (db: Connection | null, slug: string, follows: readonly Follow[]) =>
+const writeFollows = (
+  db: Connection | null,
+  slug: string,
+  follows: readonly Follow[],
+) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     yield* store.write(
@@ -218,40 +285,65 @@ export const followAcross = (
     }
     for (const a of joining)
       for (const b of members)
-        if (a !== b && claimed.has(a) && claimed.has(b) && !blocked.has(`${a}\n${b}`)) {
+        if (
+          a !== b &&
+          claimed.has(a) &&
+          claimed.has(b) &&
+          !blocked.has(`${a}\n${b}`)
+        ) {
           want(a, b)
           want(b, a)
         }
     for (const [slug, others] of wanted) {
       const follows = yield* readFollows(slug)
       const had = new Set(follows.map((f) => f.person))
-      const added = [...others].filter((o) => !had.has(o)).map((person) => ({ person, since: today }))
-      if (added.length > 0) yield* writeFollows(db, slug, [...follows, ...added])
+      const added = [...others]
+        .filter((o) => !had.has(o))
+        .map((person) => ({ person, since: today }))
+      if (added.length > 0)
+        yield* writeFollows(db, slug, [...follows, ...added])
     }
   })
 
 /** The Pessoas with their own Conta, as a set, for `followAcross`. */
-export const claimedSet: Effect.Effect<ReadonlySet<string>, EngineError, Environment> = Effect.map(
-  claimedPeople,
-  (slugs) => new Set(slugs),
-)
+export const claimedSet: Effect.Effect<
+  ReadonlySet<string>,
+  EngineError,
+  Environment
+> = Effect.map(claimedPeople, (slugs) => new Set(slugs))
 
 /** She follows the Perfil at `handle`, from today. Only a public Perfil,
  * not her own: anything else is `not_found`, as `publicProfile` answers. */
 export const follow = (
   input: FollowInput,
-): Effect.Effect<FollowResult, PersonWriteError, DataStore | Environment | Sqlite | Run> =>
+): Effect.Effect<
+  FollowResult,
+  PersonWriteError,
+  DataStore | Environment | Sqlite | Run
+> =>
   Effect.gen(function* () {
     const self = yield* follower
-    if (input.handle === self) return yield* engineError('invalid_usage', 'ninguém segue o próprio Perfil', 'self_follow')
+    if (input.handle === self)
+      return yield* engineError(
+        'invalid_usage',
+        'ninguém segue o próprio Perfil',
+        'self_follow',
+      )
     const rule = yield* visibilityFor(self)
-    if (!rule.canSeeProfile(input.handle)) return yield* engineError('not_found', `nenhum Perfil se chama '${input.handle}'`)
-    const changed = yield* saveFollows(input, `seguir ${input.handle}`, (follows) =>
-      Effect.gen(function* () {
-        if (follows.some((f) => f.person === input.handle)) return null
-        const since = (yield* Run).today
-        return [...follows, { person: input.handle, since }]
-      }),
+    if (!rule.canSeeProfile(input.handle))
+      return yield* engineError(
+        'not_found',
+        `nenhum Perfil se chama '${input.handle}'`,
+      )
+    const changed = yield* saveFollows(
+      input,
+      `seguir ${input.handle}`,
+      (follows) =>
+        Effect.gen(function* () {
+          if (follows.some((f) => f.person === input.handle)) return null
+          const since = (yield* Run).today
+          return [...follows, { person: input.handle, since }]
+        }),
     )
     return { handle: input.handle, following: true, new: changed }
   })
@@ -259,10 +351,18 @@ export const follow = (
 /** She stops following `handle`; one she did not follow is no change. */
 export const unfollow = (
   input: FollowInput,
-): Effect.Effect<FollowResult, PersonWriteError, DataStore | Environment | Sqlite | Run> =>
+): Effect.Effect<
+  FollowResult,
+  PersonWriteError,
+  DataStore | Environment | Sqlite | Run
+> =>
   Effect.map(
     saveFollows(input, `deixar de seguir ${input.handle}`, (follows) =>
-      Effect.succeed(follows.some((f) => f.person === input.handle) ? follows.filter((f) => f.person !== input.handle) : null),
+      Effect.succeed(
+        follows.some((f) => f.person === input.handle)
+          ? follows.filter((f) => f.person !== input.handle)
+          : null,
+      ),
     ),
     (changed) => ({ handle: input.handle, following: false, new: changed }),
   )
@@ -301,7 +401,12 @@ type Side = 'followers' | 'following'
  * follow is the follower's item, and the one followed must be public too
  * (or the viewer), so a closed Perfil is named nowhere. Newest first; on
  * the same day, by handle. */
-const visibleFollows = (db: Connection, rule: Visibility, handle: string, side: Side) =>
+const visibleFollows = (
+  db: Connection,
+  rule: Visibility,
+  handle: string,
+  side: Side,
+) =>
   Effect.map(
     side === 'followers'
       ? db.all(
@@ -330,40 +435,65 @@ const visibleFollows = (db: Connection, rule: Visibility, handle: string, side: 
 
 /** The Perfil at `handle` must be one the viewer sees. */
 const visibleProfile = (rule: Visibility, handle: string) =>
-  rule.canSeeProfile(handle) ? Effect.void : Effect.fail(engineError('not_found', `nenhum Perfil se chama '${handle}'`))
+  rule.canSeeProfile(handle)
+    ? Effect.void
+    : Effect.fail(
+        engineError('not_found', `nenhum Perfil se chama '${handle}'`),
+      )
 
 /** How many follow her and whom she follows, as `viewer` may see; for
  * `publicProfile`, which has checked her Perfil already. */
 const followCounts = (
   rule: Visibility,
   handle: string,
-): Effect.Effect<{ readonly followers: number; readonly following: number }, EngineError | SqliteError, Environment | Sqlite> =>
+): Effect.Effect<
+  { readonly followers: number; readonly following: number },
+  EngineError | SqliteError,
+  Environment | Sqlite
+> =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.read((db) =>
       Effect.all({
-        followers: Effect.map(visibleFollows(db, rule, handle, 'followers'), (list) => list.length),
-        following: Effect.map(visibleFollows(db, rule, handle, 'following'), (list) => list.length),
+        followers: Effect.map(
+          visibleFollows(db, rule, handle, 'followers'),
+          (list) => list.length,
+        ),
+        following: Effect.map(
+          visibleFollows(db, rule, handle, 'following'),
+          (list) => list.length,
+        ),
       }),
     ),
   )
 
 const followList =
   (side: Side) =>
-  (input: FollowListInput): Effect.Effect<FollowList, EngineError | SqliteError, DataStore | Environment | Sqlite> =>
+  (
+    input: FollowListInput,
+  ): Effect.Effect<
+    FollowList,
+    EngineError | SqliteError,
+    DataStore | Environment | Sqlite
+  > =>
     Effect.gen(function* () {
       const page = input.page ?? 1
-      if (!Number.isInteger(page) || page < 1) return yield* engineError('invalid_usage', `página inválida: ${page}`)
+      if (!Number.isInteger(page) || page < 1)
+        return yield* engineError('invalid_usage', `página inválida: ${page}`)
       const rule = yield* visibilityFor(input.viewer)
       yield* visibleProfile(rule, input.handle)
       const sqlite = yield* Sqlite
-      const all = yield* sqlite.read((db) => visibleFollows(db, rule, input.handle, side))
+      const all = yield* sqlite.read((db) =>
+        visibleFollows(db, rule, input.handle, side),
+      )
       const start = (page - 1) * FOLLOW_PAGE_SIZE
-      const people = yield* Effect.forEach(all.slice(start, start + FOLLOW_PAGE_SIZE), (f) =>
-        Effect.map(readPersonBySlug(f.handle), (person) => ({
-          handle: f.handle,
-          name: person.name,
-          since: f.since,
-        })),
+      const people = yield* Effect.forEach(
+        all.slice(start, start + FOLLOW_PAGE_SIZE),
+        (f) =>
+          Effect.map(readPersonBySlug(f.handle), (person) => ({
+            handle: f.handle,
+            name: person.name,
+            since: f.since,
+          })),
       )
       return {
         handle: input.handle,
@@ -411,7 +541,9 @@ const ownPeople = Effect.gen(function* () {
       .all()
       .map((row) => String(row['person'])),
   )
-  const people = yield* Effect.forEach(slugs, (slug) => readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)))
+  const people = yield* Effect.forEach(slugs, (slug) =>
+    readPersonBySlug(slug).pipe(Effect.orElseSucceed(() => null)),
+  )
   return people.filter((person) => person !== null)
 })
 
@@ -444,25 +576,27 @@ export const openEveryProfile = (input: OneOffInput = {}) =>
         profiles: before.profiles,
         closed: before.closed.length,
       } satisfies ProfilesOpened
-    return yield* store.transactionFiles({ author: ENGINE_AUTHOR, message: 'ops: todo Perfil público (#1152)' }, (db) =>
-      Effect.gen(function* () {
-        // Read again inside the write: what the app wrote since stays.
-        const now = yield* count
-        yield* Effect.forEach(
-          now.closed,
-          (person) =>
-            savePersonAndSync(db, {
-              ...person,
-              profile: { ...person.profile, public: true },
-            }),
-          { discard: true },
-        )
-        return {
-          applied: true,
-          profiles: now.profiles,
-          closed: now.closed.length,
-        } satisfies ProfilesOpened
-      }),
+    return yield* store.transactionFiles(
+      { author: ENGINE_AUTHOR, message: 'ops: todo Perfil público (#1152)' },
+      (db) =>
+        Effect.gen(function* () {
+          // Read again inside the write: what the app wrote since stays.
+          const now = yield* count
+          yield* Effect.forEach(
+            now.closed,
+            (person) =>
+              savePersonAndSync(db, {
+                ...person,
+                profile: { ...person.profile, public: true },
+              }),
+            { discard: true },
+          )
+          return {
+            applied: true,
+            profiles: now.profiles,
+            closed: now.closed.length,
+          } satisfies ProfilesOpened
+        }),
     )
   })
 
@@ -505,7 +639,8 @@ const followPlan = Effect.gen(function* () {
       }
     }
     counts.added += missing.length
-    if (missing.length > 0) writes.push({ slug, follows: [...follows, ...missing] })
+    if (missing.length > 0)
+      writes.push({ slug, follows: [...follows, ...missing] })
   }
   return { profiles: slugs.length, counts, writes }
 })
@@ -524,12 +659,18 @@ export const everyoneFollows = (input: OneOffInput = {}) =>
       }) satisfies EveryoneFollowed
     const before = yield* followPlan
     if (!apply || before.writes.length === 0) return result(before)
-    return yield* store.transactionFiles({ author: ENGINE_AUTHOR, message: 'ops: todos seguem todos (#1152)' }, (db) =>
-      Effect.gen(function* () {
-        const plan = yield* followPlan
-        yield* Effect.forEach(plan.writes, (write) => writeFollows(db, write.slug, write.follows), { discard: true })
-        return result(plan)
-      }),
+    return yield* store.transactionFiles(
+      { author: ENGINE_AUTHOR, message: 'ops: todos seguem todos (#1152)' },
+      (db) =>
+        Effect.gen(function* () {
+          const plan = yield* followPlan
+          yield* Effect.forEach(
+            plan.writes,
+            (write) => writeFollows(db, write.slug, write.follows),
+            { discard: true },
+          )
+          return result(plan)
+        }),
     )
   })
 
@@ -559,7 +700,11 @@ export interface KeepersTrimmed {
 export const trimKeepers = (input: TrimKeepersInput) =>
   Effect.gen(function* () {
     const apply = input.apply === true
-    const unknown = engineError('invalid_usage', 'nenhuma Conta é dessa Pessoa', 'no_account')
+    const unknown = engineError(
+      'invalid_usage',
+      'nenhuma Conta é dessa Pessoa',
+      'no_account',
+    )
     if (!(yield* existingUsers)) return yield* unknown
     const home = new Set(
       (yield* readHouseholds)
@@ -585,7 +730,9 @@ export const trimKeepers = (input: TrimKeepersInput) =>
       const outside = kept.filter((row) => !home.has(row.person))
       const drop = outside.filter((row) => row.shared)
       if (apply) {
-        const remove = db.prepare(`DELETE FROM person_access WHERE person = ? AND account = ? AND role = 'keeper'`)
+        const remove = db.prepare(
+          `DELETE FROM person_access WHERE person = ? AND account = ? AND role = 'keeper'`,
+        )
         for (const row of drop) remove.run(row.person, account.id)
       }
       return {
@@ -643,7 +790,8 @@ export interface PublicProfile {
   readonly hidden?: HiddenNotice
 }
 
-const notFound = (handle: string) => engineError('not_found', `nenhum Perfil se chama '${handle}'`)
+const notFound = (handle: string) =>
+  engineError('not_found', `nenhum Perfil se chama '${handle}'`)
 
 /** Her Conta, by her slug; none before users.sqlite. */
 const accountOf = (handle: string) =>
@@ -655,13 +803,20 @@ const accountOf = (handle: string) =>
 /** The Perfil `viewer` may see at `handle`. */
 export const publicProfile = (
   input: PublicProfileInput,
-): Effect.Effect<PublicProfile, EngineError | SqliteError, DataStore | Environment | Sqlite | ResultCache | Run> =>
+): Effect.Effect<
+  PublicProfile,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | ResultCache | Run
+> =>
   Effect.gen(function* () {
     const account = yield* accountOf(input.handle)
     if (account === null) return yield* notFound(input.handle)
-    const person = yield* readPersonBySlug(account.person).pipe(Effect.orElseSucceed(() => null))
+    const person = yield* readPersonBySlug(account.person).pipe(
+      Effect.orElseSucceed(() => null),
+    )
     const rule = yield* visibilityFor(input.viewer, input.as)
-    if (person === null || !rule.canSeeProfile(person.slug)) return yield* notFound(input.handle)
+    if (person === null || !rule.canSeeProfile(person.slug))
+      return yield* notFound(input.handle)
     const follows = yield* followCounts(rule, person.slug)
     return {
       ...hiddenNotice(rule, profileTarget(person.slug)),
@@ -683,7 +838,9 @@ export const publicProfile = (
           limit: 1,
         })).total,
       },
-      favorites: yield* (yield* Sqlite).read((db) => favoritesOf(db, person.slug)),
+      favorites: yield* (yield* Sqlite).read((db) =>
+        favoritesOf(db, person.slug),
+      ),
     }
   })
 
@@ -706,20 +863,28 @@ export interface SetProfilePublicResult {
 export const setProfilePublic = (
   input: SetProfilePublicInput,
 ): Effect.Effect<SetProfilePublicResult, PersonWriteError, PersonServices> =>
-  writePerson(input, `pessoa perfil ${input.person}: ${input.public ? 'público' : 'fechado'}`, (db) =>
-    Effect.gen(function* () {
-      const person = yield* resolvePerson(input.person)
-      const access = yield* AccountAccess
-      if (access !== null && access.self !== person.slug)
-        return yield* engineError('invalid_usage', 'só a própria Pessoa abre ou fecha o Perfil dela', 'not_self')
-      const result = { person: person.slug, public: input.public }
-      if (person.profile.public === input.public) return { ...result, new: false }
-      yield* savePersonAndSync(db, {
-        ...person,
-        profile: { ...person.profile, public: input.public },
-      })
-      return { ...result, new: true }
-    }),
+  writePerson(
+    input,
+    `pessoa perfil ${input.person}: ${input.public ? 'público' : 'fechado'}`,
+    (db) =>
+      Effect.gen(function* () {
+        const person = yield* resolvePerson(input.person)
+        const access = yield* AccountAccess
+        if (access !== null && access.self !== person.slug)
+          return yield* engineError(
+            'invalid_usage',
+            'só a própria Pessoa abre ou fecha o Perfil dela',
+            'not_self',
+          )
+        const result = { person: person.slug, public: input.public }
+        if (person.profile.public === input.public)
+          return { ...result, new: false }
+        yield* savePersonAndSync(db, {
+          ...person,
+          profile: { ...person.profile, public: input.public },
+        })
+        return { ...result, new: true }
+      }),
   )
 
 export interface SetShowHistoryInput extends WrittenBy {
@@ -742,18 +907,26 @@ export interface SetShowHistoryResult {
 export const setShowHistory = (
   input: SetShowHistoryInput,
 ): Effect.Effect<SetShowHistoryResult, PersonWriteError, PersonServices> =>
-  writePerson(input, `pessoa perfil ${input.person}: ${input.show ? 'mostra' : 'esconde'} o Histórico`, (db) =>
-    Effect.gen(function* () {
-      const person = yield* resolvePerson(input.person)
-      const access = yield* AccountAccess
-      if (access !== null && access.self !== person.slug)
-        return yield* engineError('invalid_usage', 'só a própria Pessoa decide se mostra o Histórico', 'not_self')
-      const result = { person: person.slug, show: input.show }
-      if (person.profile.showHistory === input.show) return { ...result, new: false }
-      yield* savePersonAndSync(db, {
-        ...person,
-        profile: { ...person.profile, showHistory: input.show },
-      })
-      return { ...result, new: true }
-    }),
+  writePerson(
+    input,
+    `pessoa perfil ${input.person}: ${input.show ? 'mostra' : 'esconde'} o Histórico`,
+    (db) =>
+      Effect.gen(function* () {
+        const person = yield* resolvePerson(input.person)
+        const access = yield* AccountAccess
+        if (access !== null && access.self !== person.slug)
+          return yield* engineError(
+            'invalid_usage',
+            'só a própria Pessoa decide se mostra o Histórico',
+            'not_self',
+          )
+        const result = { person: person.slug, show: input.show }
+        if (person.profile.showHistory === input.show)
+          return { ...result, new: false }
+        yield* savePersonAndSync(db, {
+          ...person,
+          profile: { ...person.profile, showHistory: input.show },
+        })
+        return { ...result, new: true }
+      }),
   )

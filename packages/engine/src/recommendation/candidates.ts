@@ -1,9 +1,26 @@
 import { Effect, Schema } from 'effect'
-import { compareTuple, pyRound, casefold, pyStrip, pySum } from '../compat/text.ts'
-import { type Weights, engineError, type EngineError, Environment } from '../runtime/EngineError.ts'
+import {
+  compareTuple,
+  pyRound,
+  casefold,
+  pyStrip,
+  pySum,
+} from '../compat/text.ts'
+import {
+  type Weights,
+  engineError,
+  type EngineError,
+  Environment,
+} from '../runtime/EngineError.ts'
 import { num, text } from '../sqlite/row.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
-import { MIN_TASTE_RATERS, makeEvidence, type Evidence, guessStrength, ratingPercentile } from '../evidence/ruler.ts'
+import {
+  MIN_TASTE_RATERS,
+  makeEvidence,
+  type Evidence,
+  guessStrength,
+  ratingPercentile,
+} from '../evidence/ruler.ts'
 import { AccountAccess, ownerOf, Run, cachedRead } from '../runtime/Run.ts'
 import { createHash } from 'node:crypto'
 import type { BetRecord } from '../sessions/votes.ts'
@@ -13,7 +30,15 @@ import { resolvePanel } from './programs.ts'
 import { resolvePerson } from '../people/people.ts'
 import { readRatingScale } from '../people/facts.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import { onHerScale, predict, roundRaters, type Rater, type RoundRaters, measure, pairValue } from './similarity.ts'
+import {
+  onHerScale,
+  predict,
+  roundRaters,
+  type Rater,
+  type RoundRaters,
+  measure,
+  pairValue,
+} from './similarity.ts'
 import { seeAttendeeOptions } from '../sessions/directory.ts'
 import { applyVetoes } from './vetoes.ts'
 
@@ -73,7 +98,10 @@ export const chooseCandidates = (
   weights: Pick<Weights, 'catalog'>,
   kind: TitleKind = 'film',
 ): Effect.Effect<ReadonlyMap<string, Candidate>, SqliteError> =>
-  db.memo(`candidates:${kind}:${weights.catalog.min_votes}:${weights.catalog.min_imdb_rating}`, readCandidates(db, weights, kind))
+  db.memo(
+    `candidates:${kind}:${weights.catalog.min_votes}:${weights.catalog.min_imdb_rating}`,
+    readCandidates(db, weights, kind),
+  )
 
 const readCandidates = (
   db: Connection,
@@ -92,7 +120,12 @@ const readCandidates = (
         ),
       ),
     )
-    return new Map((yield* withEpisodeRuntimes(db, rows)).map((row): [string, Candidate] => [row.id, toCandidate(row)]))
+    return new Map(
+      (yield* withEpisodeRuntimes(db, rows)).map((row): [string, Candidate] => [
+        row.id,
+        toCandidate(row),
+      ]),
+    )
   })
 
 /** `rows`, each Série de TV the IMDb gives no runtime for with the median
@@ -102,7 +135,9 @@ const withEpisodeRuntimes = (
   rows: ReadonlyArray<typeof FilmRow.Type>,
 ): Effect.Effect<ReadonlyArray<typeof FilmRow.Type>, SqliteError> =>
   Effect.gen(function* () {
-    const without = rows.filter((row) => row.kind === 'show' && row.duracao_min === null)
+    const without = rows.filter(
+      (row) => row.kind === 'show' && row.duracao_min === null,
+    )
     if (without.length === 0) return rows
     const byShow = new Map<string, number[]>()
     for (const row of yield* db.all(
@@ -117,7 +152,9 @@ const withEpisodeRuntimes = (
     }
     return rows.map((row) => {
       const minutes = byShow.get(row.id)
-      return minutes === undefined || row.duracao_min !== null ? row : { ...row, duracao_min: median(minutes) }
+      return minutes === undefined || row.duracao_min !== null
+        ? row
+        : { ...row, duracao_min: median(minutes) }
     })
   })
 
@@ -125,7 +162,9 @@ const withEpisodeRuntimes = (
  * when their count is even. */
 const median = (values: ReadonlyArray<number>): number => {
   const middle = Math.floor(values.length / 2)
-  return values.length % 2 === 1 ? (values[middle] ?? 0) : Math.round(((values[middle - 1] ?? 0) + (values[middle] ?? 0)) / 2)
+  return values.length % 2 === 1
+    ? (values[middle] ?? 0)
+    : Math.round(((values[middle - 1] ?? 0) + (values[middle] ?? 0)) / 2)
 }
 
 const toCandidate = (row: typeof FilmRow.Type): Candidate => {
@@ -152,25 +191,42 @@ const toCandidate = (row: typeof FilmRow.Type): Candidate => {
 export const catalogFilms = (db: Connection, ids: readonly string[]) =>
   Effect.gen(function* () {
     const rows = yield* Effect.orDie(
-      decodeFilms(yield* db.all('SELECT * FROM filmes WHERE id IN (SELECT value FROM json_each(?))', JSON.stringify(ids))),
+      decodeFilms(
+        yield* db.all(
+          'SELECT * FROM filmes WHERE id IN (SELECT value FROM json_each(?))',
+          JSON.stringify(ids),
+        ),
+      ),
     )
-    return new Map((yield* withEpisodeRuntimes(db, rows)).map((row) => [row.id, toCandidate(row)]))
+    return new Map(
+      (yield* withEpisodeRuntimes(db, rows)).map((row) => [
+        row.id,
+        toCandidate(row),
+      ]),
+    )
   })
 
 /** A film of the Catálogo by id, Candidate or not; undefined when it is
  * not there. */
-export const catalogFilm = (db: Connection, id: string): Effect.Effect<Candidate | undefined, SqliteError> =>
+export const catalogFilm = (
+  db: Connection,
+  id: string,
+): Effect.Effect<Candidate | undefined, SqliteError> =>
   Effect.gen(function* () {
     const row = yield* db.get('SELECT * FROM filmes WHERE id = ?', id)
     if (row === undefined) return undefined
-    const [film] = yield* withEpisodeRuntimes(db, [yield* Effect.orDie(decodeFilm(row))])
+    const [film] = yield* withEpisodeRuntimes(db, [
+      yield* Effect.orDie(decodeFilm(row)),
+    ])
     return film === undefined ? undefined : toCandidate(film)
   })
 
 /** Every title of the Catálogo, of both kinds, that some user of the
  * MovieLens taste sample rated: the only ones a Nota prevista can be
  * given to (#1703). Kept while the file is the same. */
-export const sampleRatedTitles = (db: Connection): Effect.Effect<ReadonlyMap<string, Candidate>, SqliteError> =>
+export const sampleRatedTitles = (
+  db: Connection,
+): Effect.Effect<ReadonlyMap<string, Candidate>, SqliteError> =>
   db.memo(
     'sample-rated-titles',
     Effect.gen(function* () {
@@ -183,7 +239,11 @@ export const sampleRatedTitles = (db: Connection): Effect.Effect<ReadonlyMap<str
           ),
         ),
       )
-      return new Map((yield* withEpisodeRuntimes(db, rows)).map((row): [string, Candidate] => [row.id, toCandidate(row)]))
+      return new Map(
+        (yield* withEpisodeRuntimes(db, rows)).map(
+          (row): [string, Candidate] => [row.id, toCandidate(row)],
+        ),
+      )
     }),
   )
 
@@ -201,7 +261,9 @@ export const prepareSelection = (
 ): Effect.Effect<CandidateSelection, SqliteError> =>
   Effect.map(chooseCandidates(db, weights), (films) => ({
     films,
-    popular: [...films.values()].sort((a, b) => compareTuple([-a.votes, a.id], [-b.votes, b.id])).map((film) => film.id),
+    popular: [...films.values()]
+      .sort((a, b) => compareTuple([-a.votes, a.id], [-b.votes, b.id]))
+      .map((film) => film.id),
   }))
 
 // The confidence of the Nota prevista and its safe score (#1702).
@@ -262,24 +324,40 @@ const erf = (x: number): number => {
   const sign = x < 0 ? -1 : 1
   const a = Math.abs(x)
   const t = 1 / (1 + 0.3275911 * a)
-  const poly = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))))
+  const poly =
+    t *
+    (0.254829592 +
+      t *
+        (-0.284496736 +
+          t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))))
   return sign * (1 - poly * Math.exp(-a * a))
 }
 
-const standardError = ({ raters, deviation, residual = 0 }: ConfidenceInput, weights: ConfidenceWeights): number => {
+const standardError = (
+  { raters, deviation, residual = 0 }: ConfidenceInput,
+  weights: ConfidenceWeights,
+): number => {
   const { prior_raters, prior_deviation } = weights
   const read = pyRound(deviation, 2)
   const d = raters < MIN_TASTE_RATERS ? Math.max(read, prior_deviation) : read
   const r = pyRound(residual, 2)
-  const variance = (raters * d * d + prior_raters * prior_deviation * prior_deviation) / (raters + prior_raters)
+  const variance =
+    (raters * d * d + prior_raters * prior_deviation * prior_deviation) /
+    (raters + prior_raters)
   return Math.sqrt(variance / raters + r * r)
 }
 
 /** How sure a Nota prevista is, and its safe score. */
-export const predictionConfidence = (prediction: ConfidenceInput, weights: ConfidenceWeights): PredictionConfidence => {
+export const predictionConfidence = (
+  prediction: ConfidenceInput,
+  weights: ConfidenceWeights,
+): PredictionConfidence => {
   const error = standardError(prediction, weights)
   return {
-    confidence: pyRound(error === 0 ? 1 : erf(weights.margin / (error * Math.SQRT2)), 2),
+    confidence: pyRound(
+      error === 0 ? 1 : erf(weights.margin / (error * Math.SQRT2)),
+      2,
+    ),
     safe: pyRound(prediction.value - weights.z * error, 2),
   }
 }
@@ -287,14 +365,21 @@ export const predictionConfidence = (prediction: ConfidenceInput, weights: Confi
 // Who is who in a request: a Pessoa's slug, name or nickname, or "dono" (`recomendacao/presentes.py`). The match
 // ignores ASCII case, as SQLite's `COLLATE NOCASE`. "dono" is the request's Dono (`Owner`).
 
-const slugOf = (row: { readonly [column: string]: unknown } | undefined) => String(row?.['slug'])
+const slugOf = (row: { readonly [column: string]: unknown } | undefined) =>
+  String(row?.['slug'])
 
-const resolveOne = (db: Connection, name: string): Effect.Effect<string, EngineError | SqliteError> =>
+const resolveOne = (
+  db: Connection,
+  name: string,
+): Effect.Effect<string, EngineError | SqliteError> =>
   Effect.gen(function* () {
     if (casefold(name) === 'dono') {
       const owner = yield* ownerOf(db)
       if (owner === null) {
-        return yield* engineError('unknown_person', 'nenhuma Pessoa tem dono: true no repo de dados')
+        return yield* engineError(
+          'unknown_person',
+          'nenhuma Pessoa tem dono: true no repo de dados',
+        )
       }
       return owner
     }
@@ -307,17 +392,25 @@ const resolveOne = (db: Connection, name: string): Effect.Effect<string, EngineE
       name,
     )
     // A Pessoa the Conta cannot see is not there for it (#516).
-    const rows = found.filter((row) => access === null || access.people.has(slugOf(row)))
+    const rows = found.filter(
+      (row) => access === null || access.people.has(slugOf(row)),
+    )
     const [first] = rows
     if (!first) {
-      return yield* engineError('unknown_person', `nenhuma Pessoa se chama '${name}'`)
+      return yield* engineError(
+        'unknown_person',
+        `nenhuma Pessoa se chama '${name}'`,
+      )
     }
     if (rows.length > 1) {
       const options = rows
         .map(slugOf)
         .sort((a, b) => compareTuple([a], [b]))
         .join(', ')
-      return yield* engineError('ambiguous_person', `'${name}' pode ser mais de uma Pessoa: ${options}`)
+      return yield* engineError(
+        'ambiguous_person',
+        `'${name}' pode ser mais de uma Pessoa: ${options}`,
+      )
     }
     return slugOf(first)
   })
@@ -345,7 +438,8 @@ export const resolveAttendees = (
 // id), the film and the Presente, so redoing a Session draws the same, and a film leaving does not change the
 // others' draws.
 
-export const CAUTIOUS_BET_REASON = 'As últimas Apostas não agradaram, então esta precisou de uma nota prevista mais alta.'
+export const CAUTIOUS_BET_REASON =
+  'As últimas Apostas não agradaram, então esta precisou de uma nota prevista mais alta.'
 
 export const cautiousBetLine = (filmId: string): Evidence =>
   makeEvidence({
@@ -378,7 +472,8 @@ export interface BetCandidate {
   readonly odds: ReadonlyMap<string, BetOdds>
 }
 
-const mean = (values: ReadonlyArray<number>): number => pySum(values) / values.length
+const mean = (values: ReadonlyArray<number>): number =>
+  pySum(values) / values.length
 
 /** Two uniforms in (0, 1) from 48 bits each of the key's SHA-256. */
 const uniforms = (key: string): readonly [number, number] => {
@@ -393,7 +488,8 @@ const normal = (seed: string, filmId: string, person: string): number => {
   return standardNormal(u, v)
 }
 
-const standardNormal = (u: number, v: number): number => Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
+const standardNormal = (u: number, v: number): number =>
+  Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v)
 
 /** The Presentes with history decide the group's bet (#525): each needs
  * a posterior mean of at least `min_success_rate`, and `stop_failures`
@@ -401,7 +497,11 @@ const standardNormal = (u: number, v: number): number => Math.sqrt(-2 * Math.log
  * with nobody having history, the bet is offered. The floors move for
  * each Presente: up when her posterior mean has fallen below the prior
  * mean, down when it has risen. */
-export const betPolicy = (attendees: ReadonlyArray<string>, records: ReadonlyMap<string, BetRecord>, weights: Weights['bet']) => {
+export const betPolicy = (
+  attendees: ReadonlyArray<string>,
+  records: ReadonlyMap<string, BetRecord>,
+  weights: Weights['bet'],
+) => {
   const floors = new Map<string, number>()
   const { prior_successes, prior_failures } = weights
   const priorMean = prior_successes / (prior_successes + prior_failures)
@@ -413,17 +513,33 @@ export const betPolicy = (attendees: ReadonlyArray<string>, records: ReadonlyMap
     const posteriorMean = a / (a + prior_failures + record.failures)
     const floor = betFloor(posteriorMean, priorMean, weights)
     if (floor !== undefined) floors.set(person, floor)
-    if (posteriorMean < weights.min_success_rate || (record.hits === 0 && record.misses >= weights.stop_failures)) offer = false
+    if (
+      posteriorMean < weights.min_success_rate ||
+      (record.hits === 0 && record.misses >= weights.stop_failures)
+    )
+      offer = false
   }
   return { offer, floors }
 }
 
 /** The Presente's own minimum Nota prevista, when her record moved it. */
-const betFloor = (posteriorMean: number, priorMean: number, weights: Weights['bet']): number | undefined => {
+const betFloor = (
+  posteriorMean: number,
+  priorMean: number,
+  weights: Weights['bet'],
+): number | undefined => {
   const { min_predicted, min_predicted_floor, max_predicted_increase } = weights
-  if (posteriorMean < priorMean) return min_predicted + max_predicted_increase * (1 - posteriorMean / priorMean)
+  if (posteriorMean < priorMean)
+    return (
+      min_predicted + max_predicted_increase * (1 - posteriorMean / priorMean)
+    )
   if (posteriorMean > priorMean && min_predicted > min_predicted_floor)
-    return Math.max(min_predicted_floor, min_predicted - (max_predicted_increase * (posteriorMean - priorMean)) / (1 - priorMean))
+    return Math.max(
+      min_predicted_floor,
+      min_predicted -
+        (max_predicted_increase * (posteriorMean - priorMean)) /
+          (1 - priorMean),
+    )
   return undefined
 }
 
@@ -439,8 +555,14 @@ const reachesMinimum =
     // A minimum that went up is still a requirement for that Presente.
     return (
       mean(odds.map(([, o]) => o.value)) >=
-        minPredicted + mean(odds.map(([person]) => Math.min(0, minimum(person) - minPredicted))) &&
-      odds.every(([person, o]) => minimum(person) <= minPredicted || o.value >= minimum(person))
+        minPredicted +
+          mean(
+            odds.map(([person]) => Math.min(0, minimum(person) - minPredicted)),
+          ) &&
+      odds.every(
+        ([person, o]) =>
+          minimum(person) <= minPredicted || o.value >= minimum(person),
+      )
     )
   }
 
@@ -456,7 +578,13 @@ export const drawBets = (
     .filter(reachesMinimum(minPredicted, floors))
     .map((c) => ({
       id: c.id,
-      draw: mean([...c.odds].map(([person, o]) => o.value + (o.deviation / Math.sqrt(o.raters)) * normal(seed, c.id, person))),
+      draw: mean(
+        [...c.odds].map(
+          ([person, o]) =>
+            o.value +
+            (o.deviation / Math.sqrt(o.raters)) * normal(seed, c.id, person),
+        ),
+      ),
     }))
     .toSorted((a, b) => b.draw - a.draw || (a.id < b.id ? -1 : 1))
     .map((c) => c.id)
@@ -475,7 +603,9 @@ export const bestBets = (
     .filter(reachesMinimum(minPredicted, floors))
     .map((c) => ({
       id: c.id,
-      value: mean([...c.odds].map(([, o]) => predictionConfidence(o, confidence).safe)),
+      value: mean(
+        [...c.odds].map(([, o]) => predictionConfidence(o, confidence).safe),
+      ),
     }))
     .toSorted((a, b) => b.value - a.value || (a.id < b.id ? -1 : 1))
     .map((c) => c.id)
@@ -489,8 +619,14 @@ export const hasLittleEvidence = (
   weights: Pick<Weights, 'bet'>,
 ): boolean => {
   if (evidence.some((e) => e.seen)) return false
-  if ([...utilities.values()].some((u) => u !== null && u < NEUTRAL_UTILITY)) return false
-  const facts = evidence.filter((e) => e.kind !== 'guess' && e.countsAsFact && !e.factId?.startsWith(`${TASTE_NEIGHBORS_TABLE}:`))
+  if ([...utilities.values()].some((u) => u !== null && u < NEUTRAL_UTILITY))
+    return false
+  const facts = evidence.filter(
+    (e) =>
+      e.kind !== 'guess' &&
+      e.countsAsFact &&
+      !e.factId?.startsWith(`${TASTE_NEIGHBORS_TABLE}:`),
+  )
   return facts.length <= weights.bet.max_facts
 }
 
@@ -567,10 +703,15 @@ export interface PredictionBreakdown {
 const predictionBreakdownMedian = (values: ReadonlyArray<number>): number => {
   const sorted = values.toSorted((a, b) => a - b)
   const middle = Math.floor(sorted.length / 2)
-  return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2
+  return sorted.length % 2 === 1
+    ? sorted[middle]!
+    : (sorted[middle - 1]! + sorted[middle]!) / 2
 }
 
-const spreadOf = ({ scale }: RoundRaters, raters: ReadonlyArray<Rater>): PredictionSpread => {
+const spreadOf = (
+  { scale }: RoundRaters,
+  raters: ReadonlyArray<Rater>,
+): PredictionSpread => {
   const readings = raters.map((r) => onHerScale(scale, r.percentile)!)
   return {
     min: pyRound(Math.min(...readings), 2),
@@ -579,8 +720,17 @@ const spreadOf = ({ scale }: RoundRaters, raters: ReadonlyArray<Rater>): Predict
   }
 }
 
-const explain = (round: RoundRaters, raters: ReadonlyArray<Rater>, weights: ConfidenceWeights): ExplainedPrediction | null => {
-  const prediction = predict(round.scale, round.calibration, raters, round.residual)
+const explain = (
+  round: RoundRaters,
+  raters: ReadonlyArray<Rater>,
+  weights: ConfidenceWeights,
+): ExplainedPrediction | null => {
+  const prediction = predict(
+    round.scale,
+    round.calibration,
+    raters,
+    round.residual,
+  )
   if (prediction === null) return null
   const value = pyRound(prediction.value, 2)
   const raw = pyRound(prediction.raw, 2)
@@ -635,13 +785,21 @@ const roundOf = (db: Connection, person: string, film: Candidate) =>
  * `unknown_target` on a film out of the Catálogo. */
 export const predictionBreakdown = (
   request: PredictionBreakdownRequest,
-): Effect.Effect<PredictionBreakdown, EngineError | SqliteError, EngineServices | Run> =>
+): Effect.Effect<
+  PredictionBreakdown,
+  EngineError | SqliteError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const person = (yield* resolvePerson(request.person)).slug
     return yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const film = yield* catalogFilm(db, request.film)
-        if (film === undefined) return yield* engineError('unknown_target', `${request.film} não está no Catálogo`)
+        if (film === undefined)
+          return yield* engineError(
+            'unknown_target',
+            `${request.film} não está no Catálogo`,
+          )
         const round = yield* roundOf(db, person, film)
         const raters = round.byFilm.get(film.id) ?? []
         const { weights } = yield* Environment
@@ -676,7 +834,12 @@ export const SEED_PICKS_MAX = 5
 export const SEED_EXPANSION = 3
 
 /** Why a tile is in the grid. */
-export type SeedTileOrigin = 'picked' | 'rating' | 'watchlist' | 'similar' | 'popular'
+export type SeedTileOrigin =
+  | 'picked'
+  | 'rating'
+  | 'watchlist'
+  | 'similar'
+  | 'popular'
 
 export interface SeedTile {
   readonly id: string
@@ -727,7 +890,11 @@ export interface ExpandSeedRequest {
   readonly kind?: TitleKind
 }
 
-type GridEffect<A> = Effect.Effect<A, EngineError | SqliteError, Environment | Sqlite>
+type GridEffect<A> = Effect.Effect<
+  A,
+  EngineError | SqliteError,
+  Environment | Sqlite
+>
 
 /** What both operations read: the Candidatos left by the Vetos and what
  * the Presentes have seen. */
@@ -744,9 +911,11 @@ interface Pool {
   readonly seen: ReadonlySet<string>
 }
 
-const SEEN = 'SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa IN (SELECT value FROM json_each(?))'
+const SEEN =
+  'SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa IN (SELECT value FROM json_each(?))'
 
-const IN_GENRES = 'SELECT DISTINCT filme_id FROM generos_imdb WHERE genero IN (SELECT value FROM json_each(?))'
+const IN_GENRES =
+  'SELECT DISTINCT filme_id FROM generos_imdb WHERE genero IN (SELECT value FROM json_each(?))'
 
 /** The Candidatos that pass the filters, in their order. */
 const filtered = (
@@ -758,17 +927,30 @@ const filtered = (
   Effect.gen(function* () {
     const { genres = [], decades = [] } = filters
     const ofGenre =
-      genres.length === 0 ? null : new Set((yield* db.all(IN_GENRES, JSON.stringify(genres))).map((row) => text(row, 'filme_id')))
+      genres.length === 0
+        ? null
+        : new Set(
+            (yield* db.all(IN_GENRES, JSON.stringify(genres))).map((row) =>
+              text(row, 'filme_id'),
+            ),
+          )
     const ofDecade = (year: number | null) =>
-      decades.length === 0 || (year !== null && decades.some((d) => year >= d && year < d + 10))
+      decades.length === 0 ||
+      (year !== null && decades.some((d) => year >= d && year < d + 10))
     const passes = (film: Candidate) =>
-      (filters.seen === undefined || (filters.seen === 'seen') === seen.has(film.id)) &&
+      (filters.seen === undefined ||
+        (filters.seen === 'seen') === seen.has(film.id)) &&
       (ofGenre === null || ofGenre.has(film.id)) &&
       ofDecade(film.year)
     return new Map([...candidates].filter(([, film]) => passes(film)))
   })
 
-const openPool = (db: Connection, names: ReadonlyArray<string>, kind: TitleKind, filters: SeedGridFilters): GridEffect<Pool> =>
+const openPool = (
+  db: Connection,
+  names: ReadonlyArray<string>,
+  kind: TitleKind,
+  filters: SeedGridFilters,
+): GridEffect<Pool> =>
   Effect.gen(function* () {
     const { weights } = yield* Environment
     const attendees = yield* resolveAttendees(db, names)
@@ -798,11 +980,24 @@ const withPool = <A>(
   Effect.gen(function* () {
     const sqlite = yield* Sqlite
     return yield* sqlite.read((db) =>
-      Effect.flatMap(openPool(db, request.attendees, request.kind ?? 'film', request.filters ?? {}), use),
+      Effect.flatMap(
+        openPool(
+          db,
+          request.attendees,
+          request.kind ?? 'film',
+          request.filters ?? {},
+        ),
+        use,
+      ),
     )
   })
 
-const tileOf = (pool: Pool, film: Candidate, origin: SeedTileOrigin, seedOf?: string): SeedTile => ({
+const tileOf = (
+  pool: Pool,
+  film: Candidate,
+  origin: SeedTileOrigin,
+  seedOf?: string,
+): SeedTile => ({
   id: film.id,
   title: film.title,
   year: film.year,
@@ -845,14 +1040,20 @@ const seedsOf = (pool: Pool, person: string): GridEffect<ReadonlyArray<Seed>> =>
     }))
     return [...rated, ...listed]
       .filter((seed) => pool.candidates.has(seed.id))
-      .sort((a, b) => b.percentile - a.percentile || compareTuple([b.date], [a.date]) || compareTuple([a.id], [b.id]))
+      .sort(
+        (a, b) =>
+          b.percentile - a.percentile ||
+          compareTuple([b.date], [a.date]) ||
+          compareTuple([a.id], [b.id]),
+      )
   })
 
 /** The Presentes' seeds, taking turns, each film once. */
 const allSeeds = (pool: Pool): GridEffect<ReadonlyArray<Seed>> =>
   Effect.gen(function* () {
     const lists: Array<ReadonlyArray<Seed>> = []
-    for (const person of pool.attendees) lists.push(yield* seedsOf(pool, person))
+    for (const person of pool.attendees)
+      lists.push(yield* seedsOf(pool, person))
     const longest = Math.max(0, ...lists.map((list) => list.length))
     const seeds = new Map<string, Seed>()
     for (let i = 0; i < longest; i++)
@@ -890,12 +1091,22 @@ const mostSimilar = (
  * the other films measured, so the ranking over every Candidato, read
  * once per database file (`Connection.memo`, #888), gives any subset's
  * order: the grid, its redraws and each `expandSeed` measure a seed once. */
-const similarRanking = (pool: Pool, reference: string): GridEffect<ReadonlyArray<string>> =>
+const similarRanking = (
+  pool: Pool,
+  reference: string,
+): GridEffect<ReadonlyArray<string>> =>
   pool.db.memo(
     `seed-grid-similar:${reference}`,
     Effect.gen(function* () {
       const { similar, model_tags } = pool.weights
-      const pairs = yield* measure(pool.db, reference, similar, model_tags, pool.eligible, { forOrder: true })
+      const pairs = yield* measure(
+        pool.db,
+        reference,
+        similar,
+        model_tags,
+        pool.eligible,
+        { forOrder: true },
+      )
       return [...pairs]
         .map(([id, pair]) => [id, pairValue(pair, similar.weight)] as const)
         .sort((a, b) => compareTuple([-a[1], a[0]], [-b[1], b[0]]))
@@ -915,7 +1126,9 @@ class Tiles {
     return this.list.length >= SEED_GRID_SIZE
   }
   add(id: string, origin: SeedTileOrigin, seedOf?: string): boolean {
-    const film = (origin === 'picked' ? this.pool.vetted : this.pool.candidates).get(id)
+    const film = (
+      origin === 'picked' ? this.pool.vetted : this.pool.candidates
+    ).get(id)
     if (film === undefined || this.ids.has(id) || this.full) return false
     this.list.push(tileOf(this.pool, film, origin, seedOf))
     this.ids.add(id)
@@ -923,7 +1136,9 @@ class Tiles {
   }
   /** The Candidatos no Presente has seen and the grid does not show. */
   unseen(): ReadonlyArray<string> {
-    return [...this.pool.candidates.keys()].filter((id) => !this.ids.has(id) && !this.pool.seen.has(id))
+    return [...this.pool.candidates.keys()].filter(
+      (id) => !this.ids.has(id) && !this.pool.seen.has(id),
+    )
   }
 }
 
@@ -935,16 +1150,23 @@ const addSeed = (tiles: Tiles, seed: Seed): GridEffect<void> =>
   })
 
 const addPopular = (tiles: Tiles): void => {
-  const popular = [...tiles.pool.candidates.values()].sort((a, b) => compareTuple([-a.votes, a.id], [-b.votes, b.id]))
+  const popular = [...tiles.pool.candidates.values()].sort((a, b) =>
+    compareTuple([-a.votes, a.id], [-b.votes, b.id]),
+  )
   for (const film of popular) {
     if (tiles.full) return
     tiles.add(film.id, 'popular')
   }
 }
 
-const checkPicked = (picked: ReadonlyArray<string>): Effect.Effect<void, EngineError> =>
+const checkPicked = (
+  picked: ReadonlyArray<string>,
+): Effect.Effect<void, EngineError> =>
   picked.length > SEED_PICKS_MAX
-    ? engineError('invalid_usage', `a Grade de sementes aceita até ${SEED_PICKS_MAX} filmes escolhidos`)
+    ? engineError(
+        'invalid_usage',
+        `a Grade de sementes aceita até ${SEED_PICKS_MAX} filmes escolhidos`,
+      )
     : Effect.void
 
 /** The grid for the Presentes, with the picked tiles first. */
@@ -968,12 +1190,19 @@ const computeSeedGrid = (request: SeedGridRequest): GridEffect<SeedGrid> =>
 
 /** The 3 Candidatos most similar to a picked tile that the grid does not
  * show, to go right after it. */
-const computeExpandSeed = (request: ExpandSeedRequest): GridEffect<ReadonlyArray<SeedTile>> =>
+const computeExpandSeed = (
+  request: ExpandSeedRequest,
+): GridEffect<ReadonlyArray<SeedTile>> =>
   withPool(request, (pool) =>
     Effect.gen(function* () {
       const shown = new Set([...request.shown, request.filmId])
       const among = [...pool.candidates.keys()].filter((id) => !shown.has(id))
-      const films = yield* mostSimilar(pool, request.filmId, among, SEED_EXPANSION)
+      const films = yield* mostSimilar(
+        pool,
+        request.filmId,
+        among,
+        SEED_EXPANSION,
+      )
       return films.map((film) => tileOf(pool, film, 'similar', request.filmId))
     }),
   )
@@ -1007,9 +1236,19 @@ export const warmSeedGrids: GridEffect<number> = Effect.gen(function* () {
 /** The grid for the Presentes, from the cache of results when the data did
  * not change (#890). */
 export const seedGrid = (request: SeedGridRequest) =>
-  cachedRead('seedGrid', request, { perViewer: true }, Effect.andThen(seeAttendeeOptions, computeSeedGrid(request)))
+  cachedRead(
+    'seedGrid',
+    request,
+    { perViewer: true },
+    Effect.andThen(seeAttendeeOptions, computeSeedGrid(request)),
+  )
 
 /** `expandSeed`, from the cache of results when the data did not change
  * (#890). */
 export const expandSeed = (request: ExpandSeedRequest) =>
-  cachedRead('expandSeed', request, { perViewer: true }, Effect.andThen(seeAttendeeOptions, computeExpandSeed(request)))
+  cachedRead(
+    'expandSeed',
+    request,
+    { perViewer: true },
+    Effect.andThen(seeAttendeeOptions, computeExpandSeed(request)),
+  )

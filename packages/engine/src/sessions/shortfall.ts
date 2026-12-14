@@ -5,9 +5,19 @@ import { ADDITION_FIELDS, withAddition } from '../reading/names.ts'
 import { readRequest } from '../reading/read-request.ts'
 import { REQUEST_READING_MAX_LENGTH } from '../reading/limits.ts'
 import type { ReadFields } from '../reading/reader.ts'
-import type { Constraint, RelaxedConstraint } from '../recommendation/constraints.ts'
-import { readConstraints, isShortSimilarWarning } from '../recommendation/constraints/index.ts'
-import { isKept, type Regenerate, isKeptWarning } from '../recommendation/kept.ts'
+import type {
+  Constraint,
+  RelaxedConstraint,
+} from '../recommendation/constraints.ts'
+import {
+  readConstraints,
+  isShortSimilarWarning,
+} from '../recommendation/constraints/index.ts'
+import {
+  isKept,
+  type Regenerate,
+  isKeptWarning,
+} from '../recommendation/kept.ts'
 import { listText } from '../evidence/wording.ts'
 import type { Recommendation } from '../recommendation/ranking.ts'
 
@@ -37,7 +47,10 @@ export interface Satisfaction {
 const mean = (values: ReadonlyArray<number>): number | null =>
   values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
 
-export const satisfaction = (db: Connection, sessions: ReadonlyArray<string>): Effect.Effect<Satisfaction, SqliteError> =>
+export const satisfaction = (
+  db: Connection,
+  sessions: ReadonlyArray<string>,
+): Effect.Effect<Satisfaction, SqliteError> =>
   Effect.gen(function* () {
     const bySession = new Map<string, number[]>()
     const byPerson = new Map<string, number[]>()
@@ -56,7 +69,10 @@ export const satisfaction = (db: Connection, sessions: ReadonlyArray<string>): E
     const groups = [...bySession.values()].filter((v) => v.length > 1)
     return {
       people: Object.fromEntries(
-        [...byPerson].map(([person, values]) => [person, { sessions: values.length, satisfaction: mean(values)! }]),
+        [...byPerson].map(([person, values]) => [
+          person,
+          { sessions: values.length, satisfaction: mean(values)! },
+        ]),
       ),
       groupSessions: groups.length,
       minimum: mean(groups.map((v) => Math.min(...v))),
@@ -64,7 +80,9 @@ export const satisfaction = (db: Connection, sessions: ReadonlyArray<string>): E
     }
   })
 
-const fields = ADDITION_FIELDS.filter((field) => field !== 'attendees' && field !== 'panel')
+const fields = ADDITION_FIELDS.filter(
+  (field) => field !== 'attendees' && field !== 'panel',
+)
 /** A comment never moves the Painel, so its words stay the Climas':
  * "algo mais leve" is the Clima leve in the free places (#359), not the
  * step of the slider an Acrescentar reads (#501). */
@@ -86,7 +104,10 @@ export const readRefillComments = (saved: ReadonlyArray<string>) =>
 
 /** The comment can narrow the refill pool. The request and Vetos still
  * apply to the whole Cartaz, including its kept films. */
-export const refillConstraints = (request: ReadFields, regenerate: Regenerate) =>
+export const refillConstraints = (
+  request: ReadFields,
+  regenerate: Regenerate,
+) =>
   Effect.map(readConstraints(request), (constraints) =>
     constraints
       .filter((constraint) => constraint.name !== 'series_order')
@@ -132,9 +153,13 @@ const titlesOf = (recommendation: Recommendation): ReadonlyArray<string> => {
   return Array.isArray(titles) ? titles.map(String) : []
 }
 
-const onlyTagsOf = (recommendation: Recommendation): Pick<Shortfall, 'tags'> => {
+const onlyTagsOf = (
+  recommendation: Recommendation,
+): Pick<Shortfall, 'tags'> => {
   const tags = recommendation.constraints['only_tag']?.['tags']
-  return Array.isArray(tags) && tags.length > 0 ? { tags: tags.map(String) } : {}
+  return Array.isArray(tags) && tags.length > 0
+    ? { tags: tags.map(String) }
+    : {}
 }
 
 const peopleOf = (recommendation: Recommendation): ReadonlyArray<string> => {
@@ -202,7 +227,12 @@ const stillShort = (found: number, asked: number, n: Nouns): string => {
 
 /** Without a Parecido, a list short of films with the people of Com
  * fulano (#649): "Só vieram 3 filmes com Stanley Kubrick". */
-const withPeopleText = (found: number, asked: number, people: ReadonlyArray<string>, n: Nouns): string => {
+const withPeopleText = (
+  found: number,
+  asked: number,
+  people: ReadonlyArray<string>,
+  n: Nouns,
+): string => {
   const names = listText(people)
   if (found === 0) return `${n.none} com ${names} passou nas Restrições.`
   return found === 1
@@ -213,20 +243,31 @@ const withPeopleText = (found: number, asked: number, people: ReadonlyArray<stri
 /** The strip at the top of the Cartaz: "Acabaram os parecidos com Home
  * Alone; entraram 3 de antes de 1990". `kind` is the list's: a Session of
  * Séries de TV says séries. */
-export const shortfallText = (shortfall: Shortfall, kind: 'film' | 'show' = 'film'): string => {
+export const shortfallText = (
+  shortfall: Shortfall,
+  kind: 'film' | 'show' = 'film',
+): string => {
   const n = NOUNS[kind]
   const { asked, found, similar, tags = [], relaxed, people = [] } = shortfall
   const what = [
     ...(similar.length > 0 ? [`os parecidos com ${listText(similar)}`] : []),
-    ...(tags.length > 0 ? [`${n.the} com ${tags.length === 1 ? 'a tag' : 'as tags'} ${tags.join(' ou ')}`] : []),
+    ...(tags.length > 0
+      ? [
+          `${n.the} com ${tags.length === 1 ? 'a tag' : 'as tags'} ${tags.join(' ou ')}`,
+        ]
+      : []),
   ]
   const ranOut = what.length > 0 ? `Acabaram ${listText(what)}` : null
   if (relaxed.length > 0) {
-    const verb = relaxed.length === 1 && relaxed[0]?.films === 1 ? 'entrou' : 'entraram'
-    const groups = listText(relaxed.map(({ films, text }) => `${films} ${text}`))
+    const verb =
+      relaxed.length === 1 && relaxed[0]?.films === 1 ? 'entrou' : 'entraram'
+    const groups = listText(
+      relaxed.map(({ films, text }) => `${films} ${text}`),
+    )
     return `${ranOut ?? `Faltaram ${n.many}`}; ${verb} ${groups}.${stillShort(found, asked, n)}`
   }
-  if (ranOut !== null) return `${ranOut}: ${found === 1 ? 'veio 1' : `vieram ${found}`} ${n.of} ${asked} ${n.many} ${n.asked}.`
+  if (ranOut !== null)
+    return `${ranOut}: ${found === 1 ? 'veio 1' : `vieram ${found}`} ${n.of} ${asked} ${n.many} ${n.asked}.`
   if (people.length > 0) return withPeopleText(found, asked, people, n)
   return passedText(found, asked, shortfall, n)
 }
@@ -234,17 +275,29 @@ export const shortfallText = (shortfall: Shortfall, kind: 'film' | 'show' = 'fil
 /** Which films ran out, after "filmes": " das listas" (#504), " no que
  * vocês têm" (#500), both, or none. */
 const whichFilms = ({ lists, ours }: Shortfall): string =>
-  [lists && ' das listas', ours && ' no que vocês têm'].filter((part) => typeof part === 'string').join(' e')
+  [lists && ' das listas', ours && ' no que vocês têm']
+    .filter((part) => typeof part === 'string')
+    .join(' e')
 
 /** "Só 3 filmes passaram nas Restrições, dos 10 pedidos"; with only the
  * lists asked, "Só 3 filmes das listas passaram" (#504), and with only
  * the group's services, "Só 3 filmes no que vocês têm passaram" (#500). */
-const passedText = (found: number, asked: number, shortfall: Shortfall, n: Nouns): string => {
+const passedText = (
+  found: number,
+  asked: number,
+  shortfall: Shortfall,
+  n: Nouns,
+): string => {
   const films = whichFilms(shortfall)
   const of = `${n.of} ${asked} ${n.asked}`
   if (found === 0) return `${n.none}${films} passou nas Restrições.`
-  if (films !== '') return found === 1 ? `Só 1 ${n.one}${films} passou, ${of}.` : `Só ${found} ${n.many}${films} passaram, ${of}.`
-  return found === 1 ? `Só 1 ${n.one} passou nas Restrições, ${of}.` : `Só ${found} ${n.many} passaram nas Restrições, ${of}.`
+  if (films !== '')
+    return found === 1
+      ? `Só 1 ${n.one}${films} passou, ${of}.`
+      : `Só ${found} ${n.many}${films} passaram, ${of}.`
+  return found === 1
+    ? `Só 1 ${n.one} passou nas Restrições, ${of}.`
+    : `Só ${found} ${n.many} passaram nas Restrições, ${of}.`
 }
 
 const isCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
@@ -310,7 +363,11 @@ export const outsideRequestOf = (
     if (prefix === undefined) continue
     if (film.lines.some((line) => line.text.startsWith(prefix))) continue
     if (constraint === 'similar')
-      parts.push(shortfall?.similar.length ? `não é parecido com ${listText(shortfall.similar)}` : 'não é parecido')
+      parts.push(
+        shortfall?.similar.length
+          ? `não é parecido com ${listText(shortfall.similar)}`
+          : 'não é parecido',
+      )
     else if (film.year !== null) parts.push(`de ${film.year}`)
   }
   if (parts.length === 2) return `${parts[0]} e é ${parts[1]}`
@@ -324,10 +381,15 @@ export const outsideRequestOf = (
 
 /** The warnings a version stores: each once, in order, without the ones
  * the Session says elsewhere. */
-export const versionWarnings = (warnings: ReadonlyArray<string>): ReadonlyArray<string> =>
-  [...new Set(warnings)].filter((warning) => !isKeptWarning(warning) && !isShortSimilarWarning(warning))
+export const versionWarnings = (
+  warnings: ReadonlyArray<string>,
+): ReadonlyArray<string> =>
+  [...new Set(warnings)].filter(
+    (warning) => !isKeptWarning(warning) && !isShortSimilarWarning(warning),
+  )
 
 const isStoredWarnings = Schema.is(Schema.Array(Schema.String))
 
 /** Reads the warnings of a stored version; none in an older one. */
-export const storedWarnings = (value: unknown): ReadonlyArray<string> => (isStoredWarnings(value) ? versionWarnings(value) : [])
+export const storedWarnings = (value: unknown): ReadonlyArray<string> =>
+  isStoredWarnings(value) ? versionWarnings(value) : []

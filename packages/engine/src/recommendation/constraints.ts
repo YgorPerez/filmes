@@ -111,13 +111,17 @@ export type Verdict = Pass | Drop | 'pending'
  * `filme_id IN (SELECT value FROM json_each(?))`: it asks SQL for their rows
  * only instead of reading the whole table (as the signals do with
  * `candidatesJson`). */
-export const filmsJson = (films: ReadonlyMap<string, Candidate>): string => JSON.stringify([...films.keys()])
+export const filmsJson = (films: ReadonlyMap<string, Candidate>): string =>
+  JSON.stringify([...films.keys()])
 
 export const pass = (lines: ReadonlyArray<Evidence> = []): Pass => ({
   _tag: 'Pass',
   lines,
 })
-export const drop = (cause: string | null = null, detail?: DropDetail): Drop => ({
+export const drop = (
+  cause: string | null = null,
+  detail?: DropDetail,
+): Drop => ({
   _tag: 'Drop',
   cause,
   ...(detail !== undefined && { detail }),
@@ -140,7 +144,11 @@ export interface ConstraintContext {
   readonly householdFilms?: ReadonlySet<string>
 }
 
-export type ConstraintEffect<A> = Effect.Effect<A, EngineError | SqliteError, EngineServices | Run>
+export type ConstraintEffect<A> = Effect.Effect<
+  A,
+  EngineError | SqliteError,
+  EngineServices | Run
+>
 
 /** A Restrição as the Session stores it in `context.constraints` (Python's
  * `{"nome", **como_json()}`), with the data's English keys (`since`, `language`,
@@ -188,7 +196,9 @@ export interface Constraint {
    * `troca_a_lista`. */
   readonly replacesList?: (stored: StoredConstraint | undefined) => boolean
   /** What the Restrição found, next to `removed`; `drops` is cause → films. */
-  readonly result: (drops: ReadonlyMap<string, number>) => Readonly<Record<string, unknown>>
+  readonly result: (
+    drops: ReadonlyMap<string, number>,
+  ) => Readonly<Record<string, unknown>>
   readonly evaluate: (
     context: ConstraintContext,
     films: ReadonlyMap<string, Candidate>,
@@ -198,7 +208,11 @@ export interface Constraint {
    * on_demand_reach` (Só o que temos asks further, #496). */
   readonly reach?: (weights: Weights) => number
   /** Only called for a film `evaluate` left pending. */
-  readonly resolve?: (context: ConstraintContext, film: Candidate, consult: boolean) => ConstraintEffect<Pass | Drop>
+  readonly resolve?: (
+    context: ConstraintContext,
+    film: Candidate,
+    consult: boolean,
+  ) => ConstraintEffect<Pass | Drop>
   /** A warning about the finished list (the "parecido" says when fewer
    * films passed than asked). */
   readonly listWarning?: (found: number, count: number) => string | null
@@ -217,13 +231,18 @@ export interface ConstraintModule<R> {
   /** The Restrição the request asks for, `undefined` when it asks for none;
    * fails `invalid_usage` on a request that makes no sense (Python's
    * `pedido`). */
-  readonly read: (request: R) => Effect.Effect<Constraint | undefined, EngineError>
+  readonly read: (
+    request: R,
+  ) => Effect.Effect<Constraint | undefined, EngineError>
   /** How a stored request reads ("nada triste", "até 1h40"; `rotulo`). */
   readonly label: (stored: StoredConstraint) => string
   /** On a refazer (`--sessao`): gets this Restrição as the current version
    * stored it (or `undefined`) and may put it back in the request, so it
    * keeps holding (Python's `herdar`). Returns the request. */
-  readonly inherit?: <Q extends R>(request: Q, stored: StoredConstraint | undefined) => Q
+  readonly inherit?: <Q extends R>(
+    request: Q,
+    stored: StoredConstraint | undefined,
+  ) => Q
 }
 
 /** Applies the Restrições asked for: before the order, and on demand after
@@ -271,12 +290,17 @@ export interface ConstraintSet {
   ) => ConstraintEffect<ReadonlyArray<A>>
   /** Whether the film passes its pending Restrições, at `place` in the
    * order (0 for a film that always asks: a kept one). */
-  readonly passesOnDemand: (film: Candidate, place: number) => ConstraintEffect<boolean>
+  readonly passesOnDemand: (
+    film: Candidate,
+    place: number,
+  ) => ConstraintEffect<boolean>
   /** The Restrições' warnings about the finished list. */
   readonly listWarnings: (found: number, count: number) => ReadonlyArray<string>
   /** `restricoes` of the result: by name, what was asked, what was found
    * and how many films each removed. */
-  readonly toJson: () => Readonly<Record<string, Readonly<Record<string, unknown>>>>
+  readonly toJson: () => Readonly<
+    Record<string, Readonly<Record<string, unknown>>>
+  >
 }
 
 /** Which approved items wait below the others of their group. */
@@ -300,17 +324,28 @@ interface SetState {
   readonly failed: Map<string, ReadonlyArray<Constraint>>
 }
 
-const addLocalLines = (state: SetState, filmId: string, constraint: Constraint, lines: ReadonlyArray<Evidence>) => {
+const addLocalLines = (
+  state: SetState,
+  filmId: string,
+  constraint: Constraint,
+  lines: ReadonlyArray<Evidence>,
+) => {
   if (lines.length === 0) return
   const filmLines = state.lines.get(filmId) ?? new Map()
   filmLines.set(constraint, lines)
   state.lines.set(filmId, filmLines)
 }
 
-const countDrop = (state: SetState, constraint: Constraint, verdict: Drop, filmId: string) => {
+const countDrop = (
+  state: SetState,
+  constraint: Constraint,
+  verdict: Drop,
+  filmId: string,
+) => {
   const { removed, drops } = state
   state.removedBy.set(filmId, constraint)
-  if (verdict.detail !== undefined) state.dropDetails.set(filmId, verdict.detail)
+  if (verdict.detail !== undefined)
+    state.dropDetails.set(filmId, verdict.detail)
   if (verdict.tag !== undefined)
     state.removedByTag.set(filmId, {
       constraint: constraint.name,
@@ -339,7 +374,8 @@ const warmOnDemand = (
       Effect.forEach(
         state.pending.get(film.id) ?? [],
         (constraint) =>
-          constraint.resolve === undefined || place >= reachOf(context, constraint, reach)
+          constraint.resolve === undefined ||
+          place >= reachOf(context, constraint, reach)
             ? Effect.void
             : Effect.asVoid(constraint.resolve(context, film, true)),
         { discard: true },
@@ -362,8 +398,14 @@ const passesOnDemandIn =
       const found: Evidence[] = []
       for (const constraint of state.pending.get(film.id) ?? []) {
         if (constraint.resolve === undefined)
-          throw new TypeError(`the constraint ${constraint.name} left a film pending and cannot resolve it`)
-        const verdict = yield* constraint.resolve(context, film, place < reachOf(context, constraint, reach))
+          throw new TypeError(
+            `the constraint ${constraint.name} left a film pending and cannot resolve it`,
+          )
+        const verdict = yield* constraint.resolve(
+          context,
+          film,
+          place < reachOf(context, constraint, reach),
+        )
         if (verdict._tag === 'Drop') {
           countDrop(state, constraint, verdict, film.id)
           return false
@@ -391,7 +433,12 @@ const limitVerdicts = (
     for (const [filmId, verdict] of verdicts) {
       if (selected.size >= limit) break
       const film = alive.get(filmId)
-      if (film === undefined || verdict === 'pending' || verdict._tag === 'Drop') continue
+      if (
+        film === undefined ||
+        verdict === 'pending' ||
+        verdict._tag === 'Drop'
+      )
+        continue
       const place = kept(filmId) ? 0 : position
       position++
       if (state.pending.has(filmId)) {
@@ -413,7 +460,11 @@ const sparedWarning = (film: Candidate, verdict: Drop): string =>
   (verdict.tag === undefined ? '' : ` (${verdict.tag})`)
 
 const candidatesIn =
-  (context: ConstraintContext, state: SetState, constraints: ReadonlyArray<Constraint>) =>
+  (
+    context: ConstraintContext,
+    state: SetState,
+    constraints: ReadonlyArray<Constraint>,
+  ) =>
   (
     films: ReadonlyMap<string, Candidate>,
     kept: (filmId: string) => boolean = () => false,
@@ -426,21 +477,33 @@ const candidatesIn =
       const alive = new Map(films)
       for (const constraint of constraints) {
         const { appliesTo, relaxes } = constraint
-        const candidates = new Map([...alive].filter(([id]) => appliesTo === undefined || appliesTo(id)))
+        const candidates = new Map(
+          [...alive].filter(([id]) => appliesTo === undefined || appliesTo(id)),
+        )
         const evaluated = yield* constraint.evaluate(context, candidates)
         const limit = constraint.candidateLimit?.(context.weights)
         const verdicts =
           limit === undefined
             ? evaluated
-            : yield* limitVerdicts(context, state, alive, new Map([...evaluated].filter(([id]) => !failed.has(id))), limit, kept)
+            : yield* limitVerdicts(
+                context,
+                state,
+                alive,
+                new Map([...evaluated].filter(([id]) => !failed.has(id))),
+                limit,
+                kept,
+              )
         for (const [filmId, film] of Array.from(alive)) {
           if (!candidates.has(filmId)) continue
           // A match outside the year range still counts as similar when
           // the year relaxes. It does not use the in-range quota or reach.
-          const matches = limit !== undefined && failed.has(filmId) ? evaluated : verdicts
+          const matches =
+            limit !== undefined && failed.has(filmId) ? evaluated : verdicts
           const found = matches.get(filmId) ?? drop()
-          const exempted = constraint.byTag && exempt.has(filmId) && found !== 'pending'
-          if (exempted && found._tag === 'Drop' && spared.has(filmId)) yield* (yield* Run).warn(sparedWarning(film, found))
+          const exempted =
+            constraint.byTag && exempt.has(filmId) && found !== 'pending'
+          if (exempted && found._tag === 'Drop' && spared.has(filmId))
+            yield* (yield* Run).warn(sparedWarning(film, found))
           const verdict = exempted ? pass() : found
           if (verdict === 'pending') {
             pending.set(filmId, [...(pending.get(filmId) ?? []), constraint])
@@ -468,12 +531,19 @@ const relax = (
 ): ReadonlyMap<string, Candidate> => {
   const { failed } = state
   const allowed = new Set<ConstraintName>()
-  const within = (filmId: string) => (failed.get(filmId) ?? []).every((c) => allowed.has(c.name))
-  const ladder = RELAX_ORDER.filter((name) => constraints.some((c) => c.name === name && c.relaxes !== undefined))
+  const within = (filmId: string) =>
+    (failed.get(filmId) ?? []).every((c) => allowed.has(c.name))
+  const ladder = RELAX_ORDER.filter((name) =>
+    constraints.some((c) => c.name === name && c.relaxes !== undefined),
+  )
   for (const name of ladder) {
     // Pending films may still drop at placement. Keep the next tier
     // available until enough films are known to pass.
-    if ([...alive.keys()].filter((id) => within(id) && !state.pending.has(id)).length >= count) break
+    if (
+      [...alive.keys()].filter((id) => within(id) && !state.pending.has(id))
+        .length >= count
+    )
+      break
     allowed.add(name)
   }
   for (const [filmId, by] of failed) {
@@ -485,9 +555,17 @@ const relax = (
   return alive
 }
 
-export const makeConstraintSet = (context: ConstraintContext, asked: ReadonlyArray<Constraint>): ConstraintSet => {
-  const constraints = [...asked].sort((a, b) => CONSTRAINT_ORDER.indexOf(a.name) - CONSTRAINT_ORDER.indexOf(b.name))
-  const evaluationOrder = constraints.toSorted((a, b) => Number(!!a.candidateLimit) - Number(!!b.candidateLimit))
+export const makeConstraintSet = (
+  context: ConstraintContext,
+  asked: ReadonlyArray<Constraint>,
+): ConstraintSet => {
+  const constraints = [...asked].sort(
+    (a, b) =>
+      CONSTRAINT_ORDER.indexOf(a.name) - CONSTRAINT_ORDER.indexOf(b.name),
+  )
+  const evaluationOrder = constraints.toSorted(
+    (a, b) => Number(!!a.candidateLimit) - Number(!!b.candidateLimit),
+  )
   const state: SetState = {
     lines: new Map(),
     onDemandLines: new Map(),
@@ -515,7 +593,11 @@ export const makeConstraintSet = (context: ConstraintContext, asked: ReadonlyArr
     relaxedOf: (filmId) => state.failed.get(filmId) ?? [],
     tierOf: (filmId) =>
       RELAX_ORDER.reduce(
-        (tier, name, index) => tier + ((state.failed.get(filmId) ?? []).some((c) => c.name === name) ? 2 ** index : 0),
+        (tier, name, index) =>
+          tier +
+          ((state.failed.get(filmId) ?? []).some((c) => c.name === name)
+            ? 2 ** index
+            : 0),
         0,
       ),
     approve: (ordered, count, reach, filmOf, wait) =>
@@ -527,11 +609,19 @@ export const makeConstraintSet = (context: ConstraintContext, asked: ReadonlyArr
           waiting = []
         }
         const passes = passesOnDemandIn(context, state, reach)
-        const furthest = Math.max(reach, ...constraints.map((c) => reachOf(context, c, reach)))
+        const furthest = Math.max(
+          reach,
+          ...constraints.map((c) => reachOf(context, c, reach)),
+        )
         let warmed = 0
         for (const [position, item] of ordered.entries()) {
           const first = waiting[0]
-          if (wait !== undefined && first !== undefined && wait.group(first) !== wait.group(item)) release()
+          if (
+            wait !== undefined &&
+            first !== undefined &&
+            wait.group(first) !== wait.group(item)
+          )
+            release()
           if (approved.length === count) break
           // The next films the list still needs are all asked whatever
           // they answer, so they ask the source at once (#438).
@@ -540,12 +630,15 @@ export const makeConstraintSet = (context: ConstraintContext, asked: ReadonlyArr
             yield* warmOnDemand(
               context,
               state,
-              ordered.slice(position, warmed).map((next, i) => [filmOf(next), position + i] as const),
+              ordered
+                .slice(position, warmed)
+                .map((next, i) => [filmOf(next), position + i] as const),
               reach,
             )
           }
           if (!(yield* passes(filmOf(item), position))) continue
-          if (wait === undefined || (yield* wait.admits(item))) approved.push(item)
+          if (wait === undefined || (yield* wait.admits(item)))
+            approved.push(item)
           else waiting.push(item)
         }
         release()
@@ -553,7 +646,9 @@ export const makeConstraintSet = (context: ConstraintContext, asked: ReadonlyArr
       }),
     passesOnDemand,
     listWarnings: (found, count) =>
-      constraints.map((c) => c.listWarning?.(found, count) ?? null).filter((warning): warning is string => !!warning),
+      constraints
+        .map((c) => c.listWarning?.(found, count) ?? null)
+        .filter((warning): warning is string => !!warning),
     toJson: () =>
       Object.fromEntries(
         constraints

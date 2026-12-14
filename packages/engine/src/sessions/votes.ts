@@ -2,7 +2,15 @@ import { Effect, Schema } from 'effect'
 import { compareTuple, pyFloat } from '../compat/text.ts'
 import { DataStore, authorOf } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
-import { isMapping, isSequence, pyStrValue, pyTruthy, yamlToJson, type YamlMapping, type YamlValue } from '../data/yaml.ts'
+import {
+  isMapping,
+  isSequence,
+  pyStrValue,
+  pyTruthy,
+  yamlToJson,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
 import type { DropCause } from '../recommendation/kept.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
@@ -39,7 +47,11 @@ import {
   reactions,
 } from './facts.ts'
 import { ratingDecay } from '../evidence/wording.ts'
-import { isHighRating, ratingAtPercentile, ratingStrength } from '../evidence/ruler.ts'
+import {
+  isHighRating,
+  ratingAtPercentile,
+  ratingStrength,
+} from '../evidence/ruler.ts'
 import { scaleOf, type Round } from '../recommendation/preferences.ts'
 import { num, text } from '../sqlite/row.ts'
 
@@ -136,7 +148,8 @@ export interface CastVotes {
 
 const invalid = (message: string) => engineError('invalid_usage', message)
 
-const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> => (pyTruthy(value) && isSequence(value) ? value : [])
+const listOf = (value: YamlValue | undefined): ReadonlyArray<YamlValue> =>
+  pyTruthy(value) && isSequence(value) ? value : []
 
 /** A Voto as the Session keeps it. Legacy votes have no submission boundary. */
 const StoredVote = Schema.Struct({
@@ -156,7 +169,8 @@ export const storedVotes = (version: YamlMapping): StoredVote[] =>
   listOf(version.get('votes')).map(yamlToJson).filter(isStoredVote)
 
 /** The Votos of every version of the Session, oldest first. */
-const sessionVotes = (front: YamlMapping): StoredVote[] => sessionVersions(front).flatMap(storedVotes)
+const sessionVotes = (front: YamlMapping): StoredVote[] =>
+  sessionVersions(front).flatMap(storedVotes)
 
 /** The Presentes who have voted: who sent her Votos form in the Session,
  * in any version, even with only a Vi e gostei, a Vi e não gostei or a
@@ -166,7 +180,10 @@ export const sessionVoters = (front: YamlMapping): ReadonlySet<string> =>
   new Set([...sessionVotes(front).map((v) => v.person), ...gesturers(front)])
 
 /** The films `person` already voted on in the Session, in any version. */
-export const votedBy = (front: YamlMapping, person: string): ReadonlySet<string> =>
+export const votedBy = (
+  front: YamlMapping,
+  person: string,
+): ReadonlySet<string> =>
   new Set(
     sessionVotes(front)
       .filter((v) => v.person === person)
@@ -175,9 +192,13 @@ export const votedBy = (front: YamlMapping, person: string): ReadonlySet<string>
 
 /** `person`'s standing Votos: her latest Voto on each film she voted on
  * in the Session, in any submission (#1529). */
-export const latestVotes = (front: YamlMapping, person: string): ReadonlyMap<string, VoteValue> => {
+export const latestVotes = (
+  front: YamlMapping,
+  person: string,
+): ReadonlyMap<string, VoteValue> => {
   const votes = new Map<string, VoteValue>()
-  for (const { person: who, film, vote } of sessionVotes(front)) if (who === person) votes.set(film, vote)
+  for (const { person: who, film, vote } of sessionVotes(front))
+    if (who === person) votes.set(film, vote)
   return votes
 }
 
@@ -188,7 +209,10 @@ export const yesFromEveryVoter = (front: YamlMapping): ReadonlySet<string> => {
   const [first, ...rest] = voters.map((person) => latestVotes(front, person))
   return new Set(
     [...(first ?? [])]
-      .filter(([film, vote]) => vote === 'yes' && rest.every((votes) => votes.get(film) === 'yes'))
+      .filter(
+        ([film, vote]) =>
+          vote === 'yes' && rest.every((votes) => votes.get(film) === 'yes'),
+      )
       .map(([film]) => film),
   )
 }
@@ -197,11 +221,18 @@ export const yesFromEveryVoter = (front: YamlMapping): ReadonlySet<string> => {
  * Voto in the Session: none shown in or before the version her last
  * submission went to. Before her first Voto nothing is new to her (#380).
  * A film that left and came back is not new. */
-export const newSinceVote = (front: YamlMapping, person: string): ReadonlySet<string> => {
+export const newSinceVote = (
+  front: YamlMapping,
+  person: string,
+): ReadonlySet<string> => {
   const versions = sessionVersions(front)
-  const last = versions.findLastIndex((version) => storedVotes(version).some((v) => v.person === person))
+  const last = versions.findLastIndex((version) =>
+    storedVotes(version).some((v) => v.person === person),
+  )
   if (last < 0) return new Set()
-  const seen = new Set(versions.slice(0, last + 1).flatMap((v) => shownFilms(v).map((f) => f.id)))
+  const seen = new Set(
+    versions.slice(0, last + 1).flatMap((v) => shownFilms(v).map((f) => f.id)),
+  )
   return new Set(
     shownFilms(currentVersion(front))
       .map((f) => f.id)
@@ -213,9 +244,13 @@ export const newSinceVote = (front: YamlMapping, person: string): ReadonlySet<st
  * the Estatísticas read (Puxou a escolha): the one of her latest
  * submission, or null when that submission had none. No Voto carries one
  * any more. */
-export const latestRanking = (front: YamlMapping, person: string): ReadonlyArray<string> | null => {
+export const latestRanking = (
+  front: YamlMapping,
+  person: string,
+): ReadonlyArray<string> | null => {
   let ranking: ReadonlyArray<string> | null = null
-  for (const vote of sessionVotes(front)) if (vote.person === person && vote.replaces) ranking = vote.ranking ?? null
+  for (const vote of sessionVotes(front))
+    if (vote.person === person && vote.replaces) ranking = vote.ranking ?? null
   return ranking
 }
 
@@ -223,7 +258,8 @@ export const latestRanking = (front: YamlMapping, person: string): ReadonlyArray
 const yesBy = (front: YamlMapping): ReadonlyMap<string, string[]> => {
   const yes = new Map<string, string[]>()
   for (const person of new Set(sessionVotes(front).map((v) => v.person)))
-    for (const [film, vote] of latestVotes(front, person)) if (vote === 'yes') yes.set(film, [...(yes.get(film) ?? []), person])
+    for (const [film, vote] of latestVotes(front, person))
+      if (vote === 'yes') yes.set(film, [...(yes.get(film) ?? []), person])
   return yes
 }
 
@@ -232,22 +268,38 @@ const yesBy = (front: YamlMapping): ReadonlyMap<string, string[]> => {
 const openForVotes = (request: CastVotesRequest) =>
   Effect.gen(function* () {
     const id = request.session
-    const { session, front } = yield* readOpenSession(id, 'o Voto não vale mais')
+    const { session, front } = yield* readOpenSession(
+      id,
+      'o Voto não vale mais',
+    )
     const confirmed = storedTonight(front)
     if (confirmed !== null)
-      return yield* engineError('closed_session', `os Votos da Sessão ${id} fecharam: hoje é ${confirmed.title}`, 'votes_closed')
+      return yield* engineError(
+        'closed_session',
+        `os Votos da Sessão ${id} fecharam: hoje é ${confirmed.title}`,
+        'votes_closed',
+      )
     const current = currentVersion(front)
     const currentNumber = listOf(front.get('versions')).length + 1
     if (!(request.version >= 1 && request.version <= currentNumber))
-      return yield* invalid(`a Sessão ${id} não tem a versão ${request.version}`)
+      return yield* invalid(
+        `a Sessão ${id} não tem a versão ${request.version}`,
+      )
     const attendees = listOf(current.get('attendees')).map((v) => pyStrValue(v))
     if (!attendees.includes(request.person))
-      return yield* invalid(`${request.person} não está entre os Presentes da Sessão ${id}`)
+      return yield* invalid(
+        `${request.person} não está entre os Presentes da Sessão ${id}`,
+      )
     return { session, front, current, currentNumber }
   })
 
 /** Adds the Votos cast to `front`, a no as a Trocado. */
-const addVotes = (front: Map<string, YamlValue>, person: string, cast: ReadonlyMap<string, VoteValue>, today: string): void => {
+const addVotes = (
+  front: Map<string, YamlValue>,
+  person: string,
+  cast: ReadonlyMap<string, VoteValue>,
+  today: string,
+): void => {
   front.set('votes', [
     ...listOf(front.get('votes')),
     ...[...cast].map(
@@ -272,11 +324,17 @@ const addVotes = (front: Map<string, YamlValue>, person: string, cast: ReadonlyM
 
 /** The Votos and gestures of the request on the current screen; the
  * others are warned about. A gesture wins over a Voto on the same film. */
-const onTheScreen = (request: CastVotesRequest, screen: ReadonlyArray<ShownFilm>, currentNumber: number) => {
+const onTheScreen = (
+  request: CastVotesRequest,
+  screen: ReadonlyArray<ShownFilm>,
+  currentNumber: number,
+) => {
   const onScreen = new Set(screen.map((f) => f.id))
   const warnings: string[] = []
   const off = (what: string, film: string) =>
-    warnings.push(`${what} ${film} ignorado: o filme não está mais na tela da versão ${currentNumber}`)
+    warnings.push(
+      `${what} ${film} ignorado: o filme não está mais na tela da versão ${currentNumber}`,
+    )
   const seen = new Map<string, SeenGesture>()
   for (const gesture of request.seen ?? [])
     if (onScreen.has(gesture.film)) seen.set(gesture.film, gesture)
@@ -303,7 +361,10 @@ const onTheScreen = (request: CastVotesRequest, screen: ReadonlyArray<ShownFilm>
 }
 
 /** What leaves the current screen and what stays, in its order. */
-export const leaving = (front: YamlMapping, screen: ReadonlyArray<ShownFilm>) => {
+export const leaving = (
+  front: YamlMapping,
+  screen: ReadonlyArray<ShownFilm>,
+) => {
   const dropped: Array<ShownFilm & DropCause> = []
   const keep: string[] = []
   // What this version swapped or saw before stays out too: a redo that
@@ -320,19 +381,29 @@ export const leaving = (front: YamlMapping, screen: ReadonlyArray<ShownFilm>) =>
 }
 
 /** The films whose match a Dono undid (#1511). */
-const undoneMatches = (front: YamlMapping): ReadonlySet<string> => new Set(listOf(front.get('match_undone')).map(pyStrValue))
+const undoneMatches = (front: YamlMapping): ReadonlySet<string> =>
+  new Set(listOf(front.get('match_undone')).map(pyStrValue))
 
 /** The films of `keep` that every one of `people`'s standing Votos says
  * yes to, but those whose match a Dono undid (#1511). */
-const yesFromAll = (front: YamlMapping, people: ReadonlyArray<string>, keep: ReadonlyArray<string>): ReadonlyArray<string> => {
+const yesFromAll = (
+  front: YamlMapping,
+  people: ReadonlyArray<string>,
+  keep: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
   const votes = people.map((person) => latestVotes(front, person))
   const undone = undoneMatches(front)
-  return keep.filter((film) => !undone.has(film) && votes.every((v) => v.get(film) === 'yes'))
+  return keep.filter(
+    (film) => !undone.has(film) && votes.every((v) => v.get(film) === 'yes'),
+  )
 }
 
 /** The match among `keep` (#1511): its first film every Presente's
  * standing Votos say yes to, but one whose match a Dono undid. */
-const matchOf = (front: YamlMapping, keep: ReadonlyArray<string>): string | undefined => {
+const matchOf = (
+  front: YamlMapping,
+  keep: ReadonlyArray<string>,
+): string | undefined => {
   const attendees = sessionAttendees(front)
   if (attendees.length === 0) return undefined
   return yesFromAll(front, attendees, keep)[0]
@@ -341,7 +412,10 @@ const matchOf = (front: YamlMapping, keep: ReadonlyArray<string>): string | unde
 /** The films of the current screen whose match waits only on `person`
  * (#1511): every other Presente's standing Votos say yes to them, and no
  * Dono undid their match. Her yes on one ends the voting. */
-export const matchWaitsOn = (front: YamlMapping, person: string): ReadonlySet<string> => {
+export const matchWaitsOn = (
+  front: YamlMapping,
+  person: string,
+): ReadonlySet<string> => {
   const others = sessionAttendees(front).filter((slug) => slug !== person)
   const { keep } = leaving(front, shownFilms(currentVersion(front)))
   return new Set(yesFromAll(front, others, keep))
@@ -351,7 +425,10 @@ export const matchWaitsOn = (front: YamlMapping, person: string): ReadonlySet<st
  * Votos say yes to, but one whose match a Dono undid (#1530): on the same
  * phone, the match of the Presentes here once someone is away; undefined
  * without one. */
-export const matchAmong = (front: YamlMapping, people: ReadonlyArray<string>): string | undefined => {
+export const matchAmong = (
+  front: YamlMapping,
+  people: ReadonlyArray<string>,
+): string | undefined => {
   if (people.length === 0) return undefined
   const { keep } = leaving(front, shownFilms(currentVersion(front)))
   return yesFromAll(front, people, keep)[0]
@@ -366,7 +443,9 @@ const DEFAULT_TURN = 5
 export const turnSize = (front: YamlMapping): number => {
   const first = sessionVersions(front)[0]
   const shortfall = first?.get('shortfall')
-  const asked = isMapping(shortfall) ? Number(pyStrValue(shortfall.get('asked') ?? null)) : Number.NaN
+  const asked = isMapping(shortfall)
+    ? Number(pyStrValue(shortfall.get('asked') ?? null))
+    : Number.NaN
   if (Number.isInteger(asked) && asked > 0) return asked
   const films = first === undefined ? [] : listOf(first.get('recommendation'))
   return films.length > 0 ? films.length : DEFAULT_TURN
@@ -386,7 +465,11 @@ export interface DealtFilm extends ShownFilm {
  * already voted on, nor one a Vi took out. The same rule deals a turn on
  * the same phone and a round on the Link da Sessão. Empty once tonight's
  * film is confirmed, or when nothing is left for her. */
-export const nextDeck = (front: YamlMapping, person: string, size: number = turnSize(front)): ReadonlyArray<DealtFilm> => {
+export const nextDeck = (
+  front: YamlMapping,
+  person: string,
+  size: number = turnSize(front),
+): ReadonlyArray<DealtFilm> => {
   if (storedTonight(front) !== null) return []
   const screen = shownFilms(currentVersion(front))
   const { keep } = leaving(front, screen)
@@ -394,7 +477,10 @@ export const nextDeck = (front: YamlMapping, person: string, size: number = turn
   const mine = votedBy(front, person)
   const yes = yesBy(front)
   const open = screen.filter((f) => stays.has(f.id) && !mine.has(f.id))
-  return [...open.filter((f) => yes.has(f.id)), ...open.filter((f) => !yes.has(f.id))]
+  return [
+    ...open.filter((f) => yes.has(f.id)),
+    ...open.filter((f) => !yes.has(f.id)),
+  ]
     .slice(0, Math.max(size, 0))
     .map((f) => ({ ...f, yes: yes.get(f.id) ?? [] }))
 }
@@ -411,7 +497,11 @@ export interface TurnAnswers {
 
 /** The films a submission answers, in its order. */
 const answered = (request: CastVotesRequest): ReadonlyArray<string> => [
-  ...new Set([...request.votes.map((v) => v.film), ...(request.seen ?? []).map((g) => g.film), ...(request.never ?? [])]),
+  ...new Set([
+    ...request.votes.map((v) => v.film),
+    ...(request.seen ?? []).map((g) => g.film),
+    ...(request.never ?? []),
+  ]),
 ]
 
 /** Whether her turn is over (#1529): every film of `deck` has an answer
@@ -420,13 +510,21 @@ const answered = (request: CastVotesRequest): ReadonlyArray<string> => [
  * dealt more films in the same turn. An empty deck is no turn. `castVotes`
  * reads her standing Votos and Vis, so a deck answered over several
  * submissions counts. */
-export const turnDone = (deck: ReadonlyArray<string>, answers: TurnAnswers): boolean => {
+export const turnDone = (
+  deck: ReadonlyArray<string>,
+  answers: TurnAnswers,
+): boolean => {
   if (deck.length === 0) return false
   const seen = new Set(answers.seen ?? [])
   const never = new Set(answers.never ?? [])
   const voted = new Set(answers.votes.map((v) => v.film))
-  const yes = answers.votes.some((v) => v.vote === 'yes' && !seen.has(v.film) && !never.has(v.film))
-  return yes && deck.every((film) => voted.has(film) || seen.has(film) || never.has(film))
+  const yes = answers.votes.some(
+    (v) => v.vote === 'yes' && !seen.has(v.film) && !never.has(v.film),
+  )
+  return (
+    yes &&
+    deck.every((film) => voted.has(film) || seen.has(film) || never.has(film))
+  )
 }
 
 /** The film with the most yes on the current screen (#1529), when the
@@ -434,10 +532,18 @@ export const turnDone = (deck: ReadonlyArray<string>, answers: TurnAnswers): boo
  * engine's). Only the yes of `people` count (all the Presentes by
  * default; on the same phone, those here). Never a film nobody said yes
  * to: undefined with no yes. */
-export const mostYes = (front: YamlMapping, people: ReadonlyArray<string> = sessionAttendees(front)): ShownFilm | undefined => {
+export const mostYes = (
+  front: YamlMapping,
+  people: ReadonlyArray<string> = sessionAttendees(front),
+): ShownFilm | undefined => {
   const screen = shownFilms(currentVersion(front))
   const { keep } = leaving(front, screen)
-  const yes = new Map([...yesBy(front)].map(([film, who]) => [film, who.filter((person) => people.includes(person))]))
+  const yes = new Map(
+    [...yesBy(front)].map(([film, who]) => [
+      film,
+      who.filter((person) => people.includes(person)),
+    ]),
+  )
   let best: ShownFilm | undefined
   let most = 0
   for (const film of screen) {
@@ -453,12 +559,23 @@ export const mostYes = (front: YamlMapping, people: ReadonlyArray<string> = sess
 /** Whether the voting ran out (#1529): no film of tonight yet, and none
  * of `people` (all the Presentes by default; on the same phone, those
  * here) has a film left to be dealt. Then `mostYes` wins. */
-export const votingRanOut = (front: YamlMapping, people: ReadonlyArray<string> = sessionAttendees(front)): boolean =>
-  storedTonight(front) === null && people.every((person) => nextDeck(front, person, Number.MAX_SAFE_INTEGER).length === 0)
+export const votingRanOut = (
+  front: YamlMapping,
+  people: ReadonlyArray<string> = sessionAttendees(front),
+): boolean =>
+  storedTonight(front) === null &&
+  people.every(
+    (person) => nextDeck(front, person, Number.MAX_SAFE_INTEGER).length === 0,
+  )
 
 /** Records the match as tonight's film (#1511), found by `person`'s
  * submission: it closes the Votos. */
-const recordMatch = (front: Map<string, YamlValue>, film: ShownFilm, person: string, today: string): void => {
+const recordMatch = (
+  front: Map<string, YamlValue>,
+  film: ShownFilm,
+  person: string,
+  today: string,
+): void => {
   front.set(
     'tonight',
     new Map<string, YamlValue>([
@@ -495,13 +612,23 @@ const recordSeen = (
 
 /** Records the Votos and gestures inside the write. `owner` is the
  * Session's Dono, whose gestures go into her file now. */
-const recordVotes = (db: Connection | null, request: CastVotesRequest, today: string, owner: string | undefined) =>
+const recordVotes = (
+  db: Connection | null,
+  request: CastVotesRequest,
+  today: string,
+  owner: string | undefined,
+) =>
   Effect.gen(function* () {
     const id = request.session
-    const { session, front, current, currentNumber } = yield* openForVotes(request)
+    const { session, front, current, currentNumber } =
+      yield* openForVotes(request)
 
     const screen = shownFilms(current)
-    const { cast, seen, never, warnings } = onTheScreen(request, screen, currentNumber)
+    const { cast, seen, never, warnings } = onTheScreen(
+      request,
+      screen,
+      currentNumber,
+    )
     const vetoes = yield* recordNeverAgain(
       db,
       never.map((film) => ({ person: request.person, film })),
@@ -510,9 +637,14 @@ const recordVotes = (db: Connection | null, request: CastVotesRequest, today: st
     yield* recordSeen(db, request, front, seen, today, owner)
     if (cast.size > 0) addVotes(front, request.person, cast, today)
     const { dropped, keep } = leaving(front, screen)
-    const matched = cast.size > 0 ? screen.find((f) => f.id === matchOf(front, keep)) : undefined
-    if (matched !== undefined) recordMatch(front, matched, request.person, today)
-    if (cast.size > 0 || seen.length > 0) yield* writeSession(id, front, session.body)
+    const matched =
+      cast.size > 0
+        ? screen.find((f) => f.id === matchOf(front, keep))
+        : undefined
+    if (matched !== undefined)
+      recordMatch(front, matched, request.person, today)
+    if (cast.size > 0 || seen.length > 0)
+      yield* writeSession(id, front, session.body)
 
     const result: CastVotes = {
       session: { id, file: sessionRelative(id) },
@@ -522,13 +654,18 @@ const recordVotes = (db: Connection | null, request: CastVotesRequest, today: st
       keep,
       dropped,
       vetoes,
-      match: matched === undefined ? null : { film: matched.id, title: matched.title ?? matched.id },
+      match:
+        matched === undefined
+          ? null
+          : { film: matched.id, title: matched.title ?? matched.id },
       turnDone: turnDone(request.deck ?? answered(request), {
         votes: [...latestVotes(front, request.person)].map(([film, vote]) => ({
           film,
           vote,
         })),
-        seen: [...gesturedFilms(front)].filter(([, people]) => people.includes(request.person)).map(([film]) => film),
+        seen: [...gesturedFilms(front)]
+          .filter(([, people]) => people.includes(request.person))
+          .map(([film]) => film),
       }),
       warnings,
     }
@@ -539,15 +676,20 @@ const recordVotes = (db: Connection | null, request: CastVotesRequest, today: st
  * Session must be regenerated and what stays. One commit. */
 export const castVotes = (
   request: CastVotesRequest,
-): Effect.Effect<CastVotes, EngineError | SqliteError | GitError, EngineServices | Run> =>
+): Effect.Effect<
+  CastVotes,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const id = request.session
     const { today } = yield* Run
     const writer = yield* DataStore
     const owner = yield* sessionOwner(id)
     const author = yield* authorFor(owner)
-    return yield* writer.transactionFiles({ author, message: `vote session ${id}` }, (db) =>
-      recordVotes(db, request, today, owner),
+    return yield* writer.transactionFiles(
+      { author, message: `vote session ${id}` },
+      (db) => recordVotes(db, request, today, owner),
     )
   })
 
@@ -566,7 +708,9 @@ export interface BetRecord {
 const BetMark = Schema.Struct({
   person: Schema.String,
   film: Schema.String,
-  rating: Schema.NullOr(Schema.Finite.check(Schema.isBetween({ minimum: 0.5, maximum: 5 }))),
+  rating: Schema.NullOr(
+    Schema.Finite.check(Schema.isBetween({ minimum: 0.5, maximum: 5 })),
+  ),
   kind: Schema.Literals(['seen', 'swapped']),
   date: Schema.String,
 })
@@ -576,20 +720,28 @@ const isBetMark = Schema.is(BetMark)
 const list = (value: YamlValue | undefined) => (isSequence(value) ? value : [])
 const strings = (value: YamlValue | undefined) => list(value).map(pyStrValue)
 
-const betMarks = (version: YamlMapping) => list(version.get('bet_marks')).map(yamlToJson).filter(isBetMark)
+const betMarks = (version: YamlMapping) =>
+  list(version.get('bet_marks')).map(yamlToJson).filter(isBetMark)
 
 /** Record the Dono's Trocar and a rated Já vi on the Session itself.
  * These are the two actions whose attribution or Nota was not otherwise
  * recoverable from its versions. Re-sending a mark keeps its date. */
-export const recordBetMarks = (front: Map<string, YamlValue>, marks: ReadonlyArray<BetMark>): boolean => {
+export const recordBetMarks = (
+  front: Map<string, YamlValue>,
+  marks: ReadonlyArray<BetMark>,
+): boolean => {
   if (marks.length === 0) return false
   const versions = sessionVersions(front)
-  const bets = new Set(versions.flatMap((v) => storedBets(v).map((bet) => bet.get('id'))))
+  const bets = new Set(
+    versions.flatMap((v) => storedBets(v).map((bet) => bet.get('id'))),
+  )
   const earlier = versions.flatMap(betMarks)
   const added: YamlMapping[] = []
   for (const { person, film, kind, rating, date } of marks) {
     if (!bets.has(film)) continue
-    const previous = earlier.findLast((m) => m.person === person && m.film === film && m.kind === kind)
+    const previous = earlier.findLast(
+      (m) => m.person === person && m.film === film && m.kind === kind,
+    )
     if (previous?.rating === rating) continue
     added.push(
       new Map<string, YamlValue>([
@@ -625,7 +777,13 @@ const isSeenDrop = Schema.is(
 
 /** The Nota from when the film was on screen. A later re-rating or a
  * Nota from before the film was an Aposta cannot explain this drop. */
-const ratingForDrop = (round: BetView, person: string, film: string, since: string, until: string) =>
+const ratingForDrop = (
+  round: BetView,
+  person: string,
+  film: string,
+  since: string,
+  until: string,
+) =>
   round.db.get(
     `SELECT nota, data FROM notas
      WHERE pessoa = ? AND filme_id = ? AND tipo = 'nota' AND data BETWEEN ? AND ?
@@ -644,7 +802,12 @@ const outcomeCollector = (round: BetView) => {
   const shown = new Map<string, Map<string, string>>()
   const outcomes = new Map<string, Map<string, Outcome>>()
   const put = (person: string, film: string, outcome: Outcome) => {
-    if (!shown.get(film)?.has(person) || !Number.isFinite(Date.parse(outcome.date)) || outcome.date > round.today) return
+    if (
+      !shown.get(film)?.has(person) ||
+      !Number.isFinite(Date.parse(outcome.date)) ||
+      outcome.date > round.today
+    )
+      return
     const films = outcomes.get(person) ?? new Map<string, Outcome>()
     const previous = films.get(film)
     if (!previous || previous.date <= outcome.date) {
@@ -652,10 +815,16 @@ const outcomeCollector = (round: BetView) => {
       outcomes.set(person, films)
     }
   }
-  const putRating = (person: string, film: string, rating: number, date: string) => {
+  const putRating = (
+    person: string,
+    film: string,
+    rating: number,
+    date: string,
+  ) => {
     const scale = scaleOf(round, person)
     if (isHighRating(scale, rating)) put(person, film, { success: true, date })
-    else if (ratingStrength(scale, rating)[1] < 0) put(person, film, { success: false, date })
+    else if (ratingStrength(scale, rating)[1] < 0)
+      put(person, film, { success: false, date })
   }
   return { shown, outcomes, put, putRating }
 }
@@ -664,7 +833,12 @@ type OutcomeCollector = ReturnType<typeof outcomeCollector>
 
 /** The version's Apostas, as shown to its Presentes from its date: each
  * once per film and Presente. */
-const showBet = ({ shown }: OutcomeCollector, version: YamlMapping, attendees: ReadonlySet<string>, date: string): void => {
+const showBet = (
+  { shown }: OutcomeCollector,
+  version: YamlMapping,
+  attendees: ReadonlySet<string>,
+  date: string,
+): void => {
   for (const bet of storedBets(version)) {
     const film = pyStrValue(bet.get('id') ?? null)
     const people = shown.get(film) ?? new Map<string, string>()
@@ -684,19 +858,33 @@ const seenDropOutcomes = (
   latestSeen: ReadonlyMap<string, unknown>,
 ) =>
   Effect.gen(function* () {
-    for (const drop of list(version.get('dropped')).map(yamlToJson).filter(isSeenDrop)) {
+    for (const drop of list(version.get('dropped'))
+      .map(yamlToJson)
+      .filter(isSeenDrop)) {
       for (const person of drop.people) {
         const since = collector.shown.get(drop.id)?.get(person)
-        if (since === undefined || latestSeen.has(seenKey(person, drop.id))) continue
+        if (since === undefined || latestSeen.has(seenKey(person, drop.id)))
+          continue
         const note = yield* ratingForDrop(round, person, drop.id, since, date)
-        if (note !== undefined) collector.putRating(person, drop.id, num(note, 'nota'), text(note, 'data'))
+        if (note !== undefined)
+          collector.putRating(
+            person,
+            drop.id,
+            num(note, 'nota'),
+            text(note, 'data'),
+          )
       }
     }
   })
 
 /** The reactions to the chosen film, when it was an Aposta: a success at
  * or above the median of the Presente's scale. */
-const chosenOutcomes = (collector: OutcomeCollector, round: BetView, id: string, front: YamlMapping) =>
+const chosenOutcomes = (
+  collector: OutcomeCollector,
+  round: BetView,
+  id: string,
+  front: YamlMapping,
+) =>
   Effect.gen(function* () {
     const { shown, put } = collector
     const chosen = front.get('chosen')
@@ -751,9 +939,15 @@ const sessionOutcomes = (id: string, front: YamlMapping, round: BetView) =>
 
 /** How many acertos and fracassos each Presente of the view had in these
  * Sessions, one per film and Presente in each, without the Decaimento. */
-export const betCounts = (view: BetView, sessions: ReadonlyArray<{ readonly id: string; readonly front: YamlMapping }>) =>
+export const betCounts = (
+  view: BetView,
+  sessions: ReadonlyArray<{ readonly id: string; readonly front: YamlMapping }>,
+) =>
   Effect.gen(function* () {
-    const counts = new Map<string, { readonly successes: number; readonly failures: number }>()
+    const counts = new Map<
+      string,
+      { readonly successes: number; readonly failures: number }
+    >()
     for (const { id, front } of sessions)
       for (const [person, films] of yield* sessionOutcomes(id, front, view)) {
         const { successes, failures } = counts.get(person) ?? {
@@ -790,7 +984,11 @@ export const readBetRecord = (round: Round, currentSession?: string) =>
           misses: 0,
         }
         for (const { success, date } of films.values()) {
-          const weight = ratingDecay(date, round.today, round.weights.rating_decay)
+          const weight = ratingDecay(
+            date,
+            round.today,
+            round.weights.rating_decay,
+          )
           if (success) {
             successes += weight
             hits += 1
@@ -858,7 +1056,8 @@ export const tonightOf = (front: YamlMapping): Tonight | null => {
   const voters = sessionVoters(front)
   const waiting = sessionAttendees(front).filter((slug) => !voters.has(slug))
   const confirmed = storedTonight(front)
-  if (confirmed !== null) return { ...confirmed, confirmed: true, waiting, allYes: [] }
+  if (confirmed !== null)
+    return { ...confirmed, confirmed: true, waiting, allYes: [] }
   const screen = shownFilms(currentVersion(front))
   const { keep } = leaving(front, screen)
   const allYes = allYesOf(front, keep)
@@ -877,7 +1076,11 @@ export const tonightOf = (front: YamlMapping): Tonight | null => {
  * film with the most yes, a tie by the screen's order (#1529). Before any
  * Voto, the first of the screen; once there are Votos, never a film nobody
  * said yes to. */
-const suggestionOf = (front: YamlMapping, keep: ReadonlyArray<string>, allYes: ReadonlyArray<string>): string | undefined => {
+const suggestionOf = (
+  front: YamlMapping,
+  keep: ReadonlyArray<string>,
+  allYes: ReadonlyArray<string>,
+): string | undefined => {
   if (allYes[0] !== undefined) return allYes[0]
   if (sessionVoters(front).size === 0) return keep[0]
   return mostYes(front)?.id
@@ -885,7 +1088,10 @@ const suggestionOf = (front: YamlMapping, keep: ReadonlyArray<string>, allYes: R
 
 /** The films of `keep` (in its order) every Presente's standing Votos say
  * yes to; none with a single Presente. */
-const allYesOf = (front: YamlMapping, keep: ReadonlyArray<string>): ReadonlyArray<string> => {
+const allYesOf = (
+  front: YamlMapping,
+  keep: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
   const attendees = sessionAttendees(front)
   if (attendees.length < 2) return []
   const votes = attendees.map((slug) => latestVotes(front, slug))
@@ -893,7 +1099,9 @@ const allYesOf = (front: YamlMapping, keep: ReadonlyArray<string>): ReadonlyArra
 }
 
 /** Tonight's film of a Session, read from its file. */
-export const sessionTonight = (session: string): Effect.Effect<Tonight | null, EngineError, EngineServices> =>
+export const sessionTonight = (
+  session: string,
+): Effect.Effect<Tonight | null, EngineError, EngineServices> =>
   Effect.map(readSession(session), ({ frontmatter }) => tonightOf(frontmatter))
 
 export interface ConfirmTonightRequest {
@@ -924,7 +1132,10 @@ const byAttendingOwner = <A, E, R>(
   ) => Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
-    const owner = yield* attendingOwner((yield* readSession(id)).frontmatter, action)
+    const owner = yield* attendingOwner(
+      (yield* readSession(id)).frontmatter,
+      action,
+    )
     const writer = yield* DataStore
     return yield* writer.transaction({ author: authorOf(owner), message }, () =>
       Effect.gen(function* () {
@@ -940,7 +1151,11 @@ const byAttendingOwner = <A, E, R>(
  * replaces the film. One commit, by her. */
 export const confirmTonight = (
   request: ConfirmTonightRequest,
-): Effect.Effect<ConfirmTonight, EngineError | SqliteError | GitError, EngineServices | Run> =>
+): Effect.Effect<
+  ConfirmTonight,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const id = request.session
     const { today } = yield* Run
@@ -954,8 +1169,14 @@ export const confirmTonight = (
         Effect.gen(function* () {
           const screen = shownFilms(currentVersion(front))
           const film = screen.find((f) => f.id === request.film)
-          if (film === undefined || !leaving(front, screen).keep.includes(film.id))
-            return yield* engineError('invalid_usage', `${request.film} não está mais na lista da Sessão ${id}`)
+          if (
+            film === undefined ||
+            !leaving(front, screen).keep.includes(film.id)
+          )
+            return yield* engineError(
+              'invalid_usage',
+              `${request.film} não está mais na lista da Sessão ${id}`,
+            )
           const result: ConfirmTonight = {
             session: { id, file: sessionRelative(id) },
             film: film.id,
@@ -991,7 +1212,11 @@ export interface ReopenVotes {
  * match again. One commit, by her. */
 export const reopenVotes = (request: {
   readonly session: string
-}): Effect.Effect<ReopenVotes, EngineError | SqliteError | GitError, EngineServices | Run> =>
+}): Effect.Effect<
+  ReopenVotes,
+  EngineError | SqliteError | GitError,
+  EngineServices | Run
+> =>
   Effect.gen(function* () {
     const id = request.session
     return yield* byAttendingOwner(
@@ -1003,9 +1228,15 @@ export const reopenVotes = (request: {
         Effect.gen(function* () {
           const confirmed = storedTonight(front)
           if (confirmed === null)
-            return yield* engineError('invalid_usage', `os Votos da Sessão ${id} estão abertos`, 'votes_open')
+            return yield* engineError(
+              'invalid_usage',
+              `os Votos da Sessão ${id} estão abertos`,
+              'votes_open',
+            )
           front.delete('tonight')
-          front.set('match_undone', [...new Set([...undoneMatches(front), confirmed.film])])
+          front.set('match_undone', [
+            ...new Set([...undoneMatches(front), confirmed.film]),
+          ])
           yield* writeSession(id, front, session.body)
           const result: ReopenVotes = {
             session: { id, file: sessionRelative(id) },

@@ -12,7 +12,9 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 const DOS_DATE = 0x21
 
 /** A ZIP of the members, in their order. */
-export const zipStored = (members: readonly { readonly name: string; readonly content: Uint8Array }[]): Buffer => {
+export const zipStored = (
+  members: readonly { readonly name: string; readonly content: Uint8Array }[],
+): Buffer => {
   const locals: Buffer[] = []
   const centrals: Buffer[] = []
   let offset = 0
@@ -94,7 +96,9 @@ const CP437_HIGH =
 export const decodeName = (bytes: Uint8Array, utf8: boolean): string => {
   const text = utf8
     ? new TextDecoder('utf-8').decode(bytes)
-    : Array.from(bytes, (b) => (b < 0x80 ? String.fromCharCode(b) : (CP437_HIGH[b - 0x80] ?? ''))).join('')
+    : Array.from(bytes, (b) =>
+        b < 0x80 ? String.fromCharCode(b) : (CP437_HIGH[b - 0x80] ?? ''),
+      ).join('')
   // zipfile cuts a name at its first NUL.
   const nul = text.indexOf('\0')
   return nul === -1 ? text : text.slice(0, nul)
@@ -104,9 +108,11 @@ export const decodeName = (bytes: Uint8Array, utf8: boolean): string => {
 const findEnd = (data: Buffer): number => {
   if (data.length < EOCD_SIZE) throw badZip('File is not a zip file')
   const last = data.length - EOCD_SIZE
-  if (data.readUInt32LE(last) === EOCD && data.readUInt16LE(last + 20) === 0) return last
+  if (data.readUInt32LE(last) === EOCD && data.readUInt16LE(last + 20) === 0)
+    return last
   const from = Math.max(0, data.length - MAX_COMMENT - EOCD_SIZE)
-  for (let at = last; at >= from; at--) if (data.readUInt32LE(at) === EOCD) return at
+  for (let at = last; at >= from; at--)
+    if (data.readUInt32LE(at) === EOCD) return at
   throw badZip('File is not a zip file')
 }
 
@@ -128,13 +134,17 @@ export class Zip {
     const entries: Entry[] = []
     let at = end - size
     while (at < end) {
-      if (at + 46 > data.length || data.readUInt32LE(at) !== CENTRAL) throw badZip('Bad magic number for central directory')
+      if (at + 46 > data.length || data.readUInt32LE(at) !== CENTRAL)
+        throw badZip('Bad magic number for central directory')
       const flags = data.readUInt16LE(at + 8)
       const nameLength = data.readUInt16LE(at + 28)
       const extraLength = data.readUInt16LE(at + 30)
       const commentLength = data.readUInt16LE(at + 32)
       entries.push({
-        name: decodeName(data.subarray(at + 46, at + 46 + nameLength), (flags & 0x800) !== 0),
+        name: decodeName(
+          data.subarray(at + 46, at + 46 + nameLength),
+          (flags & 0x800) !== 0,
+        ),
         flags,
         method: data.readUInt16LE(at + 10),
         crc: data.readUInt32LE(at + 16),
@@ -155,7 +165,8 @@ export class Zip {
   /** `read(name)`: the member's bytes, from the last entry of that name. */
   read(name: string): Buffer {
     const entry = this.byName.get(name)
-    if (entry === undefined) throw badZip(`There is no item named ${pyReprStr(name)} in the archive`)
+    if (entry === undefined)
+      throw badZip(`There is no item named ${pyReprStr(name)} in the archive`)
     return this.readEntry(entry)
   }
 
@@ -171,21 +182,34 @@ export class Zip {
   private readEntry(entry: Entry): Buffer {
     const data = this.data
     const at = entry.headerOffset
-    if (at + 30 > data.length || data.readUInt32LE(at) !== LOCAL) throw badZip('Bad magic number for file header')
+    if (at + 30 > data.length || data.readUInt32LE(at) !== LOCAL)
+      throw badZip('Bad magic number for file header')
     const nameLength = data.readUInt16LE(at + 26)
     const extraLength = data.readUInt16LE(at + 28)
-    const headerName = decodeName(data.subarray(at + 30, at + 30 + nameLength), (entry.flags & 0x800) !== 0)
+    const headerName = decodeName(
+      data.subarray(at + 30, at + 30 + nameLength),
+      (entry.flags & 0x800) !== 0,
+    )
     if (headerName !== entry.name)
-      throw badZip(`File name in directory ${pyReprStr(entry.name)} and header ${pyReprStr(headerName)} differ.`)
+      throw badZip(
+        `File name in directory ${pyReprStr(entry.name)} and header ${pyReprStr(headerName)} differ.`,
+      )
     if (entry.flags & 0x1)
-      throw new ZipError('runtime', `File ${pyReprStr(entry.name)} is encrypted, password required for extraction`)
+      throw new ZipError(
+        'runtime',
+        `File ${pyReprStr(entry.name)} is encrypted, password required for extraction`,
+      )
     const start = at + 30 + nameLength + extraLength
     const raw = data.subarray(start, start + entry.compressedSize)
     let content: Buffer
     if (entry.method === 0) content = Buffer.from(raw)
     else if (entry.method === 8) content = inflateRawSync(raw)
-    else throw new Error('NotImplementedError: That compression method is not supported')
-    if (crc32(content) !== entry.crc) throw badZip(`Bad CRC-32 for file ${pyReprStr(entry.name)}`)
+    else
+      throw new Error(
+        'NotImplementedError: That compression method is not supported',
+      )
+    if (crc32(content) !== entry.crc)
+      throw badZip(`Bad CRC-32 for file ${pyReprStr(entry.name)}`)
     return content
   }
 }
@@ -210,5 +234,7 @@ export const readUpload = (path: string): Effect.Effect<Upload, EngineError> =>
           original: basename(path),
           content: readFileSync(path),
         }))
-      : Effect.fail(engineError('missing_file', `arquivo não encontrado: ${path}`)),
+      : Effect.fail(
+          engineError('missing_file', `arquivo não encontrado: ${path}`),
+        ),
   )

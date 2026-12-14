@@ -43,9 +43,24 @@ import {
 import { type SessionLinkSearch, ownVotePath } from '#/content/paths'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
 import { serverEnv } from './server-env'
-import { signedSession, linkAttendee, closedSessionLink, issueSessionLink, joinCodeFor, resolveSessionLink, type WantedList } from './session-link'
+import {
+  signedSession,
+  linkAttendee,
+  closedSessionLink,
+  issueSessionLink,
+  joinCodeFor,
+  resolveSessionLink,
+  type WantedList,
+} from './session-link'
 import type { FilmActionCommand, ShowActionCommand } from '#/content/gallery'
-import { type Result, authorize, identity, isResult, destination, failureOf } from './form-post'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 import {
   parseFilmAction,
   TODAY,
@@ -64,10 +79,21 @@ import {
   type ShowDone,
 } from '#/content/person-action'
 import type { Owner } from './owners'
-import { appPeople, type People, ownerAuthor, type Owner as ShowProgressOwner } from './people'
+import {
+  appPeople,
+  type People,
+  ownerAuthor,
+  type Owner as ShowProgressOwner,
+} from './people'
 import { shelfFilmIds } from '#/content/gallery-search'
-import type { PairwiseAnswerCommand, VotesCommand } from '#/content/session-link'
-import type { PairwiseDecisionCommand, ReplyCommand } from '#/content/session-mutations'
+import type {
+  PairwiseAnswerCommand,
+  VotesCommand,
+} from '#/content/session-link'
+import type {
+  PairwiseDecisionCommand,
+  ReplyCommand,
+} from '#/content/session-mutations'
 import type { ReplyRefusal, SessionNotice } from '#/content/owner'
 import { ownNominatePath } from '#/content/catalog-search'
 import { appNotes, type Note, type Notes } from './operations'
@@ -85,7 +111,14 @@ import {
   voteBatch,
   voteDeck,
 } from './session-votes'
-import { pageReading, type PageReading, sessionPage, sessionsFromEngine, type Sessions, type SessionItem } from './sessions'
+import {
+  pageReading,
+  type PageReading,
+  sessionPage,
+  sessionsFromEngine,
+  type Sessions,
+  type SessionItem,
+} from './sessions'
 import { cartazWanted } from './lists'
 
 // The Notas de conteúdo of one film (#639), for the section that loads them when it opens: the film sheet of the Link
@@ -101,8 +134,13 @@ export type NotesAsker = {
 
 /** The film's notes, or null: the asker may not, or the engine refused
  * (a film out of the Catálogo). */
-async function contentNotesFor(engine: Engine, film: string, { owner, link, database }: NotesAsker): Promise<ContentNotes | null> {
-  if (!owner && (link === null || signedSession(link, database) === null)) return null
+async function contentNotesFor(
+  engine: Engine,
+  film: string,
+  { owner, link, database }: NotesAsker,
+): Promise<ContentNotes | null> {
+  if (!owner && (link === null || signedSession(link, database) === null))
+    return null
   const outcome = await engine.run(contentNotes({ film }))
   if (outcome.exitCode === 0) return outcome.output
   logEngineError(outcome)
@@ -110,7 +148,10 @@ async function contentNotesFor(engine: Engine, film: string, { owner, link, data
 }
 
 /** `contentNotesFor`, for the app. */
-export const appContentNotes = (film: string, asker: Omit<NotesAsker, 'database'>) =>
+export const appContentNotes = (
+  film: string,
+  asker: Omit<NotesAsker, 'database'>,
+) =>
   contentNotesFor(appEngine(), film, {
     ...asker,
     database: serverEnv().AUTH_DATABASE_PATH,
@@ -137,7 +178,10 @@ const NOTICES: Record<FilmAction['kind'], FilmNotice> = {
 const rating = (r: number) => `${r}/10`
 
 /** A Nota: a new one is a watch of today (#1742), whose form changes the day; one that replaces another edits it. */
-function rateActions(action: Extract<FilmAction, { kind: 'rate' }>, film: string): PersonAction[] {
+function rateActions(
+  action: Extract<FilmAction, { kind: 'rate' }>,
+  film: string,
+): PersonAction[] {
   if (action.replaces !== undefined)
     return [
       {
@@ -160,7 +204,10 @@ function rateActions(action: Extract<FilmAction, { kind: 'rate' }>, film: string
 }
 
 /** A Declarado on the film, new or replacing hers. */
-function stateActions(action: Extract<FilmAction, { kind: 'state' }>, film: string): PersonAction[] {
+function stateActions(
+  action: Extract<FilmAction, { kind: 'state' }>,
+  film: string,
+): PersonAction[] {
   if (action.replaces !== undefined)
     return [
       {
@@ -209,11 +256,20 @@ function personActions(action: FilmAction, film: string): PersonAction[] {
 /** Runs the actions in turn, stopping at the first refusal. A Nota that
  * replaces one out of her file (an import's) cannot edit it: it is a new
  * Nota, today's, which wins. */
-async function run(people: People, owner: Owner, action: FilmAction, film: string): Promise<Outcome<PersonDone>> {
+async function run(
+  people: People,
+  owner: Owner,
+  action: FilmAction,
+  film: string,
+): Promise<Outcome<PersonDone>> {
   let done: Outcome<PersonDone> = { exitCode: 0, output: 'igual' }
   for (const step of personActions(action, film)) {
     done = await people.act(owner.person, step, owner)
-    if (done.exitCode !== 0 && done.output.error.code === 'unknown_seen' && action.kind === 'rate')
+    if (
+      done.exitCode !== 0 &&
+      done.output.error.code === 'unknown_seen' &&
+      action.kind === 'rate'
+    )
       return run(people, owner, { ...action, replaces: undefined }, film)
     if (done.exitCode !== 0) return done
   }
@@ -223,7 +279,8 @@ async function run(people: People, owner: Owner, action: FilmAction, film: strin
 function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
   const { code } = outcome.output.error
   if (code === 'invalid_usage') return 'pedido'
-  if (code.startsWith('unknown_') || code.startsWith('ambiguous_')) return 'item'
+  if (code.startsWith('unknown_') || code.startsWith('ambiguous_'))
+    return 'item'
   logEngineError(outcome)
   return failureOf(outcome)
 }
@@ -241,7 +298,8 @@ async function filmAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const back = (query: string) => destination(`/filme/${encodeURIComponent(film)}?${query}`)
+  const back = (query: string) =>
+    destination(`/filme/${encodeURIComponent(film)}?${query}`)
   const action = parseFilmAction(request.data)
   if (action === null) return back('erro=pedido')
   const outcome = await run(people, poster, action, film)
@@ -252,7 +310,10 @@ async function filmAction(
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveFilmAction = async (request: FilmActionCommand, film: string) => {
+export const serveFilmAction = async (
+  request: FilmActionCommand,
+  film: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return filmAction(request, film, owner, appPeople(), origin)
 }
@@ -260,13 +321,17 @@ export const serveFilmAction = async (request: FilmActionCommand, film: string) 
 // The posters of the films a Catálogo search found (#924), for the small cover of each result row. Server only.
 
 /** The posters of `films` by id; none where TMDB has none or fails. */
-const searchCovers = async (run: Engine['run'], films: readonly string[]): Promise<Readonly<Record<string, string | null>>> => {
+const searchCovers = async (
+  run: Engine['run'],
+  films: readonly string[],
+): Promise<Readonly<Record<string, string | null>>> => {
   const covers = await run(filmCovers({ films }))
   return covers.exitCode === 0 ? covers.output : {}
 }
 
 /** `searchCovers` on the app's engine. */
-export const appSearchCovers = (films: readonly string[]) => searchCovers(appEngine().run, films)
+export const appSearchCovers = (films: readonly string[]) =>
+  searchCovers(appEngine().run, films)
 
 // The film page (#472): what `/filme/<id>` shows, from the engine's `filmPage`, with the logged-in Dono's own Fatos
 // and Nota prevista (nobody logged in reads the Catálogo's part alone, #1175), and "Amigos que viram"
@@ -276,8 +341,15 @@ export const appSearchCovers = (films: readonly string[]) => searchCovers(appEng
 /** The page of film `id` for `viewer`, or the Catálogo's part alone
  * without one (#1175); `unknown` when the Catálogo does not have it, null
  * when the engine failed (logged). */
-async function filmPageFor(run: Engine['run'], id: string, viewer: string | null): Promise<FilmPage | 'unknown' | null> {
-  const outcome = viewer === null ? await run(filmPage({ id })) : await run(filmPage({ id, viewer }), { owner: viewer })
+async function filmPageFor(
+  run: Engine['run'],
+  id: string,
+  viewer: string | null,
+): Promise<FilmPage | 'unknown' | null> {
+  const outcome =
+    viewer === null
+      ? await run(filmPage({ id }))
+      : await run(filmPage({ id, viewer }), { owner: viewer })
   if (outcome.exitCode === 0) return outcome.output
   if (outcome.output.error.code === 'unknown_target') return 'unknown'
   logEngineError(outcome)
@@ -286,11 +358,16 @@ async function filmPageFor(run: Engine['run'], id: string, viewer: string | null
 
 /** The page for the app: the process's engine, the logged-in Dono or
  * nobody. */
-export const appFilmPage = (id: string, owner: Owner | null) => filmPageFor(appEngine().run, id, owner?.person ?? null)
+export const appFilmPage = (id: string, owner: Owner | null) =>
+  filmPageFor(appEngine().run, id, owner?.person ?? null)
 
 /** What the Pessoas `viewer` follows left public about film `id`; null
  * when the engine failed (logged). */
-async function friendsWatchedFor(run: Engine['run'], id: string, viewer: string): Promise<FriendsWatched | null> {
+async function friendsWatchedFor(
+  run: Engine['run'],
+  id: string,
+  viewer: string,
+): Promise<FriendsWatched | null> {
   const outcome = await run(friendsWatched({ film: id, viewer }))
   if (outcome.exitCode === 0) return outcome.output
   logEngineError(outcome)
@@ -299,11 +376,15 @@ async function friendsWatchedFor(run: Engine['run'], id: string, viewer: string)
 
 /** "Amigos que viram" for the app: the process's engine, the logged-in
  * Dono. */
-export const appFriendsWatched = (id: string, owner: Owner) => friendsWatchedFor(appEngine().run, id, owner.person)
+export const appFriendsWatched = (id: string, owner: Owner) =>
+  friendsWatchedFor(appEngine().run, id, owner.person)
 
 /** Where to watch film `id` in Brazil (#990); null when TMDB did not
  * answer, does not know the film, or the engine failed (logged). */
-async function watchProvidersFor(run: Engine['run'], id: string): Promise<WatchProviders | null> {
+async function watchProvidersFor(
+  run: Engine['run'],
+  id: string,
+): Promise<WatchProviders | null> {
   const outcome = await run(watchProviders({ film: id }))
   if (outcome.exitCode === 0) return outcome.output.watchProviders
   if (outcome.output.error.code !== 'unknown_target') logEngineError(outcome)
@@ -311,7 +392,8 @@ async function watchProvidersFor(run: Engine['run'], id: string): Promise<WatchP
 }
 
 /** Onde assistir for the app: the process's engine. */
-export const appWatchProviders = (id: string) => watchProvidersFor(appEngine().run, id)
+export const appWatchProviders = (id: string) =>
+  watchProvidersFor(appEngine().run, id)
 
 /** How many Listas the film page names before "Ver todas" (#1174). */
 const FILM_PAGE_LISTS = 5
@@ -325,7 +407,11 @@ export type FilmSocial = {
 
 /** "Em N Listas" and "Nos Favoritos de" of film `id` for `viewer`; null
  * when the engine failed (logged). */
-async function filmSocialFor(run: Engine['run'], id: string, viewer: string | null): Promise<FilmSocial | null> {
+async function filmSocialFor(
+  run: Engine['run'],
+  id: string,
+  viewer: string | null,
+): Promise<FilmSocial | null> {
   const [lists, favorites] = await Promise.all([
     run(listsWithFilm({ film: id, viewer, pageSize: FILM_PAGE_LISTS })),
     run(favoritedBy({ film: id, viewer })),
@@ -342,12 +428,18 @@ async function filmSocialFor(run: Engine['run'], id: string, viewer: string | nu
 }
 
 /** The film's social block for the app: the process's engine. */
-export const appFilmSocial = (id: string, viewer: string | null) => filmSocialFor(appEngine().run, id, viewer)
+export const appFilmSocial = (id: string, viewer: string | null) =>
+  filmSocialFor(appEngine().run, id, viewer)
 
 /** A page of every public Lista with film `id` that `viewer` may see
  * (#1174); `unknown` out of the Catálogo, null when the engine failed
  * (logged). */
-async function filmListsFor(run: Engine['run'], id: string, viewer: string | null, page: number): Promise<ListsWithFilm | 'unknown' | null> {
+async function filmListsFor(
+  run: Engine['run'],
+  id: string,
+  viewer: string | null,
+  page: number,
+): Promise<ListsWithFilm | 'unknown' | null> {
   const outcome = await run(listsWithFilm({ film: id, viewer, page }))
   if (outcome.exitCode !== 0) {
     logEngineError(outcome)
@@ -357,7 +449,8 @@ async function filmListsFor(run: Engine['run'], id: string, viewer: string | nul
 }
 
 /** The page of the film's Listas for the app. */
-export const appFilmLists = (id: string, viewer: string | null, page: number) => filmListsFor(appEngine().run, id, viewer, page)
+export const appFilmLists = (id: string, viewer: string | null, page: number) =>
+  filmListsFor(appEngine().run, id, viewer, page)
 
 // The name page (#474): what `/nome/<id>` shows, from the engine's `namePage`, with the logged-in Dono's marks on
 // each film, and the posters of the films its shelves show (#1368).
@@ -365,8 +458,15 @@ export const appFilmLists = (id: string, viewer: string | null, page: number) =>
 /** The page of name `id` for `viewer`, or the Catálogo's part alone
  * without one (#1633); `unknown` when the Catálogo does not have it, null
  * when the engine failed (logged). */
-async function namePageFor(run: Engine['run'], id: string, viewer: string | null): Promise<NamePage | 'unknown' | null> {
-  const outcome = viewer === null ? await run(namePage({ id })) : await run(namePage({ id, viewer }), { owner: viewer })
+async function namePageFor(
+  run: Engine['run'],
+  id: string,
+  viewer: string | null,
+): Promise<NamePage | 'unknown' | null> {
+  const outcome =
+    viewer === null
+      ? await run(namePage({ id }))
+      : await run(namePage({ id, viewer }), { owner: viewer })
   if (outcome.exitCode === 0) return outcome.output
   if (outcome.output.error.code === 'unknown_target') return 'unknown'
   logEngineError(outcome)
@@ -381,7 +481,11 @@ interface NameRead {
 }
 
 /** The page and its shelves' posters; `unknown` as `namePageFor`. */
-async function nameReadFor(run: Engine['run'], id: string, viewer: string | null): Promise<NameRead | 'unknown'> {
+async function nameReadFor(
+  run: Engine['run'],
+  id: string,
+  viewer: string | null,
+): Promise<NameRead | 'unknown'> {
   const page = await namePageFor(run, id, viewer)
   if (page === 'unknown') return page
   if (page === null) return { page, covers: {} }
@@ -391,18 +495,29 @@ async function nameReadFor(run: Engine['run'], id: string, viewer: string | null
 
 /** The page for the app: the process's engine, the logged-in Dono or
  * nobody. */
-export const appNamePage = (id: string, owner: Owner | null) => nameReadFor(appEngine().run, id, owner?.person ?? null)
+export const appNamePage = (id: string, owner: Owner | null) =>
+  nameReadFor(appEngine().run, id, owner?.person ?? null)
 
 // How a Nota prevista came about (#651), for the panel its line opens on the Cartaz and in the film sheet. Server
 // only. A Dono may ask for any Pessoa, as her Cartaz shows everyone's; the Link da Sessão only for the Presente it
 // names, as its sheet shows her own.
 
-const mayAsk = async (engine: Engine, person: string, { owner, link, database }: NotesAsker) =>
-  owner || (link !== null && (await linkAttendee(link, engine, database)) === person)
+const mayAsk = async (
+  engine: Engine,
+  person: string,
+  { owner, link, database }: NotesAsker,
+) =>
+  owner ||
+  (link !== null && (await linkAttendee(link, engine, database)) === person)
 
 /** The breakdown, or null: the asker may not, or the engine refused (a
  * film out of the Catálogo). */
-async function breakdownFor(engine: Engine, person: string, film: string, asker: NotesAsker): Promise<PredictionBreakdown | null> {
+async function breakdownFor(
+  engine: Engine,
+  person: string,
+  film: string,
+  asker: NotesAsker,
+): Promise<PredictionBreakdown | null> {
   if (!(await mayAsk(engine, person, asker))) return null
   const outcome = await engine.run(predictionBreakdown({ person, film }))
   if (outcome.exitCode === 0) return outcome.output
@@ -411,7 +526,11 @@ async function breakdownFor(engine: Engine, person: string, film: string, asker:
 }
 
 /** `breakdownFor`, for the app. */
-export const appPredictionBreakdown = (person: string, film: string, asker: Omit<NotesAsker, 'database'>) =>
+export const appPredictionBreakdown = (
+  person: string,
+  film: string,
+  asker: Omit<NotesAsker, 'database'>,
+) =>
   breakdownFor(appEngine(), person, film, {
     ...asker,
     database: serverEnv().AUTH_DATABASE_PATH,
@@ -470,7 +589,10 @@ export type UnreadAddition = {
 
 /** What an understood list filter takes out ("sem Animação" is
  * "animação"), or null when it also includes or is "só de uma tag". */
-const excludedOf = (item: { readonly label: string; readonly request: { readonly filters?: { readonly include?: unknown } } }): string[] | null => {
+const excludedOf = (item: {
+  readonly label: string
+  readonly request: { readonly filters?: { readonly include?: unknown } }
+}): string[] | null => {
   const { filters } = item.request
   if (!filters || filters.include || !item.label.startsWith('sem ')) return null
   return item.label
@@ -485,11 +607,17 @@ const UNREAD_FIELDS = [...ADDITION_FIELDS, 'filters'] as const
 
 /** The Cartaz as `viewer` (the logged-in Dono's slug) sees it: she is
  * "Você". */
-function billboardsFromEngine(engine: Engine, viewer: string | null = null): Billboards {
+function billboardsFromEngine(
+  engine: Engine,
+  viewer: string | null = null,
+): Billboards {
   const run = engine.run
   return {
     async model(id) {
-      const made = await run(billboard({ session: id }), viewer === null ? {} : { owner: viewer })
+      const made = await run(
+        billboard({ session: id }),
+        viewer === null ? {} : { owner: viewer },
+      )
       if (made.exitCode !== 0) return made
       return {
         exitCode: 0,
@@ -500,7 +628,10 @@ function billboardsFromEngine(engine: Engine, viewer: string | null = null): Bil
       }
     },
     async unread(addition, owner) {
-      const read = await run(readRequest({ text: addition, fields: UNREAD_FIELDS }), { owner })
+      const read = await run(
+        readRequest({ text: addition, fields: UNREAD_FIELDS }),
+        { owner },
+      )
       if (read.exitCode !== 0) {
         logEngineError(read)
         return { words: [], filters: [], excluded: [] }
@@ -511,21 +642,26 @@ function billboardsFromEngine(engine: Engine, viewer: string | null = null): Bil
       return {
         words: notUnderstood,
         filters: filters.map((item) => item.words),
-        excluded: excluded.every((names) => names !== null) ? [...new Set(excluded.flat())] : [],
+        excluded: excluded.every((names) => names !== null)
+          ? [...new Set(excluded.flat())]
+          : [],
       }
     },
     async answer(id, text, owner, options = {}) {
       // Each engine call in a function of its own, so `Server-Timing`
       // names it (#1084): `replyMarks`, `replyAddition`, `redoRequest`,
       // `redoList`.
-      const replyMarks = () => run(answerBillboard({ session: id, text }), { owner })
+      const replyMarks = () =>
+        run(answerBillboard({ session: id, text }), { owner })
       const reply = await replyMarks()
       if (reply.exitCode !== 0) return { ...reply, stage: 'answer' }
-      const { keep, moods, panel, dropped, warnings, addition, comments } = reply.output
+      const { keep, moods, panel, dropped, warnings, addition, comments } =
+        reply.output
       const { bringBack } = reply.output
       // "Tirar animação e refazer" applies the list filters too (#1411).
       const fields = options.filters ? UNREAD_FIELDS : ADDITION_FIELDS
-      const replyAddition = (words: string) => run(readRequest({ text: words, fields }), { owner })
+      const replyAddition = (words: string) =>
+        run(readRequest({ text: words, fields }), { owner })
       const read = addition === null ? null : await replyAddition(addition)
       if (read !== null && read.exitCode !== 0) logEngineError(read)
       const reading = read?.exitCode === 0 ? read.output : null
@@ -538,8 +674,14 @@ function billboardsFromEngine(engine: Engine, viewer: string | null = null): Bil
       // an acrescentar with nothing understood and no film dropped does not
       // redo. The MCP keeps `answerBillboard`'s own `regenerate`, since
       // there Claude reads the acrescentar.
-      const regenerate = dropped.length > 0 || moods !== null || bringBack.length > 0 || panel !== null || (reading?.understood.length ?? 0) > 0
-      if (!regenerate) return { exitCode: 0, output: { regenerated: false, note: note() } }
+      const regenerate =
+        dropped.length > 0 ||
+        moods !== null ||
+        bringBack.length > 0 ||
+        panel !== null ||
+        (reading?.understood.length ?? 0) > 0
+      if (!regenerate)
+        return { exitCode: 0, output: { regenerated: false, note: note() } }
       const redoRequest = () => run(sessionRedoRequest(id))
       const asked = await redoRequest()
       if (asked.exitCode !== 0) return { ...asked, stage: 'redo' }
@@ -548,7 +690,8 @@ function billboardsFromEngine(engine: Engine, viewer: string | null = null): Bil
         ...(moods !== null && { moods: [...moods] }),
         ...(panel !== null && { panel }),
       }
-      const redoList = (request: Parameters<typeof recommendSession>[0]) => run(recommendSession(request), { owner })
+      const redoList = (request: Parameters<typeof recommendSession>[0]) =>
+        run(recommendSession(request), { owner })
       const redone = await redoList({
         ...(reading ? withAddition(chosen, reading.request) : chosen),
         keep: [keep.join(',')],
@@ -607,11 +750,17 @@ export async function cartazPage(
   billboards: Billboards,
   notes: Notes,
 ): Promise<CartazPage | 'unknown' | null> {
-  const [session, made] = await Promise.all([sessionPage(id, sessions), billboards.model(id)])
+  const [session, made] = await Promise.all([
+    sessionPage(id, sessions),
+    billboards.model(id),
+  ])
   if (session === null || session === 'unknown') return session
   if (made.exitCode !== 0) logEngineError(made)
   const recalled = notes.recall(note)
-  const warnings = [...(recalled?.warnings ?? []), ...(made.exitCode === 0 ? made.output.warnings : [])]
+  const warnings = [
+    ...(recalled?.warnings ?? []),
+    ...(made.exitCode === 0 ? made.output.warnings : []),
+  ]
   logSetupWarnings(warnings)
   return {
     session,
@@ -636,7 +785,10 @@ function logSetupWarnings(warnings: readonly string[]) {
 }
 
 /** Why the reply was refused. */
-function billboardRefusalOf(outcome: { output: ErrorOutput }, stage: 'answer' | 'redo' | undefined): ReplyRefusal {
+function billboardRefusalOf(
+  outcome: { output: ErrorOutput },
+  stage: 'answer' | 'redo' | undefined,
+): ReplyRefusal {
   const { code } = outcome.output.error
   if (stage === 'answer' && code === 'invalid_usage') return 'texto'
   if (code === 'closed_session') return 'fechada'
@@ -652,7 +804,11 @@ const repliedVersion = (text: string): number | null => {
 
 /** The page's query that asks about the acrescentar's words the reading
  * does not take (`erro=leitura`), or null when there is none to ask. */
-async function unreadQuery(addition: string | undefined | null, owner: string, billboards: Billboards): Promise<string | null> {
+async function unreadQuery(
+  addition: string | undefined | null,
+  owner: string,
+  billboards: Billboards,
+): Promise<string | null> {
   if (typeof addition !== 'string' || addition.trim() === '') return null
   if (!billboards.unread) return null
   const { words, filters, excluded } = await billboards.unread(addition, owner)
@@ -679,21 +835,34 @@ export async function replyAction(
   const page = `/sessoes/${encodeURIComponent(id)}`
   const { text, addition, confirmed } = request.data
   // Only the header: nothing was marked.
-  if (typeof text !== 'string' || !text.trim().includes('\n')) return destination(`${page}?erro=nada`)
+  if (typeof text !== 'string' || !text.trim().includes('\n'))
+    return destination(`${page}?erro=nada`)
   // An acrescentar with words the reading does not take stops here, before
   // anything is recorded, until the Dono sends it as it is (#272) or
   // applies the exclusion it read (`filtros`, #1411).
-  const asked = await unreadQuery(confirmed === 'sim' || confirmed === 'filtros' ? null : addition, poster.person, billboards)
+  const asked = await unreadQuery(
+    confirmed === 'sim' || confirmed === 'filtros' ? null : addition,
+    poster.person,
+    billboards,
+  )
   if (asked !== null) return destination(`${page}?${asked}`)
   // A form sends its line breaks as CRLF.
-  const done = await billboards.answer(id, text.replaceAll('\r\n', '\n'), poster.person, { filters: confirmed === 'filtros' })
-  if (done.exitCode !== 0) return destination(`${page}?erro=${billboardRefusalOf(done, done.stage)}`)
+  const done = await billboards.answer(
+    id,
+    text.replaceAll('\r\n', '\n'),
+    poster.person,
+    { filters: confirmed === 'filtros' },
+  )
+  if (done.exitCode !== 0)
+    return destination(`${page}?erro=${billboardRefusalOf(done, done.stage)}`)
   const feito: SessionNotice = done.output.regenerated ? 'regerada' : 'anotada'
   const token = notes.remember(done.output.note)
   // The version she answered: "Refeito" counts from it (#1092), also
   // when another Dono's reply made a version in between.
   const since = done.output.regenerated ? repliedVersion(text) : null
-  return destination(`${page}?feito=${feito}${token ? `&nota=${token}` : ''}${since === null ? '' : `&desde=${since}`}`)
+  return destination(
+    `${page}?feito=${feito}${token ? `&nota=${token}` : ''}${since === null ? '' : `&desde=${since}`}`,
+  )
 }
 
 // --- the app's -----------------------------------------------------------------
@@ -720,30 +889,52 @@ async function withOpenSessionLinks(
     joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
     voteLink: sessionLink && attends ? ownVotePath(sessionLink, viewer) : null,
     voted,
-    nominateLink: sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
+    nominateLink:
+      sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
   }
 }
 
-export async function appCartazPage(id: string, note: string | undefined, viewer: string): Promise<CartazPage | 'unknown' | null> {
+export async function appCartazPage(
+  id: string,
+  note: string | undefined,
+  viewer: string,
+): Promise<CartazPage | 'unknown' | null> {
   const engine = appEngine()
   // The phone's Votos still in flight land first (#1584).
   await settledWrites(id)
-  const made = await cartazPage(id, note, sessionsFromEngine(engine, viewer), billboardsFromEngine(engine, viewer), appNotes())
+  const made = await cartazPage(
+    id,
+    note,
+    sessionsFromEngine(engine, viewer),
+    billboardsFromEngine(engine, viewer),
+    appNotes(),
+  )
   if (!made || made === 'unknown') return made
   const { APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv()
   const [deletion, visible, pairwise, wanted, sessionLink] = await Promise.all([
-    made.session.attendees.some((person) => person.owner) ? engine.run(sessionDeletion(id), { owner: viewer }) : null,
+    made.session.attendees.some((person) => person.owner)
+      ? engine.run(sessionDeletion(id), { owner: viewer })
+      : null,
     engine.run(readVisiblePeople, { owner: viewer }),
     pairwiseWaiting(id, engine),
-    made.billboard ? cartazWanted(engine, { person: viewer }, made.billboard.household ?? null) : Promise.resolve([]),
-    made.session.open ? issueSessionLink(id, viewer, engine, AUTH_DATABASE_PATH, APP_ORIGIN) : Promise.resolve(null),
+    made.billboard
+      ? cartazWanted(
+          engine,
+          { person: viewer },
+          made.billboard.household ?? null,
+        )
+      : Promise.resolve([]),
+    made.session.open
+      ? issueSessionLink(id, viewer, engine, AUTH_DATABASE_PATH, APP_ORIGIN)
+      : Promise.resolve(null),
   ])
   const page: CartazPage = {
     ...made,
     pairwise,
     wanted,
     // The head links a Presente to her page only where it opens (#1090).
-    personPages: visible.exitCode === 0 ? visible.output.map((p) => p.slug) : [],
+    personPages:
+      visible.exitCode === 0 ? visible.output.map((p) => p.slug) : [],
     ...(deletion?.exitCode === 0 && { deletion: deletion.output }),
   }
   // A told Session is a record: only its own reactions, never the
@@ -755,34 +946,72 @@ export async function appCartazPage(id: string, note: string | undefined, viewer
 
 /** The public page of a Link da Sessão, for the app, as `viewer` (the
  * logged-in Dono's Pessoa, or null) opens it. */
-export const appSessionLink = (search: SessionLinkSearch, viewer: string | null) =>
-  resolveSessionLink(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+export const appSessionLink = (
+  search: SessionLinkSearch,
+  viewer: string | null,
+) =>
+  resolveSessionLink(
+    search,
+    appLinkEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    viewer,
+  )
 
 /** A link issued for a Session that closed since (#275), for the app. */
-export const appClosedSessionLink = (search: SessionLinkSearch) => closedSessionLink(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
+export const appClosedSessionLink = (search: SessionLinkSearch) =>
+  closedSessionLink(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The group swipe's deck (#182), for the app, as `viewer` opens it. */
-export const appVoteDeck = (search: SessionLinkSearch & { fora?: string | undefined }, viewer: string | null) =>
-  voteDeck(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+export const appVoteDeck = (
+  search: SessionLinkSearch & { fora?: string | undefined },
+  viewer: string | null,
+) => voteDeck(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The swipe's tutorial done or skipped (#1341), for the app. */
-export const appSwipeTutorialDone = (search: SessionLinkSearch, viewer: string | null) =>
-  swipeTutorialDoneByLink(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+export const appSwipeTutorialDone = (
+  search: SessionLinkSearch,
+  viewer: string | null,
+) =>
+  swipeTutorialDoneByLink(
+    search,
+    appLinkEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    viewer,
+  )
 
 /** Her não saved at once (#1586), or its Desfazer, for the app. */
-export const appVoteNo = (search: SessionLinkSearch, film: string, undo: boolean, viewer: string | null) =>
-  (undo ? undoNoByLink : saveNoByLink)(search, film, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+export const appVoteNo = (
+  search: SessionLinkSearch,
+  film: string,
+  undo: boolean,
+  viewer: string | null,
+) =>
+  (undo ? undoNoByLink : saveNoByLink)(
+    search,
+    film,
+    appLinkEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    viewer,
+  )
 
 /** Her next batch (#1586), after the redos queued before it, for the
  * app. */
-export const appVoteBatch = (search: SessionLinkSearch, viewer: string | null) =>
-  voteBatch(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
+export const appVoteBatch = (
+  search: SessionLinkSearch,
+  viewer: string | null,
+) => voteBatch(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, viewer)
 
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */
 export const serveVotes = async (request: VotesCommand) => {
   const { owner, origin } = await identity(request.http)
-  return voteAction(request, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH, origin, owner?.person ?? null)
+  return voteAction(
+    request,
+    appLinkEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    origin,
+    owner?.person ?? null,
+  )
 }
 
 /** The reply's route for the app. */
@@ -794,16 +1023,25 @@ export const serveReply = async (request: ReplyCommand, id: string) => {
 // --- the Perguntas par a par's (#181) ---------------------------------------
 
 /** The Perguntas par a par page of a Link da Sessão, for the app. */
-export const appPairwisePage = (search: SessionLinkSearch) => pairwisePage(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
+export const appPairwisePage = (search: SessionLinkSearch) =>
+  pairwisePage(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of a Presente's answer, for the app. */
 export const servePairwiseAnswer = (request: PairwiseAnswerCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
-  return pairwiseAnswerAction(request, appLinkEngine(), AUTH_DATABASE_PATH, APP_ORIGIN)
+  return pairwiseAnswerAction(
+    request,
+    appLinkEngine(),
+    AUTH_DATABASE_PATH,
+    APP_ORIGIN,
+  )
 }
 
 /** The route of the Dono's decision on the answers, for the app. */
-export const servePairwiseDecision = async (request: PairwiseDecisionCommand, id: string) => {
+export const servePairwiseDecision = async (
+  request: PairwiseDecisionCommand,
+  id: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return pairwiseDecisionAction(request, owner, id, appEngine(), origin)
 }
@@ -843,15 +1081,22 @@ interface ShowShelf {
   progress(person: string): Promise<Outcome<ProgressResult>>
   episodes(show: string): Promise<Outcome<ShowEpisodesResult>>
   covers(ids: readonly string[]): Promise<Record<string, string | null>>
-  mark(input: By & { show: string; upTo: string; date?: string }): Promise<Outcome<{ marked: readonly EpisodeJson[] }>>
+  mark(
+    input: By & { show: string; upTo: string; date?: string },
+  ): Promise<Outcome<{ marked: readonly EpisodeJson[] }>>
   /** Today, for the episode "Vi" marks; null when the engine cannot say
    * (the episode goes "sem data"). */
   today(): Promise<string | null>
-  unmark(input: By & { episodes: string[] }): Promise<Outcome<Pick<UnmarkEpisodesResult, 'removed'>>>
+  unmark(
+    input: By & { episodes: string[] },
+  ): Promise<Outcome<Pick<UnmarkEpisodesResult, 'removed'>>>
 }
 
 /** Her shows, or null when the engine cannot say (the page does without). */
-async function showsOf(person: string, shelf: ShowShelf): Promise<ShowsView | null> {
+async function showsOf(
+  person: string,
+  shelf: ShowShelf,
+): Promise<ShowsView | null> {
   const read = await shelf.progress(person)
   if (read.exitCode !== 0) {
     logEngineError(read)
@@ -884,7 +1129,11 @@ async function showsOf(person: string, shelf: ShowShelf): Promise<ShowsView | nu
 }
 
 /** Runs the form's marking as the Dono and says what happened. */
-async function act(action: ShowAction, owner: ShowProgressOwner, shelf: ShowShelf): Promise<ShowDone> {
+async function act(
+  action: ShowAction,
+  owner: ShowProgressOwner,
+  shelf: ShowShelf,
+): Promise<ShowDone> {
   const by = { person: action.person, author: ownerAuthor(owner) }
   if (action.kind === 'mark') {
     const date = action.now ? await shelf.today() : null
@@ -914,7 +1163,8 @@ async function act(action: ShowAction, owner: ShowProgressOwner, shelf: ShowShel
 
 /** Where the list is on the page: the answer comes back there. On the
  * show's page, its seasons (#529). */
-const anchorOf = (where: ShowFormWhere) => (where === 'titulo' ? SEASONS_ANCHOR : 'continuar-assistindo')
+const anchorOf = (where: ShowFormWhere) =>
+  where === 'titulo' ? SEASONS_ANCHOR : 'continuar-assistindo'
 
 /** `POST /series/marcar`: marks her episodes (or undoes a marking) as the
  * logged-in Dono and goes back to the page the form names, saying what
@@ -931,12 +1181,15 @@ async function showAction(
   const person = form.person?.trim() || undefined
   const where = whereOf(form)
   const show = form.show?.trim() || ''
-  const path = (who: string) => showPagePath(where, who, who === poster.person, show)
+  const path = (who: string) =>
+    showPagePath(where, who, who === poster.person, show)
   const action = parseShowAction(form)
   if (!action) return destination(person === undefined ? '/' : path(person))
   const done = await act(action, poster, shelf)
   const query = new URLSearchParams(showDoneQuery(done))
-  return destination(`${path(action.person)}?${query.toString()}#${anchorOf(where)}`)
+  return destination(
+    `${path(action.person)}?${query.toString()}#${anchorOf(where)}`,
+  )
 }
 
 // --- the app's -----------------------------------------------------------------

@@ -4,7 +4,12 @@
 // sends a post twice: an answer it cannot go by is said in place. The
 // server's side is faked at `fetch`, the page's data at the route's loader.
 import { queueActionSubmit } from '#/content/operations'
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
@@ -30,13 +35,20 @@ function pageData(next: 'waits' | 'fails' = 'waits') {
 }
 
 /** A `ValidatedForm` on `/fila` under a router, as the app has it. */
-function showForm(loads: () => Promise<void> | void, onAnswer: ComponentProps<typeof PostAnswers>['onAnswer'] = () => false) {
+function showForm(
+  loads: () => Promise<void> | void,
+  onAnswer: ComponentProps<typeof PostAnswers>['onAnswer'] = () => false,
+) {
   const router = createRouter({
     routeTree: createRootRoute({
       loader: loads,
       component: () => (
         <PostAnswers onAnswer={onAnswer}>
-          <ValidatedForm submit={queueActionSubmit} action="/fila/acao" label="Descartar">
+          <ValidatedForm
+            submit={queueActionSubmit}
+            action="/fila/acao"
+            label="Descartar"
+          >
             {(busy) => (
               <button type="submit" disabled={busy}>
                 {busy ? 'Descartando…' : 'Descartar'}
@@ -58,7 +70,10 @@ const answering = (answer: () => Promise<Response>) => {
   return answered
 }
 
-const send = async () => userEvent.setup().click(await screen.findByRole('button', { name: 'Descartar' }))
+const send = async () =>
+  userEvent
+    .setup()
+    .click(await screen.findByRole('button', { name: 'Descartar' }))
 
 it('stays busy until the page has its data again, loaded once', async () => {
   answering(() => Promise.resolve(Response.json({ to: '/fila?feito=1' })))
@@ -70,7 +85,10 @@ it('stays busy until the page has its data again, loaded once', async () => {
   await waitFor(() => expect(loads).toHaveBeenCalledTimes(2))
   // The notice of the address waits for the data it speaks of (#1041).
   expect(router.state.location.href).toBe('/fila')
-  expect((screen.getByRole('button', { name: 'Descartando…' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(
+    (screen.getByRole('button', { name: 'Descartando…' }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true)
   finish()
   expect(
     (
@@ -105,16 +123,23 @@ it('leaves what the screen asked for when the page fails to load', async () => {
 
   await send()
 
-  await waitFor(() => expect(router.state.matches.some((m) => m.status === 'error')).toBe(true))
+  await waitFor(() =>
+    expect(router.state.matches.some((m) => m.status === 'error')).toBe(true),
+  )
   expect(landed).not.toHaveBeenCalled()
 })
 
 it.each([
-  ['answers another thing', () => Promise.resolve(new Response('Origem recusada', { status: 403 }))],
+  [
+    'answers another thing',
+    () => Promise.resolve(new Response('Origem recusada', { status: 403 })),
+  ],
   ['cannot be reached', () => Promise.reject(new TypeError('offline'))],
 ])('says so, and sends nothing again, when the route %s', async (_, answer) => {
   const answered = answering(answer)
-  const plain = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
+  const plain = vi
+    .spyOn(HTMLFormElement.prototype, 'submit')
+    .mockImplementation(() => {})
   const router = showForm(pageData().loads)
 
   await send()
@@ -130,25 +155,40 @@ it.each([
 })
 
 it('takes no browser bubble with a check, and posts nothing it refuses', async () => {
-  const answered = answering(() => Promise.resolve(Response.json({ to: '/fila?feito=1' })))
+  const answered = answering(() =>
+    Promise.resolve(Response.json({ to: '/fila?feito=1' })),
+  )
   const check = vi.fn<(form: HTMLFormElement) => boolean>(() => false)
   render(
-    <ValidatedForm submit={queueActionSubmit} action="/fila/acao" label="Descartar" check={check}>
+    <ValidatedForm
+      submit={queueActionSubmit}
+      action="/fila/acao"
+      label="Descartar"
+      check={check}
+    >
       {() => <button type="submit">Descartar</button>}
     </ValidatedForm>,
   )
 
   await send()
 
-  expect(screen.getByRole<HTMLFormElement>('form', { name: 'Descartar' }).noValidate).toBe(true)
+  expect(
+    screen.getByRole<HTMLFormElement>('form', { name: 'Descartar' }).noValidate,
+  ).toBe(true)
   expect(check).toHaveBeenCalledOnce()
   expect(answered).not.toHaveBeenCalled()
 })
 
 it('says a field the browser would stop on in Portuguese, without the post', async () => {
-  const answered = answering(() => Promise.resolve(Response.json({ to: '/fila?feito=1' })))
+  const answered = answering(() =>
+    Promise.resolve(Response.json({ to: '/fila?feito=1' })),
+  )
   render(
-    <ValidatedForm submit={queueActionSubmit} action="/fila/acao" label="Descartar">
+    <ValidatedForm
+      submit={queueActionSubmit}
+      action="/fila/acao"
+      label="Descartar"
+    >
       {() => (
         <>
           <label>
@@ -163,8 +203,12 @@ it('says a field the browser would stop on in Portuguese, without the post', asy
 
   await send()
 
-  expect(screen.getByRole<HTMLFormElement>('form', { name: 'Descartar' }).noValidate).toBe(true)
-  expect(screen.getByRole('alert').textContent).toBe('Nome: Falta preencher este campo.')
+  expect(
+    screen.getByRole<HTMLFormElement>('form', { name: 'Descartar' }).noValidate,
+  ).toBe(true)
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Nome: Falta preencher este campo.',
+  )
   expect(document.activeElement).toBe(screen.getByRole('textbox'))
   expect(answered).not.toHaveBeenCalled()
   // Typing takes the message away.
@@ -175,7 +219,12 @@ it('says a field the browser would stop on in Portuguese, without the post', asy
 it('lets the field say it under itself, with fieldMessages', async () => {
   answering(() => Promise.resolve(Response.json({ to: '/fila?feito=1' })))
   render(
-    <ValidatedForm submit={queueActionSubmit} action="/fila/acao" label="Descartar" fieldMessages>
+    <ValidatedForm
+      submit={queueActionSubmit}
+      action="/fila/acao"
+      label="Descartar"
+      fieldMessages
+    >
       {(_, said) => (
         <>
           <input name="nome" aria-label="Nome" required />
@@ -189,5 +238,7 @@ it('lets the field say it under itself, with fieldMessages', async () => {
   await send()
 
   expect(screen.queryByRole('alert')).toBeNull()
-  expect(screen.getByTestId('sob').textContent).toBe('Falta preencher este campo.')
+  expect(screen.getByTestId('sob').textContent).toBe(
+    'Falta preencher este campo.',
+  )
 })

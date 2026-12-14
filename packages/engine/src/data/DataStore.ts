@@ -4,10 +4,23 @@ import { Effect, Clock, Context, Layer } from 'effect'
 import type { DatabasePool } from '../sqlite/pool.ts'
 import { observer } from '../sqlite/observer.ts'
 import { SqliteError, Sqlite, type Connection } from '../sqlite/Sqlite.ts'
-import { Environment, type EngineError, engineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  type EngineError,
+  engineError,
+} from '../runtime/EngineError.ts'
 import { existsSync } from 'node:fs'
 import type { Person } from '../people/Person.ts'
-import { folderDocuments, git, GitError, runGit, makePusher, type PushStatus, type Repo, documentPath } from './git.ts'
+import {
+  folderDocuments,
+  git,
+  GitError,
+  runGit,
+  makePusher,
+  type PushStatus,
+  type Repo,
+  documentPath,
+} from './git.ts'
 
 // The documents and the audit trail (#465). `body` holds the exact text or bytes the git store would write at
 // `path`; `changes` is one row per transaction, as `git log` was: when, who, what for, and which paths.
@@ -94,7 +107,13 @@ CREATE TABLE erasures (
 // checksum is kept, so an applied one that changes is refused. Append a file here; never edit an applied one.
 // TypeScript, not `.sql`: the app's bundle carries no `.sql` files.
 
-const USERS_MIGRATIONS: readonly string[] = [documents, accounts, keptMigration, claimLinks, erasures]
+const USERS_MIGRATIONS: readonly string[] = [
+  documents,
+  accounts,
+  keptMigration,
+  claimLinks,
+  erasures,
+]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
 // (#497). Every open applies the migrations of `users-schema/` the file lacks; its version is `PRAGMA
@@ -103,25 +122,37 @@ const USERS_MIGRATIONS: readonly string[] = [documents, accounts, keptMigration,
 /** How long a connection waits for another process's write lock. */
 const BUSY_TIMEOUT_MS = 5000
 
-const checksum = (sql: string) => createHash('sha256').update(sql).digest('base64url')
+const checksum = (sql: string) =>
+  createHash('sha256').update(sql).digest('base64url')
 
 /** Applies the migrations the file lacks, in one write transaction. All
  * synchronous: no other fiber runs between its BEGIN and its COMMIT. */
 const migrate = (db: DatabaseSync): void => {
   db.exec('PRAGMA journal_mode = WAL')
-  const version = Number(db.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0)
+  const version = Number(
+    db.prepare('PRAGMA user_version').get()?.['user_version'] ?? 0,
+  )
   if (version >= USERS_MIGRATIONS.length) return
   db.exec('BEGIN IMMEDIATE')
   try {
-    db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL) STRICT')
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, checksum TEXT NOT NULL) STRICT',
+    )
     for (const [index, sql] of USERS_MIGRATIONS.entries()) {
       const number = index + 1
-      const applied = db.prepare('SELECT checksum FROM schema_migrations WHERE version = ?').get(number)
+      const applied = db
+        .prepare('SELECT checksum FROM schema_migrations WHERE version = ?')
+        .get(number)
       if (applied && applied['checksum'] !== checksum(sql))
-        throw new Error(`users.sqlite: migration ${number} changed after being applied`)
+        throw new Error(
+          `users.sqlite: migration ${number} changed after being applied`,
+        )
       if (!applied) {
         db.exec(sql)
-        db.prepare('INSERT INTO schema_migrations VALUES (?, ?)').run(number, checksum(sql))
+        db.prepare('INSERT INTO schema_migrations VALUES (?, ?)').run(
+          number,
+          checksum(sql),
+        )
       }
     }
     db.exec(`PRAGMA user_version = ${USERS_MIGRATIONS.length}`)
@@ -146,7 +177,9 @@ export const openUsers = (pool: DatabasePool, path: string) =>
         try {
           observer?.opened('users', db)
           // A deleted row's bytes are zeroed, not left in a free page (#606).
-          db.exec('PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY; PRAGMA synchronous = NORMAL')
+          db.exec(
+            'PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY; PRAGMA synchronous = NORMAL',
+          )
           migrate(db)
         } catch (error) {
           db.close()
@@ -158,7 +191,8 @@ export const openUsers = (pool: DatabasePool, path: string) =>
   })
 
 /** Return a lease only after rolling back any abandoned transaction. */
-export const releaseUsers = (pool: DatabasePool) => (db: DatabaseSync) => Effect.sync(() => pool.release(db))
+export const releaseUsers = (pool: DatabasePool) => (db: DatabaseSync) =>
+  Effect.sync(() => pool.release(db))
 
 // The accounts repository (#497): the rows of `accounts` and `person_access` in users.sqlite, whichever store holds
 // the documents. A read borrows its own connection; a write holds `Sqlite`'s write lock and opens users.sqlite
@@ -184,7 +218,9 @@ export interface PersonAccess {
 }
 
 /** users.sqlite for one use; a SQLite failure is a defect. */
-const withUsers = <A>(step: (db: DatabaseSync) => A): Effect.Effect<A, EngineError, Environment> =>
+const withUsers = <A>(
+  step: (db: DatabaseSync) => A,
+): Effect.Effect<A, EngineError, Environment> =>
   Effect.gen(function* () {
     const env = yield* Environment
     const path = yield* env.path('users')
@@ -196,7 +232,9 @@ const withUsers = <A>(step: (db: DatabaseSync) => A): Effect.Effect<A, EngineErr
   })
 
 /** Runs `step` in one write transaction of users.sqlite. */
-export const writeAccounts = <A>(step: (db: DatabaseSync) => A): Effect.Effect<A, EngineError, Environment | Sqlite> =>
+export const writeAccounts = <A>(
+  step: (db: DatabaseSync) => A,
+): Effect.Effect<A, EngineError, Environment | Sqlite> =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.exclusive(
       withUsers((db) => {
@@ -224,11 +262,14 @@ const accountOf = (row: Record<string, unknown> | undefined): Account | null =>
 
 const SELECT = 'SELECT id, google_sub, email, created_on, person FROM accounts'
 
-export const accountBySub = (db: DatabaseSync, sub: string) => accountOf(db.prepare(`${SELECT} WHERE google_sub = ?`).get(sub))
+export const accountBySub = (db: DatabaseSync, sub: string) =>
+  accountOf(db.prepare(`${SELECT} WHERE google_sub = ?`).get(sub))
 
-export const accountById = (db: DatabaseSync, id: string) => accountOf(db.prepare(`${SELECT} WHERE id = ?`).get(id))
+export const accountById = (db: DatabaseSync, id: string) =>
+  accountOf(db.prepare(`${SELECT} WHERE id = ?`).get(id))
 
-export const accountByEmail = (db: DatabaseSync, email: string) => accountOf(db.prepare(`${SELECT} WHERE email = ?`).get(email))
+export const accountByEmail = (db: DatabaseSync, email: string) =>
+  accountOf(db.prepare(`${SELECT} WHERE email = ?`).get(email))
 
 /** The account that is the Pessoa (`self`), if any. */
 export const accountByPerson = (db: DatabaseSync, person: string) =>
@@ -236,17 +277,26 @@ export const accountByPerson = (db: DatabaseSync, person: string) =>
 
 /** Whether an account already is the Pessoa, or reserved her slug. */
 export const personTaken = (db: DatabaseSync, person: string) =>
-  db.prepare('SELECT 1 FROM accounts WHERE person = ?').get(person) !== undefined
+  db.prepare('SELECT 1 FROM accounts WHERE person = ?').get(person) !==
+  undefined
 
 /** Keeps the e-mail Google gives now, unless another account has it. */
 export const updateEmail = (db: DatabaseSync, id: string, email: string) =>
   db
-    .prepare('UPDATE accounts SET email = ?1 WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM accounts WHERE email = ?1 AND id <> ?2)')
+    .prepare(
+      'UPDATE accounts SET email = ?1 WHERE id = ?2 AND NOT EXISTS (SELECT 1 FROM accounts WHERE email = ?1 AND id <> ?2)',
+    )
     .run(email, id)
 
 /** `beforeSignUp`: the account of a Dono of before sign-up (#815). */
-export const insertAccount = (db: DatabaseSync, account: Account, beforeSignUp = false) => {
-  db.prepare('INSERT INTO accounts (id, google_sub, email, created_on, person, before_sign_up) VALUES (?, ?, ?, ?, ?, ?)').run(
+export const insertAccount = (
+  db: DatabaseSync,
+  account: Account,
+  beforeSignUp = false,
+) => {
+  db.prepare(
+    'INSERT INTO accounts (id, google_sub, email, created_on, person, before_sign_up) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(
     account.id,
     account.googleSub,
     account.email,
@@ -257,8 +307,15 @@ export const insertAccount = (db: DatabaseSync, account: Account, beforeSignUp =
   grantRole(db, account.id, account.person, 'self')
 }
 
-export const grantRole = (db: DatabaseSync, account: string, person: string, role: AccessRole) =>
-  db.prepare('INSERT OR IGNORE INTO person_access VALUES (?, ?, ?)').run(person, account, role)
+export const grantRole = (
+  db: DatabaseSync,
+  account: string,
+  person: string,
+  role: AccessRole,
+) =>
+  db
+    .prepare('INSERT OR IGNORE INTO person_access VALUES (?, ?, ?)')
+    .run(person, account, role)
 
 /** Whether no sign-up account has Acesso to the Pessoa: she is of before
  * sign-up, or only Donos of before sign-up look after her (#815). */
@@ -269,9 +326,14 @@ export const keptBeforeSignUp = (db: DatabaseSync, person: string) =>
     )
     .get(person) === undefined
 
-export const accessOf = (db: DatabaseSync, account: string): ReadonlyArray<PersonAccess> =>
+export const accessOf = (
+  db: DatabaseSync,
+  account: string,
+): ReadonlyArray<PersonAccess> =>
   db
-    .prepare('SELECT person, role FROM person_access WHERE account = ? ORDER BY role DESC, person')
+    .prepare(
+      'SELECT person, role FROM person_access WHERE account = ? ORDER BY role DESC, person',
+    )
     .all(account)
     .map((row) => ({
       person: String(row['person']),
@@ -346,7 +408,10 @@ export const identity = (author: Author): Record<string, string> => ({
 })
 
 const changes = (root: string) =>
-  Effect.map(git(root, ['status', '--porcelain', '-z', '--untracked-files=all']), (out) => out !== '')
+  Effect.map(
+    git(root, ['status', '--porcelain', '-z', '--untracked-files=all']),
+    (out) => out !== '',
+  )
 
 /** What a write that never committed left in the work tree goes to
  * `git stash`, so nothing is lost and the tree is clean. */
@@ -356,7 +421,14 @@ const setAside = (root: string, author: Author) =>
     const now = new Date(yield* Clock.currentTimeMillis).toISOString()
     yield* git(
       root,
-      ['stash', 'push', '--include-untracked', '--quiet', '-m', `filmes: changes left outside a commit, set aside at ${now}`],
+      [
+        'stash',
+        'push',
+        '--include-untracked',
+        '--quiet',
+        '-m',
+        `filmes: changes left outside a commit, set aside at ${now}`,
+      ],
       identity(author),
     )
   })
@@ -376,12 +448,20 @@ const commit = (root: string, options: WriteOptions) =>
     yield* git(root, ['add', '--all'])
     const staged = yield* runGit(root, ['diff', '--cached', '--quiet'])
     if (staged.code === 0) return false
-    yield* git(root, ['commit', '--quiet', '--no-verify', '-m', options.message], identity(options.author))
+    yield* git(
+      root,
+      ['commit', '--quiet', '--no-verify', '-m', options.message],
+      identity(options.author),
+    )
     return true
   })
 
 /** Inside the lock: the use, then one commit of what it changed. */
-const committed = <A, E, R>(openRepo: Effect.Effect<Repo, EngineError>, options: WriteOptions, use: Effect.Effect<A, E, R>) =>
+const committed = <A, E, R>(
+  openRepo: Effect.Effect<Repo, EngineError>,
+  options: WriteOptions,
+  use: Effect.Effect<A, E, R>,
+) =>
   Effect.gen(function* () {
     const repo = yield* openRepo
     if (!repo.git) return yield* use
@@ -395,21 +475,32 @@ const committed = <A, E, R>(openRepo: Effect.Effect<Repo, EngineError>, options:
 /** What `DataStore` gives; see the header. */
 export interface DataStoreShape {
   /** A read-only snapshot of Markdown folders, when the store can batch them. */
-  readonly markdown?: (folders: readonly string[]) => Effect.Effect<ReadonlyMap<string, string>, EngineError>
+  readonly markdown?: (
+    folders: readonly string[],
+  ) => Effect.Effect<ReadonlyMap<string, string>, EngineError>
   /** The document's text, or null when there is none. */
   readonly read: (path: string) => Effect.Effect<string | null, EngineError>
   /** The document's bytes (an import file), or null when there is none. */
-  readonly readBytes: (path: string) => Effect.Effect<Uint8Array | null, EngineError>
+  readonly readBytes: (
+    path: string,
+  ) => Effect.Effect<Uint8Array | null, EngineError>
   /** Every document under the prefix (a folder), by its path, in code
    * point order; none when the folder is empty or missing. */
-  readonly list: (prefix: string) => Effect.Effect<ReadonlyArray<string>, EngineError>
+  readonly list: (
+    prefix: string,
+  ) => Effect.Effect<ReadonlyArray<string>, EngineError>
   /** Writes the document whole, text or bytes; a reader never sees half
    * of it. Inside a `transaction`, so it is committed. */
-  readonly write: (path: string, content: string | Uint8Array) => Effect.Effect<void, EngineError>
+  readonly write: (
+    path: string,
+    content: string | Uint8Array,
+  ) => Effect.Effect<void, EngineError>
   /** Deletes the document; one that is not there is fine. */
   readonly remove: (path: string) => Effect.Effect<void, EngineError>
   /** Folder changes outside users.sqlite, for the login cache. */
-  readonly fileVersion?: (path: string) => Effect.Effect<string | null, EngineError>
+  readonly fileVersion?: (
+    path: string,
+  ) => Effect.Effect<string | null, EngineError>
   /** Where the document is, for an error message. */
   readonly locate: (path: string) => Effect.Effect<string, EngineError>
   /** Fails with `missing_data` when filmes-dados is not there. */
@@ -437,9 +528,12 @@ export interface DataStoreShape {
   readonly alertStatus: Effect.Effect<PushStatus>
 }
 
-const CurrentGitPaths = Context.Reference<Set<string> | null>('@filmes/engine/data/DataStore/CurrentGitPaths', {
-  defaultValue: () => null,
-})
+const CurrentGitPaths = Context.Reference<Set<string> | null>(
+  '@filmes/engine/data/DataStore/CurrentGitPaths',
+  {
+    defaultValue: () => null,
+  },
+)
 
 const trackGitPath = (path: string) =>
   Effect.flatMap(CurrentGitPaths, (paths) =>
@@ -453,73 +547,95 @@ const withGitPaths = <A, E, R>(
   options: Parameters<typeof committed>[1],
   paths: Set<string>,
   effect: Effect.Effect<A, E, R>,
-) => Effect.provideService(committed(openRepo, options, effect), CurrentGitPaths, paths)
-
-export class DataStore extends Context.Service<DataStore, DataStoreShape>()('@filmes/engine/data/DataStore') {
-  /** filmes-dados as a folder, committed to git when it is a repository. */
-  static readonly git: Layer.Layer<DataStore, never, Environment | Sqlite> = Layer.effect(
-    DataStore,
-    Effect.gen(function* () {
-      const env = yield* Environment
-      const sqlite = yield* Sqlite
-      const documents = folderDocuments(env)
-      const pusher = yield* makePusher(env)
-
-      return DataStore.of({
-        ...documents,
-        write: (path, content) => documents.write(path, content).pipe(Effect.tap(() => trackGitPath(path))),
-        remove: (path) => documents.remove(path).pipe(Effect.tap(() => trackGitPath(path))),
-        transaction: (options, use) => {
-          const paths = new Set<string>()
-          return sqlite
-            .writeScoped(
-              () => paths,
-              (db) => withGitPaths(pusher.openRepo, options, paths, use(db)),
-            )
-            .pipe(Effect.tap(() => pusher.kick))
-        },
-        transactionFiles: (options, body) =>
-          Effect.gen(function* () {
-            const paths = new Set<string>()
-            const database = yield* env.path('database')
-            const run = (db: Parameters<typeof body>[0]) => withGitPaths(pusher.openRepo, options, paths, body(db))
-            if (yield* Effect.sync(() => existsSync(database))) return yield* sqlite.writeScoped(() => paths, run)
-            return yield* sqlite.exclusiveScoped(() => paths, run(null))
-          }).pipe(Effect.tap(() => pusher.kick)),
-        push: pusher.push,
-        status: pusher.status,
-        alertStatus: pusher.alertStatus,
-      })
-    }),
+) =>
+  Effect.provideService(
+    committed(openRepo, options, effect),
+    CurrentGitPaths,
+    paths,
   )
+
+export class DataStore extends Context.Service<DataStore, DataStoreShape>()(
+  '@filmes/engine/data/DataStore',
+) {
+  /** filmes-dados as a folder, committed to git when it is a repository. */
+  static readonly git: Layer.Layer<DataStore, never, Environment | Sqlite> =
+    Layer.effect(
+      DataStore,
+      Effect.gen(function* () {
+        const env = yield* Environment
+        const sqlite = yield* Sqlite
+        const documents = folderDocuments(env)
+        const pusher = yield* makePusher(env)
+
+        return DataStore.of({
+          ...documents,
+          write: (path, content) =>
+            documents
+              .write(path, content)
+              .pipe(Effect.tap(() => trackGitPath(path))),
+          remove: (path) =>
+            documents.remove(path).pipe(Effect.tap(() => trackGitPath(path))),
+          transaction: (options, use) => {
+            const paths = new Set<string>()
+            return sqlite
+              .writeScoped(
+                () => paths,
+                (db) => withGitPaths(pusher.openRepo, options, paths, use(db)),
+              )
+              .pipe(Effect.tap(() => pusher.kick))
+          },
+          transactionFiles: (options, body) =>
+            Effect.gen(function* () {
+              const paths = new Set<string>()
+              const database = yield* env.path('database')
+              const run = (db: Parameters<typeof body>[0]) =>
+                withGitPaths(pusher.openRepo, options, paths, body(db))
+              if (yield* Effect.sync(() => existsSync(database)))
+                return yield* sqlite.writeScoped(() => paths, run)
+              return yield* sqlite.exclusiveScoped(() => paths, run(null))
+            }).pipe(Effect.tap(() => pusher.kick)),
+          push: pusher.push,
+          status: pusher.status,
+          alertStatus: pusher.alertStatus,
+        })
+      }),
+    )
 }
 
 /** The push queue now, for an edge that shows it (the admin's Operações
  * screen). */
-export const pushStatus: Effect.Effect<PushStatus, never, DataStore> = Effect.gen(function* () {
-  return yield* (yield* DataStore).status
-})
+export const pushStatus: Effect.Effect<PushStatus, never, DataStore> =
+  Effect.gen(function* () {
+    return yield* (yield* DataStore).status
+  })
 
 /** The in-memory push failure state for the admin banner, without running
  * git subprocesses. */
-export const pushAlertStatus: Effect.Effect<PushStatus, never, DataStore> = Effect.gen(function* () {
-  return yield* (yield* DataStore).alertStatus
-})
+export const pushAlertStatus: Effect.Effect<PushStatus, never, DataStore> =
+  Effect.gen(function* () {
+    return yield* (yield* DataStore).alertStatus
+  })
 
 /** A push attempt now, after any one already running ("tentar de novo"). */
-export const pushNow: Effect.Effect<PushStatus, never, DataStore> = Effect.gen(function* () {
-  return yield* (yield* DataStore).push
-})
+export const pushNow: Effect.Effect<PushStatus, never, DataStore> = Effect.gen(
+  function* () {
+    return yield* (yield* DataStore).push
+  },
+)
 
 /** Whether the store answers a read (`/saude`, #483): how many documents
  * `people/` has. A missing folder answers 0; an unreadable users.sqlite
  * fails. */
-export const storeAnswers: Effect.Effect<number, EngineError, DataStore> = Effect.gen(function* () {
-  return (yield* (yield* DataStore).list('people')).length
-})
+export const storeAnswers: Effect.Effect<number, EngineError, DataStore> =
+  Effect.gen(function* () {
+    return (yield* (yield* DataStore).list('people')).length
+  })
 
 /** Scope a batch to one read. Never retain a document after the request. */
-export const withMarkdown = <A, E, R>(folders: readonly string[], read: Effect.Effect<A, E, R>) =>
+export const withMarkdown = <A, E, R>(
+  folders: readonly string[],
+  read: Effect.Effect<A, E, R>,
+) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     if (!store.markdown) return yield* read
@@ -528,10 +644,13 @@ export const withMarkdown = <A, E, R>(folders: readonly string[], read: Effect.E
       ...store,
       list: (folder) =>
         folders.includes(folder)
-          ? Effect.succeed([...files.keys()].filter((path) => path.startsWith(folder + '/')))
+          ? Effect.succeed(
+              [...files.keys()].filter((path) => path.startsWith(folder + '/')),
+            )
           : store.list(folder),
       read: (path) =>
-        folders.some((folder) => path.startsWith(folder + '/')) && (path.endsWith('.md') || path.endsWith('.deleted'))
+        folders.some((folder) => path.startsWith(folder + '/')) &&
+        (path.endsWith('.md') || path.endsWith('.deleted'))
           ? Effect.succeed(files.get(path) ?? null)
           : store.read(path),
     })
@@ -577,7 +696,10 @@ export const scrubWords = (text: string, words: readonly string[]) =>
     .reduce(
       (out, word) =>
         out.replace(
-          new RegExp(`(?<![\\p{L}\\p{N}_])${word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_])`, 'gu'),
+          new RegExp(
+            `(?<![\\p{L}\\p{N}_])${word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}(?![\\p{L}\\p{N}_])`,
+            'gu',
+          ),
           DELETED_NAME,
         ),
       text,
@@ -587,20 +709,29 @@ export const scrubWords = (text: string, words: readonly string[]) =>
  * all gone loses its message; any other names her no more. */
 const scrubChanges = (db: DatabaseSync, erasure: AccountErasure) => {
   const removed = new Set(erasure.paths)
-  const update = db.prepare('UPDATE changes SET author_name = ?, author_email = ?, message = ? WHERE id = ?')
+  const update = db.prepare(
+    'UPDATE changes SET author_name = ?, author_email = ?, message = ? WHERE id = ?',
+  )
   for (const row of db
-    .prepare('SELECT id, author_name, author_email, message, paths FROM changes WHERE message <> ?')
+    .prepare(
+      'SELECT id, author_name, author_email, message, paths FROM changes WHERE message <> ?',
+    )
     .all(DELETION_MESSAGE)) {
     const hers = row['author_email'] === erasure.email
     const paths: unknown = JSON.parse(String(row['paths']))
-    const gone = Array.isArray(paths) && paths.length > 0 && paths.every((path) => removed.has(String(path)))
+    const gone =
+      Array.isArray(paths) &&
+      paths.length > 0 &&
+      paths.every((path) => removed.has(String(path)))
     const message = String(row['message'])
     const next = {
       name: hers ? DELETED_NAME : String(row['author_name']),
       email: hers ? '' : String(row['author_email']),
-      message: hers || gone ? ERASED_MESSAGE : scrubWords(message, erasure.words),
+      message:
+        hers || gone ? ERASED_MESSAGE : scrubWords(message, erasure.words),
     }
-    if (hers || gone || next.message !== message) update.run(next.name, next.email, next.message, Number(row['id']))
+    if (hers || gone || next.message !== message)
+      update.run(next.name, next.email, next.message, Number(row['id']))
   }
 }
 
@@ -611,13 +742,18 @@ export const eraseAccountRows = (erasure: AccountErasure) =>
     yield* writeAccounts((db) => {
       const access = db.prepare('DELETE FROM person_access WHERE person = ?')
       for (const person of erasure.people) access.run(person)
-      db.prepare('DELETE FROM person_access WHERE account = ?').run(erasure.account)
+      db.prepare('DELETE FROM person_access WHERE account = ?').run(
+        erasure.account,
+      )
       db.prepare('DELETE FROM accounts WHERE id = ?').run(erasure.account)
       scrubChanges(db, erasure)
-      const record = db.prepare('INSERT INTO erasures (at, account_hash, path_hash) VALUES (?, ?, ?)')
+      const record = db.prepare(
+        'INSERT INTO erasures (at, account_hash, path_hash) VALUES (?, ?, ?)',
+      )
       const account = sha256(erasure.account)
       record.run(erasure.at, account, null)
-      for (const path of erasure.paths) record.run(erasure.at, account, sha256(path))
+      for (const path of erasure.paths)
+        record.run(erasure.at, account, sha256(path))
     })
     yield* readAccounts((db) => db.exec('PRAGMA wal_checkpoint(TRUNCATE)'))
   })
@@ -650,9 +786,12 @@ interface Transaction {
   readonly paths: Set<string>
 }
 
-const CurrentTransaction = Context.Reference<Transaction | null>('@filmes/engine/data/SqliteStore/CurrentTransaction', {
-  defaultValue: () => null,
-})
+const CurrentTransaction = Context.Reference<Transaction | null>(
+  '@filmes/engine/data/SqliteStore/CurrentTransaction',
+  {
+    defaultValue: () => null,
+  },
+)
 
 const makeSqliteStore = Effect.gen(function* () {
   const env = yield* Environment
@@ -673,15 +812,23 @@ const makeSqliteStore = Effect.gen(function* () {
   const reading = <A>(use: (db: DatabaseSync) => A) =>
     Effect.flatMap(CurrentTransaction, (tx) =>
       tx === null
-        ? withUsers((db) => Effect.sync(() => use(db))).pipe(Effect.catchTag('SqliteError', Effect.die))
+        ? withUsers((db) => Effect.sync(() => use(db))).pipe(
+            Effect.catchTag('SqliteError', Effect.die),
+          )
         : Effect.sync(() => use(tx.db)),
     )
 
-  const now = Effect.map(Clock.currentTimeMillis, (millis) => new Date(millis).toISOString())
+  const now = Effect.map(Clock.currentTimeMillis, (millis) =>
+    new Date(millis).toISOString(),
+  )
 
   /** Runs `use` with users.sqlite inside `BEGIN IMMEDIATE`, then records
    * it in `changes` and commits. The caller holds the write lock. */
-  const committed = <A, E, R>(options: WriteOptions, use: Effect.Effect<A, E, R>, paths: Set<string> = new Set()) =>
+  const committed = <A, E, R>(
+    options: WriteOptions,
+    use: Effect.Effect<A, E, R>,
+    paths: Set<string> = new Set(),
+  ) =>
     Effect.acquireUseRelease(
       Effect.flatMap(usersPath, (path) => openUsers(env.usersPool, path)),
       (db) =>
@@ -691,12 +838,18 @@ const makeSqliteStore = Effect.gen(function* () {
             catch: sqliteError,
           })
           const tx: Transaction = { db, paths }
-          const result = yield* Effect.provideService(use, CurrentTransaction, tx)
+          const result = yield* Effect.provideService(
+            use,
+            CurrentTransaction,
+            tx,
+          )
           const at = yield* now
           yield* Effect.try({
             try: () => {
               if (tx.paths.size > 0)
-                db.prepare('INSERT INTO changes (at, author_name, author_email, message, paths) VALUES (?, ?, ?, ?, ?)').run(
+                db.prepare(
+                  'INSERT INTO changes (at, author_name, author_email, message, paths) VALUES (?, ?, ?, ?, ?)',
+                ).run(
                   at,
                   options.author.name,
                   options.author.email,
@@ -720,7 +873,11 @@ const makeSqliteStore = Effect.gen(function* () {
   ): Effect.Effect<void, EngineError> =>
     Effect.gen(function* () {
       const clean = yield* documentPath(path)
-      if (clean === '') return yield* engineError('invalid_usage', `caminho de documento vazio: '${path}'`)
+      if (clean === '')
+        return yield* engineError(
+          'invalid_usage',
+          `caminho de documento vazio: '${path}'`,
+        )
       const at = yield* now
       const tx = yield* CurrentTransaction
       if (tx !== null) {
@@ -735,7 +892,8 @@ const makeSqliteStore = Effect.gen(function* () {
             { author: ENGINE_AUTHOR, message: `${message} ${clean}` },
             Effect.flatMap(CurrentTransaction, (own) =>
               Effect.sync(() => {
-                if (own !== null && change(own.db, clean, at)) own.paths.add(clean)
+                if (own !== null && change(own.db, clean, at))
+                  own.paths.add(clean)
               }),
             ),
             paths,
@@ -747,7 +905,9 @@ const makeSqliteStore = Effect.gen(function* () {
   const readBytes = (path: string) =>
     Effect.flatMap(documentPath(path), (clean) =>
       reading((db): Uint8Array | null => {
-        const row = db.prepare('SELECT body FROM documents WHERE path = ?').get(clean)
+        const row = db
+          .prepare('SELECT body FROM documents WHERE path = ?')
+          .get(clean)
         return row === undefined ? null : (row['body'] as Uint8Array)
       }),
     )
@@ -768,17 +928,27 @@ const makeSqliteStore = Effect.gen(function* () {
             `SELECT path, body FROM documents WHERE (${ranges}) AND (path GLOB '*.md' OR path GLOB '*.deleted') ORDER BY path`,
           )
           .all(...folders.flatMap((folder) => [folder + '/', folder + '0']))
-        return new Map(rows.map((row) => [String(row['path']), utf8.decode(row['body'] as Uint8Array)]))
+        return new Map(
+          rows.map((row) => [
+            String(row['path']),
+            utf8.decode(row['body'] as Uint8Array),
+          ]),
+        )
       }),
     readBytes,
-    read: (path) => Effect.map(readBytes(path), (bytes) => (bytes === null ? null : utf8.decode(bytes))),
+    read: (path) =>
+      Effect.map(readBytes(path), (bytes) =>
+        bytes === null ? null : utf8.decode(bytes),
+      ),
     list: (prefix) =>
       Effect.flatMap(documentPath(prefix), (clean) =>
         reading((db) =>
           (clean === ''
             ? db.prepare('SELECT path FROM documents ORDER BY path').all()
             : db
-                .prepare('SELECT path FROM documents WHERE path > ? AND path < ? ORDER BY path')
+                .prepare(
+                  'SELECT path FROM documents WHERE path > ? AND path < ? ORDER BY path',
+                )
                 // "0" follows "/": every path under the folder, and no other.
                 .all(`${clean}/`, `${clean}0`)
           ).map((row) => String(row['path'])),
@@ -786,14 +956,23 @@ const makeSqliteStore = Effect.gen(function* () {
       ),
     write: (path, content) =>
       changing(path, 'write', (db, clean, at) => {
-        const body = typeof content === 'string' ? encoder.encode(content) : content
+        const body =
+          typeof content === 'string' ? encoder.encode(content) : content
         db.prepare(
           'INSERT INTO documents (path, body, updated_at) VALUES (?, ?, ?) ON CONFLICT (path) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at',
         ).run(clean, body, at)
         return true
       }),
     remove: (path) =>
-      changing(path, 'remove', (db, clean) => Number(db.prepare('DELETE FROM documents WHERE path = ?').run(clean).changes) > 0),
+      changing(
+        path,
+        'remove',
+        (db, clean) =>
+          Number(
+            db.prepare('DELETE FROM documents WHERE path = ?').run(clean)
+              .changes,
+          ) > 0,
+      ),
     transaction: (options, use) => {
       const paths = new Set<string>()
       return sqlite.writeScoped(
@@ -810,7 +989,10 @@ const makeSqliteStore = Effect.gen(function* () {
             () => paths,
             (db) => committed(options, use(db), paths),
           )
-        return yield* sqlite.exclusiveScoped(() => paths, committed(options, use(null), paths))
+        return yield* sqlite.exclusiveScoped(
+          () => paths,
+          committed(options, use(null), paths),
+        )
       }),
     push: pusher.push,
     status: pusher.status,
@@ -819,7 +1001,11 @@ const makeSqliteStore = Effect.gen(function* () {
 })
 
 /** The documents in users.sqlite, committed with the derived database. */
-export const sqliteDataStore: Layer.Layer<DataStore, never, Environment | Sqlite> = Layer.effect(DataStore, makeSqliteStore)
+export const sqliteDataStore: Layer.Layer<
+  DataStore,
+  never,
+  Environment | Sqlite
+> = Layer.effect(DataStore, makeSqliteStore)
 
 /** users.sqlite's path, while it exists: no file, no Conta yet. */
 export const existingUsers = Effect.gen(function* () {

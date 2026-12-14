@@ -155,7 +155,8 @@ export const MODEL: Billboard = {
       imdbRatingText: '7,4',
       votesText: '28 mil',
       chips: ['2021', '1h44', 'Drama', 'Mistério'],
-      synopsis: 'Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.',
+      synopsis:
+        'Numa cidade do interior, uma relojoeira percebe que os relógios da casa atrasam um minuto por noite.',
       lines: [
         {
           people: ['bruno', 'iara'],
@@ -168,7 +169,9 @@ export const MODEL: Billboard = {
       withoutFact: [],
       seen: [],
       coverage: 'motivo para os 2',
-      predictedRatings: [{ person: 'bruno', value: 8.31, text: '8,3', raters: 12 }],
+      predictedRatings: [
+        { person: 'bruno', value: 8.31, text: '8,3', raters: 12 },
+      ],
       details: HOURS_DETAILS,
     },
     {

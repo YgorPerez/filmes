@@ -67,12 +67,17 @@ const firstError = (bytes: Uint8Array): string => {
   return "'utf-8' codec can't decode"
 }
 
-export type Decoded = { readonly text: string; readonly error?: undefined } | { readonly error: string }
+export type Decoded =
+  | { readonly text: string; readonly error?: undefined }
+  | { readonly error: string }
 
 /** `bytes.decode('utf-8')`, or with `sig` `bytes.decode('utf-8-sig')`
  * (a leading BOM is dropped, and positions count after it). */
 export const pyDecodeUtf8 = (bytes: Uint8Array, sig = false): Decoded => {
-  const body = sig && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? bytes.subarray(3) : bytes
+  const body =
+    sig && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf
+      ? bytes.subarray(3)
+      : bytes
   try {
     return { text: decoder.decode(body) }
   } catch {

@@ -19,7 +19,8 @@ describe('recommend', () => {
     test('the Painel in the schema is the engine panel, each step named (#503)', async () => {
       const { client, fixture } = await connect(useFixture())
       const { tools } = await client.listTools()
-      const panel = tools.find((t) => t.name === 'recommend')!.inputSchema.properties!['panel'] as {
+      const panel = tools.find((t) => t.name === 'recommend')!.inputSchema
+        .properties!['panel'] as {
         properties: Record<string, { description: string }>
       }
       const sliders = await fixture.ok(panelSliders)
@@ -37,7 +38,10 @@ describe('recommend', () => {
         Object.keys(panel.properties),
         sliders.map((s) => s.name),
       )
-      assert.match(panel.properties['popularity']!.description, /4 desconhecido, 5 bem desconhecido/)
+      assert.match(
+        panel.properties['popularity']!.description,
+        /4 desconhecido, 5 bem desconhecido/,
+      )
     })
 
     test('a step out of 1 to 5 or a slider the Painel lacks is invalid_usage (#503)', async () => {
@@ -53,8 +57,11 @@ describe('recommend', () => {
     test('the Climas in the description are the engine vocabulary', async () => {
       const { client, ok, fixture } = await connect(useFixture())
       const { tools } = await client.listTools()
-      const moods = tools.find((t) => t.name === 'recommend')!.inputSchema.properties!['moods'] as { description: string }
-      const vocabulary = moods.description.match(/vocabulário fixo: ([^.]+)\./)![1]!.split(', ')
+      const moods = tools.find((t) => t.name === 'recommend')!.inputSchema
+        .properties!['moods'] as { description: string }
+      const vocabulary = moods.description
+        .match(/vocabulário fixo: ([^.]+)\./)![1]!
+        .split(', ')
       const engineMoods = await fixture.ok(readMoods)
       assert.deepEqual(vocabulary, MOODS)
       assert.deepEqual(
@@ -71,11 +78,16 @@ describe('recommend', () => {
       const [warning, dashed] = output.warnings
       assert.ok(warning.startsWith("o Clima 'épico' não está no vocabulário"))
       assert.ok(warning.endsWith(`Os Climas são ${vocabulary.join(', ')}.`))
-      assert.ok(dashed.startsWith("o Clima '--sem-ja-visto' não está no vocabulário"))
+      assert.ok(
+        dashed.startsWith("o Clima '--sem-ja-visto' não está no vocabulário"),
+      )
       // A Clima that looks like a flag asks for no Restrição: only the ones
       // on by default, "Só filmes que ninguém viu" (#996) and the Série na
       // ordem (#165).
-      assert.deepEqual(Object.keys(output.constraints), ['unseen', 'series_order'])
+      assert.deepEqual(Object.keys(output.constraints), [
+        'unseen',
+        'series_order',
+      ])
       assert.ok(Array.isArray(output.films[0].filmLines))
     })
 
@@ -90,7 +102,9 @@ describe('recommend', () => {
       assert.ok(
         output.removed.some(
           (r: { filmId: string; constraint: string; tag: string }) =>
-            r.filmId === 'tt9000601' && r.constraint === 'no_sad' && r.tag === 'sad',
+            r.filmId === 'tt9000601' &&
+            r.constraint === 'no_sad' &&
+            r.tag === 'sad',
         ),
       )
 
@@ -144,7 +158,8 @@ describe('recommend', () => {
 })
 
 describe('ask request', () => {
-  const ids = (output: { films: ReadonlyArray<{ id: string }> }) => output.films.map((film) => film.id)
+  const ids = (output: { films: ReadonlyArray<{ id: string }> }) =>
+    output.films.map((film) => film.id)
 
   test('recommend and billboard ask for a new request after two all-swapped versions', async () => {
     const { ok } = await connect(useFixture())
@@ -291,8 +306,20 @@ describe('shelves', () => {
     assert.equal(out.shelves[0].title, 'Para você')
     assert.equal(out.shelves[0].films.length, 12)
     const [first] = out.shelves[0].films
-    assert.deepEqual(Object.keys(first).sort(), ['filmLines', 'id', 'lines', 'predicted', 'title', 'year'])
-    assert.ok(out.shelves.some((s: { key: string; mood?: string }) => s.key === 'mood' && s.mood === 'leve'))
+    assert.deepEqual(Object.keys(first).sort(), [
+      'filmLines',
+      'id',
+      'lines',
+      'predicted',
+      'title',
+      'year',
+    ])
+    assert.ok(
+      out.shelves.some(
+        (s: { key: string; mood?: string }) =>
+          s.key === 'mood' && s.mood === 'leve',
+      ),
+    )
   })
 
   test('names another Pessoa', async () => {

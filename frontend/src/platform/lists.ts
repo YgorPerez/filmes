@@ -1,4 +1,12 @@
-import { type Result, authorize, identity, isResult, destination, failureOf, rejected } from './form-post'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+  rejected,
+} from './form-post'
 import {
   filmCovers,
   listClone,
@@ -127,7 +135,11 @@ import {
   type ShowDone,
   type ShowMarking,
 } from '#/content/person-action'
-import { ACCOUNT_PAGE, sessionLinkSearch, sessionLinkPath } from '#/content/paths'
+import {
+  ACCOUNT_PAGE,
+  sessionLinkSearch,
+  sessionLinkPath,
+} from '#/content/paths'
 import { peopleFromEngine, type People } from './people'
 import { cardsById, resolveSessionLink, type WantedList } from './session-link'
 import { WANTED_COPY } from '#/ui/household-settings'
@@ -160,8 +172,14 @@ const as = (owner: Owner) => ({ owner: owner.person })
 
 /** Her Listas, the last edited first; null when the engine cannot run. A
  * Dono with no Perfil yet has none. */
-export async function myLists(engine: Engine, owner: Owner): Promise<readonly FilmListJson[] | null> {
-  const outcome = await engine.run(listsOf({ handle: owner.person, viewer: owner.person }), as(owner))
+export async function myLists(
+  engine: Engine,
+  owner: Owner,
+): Promise<readonly FilmListJson[] | null> {
+  const outcome = await engine.run(
+    listsOf({ handle: owner.person, viewer: owner.person }),
+    as(owner),
+  )
   if (outcome.exitCode === 0) return outcome.output.lists
   if (outcome.output.error.code === 'not_found') return []
   logEngineError(outcome)
@@ -169,8 +187,15 @@ export async function myLists(engine: Engine, owner: Owner): Promise<readonly Fi
 }
 
 /** Her Lista for the editor; `'unknown'` when it is not hers. */
-export async function listEditor(engine: Engine, owner: Owner, id: string): Promise<FilmListJson | 'unknown' | null> {
-  const outcome = await engine.run(listGet({ id, viewer: owner.person }), as(owner))
+export async function listEditor(
+  engine: Engine,
+  owner: Owner,
+  id: string,
+): Promise<FilmListJson | 'unknown' | null> {
+  const outcome = await engine.run(
+    listGet({ id, viewer: owner.person }),
+    as(owner),
+  )
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code === 'not_found') return 'unknown'
     logEngineError(outcome)
@@ -180,8 +205,16 @@ export async function listEditor(engine: Engine, owner: Owner, id: string): Prom
 }
 
 /** The Lista at `handle`'s Perfil, as `viewer` sees it. */
-export async function publicList(engine: Engine, handle: string, id: string, viewer: string | null): Promise<PublicList | 'unknown' | null> {
-  const [profile, list] = await Promise.all([engine.run(publicProfile({ handle, viewer })), engine.run(listGet({ id, viewer }))])
+export async function publicList(
+  engine: Engine,
+  handle: string,
+  id: string,
+  viewer: string | null,
+): Promise<PublicList | 'unknown' | null> {
+  const [profile, list] = await Promise.all([
+    engine.run(publicProfile({ handle, viewer })),
+    engine.run(listGet({ id, viewer })),
+  ])
   for (const outcome of [profile, list])
     if (outcome.exitCode !== 0) {
       if (outcome.output.error.code === 'not_found') return 'unknown'
@@ -190,12 +223,19 @@ export async function publicList(engine: Engine, handle: string, id: string, vie
     }
   if (profile.exitCode !== 0 || list.exitCode !== 0) return null
   if (list.output.owner !== profile.output.handle) return 'unknown'
-  const covers = await engine.run(filmCovers({ films: list.output.items.map((i) => i.film) }))
+  const covers = await engine.run(
+    filmCovers({ films: list.output.items.map((i) => i.film) }),
+  )
   return {
     list: list.output,
     name: profile.output.name,
     covers: covers.exitCode === 0 ? covers.output : {},
-    viewer: viewer === null ? 'visitor' : viewer === list.output.owner ? 'owner' : 'other',
+    viewer:
+      viewer === null
+        ? 'visitor'
+        : viewer === list.output.owner
+          ? 'owner'
+          : 'other',
   }
 }
 
@@ -210,7 +250,8 @@ function refusalOf(outcome: { output: ErrorOutput }): ListRefusal {
   return code === 'not_found' ? 'falha' : failureOf(outcome)
 }
 
-const refused = (path: string, refusal: ListRefusal, hash = '') => destination(`${path}?erro=${refusal}${hash}`)
+const refused = (path: string, refusal: ListRefusal, hash = '') =>
+  destination(`${path}?erro=${refusal}${hash}`)
 
 /** "Nova lista": a private Lista with the title, in her editor. She makes
  * it public when it is ready. */
@@ -222,29 +263,49 @@ export async function createAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const outcome = await engine.run(listCreate({ title: request.data.title.trim(), visibility: 'private' }), as(poster))
+  const outcome = await engine.run(
+    listCreate({ title: request.data.title.trim(), visibility: 'private' }),
+    as(poster),
+  )
   if (outcome.exitCode !== 0) return refused(MY_LISTS, refusalOf(outcome))
   return destination(`${listEditorPath(outcome.output.id)}?feito=criada`)
 }
 
-export async function saveAction(request: Command<ListEdit>, owner: Owner | null, engine: Engine, origin: string | undefined): Promise<Result> {
+export async function saveAction(
+  request: Command<ListEdit>,
+  owner: Owner | null,
+  engine: Engine,
+  origin: string | undefined,
+): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const { query, ...list } = request.data
   const editor = listEditorPath(list.id)
-  const outcome = await engine.run(listEdit({ ...list, description: list.description || null }), as(poster))
+  const outcome = await engine.run(
+    listEdit({ ...list, description: list.description || null }),
+    as(poster),
+  )
   if (outcome.exitCode !== 0) return refused(editor, refusalOf(outcome))
-  if (query) return destination(`${editor}?buscar=${encodeURIComponent(query)}#adicionar`)
+  if (query)
+    return destination(
+      `${editor}?buscar=${encodeURIComponent(query)}#adicionar`,
+    )
   return destination(`${editor}?feito=salva`)
 }
 
 /** "Excluir lista": hers, for good. */
-async function removeAction(request: Command<{ id: string }>, owner: Owner | null, engine: Engine, origin: string | undefined): Promise<Result> {
+async function removeAction(
+  request: Command<{ id: string }>,
+  owner: Owner | null,
+  engine: Engine,
+  origin: string | undefined,
+): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const id = request.data.id
   const outcome = await engine.run(listDelete({ id }), as(poster))
-  if (outcome.exitCode !== 0) return refused(listEditorPath(id), refusalOf(outcome))
+  if (outcome.exitCode !== 0)
+    return refused(listEditorPath(id), refusalOf(outcome))
   return destination(`${MY_LISTS}?feito=excluida`)
 }
 
@@ -264,7 +325,14 @@ export async function cloneAction(
 }
 
 const serve =
-  <T>(action: (request: Command<T>, owner: Owner | null, engine: Engine, origin: string | undefined) => Promise<Result>) =>
+  <T>(
+    action: (
+      request: Command<T>,
+      owner: Owner | null,
+      engine: Engine,
+      origin: string | undefined,
+    ) => Promise<Result>,
+  ) =>
   async (request: Command<T>) => {
     const { owner, origin } = await identity(request.http)
     return action(request, owner, appEngine(), origin)
@@ -284,12 +352,18 @@ export async function appListEditor(owner: Owner, id: string) {
   const engine = appEngine()
   const list = await listEditor(engine, owner, id)
   if (list === null || list === 'unknown') return list
-  const covers = await engine.run(filmCovers({ films: list.items.map((i) => i.film) }))
+  const covers = await engine.run(
+    filmCovers({ films: list.items.map((i) => i.film) }),
+  )
   return { list, covers: covers.exitCode === 0 ? covers.output : {} }
 }
 
 /** A public Lista for the app. */
-export const appPublicList = (handle: string, id: string, viewer: string | null) => publicList(appEngine(), handle, id, viewer)
+export const appPublicList = (
+  handle: string,
+  id: string,
+  viewer: string | null,
+) => publicList(appEngine(), handle, id, viewer)
 
 // Seguir on the Perfil (#599, map #459): whether the logged-in Pessoa follows the one at `/u/<handle>`, the button's
 // POST (`follow`, `unfollow`, #597) and the pages of who follows a Perfil and whom it follows. What the engine gives
@@ -299,21 +373,30 @@ export const appPublicList = (handle: string, id: string, viewer: string | null)
 /** Whether `owner` follows the Perfil at `handle`; null where the button
  * has no place: no one logged in, her own Perfil, or a Pessoa who cannot
  * follow (no Conta of her own). */
-async function followState(engine: Engine, handle: string, owner: Owner | null): Promise<{ following: boolean } | null> {
+async function followState(
+  engine: Engine,
+  handle: string,
+  owner: Owner | null,
+): Promise<{ following: boolean } | null> {
   if (owner === null || owner.person === handle) return null
   // Her own list, a page of 50 at a time, until the Perfil shows up.
   for (let page = 1; ; page++) {
-    const list = await engine.run(following({ handle: owner.person, viewer: owner.person, page }), { owner: owner.person })
+    const list = await engine.run(
+      following({ handle: owner.person, viewer: owner.person, page }),
+      { owner: owner.person },
+    )
     if (list.exitCode !== 0) {
       if (list.output.error.code !== 'not_found') logEngineError(list)
       return null
     }
-    if (list.output.people.some((p) => p.handle === handle)) return { following: true }
+    if (list.output.people.some((p) => p.handle === handle))
+      return { following: true }
     if (!list.output.more) return { following: false }
   }
 }
 
-const back = (handle: string, notice: FollowNotice) => destination(`/u/${encodeURIComponent(handle)}?seguir=${notice}`)
+const back = (handle: string, notice: FollowNotice) =>
+  destination(`/u/${encodeURIComponent(handle)}?seguir=${notice}`)
 
 /** The button's POST: `acao=seguir` follows the Perfil at `handle`,
  * `acao=deixar` stops. */
@@ -332,7 +415,10 @@ async function followAction(
     handle,
     author: { name: poster.name, email: poster.email },
   }
-  const outcome = await engine.run(action === 'seguir' ? follow(input) : unfollow(input), { owner: poster.person })
+  const outcome = await engine.run(
+    action === 'seguir' ? follow(input) : unfollow(input),
+    { owner: poster.person },
+  )
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code !== 'invalid_usage') logEngineError(outcome)
     return back(handle, 'falha')
@@ -377,11 +463,16 @@ async function followListPage(
 }
 
 /** The follow button of `/u/<handle>` for the app. */
-export const appFollowState = (handle: string, owner: Owner | null) => followState(appEngine(), handle, owner)
+export const appFollowState = (handle: string, owner: Owner | null) =>
+  followState(appEngine(), handle, owner)
 
 /** The follow lists for the app. */
-export const appFollowListPage = (handle: string, viewer: string | null, side: FollowSide, page: number) =>
-  followListPage(appEngine(), handle, viewer, side, page)
+export const appFollowListPage = (
+  handle: string,
+  viewer: string | null,
+  side: FollowSide,
+  page: number,
+) => followListPage(appEngine(), handle, viewer, side, page)
 
 // Moderação on the app (#604, map #459, the engine's #603): the forms of `/moderacao/acao` (a Denúncia and a Bloqueio
 // from a Perfil, Desbloquear in Meu gosto, and the admins' Ocultar, Manter and Ocultar perfil in Operações), the
@@ -396,7 +487,11 @@ type Done = Outcome<unknown>
 
 /** What the screens need from the engine. */
 export interface Moderation {
-  flag(target: string, reason: FlagView['reason'], text: string | undefined): Promise<Done>
+  flag(
+    target: string,
+    reason: FlagView['reason'],
+    text: string | undefined,
+  ): Promise<Done>
   block(handle: string): Promise<Done>
   unblock(handle: string): Promise<Done>
   queue(): Promise<Outcome<readonly FlagView[]>>
@@ -404,18 +499,23 @@ export interface Moderation {
   hide(target: string, reason: string): Promise<Done>
   profileHide(handle: string, reason: string): Promise<Done>
   blocking(): Promise<Outcome<readonly BlockedPerson[]>>
-  profile(handle: string, viewer: string | null): Promise<Outcome<PublicProfile>>
+  profile(
+    handle: string,
+    viewer: string | null,
+  ): Promise<Outcome<PublicProfile>>
 }
 
 export function moderationFromEngine(engine: Engine): Moderation {
   return {
-    flag: (target, reason, text) => engine.run(flag({ target, reason, ...(text && { text }) })),
+    flag: (target, reason, text) =>
+      engine.run(flag({ target, reason, ...(text && { text }) })),
     block: (handle) => engine.run(block({ handle })),
     unblock: (handle) => engine.run(unblock({ handle })),
     queue: () => engine.run(flagQueue({})),
     dismiss: (id) => engine.run(dismissFlag({ id })),
     hide: (target, reason) => engine.run(hide({ target, reason })),
-    profileHide: (handle, reason) => engine.run(profileHide({ handle, reason })),
+    profileHide: (handle, reason) =>
+      engine.run(profileHide({ handle, reason })),
     blocking: () => engine.run(blocking),
     profile: (handle, viewer) => engine.run(publicProfile({ handle, viewer })),
   }
@@ -430,20 +530,29 @@ const outputOf = <A>(outcome: Outcome<A>): A | null => {
 
 /** The admins' queue: the open Denúncias, oldest first; null for anyone
  * else, or when the engine cannot answer. */
-export async function flagsQueuePage(moderation: Moderation): Promise<readonly FlagView[] | null> {
+export async function flagsQueuePage(
+  moderation: Moderation,
+): Promise<readonly FlagView[] | null> {
   const outcome = await moderation.queue()
-  if (outcome.exitCode !== 0 && outcome.output.error.reason === 'not_admin') return null
+  if (outcome.exitCode !== 0 && outcome.output.error.reason === 'not_admin')
+    return null
   return outputOf(outcome)
 }
 
 /** Her Bloqueados, by name; null when the engine cannot answer. */
-const blockedPage = async (moderation: Moderation) => outputOf(await moderation.blocking())
+const blockedPage = async (moderation: Moderation) =>
+  outputOf(await moderation.blocking())
 
 /** The Perfil at `handle` as `viewer` sees it; null when she does not see
  * it (closed, hidden, blocked, unknown) or the engine cannot answer. */
-async function moderatedProfilePage(moderation: Moderation, handle: string, viewer: string | null): Promise<PublicProfile | null> {
+async function moderatedProfilePage(
+  moderation: Moderation,
+  handle: string,
+  viewer: string | null,
+): Promise<PublicProfile | null> {
   const outcome = await moderation.profile(handle, viewer)
-  if (outcome.exitCode !== 0 && outcome.output.error.code === 'not_found') return null
+  if (outcome.exitCode !== 0 && outcome.output.error.code === 'not_found')
+    return null
   return outputOf(outcome)
 }
 
@@ -466,7 +575,10 @@ type Answer = { to: string; notice: ModerationNotice; hash?: string }
 /** Runs an admin's answer to the Denúncia `id`: Ocultar hides its target,
  * Ocultar perfil also the whole Perfil of whose it is, Manter dismisses
  * it. The reason of the Denúncia is the notice its author sees. */
-async function decide(moderation: Moderation, action: Extract<ModerationAction, { id: string }>): Promise<Done | 'gone'> {
+async function decide(
+  moderation: Moderation,
+  action: Extract<ModerationAction, { id: string }>,
+): Promise<Done | 'gone'> {
   if (action.kind === 'dismiss') return moderation.dismiss(action.id)
   const queue = await moderation.queue()
   if (queue.exitCode !== 0) return queue
@@ -488,7 +600,10 @@ const NOTICES: Readonly<Record<ModerationAction['kind'], ModerationNotice>> = {
   'hide-target': 'item-ocultado',
 }
 
-async function run(moderation: Moderation, action: ModerationAction): Promise<Done | 'gone'> {
+async function run(
+  moderation: Moderation,
+  action: ModerationAction,
+): Promise<Done | 'gone'> {
   switch (action.kind) {
     case 'flag':
       return moderation.flag(action.target, action.reason, action.text)
@@ -518,7 +633,8 @@ export async function moderationAction(
   const action = parseModeration(form)
   const back = moderationBack(form)
   if (action === undefined) return destination(`${back}?moderacao-erro=pedido`)
-  if (('id' in action || action.kind === 'hide-target') && !poster.admin) return rejected('Só para admin', 403)
+  if (('id' in action || action.kind === 'hide-target') && !poster.admin)
+    return rejected('Só para admin', 403)
   const answer: Answer =
     action.kind === 'block' || action.kind === 'unblock'
       ? { to: BLOCKED, notice: NOTICES[action.kind] }
@@ -526,12 +642,16 @@ export async function moderationAction(
           to: back,
           notice: NOTICES[action.kind],
           // A comment's page lands back at its comments.
-          ...('target' in action && action.target.startsWith('comment:') && { hash: '#comentarios' }),
+          ...('target' in action &&
+            action.target.startsWith('comment:') && { hash: '#comentarios' }),
         }
   const done = await run(moderation, action)
   if (done === 'gone') return destination(`${back}?moderacao-erro=sumiu`)
-  if (done.exitCode !== 0) return destination(`${back}?moderacao-erro=${profileRefusalOf(done)}`)
-  return destination(`${answer.to}?moderacao=${answer.notice}${answer.hash ?? ''}`)
+  if (done.exitCode !== 0)
+    return destination(`${back}?moderacao-erro=${profileRefusalOf(done)}`)
+  return destination(
+    `${answer.to}?moderacao=${answer.notice}${answer.hash ?? ''}`,
+  )
 }
 
 // --- the app's -----------------------------------------------------------------
@@ -539,7 +659,9 @@ export async function moderationAction(
 const appModeration = () => moderationFromEngine(appEngine())
 
 /** The form's route for the app: the logged-in Dono, the process's engine. */
-export const serveModerationAction = async (request: ModerationActionCommand) => {
+export const serveModerationAction = async (
+  request: ModerationActionCommand,
+) => {
   const { owner, origin } = await identity(request.http)
   return moderationAction(request, owner, appModeration(), origin)
 }
@@ -551,7 +673,8 @@ export const appFlagsQueue = () => flagsQueuePage(appModeration())
 export const appBlocked = () => blockedPage(appModeration())
 
 /** A Perfil for the app, as `viewer` sees it. */
-export const appProfile = (handle: string, viewer: string | null) => moderatedProfilePage(appModeration(), handle, viewer)
+export const appProfile = (handle: string, viewer: string | null) =>
+  moderatedProfilePage(appModeration(), handle, viewer)
 
 // The people search of `/feed` (#929, map #919): the public Perfis whose name or handle has the text
 // (`searchProfiles`) and the ones of the Pessoas she shared a Sessão or a Casa with (`followSuggestions`). The engine
@@ -577,10 +700,16 @@ function listOf<T>(outcome: Outcome<readonly T[]> | null): readonly T[] {
 
 /** The search and the suggestions for `viewer`; a part the engine could
  * not read comes out empty. */
-async function profileSearch(engine: Engine, viewer: string, query: string): Promise<ProfileSearchPage> {
+async function profileSearch(
+  engine: Engine,
+  viewer: string,
+  query: string,
+): Promise<ProfileSearchPage> {
   const options = { owner: viewer }
   const [found, suggested] = await Promise.all([
-    query === '' ? null : engine.run(searchProfiles({ viewer, query }), options),
+    query === ''
+      ? null
+      : engine.run(searchProfiles({ viewer, query }), options),
     engine.run(followSuggestions({ viewer }), options),
   ])
   return {
@@ -591,7 +720,8 @@ async function profileSearch(engine: Engine, viewer: string, query: string): Pro
 }
 
 /** The search for the app. */
-export const appProfileSearch = (viewer: string, query: string) => profileSearch(appEngine(), viewer, query)
+export const appProfileSearch = (viewer: string, query: string) =>
+  profileSearch(appEngine(), viewer, query)
 
 // The Perfil (#594, map #459): what `/u/<handle>` shows anyone, through the Visibilidade of the engine (`publicProfile`,
 // `listsOf`), and the switch on Meu gosto that opens or closes hers (`setProfilePublic`). A closed Perfil, a Pessoa without
@@ -599,7 +729,12 @@ export const appProfileSearch = (viewer: string, query: string) => profileSearch
 
 /** Her Perfil as `viewer` sees it; `'unknown'` where she has none for him,
  * null when the engine cannot run (logged). */
-async function profileOf(engine: Engine, handle: string, viewer: string | null, as: ViewAs = 'self'): Promise<PublicProfile | 'unknown' | null> {
+async function profileOf(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+  as: ViewAs = 'self',
+): Promise<PublicProfile | 'unknown' | null> {
   const profile = await engine.run(publicProfile({ handle, viewer, as }))
   if (profile.exitCode === 0) return profile.output
   if (profile.output.error.code === 'not_found') return 'unknown'
@@ -624,9 +759,14 @@ export type ProfilePage = {
 export type ProfileFavorite = FavoriteJson & { readonly poster: string | null }
 
 /** Her Favoritos with their posters; without them when TMDB fails. */
-async function favoritesOf(engine: Engine, favorites: readonly FavoriteJson[]): Promise<ProfileFavorite[]> {
+async function favoritesOf(
+  engine: Engine,
+  favorites: readonly FavoriteJson[],
+): Promise<ProfileFavorite[]> {
   if (favorites.length === 0) return []
-  const covers = await engine.run(filmCovers({ films: favorites.map((f) => f.film) }))
+  const covers = await engine.run(
+    filmCovers({ films: favorites.map((f) => f.film) }),
+  )
   const posters = covers.exitCode === 0 ? covers.output : {}
   return favorites.map((f) => ({ ...f, poster: posters[f.film] ?? null }))
 }
@@ -635,11 +775,20 @@ async function favoritesOf(engine: Engine, favorites: readonly FavoriteJson[]): 
  * none for him, null when the engine cannot run. With `as: 'follower'`
  * (#1683), her own Perfil as one of her followers sees it: when they see
  * none, the page says so with her name and nothing of hers. */
-async function profilePage(engine: Engine, handle: string, viewer: string | null, as: ViewAs = 'self'): Promise<ProfilePage | 'unknown' | null> {
+async function profilePage(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+  as: ViewAs = 'self',
+): Promise<ProfilePage | 'unknown' | null> {
   const profile = await profileOf(engine, handle, viewer, as)
-  if (as === 'follower' && profile === 'unknown') return closedToFollowers(engine, handle, viewer)
+  if (as === 'follower' && profile === 'unknown')
+    return closedToFollowers(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const [lists, favorites] = await Promise.all([engine.run(listsOf({ handle, viewer, as })), favoritesOf(engine, profile.favorites)])
+  const [lists, favorites] = await Promise.all([
+    engine.run(listsOf({ handle, viewer, as })),
+    favoritesOf(engine, profile.favorites),
+  ])
   if (lists.exitCode !== 0) {
     logEngineError(lists)
     return null
@@ -654,7 +803,11 @@ async function profilePage(engine: Engine, handle: string, viewer: string | null
 
 /** Her own Perfil that no follower sees (closed, or Oculto): her name and
  * nothing of hers; `'unknown'` when she has none even to herself. */
-async function closedToFollowers(engine: Engine, handle: string, viewer: string | null): Promise<ProfilePage | 'unknown' | null> {
+async function closedToFollowers(
+  engine: Engine,
+  handle: string,
+  viewer: string | null,
+): Promise<ProfilePage | 'unknown' | null> {
   const profile = await profileOf(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
   return {
@@ -686,7 +839,12 @@ type HistoryWatchPage = {
 }
 
 /** Her watch `id` as `viewer` sees it; `'unknown'` where he cannot, null when the engine cannot run. */
-async function historyWatchPage(engine: Engine, handle: string, id: string, viewer: string | null): Promise<HistoryWatchPage | 'unknown' | null> {
+async function historyWatchPage(
+  engine: Engine,
+  handle: string,
+  id: string,
+  viewer: string | null,
+): Promise<HistoryWatchPage | 'unknown' | null> {
   const watch = await engine.run(historyWatch({ person: handle, id, viewer }))
   if (watch.exitCode !== 0) {
     if (watch.output.error.code === 'not_found') return 'unknown'
@@ -700,7 +858,8 @@ async function historyWatchPage(engine: Engine, handle: string, id: string, view
     kind: 'watch',
     author: { handle, name: profile.name },
     watch: watch.output,
-    cover: covers.exitCode === 0 ? (covers.output[watch.output.film] ?? null) : null,
+    cover:
+      covers.exitCode === 0 ? (covers.output[watch.output.film] ?? null) : null,
   }
 }
 
@@ -712,7 +871,12 @@ type HistoryDayPage = {
 }
 
 /** Her import day `id` as `viewer` sees it; `'unknown'` where he cannot, null when the engine cannot run. */
-async function historyDayPage(engine: Engine, handle: string, id: string, viewer: string | null): Promise<HistoryDayPage | 'unknown' | null> {
+async function historyDayPage(
+  engine: Engine,
+  handle: string,
+  id: string,
+  viewer: string | null,
+): Promise<HistoryDayPage | 'unknown' | null> {
   const day = await engine.run(historyDay({ person: handle, id, viewer }))
   if (day.exitCode !== 0) {
     if (day.output.error.code === 'not_found') return 'unknown'
@@ -739,7 +903,10 @@ async function profileSwitch(
   /** "Mostrar meu Histórico no Perfil" (#1743). */
   showHistory: boolean
 } | null> {
-  const outcome = await engine.run(publicProfile({ handle: owner.person, viewer: owner.person }), { owner: owner.person })
+  const outcome = await engine.run(
+    publicProfile({ handle: owner.person, viewer: owner.person }),
+    { owner: owner.person },
+  )
   if (outcome.exitCode !== 0) return null
   return {
     handle: outcome.output.handle,
@@ -748,11 +915,17 @@ async function profileSwitch(
   }
 }
 
-const profileBack = (notice: ProfileNotice) => destination(`${ACCOUNT_PAGE}?perfil=${notice}#perfil`)
+const profileBack = (notice: ProfileNotice) =>
+  destination(`${ACCOUNT_PAGE}?perfil=${notice}#perfil`)
 
 /** The switch's POST: `publico=sim` opens her Perfil, `publico=nao` closes
  * it. Only her own: the engine refuses anyone else's. */
-async function profileAction(request: ProfileSwitchCommand, owner: Owner | null, engine: Engine, origin: string | undefined): Promise<Result> {
+async function profileAction(
+  request: ProfileSwitchCommand,
+  owner: Owner | null,
+  engine: Engine,
+  origin: string | undefined,
+): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const value = request.data.publicProfile
@@ -774,7 +947,12 @@ async function profileAction(request: ProfileSwitchCommand, owner: Owner | null,
 
 /** The watched switch's POST (#1681): `mostrar=sim` shows her followers
  * everything she watched, `mostrar=nao` keeps it to the Listas. Only her own: the engine refuses anyone else's. */
-async function showHistoryAction(request: ShowHistoryCommand, owner: Owner | null, engine: Engine, origin: string | undefined): Promise<Result> {
+async function showHistoryAction(
+  request: ShowHistoryCommand,
+  owner: Owner | null,
+  engine: Engine,
+  origin: string | undefined,
+): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const value = request.data.show
@@ -807,16 +985,29 @@ export const serveProfileSwitch = async (request: ProfileSwitchCommand) => {
 }
 
 /** `/u/<handle>` for the app, as the logged-in Pessoa sees it. */
-export const appProfilePage = (handle: string, viewer: string | null, as: ViewAs = 'self') => profilePage(appEngine(), handle, viewer, as)
+export const appProfilePage = (
+  handle: string,
+  viewer: string | null,
+  as: ViewAs = 'self',
+) => profilePage(appEngine(), handle, viewer, as)
 
 /** `/u/<handle>/historico/<id>` for the app. */
-export const appHistoryWatchPage = (handle: string, id: string, viewer: string | null) => historyWatchPage(appEngine(), handle, id, viewer)
+export const appHistoryWatchPage = (
+  handle: string,
+  id: string,
+  viewer: string | null,
+) => historyWatchPage(appEngine(), handle, id, viewer)
 
 /** `historyDayPage` for the app. */
-export const appHistoryDayPage = (handle: string, id: string, viewer: string | null) => historyDayPage(appEngine(), handle, id, viewer)
+export const appHistoryDayPage = (
+  handle: string,
+  id: string,
+  viewer: string | null,
+) => historyDayPage(appEngine(), handle, id, viewer)
 
 /** Meu gosto's switch for the app. */
-export const appProfileSwitch = (owner: Owner) => profileSwitch(appEngine(), owner)
+export const appProfileSwitch = (owner: Owner) =>
+  profileSwitch(appEngine(), owner)
 
 // The Feed page (#599, map #459; from the Histórico since #1746, map #1740): what the Pessoas she follows watched, from
 // every source, and the Listas they made or changed (`feed`), each with the poster of its film (of a Lista or an import day,
@@ -854,14 +1045,25 @@ const targetOf = (item: FeedItem): string => {
 
 /** The counts of each item by target; none when the engine fails (logged),
  * the Feed showing without them. */
-async function countsOf(engine: Engine, targets: readonly string[], viewer: string): Promise<ReadonlyMap<string, FeedCounts>> {
+async function countsOf(
+  engine: Engine,
+  targets: readonly string[],
+  viewer: string,
+): Promise<ReadonlyMap<string, FeedCounts>> {
   if (targets.length === 0) return new Map()
-  const outcome = await engine.run(socialCounts({ targets: [...targets], viewer }))
+  const outcome = await engine.run(
+    socialCounts({ targets: [...targets], viewer }),
+  )
   if (outcome.exitCode !== 0) {
     logEngineError(outcome)
     return new Map()
   }
-  return new Map(outcome.output.map((c) => [c.target, { hearts: c.hearts, comments: c.comments }]))
+  return new Map(
+    outcome.output.map((c) => [
+      c.target,
+      { hearts: c.hearts, comments: c.comments },
+    ]),
+  )
 }
 
 const filmOf = (item: FeedItem): string | undefined => {
@@ -875,7 +1077,10 @@ const filmOf = (item: FeedItem): string | undefined => {
   }
 }
 
-async function tileMetaById(engine: Engine, ids: readonly string[]): Promise<ReadonlyMap<string, FilmTileMeta>> {
+async function tileMetaById(
+  engine: Engine,
+  ids: readonly string[],
+): Promise<ReadonlyMap<string, FilmTileMeta>> {
   if (ids.length === 0) return new Map()
   const tiles = await engine.run(filmTileMeta(ids))
   return new Map(tiles.exitCode === 0 ? tiles.output.map((t) => [t.id, t]) : [])
@@ -883,16 +1088,30 @@ async function tileMetaById(engine: Engine, ids: readonly string[]): Promise<Rea
 
 /** A page of `viewer`'s Feed after `before`; null when the engine cannot
  * run. */
-async function feedPage(engine: Engine, viewer: string, before?: string, limit = FEED_PAGE_SIZE): Promise<FeedScreenPage | null> {
-  const page = await engine.run(feed({ viewer, limit, ...(before !== undefined && { before }) }))
+async function feedPage(
+  engine: Engine,
+  viewer: string,
+  before?: string,
+  limit = FEED_PAGE_SIZE,
+): Promise<FeedScreenPage | null> {
+  const page = await engine.run(
+    feed({ viewer, limit, ...(before !== undefined && { before }) }),
+  )
   if (page.exitCode !== 0) {
     logEngineError(page)
     return null
   }
   const { items } = page.output
-  const films = items.flatMap((item) => (item.kind === 'imports' ? item.watches.map((watch) => watch.film) : (filmOf(item) ?? [])))
+  const films = items.flatMap((item) =>
+    item.kind === 'imports'
+      ? item.watches.map((watch) => watch.film)
+      : (filmOf(item) ?? []),
+  )
   const targets = items.map(targetOf)
-  const [cards, counts] = await Promise.all([tileMetaById(engine, films), countsOf(engine, targets, viewer)])
+  const [cards, counts] = await Promise.all([
+    tileMetaById(engine, films),
+    countsOf(engine, targets, viewer),
+  ])
   const titled = <T extends { film: string; title: string }>(watch: T): T => ({
     ...watch,
     title: cards.get(watch.film)?.title ?? watch.title,
@@ -917,7 +1136,8 @@ async function feedPage(engine: Engine, viewer: string, before?: string, limit =
 }
 
 /** The Feed for the app. */
-export const appFeedPage = (viewer: string, before?: string) => feedPage(appEngine(), viewer, before)
+export const appFeedPage = (viewer: string, before?: string) =>
+  feedPage(appEngine(), viewer, before)
 
 // The Histórico (#1743, map #1740): a page of a Pessoa's watches as the viewer sees them (`history`), each with its film's
 // poster, for `/historico` and the Perfil; and the one form route (`HISTORY_SEND_PATH`) that edits or removes one of hers.
@@ -979,7 +1199,8 @@ export async function historyPage(
 
 /** The `pessoa` action an edit or a removal of an app watch is. */
 function appAction(post: HistoryPost): PersonAction {
-  if (post.kind === 'remove') return { kind: 'remove', what: 'seen', id: post.id }
+  if (post.kind === 'remove')
+    return { kind: 'remove', what: 'seen', id: post.id }
   const { fields } = post
   return {
     kind: 'edit',
@@ -1007,7 +1228,8 @@ export function traktWatchesFromEngine(engine: Engine): TraktWatches {
         id: post.id,
         author: { name: owner.name, email: owner.email },
       }
-      if (post.kind === 'remove') return engine.run(traktWatchRemove(by), { owner: owner.person })
+      if (post.kind === 'remove')
+        return engine.run(traktWatchRemove(by), { owner: owner.person })
       const { watched, rating } = post.fields
       return engine.run(
         traktWatchEdit({
@@ -1024,7 +1246,11 @@ export function traktWatchesFromEngine(engine: Engine): TraktWatches {
 
 /** Marks her watch of a Sessão "só eu", or public again. */
 export type SessionWatches = {
-  setPrivate: (id: string, hidden: boolean, owner: Owner) => Promise<Outcome<unknown>>
+  setPrivate: (
+    id: string,
+    hidden: boolean,
+    owner: Owner,
+  ) => Promise<Outcome<unknown>>
 }
 
 export function sessionWatchesFromEngine(engine: Engine): SessionWatches {
@@ -1047,14 +1273,23 @@ const warningOf = (outcome: Outcome<unknown>): HistoryWarning | null => {
   if (outcome.exitCode !== 0) return null
   const result = outcome.output as Partial<TraktWatchResult>
   if (result.warnings === undefined || result.warnings.length === 0) return null
-  return result.warnings.some((w) => w.includes('reconecte')) ? 'reconectar' : 'trakt'
+  return result.warnings.some((w) => w.includes('reconecte'))
+    ? 'reconectar'
+    : 'trakt'
 }
 
 /** Runs the post as the logged-in Dono on her own watch. */
-function write(post: HistoryPost, owner: Owner, people: People, trakt: TraktWatches, sessions: SessionWatches): Promise<Outcome<unknown>> {
+function write(
+  post: HistoryPost,
+  owner: Owner,
+  people: People,
+  trakt: TraktWatches,
+  sessions: SessionWatches,
+): Promise<Outcome<unknown>> {
   if (post.origin === 'trakt') return trakt.write(post, owner)
   // A Sessão's watch is never removed here: the form has no Apagar.
-  if (post.origin === 'sessao' && post.kind === 'edit') return sessions.setPrivate(post.id, post.fields.private, owner)
+  if (post.origin === 'sessao' && post.kind === 'edit')
+    return sessions.setPrivate(post.id, post.fields.private, owner)
   return people.act(owner.person, appAction(post), owner)
 }
 
@@ -1071,7 +1306,8 @@ const DONE: Record<HistoryPost['kind'], HistoryNotice> = {
   remove: 'apagado',
 }
 
-const feedBack = (params: Record<string, string>): Result => destination(`${HISTORY_PATH}?${new URLSearchParams(params).toString()}`)
+const feedBack = (params: Record<string, string>): Result =>
+  destination(`${HISTORY_PATH}?${new URLSearchParams(params).toString()}`)
 
 /** `POST /historico/enviar`: edits or removes a watch of the logged-in Dono's Histórico, and goes back to it saying what it
  * did (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this site: the page gate does not cover this route. */
@@ -1088,7 +1324,8 @@ export async function historyAction(
   const post = parseHistoryForm(request.data)
   if (post === null) return feedBack({ erro: 'pedido' })
   const outcome = await write(post, poster, people, trakt, sessions)
-  if (outcome.exitCode !== 0) return feedBack({ erro: feedRefusalOf(outcome as { output: ErrorOutput }) })
+  if (outcome.exitCode !== 0)
+    return feedBack({ erro: feedRefusalOf(outcome as { output: ErrorOutput }) })
   const warning = post.origin === 'trakt' ? warningOf(outcome) : null
   return feedBack({
     feito: DONE[post.kind],
@@ -1097,14 +1334,25 @@ export async function historyAction(
 }
 
 /** A page of the Histórico for the app. */
-export const appHistoryPage = (person: string, viewer: string | null, before?: string, as: ViewAs = 'self') =>
-  historyPage(appEngine(), person, viewer, before, as)
+export const appHistoryPage = (
+  person: string,
+  viewer: string | null,
+  before?: string,
+  as: ViewAs = 'self',
+) => historyPage(appEngine(), person, viewer, before, as)
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
 export const serveHistory = async (request: HistoryCommand) => {
   const { owner, origin } = await identity(request.http)
   const engine = appEngine()
-  return historyAction(request, owner, peopleFromEngine(engine), traktWatchesFromEngine(engine), sessionWatchesFromEngine(engine), origin)
+  return historyAction(
+    request,
+    owner,
+    peopleFromEngine(engine),
+    traktWatchesFromEngine(engine),
+    sessionWatchesFromEngine(engine),
+    origin,
+  )
 }
 
 // The Resenhas tab of Amigos (#1680, map #1676): the public watches with what she thought (a Diário entry's Resenha before
@@ -1125,8 +1373,15 @@ export type WriteupsScreenPage = {
 
 /** A page of the Resenhas `viewer` sees after `cursor`; null when the
  * engine cannot run. */
-async function writeupsPage(engine: Engine, viewer: string, cursor?: string, limit = PUBLIC_REVIEWS_PAGE_SIZE): Promise<WriteupsScreenPage | null> {
-  const page = await engine.run(publicWriteups({ viewer, limit, ...(cursor !== undefined && { cursor }) }))
+async function writeupsPage(
+  engine: Engine,
+  viewer: string,
+  cursor?: string,
+  limit = PUBLIC_REVIEWS_PAGE_SIZE,
+): Promise<WriteupsScreenPage | null> {
+  const page = await engine.run(
+    publicWriteups({ viewer, limit, ...(cursor !== undefined && { cursor }) }),
+  )
   if (page.exitCode !== 0) {
     logEngineError(page)
     return null
@@ -1169,7 +1424,8 @@ async function writeupsPage(engine: Engine, viewer: string, cursor?: string, lim
 }
 
 /** The Resenhas for the app. */
-export const appWriteupsPage = (viewer: string, cursor?: string) => writeupsPage(appEngine(), viewer, cursor)
+export const appWriteupsPage = (viewer: string, cursor?: string) =>
+  writeupsPage(appEngine(), viewer, cursor)
 
 // Curtidas and Comentários públicos (#602, map #459): what a page shows of an item (`socialCounts`, `publicComments`,
 // whose the item is) and the one form route that hearts, comments, edits and removes, as the logged-in Pessoa
@@ -1203,7 +1459,11 @@ const unread = (outcome: { output: ErrorOutput }) => {
 
 /** The item's Curtidas and comments for `viewer`; null when it is not
  * there for her, or the engine cannot run (logged). */
-async function reactionsOf(engine: Engine, target: string, viewer: string | null): Promise<ReactionsData | null> {
+async function reactionsOf(
+  engine: Engine,
+  target: string,
+  viewer: string | null,
+): Promise<ReactionsData | null> {
   const item = await engine.run(socialTarget(target))
   if (item.exitCode !== 0) {
     logEngineError(item)
@@ -1238,9 +1498,15 @@ const feedRun = (engine: Engine, post: ReactionPost, owner: Owner) => {
     case 'unheart':
       return engine.run(unheart({ target: post.target, author }), options)
     case 'comment':
-      return engine.run(comment({ target: post.target, text: post.text, author }), options)
+      return engine.run(
+        comment({ target: post.target, text: post.text, author }),
+        options,
+      )
     case 'edit':
-      return engine.run(commentEdit({ id: post.id, text: post.text, author }), options)
+      return engine.run(
+        commentEdit({ id: post.id, text: post.text, author }),
+        options,
+      )
     case 'remove':
       return engine.run(commentRemove({ id: post.id, author }), options)
   }
@@ -1262,13 +1528,19 @@ function reactionsRefusalOf(outcome: { output: ErrorOutput }): ReactionAnswer {
 }
 
 /** Where on the page the answer lands. */
-const anchorOf = (post: ReactionPost) => (post.kind === 'heart' || post.kind === 'unheart' ? 'curtidas' : 'comentarios')
+const anchorOf = (post: ReactionPost) =>
+  post.kind === 'heart' || post.kind === 'unheart' ? 'curtidas' : 'comentarios'
 
 /** `POST /reacoes/enviar`: hearts, comments, edits or removes as the
  * logged-in Pessoa, and goes back to the page it came from saying what it
  * did or why not (`?reacao=`). A refused edit keeps its form open. Only a
  * form of this site, and nobody logged in goes to the login. */
-async function reactionAction(request: ReactionsCommand, owner: Owner | null, engine: Engine, origin: string | undefined): Promise<Result> {
+async function reactionAction(
+  request: ReactionsCommand,
+  owner: Owner | null,
+  engine: Engine,
+  origin: string | undefined,
+): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const post = parseReactionForm(request.data)
@@ -1277,14 +1549,18 @@ async function reactionAction(request: ReactionsCommand, owner: Owner | null, en
   const at = anchorOf(post)
   if (outcome.exitCode !== 0) {
     const answer = reactionsRefusalOf(outcome)
-    const editing = post.kind === 'edit' && answer !== 'alvo' ? post.id : undefined
+    const editing =
+      post.kind === 'edit' && answer !== 'alvo' ? post.id : undefined
     return destination(reactionsHref(post.back, { answer, editing, at }))
   }
-  return destination(reactionsHref(post.back, { answer: ReactionsDONE[post.kind], at }))
+  return destination(
+    reactionsHref(post.back, { answer: ReactionsDONE[post.kind], at }),
+  )
 }
 
 /** The item's Curtidas and comments for the app. */
-export const appReactions = (target: string, viewer: string | null) => reactionsOf(appEngine(), target, viewer)
+export const appReactions = (target: string, viewer: string | null) =>
+  reactionsOf(appEngine(), target, viewer)
 
 /** The form route for the app: the logged-in Pessoa, the process's engine. */
 export const serveReactions = async (request: ReactionsCommand) => {
@@ -1309,19 +1585,29 @@ const failed = (outcome: Outcome<unknown>): null => {
 
 /** The section of `/casas/<slug>`; null when the engine cannot run (the
  * Casa itself the page already read). */
-async function householdListSection(engine: Engine, household: string, owner: Owner): Promise<HouseholdListSection | null> {
+async function householdListSection(
+  engine: Engine,
+  household: string,
+  owner: Owner,
+): Promise<HouseholdListSection | null> {
   const list = await engine.run(readHouseholdList({ household }), {
     owner: owner.person,
   })
   // A Casa she is not in is the page's 404: nothing to log.
-  if (list.exitCode !== 0) return list.output.error.code === 'unknown_household' ? null : failed(list)
+  if (list.exitCode !== 0)
+    return list.output.error.code === 'unknown_household' ? null : failed(list)
   return { films: list.output.films }
 }
 
 /** What the Queremos ver search says beside each film members saw
  * (#1104): "vocês viram em 8 dez 2026", "Iara viu em ...". Empty when
  * nobody saw them or the engine cannot say. */
-async function householdSeenLines(engine: Engine, household: string, films: readonly string[], owner: Owner): Promise<Record<string, string>> {
+async function householdSeenLines(
+  engine: Engine,
+  household: string,
+  films: readonly string[],
+  owner: Owner,
+): Promise<Record<string, string>> {
   const seen = await engine.run(householdSeen({ household, films }), {
     owner: owner.person,
   })
@@ -1348,11 +1634,17 @@ async function householdSeenLines(engine: Engine, household: string, films: read
 /** The lists a Cartaz card toggles, for the Dono: the Session's Casa's
  * when it has one she is in, else each of her Casas'. Empty when she is in
  * none, or the engine cannot run. */
-export async function cartazWanted(engine: Engine, owner: Pick<Owner, 'person'>, household: string | null): Promise<WantedList[]> {
+export async function cartazWanted(
+  engine: Engine,
+  owner: Pick<Owner, 'person'>,
+  household: string | null,
+): Promise<WantedList[]> {
   const as = { owner: owner.person }
   const mine = await engine.run(listHouseholds({}), as)
   if (mine.exitCode !== 0) return failed(mine) ?? []
-  const casas = mine.output.households.filter((h) => household === null || h.household === household)
+  const casas = mine.output.households.filter(
+    (h) => household === null || h.household === household,
+  )
   const loaded = await Promise.all(
     casas.map(async (h) => ({
       h,
@@ -1372,13 +1664,22 @@ export async function cartazWanted(engine: Engine, owner: Pick<Owner, 'person'>,
 }
 
 /** Puts the film on the list or takes it off, by `person` or the Dono. */
-const changeList = (engine: Engine, household: string, form: HouseholdListForm, owner: string, person?: string) => {
+const changeList = (
+  engine: Engine,
+  household: string,
+  form: HouseholdListForm,
+  owner: string,
+  person?: string,
+) => {
   const input = {
     household,
     film: form.film,
     ...(person !== undefined && { person }),
   }
-  return engine.run(form.add ? addToHouseholdList(input) : removeFromHouseholdList(input), { owner })
+  return engine.run(
+    form.add ? addToHouseholdList(input) : removeFromHouseholdList(input),
+    { owner },
+  )
 }
 
 /** `POST /casas/<slug>/lista`: puts the form's film on the Casa's list or
@@ -1398,24 +1699,37 @@ export async function householdListAction(
   const page = householdPath(household)
   const posted = request.data
   const form = parseHouseholdListForm(posted)
-  if (form === null) return destination(`${page}?lista=${noFilmPicked(posted) ? 'filme' : 'falha'}`)
+  if (form === null)
+    return destination(
+      `${page}?lista=${noFilmPicked(posted) ? 'filme' : 'falha'}`,
+    )
   const done = await changeList(engine, household, form, poster.person)
   if (done.exitCode !== 0) {
-    if (done.output.error.code === 'unknown_household') return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
+    if (done.output.error.code === 'unknown_household')
+      return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
     logEngineError(done)
     return destination(`${page}?lista=falha`)
   }
-  return destination(form.back ?? `${page}?lista=${form.add ? 'posto' : 'tirado'}`)
+  return destination(
+    form.back ?? `${page}?lista=${form.add ? 'posto' : 'tirado'}`,
+  )
 }
 
 // --- the app's ---------------------------------------------------------------
 
-export const appHouseholdListSection = (household: string, owner: Owner) => householdListSection(appEngine(), household, owner)
+export const appHouseholdListSection = (household: string, owner: Owner) =>
+  householdListSection(appEngine(), household, owner)
 
-export const appHouseholdSeenLines = (household: string, films: readonly string[], owner: Owner) =>
-  householdSeenLines(appEngine(), household, films, owner)
+export const appHouseholdSeenLines = (
+  household: string,
+  films: readonly string[],
+  owner: Owner,
+) => householdSeenLines(appEngine(), household, films, owner)
 
-export const serveHouseholdList = async (request: HouseholdListCommand, household: string) => {
+export const serveHouseholdList = async (
+  request: HouseholdListCommand,
+  household: string,
+) => {
   const { owner, origin } = await identity(request.http)
   return householdListAction(request, household, owner, appEngine(), origin)
 }
@@ -1443,12 +1757,19 @@ export async function linkListAction(
     presente: form.person?.trim() || undefined,
   })
   const link = await resolveSessionLink(search, engine, database, viewer)
-  if (!link?.selected || !link.wanted || !search.chave) return destination('/participar')
+  if (!link?.selected || !link.wanted || !search.chave)
+    return destination('/participar')
   const home = sessionLinkPath(link.session, search.chave, link.selected.person)
   const asked = parseHouseholdListForm(form)
   const back = asked?.back ?? home
   if (asked === null) return destination(`${home}&lista=falha`)
-  const done = await changeList(engine, link.wanted.list.household, asked, link.wanted.signer, link.selected.person)
+  const done = await changeList(
+    engine,
+    link.wanted.list.household,
+    asked,
+    link.wanted.signer,
+    link.selected.person,
+  )
   if (done.exitCode === 0) return destination(back)
   logEngineError(done)
   return destination(`${home}&lista=falha`)
@@ -1457,7 +1778,13 @@ export async function linkListAction(
 /** The route's, for the app. */
 export const serveLinkList = async (request: LinkListCommand) => {
   const { owner, origin } = await identity(request.http)
-  return linkListAction(request, appEngine(), serverEnv().AUTH_DATABASE_PATH, origin, owner?.person ?? null)
+  return linkListAction(
+    request,
+    appEngine(),
+    serverEnv().AUTH_DATABASE_PATH,
+    origin,
+    owner?.person ?? null,
+  )
 }
 
 // The Progresso da Casa in the app (#526): the "Continuar assistindo" of a Casa's page, each show with the Casa's
@@ -1477,15 +1804,27 @@ interface HouseholdShelf {
   progress(household: string): Promise<Outcome<HouseholdProgressResult>>
   episodes(show: string): Promise<Outcome<ShowEpisodesResult>>
   covers(ids: readonly string[]): Promise<Record<string, string | null>>
-  mark(input: { household: string; show: string; upTo: string; date?: string }): Promise<Outcome<Pick<MarkHouseholdEpisodesResult, 'marked'>>>
-  unmark(input: { household: string; show: string; episodes: string[] }): Promise<Outcome<unknown>>
+  mark(input: {
+    household: string
+    show: string
+    upTo: string
+    date?: string
+  }): Promise<Outcome<Pick<MarkHouseholdEpisodesResult, 'marked'>>>
+  unmark(input: {
+    household: string
+    show: string
+    episodes: string[]
+  }): Promise<Outcome<unknown>>
   /** Today, for "Vimos"; null when the engine cannot say ("sem data"). */
   today(): Promise<string | null>
 }
 
 /** The Casa's shows, or null when the engine cannot say (the page does
  * without the section). */
-async function householdShowsOf(household: string, shelf: HouseholdShelf): Promise<HouseholdShowsView | null> {
+async function householdShowsOf(
+  household: string,
+  shelf: HouseholdShelf,
+): Promise<HouseholdShowsView | null> {
   const read = await shelf.progress(household)
   if (read.exitCode !== 0) {
     // A Casa she is not in is the page's 404: nothing to log.
@@ -1523,7 +1862,11 @@ async function householdShowsOf(household: string, shelf: HouseholdShelf): Promi
 
 /** Runs the form's marking "pela Casa" and says what happened; null when
  * the Casa is not hers. */
-async function act(household: string, marking: ShowMarking, shelf: HouseholdShelf): Promise<ShowDone | null> {
+async function act(
+  household: string,
+  marking: ShowMarking,
+  shelf: HouseholdShelf,
+): Promise<ShowDone | null> {
   const refused = (done: Outcome<unknown>): ShowDone | null => {
     if (done.exitCode === 0) return null
     if (done.output.error.code === 'unknown_household') return null
@@ -1550,7 +1893,9 @@ async function act(household: string, marking: ShowMarking, shelf: HouseholdShel
     show: marking.show,
     episodes: marking.episodes,
   })
-  return done.exitCode !== 0 ? refused(done) : { kind: 'undone', show: marking.show }
+  return done.exitCode !== 0
+    ? refused(done)
+    : { kind: 'undone', show: marking.show }
 }
 
 /** `POST /casas/<slug>/series`: marks the Casa's episodes (or undoes a
@@ -1577,7 +1922,10 @@ async function householdShowAction(
 
 // --- the app's ---------------------------------------------------------------
 
-function householdShelfFromEngine(engine: Engine, owner: string): HouseholdShelf {
+function householdShelfFromEngine(
+  engine: Engine,
+  owner: string,
+): HouseholdShelf {
   const as = { owner }
   return {
     progress: (household) => engine.run(householdProgress({ household }), as),
@@ -1596,11 +1944,24 @@ function householdShelfFromEngine(engine: Engine, owner: string): HouseholdShelf
 }
 
 /** The Casa's shows for the app, as the Dono sees them. */
-export const appHouseholdShows = (household: string, owner: Owner) => householdShowsOf(household, householdShelfFromEngine(appEngine(), owner.person))
+export const appHouseholdShows = (household: string, owner: Owner) =>
+  householdShowsOf(
+    household,
+    householdShelfFromEngine(appEngine(), owner.person),
+  )
 
 /** The marking route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveHouseholdShows = async (request: HouseholdShowsCommand, household: string) => {
+export const serveHouseholdShows = async (
+  request: HouseholdShowsCommand,
+  household: string,
+) => {
   const { owner, origin } = await identity(request.http)
-  return householdShowAction(request, household, owner, householdShelfFromEngine(appEngine(), owner?.person ?? ''), origin)
+  return householdShowAction(
+    request,
+    household,
+    owner,
+    householdShelfFromEngine(appEngine(), owner?.person ?? ''),
+    origin,
+  )
 }
