@@ -223,7 +223,7 @@ describe('the calibrated Nota prevista', () => {
     ) as { recommendation: Array<Record<string, unknown>> }
     const prova = front.recommendation.find((f) => f['id'] === PROVA)
     expect(prova?.['predicted_rating']).toEqual({
-      vera: { value: 7.47, raters: 3, deviation: 0 },
+      vera: { value: 7.47, raters: 3, deviation: 0, residual: 1.71 },
     })
   })
 })

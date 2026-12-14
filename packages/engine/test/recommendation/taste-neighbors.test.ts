@@ -245,6 +245,32 @@ describe('the predicted rating', () => {
     ).toBeLessThan(5)
   })
 
+  test('reads how far the Calibração misses her own Notas into the confidence (#1723)', async () => {
+    const fixture = useFixture()
+    const vars = tasteWeights(fixture, 3, 5, 10)
+    // Bruno's 4 and 4,5 become 5: 8 of his 11 Notas, so 5 is his 0,64, and
+    // every neighbour's reading of Pequenos Milagres lies above it.
+    const fives = ['tt9000102', 'tt9000103', 'tt9000201', 'tt9000202']
+    const more = ['tt9000301', 'tt9000402']
+    await fixture.ok(
+      personRate({
+        person: 'bruno',
+        ratings: [...fives, ...more].map((film) => ({ film, rating: 10 })),
+      }),
+      vars,
+    )
+    const out = await bruno(fixture, vars)
+
+    const predicted = film(out, 'Pequenos Milagres').predictedRating?.['bruno']
+    // The three readings all land on his highest Nota: no spread among
+    // them, which alone read 0,92 (√((3 × 0² + 2²) / 4) / √3 = 0,577).
+    expect(predicted?.value).toBe(10)
+    expect(predicted?.deviation).toBe(0)
+    // The line misses his own Notas, and that error stays with him.
+    expect(predicted?.residual).toBeGreaterThan(0.5)
+    expect(predicted?.confidence).toBeLessThan(0.92)
+  })
+
   test('is read on her own Notas once she has enough of them', async () => {
     const fixture = useFixture()
     // Bruno's 11 Notas are his scale: 4,5 is his 0,73 and 5 his 0,91, so

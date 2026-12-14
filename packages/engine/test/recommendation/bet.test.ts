@@ -272,7 +272,7 @@ describe('the bet in the Session', () => {
       title: 'Pequenos Milagres',
       bet: true,
       predicted_rating: {
-        bruno: { value: 8.84, deviation: 0.82, raters: 3 },
+        bruno: { value: 8.84, deviation: 0.82, raters: 3, residual: 1.47 },
       },
       utility: { bruno: 0.5327 },
       reason: { kind: 'taste', people: ['bruno'] },

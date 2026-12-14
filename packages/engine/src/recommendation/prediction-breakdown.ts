@@ -68,6 +68,9 @@ export interface ExplainedPrediction {
     /** The standard deviation of the raters' readings on her scale after
      * the Calibração, 1 to 10, rounded to 2 places: how much they agree. */
     readonly deviation: number
+    /** How far her Calibração misses her own Notas, 1 to 10, rounded to 2
+     * places (#1723): the error that stays with any number of raters. */
+    readonly residual: number
     /** In points of 10, `[prediction_confidence] margin`. */
     readonly margin: number
     /** `value` less its doubt, the order of Explorar's Nota prevista. */
@@ -112,13 +115,23 @@ const explain = (
   raters: ReadonlyArray<Rater>,
   weights: ConfidenceWeights,
 ): ExplainedPrediction | null => {
-  const prediction = predict(round.scale, round.calibration, raters)
+  const prediction = predict(
+    round.scale,
+    round.calibration,
+    raters,
+    round.residual,
+  )
   if (prediction === null) return null
   const value = pyRound(prediction.value, 2)
   const raw = pyRound(prediction.raw, 2)
   const deviation = pyRound(prediction.deviation, 2)
   const { confidence, safe } = predictionConfidence(
-    { value, raters: prediction.raters, deviation },
+    {
+      value,
+      raters: prediction.raters,
+      deviation,
+      residual: prediction.residual,
+    },
     weights,
   )
   return {
@@ -130,7 +143,13 @@ const explain = (
       films: round.calibration.films,
       shift: pyRound(value - raw, 2),
     },
-    confidence: { value: confidence, deviation, margin: weights.margin, safe },
+    confidence: {
+      value: confidence,
+      deviation,
+      residual: pyRound(prediction.residual, 2),
+      margin: weights.margin,
+      safe,
+    },
   }
 }
 

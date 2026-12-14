@@ -56,6 +56,7 @@ export function PredictionBreakdownPanel({
               prediction.confidence.value,
               prediction.confidence.deviation,
               prediction.confidence.margin,
+              prediction.confidence.residual,
             )}
           </li>
           <li>{BREAKDOWN.safe(prediction.confidence.safe)}</li>

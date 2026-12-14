@@ -260,9 +260,16 @@ export const recommendationFields = (
             ...(f.predictedRating && {
               predicted_rating: Object.fromEntries(
                 Object.entries(f.predictedRating).map(
-                  ([person, { value, raters, deviation }]) => [
+                  ([person, { value, raters, deviation, residual }]) => [
                     person,
-                    { value, raters, deviation },
+                    {
+                      value,
+                      raters,
+                      deviation,
+                      // How far her Calibração misses her (#1723); a
+                      // version of before has none, and reads 0.
+                      ...(residual > 0 && { residual }),
+                    },
                   ],
                 ),
               ),

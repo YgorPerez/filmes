@@ -941,14 +941,15 @@ describe('the predicted rating (#175)', () => {
     )
 
     const card = model.films.find((f) => f.id === film.id)
-    // 3 neighbours who agree to 0,82: 84% sure (#1702).
+    // 3 neighbours who agree to 0,82, and his Calibração misses him by
+    // 1,47: 46% sure (#1702, #1723).
     expect(card?.predictedRatings).toEqual([
       {
         person: 'bruno',
         value: 8.84,
         text: '8,8',
         raters: 3,
-        confidence: 0.84,
+        confidence: 0.46,
       },
     ])
   })
@@ -968,7 +969,7 @@ describe('the predicted rating (#175)', () => {
           value: 8.84,
           text: '8,8',
           raters: 3,
-          confidence: 0.84,
+          confidence: 0.46,
         },
       ],
     )

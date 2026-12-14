@@ -271,12 +271,17 @@ const SORT_KEY: Readonly<
 /** The orders whose key is text. */
 const TEXT_KEYED: ReadonlyArray<BrowseSort> = ['title', 'year', 'oldest']
 
-/** The sort, the last film's sort key and id, and under the streaming
- * filter how many films the pages looked at so far. */
+/** The orders with a secondary key before the id (`Position.tie`): the
+ * vote count under `rating` and under `predicted` (#1723). */
+const TIED: ReadonlyArray<BrowseSort> = ['rating', 'predicted']
+
+/** The sort, the last film's sort key and id, its tie under a `TIED`
+ * order, and under the streaming filter how many films the pages looked
+ * at so far. */
 type Cursor =
   | readonly [BrowseSort, number | string, string]
   | readonly [BrowseSort, number | string, string, number]
-  | readonly ['rating', number | string, string, number, number]
+  | readonly [BrowseSort, number | string, string, number, number]
 
 const encodeCursor = (cursor: Cursor) =>
   Buffer.from(JSON.stringify(cursor)).toString('base64url')
@@ -288,10 +293,10 @@ function decodeCursor(cursor: string, sort: BrowseSort): Cursor | null {
     )
     if (
       Array.isArray(value) &&
-      ((value.length === 3 && sort !== 'rating') ||
+      ((value.length === 3 && !TIED.includes(sort)) ||
         (value.length === 4 && Number.isSafeInteger(value[3])) ||
         (value.length === 5 &&
-          sort === 'rating' &&
+          TIED.includes(sort) &&
           Number.isSafeInteger(value[3]) &&
           Number.isSafeInteger(value[4]))) &&
       value[0] === sort &&
@@ -547,7 +552,8 @@ const positionOf = (cursor: Cursor | null): Position | null =>
     : {
         key: cursor[1],
         id: cursor[2],
-        ...(cursor[0] === 'rating' && cursor.length >= 4 && { tie: cursor[3] }),
+        ...(TIED.includes(cursor[0]) &&
+          cursor.length >= 4 && { tie: cursor[3] }),
       }
 
 /** A film she has rated is no prediction (#1588). */
@@ -576,30 +582,48 @@ const predictedRanking = (
         JSON.stringify([...set.films.keys()]),
       ),
     )
-    return rows
-      .map((row) => ({
-        id: text(row, 'id'),
-        votes: num(row, 'votos'),
-        predicted: set.films.get(text(row, 'id'))!,
-      }))
-      .sort(
-        (a, b) =>
-          b.predicted.safe - a.predicted.safe ||
-          b.votes - a.votes ||
-          (a.id < b.id ? -1 : 1),
-      )
-      .map(({ id, predicted }) => ({ id, predicted }))
+    const ranked: Ranked = rows
+      .map((row) => {
+        const id = text(row, 'id')
+        const predicted = set.films.get(id)!
+        return {
+          id,
+          predicted,
+          position: { key: predicted.safe, id, tie: num(row, 'votos') },
+        }
+      })
+      .sort((a, b) => comparePredicted(a.position, b.position))
+    return ranked
   })
+
+/** Below every safe score: the key of the films with no Nota prevista,
+ * which come after her set, by votes (#1723). */
+const UNPREDICTED_KEY = -1_000_000
+
+/** The `predicted` order, a total one (#1723): the safe score, the highest
+ * first, then the votes, then the id. */
+const comparePredicted = (a: Position, b: Position): number =>
+  Number(b.key) - Number(a.key) ||
+  (b.tie ?? 0) - (a.tie ?? 0) ||
+  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 type Ranked = ReadonlyArray<{
   readonly id: string
   readonly predicted: StoredPrediction
+  readonly position: Position
 }>
 
-/** The page's films of her stored set, from place `from` of the ranking. */
-const rankedRows = (ranked: Ranked, from: number, n: number) =>
+/** The page's films of her stored set: the first `n` after `after`. The
+ * cursor is the place in the order, not an index, so a ranking that moved
+ * between two pages (a Nota of hers, a new run) neither repeats nor skips
+ * the films after it. */
+const rankedRows = (ranked: Ranked, after: Position | null, n: number) =>
   Effect.gen(function* () {
-    const head = ranked.slice(from, from + n)
+    const from =
+      after === null
+        ? 0
+        : ranked.findIndex((film) => comparePredicted(film.position, after) > 0)
+    const head = from === -1 ? [] : ranked.slice(from, from + n)
     const shown =
       head.length === 0
         ? []
@@ -611,16 +635,16 @@ const rankedRows = (ranked: Ranked, from: number, n: number) =>
             ),
           )
     const byId = new Map(shown.map((row) => [text(row, 'id'), row]))
-    return head.map((film, i): Row => ({
+    return head.map((film): Row => ({
       id: film.id,
       row: byId.get(film.id)!,
-      position: { key: from + i, id: film.id },
+      position: film.position,
       predicted: film.predicted,
     }))
   })
 
-/** The films after her stored set, with no Nota prevista, by votes; the
- * place of each goes on from `start`. */
+/** The films after her stored set, with no Nota prevista, by votes, then
+ * the id: the first `n` after `after` when it is one of them. */
 const unratedRows = (
   filters: {
     readonly where: ReadonlyArray<string>
@@ -628,27 +652,38 @@ const unratedRows = (
     readonly viewer: string
     readonly setIds: string
   },
-  page: { readonly start: number; readonly offset: number; readonly n: number },
+  after: Position | null,
+  n: number,
 ) =>
   Effect.gen(function* () {
     const { where, params, viewer, setIds } = filters
+    const among = after !== null && after.key === UNPREDICTED_KEY
     const tail = yield* (yield* Sqlite).read((db) =>
       db.all(
         `SELECT ${PAGE_COLUMNS} FROM filmes f
-         WHERE ${[...where, NOT_RATED, 'f.id NOT IN (SELECT value FROM json_each(?))'].join(' AND ')}
+         WHERE ${[
+           ...where,
+           NOT_RATED,
+           'f.id NOT IN (SELECT value FROM json_each(?))',
+           ...(among ? ['(f.votos < ? OR (f.votos = ? AND f.id > ?))'] : []),
+         ].join(' AND ')}
          ORDER BY f.votos DESC, f.id
-         LIMIT ? OFFSET ?`,
+         LIMIT ?`,
         ...params,
         viewer,
         setIds,
-        page.n,
-        page.offset,
+        ...(among ? [after.tie ?? 0, after.tie ?? 0, after.id] : []),
+        n,
       ),
     )
-    return tail.map((row, i): Row => ({
+    return tail.map((row): Row => ({
       id: text(row, 'id'),
       row,
-      position: { key: page.start + i, id: text(row, 'id') },
+      position: {
+        key: UNPREDICTED_KEY,
+        id: text(row, 'id'),
+        tie: num(row, 'votos'),
+      },
       predicted: null,
     }))
   })
@@ -656,8 +691,8 @@ const unratedRows = (
 /** The `predicted` order's fetch (#1703): her stored set ranked once for
  * every page of the same filters (the cache of results, #890, by the
  * set's generation, as the cache database is not the derived one), then
- * the films with no Nota prevista, by votes. The place in that list is
- * the sort key. */
+ * the films with no Nota prevista, by votes. The cursor carries the last
+ * film's safe score, votes and id (#1723). */
 const predictedPager = (
   where: ReadonlyArray<string>,
   params: Params,
@@ -679,13 +714,13 @@ const predictedPager = (
     const setIds = JSON.stringify([...set.films.keys()])
     const fetch = (after: Position | null, n: number) =>
       Effect.gen(function* () {
-        const from = after === null ? 0 : Number(after.key) + 1
-        const rows = yield* rankedRows(ranked, from, n)
+        const inTail = after !== null && after.key === UNPREDICTED_KEY
+        const rows = inTail ? [] : yield* rankedRows(ranked, after, n)
         if (rows.length === n) return rows
-        const offset = Math.max(0, from - ranked.length)
         const tail = yield* unratedRows(
           { where, params, viewer, setIds },
-          { start: ranked.length + offset, offset, n: n - rows.length },
+          inTail ? after : null,
+          n - rows.length,
         )
         return [...rows, ...tail]
       })
@@ -731,7 +766,7 @@ const servicesPage = (
     const before =
       after === null
         ? 0
-        : after[0] === 'rating'
+        : TIED.includes(after[0])
           ? after.length === 5
             ? after[4]
             : 0
@@ -920,7 +955,7 @@ const computeBrowseCatalog = (
       fetch: ranked?.fetch ?? rowsAfter(sortKeyed(walked), where, params),
       cursorOf: (at, looked) =>
         encodeCursor(
-          walked === 'rating'
+          TIED.includes(walked)
             ? looked === undefined
               ? [walked, at.key, at.id, at.tie ?? 0]
               : [walked, at.key, at.id, at.tie ?? 0, looked]

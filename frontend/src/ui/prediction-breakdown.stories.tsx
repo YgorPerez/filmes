@@ -42,8 +42,10 @@ export const WithCalibration: Story = {
       'Cada uma tem por volta de 23 filmes em comum com você.',
       'Antes da Calibração: 8,1 · depois: 7,5',
       // How sure the number is, and the order it gives Explorar (#1702).
-      'Confiança: 100%. É a chance de a sua nota ficar a até 1 ponto desta',
-      'Nota segura: 7,1, a prevista descontada a dúvida.',
+      'Confiança: 49%. É a chance de a sua nota ficar a até 1 ponto desta',
+      // How far the prediction misses her own Notas (#1723).
+      'e cai quando a previsão erra as suas notas (nos filmes a que você deu nota, ela erra 1,5 em média).',
+      'Nota segura: 6,0, a prevista descontada a dúvida.',
     ])
       await expect(canvasElement).toHaveTextContent(line)
   },

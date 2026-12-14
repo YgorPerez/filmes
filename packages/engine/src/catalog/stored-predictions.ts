@@ -88,7 +88,12 @@ const predictAll = (db: Connection, person: string) =>
         raters: p.raters,
         deviation: p.deviation,
         ...predictionConfidence(
-          { value, raters: p.raters, deviation: p.deviation },
+          {
+            value,
+            raters: p.raters,
+            deviation: p.deviation,
+            residual: p.residual,
+          },
           weights.prediction_confidence,
         ),
       })
