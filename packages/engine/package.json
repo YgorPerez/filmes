@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./sqlite-observer": "./src/sqlite/observer.ts",
     "./billboard-text": "./src/billboard/text.ts",
     "./reading-limits": "./src/reading/limits.ts",
     "./person-colors": "./src/people/colors.ts",

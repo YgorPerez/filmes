@@ -52,6 +52,7 @@ import { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { SCHEMA_VERSION } from '../rebuild/schema-version.ts'
 import { catalogMemo, noMemo, type Memo } from './catalog-memo.ts'
+import { observer } from './observer.ts'
 import { SQL_FUNCTIONS } from './functions.ts'
 
 /** What SQLite itself refused: a bad query, a constraint, a busy database,
@@ -335,6 +336,7 @@ const openFile = (
         readBigInts: options.readBigInts ?? false,
       })
       try {
+        observer?.opened('filmes', db)
         for (const { name, fn } of SQL_FUNCTIONS)
           db.function(name, { deterministic: true }, fn)
         if (options.authorizer) db.setAuthorizer(options.authorizer)

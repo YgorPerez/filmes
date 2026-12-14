@@ -9,6 +9,12 @@ import {
 } from './affected.ts'
 
 describe('planForDiff', () => {
+  it('runs the engine for a SQLite budget edit alone', () => {
+    expect(planForDiff(['.github/query-budget.json']).vitest).toEqual([
+      'packages/engine',
+    ])
+  })
+
   it('an app file runs only the app Vitest', () => {
     expect(planForDiff(['frontend/src/ui/home.tsx'])).toMatchObject({
       full: null,
