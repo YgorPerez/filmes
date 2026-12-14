@@ -1,15 +1,4 @@
-// `reconstruir` (tests/test_reconstruir.py), over the fixture's catalog of
-// ready tables: the schema, the CSV tables, the loading steps, and the swap
-// that never leaves a half-built database. The dumps of the real catalog
-// are in rebuild-real.test.ts.
-import {
-  appendFileSync,
-  cpSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { appendFileSync, cpSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
@@ -19,307 +8,884 @@ import {
   SCHEMA_VERSION,
   schemaHash,
   type Outcome,
+  recommend,
+  update,
+  filmPage,
+  filmDetails,
 } from '../src/index.ts'
-import { ROOT, useFixture, type Fixture } from './fixture.ts'
+import { ROOT, useFixture, type Fixture, suiteFixture } from './fixture.ts'
+import { createHash } from 'node:crypto'
+import { crc32, deflateRawSync, gzipSync, gunzipSync } from 'node:zlib'
 
-const CATALOG = join(ROOT, 'tests/fixture/catalogo')
+describe('rebuild', () => {
+  const CATALOG = join(ROOT, 'tests/fixture/catalogo')
 
-const errorOf = (outcome: Outcome<unknown>) => {
-  expect(outcome.exitCode).not.toBe(0)
-  return (outcome.output as { error: { code: string; message: string } }).error
-}
-
-/** A fixture with no database, as Python's `cli` (not `banco`). */
-function useEmptyFixture(): Fixture {
-  const fixture = useFixture()
-  rmSync(fixture.database)
-  return fixture
-}
-
-const rows = async (fixture: Fixture, sql: string) =>
-  (await fixture.ok(consult(sql))).rows
-
-/** Every table, its rows sorted. */
-async function content(fixture: Fixture) {
-  const tables = await rows(
-    fixture,
-    "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
-  )
-  const all: Record<string, string[]> = {}
-  for (const [table] of tables)
-    all[String(table)] = (
-      await rows(fixture, `SELECT * FROM "${String(table)}"`)
-    )
-      .map((row) => JSON.stringify(row))
-      .sort()
-  return all
-}
-
-/** A writable copy of the fixture's catalog. */
-function catalogCopy(fixture: Fixture): string {
-  const folder = join(fixture.root, 'catalogo')
-  cpSync(CATALOG, folder, { recursive: true })
-  return folder
-}
-
-test('loads the fixture catalog', async () => {
-  const fixture = useEmptyFixture()
-
-  await fixture.ok(rebuild)
-
-  const lines = readFileSync(join(CATALOG, 'filmes.csv'), 'utf8').split('\n')
-  const csvRows = lines.filter((line) => line !== '').length - 1
-  expect(await rows(fixture, 'SELECT count(*) FROM filmes')).toEqual([
-    [csvRows],
-  ])
-})
-
-test('loads the Donos from filmes-dados', async () => {
-  const fixture = useEmptyFixture()
-
-  await fixture.ok(rebuild)
-
-  expect(
-    await rows(
-      fixture,
-      'SELECT slug, nome FROM pessoas WHERE dono = 1 ORDER BY slug',
-    ),
-  ).toEqual([
-    ['bruno', 'Bruno'],
-    ['vera', 'Vera'],
-  ])
-})
-
-test('the genome reads as loaded, from compact tables and no free pages (#891)', async () => {
-  const fixture = useEmptyFixture()
-
-  await fixture.ok(rebuild)
-
-  expect(
-    await rows(
-      fixture,
-      "SELECT * FROM genoma WHERE filme_id = 'tt9001103' AND tag = 'feel-good'",
-    ),
-  ).toEqual([
-    [
-      'genoma:cd6879d4afbb',
-      'tt9001103',
-      'feel-good',
-      0.85,
-      'Tag Genome 2021',
-      '2021-12-30',
-    ],
-  ])
-  expect(
-    await rows(fixture, "SELECT type FROM sqlite_master WHERE name = 'genoma'"),
-  ).toEqual([['view']])
-  const db = new DatabaseSync(fixture.database, { readOnly: true })
-  try {
-    expect(db.prepare('PRAGMA freelist_count').get()).toEqual({
-      freelist_count: 0,
-    })
-  } finally {
-    db.close()
+  const errorOf = (outcome: Outcome<unknown>) => {
+    expect(outcome.exitCode).not.toBe(0)
+    return (outcome.output as { error: { code: string; message: string } }).error
   }
-})
 
-test('says where the database is and how many rows each table has', async () => {
-  const fixture = useEmptyFixture()
-
-  const result = await fixture.ok(rebuild)
-
-  expect(result.database).toBe(fixture.database)
-  const names = Object.keys(result.tables)
-  expect(names).toEqual([...names].sort())
-  expect(names).not.toContain('sqlite_sequence')
-  expect(result.tables['filmes']).toBe(
-    (await rows(fixture, 'SELECT count(*) FROM filmes'))[0]?.[0],
-  )
-  expect(result.tables['faixas_etarias']).toBeGreaterThan(0)
-  expect(result.tables['normas_tags_movielens']).toBeGreaterThan(0)
-  // No temporary file is left next to the database.
-  expect(readdirSync(fixture.root).filter((f) => f.endsWith('.novo'))).toEqual(
-    [],
-  )
-})
-
-test('leaves one file, in WAL mode, and drops what the old one left beside it', async () => {
-  const fixture = useEmptyFixture()
-  // A `-wal` of some other database: SQLite would replay it onto the new file.
-  writeFileSync(`${fixture.database}-wal`, 'not this database')
-  writeFileSync(`${fixture.database}-shm`, '')
-
-  await fixture.ok(rebuild)
-
-  const name = basename(fixture.database)
-  expect(
-    readdirSync(fixture.root).filter((file) => file.startsWith(name)),
-  ).toEqual([name])
-  const db = new DatabaseSync(fixture.database, { readOnly: true })
-  try {
-    expect(db.prepare('PRAGMA journal_mode').get()).toEqual({
-      journal_mode: 'wal',
-    })
-  } finally {
-    db.close()
+  /** A fixture with no database, as Python's `cli` (not `banco`). */
+  function useEmptyFixture(): Fixture {
+    const fixture = useFixture()
+    rmSync(fixture.database)
+    return fixture
   }
-})
 
-test('twice gives the same database', async () => {
-  const fixture = useEmptyFixture()
-  await fixture.ok(rebuild)
-  const first = await content(fixture)
+  const rows = async (fixture: Fixture, sql: string) => (await fixture.ok(consult(sql))).rows
 
-  await fixture.ok(rebuild)
+  /** Every table, its rows sorted. */
+  async function content(fixture: Fixture) {
+    const tables = await rows(fixture, "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+    const all: Record<string, string[]> = {}
+    for (const [table] of tables)
+      all[String(table)] = (await rows(fixture, `SELECT * FROM "${String(table)}"`)).map((row) => JSON.stringify(row)).sort()
+    return all
+  }
 
-  expect(await content(fixture)).toEqual(first)
-  expect(first['filmes']?.length).toBeGreaterThan(0)
-  expect(first['notas']?.length).toBeGreaterThan(0)
-  expect(first['arestas']?.length).toBeGreaterThan(0)
-})
+  /** A writable copy of the fixture's catalog. */
+  function catalogCopy(fixture: Fixture): string {
+    const folder = join(fixture.root, 'catalogo')
+    cpSync(CATALOG, folder, { recursive: true })
+    return folder
+  }
 
-test('a Fato keeps its id across rebuilds', async () => {
-  const fixture = useEmptyFixture()
-  const sql =
-    "SELECT fato_id FROM notas WHERE filme_id = 'tt9000101' ORDER BY fato_id"
-  await fixture.ok(rebuild)
-  const before = await rows(fixture, sql)
+  test('loads the fixture catalog', async () => {
+    const fixture = useEmptyFixture()
 
-  await fixture.ok(rebuild)
+    await fixture.ok(rebuild)
 
-  expect(await rows(fixture, sql)).toEqual(before)
-  expect(before).toEqual([['notas:42f3753649c9'], ['notas:baca9076ca89']])
-})
+    const lines = readFileSync(join(CATALOG, 'filmes.csv'), 'utf8').split('\n')
+    const csvRows = lines.filter((line) => line !== '').length - 1
+    expect(await rows(fixture, 'SELECT count(*) FROM filmes')).toEqual([[csvRows]])
+  })
 
-test('a lenient CSV quote joins the field, as Python reads it', async () => {
-  const fixture = useFixture()
-  const catalog = catalogCopy(fixture)
-  const file = join(catalog, 'filmes.csv')
-  writeFileSync(
-    file,
-    readFileSync(file, 'utf8').replace(
-      'tt9000101,O Farol de Areia,',
-      'tt9000101,"O Farol" de Areia,',
-    ),
-  )
+  test('loads the Donos from filmes-dados', async () => {
+    const fixture = useFixture()
 
-  await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
+    expect(await rows(fixture, 'SELECT slug, nome FROM pessoas WHERE dono = 1 ORDER BY slug')).toEqual([
+      ['bruno', 'Bruno'],
+      ['vera', 'Vera'],
+    ])
+  })
 
-  expect(
-    await rows(fixture, "SELECT titulo FROM filmes WHERE id = 'tt9000101'"),
-  ).toEqual([['O Farol de Areia']])
-})
+  test('the genome reads as loaded, from compact tables and no free pages (#891)', async () => {
+    const fixture = useFixture()
 
-describe('a catalog the schema does not take is refused and the database stays', () => {
-  test.each<[string, (catalog: string) => void, string | RegExp]>([
-    [
-      'a CSV with no table of its name',
-      (catalog) => writeFileSync(join(catalog, 'intrusa.csv'), 'a\n1\n'),
-      "intrusa.csv: não há tabela 'intrusa' no esquema",
-    ],
-    [
-      'columns outside the schema',
-      (catalog) => {
-        const file = join(catalog, 'generos_imdb.csv')
-        const [header, ...rest] = readFileSync(file, 'utf8').split('\n')
-        writeFileSync(file, [`${header},zeta,alfa`, ...rest].join('\n'))
-      },
-      "generos_imdb.csv: colunas fora do esquema: ['alfa', 'zeta']",
-    ],
-    [
-      'a blank line, which binds no value',
-      (catalog) => appendFileSync(join(catalog, 'generos_imdb.csv'), '\n'),
-      `generos_imdb.csv, linha 54: Incorrect number of bindings supplied. The current statement uses 3, and there are 0 supplied.`,
-    ],
-    [
-      'a row SQLite refuses',
-      (catalog) =>
-        appendFileSync(
-          join(catalog, 'filmes.csv'),
-          'tt9000101,Outro,2001,90,5000,7.5,film,\n',
-        ),
-      /^filmes\.csv, linha \d+: UNIQUE constraint failed: filmes\.id$/,
-    ],
-  ])('%s', async (_name, change, message) => {
+    expect(await rows(fixture, "SELECT * FROM genoma WHERE filme_id = 'tt9001103' AND tag = 'feel-good'")).toEqual([
+      ['genoma:cd6879d4afbb', 'tt9001103', 'feel-good', 0.85, 'Tag Genome 2021', '2021-12-30'],
+    ])
+    expect(await rows(fixture, "SELECT type FROM sqlite_master WHERE name = 'genoma'")).toEqual([['view']])
+    const db = new DatabaseSync(fixture.database, { readOnly: true })
+    try {
+      expect(db.prepare('PRAGMA freelist_count').get()).toEqual({
+        freelist_count: 0,
+      })
+    } finally {
+      db.close()
+    }
+  })
+
+  test('says where the database is and how many rows each table has', async () => {
+    const fixture = useEmptyFixture()
+
+    const result = await fixture.ok(rebuild)
+
+    expect(result.database).toBe(fixture.database)
+    const names = Object.keys(result.tables)
+    expect(names).toEqual([...names].sort())
+    expect(names).not.toContain('sqlite_sequence')
+    expect(result.tables['filmes']).toBe((await rows(fixture, 'SELECT count(*) FROM filmes'))[0]?.[0])
+    expect(result.tables['faixas_etarias']).toBeGreaterThan(0)
+    expect(result.tables['normas_tags_movielens']).toBeGreaterThan(0)
+    // No temporary file is left next to the database.
+    expect(readdirSync(fixture.root).filter((f) => f.endsWith('.novo'))).toEqual([])
+  })
+
+  test('leaves one file, in WAL mode, and drops what the old one left beside it', async () => {
+    const fixture = useEmptyFixture()
+    // A `-wal` of some other database: SQLite would replay it onto the new file.
+    writeFileSync(`${fixture.database}-wal`, 'not this database')
+    writeFileSync(`${fixture.database}-shm`, '')
+
+    await fixture.ok(rebuild)
+
+    const name = basename(fixture.database)
+    expect(readdirSync(fixture.root).filter((file) => file.startsWith(name))).toEqual([name])
+    const db = new DatabaseSync(fixture.database, { readOnly: true })
+    try {
+      expect(db.prepare('PRAGMA journal_mode').get()).toEqual({
+        journal_mode: 'wal',
+      })
+    } finally {
+      db.close()
+    }
+  })
+
+  test('twice gives the same database', async () => {
+    const fixture = useEmptyFixture()
+    await fixture.ok(rebuild)
+    const first = await content(fixture)
+
+    await fixture.ok(rebuild)
+
+    expect(await content(fixture)).toEqual(first)
+    expect(await rows(fixture, "SELECT fato_id FROM notas WHERE filme_id = 'tt9000101' ORDER BY fato_id")).toEqual([
+      ['notas:42f3753649c9'],
+      ['notas:baca9076ca89'],
+    ])
+    expect(first['filmes']?.length).toBeGreaterThan(0)
+    expect(first['notas']?.length).toBeGreaterThan(0)
+    expect(first['arestas']?.length).toBeGreaterThan(0)
+  })
+
+  test('a lenient CSV quote joins the field, as Python reads it', async () => {
     const fixture = useFixture()
     const catalog = catalogCopy(fixture)
-    change(catalog)
-    const before = readFileSync(fixture.database)
+    const file = join(catalog, 'filmes.csv')
+    writeFileSync(file, readFileSync(file, 'utf8').replace('tt9000101,O Farol de Areia,', 'tt9000101,"O Farol" de Areia,'))
 
-    const error = errorOf(
-      await fixture.run(rebuild, { FILMES_CATALOGO: catalog }),
-    )
+    await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
 
-    expect(error.code).toBe('invalid_catalog')
-    expect(error.message).toMatch(message)
-    expect(readFileSync(fixture.database).equals(before)).toBe(true)
-    expect(
-      readdirSync(fixture.root).filter((f) => f.endsWith('.novo')),
-    ).toEqual([])
+    expect(await rows(fixture, "SELECT titulo FROM filmes WHERE id = 'tt9000101'")).toEqual([['O Farol de Areia']])
   })
-})
 
-describe('a catalog the schema does not take is refused and the database stays', () => {
-  test('no catalog folder', async () => {
+  describe('a catalog the schema does not take is refused and the database stays', () => {
+    test.each<[string, (catalog: string) => void, string | RegExp]>([
+      [
+        'a CSV with no table of its name',
+        (catalog) => writeFileSync(join(catalog, 'intrusa.csv'), 'a\n1\n'),
+        "intrusa.csv: não há tabela 'intrusa' no esquema",
+      ],
+      [
+        'columns outside the schema',
+        (catalog) => {
+          const file = join(catalog, 'generos_imdb.csv')
+          const [header, ...rest] = readFileSync(file, 'utf8').split('\n')
+          writeFileSync(file, [`${header},zeta,alfa`, ...rest].join('\n'))
+        },
+        "generos_imdb.csv: colunas fora do esquema: ['alfa', 'zeta']",
+      ],
+      [
+        'a blank line, which binds no value',
+        (catalog) => appendFileSync(join(catalog, 'generos_imdb.csv'), '\n'),
+        `generos_imdb.csv, linha 54: Incorrect number of bindings supplied. The current statement uses 3, and there are 0 supplied.`,
+      ],
+      [
+        'a row SQLite refuses',
+        (catalog) => appendFileSync(join(catalog, 'filmes.csv'), 'tt9000101,Outro,2001,90,5000,7.5,film,\n'),
+        /^filmes\.csv, linha \d+: UNIQUE constraint failed: filmes\.id$/,
+      ],
+    ])('%s', async (_name, change, message) => {
+      const fixture = useFixture()
+      const catalog = catalogCopy(fixture)
+      change(catalog)
+      const before = readFileSync(fixture.database)
+
+      const error = errorOf(await fixture.run(rebuild, { FILMES_CATALOGO: catalog }))
+
+      expect(error.code).toBe('invalid_catalog')
+      expect(error.message).toMatch(message)
+      expect(readFileSync(fixture.database).equals(before)).toBe(true)
+      expect(readdirSync(fixture.root).filter((f) => f.endsWith('.novo'))).toEqual([])
+    })
+
+    test('no catalog folder', async () => {
+      const fixture = useFixture()
+      const missing = join(fixture.root, 'nada')
+      // With no filmes.csv the dumps are read (the database is outside the
+      // repo here), and the config's manifest pins dumps the folder lacks.
+      const error = errorOf(await fixture.run(rebuild, { FILMES_CATALOGO: missing }))
+      expect(error.code).toBe('invalid_versions')
+      expect(error.message).toMatch(new RegExp(`: dump fixado ausente: ${missing}/[0-9a-f]{64}/`))
+    })
+  })
+
+  test('an empty CSV loads nothing', async () => {
     const fixture = useFixture()
-    const missing = join(fixture.root, 'nada')
-    // With no filmes.csv the dumps are read (the database is outside the
-    // repo here), and the config's manifest pins dumps the folder lacks.
+    const catalog = catalogCopy(fixture)
+    writeFileSync(join(catalog, 'vizinhos.csv'), '')
+
+    const result = await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
+
+    expect(result.tables['vizinhos']).toBe(0)
+  })
+
+  test('a database for the dumps must stay out of the code repository', async () => {
+    const fixture = useFixture()
+
     const error = errorOf(
-      await fixture.run(rebuild, { FILMES_CATALOGO: missing }),
+      await fixture.run(rebuild, {
+        FILMES_CATALOGO: join(fixture.root, 'dumps'),
+        FILMES_BANCO: join(ROOT, 'node_modules/.cache/filmes-rebuild-test.sqlite'),
+      }),
     )
-    expect(error.code).toBe('invalid_versions')
-    expect(error.message).toMatch(
-      new RegExp(`: dump fixado ausente: ${missing}/[0-9a-f]{64}/`),
-    )
+
+    expect(error).toEqual({
+      code: 'invalid_config',
+      message: 'ponha FILMES_BANCO fora do repositório de código',
+    })
+  })
+
+  test('the schema version is the hash of the schema files', () => {
+    const hash = schemaHash()
+    expect(
+      SCHEMA_VERSION,
+      `schema/**/*.sql changed: put ${hash} in rebuild/schema-version.ts, and publish the database with the deploy`,
+    ).toBe(hash)
+  })
+
+  test('stamps the schema version in the database', async () => {
+    const fixture = useFixture()
+    const db = new DatabaseSync(fixture.database, { readOnly: true })
+    try {
+      expect(db.prepare('PRAGMA user_version').get()).toEqual({
+        user_version: SCHEMA_VERSION,
+      })
+    } finally {
+      db.close()
+    }
   })
 })
 
-test('an empty CSV loads nothing', async () => {
-  const fixture = useFixture()
-  const catalog = catalogCopy(fixture)
-  writeFileSync(join(catalog, 'vizinhos.csv'), '')
+describe('catalog dumps', () => {
+  const RECORDED = join(ROOT, 'tests/fixture/gravacoes')
 
-  const result = await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
+  interface Pinned {
+    readonly fixture: Fixture
+    readonly catalog: string
+    readonly manifest: string
+    readonly vars: Record<string, string>
+  }
 
-  expect(result.tables['vizinhos']).toBe(0)
+  const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex')
+
+  const SOURCES: Record<string, readonly [string, string]> = {
+    'ml-32m.zip': ['MovieLens ml-32m', '2023-10-13'],
+    'genome_2021.zip': ['Tag Genome 2021', '2021-12-30'],
+    'ml-latest.zip': ['MovieLens ml-latest', '2023-07-20'],
+  }
+
+  /** The dump's bytes from a recording: gzip for TSV and JSON, as is for a
+   * ZIP. */
+  const dumpOf = (folder: string, file: string): [string, Buffer] => {
+    const bytes = readFileSync(join(folder, file))
+    return file.endsWith('.zip') ? [file, bytes] : [`${file}.gz`, gzipSync(bytes)]
+  }
+
+  /** Pins dumps under `<root>/dumps` and writes `<root>/versions.json`. */
+  function pin(root: string, dumps: ReadonlyArray<readonly [string, Buffer]>): { catalog: string; manifest: string } {
+    const catalog = join(root, 'dumps')
+    const entries: Record<string, unknown> = {}
+    for (const [name, bytes] of dumps) {
+      const hash = sha256(bytes)
+      mkdirSync(join(catalog, hash), { recursive: true })
+      writeFileSync(join(catalog, hash, name), bytes)
+      const [source, date] = SOURCES[name] ?? [name.startsWith('title.') ? 'IMDb' : 'QLever', '2026-11-20']
+      entries[name] = {
+        bytes: bytes.length,
+        date,
+        source,
+        sha256: hash,
+        url: 'https://example.org',
+      }
+    }
+    const manifest = join(root, 'versions.json')
+    writeFileSync(manifest, `${JSON.stringify({ dumps: entries }, null, 2)}\n`)
+    return { catalog, manifest }
+  }
+
+  /** The recorded catalog dumps, pinned; `edit` changes the list first. */
+  function usePinnedDumps(edit?: (dumps: Array<readonly [string, Buffer]>) => Array<readonly [string, Buffer]>): Pinned {
+    const fixture = useFixture()
+    rmSync(fixture.database)
+    const folder = join(RECORDED, 'catalogo')
+    const dumps = readdirSync(folder)
+      .sort()
+      .map((file) => dumpOf(folder, file))
+    const { catalog, manifest } = pin(fixture.root, edit ? edit(dumps) : dumps)
+    return {
+      fixture,
+      catalog,
+      manifest,
+      vars: {
+        FILMES_CATALOGO: catalog,
+        FILMES_VERSOES: manifest,
+        FILMES_GRAVACOES: RECORDED,
+      },
+    }
+  }
+
+  const without =
+    (...names: string[]) =>
+    (dumps: Array<readonly [string, Buffer]>) =>
+      dumps.filter(([name]) => !names.includes(name))
+
+  async function rebuilt(pinned: Pinned) {
+    await pinned.fixture.ok(rebuild, pinned.vars)
+    return (sql: string) => rows(pinned, sql)
+  }
+
+  const rows = async (pinned: Pinned, sql: string) => (await pinned.fixture.ok(consult(sql), pinned.vars)).rows
+
+  const errorOf = (outcome: Outcome<unknown>) => {
+    expect(outcome.exitCode).toBe(1)
+    return (outcome.output as { error: { code: string; message: string } }).error
+  }
+
+  interface ZipOptions {
+    /** 8 deflates the members; another number is written as is. */
+    readonly method?: number
+    readonly flags?: number
+    /** Bytes before the archive (a self-extracting stub). */
+    readonly prefix?: Buffer
+    /** Sizes and offsets in ZIP64 fields, with the ZIP64 end records. */
+    readonly zip64?: boolean
+  }
+
+  /** One member's sizes and place, as both of its headers write them. */
+  type MemberHeader = {
+    readonly method: number
+    readonly flags: number
+    readonly zip64: boolean
+    readonly crc: number
+    readonly raw: Buffer
+    readonly data: Buffer
+    readonly fileName: Buffer
+    readonly offset: number
+  }
+
+  function localHeader(m: MemberHeader): Buffer {
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(m.flags, 6)
+    local.writeUInt16LE(m.method, 8)
+    local.writeUInt32LE(m.crc, 14)
+    local.writeUInt32LE(m.data.length, 18)
+    local.writeUInt32LE(m.raw.length, 22)
+    local.writeUInt16LE(m.fileName.length, 26)
+    return local
+  }
+
+  function zip64Extra(m: MemberHeader): Buffer {
+    const extra = Buffer.alloc(m.zip64 ? 28 : 0)
+    if (m.zip64) {
+      extra.writeUInt16LE(0x0001, 0)
+      extra.writeUInt16LE(24, 2)
+      extra.writeBigUInt64LE(BigInt(m.raw.length), 4)
+      extra.writeBigUInt64LE(BigInt(m.data.length), 12)
+      extra.writeBigUInt64LE(BigInt(m.offset), 20)
+    }
+    return extra
+  }
+
+  function centralEntry(m: MemberHeader, extra: Buffer): Buffer {
+    const { zip64 } = m
+    const entry = Buffer.alloc(46)
+    entry.writeUInt32LE(0x02014b50, 0)
+    entry.writeUInt16LE(45, 4)
+    entry.writeUInt16LE(45, 6)
+    entry.writeUInt16LE(m.flags, 8)
+    entry.writeUInt16LE(m.method, 10)
+    entry.writeUInt32LE(m.crc, 16)
+    entry.writeUInt32LE(zip64 ? 0xffffffff : m.data.length, 20)
+    entry.writeUInt32LE(zip64 ? 0xffffffff : m.raw.length, 24)
+    entry.writeUInt16LE(m.fileName.length, 28)
+    entry.writeUInt16LE(extra.length, 30)
+    entry.writeUInt32LE(zip64 ? 0xffffffff : m.offset, 42)
+    return entry
+  }
+
+  /** The end records after the central directory, ZIP64's first if asked. */
+  function endRecords(
+    count: number,
+    directory: Buffer,
+    offset: number,
+    { prefix, zip64 }: { readonly prefix: Buffer; readonly zip64: boolean },
+  ): Buffer[] {
+    const records: Buffer[] = []
+    if (zip64) {
+      const end64 = Buffer.alloc(56)
+      end64.writeUInt32LE(0x06064b50, 0)
+      end64.writeBigUInt64LE(44n, 4)
+      end64.writeBigUInt64LE(BigInt(count), 24)
+      end64.writeBigUInt64LE(BigInt(count), 32)
+      end64.writeBigUInt64LE(BigInt(directory.length), 40)
+      end64.writeBigUInt64LE(BigInt(offset), 48)
+      const locator = Buffer.alloc(20)
+      locator.writeUInt32LE(0x07064b50, 0)
+      locator.writeBigUInt64LE(BigInt(prefix.length + offset + directory.length), 8)
+      locator.writeUInt32LE(1, 16)
+      records.push(end64, locator)
+    }
+    const end = Buffer.alloc(22)
+    end.writeUInt32LE(0x06054b50, 0)
+    end.writeUInt16LE(zip64 ? 0xffff : count, 8)
+    end.writeUInt16LE(zip64 ? 0xffff : count, 10)
+    end.writeUInt32LE(zip64 ? 0xffffffff : directory.length, 12)
+    end.writeUInt32LE(zip64 ? 0xffffffff : offset, 16)
+    records.push(end)
+    return records
+  }
+
+  /** A ZIP, as `ZipFile(..., "w").writestr` makes (stored by default). */
+  function zip(members: Record<string, string>, options: ZipOptions = {}): Buffer {
+    const { method = 0, flags = 0, prefix = Buffer.alloc(0), zip64 = false } = options
+    const locals: Buffer[] = [prefix]
+    const central: Buffer[] = []
+    let offset = 0
+    for (const [name, text] of Object.entries(members)) {
+      const raw = Buffer.from(text)
+      const data = method === 8 ? deflateRawSync(raw) : raw
+      const fileName = Buffer.from(name)
+      const header = {
+        method,
+        flags,
+        zip64,
+        crc: crc32(raw),
+        raw,
+        data,
+        fileName,
+        offset,
+      }
+      const extra = zip64Extra(header)
+      locals.push(localHeader(header), fileName, data)
+      central.push(centralEntry(header, extra), fileName, extra)
+      offset += 30 + fileName.length + data.length
+    }
+    const directory = Buffer.concat(central)
+    const count = Object.keys(members).length
+    const records = endRecords(count, directory, offset, { prefix, zip64 })
+    return Buffer.concat([...locals, directory, ...records])
+  }
+
+  test('takes a manifest without the IMDb episodes (#507)', async () => {
+    const query = await rebuilt(usePinnedDumps(without('title.episode.tsv.gz')))
+
+    expect(await query("SELECT count(*) FROM filmes WHERE kind = 'show'")).toEqual([[2]])
+    expect(await query('SELECT count(*) FROM episodios')).toEqual([[0]])
+  })
+
+  test('the genres of a recommendation come from title.basics', async () => {
+    const pinned = usePinnedDumps()
+    await rebuilt(pinned)
+
+    const output = await pinned.fixture.ok(recommend({ attendees: ['dono'] }), pinned.vars)
+
+    const genres = Object.fromEntries(output.films.map((film) => [film.id, film.genres]))
+    expect(genres['tt0133093']).toEqual(['Ação', 'Ficção científica'])
+    expect(genres['tt0108052']).toEqual(['Biografia', 'Drama', 'História'])
+  })
+
+  /** A dump replaced by other bytes, pinned under its new hash. */
+  const replacing = (name: string, bytes: Buffer) => (dumps: Array<readonly [string, Buffer]>) =>
+    dumps.map((dump) => (dump[0] === name ? ([name, bytes] as const) : dump))
+
+  const internalError = async (pinned: Pinned) => {
+    const error = errorOf(await pinned.fixture.run(rebuild, pinned.vars))
+    expect(error.code).toBe('internal')
+    return error.message
+  }
+
+  test('a ZIP without a member the loading reads is an error', async () => {
+    const pinned = usePinnedDumps(replacing('ml-32m.zip', zip({ 'ml-32m/links.csv': 'movieId,imdbId\n' })))
+
+    expect(await internalError(pinned)).toContain("There is no item named 'ml-32m/ratings.csv' in the archive")
+  })
+
+  test('a SPARQL result without results.bindings is an error', async () => {
+    const pinned = usePinnedDumps(replacing('wikidata-series.json.gz', gzipSync('{"results":{"other":[]}}')))
+
+    expect(await internalError(pinned)).toContain('resultado SPARQL ausente ou incompleto')
+  })
+
+  test.each([
+    ['no dumps key', '{}', "'dumps'"],
+    ['dumps that are a list', '{"dumps":[]}', 'dumps is not an object'],
+  ])('refuses a manifest with %s', async (_, text, reason) => {
+    const pinned = usePinnedDumps()
+    writeFileSync(pinned.manifest, text)
+
+    expect(errorOf(await pinned.fixture.run(rebuild, pinned.vars))).toEqual({
+      code: 'invalid_versions',
+      message: `${pinned.manifest}: ${reason}`,
+    })
+  })
+
+  test('a GroupLens dump without its source in the manifest is an error', async () => {
+    const pinned = usePinnedDumps()
+    const manifest = JSON.parse(readFileSync(pinned.manifest, 'utf8')) as {
+      dumps: Record<string, Record<string, unknown>>
+    }
+    delete manifest.dumps['ml-32m.zip']!['source']
+    manifest.dumps['title.basics.tsv.gz']!['source'] = { name: 'IMDb' }
+    writeFileSync(pinned.manifest, JSON.stringify(manifest))
+
+    expect(await internalError(pinned)).toContain("KeyError: 'source'")
+  })
 })
 
-test('a database for the dumps must stay out of the code repository', async () => {
-  const fixture = useFixture()
+describe('update', () => {
+  const RECORDED = join(ROOT, 'tests/fixture/gravacoes')
 
-  const error = errorOf(
-    await fixture.run(rebuild, {
-      FILMES_CATALOGO: join(fixture.root, 'dumps'),
-      FILMES_BANCO: join(
-        ROOT,
-        'node_modules/.cache/filmes-rebuild-test.sqlite',
-      ),
-    }),
+  const RECORDED_DUMPS = join(RECORDED, 'catalogo')
+
+  interface Catalog {
+    readonly fixture: Fixture
+    readonly catalog: string
+    readonly manifest: string
+    readonly vars: Record<string, string | undefined>
+  }
+
+  /** `catalogo_real`: an empty catalog and no manifest, the recordings as
+   * the network (`'network'`: none, for a fake `fetch`). */
+  function useCatalog(from: 'recordings' | 'network' = 'recordings'): Catalog {
+    const fixture = useFixture()
+    const catalog = join(fixture.root, 'dumps')
+    const manifest = join(fixture.root, 'versions.json')
+    return {
+      fixture,
+      catalog,
+      manifest,
+      vars: {
+        FILMES_CATALOGO: catalog,
+        FILMES_VERSOES: manifest,
+        FILMES_GRAVACOES: from === 'recordings' ? RECORDED : undefined,
+      },
+    }
+  }
+
+  /** A copy of the recordings to change, in the test's folder. */
+  function copyRecordings(fixture: Fixture): string {
+    const recordings = join(fixture.root, 'recordings')
+    cpSync(RECORDED_DUMPS, join(recordings, 'catalogo'), { recursive: true })
+    return recordings
+  }
+
+  const errorOf = (outcome: Outcome<unknown>) => {
+    expect(outcome.exitCode).toBe(1)
+    return (outcome.output as { error: { code: string; message: string } }).error
+  }
+
+  const rows = async (catalog: Catalog, sql: string) => (await catalog.fixture.ok(consult(sql), catalog.vars)).rows
+
+  test('what it pins is what rebuild reads', async () => {
+    const catalog = useCatalog()
+    await catalog.fixture.ok(update(), catalog.vars)
+
+    await catalog.fixture.ok(rebuild, catalog.vars)
+
+    expect(await rows(catalog, 'SELECT id, kind FROM filmes ORDER BY id')).toEqual([
+      ['tt0000009', 'film'],
+      ['tt0017839', 'film'],
+      ['tt0108052', 'film'],
+      ['tt0133093', 'film'],
+      ['tt0185906', 'show'],
+      ['tt0944947', 'show'],
+    ])
+    expect(await rows(catalog, 'SELECT count(*) FROM episodios')).toEqual([[4]])
+  })
+
+  /** The update over the recordings with one of them replaced by `bytes`. */
+  async function failWithRecording(catalog: Catalog, name: string, bytes: string | Buffer) {
+    const recordings = copyRecordings(catalog.fixture)
+    writeFileSync(join(recordings, 'catalogo', name), bytes)
+    return errorOf(
+      await catalog.fixture.run(update(), {
+        ...catalog.vars,
+        FILMES_GRAVACOES: recordings,
+      }),
+    )
+  }
+
+  test('an IMDb dump shorter than its header fails', async () => {
+    expect(await failWithRecording(useCatalog(), 'title.basics.tsv', 'tcon')).toEqual({
+      code: 'update_failed',
+      message: 'cabeçalho inesperado em title.basics.tsv.gz',
+    })
+  })
+
+  test.each(['{"editions":[{"festival":"Cannes"}]}', '{"editions":[null]}', '{"films":[]}'])(
+    'a competitions dump of another shape fails (#411): %s',
+    async (dump) => {
+      expect(await failWithRecording(useCatalog(), 'wikipedia-competicoes.json', dump)).toEqual({
+        code: 'update_failed',
+        message: 'wikipedia-competicoes.json.gz fora do formato',
+      })
+    },
   )
 
-  expect(error).toEqual({
-    code: 'invalid_config',
-    message: 'ponha FILMES_BANCO fora do repositório de código',
-  })
-})
+  // Tmdb extras
 
-test('the schema version is the hash of the schema files', () => {
-  const hash = schemaHash()
-  expect(
-    SCHEMA_VERSION,
-    `schema/**/*.sql changed: put ${hash} in rebuild/schema-version.ts, and publish the database with the deploy`,
-  ).toBe(hash)
-})
+  // The TMDB extras of the Candidatos (#568): `update` prefetches them from
+  // the `extras-<id>` lookup (the recordings here) into a pinned dump, and the
+  // rebuild puts the BR certification in the child Restrição's chain, the BR
+  // alternative titles in `titulos` and the cast and backdrop where the Ficha
+  // técnica reads them. The same call brings the similarity data of #1403:
+  // TMDB's keywords, its recommendations (as tconsts) and the collection,
+  // each in a table of its own. The recordings go in a copy, so the shared
+  // ones stay as they were.
 
-test('stamps the schema version in the database', async () => {
-  const fixture = useFixture()
-  const db = new DatabaseSync(fixture.database, { readOnly: true })
-  try {
-    expect(db.prepare('PRAGMA user_version').get()).toEqual({
-      user_version: SCHEMA_VERSION,
-    })
-  } finally {
-    db.close()
+  const DUMP = 'tmdb-extras.jsonl.gz'
+
+  const SCHINDLER = 'tt0108052'
+
+  const MATRIX = 'tt0133093'
+
+  const MISS_JERRY = 'tt0000009'
+
+  /** What #1403 adds to an `extras-<id>` answer. */
+  interface Similarity {
+    readonly keywords: ReadonlyArray<{ id: number; name: string }>
+    /** TMDB ids. */
+    readonly recommendations: ReadonlyArray<number>
+    readonly collection: { id: number; name: string } | null
   }
+
+  const NO_SIMILARITY: Similarity = {
+    keywords: [],
+    recommendations: [],
+    collection: null,
+  }
+
+  /** Matrix's: the keywords, Schindler's List (424, which a Candidato's
+   * /find names), a film with an IMDb id (64001), one without (64002), one
+   * TMDB does not know (64999), and the trilogy's collection. */
+  const MATRIX_SIMILARITY: Similarity = {
+    keywords: [
+      { id: 4565, name: 'dystopia' },
+      { id: 310, name: 'artificial intelligence' },
+    ],
+    recommendations: [424, 64001, 64002, 64999],
+    collection: { id: 2344, name: 'Matrix - Coleção' },
+  }
+
+  /** An `extras-<id>` answer with one actor, the BR certification `rating`
+   * (none when empty), one backdrop and one BR alternative title; with
+   * `similarity` null, the shape cached before #1403 (no keywords nor
+   * recommendations asked). */
+  const extras = (rating: string, title: string, similarity: Similarity | null = NO_SIMILARITY) =>
+    JSON.stringify({
+      ...(similarity === null
+        ? {}
+        : {
+            belongs_to_collection: similarity.collection && {
+              ...similarity.collection,
+              poster_path: null,
+              backdrop_path: null,
+            },
+            keywords: { keywords: similarity.keywords },
+            recommendations: {
+              page: 1,
+              results: similarity.recommendations.map((id) => ({
+                id,
+                media_type: 'movie',
+              })),
+            },
+          }),
+      credits: {
+        cast: [
+          {
+            id: 6384,
+            name: 'Keanu Reeves',
+            character: 'Neo',
+            profile_path: '/keanu.jpg',
+            order: 0,
+          },
+        ],
+      },
+      release_dates: {
+        results: [
+          {
+            iso_3166_1: 'BR',
+            release_dates: [{ type: 3, certification: rating }],
+          },
+        ],
+      },
+      images: {
+        backdrops: [{ iso_639_1: null, file_path: '/fundo.jpg', vote_average: 5 }],
+      },
+      alternative_titles: {
+        titles: [{ iso_3166_1: 'BR', title }],
+      },
+    })
+
+  /** The recordings copied, with Schindler's List's TMDB 18 and the Matrix
+   * trilogy's collection (#1408); the folder of the TMDB answers. */
+  const writeRecordings = (root: string) => {
+    const recordings = join(root, 'recordings')
+    for (const folder of ['catalogo', 'tmdb'])
+      cpSync(join(RECORDED, folder), join(recordings, folder), {
+        recursive: true,
+      })
+    const tmdb = join(recordings, 'tmdb')
+    writeFileSync(
+      join(tmdb, `find-${SCHINDLER}-pt-BR.json`),
+      JSON.stringify({
+        movie_results: [{ id: 424, title: 'A Lista', original_title: "Schindler's List" }],
+      }),
+    )
+    writeFileSync(join(tmdb, 'extras-424.json'), extras('18', 'Lista'))
+    // The trilogy's films (#1408): Matrix, Miss Jerry (64003, in the Catálogo
+    // but below the Candidato floor) and one TMDB has no IMDb id for (64002).
+    writeFileSync(
+      join(tmdb, 'colecao-2344.json'),
+      JSON.stringify({
+        id: 2344,
+        name: 'Matrix - Coleção',
+        parts: [{ id: 603 }, { id: 64003 }, { id: 64002 }],
+      }),
+    )
+    writeFileSync(join(tmdb, 'externos-64003.json'), JSON.stringify({ id: 64003, imdb_id: MISS_JERRY }))
+    return tmdb
+  }
+
+  /** An empty catalog, the recordings copied, Matrix with the TMDB BR
+   * certification `matrix` and Schindler's List (which has Wikidata's
+   * ClassInd) with a TMDB 18. */
+  function tmdbExtras(fixture: Fixture, matrix: string, similarity: Similarity | null = MATRIX_SIMILARITY) {
+    const tmdb = writeRecordings(fixture.root)
+    const recordings = join(fixture.root, 'recordings')
+    const writeMatrix = (with_: Similarity | null) =>
+      writeFileSync(join(tmdb, 'extras-603.json'), extras(matrix, 'Matrix: o filme', with_))
+    writeMatrix(similarity)
+    const catalog = join(fixture.root, 'dumps')
+    const manifest = join(fixture.root, 'versions.json')
+    const vars = {
+      FILMES_CATALOGO: catalog,
+      FILMES_VERSOES: manifest,
+      FILMES_GRAVACOES: recordings,
+      FILMES_TMDB_CHAVE: 'x',
+    }
+    const built = async () => {
+      await fixture.ok(update(), vars)
+      await fixture.ok(rebuild, vars)
+    }
+    const query = async (sql: string) => (await fixture.ok(consult(sql), vars)).rows
+    const pinned = async () => {
+      const { dumps } = JSON.parse(readFileSync(manifest, 'utf8')) as {
+        dumps: Record<string, { sha256: string; source: string }>
+      }
+      const dump = dumps[DUMP]!
+      return {
+        source: dump.source,
+        lines: gunzipSync(readFileSync(join(catalog, dump.sha256, DUMP)))
+          .toString('utf8')
+          .split('\n')
+          .filter((line) => line !== '')
+          .map((line) => JSON.parse(line) as Record<string, unknown>),
+      }
+    }
+    return {
+      fixture,
+      catalog,
+      manifest,
+      vars,
+      built,
+      query,
+      pinned,
+      writeMatrix,
+    }
+  }
+
+  const matrixExtras = suiteFixture(async (fixture) => {
+    const run = tmdbExtras(fixture, '16')
+    await run.built()
+    return run
+  })
+
+  test('a film rated 16 only by TMDB is out for a child of 10', async () => {
+    const run = matrixExtras()
+
+    const output = await run.fixture.ok(recommend({ attendees: ['dono'], child: 10 }), run.vars)
+
+    expect(output.films.map((film) => film.id)).not.toContain(MATRIX)
+  })
+
+  test('the Ficha técnica reads the prefetched extras without asking TMDB', async () => {
+    const run = matrixExtras()
+
+    const [details] = await run.fixture.ok(filmDetails({ films: [MATRIX] }), {
+      ...run.vars,
+      FILMES_TMDB_CHAVE: undefined,
+    })
+
+    expect(details!.cast[0]).toMatchObject({
+      name: 'Keanu Reeves',
+      character: 'Neo',
+      photo: 'https://image.tmdb.org/t/p/w185/keanu.jpg',
+    })
+    expect(details!.backdrop).toBe('https://image.tmdb.org/t/p/w1280/fundo.jpg')
+    expect(details!.ageRating).toBe('16')
+    expect(details!.ageRatingSource).toBe('TMDB')
+  })
+
+  test("the collection holds every film of the Catálogo TMDB puts in it, a Candidato's or not (#1408)", async () => {
+    const run = matrixExtras()
+
+    expect(await run.query('SELECT filme_id, colecao_id, nome FROM colecoes_tmdb ORDER BY filme_id')).toEqual([
+      [MISS_JERRY, 2344, 'Matrix - Coleção'],
+      [MATRIX, 2344, 'Matrix - Coleção'],
+    ])
+    const page = await run.fixture.ok(filmPage({ id: MATRIX }), run.vars)
+    expect(page.tmdbCollection?.films.map((film) => film.id)).toEqual([MISS_JERRY])
+  })
+
+  // Tmdb titles
+
+  // The TMDB pt-BR titles of the Candidatos (#468): `update` prefetches them
+  // from TMDB's /find (the recordings here) into a pinned dump, and the
+  // rebuild makes them the Brazilian title, ahead of the Wikidata label. The
+  // recordings go in a copy, so the shared ones stay as they were.
+
+  const TMDB_TITLES_DUMP = 'tmdb-titulos-pt-br.jsonl.gz'
+
+  /** A /find answer with one film. */
+  const found = (title: string, original: string) =>
+    JSON.stringify({
+      movie_results: [{ id: 424, title, original_title: original }],
+    })
+
+  /** An empty catalog, the recordings copied (Schindler's List with the
+   * pt-BR title `schindler` gives), and the TMDB key unless `key` is
+   * false. */
+  function useUpdate(schindler: string, key = true) {
+    const fixture = useFixture()
+    const recordings = join(fixture.root, 'recordings')
+    for (const folder of ['catalogo', 'tmdb'])
+      cpSync(join(RECORDED, folder), join(recordings, folder), {
+        recursive: true,
+      })
+    writeFileSync(join(recordings, 'tmdb', 'find-tt0108052-pt-BR.json'), found(schindler, "Schindler's List"))
+    const catalog = join(fixture.root, 'dumps')
+    const manifest = join(fixture.root, 'versions.json')
+    const vars = {
+      FILMES_CATALOGO: catalog,
+      FILMES_VERSOES: manifest,
+      FILMES_GRAVACOES: recordings,
+      FILMES_TMDB_CHAVE: key ? 'x' : undefined,
+    }
+    const brTitles = async () => {
+      await fixture.ok(rebuild, vars)
+      const { rows } = await fixture.ok(consult('SELECT id, titulo_br FROM filmes ORDER BY id'), vars)
+      return Object.fromEntries(rows)
+    }
+    return { fixture, catalog, manifest, vars, brTitles }
+  }
+
+  test('without the TMDB key, update warns and the rebuild goes on without the dump', async () => {
+    const run = useUpdate('A Lista de Schindler (TMDB)', false)
+
+    const updated = await run.fixture.ok(update(), run.vars)
+
+    expect(Object.keys(updated.dumps)).not.toContain(TMDB_TITLES_DUMP)
+    expect(updated.warnings).toEqual([
+      'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os títulos em português do TMDB não foram baixados',
+    ])
+    const titles = await run.brTitles()
+    expect(titles['tt0108052']).toBe('A Lista de Schindler')
+    // Matrix has no TMDB title here, so the next source (IMDb BR, #467) gives it.
+    expect(titles['tt0133093']).toBe('Matrix')
+  })
 })

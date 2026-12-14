@@ -1,10 +1,98 @@
-// TMDB (`filmes/sob_demanda/tmdb.py`): the film search by title and year,
-// for what Wikidata did not resolve in the Letterboxd import, and the card
-// (poster, Portuguese title, synopsis) of the Recommendation's films, and
-// the trailer (#289), the synopsis (#385) and where to watch it in Brazil
-// (#478) of the Cartaz's. Cached for 6 months, where to watch for 7 days
-// (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as
-// `api_key`, or the v4 read token, sent in the header).
+import { pyStrip, letterboxdSlug } from '../compat/text.ts'
+import {
+  field,
+  jsonText,
+  list,
+  truthy,
+  getJson,
+  makeObtain,
+  ON_DEMAND_CONCURRENCY,
+  type Obtain,
+  type SourceProfile,
+  type Transport,
+  streamingServicesOf,
+  watchProvidersOf,
+  type StreamingService,
+  type WatchProviders,
+} from './Source.ts'
+import { createHash } from 'node:crypto'
+import { Context, Effect, Layer } from 'effect'
+import { classIndBadge, type ClassIndRating } from '../catalog/credits.ts'
+import type { EngineError, Environment } from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
+import type { SqliteError } from '../sqlite/Sqlite.ts'
+import { SourceCache, type CachedAnswer } from './SourceCache.ts'
+
+// A name's photo and short summary from TMDB (#1536): the person found by her IMDb id (nm...) or her Wikidata id
+// through /find, then /person/<id>. Nothing here is a Fato nor touches the Recomendação; TMDB is credited on
+// `/creditos` and in the page's `attributions`.
+
+const PHOTOS = 'https://image.tmdb.org/t/p/w185'
+
+/** The longest summary the page shows, in letters. */
+const SUMMARY_MAX = 400
+
+export interface TmdbPerson {
+  /** The profile photo at w185; null with none. */
+  readonly photo: string | null
+  /** "1960-03-12"; null when TMDB does not know it. */
+  readonly birthday: string | null
+  /** "Lisboa, Portugal", as TMDB writes it; null with none. */
+  readonly placeOfBirth: string | null
+  /** The first lines of the biography, in pt-BR when TMDB has one,
+   * otherwise in English; null with neither. */
+  readonly biography: {
+    readonly text: string
+    readonly language: 'pt' | 'en'
+  } | null
+}
+
+/** The TMDB id of the first person a /find answered; undefined with none. */
+const foundPersonId = (body: unknown): string | undefined => {
+  const [person] = list(field(body, 'person_results'))
+  const id = field(person, 'id')
+  return truthy(id) && /^[0-9]+$/.test(String(id)) ? String(id) : undefined
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** The biography's first paragraph, cut at a sentence (or a word) when it
+ * runs past `SUMMARY_MAX`; null when it is empty. */
+const firstLines = (biography: string): string | null => {
+  const paragraph = biography
+    .split(/\n+/)
+    .map((p) => pyStrip(p))
+    .find((p) => p !== '')
+  if (paragraph === undefined) return null
+  if (paragraph.length <= SUMMARY_MAX) return paragraph
+  const head = paragraph.slice(0, SUMMARY_MAX)
+  const sentence = head.lastIndexOf('. ')
+  if (sentence > SUMMARY_MAX / 3) return head.slice(0, sentence + 1)
+  const word = head.lastIndexOf(' ')
+  return `${head.slice(0, word > 0 ? word : SUMMARY_MAX)}…`
+}
+
+/** The person of a /person answer in pt-BR, with the English biography
+ * when the pt-BR one is empty. */
+const personOf = (pt: unknown, en: unknown): TmdbPerson => {
+  const birthday = jsonText(field(pt, 'birthday'))
+  const place = pyStrip(jsonText(field(pt, 'place_of_birth')))
+  const ptBio = firstLines(jsonText(field(pt, 'biography')))
+  const enBio = ptBio === null ? firstLines(jsonText(field(en, 'biography'))) : null
+  const photo = field(pt, 'profile_path')
+  return {
+    photo: truthy(photo) ? `${PHOTOS}${String(photo)}` : null,
+    birthday: DATE.test(birthday) ? birthday : null,
+    placeOfBirth: place === '' ? null : place,
+    biography: ptBio !== null ? { text: ptBio, language: 'pt' } : enBio !== null ? { text: enBio, language: 'en' } : null,
+  }
+}
+
+// TMDB (`filmes/sob_demanda/tmdb.py`): the film search by title and year, for what Wikidata did not resolve in the
+// Letterboxd import, and the card (poster, Portuguese title, synopsis) of the Recommendation's films, and the
+// trailer (#289), the synopsis (#385) and where to watch it in Brazil (#478) of the Cartaz's. Cached for 6 months,
+// where to watch for 7 days (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as `api_key`, or
+// the v4 read token, sent in the header).
 //
 // Fifteen requests, each one cache entry and one recording file:
 //
@@ -38,10 +126,9 @@
 //     provedores-filme-BR          GET /watch/providers/movie?watch_region=BR&language=pt-BR,
 //                                  the streaming services of Brazil a Casa picks from (#494)
 //
-// A Série de TV [show] (#510) has the same /find, which answers it in
-// `tv_results` instead of `movie_results`; its trailer and English synopsis
-// come from /tv/<id> under their own keys (a TMDB tv id and a movie id may
-// be the same number), and so does its age rating:
+// A Série de TV [show] (#510) has the same /find, which answers it in `tv_results` instead of `movie_results`; its
+// trailer and English synopsis come from /tv/<id> under their own keys (a TMDB tv id and a movie id may be the same
+// number), and so does its age rating:
 //
 //     videos-tv-<id>               GET /tv/<id>/videos?language=pt-BR&include_video_language=pt,en
 //     sinopse-tv-<id>-pt-BR        GET /tv/<id>?language=pt-BR, when the /find
@@ -49,14 +136,13 @@
 //     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
 //
-// A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's
-// P4835 does not place it, the import asks the same SEARCH profile:
+// A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's P4835 does not place it, the import asks
+// the same SEARCH profile:
 //
 //     find-tvdb-<id>               GET /find/<id>?external_source=tvdb_id, for the TMDB tv id
 //     externos-tv-<id>             GET /tv/<id>/external_ids, for the show's imdb_id
 //
-// A name's page (#1536) asks for the person, by her IMDb id when the
-// Catálogo has one, else by her Wikidata id:
+// A name's page (#1536) asks for the person, by her IMDb id when the Catálogo has one, else by her Wikidata id:
 //
 //     find-<nm...>-pt-BR           GET /find/<nm>?external_source=imdb_id&language=pt-BR
 //     find-<Q...>-pt-BR            GET /find/<Q>?external_source=wikidata_id&language=pt-BR
@@ -65,43 +151,14 @@
 //     pessoa-<id>-en-US            GET /person/<id>?language=en-US, the English biography
 //                                  when the pt-BR one is empty
 //
-// Wikidata's TMDB tv id (P4983) is not asked: the /find the card needs
-// anyway gives the same id.
+// Wikidata's TMDB tv id (P4983) is not asked: the /find the card needs anyway gives the same id.
 //
-// The search takes the title as the export gave it; the hash tells apart
-// titles with the same slug. The import and the card are two profiles of the
-// one API, as in the Python (`TMDB` and `CapasTMDB`): each is switched off
-// on its own and warns with its own consequence; the trailer, the
-// synopsis, where to watch and the extras belong to the card. The trailer is the official one on YouTube, in pt-BR if there is
-// one, else in English: a link, never a player. The synopsis is the pt-BR
-// overview, else the English one. TMDB's terms ask for
-// `TMDB_ATTRIBUTION` wherever its data shows.
-
-import { createHash } from 'node:crypto'
-import { Context, Effect, Layer } from 'effect'
-import { letterboxdSlug, pyStrip } from '../compat/index.ts'
-import { classIndBadge, type ClassIndRating } from '../catalog/age-rating.ts'
-import type { EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import { Run } from '../runtime/Run.ts'
-import type { SqliteError } from '../sqlite/Sqlite.ts'
-import { field, list, jsonText, truthy } from './json.ts'
-import {
-  getJson,
-  makeObtain,
-  ON_DEMAND_CONCURRENCY,
-  type Obtain,
-  type SourceProfile,
-  type Transport,
-} from './Source.ts'
-import { SourceCache, type CachedAnswer } from './SourceCache.ts'
-import {
-  streamingServicesOf,
-  watchProvidersOf,
-  type StreamingService,
-  type WatchProviders,
-} from './WatchProviders.ts'
-import { foundPersonId, personOf, type TmdbPerson } from './TmdbPerson.ts'
+// The search takes the title as the export gave it; the hash tells apart titles with the same slug. The import and
+// the card are two profiles of the one API, as in the Python (`TMDB` and `CapasTMDB`): each is switched off on its
+// own and warns with its own consequence; the trailer, the synopsis, where to watch and the extras belong to the
+// card. The trailer is the official one on YouTube, in pt-BR if there is one, else in English: a link, never a
+// player. The synopsis is the pt-BR overview, else the English one. TMDB's terms ask for `TMDB_ATTRIBUTION`
+// wherever its data shows.
 
 export const TMDB_NAME = 'TMDB'
 export const TMDB_ATTRIBUTION = {
@@ -120,8 +177,7 @@ const SEARCH: SourceProfile = {
   id: 'tmdb',
   keyVariable: 'FILMES_TMDB_CHAVE',
   validityDays: 182,
-  withoutIt:
-    'o que o Wikidata não resolveu fica na fila; Procurar de novo, no fim dela, pergunta ao TMDB outra vez',
+  withoutIt: 'o que o Wikidata não resolveu fica na fila; Procurar de novo, no fim dela, pergunta ao TMDB outra vez',
   notFound: { results: [] },
 }
 
@@ -177,30 +233,27 @@ type SourceError = EngineError | SqliteError
 
 /** One request: the first page, and up to `maxPages` of them into the
  * same entry. */
-const live =
-  (path: string, params: Readonly<Record<string, string>>, maxPages: number) =>
-  (apiKey: string) =>
-    Effect.gen(function* () {
-      const query = new URLSearchParams(params)
-      const headers: Record<string, string> = {}
-      if (apiKey.length > 40) headers['Authorization'] = `Bearer ${apiKey}`
-      else query.append('api_key', apiKey)
-      const body = yield* getJson(`${URL}${path}?${query}`, headers)
-      if (body === null) return SEARCH.notFound
-      if (maxPages === 1) return body
-      const results = [...list(field(body, 'results'))]
-      const pages = Math.min(Number(field(body, 'total_pages') ?? 1), maxPages)
-      for (let page = 2; page <= pages; page++) {
-        const next = new URLSearchParams(query)
-        next.append('page', String(page))
-        const answer = yield* getJson(`${URL}${path}?${next}`, headers)
-        if (truthy(answer)) results.push(...list(field(answer, 'results')))
-      }
-      return { ...(body as object), results }
-    })
+const live = (path: string, params: Readonly<Record<string, string>>, maxPages: number) => (apiKey: string) =>
+  Effect.gen(function* () {
+    const query = new URLSearchParams(params)
+    const headers: Record<string, string> = {}
+    if (apiKey.length > 40) headers['Authorization'] = `Bearer ${apiKey}`
+    else query.append('api_key', apiKey)
+    const body = yield* getJson(`${URL}${path}?${query}`, headers)
+    if (body === null) return SEARCH.notFound
+    if (maxPages === 1) return body
+    const results = [...list(field(body, 'results'))]
+    const pages = Math.min(Number(field(body, 'total_pages') ?? 1), maxPages)
+    for (let page = 2; page <= pages; page++) {
+      const next = new URLSearchParams(query)
+      next.append('page', String(page))
+      const answer = yield* getJson(`${URL}${path}?${next}`, headers)
+      if (truthy(answer)) results.push(...list(field(answer, 'results')))
+    }
+    return { ...(body as object), results }
+  })
 
-const results = (answer: CachedAnswer | undefined) =>
-  answer === undefined ? undefined : list(field(answer.body, 'results'))
+const results = (answer: CachedAnswer | undefined) => (answer === undefined ? undefined : list(field(answer.body, 'results')))
 
 /** One request through the cache, the recordings or TMDB. */
 const askWith =
@@ -240,16 +293,11 @@ const searchDisabled = Effect.gen(function* () {
 })
 
 /** The film's tconst from its TMDB id, asked under `profile`. */
-const imdbIdWith =
-  (ask: ReturnType<typeof askWith>, profile: SourceProfile) =>
-  (tmdbId: string | number) => {
-    const id = String(tmdbId)
-    if (!TMDB_ID.test(id)) return Effect.undefined
-    return Effect.map(
-      ask(profile, `externos-${id}`, `/movie/${id}/external_ids`),
-      imdbIdOf,
-    )
-  }
+const imdbIdWith = (ask: ReturnType<typeof askWith>, profile: SourceProfile) => (tmdbId: string | number) => {
+  const id = String(tmdbId)
+  if (!TMDB_ID.test(id)) return Effect.undefined
+  return Effect.map(ask(profile, `externos-${id}`, `/movie/${id}/external_ids`), imdbIdOf)
+}
 
 const imdbIdOf = (answer: CachedAnswer | undefined) => {
   const imdb = jsonText(field(answer?.body, 'imdb_id'))
@@ -286,10 +334,7 @@ const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
     countries: list(field(body, 'production_countries'))
       .map((country) => jsonText(field(country, 'iso_3166_1')))
       .filter((code) => /^[A-Z]{2}$/.test(code)),
-    language:
-      typeof language === 'string' && /^[a-z]{2}$/.test(language)
-        ? language
-        : null,
+    language: typeof language === 'string' && /^[a-z]{2}$/.test(language) ? language : null,
     overviewPt: pyStrip(jsonText(field(body, 'overview'))) || null,
   }
 }
@@ -307,9 +352,7 @@ const foundOf = (answer: CachedAnswer | undefined): Found | undefined => {
   const [film] = list(field(answer?.body, 'movie_results'))
   if (film !== undefined) return { path: '/movie', prefix: '', entry: film }
   const [show] = list(field(answer?.body, 'tv_results'))
-  return show === undefined
-    ? undefined
-    : { path: '/tv', prefix: 'tv-', entry: show }
+  return show === undefined ? undefined : { path: '/tv', prefix: 'tv-', entry: show }
 }
 
 /** The TMDB id of what a /find answered. */
@@ -319,8 +362,7 @@ const idOf = (found: Found | undefined) => {
 }
 
 /** The trailer's languages, the first preferred: pt-BR, then English. */
-const isPtBr = (video: unknown) =>
-  field(video, 'iso_639_1') === 'pt' && field(video, 'iso_3166_1') === 'BR'
+const isPtBr = (video: unknown) => field(video, 'iso_639_1') === 'pt' && field(video, 'iso_3166_1') === 'BR'
 const isEnglish = (video: unknown) => field(video, 'iso_639_1') === 'en'
 
 /** The official YouTube trailer's link, pt-BR first, then English, in
@@ -334,9 +376,7 @@ const trailerOf = (answer: CachedAnswer | undefined): string | null => {
       YOUTUBE_KEY.test(jsonText(field(video, 'key'))),
   )
   const chosen = trailers.find(isPtBr) ?? trailers.find(isEnglish)
-  return chosen === undefined
-    ? null
-    : `${YOUTUBE}${jsonText(field(chosen, 'key'))}`
+  return chosen === undefined ? null : `${YOUTUBE}${jsonText(field(chosen, 'key'))}`
 }
 
 /** The titles of a film in TMDB's pt-BR lookup. */
@@ -352,12 +392,10 @@ export interface Synopsis {
   readonly language: 'pt' | 'en'
 }
 
-const overviewOf = (body: unknown) =>
-  pyStrip(jsonText(field(body, 'overview'))) || null
+const overviewOf = (body: unknown) => pyStrip(jsonText(field(body, 'overview'))) || null
 
 /** A TMDB `poster_path` as its URL at w185; `null` with none. */
-export const posterUrl = (path: unknown): string | null =>
-  truthy(path) ? `${IMAGES}${String(path)}` : null
+export const posterUrl = (path: unknown): string | null => (truthy(path) ? `${IMAGES}${String(path)}` : null)
 /** The pt-BR title of a /find answer and the original one beside it;
  * `null` with no film or no title. */
 const titlesOf = (answer: CachedAnswer | undefined): FoundTitles | null => {
@@ -393,22 +431,18 @@ interface TmdbAgeRating {
 }
 
 /** The BR rating of a /tv/<id>/content_ratings answer, else the US one. */
-const contentRatingOf = (
-  answer: CachedAnswer | undefined,
-  factId: string,
-): TmdbAgeRating | undefined => {
+const contentRatingOf = (answer: CachedAnswer | undefined, factId: string): TmdbAgeRating | undefined => {
   const ratings = list(field(answer?.body, 'results'))
   for (const country of ['BR', 'US'] as const) {
     const rated = ratings.find((r) => field(r, 'iso_3166_1') === country)
     const label = pyStrip(jsonText(field(rated, 'rating')))
-    if (label !== '')
-      return { country, label, date: answer?.fetchedOn ?? '', factId }
+    if (label !== '') return { country, label, date: answer?.fetchedOn ?? '', factId }
   }
   return undefined
 }
 
 /** One actor of TMDB's cast. */
-export interface ExtrasCastMember {
+interface ExtrasCastMember {
   readonly tmdbId: number
   readonly name: string
   readonly character: string | null
@@ -448,8 +482,7 @@ export interface TmdbCollection {
 
 /** Whether a cached `extras-<id>` answer has what #1403 asks: an entry
  * from before it has no `keywords` and counts as missing. */
-const isCurrentExtras = (answer: CachedAnswer) =>
-  !truthy(answer.body) || field(answer.body, 'keywords') !== undefined
+const isCurrentExtras = (answer: CachedAnswer) => !truthy(answer.body) || field(answer.body, 'keywords') !== undefined
 
 const idAndName = (entry: unknown): TmdbKeyword | null => {
   const id = Number(field(entry, 'id'))
@@ -504,21 +537,15 @@ const backdropOf = (body: unknown): string | null => {
       if (
         (field(image, 'iso_639_1') ?? null) === language &&
         truthy(field(image, 'file_path')) &&
-        (best === undefined ||
-          Number(field(image, 'vote_average')) >
-            Number(field(best, 'vote_average')))
+        (best === undefined || Number(field(image, 'vote_average')) > Number(field(best, 'vote_average')))
       )
         best = image
-    if (best !== undefined)
-      return `${BACKDROPS}${String(field(best, 'file_path'))}`
+    if (best !== undefined) return `${BACKDROPS}${String(field(best, 'file_path'))}`
   }
   return null
 }
 
-const extrasOf = (
-  tmdbId: number,
-  answer: CachedAnswer | undefined,
-): Extras | null => {
+const extrasOf = (tmdbId: number, answer: CachedAnswer | undefined): Extras | null => {
   const body = answer?.body
   if (!truthy(body)) return null
   return {
@@ -526,9 +553,7 @@ const extrasOf = (
     cast: castOf(body),
     certificationBr: certificationOf(body),
     backdrop: backdropOf(body),
-    alternativeTitlesBr: list(
-      field(field(body, 'alternative_titles'), 'titles'),
-    )
+    alternativeTitlesBr: list(field(field(body, 'alternative_titles'), 'titles'))
       .filter(isBr)
       .map((title) => jsonText(field(title, 'title')))
       .filter((title) => title !== ''),
@@ -551,8 +576,7 @@ const extrasRequest = (id: string) =>
     `/movie/${id}`,
     {
       language: 'pt-BR',
-      append_to_response:
-        'credits,release_dates,images,alternative_titles,keywords,recommendations',
+      append_to_response: 'credits,release_dates,images,alternative_titles,keywords,recommendations',
       include_image_language: 'pt,null,en',
     },
     1,
@@ -573,9 +597,7 @@ const staleExtrasIn = (cache: SourceCache['Service'], tconst: string) =>
   Effect.gen(function* () {
     if (!TCONST.test(tconst)) return false
     const { today } = yield* Run
-    const found = foundOf(
-      yield* cache.peek(POSTERS.folder, `find-${tconst}-pt-BR`, today),
-    )
+    const found = foundOf(yield* cache.peek(POSTERS.folder, `find-${tconst}-pt-BR`, today))
     const id = idOf(found)
     if (found?.path !== '/movie' || id === undefined) return false
     const cached = yield* cache.peek(POSTERS.folder, `extras-${id}`, today)
@@ -586,48 +608,27 @@ export class Tmdb extends Context.Service<
   Tmdb,
   {
     /** The film search's results; `undefined` when TMDB is out. */
-    readonly movies: (
-      title: string,
-      year: number,
-    ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
-    readonly series: (
-      title: string,
-      year: number,
-    ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    readonly movies: (title: string, year: number) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    readonly series: (title: string, year: number) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
     /** The film search's results if an earlier request cached them; never
      * asks TMDB nor creates the cache. */
-    readonly cachedMovies: (
-      title: string,
-      year: number,
-    ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    readonly cachedMovies: (title: string, year: number) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
     /** The film's tconst, from its TMDB id. */
-    readonly imdbId: (
-      tmdbId: string | number,
-    ) => Effect.Effect<string | undefined, SourceError, Run>
+    readonly imdbId: (tmdbId: string | number) => Effect.Effect<string | undefined, SourceError, Run>
     /** A Série de TV's tconst from its TheTVDB id (#517), digits only: the
      * /find's first show, then its external ids; `undefined` with no
      * answer. */
-    readonly showImdbId: (
-      tvdbId: string,
-    ) => Effect.Effect<string | undefined, SourceError, Run>
+    readonly showImdbId: (tvdbId: string) => Effect.Effect<string | undefined, SourceError, Run>
     /** A list of TMDB's films in Brazil, every page, in pt-BR; `undefined`
      * when TMDB is out. */
-    readonly releases: (
-      list: ReleaseList,
-    ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    readonly releases: (list: ReleaseList) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
     /** `imdbId` for the Lançamentos, which warn as their own. */
-    readonly releaseImdbId: (
-      tmdbId: string | number,
-    ) => Effect.Effect<string | undefined, SourceError, Run>
+    readonly releaseImdbId: (tmdbId: string | number) => Effect.Effect<string | undefined, SourceError, Run>
     /** The runtime in minutes; `undefined` with no answer or no value. */
-    readonly runtime: (
-      tmdbId: string | number,
-    ) => Effect.Effect<number | undefined, SourceError, Run>
+    readonly runtime: (tmdbId: string | number) => Effect.Effect<number | undefined, SourceError, Run>
     /** Directors, runtime, countries, original language and the pt-BR
      * synopsis of a TMDB film; null with no answer. */
-    readonly details: (
-      tmdbId: string | number,
-    ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
+    readonly details: (tmdbId: string | number) => Effect.Effect<TmdbMovie | null, SourceError, Run>
     /** Whether the search went off in this request (the import tells "no
      * answer" from "not found" by it). */
     readonly searchDisabled: Effect.Effect<boolean, never, Run>
@@ -635,47 +636,29 @@ export class Tmdb extends Context.Service<
     readonly card: (tconst: string) => Effect.Effect<Card, SourceError, Run>
     /** Batched `card` lookup: reads cached `/find/<id>` entries in one
      * `SourceCache` query (or in-memory LRU) and only fetches misses. */
-    readonly cards: (
-      tconsts: ReadonlyArray<string>,
-    ) => Effect.Effect<ReadonlyMap<string, Card>, SourceError, Run>
+    readonly cards: (tconsts: ReadonlyArray<string>) => Effect.Effect<ReadonlyMap<string, Card>, SourceError, Run>
     /** The pt-BR title and the original one, from the card's lookup;
      * `null` with no answer or no title. */
-    readonly titles: (
-      tconst: string,
-    ) => Effect.Effect<FoundTitles | null, SourceError, Run>
+    readonly titles: (tconst: string) => Effect.Effect<FoundTitles | null, SourceError, Run>
     /** The official YouTube trailer's link, from the card's lookup and the
      * film's videos; `null` with no answer or no trailer. */
-    readonly trailer: (
-      tconst: string,
-    ) => Effect.Effect<string | null, SourceError, Run>
+    readonly trailer: (tconst: string) => Effect.Effect<string | null, SourceError, Run>
     /** A show's content rating, BR first, then US; `undefined` for a
      * film, with no answer or with neither. */
-    readonly contentRating: (
-      tconst: string,
-    ) => Effect.Effect<TmdbAgeRating | undefined, SourceError, Run>
+    readonly contentRating: (tconst: string) => Effect.Effect<TmdbAgeRating | undefined, SourceError, Run>
     /** The pt-BR overview of the card's lookup, else the English one of
      * the film it gave; `null` with no answer or no overview. */
-    readonly synopsis: (
-      tconst: string,
-    ) => Effect.Effect<Synopsis | null, SourceError, Run>
+    readonly synopsis: (tconst: string) => Effect.Effect<Synopsis | null, SourceError, Run>
     /** Where to watch the film in Brazil, from the card's lookup and the
      * film it gave; null with no answer or a film TMDB does not know, all
      * kinds empty when TMDB has no entry for Brazil. */
-    readonly watchProviders: (
-      tconst: string,
-    ) => Effect.Effect<WatchProviders | null, SourceError, Run>
+    readonly watchProviders: (tconst: string) => Effect.Effect<WatchProviders | null, SourceError, Run>
     /** Where to watch a Lançamento in Brazil, by its TMDB movie id
      * (#1543), the same entry as `watchProviders`; null with no answer. */
-    readonly releaseWatchProviders: (
-      tmdbId: number,
-    ) => Effect.Effect<WatchProviders | null, SourceError, Run>
+    readonly releaseWatchProviders: (tmdbId: number) => Effect.Effect<WatchProviders | null, SourceError, Run>
     /** The streaming services of Brazil, the most common first; null with
      * no answer. Cached 7 days, as where to watch. */
-    readonly streamingServices: Effect.Effect<
-      ReadonlyArray<StreamingService> | null,
-      SourceError,
-      Run
-    >
+    readonly streamingServices: Effect.Effect<ReadonlyArray<StreamingService> | null, SourceError, Run>
     /** A name's photo, birth and short biography (#1536), found by her
      * IMDb id (nm...), else by her Wikidata id; `null` when TMDB does not
      * know her or is out. */
@@ -685,26 +668,16 @@ export class Tmdb extends Context.Service<
     }) => Effect.Effect<TmdbPerson | null, SourceError, Run>
     /** Cast, BR certification, backdrop and BR titles, from the card's
      * lookup and the film's extras; `null` with no answer. */
-    readonly extras: (
-      tconst: string,
-    ) => Effect.Effect<Extras | null, SourceError, Run>
+    readonly extras: (tconst: string) => Effect.Effect<Extras | null, SourceError, Run>
     /** Whether the cache holds the film's extras from before #1403, which
      * `extras` asks again; never asks TMDB nor creates the cache. */
-    readonly staleExtras: (
-      tconst: string,
-    ) => Effect.Effect<boolean, SourceError, Run>
+    readonly staleExtras: (tconst: string) => Effect.Effect<boolean, SourceError, Run>
     /** The TMDB ids of a collection's films (`parts`), in TMDB's order;
      * `null` with no answer. */
-    readonly collectionParts: (
-      id: number,
-    ) => Effect.Effect<ReadonlyArray<number> | null, SourceError, Run>
+    readonly collectionParts: (id: number) => Effect.Effect<ReadonlyArray<number> | null, SourceError, Run>
   }
 >()('@filmes/engine/sources/Tmdb') {
-  static readonly layer: Layer.Layer<
-    Tmdb,
-    never,
-    Environment | SourceCache | Transport
-  > = Layer.effect(
+  static readonly layer: Layer.Layer<Tmdb, never, Environment | SourceCache | Transport> = Layer.effect(
     Tmdb,
     Effect.gen(function* () {
       const obtain = yield* makeObtain
@@ -739,9 +712,7 @@ export class Tmdb extends Context.Service<
             )
             const id = found?.path === '/tv' ? idOf(found) : undefined
             if (id === undefined) return undefined
-            return imdbIdOf(
-              yield* ask(SEARCH, `externos-tv-${id}`, `/tv/${id}/external_ids`),
-            )
+            return imdbIdOf(yield* ask(SEARCH, `externos-tv-${id}`, `/tv/${id}/external_ids`))
           }),
         releases: (which) =>
           Effect.map(
@@ -761,10 +732,7 @@ export class Tmdb extends Context.Service<
         runtime: (tmdbId) => {
           const id = String(tmdbId)
           if (!TMDB_ID.test(id)) return Effect.undefined
-          return Effect.map(
-            ask(SEARCH, `detalhes-${id}`, `/movie/${id}`),
-            runtimeOf,
-          )
+          return Effect.map(ask(SEARCH, `detalhes-${id}`, `/movie/${id}`), runtimeOf)
         },
         details: (tmdbId) => {
           const id = String(tmdbId)
@@ -795,12 +763,9 @@ export class Tmdb extends Context.Service<
               else misses.push(id)
             }
             if (misses.length > 0) {
-              const fetched = yield* Effect.forEach(
-                misses,
-                (id) =>
-                  Effect.map(find(id), (res) => [id, cardOf(res)] as const),
-                { concurrency: ON_DEMAND_CONCURRENCY },
-              )
+              const fetched = yield* Effect.forEach(misses, (id) => Effect.map(find(id), (res) => [id, cardOf(res)] as const), {
+                concurrency: ON_DEMAND_CONCURRENCY,
+              })
               for (const [id, card] of fetched) out.set(id, card)
             }
             return out
@@ -812,12 +777,10 @@ export class Tmdb extends Context.Service<
             const id = idOf(found)
             if (found === undefined || id === undefined) return null
             return trailerOf(
-              yield* ask(
-                POSTERS,
-                `videos-${found.prefix}${id}`,
-                `${found.path}/${id}/videos`,
-                { language: 'pt-BR', include_video_language: 'pt,en' },
-              ),
+              yield* ask(POSTERS, `videos-${found.prefix}${id}`, `${found.path}/${id}/videos`, {
+                language: 'pt-BR',
+                include_video_language: 'pt,en',
+              }),
             )
           }),
         contentRating: (tconst) =>
@@ -826,10 +789,7 @@ export class Tmdb extends Context.Service<
             const id = idOf(found)
             if (found?.path !== '/tv' || id === undefined) return undefined
             const key = `classificacao-tv-${id}`
-            return contentRatingOf(
-              yield* ask(POSTERS, key, `/tv/${id}/content_ratings`),
-              `${POSTERS.folder}:${key}`,
-            )
+            return contentRatingOf(yield* ask(POSTERS, key, `/tv/${id}/content_ratings`), `${POSTERS.folder}:${key}`)
           }),
         synopsis: (tconst) =>
           Effect.gen(function* () {
@@ -842,24 +802,11 @@ export class Tmdb extends Context.Service<
             // overview where /tv itself has the pt-BR translation (#934).
             const ptShow =
               found.path === '/tv'
-                ? overviewOf(
-                    (yield* ask(
-                      POSTERS,
-                      `sinopse-tv-${id}-pt-BR`,
-                      `/tv/${id}`,
-                      { language: 'pt-BR' },
-                    ))?.body,
-                  )
+                ? overviewOf((yield* ask(POSTERS, `sinopse-tv-${id}-pt-BR`, `/tv/${id}`, { language: 'pt-BR' }))?.body)
                 : null
-            if (ptShow !== null)
-              return { text: ptShow, language: 'pt' as const }
+            if (ptShow !== null) return { text: ptShow, language: 'pt' as const }
             const en = overviewOf(
-              (yield* ask(
-                POSTERS,
-                `sinopse-${found.prefix}${id}-en-US`,
-                `${found.path}/${id}`,
-                { language: 'en-US' },
-              ))?.body,
+              (yield* ask(POSTERS, `sinopse-${found.prefix}${id}-en-US`, `${found.path}/${id}`, { language: 'en-US' }))?.body,
             )
             return en === null ? null : { text: en, language: 'en' as const }
           }),
@@ -868,28 +815,14 @@ export class Tmdb extends Context.Service<
             const found = foundOf(yield* find(tconst))
             const id = idOf(found)
             if (found === undefined || id === undefined) return null
-            const answer = yield* ask(
-              PROVIDERS,
-              `provedores-${found.prefix}${id}-BR`,
-              `${found.path}/${id}/watch/providers`,
-            )
-            return answer === undefined
-              ? null
-              : watchProvidersOf(answer.body, answer.fetchedOn)
+            const answer = yield* ask(PROVIDERS, `provedores-${found.prefix}${id}-BR`, `${found.path}/${id}/watch/providers`)
+            return answer === undefined ? null : watchProvidersOf(answer.body, answer.fetchedOn)
           }),
         releaseWatchProviders: (tmdbId) => {
           const id = String(tmdbId)
           if (!TMDB_ID.test(id)) return Effect.succeed(null)
-          return Effect.map(
-            ask(
-              PROVIDERS,
-              `provedores-${id}-BR`,
-              `/movie/${id}/watch/providers`,
-            ),
-            (answer) =>
-              answer === undefined
-                ? null
-                : watchProvidersOf(answer.body, answer.fetchedOn),
+          return Effect.map(ask(PROVIDERS, `provedores-${id}-BR`, `/movie/${id}/watch/providers`), (answer) =>
+            answer === undefined ? null : watchProvidersOf(answer.body, answer.fetchedOn),
           )
         },
         streamingServices: Effect.map(
@@ -897,8 +830,7 @@ export class Tmdb extends Context.Service<
             watch_region: 'BR',
             language: 'pt-BR',
           }),
-          (answer) =>
-            answer === undefined ? null : streamingServicesOf(answer.body),
+          (answer) => (answer === undefined ? null : streamingServicesOf(answer.body)),
         ),
         person: ({ imdb, wikidata }) =>
           Effect.gen(function* () {
@@ -910,35 +842,18 @@ export class Tmdb extends Context.Service<
                 }),
                 (answer) => foundPersonId(answer?.body),
               )
-            const byImdb =
-              imdb !== null && NCONST.test(imdb)
-                ? yield* findBy(imdb, 'imdb_id')
-                : undefined
-            const id =
-              byImdb ??
-              (QID.test(wikidata)
-                ? yield* findBy(wikidata, 'wikidata_id')
-                : undefined)
+            const byImdb = imdb !== null && NCONST.test(imdb) ? yield* findBy(imdb, 'imdb_id') : undefined
+            const id = byImdb ?? (QID.test(wikidata) ? yield* findBy(wikidata, 'wikidata_id') : undefined)
             if (id === undefined) return null
-            const pt = yield* ask(
-              PEOPLE,
-              `pessoa-${id}-pt-BR`,
-              `/person/${id}`,
-              {
-                language: 'pt-BR',
-              },
-            )
+            const pt = yield* ask(PEOPLE, `pessoa-${id}-pt-BR`, `/person/${id}`, {
+              language: 'pt-BR',
+            })
             if (pt === undefined) return null
             const ptPerson = personOf(pt.body, undefined)
             if (ptPerson.biography !== null) return ptPerson
-            const en = yield* ask(
-              PEOPLE,
-              `pessoa-${id}-en-US`,
-              `/person/${id}`,
-              {
-                language: 'en-US',
-              },
-            )
+            const en = yield* ask(PEOPLE, `pessoa-${id}-en-US`, `/person/${id}`, {
+              language: 'en-US',
+            })
             return personOf(pt.body, en?.body)
           }),
         extras: (tconst) =>

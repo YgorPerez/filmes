@@ -1,1268 +1,1023 @@
-import { expect, test, onTestFinished } from 'vite-plus/test'
+import { describe, expect, test } from 'vite-plus/test'
 import {
-  importLetterboxd,
+  answerBillboard,
+  groupStats,
+  householdHistory,
+  recommendSession,
+  recordFeedback,
+  personCompatibility,
+  rebuild,
+  satisfactionNow,
+  createHousehold,
+  signIn,
+  type RecommendSessionRequest,
+  compareStats,
   personCreate,
-  personRate,
   personSeen,
   personStats,
-  type Vars,
-  makeEngine,
-  markEpisodes,
-  type Engine,
-  type Outcome,
-  type PersonStatsRequest,
-  browseCatalog,
+  diaryAdd,
+  importLetterboxd,
+  joinSession,
   publicStats,
-  signIn,
+  publicYearInReview,
+  setProfilePublic,
+  type RunOptions,
+  type Vars,
+  personRate,
+  markEpisodes,
+  browseCatalog,
   yearInReview,
   yearsInReview,
-  diaryAdd,
-  type RunOptions,
+  importTrakt,
+  browseCount,
+  claimByLink,
+  createClaimLink,
+  listCreate,
+  groupYearInReview,
+  groupYearsInReview,
+  type FeedbackRequest,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture } from '../fixture.ts'
+import { weightsWith } from '../recommendation/support.ts'
 import { zipOf } from '../imports/zip.ts'
 import { RECORDINGS } from '../sources/support.ts'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { weightsWith } from '../recommendation/support.ts'
 
-const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
-
-const TMDB_ON: Vars = {
-  FILMES_TMDB_CHAVE: 'chave-de-teste',
-  FILMES_GRAVACOES: RECORDINGS,
-}
-
-// Person stats
-
-// The Estatísticas [stats] of a Pessoa (#610, map #586): sections over the
-// films of a period. All time, the set is her distinct Já vistos. The
-// expected values are counted by hand in tests/fixture/LEIAME.md
-// ("Estatísticas").
-
-/** Olga's diary: O Farol de Areia twice, Maré Baixa with Rewatch=Yes, and
- * Cidade de Vidro only in watched.csv. */
-const olgaExport = () =>
-  zipOf([
-    [
-      'watched.csv',
-      'Date,Name,Year,Letterboxd URI\n' +
-        '2024-03-12,Cidade de Vidro,2018,https://boxd.it/w2\n',
-    ],
-    [
-      'diary.csv',
-      'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
-        '2024-01-11,O Farol de Areia,2012,https://boxd.it/d1,4.5,,,2024-01-10\n' +
-        '2024-03-06,O Farol de Areia,2012,https://boxd.it/d2,,,,2024-03-05\n' +
-        '2024-02-12,Maré Baixa,2015,https://boxd.it/d3,2,Yes,,2024-02-11\n',
-    ],
-  ])
-
-/** Olga's diary over two years. 2023-12-25 and 2024-01-01 are Mondays, so
- * her weeks with an Assistida run 2023-W52 to 2024-W03 without a gap. The
- * 2024-01-09 O Farol de Areia is a Reprise (she saw it in 2023); the second
- * Maré Baixa of 2024 is one too. Linha Cruzada is from 2024. */
-const olgaDiary = () =>
-  zipOf([
-    [
-      'diary.csv',
-      'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
-        '2023-12-26,O Farol de Areia,2012,https://boxd.it/y1,,,,2023-12-25\n' +
-        '2024-01-02,Maré Baixa,2015,https://boxd.it/y2,,,,2024-01-01\n' +
-        '2024-01-02,Cidade de Vidro,2018,https://boxd.it/y3,,,,2024-01-01\n' +
-        '2024-01-10,O Farol de Areia,2012,https://boxd.it/y4,,,,2024-01-09\n' +
-        '2024-01-18,Linha Cruzada,2024,https://boxd.it/y5,,,,2024-01-17\n' +
-        '2024-03-06,Maré Baixa,2015,https://boxd.it/y6,,,,2024-03-05\n',
-    ],
-  ])
-
-const withOlgaDiary = async (fixture: ReturnType<typeof useFixture>) => {
-  await fixture.ok(personCreate({ name: 'Olga' }))
-  await fixture.ok(
-    importLetterboxd({
-      person: 'olga',
-      original: 'letterboxd-olga.zip',
-      content: olgaDiary(),
-      author: AUTHOR,
-    }),
-    TMDB_ON,
-  )
-  return fixture
-}
-
-// personStats:
-test("totals: Bruno's films, hours, directors and countries", async () => {
-  const fixture = useFixture()
-
-  const stats = await fixture.ok(
-    personStats({ person: 'bruno', period: 'all' }),
-  )
-
-  expect(stats.person).toBe('bruno')
-  expect(stats.period).toBe('all')
-  expect(stats.totals).toEqual({
-    films: 11,
-    minutes: 1186,
-    withoutDuration: 0,
-    directors: 5,
-    countries: 2,
-  })
-})
-
-test("ratings: Bruno's Notas on 1 to 10, with mean and count", async () => {
-  const fixture = useFixture()
-
-  const { ratings } = await fixture.ok(
-    personStats({ person: 'bruno', period: 'all' }),
-  )
-
-  expect(ratings.count).toBe(11)
-  // (10 + 9 + 8 + 9 + 8 + 8 + 7 + 10 + 8 + 2 + 4) / 11.
-  expect(ratings.mean).toBeCloseTo(83 / 11)
-  expect(ratings.buckets).toEqual(
-    [0, 1, 0, 1, 0, 0, 1, 4, 2, 2].map((count, i) => ({
-      rating: i + 1,
-      count,
-    })),
-  )
-})
-
-test("decades: Bruno's films per decade, with the mean Nota", async () => {
-  const fixture = useFixture()
-
-  const { decades } = await fixture.ok(
-    personStats({ person: 'bruno', period: 'all' }),
-  )
-
-  expect(decades.map(({ decade, films }) => [decade, films])).toEqual([
-    [2000, 1],
-    [2010, 9],
-    [2020, 1],
-  ])
-  expect(decades.map((d) => d.mean)).toEqual([
-    10,
-    // 8 + 10 + 2 + 7 + 9 + 9 + 8 + 8 + 8, from 2011 to 2019.
-    expect.closeTo(69 / 9),
-    4,
-  ])
-})
-
-test('totals: a Reprise adds its runtime again; a film without one counts apart', async () => {
-  const fixture = useFixture()
-  await fixture.ok(personCreate({ name: 'Olga' }))
-  await fixture.ok(
-    importLetterboxd({
-      person: 'olga',
-      original: 'letterboxd-olga.zip',
-      content: olgaExport(),
-      author: AUTHOR,
-    }),
-    TMDB_ON,
-  )
-  // Rolo Perdido (tt9061001) has no runtime.
-  await fixture.ok(
-    personSeen({ person: 'olga', film: 'tt9061001', author: AUTHOR }),
-  )
-
-  const { totals } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-  )
-
-  expect(totals.films).toBe(4)
-  // 112 + 98 + 121 once each, and 112 + 98 again for the two Reprises.
-  expect(totals.minutes).toBe(541)
-  expect(totals.withoutDuration).toBe(1)
-})
-
-test('a year: her Assistidas of that year, each Reprise adding its runtime', async () => {
-  const fixture = await withOlgaDiary(useFixture())
-
-  const stats = await fixture.ok(
-    personStats({ person: 'olga', period: { year: 2024 } }),
-  )
-
-  expect(stats.period).toEqual({ year: 2024 })
-  // Maré Baixa, Cidade de Vidro, O Farol de Areia and Linha Cruzada.
-  expect(stats.totals.films).toBe(4)
-  // 98 + 121 + 112 + 94, and 98 again for the second Maré Baixa.
-  expect(stats.totals.minutes).toBe(523)
-  expect(stats.decades.map(({ decade, films }) => [decade, films])).toEqual([
-    [2010, 3],
-    [2020, 1],
-  ])
-})
-
-test('calendar: her viewings of a year per month, week and weekday', async () => {
-  const fixture = await withOlgaDiary(useFixture())
-
-  const { calendar } = await fixture.ok(
-    personStats({ person: 'olga', period: { year: 2024 } }),
-  )
-
-  expect(calendar.months).toEqual(
-    [4, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0].map((viewings, i) => ({
-      month: `2024-${String(i + 1).padStart(2, '0')}`,
-      viewings,
-    })),
-  )
-  expect(calendar.weeks).toEqual([
-    { week: '2024-W01', viewings: 2 },
-    { week: '2024-W02', viewings: 1 },
-    { week: '2024-W03', viewings: 1 },
-    { week: '2024-W10', viewings: 1 },
-  ])
-  // Monday to Sunday: two on 01-01, Tuesdays 01-09 and 03-05, Wednesday 01-17.
-  expect(calendar.weekdays).toEqual([2, 2, 1, 0, 0, 0, 0])
-  // Each day with an Assistida, for the year's calendar heat (#621).
-  expect(calendar.days).toEqual([
-    { date: '2024-01-01', viewings: 2 },
-    { date: '2024-01-09', viewings: 1 },
-    { date: '2024-01-17', viewings: 1 },
-    { date: '2024-03-05', viewings: 1 },
-  ])
-  expect(calendar.busyDays).toBe(1)
-  expect(calendar.repeats).toEqual({ first: 3, repeats: 2 })
-  expect(calendar.released).toEqual({ inYear: 1, earlier: 3 })
-  expect(calendar.years).toEqual([2023, 2024])
-})
-
-test('calendar: the films behind each year, month and weekday (#1724)', async () => {
-  const fixture = await withOlgaDiary(useFixture())
-
-  const year = await fixture.ok(
-    personStats({ person: 'olga', period: { year: 2024 } }),
-  )
-  const all = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
-
-  const names = (films: ReadonlyArray<{ title: string | null }> = []) =>
-    films.map((film) => film.title)
-  // January, the most recently watched first: Linha Cruzada on 01-17, O
-  // Farol on 01-09, and the two of 01-01 by title.
-  expect(names(year.calendar.titles.months['2024-01'])).toEqual([
-    'Linha Cruzada',
-    'O Farol de Areia',
-    'Cidade de Vidro',
-    'Maré Baixa',
-  ])
-  expect(names(year.calendar.titles.months['2024-03'])).toEqual(['Maré Baixa'])
-  expect(year.calendar.titles.months['2024-02']).toBeUndefined()
-  // Tuesdays: Maré Baixa on 03-05, then O Farol on 01-09.
-  expect(names(year.calendar.titles.weekdays[1])).toEqual([
-    'Maré Baixa',
-    'O Farol de Areia',
-  ])
-  expect(year.calendar.titles.weekdays[3]).toEqual([])
-  // All time, each film once per year, at its latest day there: Maré
-  // Baixa's 03-05 puts it first.
-  expect(names(all.calendar.titles.years['2023'])).toEqual(['O Farol de Areia'])
-  expect(names(all.calendar.titles.years['2024'])).toEqual([
-    'Maré Baixa',
-    'Linha Cruzada',
-    'O Farol de Areia',
-    'Cidade de Vidro',
-  ])
-  expect(all.calendar.titles.years['2024']?.[0]).toMatchObject({
-    filmId: expect.stringMatching(/^tt/),
-    year: 2015,
-  })
-})
-
-test('calendar: the longest streak of ISO weeks, inside the year or across years', async () => {
-  const fixture = await withOlgaDiary(useFixture())
-
-  const year = await fixture.ok(
-    personStats({ person: 'olga', period: { year: 2024 } }),
-  )
-  const all = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
-
-  expect(year.calendar.streak).toEqual({
-    weeks: 3,
-    start: '2024-01-01',
-    end: '2024-01-17',
-  })
-  expect(all.calendar.streak).toEqual({
-    weeks: 4,
-    start: '2023-12-25',
-    end: '2024-01-17',
-  })
-  expect(all.calendar.repeats).toEqual({ first: 4, repeats: 2 })
-  expect(all.calendar.released).toBeNull()
-})
-
-test('a year without Assistidas has empty sections and still lists her years', async () => {
-  const fixture = await withOlgaDiary(useFixture())
-
-  const stats = await fixture.ok(
-    personStats({ person: 'olga', period: { year: 2022 } }),
-  )
-
-  expect(stats.totals).toEqual({
-    films: 0,
-    minutes: 0,
-    withoutDuration: 0,
-    directors: 0,
-    countries: 0,
-  })
-  expect(stats.ratings).toEqual({
-    count: 0,
-    mean: null,
-    buckets: [],
-    showRatings: 0,
-  })
-  expect(stats.decades).toEqual([])
-  expect(stats.calendar).toEqual({
-    months: [],
-    weeks: [],
-    weekdays: [],
-    days: [],
-    busyDays: 0,
-    streak: null,
-    repeats: { first: 0, repeats: 0 },
-    released: { inYear: 0, earlier: 0 },
-    years: [2023, 2024],
-    titles: { years: {}, months: {}, weekdays: [] },
-  })
-})
-
-test('a Pessoa without Já vistos has empty sections', async () => {
-  const fixture = useFixture()
-
-  const stats = await fixture.ok(personStats({ person: 'teo', period: 'all' }))
-
-  expect(stats.totals).toEqual({
-    films: 0,
-    minutes: 0,
-    withoutDuration: 0,
-    directors: 0,
-    countries: 0,
-  })
-  expect(stats.ratings).toEqual({
-    count: 0,
-    mean: null,
-    buckets: [],
-    showRatings: 0,
-  })
-  expect(stats.decades).toEqual([])
-})
-
-test('a Série de TV is left out: her Nota of a show is no film', async () => {
-  const fixture = useFixture()
-  await fixture.ok(
-    personRate({
-      person: 'teo',
-      ratings: [{ film: 'tt9050701', rating: 9 }],
-      author: AUTHOR,
-    }),
-  )
-
-  const stats = await fixture.ok(personStats({ person: 'teo', period: 'all' }))
-
-  expect(stats.totals.films).toBe(0)
-  expect(stats.ratings.count).toBe(0)
-  // Counted apart, so the page says why Avaliar counts one more (#1106).
-  expect(stats.ratings.showRatings).toBe(1)
-  expect(stats.decades).toEqual([])
-  // A Nota of a show and no episode: no Séries tab (#1106).
-  expect(stats.tabs.shows).toBe(false)
-})
-
-test('a name of no one is unknown_person, as on her page', async () => {
-  const fixture = useFixture()
-
-  const outcome = await fixture.run(
-    personStats({ person: 'ninguém', period: 'all' }),
-  )
-
-  expect(outcome.exitCode).toBe(1)
-  expect(outcome.output).toMatchObject({ error: { code: 'unknown_person' } })
-})
-
-// Stats reads
-
-// How the Estatísticas are read (#1085, map #1070): through the cache of
-// results while the data is the same, each section a timed part of the
-// call, and only the sections of the kind the page counts.
-
-/** An engine over the fixture for the whole test, as the app keeps one. */
-const engineOf = (fixture: Fixture): Engine => {
-  const engine = makeEngine(fixture.vars)
-  onTestFinished(() => engine.dispose())
-  return engine
-}
-
-const valueOf = <A>(outcome: Outcome<A>): A => {
-  if (outcome.exitCode !== 0)
-    throw new Error(`expected success, got ${JSON.stringify(outcome)}`)
-  return outcome.output
-}
-
-/** Her stats, and the parts the call timed. */
-const timed = async (engine: Engine, request: PersonStatsRequest) => {
-  const parts: string[] = []
-  const stats = valueOf(
-    await engine.run(personStats(request), {
-      onTiming: (name) => parts.push(name),
-    }),
-  )
-  return { stats, parts }
-}
-
-/** Olga, with a film she rated and two episodes of Vila Serena. */
-const withOlga = async (fixture: Fixture) => {
-  await fixture.ok(personCreate({ name: 'Olga' }))
-  await fixture.ok(
-    personRate({
-      person: 'olga',
-      ratings: [{ film: 'tt9000101', rating: 8 }],
-      author: AUTHOR,
-    }),
-  )
-  await fixture.ok(
-    markEpisodes({
-      person: 'olga',
-      show: 'tt9050701',
-      episodes: ['tt9050711', 'tt9050712'],
-      date: '2024-05-01',
-    }),
-  )
-  return fixture
-}
-
-test('each section is a timed part, and the same stats again come from the cache', async () => {
-  const fixture = useFixture()
-  const engine = engineOf(fixture)
-  const request = { person: 'bruno', period: 'all' } as const
-
-  const first = await timed(engine, request)
-  expect(first.parts).toEqual([
-    'filmSet',
-    'totals',
-    'ratings',
-    'decades',
-    'calendar',
-    'genres',
-    'countries',
-    'languages',
-    'crew',
-    'mostWatchedFilms',
-    'crowd',
-    'progress',
-    'themes',
-    'shows',
-  ])
-
-  // Nothing timed: the kept result answers.
-  const again = await timed(engine, request)
-  expect(again).toEqual({ stats: first.stats, parts: [] })
-})
-
-test('a write reads the stats again', async () => {
-  const fixture = useFixture()
-  const engine = engineOf(fixture)
-  const request = { person: 'bruno', period: 'all' } as const
-  const before = await timed(engine, request)
-
-  valueOf(
-    await engine.run(
-      personRate({
-        person: 'bruno',
-        ratings: [{ film: 'tt9000601', rating: 6 }],
-        author: AUTHOR,
-      }),
-    ),
-  )
-
-  const after = await timed(engine, request)
-  expect(after.parts).toContain('ratings')
-  expect(after.stats.ratings.count).toBe(before.stats.ratings.count + 1)
-  // A fresh engine on the same data reads the same.
-  expect(after.stats).toEqual(await fixture.ok(personStats(request)))
-})
-
-test('the Séries tab reads her shows alone, the films tab her films alone', async () => {
-  const fixture = await withOlga(useFixture())
-  const engine = engineOf(fixture)
-  const period = 'all'
-  const all = await timed(engine, { person: 'olga', period })
-  const shows = await timed(engine, { person: 'olga', period, kind: 'shows' })
-  const films = await timed(engine, { person: 'olga', period, kind: 'films' })
-
-  expect(all.stats.tabs).toEqual({ years: [2024], shows: true })
-  expect(all.stats.totals.films).toBe(1)
-  expect(all.stats.shows.episodes).toBe(2)
-
-  // The shows as "Tudo" has them; the film sections are those of no film.
-  expect(shows.stats).toMatchObject({
-    kind: 'shows',
-    shows: all.stats.shows,
-    tabs: all.stats.tabs,
-    totals: { films: 0, minutes: 0 },
-    ratings: { count: 0 },
-  })
-  expect(shows.parts).toContain('shows')
-
-  // The films as "Tudo" has them; no show is read beyond what the tabs say.
-  const { shows: _shows, kind: _kind, ...filmSections } = all.stats
-  expect(films.stats).toMatchObject({ ...filmSections, kind: 'films' })
-  expect(films.stats.shows).toMatchObject({
-    shows: 0,
-    episodes: 0,
-    years: [],
-  })
-  expect(films.parts).not.toContain('shows')
-  expect(films.parts).toContain('showsPresence')
-})
-
-test('each film carries the Nota in force, as the Escala reads it', async () => {
-  const fixture = useFixture()
-  await fixture.ok(personCreate({ name: 'Olga' }))
-  // O Farol de Areia rated twice: the later Nota is in force.
-  const diary =
-    'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
-    '2024-01-11,O Farol de Areia,2012,https://boxd.it/d1,1,,,2024-01-10\n' +
-    '2024-03-06,O Farol de Areia,2012,https://boxd.it/d2,4.5,,,2024-03-05\n'
-  await fixture.ok(
-    importLetterboxd({
-      person: 'olga',
-      original: 'letterboxd-olga.zip',
-      content: zipOf([['diary.csv', diary]]),
-      author: AUTHOR,
-    }),
-    { FILMES_TMDB_CHAVE: 'chave-de-teste', FILMES_GRAVACOES: RECORDINGS },
-  )
-
-  const stats = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
-
-  expect(stats.ratings).toMatchObject({ count: 1, mean: 9 })
-  expect(stats.decades).toEqual([
-    {
-      decade: 2010,
-      films: 1,
-      rated: 1,
-      mean: 9,
-      titles: [
-        {
-          filmId: 'tt9000101',
-          title: 'O Farol de Areia',
-          year: 2012,
-          rating: 9,
-        },
-      ],
-    },
-  ])
-  expect(stats.mostWatchedFilms).toMatchObject([
-    { filmId: 'tt9000101', rating: 9, viewings: 2 },
-  ])
-  const behind = [
-    ...stats.genres.mostWatched,
-    ...stats.crew.directors.mostWatched,
-  ].flatMap((item) => item.titles)
-  expect(behind.length).toBeGreaterThan(0)
-  for (const film of behind) expect(film.rating).toBe(9)
-})
-
-// Person rankings
-
-// The rankings of the Estatísticas (#615, map #586): genres, countries,
-// languages and crew of her films, most watched and highest rated, with
-// the films behind each. Bruno's are counted by hand in
-// tests/fixture/LEIAME.md ("Estatísticas").
-
-const labels = (items: ReadonlyArray<{ readonly label: string }>) =>
-  items.map((item) => item.label)
-
-// personStats rankings:
-test('directors: most watched by count, highest rated by mean of 3+ rated films', async () => {
-  const fixture = useFixture()
-
-  const { crew } = await fixture.ok(
-    personStats({ person: 'bruno', period: 'all' }),
-  )
-
-  expect(crew.directors.mostWatched.map((d) => [d.label, d.films])).toEqual([
-    ['Helena Prado', 3],
-    ['Caio Brandão', 2],
-    ['Marta Quintal', 2],
-    ['Otávio Lins', 2],
-    ['Rui Tavares', 2],
-  ])
-  // Otávio Lins has 2 rated films: in most watched, out of highest rated.
-  expect(crew.directors.highestRated).toEqual([
-    {
-      key: 'Q9000001',
-      label: 'Helena Prado',
-      films: 3,
-      rated: 3,
-      // 10, 9 and 8 of 10.
-      mean: 9,
-      titles: [
-        {
-          filmId: 'tt9000101',
-          title: 'O Farol de Areia',
-          year: 2012,
-          rating: 10,
-        },
-        { filmId: 'tt9000102', title: 'Maré Baixa', year: 2015, rating: 9 },
-        {
-          filmId: 'tt9000103',
-          title: expect.any(String),
-          year: expect.any(Number),
-          rating: 8,
-        },
-      ],
-    },
-  ])
-})
-test("cast: an actor outside the first 3 IMDb credits doesn't count where IMDb credits the film", async () => {
-  const fixture = useFixture()
-  await fixture.ok(personCreate({ name: 'Olga' }))
-  // Rita Lobo is in all three: Ponte Aérea has no IMDb credits, she is
-  // 2nd in Voo Noturno and out of the first 3 of Escala em Lisboa.
-  for (const film of ['tt9000201', 'tt9001902', 'tt9003501'])
-    await fixture.ok(personSeen({ person: 'olga', film, author: AUTHOR }))
-
-  const { crew } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-  )
-
-  expect(crew.cast.mostWatched.map((a) => [a.label, a.films])).toEqual([
-    ['Rita Lobo', 2],
-  ])
-  expect(crew.cast.mostWatched[0]?.titles.map((f) => f.filmId)).toEqual([
-    'tt9000201',
-    'tt9001902',
-  ])
-  expect(crew.cast.highestRated).toEqual([])
-})
-test("genres, countries and languages: Bruno's, in Portuguese", async () => {
-  const fixture = useFixture()
-
-  const { genres, countries, languages } = await fixture.ok(
-    personStats({ person: 'bruno', period: 'all' }),
-  )
-
-  // Drama in 101, 102 and 103; Romance in 102; Crime in 103.
-  expect(genres.mostWatched.map((g) => [g.label, g.films])).toEqual([
-    ['Drama', 3],
-    ['Crime', 1],
-    ['Romance', 1],
-  ])
-  expect(genres.highestRated.map((g) => [g.key, g.mean])).toEqual([
-    ['Drama', 9],
-  ])
-  // One country per film (#1155): Brasil in 101, 102 and 103 (10, 9, 8);
-  // Portugal in 402 only, since Maré Baixa (102) is Brasil's.
-  expect(countries.mostWatched.map((c) => [c.label, c.films])).toEqual([
-    ['Brasil', 3],
-    ['Portugal', 1],
-  ])
-  expect(labels(countries.highestRated)).toEqual(['Brasil'])
-  // Português in 101, 102, 103 and 301 (10, 9, 8, 8); inglês in 201,
-  // 202 and 401 (9, 8, 10); espanhol in 301.
-  expect(languages.mostWatched.map((l) => [l.label, l.films])).toEqual([
-    ['português', 4],
-    ['inglês', 3],
-    ['espanhol', 1],
-  ])
-  expect(languages.highestRated.map((l) => [l.label, l.mean])).toEqual([
-    ['inglês', 9],
-    ['português', 8.75],
-  ])
-})
-test('most watched films: each film once and each Reprise again, from 2 viewings', async () => {
-  const fixture = useFixture()
-  await fixture.ok(personCreate({ name: 'Olga' }))
-  // O Farol de Areia three times, Maré Baixa once with Rewatch=Yes and
-  // Cidade de Vidro once.
-  const diary =
-    'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
-    '2024-01-11,O Farol de Areia,2012,https://boxd.it/d1,4.5,,,2024-01-10\n' +
-    '2024-03-06,O Farol de Areia,2012,https://boxd.it/d2,,,,2024-03-05\n' +
-    '2024-04-06,O Farol de Areia,2012,https://boxd.it/d4,,,,2024-04-05\n' +
-    '2024-02-12,Maré Baixa,2015,https://boxd.it/d3,2,Yes,,2024-02-11\n' +
-    '2024-03-12,Cidade de Vidro,2018,https://boxd.it/d5,,,,2024-03-12\n'
-  await fixture.ok(
-    importLetterboxd({
-      person: 'olga',
-      original: 'letterboxd-olga.zip',
-      content: zipOf([['diary.csv', diary]]),
-      author: AUTHOR,
-    }),
-    { FILMES_TMDB_CHAVE: 'chave-de-teste', FILMES_GRAVACOES: RECORDINGS },
-  )
-
-  const { mostWatchedFilms } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-  )
-
-  expect(mostWatchedFilms).toEqual([
-    {
-      filmId: 'tt9000101',
-      title: 'O Farol de Areia',
-      year: 2012,
-      rating: 9,
-      viewings: 3,
-    },
-    {
-      filmId: 'tt9000102',
-      title: 'Maré Baixa',
-      year: 2015,
-      rating: 4,
-      viewings: 2,
-    },
-  ])
-})
-
-// Themes
-
-// The themes of the Estatísticas (#618, map #586): her films' own Tag
-// Genome tags, by their pt-BR label, and the Climas, most watched and
-// highest rated like the crew.
-
-const counts = (
-  items: ReadonlyArray<{ readonly label: string; readonly films: number }>,
-) => items.map((item) => [item.label, item.films])
-
-/** Olga, who saw `films`. */
-const olgaSaw = async (fixture: Fixture, films: ReadonlyArray<string>) => {
-  await fixture.ok(personCreate({ name: 'Olga' }))
-  for (const film of films)
-    await fixture.ok(personSeen({ person: 'olga', film, author: AUTHOR }))
-}
-
-// Escrever Cartas, Mesa de Domingo, Rascunho and Quase Igual: family,
-// writers and bittersweet at 0.6 or more (tests/fixture/catalogo/genoma.csv).
-const FAMILY_FILMS = ['tt9006701', 'tt9006711', 'tt9006712', 'tt9006714']
-
-// personStats themes:
-test('a film counts for its own genome tags, by the pt-BR label', async () => {
-  const fixture = useFixture()
-  await olgaSaw(fixture, FAMILY_FILMS)
-
-  const { themes } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-  )
-
-  expect(counts(themes.tags.mostWatched)).toEqual([
-    ['família', 4],
-    ['agridoce', 3],
-    ['escritores', 3],
-  ])
-  expect(themes.tags.mostWatched[0]?.key).toBe('family')
-})
-
-test('two tags of one pt-BR label are one theme, each film once (#1239)', async () => {
-  const fixture = useFixture()
-  await olgaSaw(fixture, FAMILY_FILMS)
-  const file = join(fixture.config, 'tag_labels.toml')
-  writeFileSync(
-    file,
-    readFileSync(file, 'utf8').replace(
-      '[writers]\nlabel = "escritores"\n',
-      '[writers]\nlabel = "família"\n',
-    ),
-  )
-
-  const { themes } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-  )
-
-  expect(counts(themes.tags.mostWatched)).toEqual([
-    ['família', 4],
-    ['agridoce', 3],
-  ])
-})
-
-test('a tag that is not one of the film’s own does not count for it', async () => {
-  const fixture = useFixture()
-  await olgaSaw(fixture, FAMILY_FILMS)
-  // Only the first own tag: family for each film (its 0.9 stands further
-  // above family's mean than writers' 0.85 above writers'), so writers,
-  // at 0.6 or more in three of them, counts for none.
-  const vars = weightsWith(
-    fixture,
-    'genome_own_tags = 30',
-    'genome_own_tags = 1',
-  )
-
-  const { themes } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-    vars,
-  )
-
-  expect(counts(themes.tags.mostWatched)).toEqual([['família', 4]])
-})
-
-test('a tag without a pt-BR label, or hidden, is left out', async () => {
-  const fixture = useFixture()
-  // Drama Juvenil: teen 0.95 and boring 0.8, which the file hides.
-  await olgaSaw(fixture, [...FAMILY_FILMS, 'tt9005604'])
-  const file = join(fixture.config, 'tag_labels.toml')
-  writeFileSync(
-    file,
-    readFileSync(file, 'utf8').replace('[family]\nlabel = "família"\n', ''),
-  )
-
-  const { themes } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-  )
-
-  expect(counts(themes.tags.mostWatched)).toEqual([
-    ['agridoce', 3],
-    ['escritores', 3],
-    ['adolescentes', 1],
-  ])
-})
-
-test('the Climas count by the test of "só de um Clima"', async () => {
-  const fixture = useFixture()
-  // tt9006702 is a Comedy (pra rir); tt9001103 has feel-good 0.85 as its
-  // own tag (leve) and suspense, which does not make it tenso: tenso keeps
-  // only the IMDb Thriller.
-  await olgaSaw(fixture, ['tt9006702', 'tt9006713', 'tt9001103'])
-
-  const { themes } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-  )
-
-  expect(counts(themes.moods.mostWatched)).toEqual([
-    ['pra rir', 2],
-    ['leve', 1],
-  ])
-  expect(themes.moods.highestRated).toEqual([])
-})
-
-test('a Pessoa without Já vistos has no themes', async () => {
-  const fixture = useFixture()
-  await fixture.ok(personCreate({ name: 'Olga' }))
-
-  const { themes } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-  )
-
-  expect(themes).toEqual({
-    tags: { mostWatched: [], highestRated: [] },
-    moods: { mostWatched: [], highestRated: [] },
-  })
-})
-
-// Shows stats
-
-// Séries de TV in the Estatísticas and the Retrospectiva (#629, map #586):
-// her episode history (#513), apart from the films.
-
-// Vila Serena (2019–2022, by Q9050901): T1E1 44min, T1E2 46, T2E1 47,
-// T2E2 45, T3E1 52 (its last numbered), the special T0E1 60.
-const VILA = 'tt9050701'
-// O Vale Calado: T1E1 58min. Estação Norte (by Q9050901 too, no runtime
-// of its own): T1E1 29min.
-const VALE = 'tt9050702'
-const ESTACAO = 'tt9050703'
-
-const mark = (
-  fixture: Fixture,
-  show: string,
-  episodes: ReadonlyArray<string>,
-  date?: string,
-) =>
-  fixture.ok(
-    markEpisodes({
-      person: 'olga',
-      show,
-      episodes: [...episodes],
-      ...(date === undefined ? {} : { date }),
-    }),
-  )
-
-/** Olga watched all of Vila Serena in 2025, its special without a day,
- * the first episode of Estação Norte in 2024 and of O Vale Calado in
- * 2025. */
-const withOlgaShows = async (fixture: Fixture) => {
-  await fixture.ok(personCreate({ name: 'Olga' }))
-  await mark(fixture, ESTACAO, ['tt9050731'], '2024-12-30')
-  await mark(fixture, VILA, ['tt9050711'], '2025-01-05')
-  await mark(fixture, VILA, ['tt9050712', 'tt9050713'], '2025-02-10')
-  await mark(fixture, VILA, ['tt9050714'], '2025-03-01')
-  await mark(fixture, VILA, ['tt9050715'], '2025-03-02')
-  await mark(fixture, VILA, ['tt9050716'])
-  await mark(fixture, VALE, ['tt9050721'], '2025-06-01')
-  return fixture
-}
-
-test('a year counts her dated episodes of it, their time, the shows started and finished', async () => {
-  const fixture = await withOlgaShows(useFixture())
-
-  const stats = await fixture.ok(
-    personStats({ person: 'olga', period: { year: 2025 } }),
-  )
-
-  expect(stats.shows).toMatchObject({
-    shows: 2,
-    episodes: 6,
-    minutes: 44 + 46 + 47 + 45 + 52 + 58,
-    withoutDuration: 0,
-    started: 2,
-    finished: [{ showId: VILA, title: 'Vila Serena', date: '2025-03-02' }],
-  })
-  expect(
-    stats.shows.months
-      .filter((m) => m.episodes > 0)
-      .map((m) => [m.month, m.episodes]),
-  ).toEqual([
-    ['2025-01', 1],
-    ['2025-02', 2],
-    ['2025-03', 2],
-    ['2025-06', 1],
-  ])
-  expect(stats.shows.months).toHaveLength(12)
-  expect(
-    stats.shows.mostWatched.map((s) => [s.title, s.episodes, s.minutes]),
-  ).toEqual([
-    ['Vila Serena', 5, 234],
-    ['O Vale Calado', 1, 58],
-  ])
-  expect(stats.shows.mostWatched[0]).toMatchObject({
-    year: 2019,
-    endYear: 2022,
-  })
-  expect(stats.shows.creators.mostWatched.map((c) => [c.key, c.films])).toEqual(
-    [['Q9050901', 1]],
-  )
-  // The films stay apart: no film, no hour of an episode.
-  expect(stats.totals).toMatchObject({ films: 0, minutes: 0 })
-  expect(stats.calendar.years).toEqual([])
-})
-
-test('all time counts every episode, the special without a day too, and her years', async () => {
-  const fixture = await withOlgaShows(useFixture())
-
-  const stats = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
-
-  expect(stats.shows).toMatchObject({
-    shows: 3,
-    episodes: 8,
-    minutes: 234 + 60 + 29 + 58,
-    started: 3,
-    months: [],
-    years: [
-      { year: 2024, episodes: 1 },
-      { year: 2025, episodes: 6 },
-    ],
-  })
-  expect(stats.shows.finished.map((f) => f.showId)).toEqual([VILA])
-  expect(stats.shows.creators.mostWatched.map((c) => [c.key, c.films])).toEqual(
-    [['Q9050901', 2]],
-  )
-})
-
-test('a year without her episodes has no show', async () => {
-  const fixture = await withOlgaShows(useFixture())
-
-  const stats = await fixture.ok(
-    personStats({ person: 'olga', period: { year: 2023 } }),
-  )
-
-  expect(stats.shows).toMatchObject({
-    shows: 0,
-    episodes: 0,
-    minutes: 0,
-    started: 0,
-    finished: [],
-    mostWatched: [],
-  })
-})
-
-test('the Retrospectiva is offered for a year with episodes only, and tells her shows', async () => {
-  const fixture = await withOlgaShows(useFixture())
-  const december = { FILMES_HOJE: '2026-12-02' }
-
-  expect(await fixture.ok(yearsInReview({ person: 'olga' }), december)).toEqual(
-    [2025, 2024],
-  )
-  const review = await fixture.ok(
-    yearInReview({ person: 'olga', year: 2025 }),
-    december,
-  )
-  expect(review.totals.films).toBe(0)
-  expect(review.shows).toMatchObject({ shows: 2, episodes: 6, started: 2 })
-  expect(review.shows.finished.map((f) => f.showId)).toEqual([VILA])
-})
-
-test('her Perfil shows her shows too', async () => {
-  const fixture = useFixture()
-  const signed = await fixture.ok(
-    signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
-  )
-  if (signed.kind !== 'account') throw new Error('no account')
-  await fixture.ok(
-    markEpisodes({
-      person: 'ana',
-      show: VILA,
-      episodes: ['tt9050711'],
-      date: '2025-01-05',
-    }),
-  )
-
-  const stats = await fixture.ok(
-    publicStats({ handle: 'ana', viewer: null, period: { year: 2025 } }),
-  )
-
-  expect(stats.shows).toMatchObject({ shows: 1, episodes: 1, minutes: 44 })
-})
-
-test('the Galeria of a creator includes her shows', async () => {
-  const fixture = useFixture()
-  const result = await fixture.ok(
-    browseCatalog({ kind: 'show', include: { people: ['Q9050901'] } }),
-  )
-  expect(result.films.map((f) => f.id).sort()).toEqual([VILA, ESTACAO])
-})
-
-// Diary viewings
-
-// Diário entries as Assistidas (#630, map #586): an entry with a watch day
-// is an Assistida on that day, its Revisão a Reprise; "não lembro" is a Já
-// visto only. A private entry counts in her own stats, not in the public
-// ones.
-
-const DIARY_VIEWINGS_AUTHOR = { name: 'Ana', email: 'ana@example.org' }
-
-/** A new Conta and her own Pessoa. */
-const signUp = async (fixture: Fixture, sub: string, name: string) => {
-  const result = await fixture.ok(
-    signIn({ sub, email: `${sub}@example.org`, name }),
-  )
-  if (result.kind !== 'account') throw new Error('no account')
-  const as: RunOptions = {
-    account: result.account,
-    owner: result.login.person,
+describe('group stats', () => {
+  const AS_BRUNO = { owner: 'bruno' }
+
+  // Group over time
+
+  // Group stats over time (#613, map #586): for the Pessoas asked, the
+  // Satisfação of each after every Session of the group with Feedback (what
+  // the next Recomendação of the group would weigh then), the Aposta hit rate
+  // of each from the Histórico de apostas, and the Compatibilidade of each
+  // pair.
+
+  const BET_FILM = 'tt9000105'
+
+  /** A Session of Iara and Bruno whose 5th place was an Aposta. */
+  const pastBet = (fixture: Fixture, id: string, facts = '') => {
+    fixture.docs.write(
+      doc('sessions', `${id}.md`),
+      `---
+date: 2026-11-19
+owner: bruno
+attendees: [iara, bruno]
+rule: {name: default}
+recommendation: [{position: 1, id: tt9000101}, {position: 5, id: ${BET_FILM}, bet: true}]
+${facts}
+---
+`,
+    )
   }
-  return { person: result.login.person, as }
-}
 
-/** Ana's Diário: O Farol de Areia on 2024-01-01 and again, a Revisão, on
- * 2024-03-05; Maré Baixa privately on 2024-01-09; Cidade de Vidro without a
- * day. */
-const withAnaDiary = async (fixture: Fixture) => {
-  const ana = await signUp(fixture, 'ana', 'Ana')
-  const add = (fields: Parameters<typeof diaryAdd>[0]) =>
-    fixture.ok(diaryAdd(fields), {}, ana.as)
-  await add({ film: 'tt9000101', watched: '2024-01-01', rating: 8 })
-  await add({ film: 'tt9000101', watched: '2024-03-05', rewatched: true })
-  await add({
-    film: 'tt9000102',
-    watched: '2024-01-09',
-    visibility: 'private',
+  test('the Aposta hit rate of each, by the Histórico de apostas', async () => {
+    const fixture = useFixture()
+    pastBet(fixture, 'said-no', `votes: [{person: bruno, film: ${BET_FILM}, vote: 'no', date: 2026-11-19}]`)
+    pastBet(
+      fixture,
+      'liked-it',
+      `chosen: ${BET_FILM}
+feedback:
+  recorded_on: 2026-11-20
+  reactions: [{person: bruno, kind: report, reaction: liked}, {person: iara, kind: report, reaction: liked}]`,
+    )
+    pastBet(fixture, 'seen-swap')
+    pastBet(fixture, 'owner-swap')
+    const answer = (id: string, marks: string) =>
+      fixture.ok(
+        answerBillboard({
+          session: id,
+          text: `#cartaz ${id} v1\n5 ${BET_FILM} · ${marks}`,
+        }),
+        undefined,
+        AS_BRUNO,
+      )
+    // The Trocar a Já vi marked is not a failure; the Dono's own is.
+    await answer('seen-swap', 'já vi: bruno · trocar: já vi')
+    await answer('owner-swap', 'trocar')
+    await fixture.ok(rebuild)
+
+    const stats = await fixture.ok(groupStats({ people: ['iara', 'bruno'] }), undefined, AS_BRUNO)
+
+    expect(stats.bets).toEqual([
+      { person: 'iara', successes: 1, failures: 0, rate: 1 },
+      { person: 'bruno', successes: 1, failures: 2, rate: 0.3333 },
+    ])
   })
-  await add({ film: 'tt9000103', watched: null })
-  return { fixture, person: ana.person }
-}
 
-test('a Diário entry with a day is an Assistida in her year calendar', async () => {
-  const { fixture, person } = await withAnaDiary(useFixture())
+  // Household stats
 
-  const { calendar, totals } = await fixture.ok(
-    personStats({ person, period: { year: 2024 } }),
-  )
+  // A Casa's stats (#626, map #586): `groupStats` with a Casa takes its
+  // members and the Sessions started from it, and its Satisfação reads the
+  // Casa's own window (#492). Bruno and Quim are in two Casas: in the Casa do
+  // Vôlei Bruno hated the film and Quim loved it, in the Casa da Praia the
+  // other way round, and a night of the two with no Casa counts in neither.
 
-  expect(calendar.days).toEqual([
-    { date: '2024-01-01', viewings: 1 },
-    { date: '2024-01-09', viewings: 1 },
-    { date: '2024-03-05', viewings: 1 },
-  ])
-  // The Revisão of 2024-03-05 is the Reprise; "não lembro" lands in no year.
-  expect(calendar.repeats).toEqual({ first: 2, repeats: 1 })
-  expect(calendar.years).toEqual([2024])
-  // O Farol de Areia (112 min) twice and Maré Baixa (98 min).
-  expect(totals).toMatchObject({ films: 2, minutes: 112 * 2 + 98 })
+  const recommend = async (fixture: Fixture, request: RecommendSessionRequest) =>
+    fixture.ok(recommendSession({ count: 5, ...request }), undefined, AS_BRUNO)
 
-  // All time, the undated entry is still a Já visto.
-  const all = await fixture.ok(personStats({ person, period: 'all' }))
-  expect(all.totals.films).toBe(3)
-})
+  const householdStatsTold = async (fixture: Fixture, request: RecommendSessionRequest, ratings: string[]) => {
+    const { session } = await recommend(fixture, request)
+    await fixture.ok(
+      recordFeedback({
+        session: session.id,
+        film: 'Pequenos Milagres',
+        ratings,
+      }),
+      undefined,
+      AS_BRUNO,
+    )
+    return session.id
+  }
 
-test('a private Diário entry is out of the public stats', async () => {
-  const { fixture, person } = await withAnaDiary(useFixture())
+  const casa = async (fixture: Fixture, name: string) =>
+    (await fixture.ok(createHousehold({ name, members: ['quim'] }), undefined, AS_BRUNO)).household
 
-  const year = await fixture.ok(
-    personStats({ person, period: { year: 2024 }, audience: 'public' }),
-  )
-  const all = await fixture.ok(
-    personStats({ person, period: 'all', audience: 'public' }),
-  )
+  const twoCasas = async (fixture: Fixture) => {
+    const volei = await casa(fixture, 'Casa do Vôlei')
+    const praia = await casa(fixture, 'Casa da Praia')
+    const voleiNight = await householdStatsTold(fixture, { attendees: [], household: volei }, ['bruno=1', 'quim=5'])
+    const praiaNight = await householdStatsTold(fixture, { attendees: [], household: praia }, ['bruno=5', 'quim=1'])
+    return { volei, praia, voleiNight, praiaNight }
+  }
 
-  expect(year.calendar.days).toEqual([
-    { date: '2024-01-01', viewings: 1 },
-    { date: '2024-03-05', viewings: 1 },
-  ])
-  expect(year.totals).toMatchObject({ films: 1, minutes: 112 * 2 })
-  expect(year.calendar.years).toEqual([2024])
-  // Maré Baixa is a Já visto only through the private entry.
-  expect(all.totals.films).toBe(2)
-})
+  test('a member whose Conta sees not every other member still reads the Casa', async () => {
+    const fixture = useFixture()
+    const household = (
+      await fixture.ok(
+        createHousehold({
+          name: 'Casa Nova',
+          members: ['quim', 'iara', 'teo'],
+        }),
+        undefined,
+        AS_BRUNO,
+      )
+    ).household
+    // Iara claims her Pessoa: her Conta sees only herself, not Bruno.
+    const iara = await fixture.ok(signIn({ sub: 'g-iara', email: 'iara@example.org', name: 'Iara' }))
+    if (iara.kind !== 'account') throw new Error('no account')
 
-/** Ana's Letterboxd diary: O Farol de Areia on 2024-01-10 and Maré Baixa on
- * 2024-02-11. */
-const anaLetterboxd = () =>
-  zipOf([
-    [
-      'diary.csv',
-      'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
-        '2024-01-11,O Farol de Areia,2012,https://boxd.it/a1,4.5,,,2024-01-10\n' +
-        '2024-02-12,Maré Baixa,2015,https://boxd.it/a2,2,,,2024-02-11\n',
-    ],
-  ])
+    const stats = await fixture.ok(groupStats({ household }), undefined, {
+      account: iara.account,
+      owner: iara.login.person,
+    })
 
-test('a Diário entry without the Revisão on an imported film is the same viewing', async () => {
-  const fixture = useFixture()
-  const ana = await signUp(fixture, 'ana', 'Ana')
-  await fixture.ok(
-    importLetterboxd({
-      person: ana.person,
-      original: 'letterboxd-ana.zip',
-      content: anaLetterboxd(),
-      author: DIARY_VIEWINGS_AUTHOR,
-    }),
-    TMDB_ON,
-    ana.as,
-  )
-  const add = (fields: Parameters<typeof diaryAdd>[0]) =>
-    fixture.ok(diaryAdd(fields), {}, ana.as)
-  // She rates both on the site, the day left blank (today): no Revisão.
-  await add({ film: 'tt9000101', rating: 9 })
-  await add({ film: 'tt9000102', rating: 5 })
+    expect(stats.people).toEqual(['bruno', 'quim', 'iara', 'teo'])
+    expect(stats.sessions).toBe(0)
+  })
 
-  const all = await fixture.ok(
-    personStats({ person: ana.person, period: 'all' }),
-  )
-  expect(all.mostWatchedFilms).toEqual([])
-  expect(all.calendar.repeats).toEqual({ first: 2, repeats: 0 })
-  expect(all.totals).toMatchObject({ films: 2, minutes: 112 + 98 })
+  describe('the Satisfação of a Session with a Casa', () => {
+    test('the satisfaction now of a Session reads its Casa', async () => {
+      const fixture = useFixture()
+      const { volei } = await twoCasas(fixture)
+      const { session } = await recommend(fixture, {
+        attendees: [],
+        household: volei,
+      })
+      const now = (id?: string) => fixture.ok(satisfactionNow(['bruno', 'quim'], id), undefined, AS_BRUNO)
 
-  // A Revisão is a second viewing, and a Reprise.
-  await add({ film: 'tt9000101', watched: '2024-06-01', rewatched: true })
-  const again = await fixture.ok(
-    personStats({ person: ana.person, period: 'all' }),
-  )
-  expect(again.calendar.repeats).toEqual({ first: 2, repeats: 1 })
-  expect(
-    again.mostWatchedFilms.map((film) => [film.filmId, film.viewings]),
-  ).toEqual([['tt9000101', 2]])
-})
+      expect((await now(session.id)).people.map((p) => p.satisfaction)).toEqual([0.1111, 1])
+      expect((await now(session.id)).people[0]?.line).toBe(
+        'Nas últimas noites, você gostou menos (deu 2 de 10 a Pequenos Milagres). A escolha puxa para o seu lado.',
+      )
+      expect((await now()).people.map((p) => p.satisfaction)).toEqual([0.5556, 0.5556])
+    })
+  })
 
-test('a Calendário bar opens every film behind it, past [stats] max_films (#1724)', async () => {
-  const fixture = useFixture()
-  const ana = await signUp(fixture, 'ana', 'Ana')
-  // Twelve films in June 2025, more than the 10 of [stats] max_films.
-  const films = [
-    'tt9000101',
-    'tt9000102',
-    'tt9000103',
-    'tt9000104',
-    'tt9000105',
-    'tt9000201',
-    'tt9000202',
-    'tt9000203',
-    'tt9000301',
-    'tt9000302',
-    'tt9000303',
-    'tt9000401',
-  ]
-  for (const [i, film] of films.entries())
+  describe('the Casa’s history', () => {
+    test('a Casa with no told Session has no Satisfação, and another Dono does not see it', async () => {
+      const fixture = useFixture()
+      const nova = await casa(fixture, 'Casa Nova')
+      await householdStatsTold(fixture, { attendees: ['bruno', 'quim'] }, ['bruno=1', 'quim=5'])
+
+      const history = await fixture.ok(householdHistory({ household: nova }), undefined, AS_BRUNO)
+
+      expect(history.sessions).toEqual([])
+      expect(history.satisfaction).toEqual([
+        { person: 'bruno', satisfaction: null, sessions: 0 },
+        { person: 'quim', satisfaction: null, sessions: 0 },
+      ])
+      const refused = await fixture.run(householdHistory({ household: nova }), undefined, { owner: 'vera' })
+      expect(refused.exitCode === 0 ? null : refused.output.error.code).toBe('unknown_household')
+    })
+  })
+
+  // Compare
+
+  // The taste comparison of two Pessoas (#622, map #586): their
+  // Compatibilidade as her page gives it, the films both saw, the ones both
+  // rated high on her own Escala, and each one's spread, genres, decades and
+  // directors side by side.
+  //
+  // Every Pessoa of the fixture has fewer Notas than `[rating_percentile]
+  // min_ratings`, so each Nota is read on the MovieLens population: 3,5 is
+  // 0,59, 4 is 0,77, 4,5 is 0,92 and 5 is 0,98 (compatibility.test.ts).
+
+  const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
+
+  const MIN_SHARED = 'min_shared = 10\nfilms = 3'
+
+  const LOW_MIN = 'min_shared = 2\nfilms = 3'
+
+  // compareStats:
+  test('the shared films and disagreements are the ones of her Compatibilidade', async () => {
+    const fixture = useFixture()
+    const weights = weightsWith(fixture, MIN_SHARED, LOW_MIN)
+
+    const compared = await fixture.ok(compareStats({ a: 'bruno', b: 'quim' }), weights)
+    const { others } = await fixture.ok(personCompatibility({ person: 'bruno' }), weights)
+
+    const quim = others.find((o) => o.person === 'quim')
+    expect(compared.minShared).toBe(2)
+    expect(compared.shared).toBe(quim?.shared)
+    expect(compared.agreement).toBe(quim?.agreement)
+    expect(compared.disagreements).toEqual(quim?.diverge)
+  })
+
+  test('the films both saw count each Já visto of the two, rated or not', async () => {
+    const fixture = useFixture()
+    await fixture.ok(personCreate({ name: 'Olga' }))
+    await fixture.ok(personCreate({ name: 'Pia' }))
+    for (const film of ['tt9000201', 'tt9001902']) await fixture.ok(personSeen({ person: 'olga', film, author: AUTHOR }))
+    for (const film of ['tt9000201', 'tt9003501']) await fixture.ok(personSeen({ person: 'pia', film, author: AUTHOR }))
+
+    const compared = await fixture.ok(compareStats({ a: 'olga', b: 'pia' }))
+
+    expect(compared.bothSeen).toBe(1)
+    expect(compared.shared).toBe(0)
+    expect(compared.bothLoved).toEqual([])
+  })
+
+  test("each one's side is her all-time stats", async () => {
+    const fixture = useFixture()
+
+    const compared = await fixture.ok(compareStats({ a: 'bruno', b: 'quim' }))
+
+    const [bruno, quim] = compared.people
+    expect([bruno.person, bruno.name, quim.person, quim.name]).toEqual(['bruno', 'Bruno', 'quim', 'Quim'])
+    for (const side of compared.people) {
+      const stats = await fixture.ok(personStats({ person: side.person, period: 'all' }))
+      expect(side.films).toBe(stats.totals.films)
+      expect(side.ratings).toEqual(stats.ratings)
+      expect(side.decades).toEqual(stats.decades)
+      expect(side.genres).toEqual(stats.genres)
+      expect(side.directors).toEqual(stats.crew.directors)
+    }
+  })
+
+  test('a Pessoa with herself is invalid usage', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(compareStats({ a: 'bruno', b: 'Bruno' }))
+
+    expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
+  })
+
+  // Public stats
+
+  // The Estatísticas and the Retrospectiva on her Perfil (#627, map #586):
+  // anyone who may see her Perfil sees her own sections and her story of the
+  // year, without her private Diário entries, her watchlist or anything of a
+  // Session or of another Pessoa. A Perfil not public is `not_found`.
+
+  const PUBLIC_STATS_AUTHOR = { name: 'Teste', email: 'teste@example.org' }
+
+  const TMDB_ON: Vars = {
+    FILMES_TMDB_CHAVE: 'chave-de-teste',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
+
+  /** A new Conta and her own Pessoa. */
+  const signUp = async (fixture: Fixture, sub: string, name: string) => {
+    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    if (result.kind !== 'account') throw new Error('no account')
+    const as: RunOptions = {
+      account: result.account,
+      owner: result.login.person,
+    }
+    return { person: result.login.person, as }
+  }
+
+  /** `ok`, or the error's code. */
+  const codeOf = async (outcome: ReturnType<Fixture['run']>) => {
+    const done = await outcome
+    return done.exitCode === 0 ? 'ok' : done.output.error.code
+  }
+
+  /** Ana with a Letterboxd diary of 2025, a public and a private Diário
+   * entry, and a Session with her kid Lia. */
+  const withAna = async (fixture: Fixture) => {
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    await fixture.ok(
+      importLetterboxd({
+        person: 'ana',
+        original: 'letterboxd-ana.zip',
+        content: zipOf([
+          [
+            'diary.csv',
+            'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
+              '2025-03-01,Linha Cruzada,2024,https://boxd.it/a1,5,,,2025-03-01\n',
+          ],
+        ]),
+        author: PUBLIC_STATS_AUTHOR,
+      }),
+      TMDB_ON,
+      ana.as,
+    )
+    await fixture.ok(diaryAdd({ film: 'tt9000101', watched: '2026-11-18', rating: 9 }), {}, ana.as)
     await fixture.ok(
       diaryAdd({
-        film,
-        watched: `2025-06-${String(i + 1).padStart(2, '0')}`,
+        film: 'tt9000102',
+        watched: '2026-11-19',
+        rating: 2,
+        visibility: 'private',
+      }),
+      {},
+      ana.as,
+    )
+    await fixture.ok(personCreate({ name: 'Lia', author: PUBLIC_STATS_AUTHOR }), {}, ana.as)
+    const opened = await fixture.ok(recommendSession({ attendees: ['ana', 'lia'], count: 3 }), {}, ana.as)
+    return { fixture, ana, session: opened.session.id }
+  }
+
+  test('a guest, a kid, a closed Perfil and an unknown handle are not found', async () => {
+    const { fixture, ana, session } = await withAna(useFixture())
+    const guest = await fixture.ok(joinSession({ session, name: 'Marina' }))
+    await fixture.ok(
+      setProfilePublic({
+        person: 'ana',
+        public: false,
+        author: PUBLIC_STATS_AUTHOR,
       }),
       {},
       ana.as,
     )
 
-  const { calendar } = await fixture.ok(
-    personStats({ person: ana.person, period: { year: 2025 } }),
-  )
+    for (const handle of ['ana', 'lia', guest.person, 'bruno', 'ninguem'])
+      expect(await codeOf(fixture.run(publicStats({ handle, viewer: null, period: 'all' })))).toBe('not_found')
+  })
 
-  // All twelve, the last watched first.
-  expect(calendar.titles.months['2025-06']?.map((f) => f.filmId)).toEqual(
-    films.toReversed(),
-  )
-  expect(
-    calendar.titles.weekdays
-      .flat()
-      .map((f) => f.filmId)
-      .toSorted(),
-  ).toEqual(films)
+  test('a year counts her public entry and not the private one', async () => {
+    const { fixture } = await withAna(useFixture())
+
+    const stats = await fixture.ok(publicStats({ handle: 'ana', viewer: null, period: { year: 2026 } }))
+
+    // Both entries have a watch day in 2026 (#630); only the public one shows.
+    expect(stats.totals.films).toBe(1)
+    expect(stats.calendar.days.map((d) => d.date)).toEqual(['2026-11-18'])
+    // The month's bar opens only the public entry's film too (#1724).
+    expect(stats.calendar.titles.months['2026-11']).toHaveLength(1)
+    expect(Object.values(stats.calendar.titles.months).flat()).toHaveLength(1)
+  })
+
+  // publicYearInReview:
+  test('her story of the year, without her Sessions', async () => {
+    const { fixture, session } = await withAna(useFixture())
+
+    const review = await fixture.ok(publicYearInReview({ handle: 'ana', viewer: null, year: 2025 }))
+
+    expect(review).toMatchObject({ handle: 'ana', name: 'Ana', year: 2025 })
+    expect(review.totals).toMatchObject({ films: 1, viewings: 1 })
+    expect(review.top.map((f) => f.title)).toEqual(['Linha Cruzada'])
+    expect(Object.keys(review)).not.toContain('sessions')
+    expect(Object.keys(review)).not.toContain('favouriteChoice')
+    const serialized = JSON.stringify(review)
+    expect(serialized).not.toContain('lia')
+    expect(serialized).not.toContain(session)
+  })
 })
 
-// Crowd
+describe('person stats', () => {
+  const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
 
-// The crowd section of the Estatísticas (#616, map #586): her Escala's
-// Notas on 1 to 10 against each film's IMDb rating. The differences are
-// counted by hand in tests/fixture/LEIAME.md ("Estatísticas").
+  const TMDB_ON: Vars = {
+    FILMES_TMDB_CHAVE: 'chave-de-teste',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
 
-// personStats crowd:
-test('her Notas against the IMDb rating; a film without one is out', async () => {
-  const fixture = useFixture()
-  await fixture.ok(personCreate({ name: 'Olga' }))
-  await fixture.ok(
-    personRate({
-      person: 'olga',
-      ratings: [
-        { film: 'tt9000104', rating: 9 }, // IMDb 7,4: +1,6
-        { film: 'tt9003401', rating: 4 }, // IMDb 6,5: −2,5
-        { film: 'tt9005605', rating: 10 }, // IMDb 8,5: +1,5
-        { film: 'tt9006714', rating: 6 }, // IMDb 6,5: −0,5
-        { film: 'tt9000101', rating: 8 }, // no IMDb rating
+  // Person stats
+
+  // The Estatísticas [stats] of a Pessoa (#610, map #586): sections over the
+  // films of a period. All time, the set is her distinct Já vistos. The
+  // expected values are counted by hand in tests/fixture/LEIAME.md
+  // ("Estatísticas").
+
+  /** Olga's diary: O Farol de Areia twice, Maré Baixa with Rewatch=Yes, and
+   * Cidade de Vidro only in watched.csv. */
+  const olgaExport = () =>
+    zipOf([
+      ['watched.csv', 'Date,Name,Year,Letterboxd URI\n' + '2024-03-12,Cidade de Vidro,2018,https://boxd.it/w2\n'],
+      [
+        'diary.csv',
+        'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
+          '2024-01-11,O Farol de Areia,2012,https://boxd.it/d1,4.5,,,2024-01-10\n' +
+          '2024-03-06,O Farol de Areia,2012,https://boxd.it/d2,,,,2024-03-05\n' +
+          '2024-02-12,Maré Baixa,2015,https://boxd.it/d3,2,Yes,,2024-02-11\n',
       ],
-      author: AUTHOR,
-    }),
-  )
+    ])
 
-  const { crowd } = await fixture.ok(
-    personStats({ person: 'olga', period: 'all' }),
-  )
+  test('totals: a Reprise adds its runtime again; a film without one counts apart', async () => {
+    const fixture = useFixture()
+    await fixture.ok(personCreate({ name: 'Olga' }))
+    await fixture.ok(
+      importLetterboxd({
+        person: 'olga',
+        original: 'letterboxd-olga.zip',
+        content: olgaExport(),
+        author: AUTHOR,
+      }),
+      TMDB_ON,
+    )
+    // Rolo Perdido (tt9061001) has no runtime.
+    await fixture.ok(personSeen({ person: 'olga', film: 'tt9061001', author: AUTHOR }))
 
-  expect(crowd.count).toBe(4)
-  // (1,6 − 2,5 + 1,5 − 0,5) / 4.
-  expect(crowd.mean).toBeCloseTo(0.025)
-  expect(crowd.shareAbove).toBe(0.5)
-  expect(crowd.mostAbove).toEqual([
-    {
-      film: 'tt9000104',
-      title: 'As Horas Lentas',
-      year: 2021,
-      rating: 9,
-      imdb: 7.4,
-      difference: 1.6,
-    },
-    {
-      film: 'tt9005605',
-      title: 'Obra-Prima',
-      year: 2014,
-      rating: 10,
-      imdb: 8.5,
-      difference: 1.5,
-    },
-  ])
-  expect(crowd.mostBelow.map((f) => [f.film, f.difference])).toEqual([
-    ['tt9003401', -2.5],
-    ['tt9006714', -0.5],
-  ])
+    const { totals } = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
+
+    expect(totals.films).toBe(4)
+    // 112 + 98 + 121 once each, and 112 + 98 again for the two Reprises.
+    expect(totals.minutes).toBe(541)
+    expect(totals.withoutDuration).toBe(1)
+  })
+
+  test('a Pessoa without Já vistos has empty sections', async () => {
+    const fixture = useFixture()
+
+    const stats = await fixture.ok(personStats({ person: 'teo', period: 'all' }))
+
+    expect(stats.totals).toEqual({
+      films: 0,
+      minutes: 0,
+      withoutDuration: 0,
+      directors: 0,
+      countries: 0,
+    })
+    expect(stats.ratings).toEqual({
+      count: 0,
+      mean: null,
+      buckets: [],
+      showRatings: 0,
+    })
+    expect(stats.decades).toEqual([])
+  })
+
+  test('a Série de TV is left out: her Nota of a show is no film', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      personRate({
+        person: 'teo',
+        ratings: [{ film: 'tt9050701', rating: 9 }],
+        author: AUTHOR,
+      }),
+    )
+
+    const stats = await fixture.ok(personStats({ person: 'teo', period: 'all' }))
+
+    expect(stats.totals.films).toBe(0)
+    expect(stats.ratings.count).toBe(0)
+    // Counted apart, so the page says why Avaliar counts one more (#1106).
+    expect(stats.ratings.showRatings).toBe(1)
+    expect(stats.decades).toEqual([])
+    // A Nota of a show and no episode: no Séries tab (#1106).
+    expect(stats.tabs.shows).toBe(false)
+  })
+
+  test('a name of no one is unknown_person, as on her page', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(personStats({ person: 'ninguém', period: 'all' }))
+
+    expect(outcome.exitCode).toBe(1)
+    expect(outcome.output).toMatchObject({ error: { code: 'unknown_person' } })
+  })
+
+  test('a Pessoa without Já vistos has no themes', async () => {
+    const fixture = useFixture()
+    await fixture.ok(personCreate({ name: 'Olga' }))
+
+    const { themes } = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
+
+    expect(themes).toEqual({
+      tags: { mostWatched: [], highestRated: [] },
+      moods: { mostWatched: [], highestRated: [] },
+    })
+  })
+
+  // Shows stats
+
+  // Séries de TV in the Estatísticas and the Retrospectiva (#629, map #586):
+  // her episode history (#513), apart from the films.
+
+  // Vila Serena (2019–2022, by Q9050901): T1E1 44min, T1E2 46, T2E1 47,
+  // T2E2 45, T3E1 52 (its last numbered), the special T0E1 60.
+  const VILA = 'tt9050701'
+
+  // O Vale Calado: T1E1 58min. Estação Norte (by Q9050901 too, no runtime
+  // of its own): T1E1 29min.
+  const VALE = 'tt9050702'
+
+  const ESTACAO = 'tt9050703'
+
+  const mark = (fixture: Fixture, show: string, episodes: ReadonlyArray<string>, date?: string) =>
+    fixture.ok(
+      markEpisodes({
+        person: 'olga',
+        show,
+        episodes: [...episodes],
+        ...(date === undefined ? {} : { date }),
+      }),
+    )
+
+  /** Olga watched all of Vila Serena in 2025, its special without a day,
+   * the first episode of Estação Norte in 2024 and of O Vale Calado in
+   * 2025. */
+  const withOlgaShows = async (fixture: Fixture) => {
+    await fixture.ok(personCreate({ name: 'Olga' }))
+    await mark(fixture, ESTACAO, ['tt9050731'], '2024-12-30')
+    await mark(fixture, VILA, ['tt9050711'], '2025-01-05')
+    await mark(fixture, VILA, ['tt9050712', 'tt9050713'], '2025-02-10')
+    await mark(fixture, VILA, ['tt9050714'], '2025-03-01')
+    await mark(fixture, VILA, ['tt9050715'], '2025-03-02')
+    await mark(fixture, VILA, ['tt9050716'])
+    await mark(fixture, VALE, ['tt9050721'], '2025-06-01')
+    return fixture
+  }
+
+  test('all time counts every episode, the special without a day too, and her years', async () => {
+    const fixture = await withOlgaShows(useFixture())
+
+    const stats = await fixture.ok(personStats({ person: 'olga', period: 'all' }))
+
+    expect(stats.shows).toMatchObject({
+      shows: 3,
+      episodes: 8,
+      minutes: 234 + 60 + 29 + 58,
+      started: 3,
+      months: [],
+      years: [
+        { year: 2024, episodes: 1 },
+        { year: 2025, episodes: 6 },
+      ],
+    })
+    expect(stats.shows.finished.map((f) => f.showId)).toEqual([VILA])
+    expect(stats.shows.creators.mostWatched.map((c) => [c.key, c.films])).toEqual([['Q9050901', 2]])
+  })
+
+  test('a year without her episodes has no show', async () => {
+    const fixture = await withOlgaShows(useFixture())
+
+    const stats = await fixture.ok(personStats({ person: 'olga', period: { year: 2023 } }))
+
+    expect(stats.shows).toMatchObject({
+      shows: 0,
+      episodes: 0,
+      minutes: 0,
+      started: 0,
+      finished: [],
+      mostWatched: [],
+    })
+  })
+
+  test('the Retrospectiva is offered for a year with episodes only, and tells her shows', async () => {
+    const fixture = await withOlgaShows(useFixture())
+    const december = { FILMES_HOJE: '2026-12-02' }
+
+    expect(await fixture.ok(yearsInReview({ person: 'olga' }), december)).toEqual([2025, 2024])
+    const review = await fixture.ok(yearInReview({ person: 'olga', year: 2025 }), december)
+    expect(review.totals.films).toBe(0)
+    expect(review.shows).toMatchObject({ shows: 2, episodes: 6, started: 2 })
+    expect(review.shows.finished.map((f) => f.showId)).toEqual([VILA])
+  })
+
+  test('her Perfil shows her shows too', async () => {
+    const fixture = useFixture()
+    const signed = await fixture.ok(signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }))
+    if (signed.kind !== 'account') throw new Error('no account')
+    await fixture.ok(
+      markEpisodes({
+        person: 'ana',
+        show: VILA,
+        episodes: ['tt9050711'],
+        date: '2025-01-05',
+      }),
+    )
+
+    const stats = await fixture.ok(publicStats({ handle: 'ana', viewer: null, period: { year: 2025 } }))
+
+    expect(stats.shows).toMatchObject({ shows: 1, episodes: 1, minutes: 44 })
+  })
+
+  test('the Galeria of a creator includes her shows', async () => {
+    const fixture = useFixture()
+    const result = await fixture.ok(browseCatalog({ kind: 'show', include: { people: ['Q9050901'] } }))
+    expect(result.films.map((f) => f.id).sort()).toEqual([VILA, ESTACAO])
+  })
+
+  // Diary viewings
+
+  // Diário entries as Assistidas (#630, map #586): an entry with a watch day
+  // is an Assistida on that day, its Revisão a Reprise; "não lembro" is a Já
+  // visto only. A private entry counts in her own stats, not in the public
+  // ones.
+
+  const DIARY_VIEWINGS_AUTHOR = { name: 'Ana', email: 'ana@example.org' }
+
+  /** A new Conta and her own Pessoa. */
+  const signUp = async (fixture: Fixture, sub: string, name: string) => {
+    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    if (result.kind !== 'account') throw new Error('no account')
+    const as: RunOptions = {
+      account: result.account,
+      owner: result.login.person,
+    }
+    return { person: result.login.person, as }
+  }
+
+  /** Ana's Diário: O Farol de Areia on 2024-01-01 and again, a Revisão, on
+   * 2024-03-05; Maré Baixa privately on 2024-01-09; Cidade de Vidro without a
+   * day. */
+  const withAnaDiary = async (fixture: Fixture) => {
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    const add = (fields: Parameters<typeof diaryAdd>[0]) => fixture.ok(diaryAdd(fields), {}, ana.as)
+    await add({ film: 'tt9000101', watched: '2024-01-01', rating: 8 })
+    await add({ film: 'tt9000101', watched: '2024-03-05', rewatched: true })
+    await add({
+      film: 'tt9000102',
+      watched: '2024-01-09',
+      visibility: 'private',
+    })
+    await add({ film: 'tt9000103', watched: null })
+    return { fixture, person: ana.person }
+  }
+
+  test('a private Diário entry is out of the public stats', async () => {
+    const { fixture, person } = await withAnaDiary(useFixture())
+
+    const year = await fixture.ok(personStats({ person, period: { year: 2024 }, audience: 'public' }))
+    const all = await fixture.ok(personStats({ person, period: 'all', audience: 'public' }))
+
+    expect(year.calendar.days).toEqual([
+      { date: '2024-01-01', viewings: 1 },
+      { date: '2024-03-05', viewings: 1 },
+    ])
+    expect(year.totals).toMatchObject({ films: 1, minutes: 112 * 2 })
+    expect(year.calendar.years).toEqual([2024])
+    // Maré Baixa is a Já visto only through the private entry.
+    expect(all.totals.films).toBe(2)
+  })
+
+  /** Ana's Letterboxd diary: O Farol de Areia on 2024-01-10 and Maré Baixa on
+   * 2024-02-11. */
+  const anaLetterboxd = () =>
+    zipOf([
+      [
+        'diary.csv',
+        'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' +
+          '2024-01-11,O Farol de Areia,2012,https://boxd.it/a1,4.5,,,2024-01-10\n' +
+          '2024-02-12,Maré Baixa,2015,https://boxd.it/a2,2,,,2024-02-11\n',
+      ],
+    ])
+
+  test('a Diário entry without the Revisão on an imported film is the same viewing', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    await fixture.ok(
+      importLetterboxd({
+        person: ana.person,
+        original: 'letterboxd-ana.zip',
+        content: anaLetterboxd(),
+        author: DIARY_VIEWINGS_AUTHOR,
+      }),
+      TMDB_ON,
+      ana.as,
+    )
+    const add = (fields: Parameters<typeof diaryAdd>[0]) => fixture.ok(diaryAdd(fields), {}, ana.as)
+    // She rates both on the site, the day left blank (today): no Revisão.
+    await add({ film: 'tt9000101', rating: 9 })
+    await add({ film: 'tt9000102', rating: 5 })
+
+    const all = await fixture.ok(personStats({ person: ana.person, period: 'all' }))
+    expect(all.mostWatchedFilms).toEqual([])
+    expect(all.calendar.repeats).toEqual({ first: 2, repeats: 0 })
+    expect(all.totals).toMatchObject({ films: 2, minutes: 112 + 98 })
+
+    // A Revisão is a second viewing, and a Reprise.
+    await add({ film: 'tt9000101', watched: '2024-06-01', rewatched: true })
+    const again = await fixture.ok(personStats({ person: ana.person, period: 'all' }))
+    expect(again.calendar.repeats).toEqual({ first: 2, repeats: 1 })
+    expect(again.mostWatchedFilms.map((film) => [film.filmId, film.viewings])).toEqual([['tt9000101', 2]])
+  })
 })
 
-test('without a rated film that has an IMDb rating, the section is empty', async () => {
-  const fixture = useFixture()
+describe('progress', () => {
+  const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
 
-  // Bruno's 11 rated films have no IMDb rating in the fixture.
-  const { crowd } = await fixture.ok(
-    personStats({ person: 'bruno', period: 'all' }),
-  )
+  const DECEMBER: Vars = { FILMES_HOJE: '2026-12-02' }
 
-  expect(crowd).toEqual({
-    count: 0,
-    mean: null,
-    shareAbove: null,
-    mostAbove: [],
-    mostBelow: [],
+  test('the watchlist: films on it now, and how many of the listed she saw', async () => {
+    const fixture = useFixture()
+    const item = (imdb: string, title: string, year: number) => ({
+      listed_at: '2025-03-10T21:00:00.000Z',
+      type: 'movie',
+      movie: { title, year, ids: { imdb } },
+    })
+    await fixture.ok(
+      importTrakt({
+        person: 'teo',
+        original: 'trakt-teo.zip',
+        content: zipOf([
+          [
+            'trakt-export/watchlist.json',
+            JSON.stringify([item('tt9000301', 'Jardim Suspenso', 2017), item('tt9016501', 'Cais', 2010)]),
+          ],
+        ]),
+        author: AUTHOR,
+      }),
+    )
+    await fixture.ok(personSeen({ person: 'teo', film: 'tt9016501', author: AUTHOR }))
+
+    const { progress } = await fixture.ok(personStats({ person: 'teo', period: 'all' }))
+
+    expect(progress.watchlist).toMatchObject({
+      current: 1,
+      listed: 2,
+      seen: 1,
+      titles: [
+        { title: 'Jardim Suspenso', seen: false },
+        { title: 'Cais', seen: true },
+      ],
+    })
+  })
+
+  // List progress
+
+  // Progress on her own Listas (#631, map #586): seen / total for each Lista
+  // she made and each one of whom she follows, and `personStats` narrowed to
+  // a Lista, whose set is its films she saw. A Lista counts only when she and
+  // whoever asks may both see it. Maré Baixa (102) is Drama and Romance, O
+  // Farol de Areia (101) and Cidade de Vidro (103) Drama (tests/fixture/
+  // LEIAME.md, "Estatísticas").
+
+  /** A new Conta and her own Pessoa. */
+  const signUp = async (fixture: Fixture, sub: string, name: string) => {
+    const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+    if (result.kind !== 'account') throw new Error('no account')
+    const as: RunOptions = {
+      account: result.account,
+      owner: result.login.person,
+    }
+    return { person: result.login.person, as }
+  }
+
+  const saw = async (fixture: Fixture, person: string, films: ReadonlyArray<string>) => {
+    for (const film of films) await fixture.ok(personSeen({ person, film, author: AUTHOR }))
+  }
+
+  const items = (films: ReadonlyArray<string>) => films.map((film) => ({ film }))
+
+  test('a keeper never sees her private Lista in her stats', async () => {
+    const fixture = useFixture()
+    const vera = await fixture.ok(signIn({ sub: 'g-vera', email: 'vera@example.org', name: null }))
+    if (vera.kind !== 'account') throw new Error('no account')
+    const asVera: RunOptions = { account: vera.account, owner: 'vera' }
+    const { token } = await fixture.ok(createClaimLink({ person: 'teo' }), {}, asVera)
+    const teo = await fixture.ok(
+      claimByLink({
+        token,
+        identity: { sub: 'g-teo', email: 'teo@example.org', name: null },
+      }),
+    )
+    if (teo.kind !== 'account') throw new Error('no account')
+    const asTeo: RunOptions = { account: teo.account, owner: 'teo' }
+    const secret = await fixture.ok(
+      listCreate({
+        title: 'Segredo',
+        items: items(['tt9000101']),
+        visibility: 'private',
+      }),
+      {},
+      asTeo,
+    )
+
+    const his = await fixture.ok(personStats({ person: 'teo', period: 'all' }), {}, asTeo)
+    expect(his.progress.filmLists.map((l) => l.title)).toEqual(['Segredo'])
+
+    const kept = await fixture.ok(personStats({ person: 'teo', period: 'all' }), {}, asVera)
+    expect(kept.progress.filmLists).toEqual([])
+    const narrowed = await fixture.run(personStats({ person: 'teo', period: 'all', list: secret.id }), {}, asVera)
+    expect(narrowed.output).toMatchObject({ error: { code: 'not_found' } })
+  })
+
+  test('Galeria shows the missing films of a Lista only to someone who can see it', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    const beto = await signUp(fixture, 'beto', 'Beto')
+    await saw(fixture, ana.person, ['tt9000101'])
+    const list = await fixture.ok(
+      listCreate({
+        title: 'Minha lista',
+        visibility: 'private',
+        items: items(['tt9000101', 'tt9000102']),
+      }),
+      {},
+      ana.as,
+    )
+    const request = { filmList: list.id, seen: 'unseen' } as const
+    const page = await fixture.ok(browseCatalog(request), {}, ana.as)
+    expect(page.films.map((f) => f.id)).toEqual(['tt9000102'])
+    expect(await fixture.ok(browseCount(request), {}, ana.as)).toEqual({
+      total: 1,
+    })
+    const denied = await fixture.run(browseCatalog({ filmList: list.id }), {}, beto.as)
+    expect(denied.output).toMatchObject({ error: { code: 'not_found' } })
+  })
+
+  // Year in review
+
+  // The Retrospectiva [year in review] of a Pessoa (#624, map #586): her year
+  // told as a story, from her Assistidas of the year and the Sessions she was
+  // among the Presentes of. Offered for a past year always, and for the
+  // current one from December 1st.
+
+  const TMDB_ON: Vars = {
+    FILMES_TMDB_CHAVE: 'chave-de-teste',
+    FILMES_GRAVACOES: RECORDINGS,
+  }
+
+  /** The six films her diary resolves, with her rating (0,5 to 5) on the
+   * first entry of each. */
+  const FILMS = [
+    ['Linha Cruzada', 2024, '5'],
+    ['O Farol de Areia', 2012, '4.5'],
+    ['Maré Baixa', 2015, '2'],
+    ['Cidade de Vidro', 2018, '4'],
+    ["Noite d'Estreia", 2022, '3.5'],
+    ['Jardim Suspenso', 2017, '3'],
+  ] as const
+
+  const day = (offset: number) => new Date(Date.UTC(2025, 0, 1 + offset)).toISOString().slice(0, 10)
+
+  /** 101 days in a row from 2025-01-01, one film a day, the six in turn,
+   * one film in 2024 and one in 2026. */
+  const olgaYear = () => {
+    const rows = Array.from({ length: 101 }, (_, i) => {
+      const [name, year, rating] = FILMS[i % FILMS.length]!
+      return `${day(i)},${name},${year},https://boxd.it/r${i},${i < 6 ? rating : ''},,,${day(i)}`
+    })
+    rows.push(
+      '2024-06-01,O Farol de Areia,2012,https://boxd.it/old,,,,2024-06-01',
+      '2026-03-01,Cidade de Vidro,2018,https://boxd.it/new,,,,2026-03-01',
+    )
+    return zipOf([['diary.csv', 'Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n' + rows.join('\n') + '\n']])
+  }
+
+  const withOlgaYear = async (fixture: Fixture) => {
+    await fixture.ok(personCreate({ name: 'Olga' }))
+    await fixture.ok(
+      importLetterboxd({
+        person: 'olga',
+        original: 'letterboxd-olga.zip',
+        content: olgaYear(),
+        author: AUTHOR,
+      }),
+      TMDB_ON,
+    )
+    return fixture
+  }
+
+  test('nobody seen twice: no director nor actor, not the first of a tie at 1 (#1106)', async () => {
+    const fixture = await withOlgaYear(useFixture())
+
+    // 2024 has one film of hers, O Farol de Areia: everyone in it is at 1.
+    const review = await fixture.ok(yearInReview({ person: 'olga', year: 2024 }))
+
+    expect(review.totals.films).toBe(1)
+    expect(review.director).toBeNull()
+    expect(review.actor).toBeNull()
+  })
+
+  test('the Sessions she was in and the Filme escolhido she liked most', async () => {
+    const fixture = useFixture()
+    const tell = async (rating: string) => {
+      const { session, films } = await fixture.ok(recommendSession({ attendees: ['bruno', 'iara'] }), DECEMBER, {
+        owner: 'bruno',
+      })
+      await fixture.ok(
+        recordFeedback({
+          session: session.id,
+          film: films[0]!.id,
+          ratings: [`bruno=${rating}`, 'iara=3'],
+        }),
+        DECEMBER,
+        { owner: 'bruno' },
+      )
+      return { session: session.id, film: films[0]!.id }
+    }
+    const loved = await tell('4.5')
+    await tell('3.5')
+
+    const review = await fixture.ok(yearInReview({ person: 'bruno', year: 2026 }), DECEMBER, { owner: 'bruno' })
+
+    expect(review.sessions).toBe(2)
+    expect(review.favouriteChoice).toMatchObject({
+      session: loved.session,
+      film: loved.film,
+      rating: 9,
+    })
+  })
+
+  test('a name of no one is unknown_person', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(yearInReview({ person: 'ninguem', year: 2025 }))
+
+    expect(outcome.output).toMatchObject({ error: { code: 'unknown_person' } })
+  })
+
+  // yearsInReview:
+  test('her years with an Assistida, the current one only from December 1st', async () => {
+    const fixture = await withOlgaYear(useFixture())
+
+    expect(await fixture.ok(yearsInReview({ person: 'olga' }))).toEqual([2025, 2024])
+    expect(await fixture.ok(yearsInReview({ person: 'olga' }), DECEMBER)).toEqual([2026, 2025, 2024])
+  })
+
+  // Year in review group
+
+  // The Retrospectiva of a Casa or a group (#625, map #586): their year
+  // together, over a Casa's own Sessions (`household:`) or the Sessions
+  // every Pessoa asked was in. Bruno and Quim have the Casa do Vôlei, where
+  // Bruno hated the first night and both liked the second, the Casa da
+  // Praia, and one night without a Casa.
+
+  const AS_BRUNO = { owner: 'bruno' }
+
+  const told = async (
+    fixture: Fixture,
+    request: RecommendSessionRequest,
+    reaction: Omit<FeedbackRequest, 'session' | 'film'>,
+  ) => {
+    const { session } = await fixture.ok(recommendSession({ count: 5, ...request }), undefined, AS_BRUNO)
+    await fixture.ok(
+      recordFeedback({
+        session: session.id,
+        film: 'Pequenos Milagres',
+        ...reaction,
+      }),
+      undefined,
+      AS_BRUNO,
+    )
+    return session.id
+  }
+
+  const casa = async (fixture: Fixture, name: string) =>
+    (await fixture.ok(createHousehold({ name, members: ['quim'] }), undefined, AS_BRUNO)).household
+
+  const year = async (fixture: Fixture) => {
+    const volei = await casa(fixture, 'Casa do Vôlei')
+    const praia = await casa(fixture, 'Casa da Praia')
+    const divided = await told(fixture, { attendees: [], household: volei }, { ratings: ['bruno=1', 'quim=5'] })
+    await told(fixture, { attendees: [], household: praia }, { ratings: ['bruno=5', 'quim=5'] })
+    const liked = await told(fixture, { attendees: [], household: volei }, { ratings: ['bruno=4', 'quim=4'] })
+    const alone = await told(fixture, { attendees: ['bruno', 'quim'] }, { ratings: ['bruno=3', 'quim=3'] })
+    return { volei, divided, liked, alone }
+  }
+
+  const review = (fixture: Fixture, request: Parameters<typeof groupYearInReview>[0]) =>
+    fixture.ok(groupYearInReview(request), DECEMBER, AS_BRUNO)
+
+  test('a group’s year: every Session they were all in, Casa or not', async () => {
+    const fixture = useFixture()
+    const { alone } = await year(fixture)
+
+    const story = await review(fixture, {
+      people: ['quim', 'bruno'],
+      year: 2026,
+    })
+
+    expect(story.household).toBeNull()
+    expect(story.people).toEqual(['quim', 'bruno'])
+    expect(story.sessions).toBe(4)
+    expect(story.satisfaction?.session).toBe(alone)
+    // The Praia night: 10 and 10 of 10, the latest of a tie.
+    expect(story.mostLiked).toMatchObject({ liking: 1 })
+  })
+
+  test('the years on offer: with a Session, the current one from December 1st', async () => {
+    const fixture = useFixture()
+    const { volei } = await year(fixture)
+    const years = (vars?: Vars) => fixture.ok(groupYearsInReview({ household: volei }), vars, AS_BRUNO)
+
+    const november = await fixture.run(groupYearInReview({ household: volei, year: 2026 }), undefined, AS_BRUNO)
+
+    const history = (vars?: Vars) => fixture.ok(householdHistory({ household: volei }), vars, AS_BRUNO)
+
+    expect(await years()).toEqual([])
+    expect(await years(DECEMBER)).toEqual([2026])
+    // The Casa's page links them.
+    expect((await history()).reviewYears).toEqual([])
+    expect((await history(DECEMBER)).reviewYears).toEqual([2026])
+    expect(november.output).toMatchObject({ error: { code: 'invalid_usage' } })
+    expect(await fixture.ok(groupYearsInReview({ people: ['bruno', 'iara'] }), DECEMBER, AS_BRUNO)).toEqual([])
   })
 })

@@ -86,11 +86,7 @@ export class DatabasePool {
 /** total_changes covers this handle, data_version every other writer
  * (including the other image during a deploy). */
 function revision(db: DatabaseSync) {
-  const row = db
-    .prepare(
-      'SELECT total_changes() AS writes, data_version FROM pragma_data_version',
-    )
-    .get()
+  const row = db.prepare('SELECT total_changes() AS writes, data_version FROM pragma_data_version').get()
   return `${Number(row?.['writes'])}:${Number(row?.['data_version'])}`
 }
 
@@ -107,10 +103,7 @@ export function connectionCache<A>() {
 }
 
 class LoginCache<A> {
-  private readonly entries = new Map<
-    string,
-    { value: A; until: number; version: string }
-  >()
+  private readonly entries = new Map<string, { value: A; until: number; version: string }>()
 
   get(key: string, version: string) {
     const hit = this.entries.get(key)

@@ -1,30 +1,12 @@
-// "Enviar tudo ao Trakt" (#1301): a Pessoa's Já vistos and Notas, all of
-// them, to the Trakt account she connected and consented to, by the rules of
-// the Envio ao Trakt (#295): a film Trakt does not know is left out with a
-// warning, a refused grant asks her to reconnect, and the Notas go in
-// Trakt's 1 to 10.
-//
-// It reads her account first (its movie history and ratings) and sends only
-// what it lacks: a film not in its history, a Nota it does not have or has
-// otherwise. So sending twice sends nothing new, and what came from her
-// Trakt does not go back. One `/sync/history` and one `/sync/ratings`.
-//
-// A film goes to the history on the latest day she watched it (an
-// Assistida, #609), or with `released` when filmes knows only that she saw
-// it, as an undated episode goes (#533). A Série de TV is no film to
-// Trakt. Only her own Notas and Já vistos go: not a Relato the Dono told,
-// a Nota a Declarado gave, nor a Pergunta par a par's.
-
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { resolvePerson } from '../people/people.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
+import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
-import { filmName, unknownToTrakt } from '../sessions/trakt.ts'
-import { field } from '../sources/json.ts'
-import type { Transport } from '../sources/Source.ts'
+import { filmName, unknownToTrakt } from '../sessions/history.ts'
 import {
+  field,
+  type Transport,
   guardTraktSend,
   readOwnTraktFilms,
   TRAKT_REVOKED,
@@ -33,9 +15,21 @@ import {
   traktTimestamp,
   writeTrakt,
   type TraktConnection,
-} from '../sources/Trakt.ts'
+} from '../sources/Source.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+
+// "Enviar tudo ao Trakt" (#1301): a Pessoa's Já vistos and Notas, all of them, to the Trakt account she connected
+// and consented to, by the rules of the Envio ao Trakt (#295): a film Trakt does not know is left out with a
+// warning, a refused grant asks her to reconnect, and the Notas go in Trakt's 1 to 10.
+//
+// It reads her account first (its movie history and ratings) and sends only what it lacks: a film not in its
+// history, a Nota it does not have or has otherwise. So sending twice sends nothing new, and what came from her
+// Trakt does not go back. One `/sync/history` and one `/sync/ratings`.
+//
+// A film goes to the history on the latest day she watched it (an Assistida, #609), or with `released` when filmes
+// knows only that she saw it, as an undated episode goes (#533). A Série de TV is no film to Trakt. Only her own
+// Notas and Já vistos go: not a Relato the Dono told, a Nota a Declarado gave, nor a Pergunta par a par's.
 
 export interface TraktSendResult {
   /** The Pessoa's slug. */
@@ -114,14 +108,10 @@ const due = (
   },
 ) => {
   const watched = new Set(trakt.history.map(imdbOf))
-  const rated = new Map(
-    trakt.ratings.map((item) => [imdbOf(item), field(item, 'rating')]),
-  )
+  const rated = new Map(trakt.ratings.map((item) => [imdbOf(item), field(item, 'rating')]))
   return {
     history: films.filter((f) => !watched.has(f.film)),
-    ratings: films.filter(
-      (f) => f.rating !== null && rated.get(f.film) !== f.rating,
-    ),
+    ratings: films.filter((f) => f.rating !== null && rated.get(f.film) !== f.rating),
   }
 }
 
@@ -136,12 +126,7 @@ const tokenOf = (connection: TraktConnection, slug: string) =>
 const readAccount = (connection: TraktConnection, token: string) =>
   readOwnTraktFilms(connection.clientId, token).pipe(
     Effect.catchTag('SourceFailure', (failure) =>
-      Effect.fail(
-        engineError(
-          'source_unavailable',
-          `o Trakt não respondeu (${failure.reason})`,
-        ),
-      ),
+      Effect.fail(engineError('source_unavailable', `o Trakt não respondeu (${failure.reason})`)),
     ),
     Effect.filterOrFail(
       (films) => typeof films !== 'string',
@@ -159,13 +144,7 @@ type Sent = {
 /** The history part: the films it lacks; the ones Trakt did not know go
  * into `missing`. False when nothing more may go (no consent, a refused
  * grant). */
-const postHistory = (
-  connection: TraktConnection,
-  slug: string,
-  films: readonly Mine[],
-  sent: Sent,
-  missing: Set<string>,
-) =>
+const postHistory = (connection: TraktConnection, slug: string, films: readonly Mine[], sent: Sent, missing: Set<string>) =>
   Effect.gen(function* () {
     if (films.length === 0) return true
     const out = yield* writeTrakt(
@@ -190,13 +169,7 @@ const postHistory = (
 
 /** The ratings part: the Notas it lacks, but for the films Trakt did not
  * know. */
-const postRatings = (
-  connection: TraktConnection,
-  slug: string,
-  films: readonly Mine[],
-  sent: Sent,
-  missing: Set<string>,
-) =>
+const postRatings = (connection: TraktConnection, slug: string, films: readonly Mine[], sent: Sent, missing: Set<string>) =>
   Effect.gen(function* () {
     const ratings = films.filter((f) => !missing.has(f.film))
     if (ratings.length === 0) return
@@ -221,12 +194,7 @@ const postRatings = (
 
 /** Posts what is due; counts what went, and warns of what Trakt did not
  * know and of a refused grant. */
-const post = (
-  connection: TraktConnection,
-  slug: string,
-  name: string,
-  todo: ReturnType<typeof due>,
-) => {
+const post = (connection: TraktConnection, slug: string, name: string, todo: ReturnType<typeof due>) => {
   const sent: Sent = { history: 0, ratings: 0, unknown: 0, revoked: false }
   const send = guardTraktSend(FAILED, (warnings) =>
     Effect.gen(function* () {
@@ -235,8 +203,7 @@ const post = (
         yield* postRatings(connection, slug, todo.ratings, sent, missing)
       if (sent.revoked) warnings.push(traktRevokedWarning(name))
       sent.unknown = missing.size
-      for (const film of missing)
-        warnings.push(unknownToTrakt(yield* filmName(film)))
+      for (const film of missing) warnings.push(unknownToTrakt(yield* filmName(film)))
       return warnings
     }),
   )
@@ -252,11 +219,7 @@ const post = (
  * connect hers (or gave no consent) `trakt_not_linked`. */
 export const sendAllToTrakt = (input: {
   readonly person: string
-}): Effect.Effect<
-  TraktSendResult,
-  EngineError | SqliteError,
-  Environment | Sqlite | Run | DataStore | Transport
-> =>
+}): Effect.Effect<TraktSendResult, EngineError | SqliteError, Environment | Sqlite | Run | DataStore | Transport> =>
   Effect.gen(function* () {
     const connection = yield* TraktAccess
     if (connection === null)
@@ -276,16 +239,10 @@ export const sendAllToTrakt = (input: {
         revoked: true,
         warnings: [traktRevokedWarning(person.name)],
       }
-    if (token === null)
-      return yield* engineError(
-        'invalid_usage',
-        `${person.name} não conectou o Trakt`,
-        'trakt_not_linked',
-      )
+    if (token === null) return yield* engineError('invalid_usage', `${person.name} não conectou o Trakt`, 'trakt_not_linked')
     const trakt = yield* readAccount(connection, token)
     const todo = due(yield* mine(person.slug), trakt)
-    if (todo.history.length === 0 && todo.ratings.length === 0)
-      return { person: person.slug, history: 0, ratings: 0, unknown: 0 }
+    if (todo.history.length === 0 && todo.ratings.length === 0) return { person: person.slug, history: 0, ratings: 0, unknown: 0 }
     const sent = yield* post(connection, person.slug, person.name, todo)
     return {
       person: person.slug,

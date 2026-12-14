@@ -1,12 +1,27 @@
-// The Força [strength] ruler: how strong each Evidence is, by its Tipo, its
-// value and, for a Declarado or Relato, its age (`evidencia/regua.py`, issue
-// #7). Fixed rules; the numbers that are calibrated live in `weights.toml`,
-// the percentile cuts of a Nota (#172) and its Decaimento (`decay.ts`, #173)
-// among them. The strength of an Evidence comes only from here.
+import { pythonError, pyRound } from '../compat/text.ts'
+import type { Weights } from '../runtime/EngineError.ts'
 
-import { pythonError } from '../compat/python-error.ts'
-import type { Weights } from '../runtime/Weights.ts'
-import { STRENGTHS, type Strength } from './strength.ts'
+// Força [strength] and Tipo [kind], the two closed lists every Evidence carries (`evidencia/__init__.py` FORCAS and
+// TIPOS, in English).
+
+/** From the weakest to the strongest: the ruler moves along this order. */
+export const STRENGTHS = ['weak', 'moderate', 'strong'] as const
+export type Strength = (typeof STRENGTHS)[number]
+
+export const KINDS = ['metadata', 'rating', 'stated', 'report', 'review', 'guess'] as const
+export type Kind = (typeof KINDS)[number]
+
+/** The content links of the taste path, by their `[path.weight]` keys. */
+export type Link = 'director' | 'writer' | 'series' | 'cast' | 'genre' | 'cinematography' | 'producer' | 'creator'
+
+/** The level of an old Ajuste [adjustment], read only to fold it into
+ * the elo weight of Como o app escolhe (#1300). */
+export type Level = 'none' | 'low' | 'normal' | 'high'
+
+// The Força [strength] ruler: how strong each Evidence is, by its Tipo, its value and, for a Declarado or Relato,
+// its age (`evidencia/regua.py`, issue #7). Fixed rules; the numbers that are calibrated live in `weights.toml`,
+// the percentile cuts of a Nota (#172) and its Decaimento (`decay.ts`, #173) among them. The strength of an
+// Evidence comes only from here.
 
 /** MovieLens's "gave 4+" (the item-item neighbourhood and the evaluation's
  * hit), and the stated rating that counts as high ("ama" is 5). A Nota is
@@ -18,17 +33,14 @@ export const SEEN_STRENGTH: Strength = 'strong'
 export const MIN_NEIGHBOR_BASE = 30
 
 /** One level down; weak stays weak. */
-export const weaken = (strength: Strength): Strength =>
-  STRENGTHS[Math.max(0, STRENGTHS.indexOf(strength) - 1)] ?? strength
+export const weaken = (strength: Strength): Strength => STRENGTHS[Math.max(0, STRENGTHS.indexOf(strength) - 1)] ?? strength
 
 /** One level up; strong stays strong. */
 export const strengthen = (strength: Strength): Strength =>
-  STRENGTHS[Math.min(STRENGTHS.length - 1, STRENGTHS.indexOf(strength) + 1)] ??
-  strength
+  STRENGTHS[Math.min(STRENGTHS.length - 1, STRENGTHS.indexOf(strength) + 1)] ?? strength
 
 /** The weaker of two; the first on a tie (Python's `min`). */
-const weaker = (a: Strength, b: Strength): Strength =>
-  STRENGTHS.indexOf(b) < STRENGTHS.indexOf(a) ? b : a
+const weaker = (a: Strength, b: Strength): Strength => (STRENGTHS.indexOf(b) < STRENGTHS.indexOf(a) ? b : a)
 
 /** +1 when the Fact speaks for the film, -1 against. */
 export type Direction = 1 | -1
@@ -65,10 +77,7 @@ export const ratingScale = (
 /** Percentil da Nota [rating percentile]: the share of the scale's Notas
  * below `rating`, plus half of the equal ones, from 0 to 1. One half on an
  * empty scale. */
-export const ratingPercentile = (
-  scale: RatingScale,
-  rating: number,
-): number => {
+export const ratingPercentile = (scale: RatingScale, rating: number): number => {
   const n = total(scale.counts)
   if (n === 0) return 0.5
   let below = 0
@@ -84,13 +93,8 @@ export const ratingPercentile = (
  * `ratingPercentile`: a value of the scale where `p` is its percentile,
  * and between two values the point on the line between them; below the
  * lowest or above the highest, that value. `null` on an empty scale. */
-export const ratingAtPercentile = (
-  scale: RatingScale,
-  p: number,
-): number | null => {
-  const points = [...scale.counts.keys()]
-    .sort((a, b) => a - b)
-    .map((value) => [value, ratingPercentile(scale, value)] as const)
+export const ratingAtPercentile = (scale: RatingScale, p: number): number | null => {
+  const points = [...scale.counts.keys()].sort((a, b) => a - b).map((value) => [value, ratingPercentile(scale, value)] as const)
   const [first, last] = [points[0], points.at(-1)]
   if (first === undefined || last === undefined) return null
   if (p <= first[1]) return first[0]
@@ -112,19 +116,14 @@ export const MIN_TASTE_RATERS = 3
  * Strong with 10+ neighbours, spread up to 0.15 and 30+ films shared;
  * moderate with 5+, spread up to 0.25 and 15+ shared; weak with 3 or more.
  * Fewer than 3 give no Evidence. */
-export const tasteNeighborsStrength = (
-  raters: number,
-  spread: number,
-  overlap: number,
-): Strength | null => {
+export const tasteNeighborsStrength = (raters: number, spread: number, overlap: number): Strength | null => {
   const steps: ReadonlyArray<readonly [Strength, number, number, number]> = [
     ['strong', 10, 0.15, 30],
     ['moderate', 5, 0.25, 15],
     ['weak', MIN_TASTE_RATERS, Infinity, 0],
   ]
   for (const [strength, minRaters, maxSpread, minOverlap] of steps)
-    if (raters >= minRaters && spread <= maxSpread && overlap >= minOverlap)
-      return strength
+    if (raters >= minRaters && spread <= maxSpread && overlap >= minOverlap) return strength
   return null
 }
 
@@ -134,10 +133,7 @@ export const isHighRating = (scale: RatingScale, rating: number): boolean =>
   ratingPercentile(scale, rating) >= scale.cuts.moderate
 
 /** The level of a Nota by its percentile on the Pessoa's scale. */
-const ratingLevel = (
-  scale: RatingScale,
-  rating: number,
-): [Strength, Direction] => {
+const ratingLevel = (scale: RatingScale, rating: number): [Strength, Direction] => {
   const p = ratingPercentile(scale, rating)
   const cuts = scale.cuts
   if (p >= cuts.strong) return ['strong', 1]
@@ -154,11 +150,7 @@ const ratingLevel = (
  * `[rating_percentile]`: her top 10% is strong in favour. From a Session's
  * Feedback, it goes up one level, up to strong. Age does not change it: the
  * Decaimento lowers the Nota's contribution instead (`decay.ts`, #173). */
-export const ratingStrength = (
-  scale: RatingScale,
-  rating: number,
-  fromFeedback = false,
-): readonly [Strength, Direction] => {
+export const ratingStrength = (scale: RatingScale, rating: number, fromFeedback = false): readonly [Strength, Direction] => {
   const [strength, direction] = ratingLevel(scale, rating)
   return [fromFeedback ? strengthen(strength) : strength, direction]
 }
@@ -186,8 +178,7 @@ export const seedStrength = (
   today: string,
   origin: SeedOrigin = {},
 ): readonly [Strength, Direction] => {
-  if (kind !== 'rating')
-    return [statedStrength(kind, true, date, today), rating >= 3 ? 1 : -1]
+  if (kind !== 'rating') return [statedStrength(kind, true, date, today), rating >= 3 ? 1 : -1]
   if (origin.pairwise === true) return ['weak', 1]
   return ratingStrength(scale, rating, origin.fromFeedback)
 }
@@ -204,30 +195,21 @@ export const feedbackStrength = (
   date: string,
   today: string,
 ): Strength =>
-  kind === 'rating'
-    ? ratingStrength(scale, rating, true)[0]
-    : strengthen(statedStrength('report', true, date, today))
+  kind === 'rating' ? ratingStrength(scale, rating, true)[0] : strengthen(statedStrength('report', true, date, today))
 
 /** Metadata on the taste path: 3 or more high Notas of the Pessoa on the
  * same node is strong, 2 moderate, 1 weak, up to the link's ceiling. None
  * gives no Evidence. */
-export const pathStrength = (
-  highRatings: number,
-  predicate: string,
-): Strength | null => {
+export const pathStrength = (highRatings: number, predicate: string): Strength | null => {
   if (highRatings <= 0) return null
-  const strength: Strength =
-    highRatings >= 3 ? 'strong' : highRatings === 2 ? 'moderate' : 'weak'
+  const strength: Strength = highRatings >= 3 ? 'strong' : highRatings === 2 ? 'moderate' : 'weak'
   return linkStrength(strength, predicate)
 }
 
 /** An actor outside the first 3 IMDb credits (supporting, `principal`
  * false) gives weak at most. Without the film's credits (`null`), the
  * strength stays. */
-export const castStrength = (
-  strength: Strength,
-  principal: boolean | null,
-): Strength => (principal === false ? 'weak' : strength)
+export const castStrength = (strength: Strength, principal: boolean | null): Strength => (principal === false ? 'weak' : strength)
 
 /** The strongest each content link can be (the Dono's decision of
  * 2026-11-22): the same director or series says more than the same actor.
@@ -253,23 +235,14 @@ export const linkStrength = (strength: Strength, predicate: string): Strength =>
 
 /** The content links whose Evidence needs an IMDb genre in common
  * between the seed and the Candidate (#535). */
-const GENRE_CAPPED_LINKS: ReadonlySet<string> = new Set([
-  'director',
-  'writer',
-  'cast',
-  'cinematography',
-  'producer',
-])
+const GENRE_CAPPED_LINKS: ReadonlySet<string> = new Set(['director', 'writer', 'cast', 'cinematography', 'producer'])
 
 const DOCUMENTARY = 'Documentary'
 
 /** Whether two films share an IMDb genre. A documentary and a film that is
  * not one share none, whatever else they share. A film without IMDb genres
  * shares one with any film: there is nothing to tell them apart. */
-export const sharesGenre = (
-  a: ReadonlyArray<string>,
-  b: ReadonlyArray<string>,
-): boolean => {
+export const sharesGenre = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean => {
   if (a.length === 0 || b.length === 0) return true
   if (a.includes(DOCUMENTARY) !== b.includes(DOCUMENTARY)) return false
   return a.some((genre) => b.includes(genre))
@@ -279,14 +252,8 @@ export const sharesGenre = (
  * Candidate with no IMDb genre in common with the seeds gives weak at most
  * (the Dono's decision of 2026-12-06, #535): Scorsese's music documentaries
  * said nothing to a light romance. `shares` is whether any seed shares one. */
-export const genreStrength = (
-  strength: Strength,
-  predicate: string,
-  shares: boolean,
-): Strength =>
-  shares || !GENRE_CAPPED_LINKS.has(predicate)
-    ? strength
-    : weaker(strength, 'weak')
+export const genreStrength = (strength: Strength, predicate: string, shares: boolean): Strength =>
+  shares || !GENRE_CAPPED_LINKS.has(predicate) ? strength : weaker(strength, 'weak')
 
 /** How many MovieLens raters a film has, and how many gave it 4+ (its base
  * rate, `altas_movielens`, #519). */
@@ -321,11 +288,7 @@ export const neighborStrength = (
   for (const [strength, minBase, lift] of steps) {
     // (both / base) / (high / rated) >= lift, in integers: the cuts
     // have two decimals at most.
-    if (
-      base >= minBase &&
-      100 * both * candidate.rated >=
-        Math.round(100 * lift) * base * candidate.high
-    ) {
+    if (base >= minBase && 100 * both * candidate.rated >= Math.round(100 * lift) * base * candidate.high) {
       return weaker(strength, ceiling)
     }
   }
@@ -351,11 +314,7 @@ export const MOVIELENS_TAG_MIN_USERS = 3
  * from 0.6 to 0.8; below 0.6 no Evidence. It is a model's guess, so it is
  * worth less than a count of users. */
 export const genomeStrength = (relevance: number): Strength | null =>
-  relevance >= 0.8
-    ? 'moderate'
-    : relevance >= GENOME_MIN_RELEVANCE
-      ? 'weak'
-      : null
+  relevance >= 0.8 ? 'moderate' : relevance >= GENOME_MIN_RELEVANCE ? 'weak' : null
 
 /** Below it, a Tag Genome relevance gives no Evidence (`genomeStrength`). */
 export const GENOME_MIN_RELEVANCE = 0.6
@@ -379,12 +338,7 @@ export const moodGenreStrength = (): Strength => 'weak'
  * and strong; a generic one is moderate. A review or tag the Pessoa wrote
  * is a specific Declarado. A Relato is one level below its Declarado. Both
  * drop one level after 2 years. */
-export const statedStrength = (
-  kind: 'stated' | 'report',
-  specific: boolean,
-  date: string,
-  today: string,
-): Strength => {
+export const statedStrength = (kind: 'stated' | 'report', specific: boolean, date: string, today: string): Strength => {
   let strength: Strength = specific ? 'strong' : 'moderate'
   if (kind === 'report') strength = weaken(strength)
   if (isOlderThan(date, STATED_YEARS, today)) strength = weaken(strength)
@@ -450,17 +404,10 @@ interface Day {
   readonly day: number
 }
 
-const isLeap = (year: number): boolean =>
-  year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+const isLeap = (year: number): boolean => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
 
 const daysIn = (year: number, month: number): number =>
-  month === 2
-    ? isLeap(year)
-      ? 29
-      : 28
-    : [4, 6, 9, 11].includes(month)
-      ? 30
-      : 31
+  month === 2 ? (isLeap(year) ? 29 : 28) : [4, 6, 9, 11].includes(month) ? 30 : 31
 
 /** Python's `date.fromisoformat` on the `YYYY-MM-DD` the engine stores; a
  * string that is not a date is Python's ValueError. */
@@ -484,11 +431,7 @@ const parseDay = (text: string): Day => {
 
 /** Whether `date` is more than `years` years before `today`. On 29 February,
  * the same day `years` back is the 28th when that year has no 29th. */
-export const isOlderThan = (
-  date: string,
-  years: number,
-  today: string,
-): boolean => {
+export const isOlderThan = (date: string, years: number, today: string): boolean => {
   const day = parseDay(date)
   const now = parseDay(today)
   const year = now.year - years
@@ -502,9 +445,7 @@ export const isOlderThan = (
   }
   return (
     day.year < limit.year ||
-    (day.year === limit.year &&
-      (day.month < limit.month ||
-        (day.month === limit.month && day.day < limit.day)))
+    (day.year === limit.year && (day.month < limit.month || (day.month === limit.month && day.day < limit.day)))
   )
 }
 
@@ -515,3 +456,109 @@ export const nominationStrength = (): Strength => 'strong'
 /** "na lista da Casa (Iara pôs)" (#502) says a member put the film there:
  * a fact of the Casa, as exact as an award. */
 export const householdListStrength = (): Strength => 'strong'
+
+// Evidência [Evidence]: the use of a Fato as a Motivo, with a Força and a Tipo (`evidencia/__init__.py`).
+//
+// The strength comes only from the ruler (`ruler.ts`). The recommendation signals make Evidence with a `base` (a
+// signed weight: positive for the film, negative against); its contribution to the order is `base` times the
+// strength's multiplier in `weights.toml`.
+
+export interface Evidence {
+  /** `null`: a film line (duration, rating...), about no Presente. */
+  readonly person: string | null
+  readonly filmId: string
+  readonly text: string
+  /** `null` only on a guess. */
+  readonly source: string | null
+  readonly date: string | null
+  readonly strength: Strength
+  readonly kind: Kind
+  readonly factId: string | null
+  readonly base: number
+  /** A Já visto [seen]: outside the diminishing return, always counts whole;
+   * its signal gives it a base of 0 (#996). */
+  readonly seen: boolean
+  /** `false`: only moves the order; a film with only this is still "só
+   * palpites". */
+  readonly countsAsFact: boolean
+  /** `false`: a pull with no line, such as a Tag do modelo's (#390); it
+   * moves the order and never shows. */
+  readonly shown: boolean
+  /** The elo [link] it goes through, the entity and the predicate
+   * ("cast:Q123"): the content path's Evidence; null for the rest. Only
+   * the strongest Evidence through an elo counts whole (#1535). */
+  readonly link: string | null
+}
+
+/** An Evidence; `seen` is false, `countsAsFact` and `shown` true and
+ * `link` null unless given. */
+export const makeEvidence = (
+  fields: Omit<Evidence, 'seen' | 'countsAsFact' | 'shown' | 'link'> &
+    Partial<Pick<Evidence, 'seen' | 'countsAsFact' | 'shown' | 'link'>>,
+): Evidence => ({
+  seen: false,
+  countsAsFact: true,
+  shown: true,
+  link: null,
+  ...fields,
+})
+
+/** What an Evidence adds to the order: `base` times the multiplier of its
+ * strength, or of `guess` for a guess. */
+export const contribution = (evidence: Evidence, weights: Pick<Weights, 'strength'>): number =>
+  evidence.base * weights.strength.multiplier[evidence.kind === 'guess' ? 'guess' : evidence.strength]
+
+/** An Evidence as the result prints it. */
+export interface EvidenceJson {
+  readonly person: string | null
+  readonly text: string
+  readonly source: string | null
+  readonly date: string | null
+  readonly strength: Strength
+  readonly kind: Kind
+  readonly factId: string | null
+  /** Rounded to 4 places. */
+  readonly contribution: number
+}
+
+export const evidenceToJson = (evidence: Evidence, weights: Pick<Weights, 'strength'>): EvidenceJson => ({
+  person: evidence.person,
+  text: evidence.text,
+  source: evidence.source,
+  date: evidence.date,
+  strength: evidence.strength,
+  kind: evidence.kind,
+  factId: evidence.factId,
+  contribution: pyRound(contribution(evidence, weights), 4),
+})
+
+/** The line of a Presente with no Fact about the film: a guess, the
+ * ruler's strength, adds 0. */
+export const withoutFact = (person: string, filmId: string): Evidence =>
+  makeEvidence({
+    person,
+    filmId,
+    text: 'sem fato',
+    source: null,
+    date: null,
+    strength: guessStrength(),
+    kind: 'guess',
+    factId: null,
+    base: 0,
+  })
+
+/** The film line of a Restrição the film passed: metadata that answers the
+ * request (duration, language, rating, trigger), the ruler's strength,
+ * adds 0. */
+export const requestLine = (filmId: string, text: string, source: string, date: string | null, factId: string): Evidence =>
+  makeEvidence({
+    person: null,
+    filmId,
+    text,
+    source,
+    date,
+    strength: requestMetadataStrength(),
+    kind: 'metadata',
+    factId,
+    base: 0,
+  })

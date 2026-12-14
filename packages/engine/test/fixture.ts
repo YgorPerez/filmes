@@ -15,7 +15,7 @@
 // test with `FILMES_TEST_STORES=all`. A test reads and writes the documents
 // behind the engine's back with `fixture.docs`, which works on either; one
 // about the folder or git itself goes in a file of the `git` project
-// (`data/git-folder.test.ts`), or is skipped on `sqlite`
+// (`data-store-git.test.ts`), or is skipped on `sqlite`
 // (`test.skipIf(onSqlite)`).
 
 import { execFileSync } from 'node:child_process'
