@@ -1,15 +1,23 @@
 // What the Histórico's forms post (`POST /historico/enviar`, #1743, map
 // #1740) and what the page hears back in its query: `?feito=` what was
-// done, or `?erro=` why not. A watch of the app is edited or removed by its
-// fato_id; a Diário entry became one (#1744). Shared by the page and the
+// done, or `?erro=` why not, and `?aviso=` when a change kept here did not
+// reach Trakt. An app watch (`origem=app`) is edited or removed by its
+// fato_id, and so is a watch her connected Trakt gave (`origem=trakt`,
+// #1745: only its day and Nota); a Diário entry became an app watch
+// (#1744). Shared by the page and the
 // server (`platform/history.ts`), so nothing here imports the engine.
 
 import { WATCH_TEXT_MAX } from './film-action'
-import { field, within } from './form-fields'
 import { dayOf } from './watch-day'
+import { field, oneOf, within } from './form-fields'
 
 export const HISTORY_PATH = '/historico'
 export const HISTORY_SEND_PATH = `${HISTORY_PATH}/enviar`
+
+/** Where an editable watch lives: her file's `## Já vistos` (a Diário
+ * entry too, #1744), or her connected Trakt (#1745). */
+export const HISTORY_ORIGINS = ['app', 'trakt'] as const
+export type HistoryOrigin = (typeof HISTORY_ORIGINS)[number]
 
 /** What the edit says of the watch; every field is sent, the form coming
  * prefilled. */
@@ -26,8 +34,13 @@ export type HistoryFields = {
 }
 
 export type HistoryPost =
-  | { kind: 'edit'; id: string; fields: HistoryFields }
-  | { kind: 'remove'; id: string }
+  | {
+      kind: 'edit'
+      origin: HistoryOrigin
+      id: string
+      fields: HistoryFields
+    }
+  | { kind: 'remove'; origin: HistoryOrigin; id: string }
 
 const FACT_ID = /^[a-z_]+:[\w-]+$/
 const RATING = /^(?:[1-9]|10)$/
@@ -57,15 +70,17 @@ function fieldsOf(form: FormData): HistoryFields | null {
 
 /** The post, or null when a field holds what the page never sends. */
 export function parseHistoryForm(form: FormData): HistoryPost | null {
+  const origin = oneOf(HISTORY_ORIGINS, field(form, 'origem'))
+  if (!origin) return null
   const id = idOf(field(form, 'id'))
   if (id === undefined) return null
   switch (form.get('acao')) {
     case 'editar': {
       const fields = fieldsOf(form)
-      return fields === null ? null : { kind: 'edit', id, fields }
+      return fields === null ? null : { kind: 'edit', origin, id, fields }
     }
     case 'apagar':
-      return { kind: 'remove', id }
+      return { kind: 'remove', origin, id }
     default:
       return null
   }
@@ -89,3 +104,15 @@ const HISTORY_REFUSALS = [
 ] as const
 export type HistoryRefusal = (typeof HISTORY_REFUSALS)[number]
 export const isHistoryRefusal = within(HISTORY_REFUSALS)
+
+/** Why a change kept here did not reach Trakt, in `?aviso=` (#1745):
+ * Trakt refused her grant (`reconectar`), or failed, did not take it or
+ * did not know the film (`trakt`). */
+const HISTORY_WARNINGS = ['trakt', 'reconectar'] as const
+export type HistoryWarning = (typeof HISTORY_WARNINGS)[number]
+export const isHistoryWarning = within(HISTORY_WARNINGS)
+
+/** The origin of an editable item, by its source; none for an import's
+ * other than Trakt's. */
+export const originOf = (kind: string): HistoryOrigin | null =>
+  kind === 'app' ? 'app' : kind === 'trakt' ? 'trakt' : null

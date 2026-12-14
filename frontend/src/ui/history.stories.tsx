@@ -4,7 +4,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within } from 'storybook/test'
 import { HistoryScreen, ProfileHistory } from './history'
 import { HISTORY } from './history.copy'
-import { HISTORY_CARDS } from './history.fixture'
+import { HISTORY_CARDS, historyCard } from './history.fixture'
 import { dark } from './ds/theme-decorators'
 
 const more = { more: fn(), loading: false, failed: false }
@@ -109,4 +109,40 @@ export const OnProfileOff: Story = {
       within(canvasElement).getByText(HISTORY.section.off),
     ).toBeVisible()
   },
+}
+
+/** A watch her connected Trakt gave (#1745): Editar asks only the day and
+ * the Nota, and says they change on Trakt too; Apagar says it leaves Trakt. */
+export const TraktWatch: Story = {
+  args: {
+    history: {
+      items: [
+        historyCard('trakt:1a2b3c4d5e6f', 'tt9000101', 'O Farol de Areia', {
+          year: 2012,
+          day: '2025-02-03',
+          source: { kind: 'trakt', name: 'Trakt de Ana', session: null },
+          rating: 9,
+          editable: true,
+        }),
+      ],
+      total: 1,
+      more: false,
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await expect(page.queryByText(HISTORY.readOnly('trakt'))).toBeNull()
+    await userEvent.click(page.getByText(HISTORY.edit.open))
+    await expect(page.getByDisplayValue('03/02/2025')).toBeVisible()
+    await expect(page.getByText(HISTORY.edit.traktHint)).toBeVisible()
+    await expect(page.queryByText(HISTORY.edit.forgot)).toBeNull()
+    await expect(page.queryByText(HISTORY.edit.text)).toBeNull()
+    await userEvent.click(page.getByText(HISTORY.remove.open))
+    await expect(page.getByText(HISTORY.remove.confirmTrakt)).toBeVisible()
+  },
+}
+
+/** Kept here, refused by Trakt: reconnect. */
+export const TraktRefused: Story = {
+  args: { notice: 'editado', warning: 'reconectar' },
 }

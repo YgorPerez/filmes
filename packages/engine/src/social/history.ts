@@ -130,7 +130,7 @@ export interface HistoryPage {
 /** Watches in a page when the request names no size. */
 export const HISTORY_PAGE_SIZE = 20
 
-const HISTORY_PAGE_MAX = 100
+export const HISTORY_PAGE_MAX = 100
 
 /** One Fato of a watch, as the read gives it. */
 interface Fact {

@@ -3,8 +3,11 @@ import { brDay } from '#/content/watch-day'
 import { WATCH_TEXT_MAX } from '#/content/film-action'
 import {
   HISTORY_SEND_PATH,
+  originOf,
   type HistoryNotice,
+  type HistoryOrigin,
   type HistoryRefusal,
+  type HistoryWarning,
 } from '#/content/history-form'
 import { titlePath } from '#/content/paths'
 import { watchPagePath } from '#/content/reaction-form'
@@ -35,7 +38,9 @@ import { YOU_BACK } from './tab-landings.copy'
 // hers: a watch of the app (a Diário entry became one, #1744) has Editar,
 // the form of its day, Nota, "já tinha visto", "o que achou", spoiler and
 // "só eu", and Apagar, which asks first, both in folds that work before
-// the JavaScript; an import's says where to change it. The Perfil shows
+// the JavaScript; a watch her connected Trakt gave (#1745) has the same
+// two, with only its day and Nota, and says the change goes to Trakt too;
+// another import's says where to change it. The Perfil shows
 // the same list, read-only, to whoever may see it. It grows as it scrolls,
 // a page of the engine's cursor at a time.
 
@@ -56,16 +61,19 @@ export function HistoryScreen({
   history,
   notice,
   refusal,
+  warning,
   more,
 }: {
   history: HistoryView | null
   notice?: HistoryNotice
   refusal?: HistoryRefusal
+  warning?: HistoryWarning
   more?: MorePages
 }) {
   return (
     <Screen title={HISTORY.title} lead={HISTORY.lead} back={YOU_BACK}>
       {notice && <Notice tone="ok">{HISTORY.notices[notice]}</Notice>}
+      {warning && <Alert>{HISTORY.warnings[warning]}</Alert>}
       {refusal && <Alert>{HISTORY.refusals[refusal]}</Alert>}
       <p className="text-meta text-ink-2">
         {HISTORY.register}{' '}
@@ -174,8 +182,8 @@ const titled = (item: HistoryCard) =>
   item.year === null ? item.title : `${item.title} (${item.year})`
 
 /** Where the title leads: on a Perfil, the watch's own page, where its
- * Curtidas and comments are (the Diário entry's it was, #1744, else her
- * film's mark, #1682); on her `/historico`, the film's page. */
+ * Curtidas and comments are (one that was a Diário entry's, else her film's mark,
+ * #1682); on her `/historico`, the film's page. */
 const hrefOf = (item: HistoryCard, handle: string | undefined) => {
   if (handle === undefined) return titlePath(item.film, item.kind)
   return watchPagePath(handle, item)
@@ -191,7 +199,7 @@ function HistoryRow({
   handle?: string
 }) {
   const href = hrefOf(item, handle)
-  const editable = item.editable && item.source.kind === 'app'
+  const origin = originOf(item.source.kind)
   return (
     <>
       {/* The title is the link a screen reader hears. */}
@@ -223,10 +231,10 @@ function HistoryRow({
         <Meta item={item} />
         <Said item={item} />
         {own &&
-          (editable ? (
+          (item.editable && origin !== null ? (
             <div className="flex flex-wrap items-start gap-2">
-              <EditFold item={item} />
-              <RemoveFold item={item} />
+              <EditFold item={item} origin={origin} />
+              <RemoveFold item={item} origin={origin} />
             </div>
           ) : (
             <p className="text-caption text-fg-2">
@@ -292,14 +300,17 @@ function Said({ item }: { item: HistoryCard }) {
 /** The hidden fields every form of a watch sends. */
 function Names({
   item,
+  origin,
   action,
 }: {
   item: HistoryCard
+  origin: HistoryOrigin
   action: 'editar' | 'apagar'
 }) {
   return (
     <>
       <input type="hidden" name="acao" value={action} />
+      <input type="hidden" name="origem" value={origin} />
       <input type="hidden" name="id" value={item.id} />
     </>
   )
@@ -312,8 +323,15 @@ const SUMMARY = buttonClass({
 })
 
 /** Editar: the watch's form, prefilled. */
-function EditFold({ item }: { item: HistoryCard }) {
+function EditFold({
+  item,
+  origin,
+}: {
+  item: HistoryCard
+  origin: HistoryOrigin
+}) {
   const { edit } = HISTORY
+  const trakt = origin === 'trakt'
   return (
     <details className="group w-full">
       <summary className={SUMMARY}>{edit.open}</summary>
@@ -324,7 +342,7 @@ function EditFold({ item }: { item: HistoryCard }) {
       >
         {(busy) => (
           <>
-            <Names item={item} action="editar" />
+            <Names item={item} origin={origin} action="editar" />
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-0 flex-1 basis-[200px]">
                 <TextField
@@ -338,9 +356,11 @@ function EditFold({ item }: { item: HistoryCard }) {
                   defaultValue={item.day === null ? '' : brDay(item.day)}
                 />
               </div>
-              <Option name="nao-lembro" defaultChecked={item.day === null}>
-                {edit.forgot}
-              </Option>
+              {!trakt && (
+                <Option name="nao-lembro" defaultChecked={item.day === null}>
+                  {edit.forgot}
+                </Option>
+              )}
             </div>
             <RatingScale
               name="nota"
@@ -350,31 +370,11 @@ function EditFold({ item }: { item: HistoryCard }) {
               }
               none={edit.noRating}
             />
-            <div className="self-start">
-              <Option name="revisto" defaultChecked={item.rewatch}>
-                {edit.rewatch}
-              </Option>
-            </div>
-            <TextArea
-              name="achou"
-              rows={3}
-              maxLength={WATCH_TEXT_MAX}
-              label={edit.text}
-              hint={edit.textHint}
-              defaultValue={item.text ?? ''}
-            />
-            <div className="flex flex-wrap gap-2">
-              <Option name="spoiler" defaultChecked={item.spoiler}>
-                {edit.spoiler}
-              </Option>
-              <Option
-                name="so-eu"
-                defaultChecked={item.visibility === 'private'}
-              >
-                {edit.onlyMe}
-              </Option>
-            </div>
-            <p className="text-caption text-fg-2">{edit.onlyMeHint}</p>
+            {trakt ? (
+              <p className="text-caption text-fg-2">{edit.traktHint}</p>
+            ) : (
+              <AppFields item={item} />
+            )}
             <div>
               <button
                 type="submit"
@@ -395,8 +395,46 @@ function EditFold({ item }: { item: HistoryCard }) {
   )
 }
 
+/** What only a watch of the app holds: "já tinha visto", "o que achou",
+ * its spoiler and "só eu". */
+function AppFields({ item }: { item: HistoryCard }) {
+  const { edit } = HISTORY
+  return (
+    <>
+      <div className="self-start">
+        <Option name="revisto" defaultChecked={item.rewatch}>
+          {edit.rewatch}
+        </Option>
+      </div>
+      <TextArea
+        name="achou"
+        rows={3}
+        maxLength={WATCH_TEXT_MAX}
+        label={edit.text}
+        hint={edit.textHint}
+        defaultValue={item.text ?? ''}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Option name="spoiler" defaultChecked={item.spoiler}>
+          {edit.spoiler}
+        </Option>
+        <Option name="so-eu" defaultChecked={item.visibility === 'private'}>
+          {edit.onlyMe}
+        </Option>
+      </div>
+      <p className="text-caption text-fg-2">{edit.onlyMeHint}</p>
+    </>
+  )
+}
+
 /** Apagar: opening the fold is the question, its button the yes. */
-function RemoveFold({ item }: { item: HistoryCard }) {
+function RemoveFold({
+  item,
+  origin,
+}: {
+  item: HistoryCard
+  origin: HistoryOrigin
+}) {
   const { remove } = HISTORY
   return (
     <details className="w-full">
@@ -408,8 +446,10 @@ function RemoveFold({ item }: { item: HistoryCard }) {
       >
         {(busy) => (
           <>
-            <Names item={item} action="apagar" />
-            <p className="text-body-m text-fg">{remove.confirm}</p>
+            <Names item={item} origin={origin} action="apagar" />
+            <p className="text-body-m text-fg">
+              {origin === 'trakt' ? remove.confirmTrakt : remove.confirm}
+            </p>
             <div>
               <button
                 type="submit"

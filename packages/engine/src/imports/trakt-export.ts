@@ -30,6 +30,8 @@ export interface TraktRow {
   readonly rating: number | null
   /** On the watchlist, not seen (#280). */
   readonly watchlist: boolean
+  /** A history row's id on Trakt, which removes that one play (#1745). */
+  readonly play?: bigint
 }
 
 // Python's `\d` is any decimal digit.
@@ -130,7 +132,14 @@ const rowsOf = (
     const at = item.get(field)
     const instant = typeof at === 'string' ? pyIsoInstantUtc(at) : null
     if (instant === null) throw invalid(`${where}: data inválida em ${field}`)
-    rows.push({ film, instant, rating, watchlist: field === 'listed_at' })
+    const play = item.get('id')
+    rows.push({
+      film,
+      instant,
+      rating,
+      watchlist: field === 'listed_at',
+      ...(field === 'watched_at' && typeof play === 'bigint' && { play }),
+    })
   })
   return rows
 }
