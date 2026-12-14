@@ -435,38 +435,46 @@ const collectionEvidence = Effect.fnUntraced(function* (
   }
 })
 
+const contentPaths = Effect.fnUntraced(function* (
+  round: Round,
+  person: string,
+) {
+  const { weights } = round
+  const scale = scaleOf(round, person)
+  const paths: LinkPath[] = []
+  const own = round.linkWeights?.get(person)
+
+  for (const [link, linkWeight] of Object.entries(weights.path.weight)) {
+    if (!isLink(link)) {
+      return yield* engineError(
+        'invalid_config',
+        `[path.weight] ${link}: o caminho de conteúdo não sabe redigir esse predicado`,
+      )
+    }
+    const weight = own?.[link] ?? linkWeight
+    if (weight === 0) continue
+    const path = {
+      round,
+      person,
+      scale,
+      link,
+      weight,
+      wording: WORDING[link],
+      entityLabel:
+        link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
+    }
+    paths.push(path)
+  }
+  return paths
+})
+
 export const content: Signal = {
   module: 'conteudo',
   forPerson: (round, person) =>
     Effect.gen(function* () {
-      const { weights } = round
-      const scale = scaleOf(round, person)
       const out: Evidence[] = []
       const seeds = new Map<string, Evidence>()
-      const paths: LinkPath[] = []
-      const own = round.linkWeights?.get(person)
-
-      for (const [link, linkWeight] of Object.entries(weights.path.weight)) {
-        if (!isLink(link)) {
-          return yield* engineError(
-            'invalid_config',
-            `[path.weight] ${link}: o caminho de conteúdo não sabe redigir esse predicado`,
-          )
-        }
-        const weight = own?.[link] ?? linkWeight
-        if (weight === 0) continue
-        const path = {
-          round,
-          person,
-          scale,
-          link,
-          weight,
-          wording: WORDING[link],
-          entityLabel:
-            link === 'genre' ? (round.genreLabel ?? labelAsIs) : labelAsIs,
-        }
-        paths.push(path)
-      }
+      const paths = yield* contentPaths(round, person)
       // Fetch links together but fold their evidence in vocabulary order.
       const links = yield* Effect.forEach(paths, linkEvidence, {
         concurrency: 'unbounded',

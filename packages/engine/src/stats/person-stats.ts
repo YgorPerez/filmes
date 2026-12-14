@@ -70,6 +70,19 @@ export type PersonStats = {
   readonly kind: StatsKind
 } & Effect.Success<ReturnType<typeof statsSections>>
 
+const reportTimes = (
+  report: ((name: string, ms: number) => void) | null,
+  times: ReadonlyMap<string, number>,
+  sections: string[],
+) => {
+  // Report in section order even when the reads finish together.
+  if (report)
+    for (const name of [...sections, 'shows']) {
+      const time = times.get(name)
+      if (time !== undefined) report(name, time)
+    }
+}
+
 /** Her set with no film, read from nothing: the film sections of a page
  * that counts only the Séries de TV, whose section reads her episodes. */
 const noFilms = (
@@ -133,12 +146,7 @@ export const statsSections = (
             report && ((name, ms) => times.set(name, ms)),
           ),
         )
-        // Report in section order even when the reads finish together.
-        if (report)
-          for (const name of [...Object.keys(sections), 'shows']) {
-            const time = times.get(name)
-            if (time !== undefined) report(name, time)
-          }
+        reportTimes(report, times, Object.keys(sections))
         const presence =
           kind === 'films'
             ? yield* timedPart('showsPresence', showsPresence(db, set))

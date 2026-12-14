@@ -826,6 +826,16 @@ const fill = (
     )
   })
 
+const oddsForFilm = Effect.fnUntraced(function* (r: Ranking, filmId: string) {
+  const round = r.shelf?.round ?? r.round
+  const odds = new Map<string, BetOdds>()
+  for (const person of r.options.attendees) {
+    const prediction = (yield* predictRatings(round, person)).get(filmId)
+    if (prediction !== undefined) odds.set(person, prediction)
+  }
+  return odds
+})
+
 /** The Aposta (#178): the films that may be the bet, with each
  * Presente's Nota prevista. */
 const betCandidates = (
@@ -844,14 +854,7 @@ const betCandidates = (
           !hasLittleEvidence(evidence, utilities, r.weights)
         )
           continue
-        const odds = new Map<string, BetOdds>()
-        for (const p of r.options.attendees) {
-          const prediction = (yield* predictRatings(
-            r.shelf?.round ?? r.round,
-            p,
-          )).get(film.id)
-          if (prediction !== undefined) odds.set(p, prediction)
-        }
+        const odds = yield* oddsForFilm(r, film.id)
         if (odds.size > 0) betOdds.set(film.id, { id: film.id, odds })
       }
     return betOdds
@@ -1646,6 +1649,49 @@ const rankWith = (
     return yield* finishRanking(r, signals, removed, warningsBefore)
   })
 
+const placedFilms = Effect.fnUntraced(function* (
+  r: Ranking,
+  finish: Finish,
+  placement: Placement,
+) {
+  const films: RecommendedFilm[] = []
+  const genres = r.shelf?.genres
+  if (genres) {
+    const missing = placement.placed
+      .map(([, item]) => item.id)
+      .filter((id) => !genres.has(id))
+    if (missing.length) {
+      const found = yield* headerGenres(r.db, missing)
+      for (const id of missing) genres.set(id, found.get(id) ?? [])
+    }
+  }
+  for (const [position, item] of placement.placed)
+    films.push(yield* recommendedFilm(r, finish, position, item, genres))
+  return films
+})
+
+const rankingWarnings = Effect.fnUntraced(function* (
+  r: Ranking,
+  finish: Finish,
+  films: readonly RecommendedFilm[],
+  removed: ReadonlyMap<string, RemovalCause>,
+) {
+  const { run, options } = r
+  for (const film of films) {
+    const off = offMoods(finish.moods, film.id)
+    if (off !== null && film.nominatedBy !== undefined)
+      yield* run.warn(
+        `${film.title} não é ${off}: entrou pela Indicação de ${nominatorNames(film.nominatedBy.map((p) => finish.names.get(p) ?? p))}.`,
+      )
+  }
+  for (const warning of r.asked.listWarnings(films.length, options.count))
+    yield* run.warn(warning)
+  if (options.regenerate !== undefined)
+    for (const [filmId, cause] of removed)
+      if (!isNew(options.regenerate, filmId))
+        yield* run.warn(keptWarning(options.regenerate, filmId, cause))
+})
+
 const finishRanking = (
   r: Ranking,
   signals: Effect.Success<ReturnType<typeof signalEvidence>>,
@@ -1654,7 +1700,7 @@ const finishRanking = (
   order?: ReturnType<typeof orderFilms>,
 ) =>
   Effect.gen(function* () {
-    const { db, options, run } = r
+    const { db, options } = r
     const { group, adjustment } = yield* satisfactionOf(r)
     const byRule = order ?? orderFilms(r, { ...signals, adjustment })
     const tagRemoved = yield* tagRemovals(r, adjustment, byRule.ordered)
@@ -1678,32 +1724,8 @@ const finishRanking = (
       cautiousBets: placement.cautiousBets,
       moods: signals.moods,
     }
-    const films: RecommendedFilm[] = []
-    const genres = r.shelf?.genres
-    if (genres) {
-      const missing = placement.placed
-        .map(([, item]) => item.id)
-        .filter((id) => !genres.has(id))
-      if (missing.length) {
-        const found = yield* headerGenres(db, missing)
-        for (const id of missing) genres.set(id, found.get(id) ?? [])
-      }
-    }
-    for (const [position, item] of placement.placed)
-      films.push(yield* recommendedFilm(r, finish, position, item, genres))
-    for (const film of films) {
-      const off = offMoods(signals.moods, film.id)
-      if (off !== null && film.nominatedBy !== undefined)
-        yield* run.warn(
-          `${film.title} não é ${off}: entrou pela Indicação de ${nominatorNames(film.nominatedBy.map((p) => finish.names.get(p) ?? p))}.`,
-        )
-    }
-    for (const warning of r.asked.listWarnings(films.length, options.count))
-      yield* run.warn(warning)
-    if (options.regenerate !== undefined)
-      for (const [filmId, cause] of removed)
-        if (!isNew(options.regenerate, filmId))
-          yield* run.warn(keptWarning(options.regenerate, filmId, cause))
+    const films = yield* placedFilms(r, finish, placement)
+    yield* rankingWarnings(r, finish, films, removed)
     return yield* recommendation(r, {
       films,
       removed,
@@ -1712,6 +1734,149 @@ const finishRanking = (
       tagRemoved,
     })
   })
+
+const meetsCatalogDefaults = (film: Candidate, defaults: Weights['catalog']) =>
+  film.kind === 'film' &&
+  film.votes >= defaults.min_votes &&
+  (film.imdbRating === null || film.imdbRating >= defaults.min_imdb_rating)
+
+const watchlistSelection = Effect.fnUntraced(function* (
+  connection: Connection,
+  listed: ReadonlySet<string>,
+  pool: ReadonlyMap<string, Candidate>,
+  weights: Weights,
+  defaults: Weights['catalog'],
+) {
+  if (!listed.size) return undefined
+  const films = new Map<string, Candidate>()
+
+  const same =
+    defaults.min_votes === weights.catalog.min_votes &&
+    defaults.min_imdb_rating === weights.catalog.min_imdb_rating
+  const source = same ? pool : yield* catalogFilms(connection, [...listed])
+  for (const id of [...listed].sort()) {
+    const film = source.get(id)
+    if (film && meetsCatalogDefaults(film, defaults)) films.set(id, film)
+  }
+  return { films, popular: [...films.keys()] }
+})
+
+const prepareShelves = Effect.fnUntraced(function* (
+  db: Connection,
+  options: RankOptions,
+  loaded: NonNullable<Parameters<typeof prepare>[2]>,
+  moods: readonly string[],
+  watchlist: CandidateSelection | undefined,
+) {
+  const prepareShelf = (mood?: string, selection?: CandidateSelection) =>
+    Effect.gen(function* () {
+      const constraints = yield* readConstraints({
+        unseen: true,
+        ...(mood && { onlyMoods: [mood] }),
+      })
+      return yield* prepare(
+        db,
+        {
+          ...options,
+          constraints,
+          ...(mood && { moods: [mood] }),
+          ...(selection && { selection }),
+        },
+        loaded,
+      )
+    })
+
+  const [base, climates, list] = yield* Effect.all(
+    [
+      prepareShelf(),
+      Effect.forEach(moods, (name) => prepareShelf(name), {
+        concurrency: 'unbounded',
+      }),
+      watchlist ? prepareShelf(undefined, watchlist) : Effect.undefined,
+    ],
+    { concurrency: 'unbounded' },
+  )
+  return { base, climates, list }
+})
+
+const shelfEvidence = Effect.fnUntraced(function* (
+  base: Ranking,
+  climates: readonly Ranking[],
+  list: Ranking | undefined,
+) {
+  const candidates = new Map(base.round.candidates)
+  for (const r of [...climates, list])
+    if (r) for (const [id, film] of r.round.candidates) candidates.set(id, film)
+  const round = { ...base.round, candidates }
+  const [shared, lines] = yield* Effect.all(
+    [
+      signalEvidence(round, true),
+      Effect.forEach(
+        climates,
+        (r) => Effect.forEach(r.round.moods, (m) => moodLines(r.round, m)),
+        { concurrency: 'unbounded' },
+      ),
+    ],
+    { concurrency: 'unbounded' },
+  )
+  const state: NonNullable<Ranking['shelf']> = {
+    round,
+    genres: new Map(),
+    utilities: new Map(),
+  }
+  const plain = orderFilms(
+    { ...base, shelf: state },
+    { ...shared, adjustment: new Map() },
+  )
+  return { shared, lines, state, plain }
+})
+
+const prepareShelfRanking = Effect.fnUntraced(function* (
+  connection: Connection,
+  person: string,
+  moods: readonly string[],
+  count: number,
+) {
+  const env = yield* Environment
+  const attendees = [person]
+  const { values, links } = yield* attendeeValues(attendees)
+  const weights = weightsWith(env.weights, values, 'film')
+  const pool = yield* chooseCandidates(connection, weights)
+  const db = batchReads(connection)
+  const [rows, scale] = yield* Effect.all(
+    [
+      db.all(
+        'SELECT DISTINCT filme_id FROM watchlist WHERE pessoa = ?',
+        person,
+      ),
+      readRatingScale(db, person, weights),
+    ],
+    { concurrency: 'unbounded' },
+  )
+  const scales = new Map([[person, scale]])
+  const listed = new Set(rows.map((row) => text(row, 'filme_id')))
+  const selection = yield* watchlistSelection(
+    connection,
+    listed,
+    pool,
+    weights,
+    env.weights.catalog,
+  )
+  const environment = { ...env, weights }
+  const { base, climates, list } = yield* prepareShelves(
+    db,
+    { attendees, count, linkWeights: links },
+    { pool, scales },
+    moods,
+    selection,
+  ).pipe(Effect.provideService(Environment, environment))
+  const { shared, lines, state, plain } = yield* shelfEvidence(
+    base,
+    climates,
+    list,
+  ).pipe(Effect.provideService(Environment, environment))
+  return { base, climates, list, shared, lines, state, plain, environment }
+})
 
 /** Prepare each shelf's restrictions separately (a Clima may lift a Veto).
  * The union pays for the personal evidence and predictions once. The
@@ -1723,99 +1888,8 @@ export const shelfRanker = (
   count: number,
 ) =>
   Effect.gen(function* () {
-    const env = yield* Environment
-    const attendees = [person]
-    const { values, links } = yield* attendeeValues(attendees)
-    const weights = weightsWith(env.weights, values, 'film')
-    const pool = yield* chooseCandidates(connection, weights)
-    const db = batchReads(connection)
-    const [rows, scale] = yield* Effect.all(
-      [
-        db.all(
-          'SELECT DISTINCT filme_id FROM watchlist WHERE pessoa = ?',
-          person,
-        ),
-        readRatingScale(db, person, weights),
-      ],
-      { concurrency: 'unbounded' },
-    )
-    const scales = new Map([[person, scale]])
-    const listed = new Set(rows.map((row) => text(row, 'filme_id')))
-    const films = new Map<string, Candidate>()
-    if (listed.size) {
-      const defaults = env.weights.catalog
-      const same =
-        defaults.min_votes === weights.catalog.min_votes &&
-        defaults.min_imdb_rating === weights.catalog.min_imdb_rating
-      const source = same ? pool : yield* catalogFilms(connection, [...listed])
-      for (const id of [...listed].sort()) {
-        const film = source.get(id)
-        if (
-          film?.kind === 'film' &&
-          film.votes >= defaults.min_votes &&
-          (film.imdbRating === null ||
-            film.imdbRating >= defaults.min_imdb_rating)
-        )
-          films.set(id, film)
-      }
-    }
-    const prepareShelf = (mood?: string, selection?: CandidateSelection) =>
-      Effect.gen(function* () {
-        const constraints = yield* readConstraints({
-          unseen: true,
-          ...(mood && { onlyMoods: [mood] }),
-        })
-        return yield* prepare(
-          db,
-          {
-            attendees,
-            count,
-            constraints,
-            linkWeights: links,
-            ...(mood && { moods: [mood] }),
-            ...(selection && { selection }),
-          },
-          { pool, scales },
-        )
-      })
-    const environment = { ...env, weights }
-    const [base, climates, list] = yield* Effect.all(
-      [
-        prepareShelf(),
-        Effect.forEach(moods, (name) => prepareShelf(name), {
-          concurrency: 'unbounded',
-        }),
-        listed.size
-          ? prepareShelf(undefined, { films, popular: [...films.keys()] })
-          : Effect.undefined,
-      ],
-      { concurrency: 'unbounded' },
-    ).pipe(Effect.provideService(Environment, environment))
-    const candidates = new Map(base.round.candidates)
-    for (const r of [...climates, list])
-      if (r)
-        for (const [id, film] of r.round.candidates) candidates.set(id, film)
-    const round = { ...base.round, candidates }
-    const [shared, lines] = yield* Effect.all(
-      [
-        signalEvidence(round, true),
-        Effect.forEach(
-          climates,
-          (r) => Effect.forEach(r.round.moods, (m) => moodLines(r.round, m)),
-          { concurrency: 'unbounded' },
-        ),
-      ],
-      { concurrency: 'unbounded' },
-    ).pipe(Effect.provideService(Environment, environment))
-    const state: NonNullable<Ranking['shelf']> = {
-      round,
-      genres: new Map(),
-      utilities: new Map(),
-    }
-    const plain = orderFilms(
-      { ...base, shelf: state },
-      { ...shared, adjustment: new Map() },
-    )
+    const { base, climates, list, shared, lines, state, plain, environment } =
+      yield* prepareShelfRanking(connection, person, moods, count)
     return (
       key: 'for_you' | 'mood' | 'watchlist' | 'bet',
       skip: ReadonlySet<string>,

@@ -188,72 +188,96 @@ interface CatalogDetails extends Omit<FilmDetails, 'cast'> {
   readonly cast: ReadonlyArray<DetailEntity>
 }
 
-const catalogDetails = (
+const within = 'IN (SELECT value FROM json_each(?))'
+
+const detailRatings = Effect.fnUntraced(function* (
   db: Connection,
   films: readonly string[],
-  labels: TagLabels,
-) =>
-  Effect.gen(function* () {
-    const ids = JSON.stringify(films)
-    const within = 'IN (SELECT value FROM json_each(?))'
-    const info = byFilm(
-      yield* db.all(
-        `SELECT f.id AS filme_id, f.duracao_min,
+) {
+  const ratings = byFilm(
+    yield* db.all(
+      `SELECT filme_id,rotulo FROM classificacoes WHERE filme_id ${within} AND propriedade = ?`,
+      JSON.stringify(films),
+      CLASSIND,
+    ),
+  )
+  const convert = yield* convertedRatings(
+    db,
+    films.filter((id) => ageRatingOf(ratings.get(id) ?? []) === null),
+  )
+  return (film: string) => {
+    const ageRating = ageRatingOf(ratings.get(film) ?? [])
+    const converted = ageRating === null ? convert(film) : null
+    return {
+      ageRating,
+      ageRatingSource: ageRating === null ? null : 'Wikidata',
+      ...(converted !== null && { convertedRating: converted }),
+    } as const
+  }
+})
+
+const detailRows = Effect.fnUntraced(function* (
+  db: Connection,
+  films: readonly string[],
+) {
+  const ids = JSON.stringify(films)
+  const info = byFilm(
+    yield* db.all(
+      `SELECT f.id AS filme_id, f.duracao_min,
       EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id=f.id) AS genome
       FROM filmes f WHERE f.id ${within}`,
-        ids,
-      ),
-    )
-    const predicates = Object.keys(ROLES)
-    const roles = byFilm(
-      yield* db.all(
-        `SELECT DISTINCT a.filme_id, a.predicado, e.id, ${LABEL} AS name
+      ids,
+    ),
+  )
+  const predicates = Object.keys(ROLES)
+  const roles = byFilm(
+    yield* db.all(
+      `SELECT DISTINCT a.filme_id, a.predicado, e.id, ${LABEL} AS name
        FROM arestas a JOIN entidades e ON e.id = a.entidade_id
        LEFT JOIN rotulos_wikidata r ON r.item = e.id
        WHERE a.filme_id ${within} AND a.predicado IN (${predicates.map(() => '?').join(', ')})
        ORDER BY name, e.id`,
-        ids,
-        ...predicates,
-      ),
-    )
-    const principals = byFilm(
-      yield* db.all(
-        `SELECT c.filme_id,e.id, ${LABEL} AS name
+      ids,
+      ...predicates,
+    ),
+  )
+  const principals = byFilm(
+    yield* db.all(
+      `SELECT c.filme_id,e.id, ${LABEL} AS name
        FROM elenco_principal_imdb c
        JOIN atores_imdb a ON a.imdb = c.ator_imdb
        JOIN entidades e ON e.id = a.item
        LEFT JOIN rotulos_wikidata r ON r.item = e.id
        WHERE c.filme_id ${within}
        ORDER BY c.ordem, e.id`,
-        ids,
-      ),
-    )
-    const languages = byFilm(
-      yield* db.all(
-        `SELECT DISTINCT i.filme_id,i.idioma_id AS id,
+      ids,
+    ),
+  )
+  const languages = byFilm(
+    yield* db.all(
+      `SELECT DISTINCT i.filme_id,i.idioma_id AS id,
          COALESCE(NULLIF(r.pt, ''), NULLIF(r.en, ''), NULLIF(r.mul, ''), i.rotulo) AS name
        FROM idiomas_originais i LEFT JOIN rotulos_wikidata r ON r.item = i.idioma_id
        WHERE i.filme_id ${within}
        ORDER BY name, id`,
-        ids,
-      ),
-    )
-    const ratings = byFilm(
-      yield* db.all(
-        `SELECT filme_id,rotulo FROM classificacoes WHERE filme_id ${within} AND propriedade = ?`,
-        ids,
-        CLASSIND,
-      ),
-    )
-    const convert = yield* convertedRatings(
-      db,
-      films.filter((id) => ageRatingOf(ratings.get(id) ?? []) === null),
-    )
-    const genome = films.filter((id) => info.get(id)?.[0]?.['genome'])
-    const others = films.filter((id) => !info.get(id)?.[0]?.['genome'])
-    const tags = byFilm(
-      yield* db.all(
-        `
+      ids,
+    ),
+  )
+  const ratingFor = yield* detailRatings(db, films)
+  return { info, roles, principals, languages, ratingFor }
+})
+
+const detailTags = Effect.fnUntraced(function* (
+  db: Connection,
+  films: readonly string[],
+  info: ReturnType<typeof byFilm>,
+  labels: TagLabels,
+) {
+  const genome = films.filter((id) => info.get(id)?.[0]?.['genome'])
+  const others = films.filter((id) => !info.get(id)?.[0]?.['genome'])
+  const tags = byFilm(
+    yield* db.all(
+      `
       SELECT p.filme_id,p.tag,p.posicao FROM posicoes_das_tags p
       JOIN genoma g ON g.filme_id=p.filme_id AND g.tag=p.tag
       WHERE p.fonte='genoma' AND p.filme_id ${within} AND g.relevancia>=?
@@ -262,24 +286,43 @@ const catalogDetails = (
       JOIN tags_movielens t ON t.filme_id=p.filme_id AND t.tag=p.tag
       WHERE p.fonte='tags_movielens' AND p.filme_id ${within} AND t.usuarios>=?
       ORDER BY 3,2`,
-        JSON.stringify(genome),
-        GENOME_MIN_RELEVANCE,
-        JSON.stringify(others),
-        MOVIELENS_TAG_MIN_USERS,
-      ),
-    )
-    const missing = others.filter((id) => !tags.has(id))
-    const keywords = byFilm(
-      missing.length === 0
-        ? []
-        : yield* db.all(
-            `SELECT k.filme_id,k.palavra AS tag FROM palavras_chave_tmdb k
+      JSON.stringify(genome),
+      GENOME_MIN_RELEVANCE,
+      JSON.stringify(others),
+      MOVIELENS_TAG_MIN_USERS,
+    ),
+  )
+  const missing = others.filter((id) => !tags.has(id))
+  const keywords = byFilm(
+    missing.length === 0
+      ? []
+      : yield* db.all(
+          `SELECT k.filme_id,k.palavra AS tag FROM palavras_chave_tmdb k
        JOIN palavras_tmdb_no_catalogo r ON r.palavra = k.palavra
        WHERE k.filme_id ${within} ORDER BY r.raridade DESC,k.palavra`,
-            JSON.stringify(missing),
-          ),
+          JSON.stringify(missing),
+        ),
+  )
+  const keyword = keywordLabeller(labels)
+  return (film: string) => {
+    const own = tags.get(film) ?? []
+    return own.length
+      ? tagsOf(own, (tag) => labels.labels.get(tag.toLowerCase()))
+      : tagsOf(keywords.get(film) ?? [], keyword)
+  }
+})
+
+const catalogDetails = (
+  db: Connection,
+  films: readonly string[],
+  labels: TagLabels,
+) =>
+  Effect.gen(function* () {
+    const { info, roles, principals, languages, ratingFor } = yield* detailRows(
+      db,
+      films,
     )
-    const keyword = keywordLabeller(labels)
+    const tagsFor = yield* detailTags(db, films, info, labels)
     const extras = yield* storedExtras(db, films)
     return yield* Effect.forEach(films, (film) =>
       Effect.gen(function* () {
@@ -289,12 +332,9 @@ const catalogDetails = (
             'unknown_target',
             `${film} não está no Catálogo`,
           )
-        const own = tags.get(film) ?? []
         const minutes = numOrNull(row, 'duracao_min')
         const edges = edgesOf(roles.get(film) ?? [])
         const role = (name: Role) => edges.get(name) ?? []
-        const ageRating = ageRatingOf(ratings.get(film) ?? [])
-        const converted = ageRating === null ? convert(film) : null
         const details: CatalogDetails = {
           id: film,
           runtime: minutes ? sessionDuration(minutes) : null,
@@ -310,12 +350,8 @@ const catalogDetails = (
             music: role('music'),
           },
           cast: castOf(principals.get(film) ?? [], role('cast')),
-          ageRating,
-          ageRatingSource: ageRating === null ? null : 'Wikidata',
-          ...(converted !== null && { convertedRating: converted }),
-          tags: own.length
-            ? tagsOf(own, (tag) => labels.labels.get(tag.toLowerCase()))
-            : tagsOf(keywords.get(film) ?? [], keyword),
+          ...ratingFor(film),
+          tags: tagsFor(film),
           backdrop: null,
           attributions: [],
         }
