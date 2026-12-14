@@ -14,7 +14,7 @@
     "gitForks": 0
   },
   "gallery": {
-    "filmesQueries": 6,
+    "filmesQueries": 5,
     "rowsReturned": 63,
     "usersOpens": 0,
     "usersQueries": 4,
@@ -45,7 +45,7 @@
     "filmesQueries": 0,
     "rowsReturned": 0,
     "usersOpens": 0,
-    "usersQueries": 8,
+    "usersQueries": 5,
     "gitForks": 0
   }
 }
