@@ -1,3 +1,4 @@
+import { AppLink } from './button'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Poster } from './poster'
@@ -72,14 +73,14 @@ function Score({
   )
   if (!href) return <div className="flex flex-col">{body}</div>
   return (
-    <a
+    <AppLink
       href={href}
       target="_blank"
       rel="noopener noreferrer"
       className="-m-1 flex min-h-11 flex-col rounded-sm p-1 text-fg no-underline hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
       {body}
-    </a>
+    </AppLink>
   )
 }
 

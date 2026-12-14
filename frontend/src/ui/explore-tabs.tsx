@@ -1,8 +1,16 @@
+import { AppLink } from './ds/button'
 import { ARRIVALS_PATH } from '#/content/arrivals'
 import { GALLERY_PATH } from '#/content/gallery-search'
 import { RELEASES_PATH } from '#/content/releases-address'
 import { cx } from './ds/cx'
-import { EXPLORE_TABS } from './explore-tabs.copy'
+
+const EXPLORE_TABS = {
+  title: 'Explorar',
+  label: 'O que explorar',
+  catalog: 'Catálogo',
+  releases: 'Lançamentos',
+  arrivals: 'Chegou',
+} as const
 
 // Explorar's head (#1478): the tab's title and its three views, Catálogo
 // (the Galeria's grid), Lançamentos and Chegou, as underlined tabs. Each is
@@ -10,7 +18,7 @@ import { EXPLORE_TABS } from './explore-tabs.copy'
 // `aria-current` and its velvet rule, not by tone alone. Chegou only when
 // one of her Casas has Serviços (#1419).
 
-export type ExploreView = 'catalog' | 'releases' | 'arrivals'
+type ExploreView = 'catalog' | 'releases' | 'arrivals'
 
 export function ExploreTabs({
   current,
@@ -43,7 +51,7 @@ export function ExploreTabs({
         className="flex gap-5 border-b border-line"
       >
         {views.map(({ view, href, label }) => (
-          <a
+          <AppLink
             key={view}
             href={href}
             aria-current={view === current ? 'page' : undefined}
@@ -55,7 +63,7 @@ export function ExploreTabs({
             )}
           >
             {label}
-          </a>
+          </AppLink>
         ))}
       </nav>
     </header>

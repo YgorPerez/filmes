@@ -1,3 +1,13 @@
+import type { ModerationActionCommand } from '#/content/social-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+} from './form-post'
 // Moderação on the app (#604, map #459, the engine's #603): the forms of
 // `/moderacao/acao` (a Denúncia and a Bloqueio from a Perfil, Desbloquear
 // in Meu gosto, and the admins' Ocultar, Manter and Ocultar perfil in
@@ -32,7 +42,6 @@ import {
   type ModerationRefusal,
 } from '#/content/moderation-form'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 
 /** What Moderação needs of the logged-in Dono: her Pessoa, and whether
  * admin. */
@@ -100,7 +109,7 @@ export const blockedPage = async (moderation: Moderation) =>
 
 /** The Perfil at `handle` as `viewer` sees it; null when she does not see
  * it (closed, hidden, blocked, unknown) or the engine cannot answer. */
-export async function profilePage(
+export async function moderatedProfilePage(
   moderation: Moderation,
   handle: string,
   viewer: string | null,
@@ -177,19 +186,19 @@ async function run(
  * what it did. Only a Dono, from a form of this site; the admins' answers
  * only an admin. */
 export async function moderationAction(
-  request: Request,
+  request: ModerationActionCommand,
   owner: Moderator | null,
   moderation: Moderation,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.data
   const action = parseModeration(form)
   const back = moderationBack(form)
-  if (action === undefined) return seeOther(`${back}?moderacao-erro=pedido`)
+  if (action === undefined) return destination(`${back}?moderacao-erro=pedido`)
   if (('id' in action || action.kind === 'hide-target') && !poster.admin)
-    return new Response('Só para admin', { status: 403 })
+    return rejected('Só para admin', 403)
   const answer: Answer =
     action.kind === 'block' || action.kind === 'unblock'
       ? { to: BLOCKED, notice: NOTICES[action.kind] }
@@ -201,10 +210,12 @@ export async function moderationAction(
             action.target.startsWith('comment:') && { hash: '#comentarios' }),
         }
   const done = await run(moderation, action)
-  if (done === 'gone') return seeOther(`${back}?moderacao-erro=sumiu`)
+  if (done === 'gone') return destination(`${back}?moderacao-erro=sumiu`)
   if (done.exitCode !== 0)
-    return seeOther(`${back}?moderacao-erro=${refusalOf(done)}`)
-  return seeOther(`${answer.to}?moderacao=${answer.notice}${answer.hash ?? ''}`)
+    return destination(`${back}?moderacao-erro=${refusalOf(done)}`)
+  return destination(
+    `${answer.to}?moderacao=${answer.notice}${answer.hash ?? ''}`,
+  )
 }
 
 // --- the app's -----------------------------------------------------------------
@@ -212,8 +223,10 @@ export async function moderationAction(
 const appModeration = () => moderationFromEngine(appEngine())
 
 /** The form's route for the app: the logged-in Dono, the process's engine. */
-export const serveModerationAction = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveModerationAction = async (
+  request: ModerationActionCommand,
+) => {
+  const { owner, origin } = await identity(request.http)
   return moderationAction(request, owner, appModeration(), origin)
 }
 
@@ -225,4 +238,4 @@ export const appBlocked = () => blockedPage(appModeration())
 
 /** A Perfil for the app, as `viewer` sees it. */
 export const appProfile = (handle: string, viewer: string | null) =>
-  profilePage(appModeration(), handle, viewer)
+  moderatedProfilePage(appModeration(), handle, viewer)

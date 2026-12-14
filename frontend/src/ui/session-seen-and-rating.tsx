@@ -1,13 +1,14 @@
+import { controlValues } from './control-values'
 import { useState } from 'react'
 import {
   MAX_CHILD_AGE,
   UNSEEN_SHOWN,
   type SessionRequestForm,
 } from '#/content/session-request'
-import type { ChildPerson } from './youngest-present'
-import { ChildSelect } from './present-child'
-import { RatingElsewhere, SeenAndRating } from './seen-and-rating'
-import { SESSIONS } from './sessions.copy'
+import type { ChildPerson } from './new-session-draft'
+import { ChildSelect } from './new-session'
+import { RatingElsewhere, SeenAndRating } from './list-filters'
+import { SESSIONS } from './session-actions'
 
 // The Sessão's "Já vi?" and "Classificação" (#1294), the Galeria's block
 // in Ajustar's Filtros: "Só filmes que ninguém viu" as a choice of two
@@ -56,8 +57,10 @@ export function SessionSeenAndRating({
   )
   const { form } = SESSIONS
   return (
-    <>
-      {seen && <input type="hidden" name={UNSEEN_SHOWN} value="sim" />}
+    <div
+      className="contents"
+      ref={seen ? controlValues({ [UNSEEN_SHOWN]: 'sim' }) : undefined}
+    >
       <SeenAndRating
         seen={
           seen
@@ -87,6 +90,6 @@ export function SessionSeenAndRating({
           ) : null
         }
       />
-    </>
+    </div>
   )
 }

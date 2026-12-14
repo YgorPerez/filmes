@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { openStorage } from './billboard-marks'
 import { buttonVariants } from './session-actions'
-import { Alert } from './kit/status'
+import { Alert } from './ds/status'
 import {
   pushPermission,
   PushError,
@@ -11,8 +11,8 @@ import {
   turnOnForLink,
   type PushLink,
 } from './push-client'
-import { PUSH_OFFER as COPY } from './push-offer.copy'
-import { BusyLabel } from './kit/busy-label'
+import { PUSH_OFFER as COPY } from './account-labels'
+import { BusyLabel } from './ds/busy-label'
 
 // The Session link's "Quer um lembrete amanhã pra dar a nota?" (#583, map
 // #457): after a Presente sends her Votos and on Hoje é este. "Quero" asks
@@ -35,7 +35,7 @@ type PanelProps = {
 }
 
 /** The card as it shows a state; `PushOffer` runs it. */
-export function PushOfferPanel({ state, failure, onYes, onLater }: PanelProps) {
+function PushOfferPanel({ state, failure, onYes, onLater }: PanelProps) {
   return (
     <aside
       aria-labelledby="lembrete-amanha"

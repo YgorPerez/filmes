@@ -464,7 +464,7 @@ const visibleRows = (rule: Visibility, viewer: string) =>
     const people = JSON.stringify(followed)
     const sessions = yield* sessionFacts(people)
     const watches = yield* Effect.forEach(followed, (owner) =>
-      Effect.map(historyWithFacts(owner, viewer), (items) =>
+      Effect.map(historyWithFacts(owner, rule), (items) =>
         watchRows(rule, owner, items, sessions),
       ),
     )
@@ -476,12 +476,26 @@ const visibleRows = (rule: Visibility, viewer: string) =>
     )
   })
 
-/** Her name, for each Pessoa of the page. */
-const personOf = (handle: string) =>
+/** Her name. */
+const personOf = (
+  handle: string,
+): Effect.Effect<FeedPerson, EngineError, DataStore | Environment> =>
   Effect.map(readPersonBySlug(handle), (person) => ({
     handle,
     name: person.name,
   }))
+
+/** Her name, for each unique Pessoa of the page. */
+const peopleBySlug = (handles: readonly string[]) =>
+  Effect.map(
+    Effect.forEach([...new Set(handles)], (handle) =>
+      Effect.map(personOf(handle), (person): [string, FeedPerson] => [
+        handle,
+        person,
+      ]),
+    ),
+    (entries) => new Map(entries),
+  )
 
 /** A page of the viewer's Feed: the items after `before`, newest first.
  * Items on the same day keep one order, so paging never repeats nor skips
@@ -504,9 +518,12 @@ export const feed = (
     const after =
       before === undefined ? rows : rows.filter((row) => row.key < before)
     const page = after.slice(0, limit)
+    const people = yield* peopleBySlug(page.map((row) => row.owner))
     return {
       items: yield* Effect.forEach(page, (row) =>
-        Effect.flatMap(personOf(row.owner), row.build),
+        row.build(
+          people.get(row.owner) ?? { handle: row.owner, name: row.owner },
+        ),
       ),
       next: after.length > limit ? (page.at(-1)?.key ?? null) : null,
     }

@@ -6,7 +6,7 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import type { MyPrograms } from '#/platform/programs'
 import { ProgramList } from './programs'
-import { PROGRAMS } from './programs.copy'
+import { PROGRAMS } from './session-actions'
 
 afterEach(cleanup)
 
@@ -64,7 +64,9 @@ describe('ProgramList', () => {
       nome: 'Sexta com a Iara',
     })
   })
+})
 
+describe('ProgramList ownership', () => {
   it("says whose each is: the app's, the app's she changed, or hers", () => {
     render(
       <ProgramList
@@ -105,7 +107,9 @@ describe('ProgramList', () => {
       }),
     ).toBeTruthy()
   })
+})
 
+describe('ProgramList restore and empty state', () => {
   it('offers Restaurar padrões only once she changed one of the app’s', () => {
     render(<ProgramList programs={mine()} />)
     expect(

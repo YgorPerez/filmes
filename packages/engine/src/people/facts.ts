@@ -216,7 +216,7 @@ const insertFrontmatter = (db: Connection, person: Person) =>
     const slug = person.slug
     yield* db.run(
       'INSERT INTO pessoas (slug, nome, dono) VALUES (?, ?, ?) ' +
-        'ON CONFLICT (slug) DO UPDATE SET nome = excluded.nome, dono = excluded.dono',
+        'ON CONFLICT (slug) DO UPDATE SET nome = excluded.nome, dono = excluded.dono WHERE nome IS NOT excluded.nome OR dono IS NOT excluded.dono',
       slug,
       person.name,
       person.owner ? 1 : 0,

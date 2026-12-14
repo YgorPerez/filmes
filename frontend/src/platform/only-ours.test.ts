@@ -43,7 +43,7 @@ async function engineWithServices(fixture: Fixture): Promise<Engine> {
 }
 
 const form = (fields: [string, string][]) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
   return body
 }

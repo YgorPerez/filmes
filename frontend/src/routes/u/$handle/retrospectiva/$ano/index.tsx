@@ -5,10 +5,9 @@ import {
   readPublicYearInReviewPage,
   readSiteOrigin,
 } from '#/content/public-stats'
-import { kindSearch, searchKind } from '#/content/stats'
-import { pathYear } from '#/content/year-in-review'
-import { YEAR_IN_REVIEW_CARD } from '#/ui/year-in-review-card.copy'
-import { PublicYearInReviewScreen } from '#/ui/public-year-in-review'
+import { kindSearch, searchKind, pathYear } from '#/content/stats'
+import { yearInReviewTitle } from '#/ui/page-title'
+import { PublicYearInReviewScreen } from '#/ui/public-stats'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { pendingShape } from '#/ui/page-pending'
 
@@ -35,10 +34,7 @@ export const Route = createFileRoute('/u/$handle/retrospectiva/$ano/')({
         ? [
             {
               property: 'og:title',
-              content: YEAR_IN_REVIEW_CARD.share.title(
-                review.name,
-                review.year,
-              ),
+              content: yearInReviewTitle(review.name, review.year),
             },
             {
               property: 'og:image',

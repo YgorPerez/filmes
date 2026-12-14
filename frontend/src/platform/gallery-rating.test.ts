@@ -1,3 +1,5 @@
+import { rateModeInput } from '#/content/taste-inputs'
+import { command } from '../../test/domain-command'
 // The Galeria's rating mode (#569) on the real engine fixture: whose taste
 // the logged-in Dono rates, the films that Pessoa has not seen, and Pronto,
 // which writes her Notas and her "Vi, sem nota" in one commit.
@@ -7,7 +9,7 @@ import { join } from 'node:path'
 import { makeEngine, type Engine } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import type { RatingModeSearch } from '#/content/gallery-rating'
+import type { RatingModeSearch } from '#/content/gallery-search'
 import { rateModeAction, ratingModePage, type Viewer } from './gallery-rating'
 
 const BRUNO: Viewer = {
@@ -24,11 +26,10 @@ const post = (
   fields: Record<string, string>,
   origin = ORIGIN,
 ) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/galeria/avaliar/enviar?${query}`, {
-    method: 'POST',
-    body,
+  const body = new URLSearchParams(fields)
+  return command(rateModeInput, {
+    search: new URL(`${ORIGIN}/galeria/avaliar/enviar?${query}`).searchParams,
+    fields: body,
     headers: { origin },
   })
 }
@@ -136,8 +137,8 @@ describe('Pronto in the rating mode', () => {
       ),
     )
 
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe(
       '/galeria/avaliar?genero=Drama&pessoa=teo&feito=2&vistos=1',
     )
     expect(git('log', '--format=%an|%s').trim().split('\n')).toEqual([
@@ -167,13 +168,9 @@ describe('Pronto in the rating mode, refused', () => {
         ]),
       )
 
-      expect(dono.headers.get('Location')).toBe(
-        '/galeria/avaliar?pessoa=vera&erro=dono',
-      )
-      expect(empty.headers.get('Location')).toBe(
-        '/galeria/avaliar?pessoa=teo&erro=pedido',
-      )
-      expect(nobody.headers.get('Location')).toBe('/entrar')
+      expect(dono.to).toBe('/galeria/avaliar?pessoa=vera&erro=dono')
+      expect(empty.to).toBe('/galeria/avaliar?pessoa=teo&erro=pedido')
+      expect(nobody.to).toBe('/entrar')
       expect(
         readFileSync(join(fixture.data, 'people', 'vera.md'), 'utf8'),
       ).not.toContain('Pequenos Milagres')

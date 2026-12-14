@@ -1,3 +1,4 @@
+import { AppLink } from './button'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Icon } from './icons'
@@ -50,7 +51,7 @@ export function FilmRow({
     )
   return (
     <div className={row}>
-      <a
+      <AppLink
         href={href}
         className="flex min-w-0 flex-1 items-start gap-3 rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
       >
@@ -62,7 +63,7 @@ export function FilmRow({
             className="shrink-0 self-center text-fg-2"
           />
         )}
-      </a>
+      </AppLink>
       {end && <div className="shrink-0 self-center">{end}</div>}
     </div>
   )

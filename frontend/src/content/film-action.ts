@@ -1,10 +1,11 @@
+import type { FilmActionInput } from '#/content/catalog-inputs'
 // What the film page's forms ask (`POST /filme/<id>/acao`, #473) and what
 // the page hears back in its query: `?feito=<notice>` or `?erro=<refusal>`.
 // Shared by the page and the server (`platform/film-actions.ts`), so nothing
 // here imports the engine.
 
 import { dayOf } from './watch-day'
-import { field, oneOf, within } from './form-fields'
+import { oneOf, within } from './form-fields'
 
 const FILM_ACTIONS = [
   'nota',
@@ -90,28 +91,28 @@ export const VETO_OFFER_MAX = 3
 const RATING = /^(?:[1-9]|10)$/
 const FACT_ID = /^[a-z_]+:[\w-]+$/
 
-type Reader = (form: FormData) => FilmAction | null
+type Reader = (form: FilmActionInput) => FilmAction | null
 
 const READERS: Record<(typeof FILM_ACTIONS)[number], Reader> = {
   nota: (form) => {
-    const rating = field(form, 'nota')
-    const replaces = field(form, 'substitui')
+    const rating = form.rating?.trim() || undefined
+    const replaces = form.replaces?.trim() || undefined
     if (!rating || !RATING.test(rating)) return null
     if (replaces !== undefined && !FACT_ID.test(replaces)) return null
     return { kind: 'rate', rating: Number(rating), replaces }
   },
   vetar: (form) => ({
     kind: 'veto',
-    text: field(form, 'texto') ?? NEVER_AGAIN,
+    text: form.text?.trim() || NEVER_AGAIN,
   }),
   'remover-veto': (form) => {
-    const id = field(form, 'id')
+    const id = form.id?.trim() || undefined
     return id && FACT_ID.test(id) ? { kind: 'unveto', id } : null
   },
   declarar: (form) => {
-    const text = field(form, 'texto')
-    const side = oneOf(STATEMENT_SIDES, field(form, 'lado'))
-    const replaces = field(form, 'substitui')
+    const text = form.text?.trim() || undefined
+    const side = oneOf(STATEMENT_SIDES, form.side?.trim() || undefined)
+    const replaces = form.replaces?.trim() || undefined
     if (!text || !side) return null
     if (replaces !== undefined && !FACT_ID.test(replaces)) return null
     return {
@@ -124,29 +125,29 @@ const READERS: Record<(typeof FILM_ACTIONS)[number], Reader> = {
   'quero-ver': () => ({ kind: 'want' }),
   'tirar-da-lista': () => ({ kind: 'unwant' }),
   vez: (form) => {
-    const id = field(form, 'id')
+    const id = form.id?.trim() || undefined
     if (!id || !FACT_ID.test(id)) return null
-    const typed = field(form, 'dia')
+    const typed = form.day?.trim() || undefined
     const day = typed === undefined ? TODAY : dayOf(typed)
     if (day === undefined) return null
-    const text = field(form, 'achou') ?? null
+    const text = form.thought?.trim() || null
     if (text !== null && text.length > WATCH_TEXT_MAX) return null
     return {
       kind: 'watch',
       id,
-      watched: form.get('nao-lembro') === null ? day : null,
-      rewatch: form.get('revisto') !== null,
+      watched: form.unknownDay === undefined ? day : null,
+      rewatch: form.rewatch !== undefined,
       text,
-      spoiler: text !== null && form.get('spoiler') !== null,
-      private: form.get('so-eu') !== null,
+      spoiler: text !== null && form.spoiler !== undefined,
+      private: form.onlyMe !== undefined,
     }
   },
 }
 
 /** The form's action, or null when a field is missing or holds what the
  * page never sends. */
-export function parseFilmAction(form: FormData): FilmAction | null {
-  const kind = oneOf(FILM_ACTIONS, field(form, 'acao'))
+export function parseFilmAction(form: FilmActionInput): FilmAction | null {
+  const kind = oneOf(FILM_ACTIONS, form.action?.trim() || undefined)
   return kind ? READERS[kind](form) : null
 }
 

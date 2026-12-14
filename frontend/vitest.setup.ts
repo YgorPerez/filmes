@@ -41,6 +41,8 @@ function fieldsetDisabled(form: HTMLFormElement) {
 // submit event's submitter, which `new FormData(form, submitter)` refuses;
 // a browser gives null.
 if (typeof HTMLFormElement !== 'undefined') {
+  // DOM tests stub the transport before any screen binds its server function.
+  await import('./src/ui/mutation.fixture')
   const Base = globalThis.FormData
   globalThis.FormData = class extends Base {
     constructor(form?: HTMLFormElement, submitter?: HTMLElement | null) {
@@ -48,6 +50,11 @@ if (typeof HTMLFormElement !== 'undefined') {
       for (const control of off) control.disabled = true
       try {
         super(form, submitter === form ? null : submitter)
+        // happy-dom does not emit the browser's formdata event.
+        if (form)
+          form.dispatchEvent(
+            Object.assign(new Event('formdata'), { formData: this }),
+          )
       } finally {
         for (const control of off) control.disabled = false
       }

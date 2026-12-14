@@ -1,3 +1,4 @@
+import type { ModerationActionInput } from '#/content/social-inputs'
 // The Moderação forms (#604, map #459) and what a page says after one:
 // `?moderacao=<notice>` or `?moderacao-erro=<refusal>`. The Denunciar and
 // Bloquear of a Perfil, the Denunciar of a Comentário público and an
@@ -6,7 +7,7 @@
 // back to the page in `voltar`. Client-safe: the pages and the form route use it.
 
 import type { FlagReason } from '@filmes/engine'
-import { field, oneOf, within } from './form-fields'
+import { oneOf, within } from './form-fields'
 
 /** Where every Moderação form posts. */
 export const MODERATION_ACTION = '/moderacao/acao'
@@ -91,12 +92,12 @@ const FLAG_ID = /^[0-9]+$/
 const matching = (value: string | undefined, pattern: RegExp) =>
   value !== undefined && pattern.test(value) ? value : undefined
 
-type Parse = (form: FormData) => ModerationAction | undefined
+type Parse = (form: ModerationActionInput) => ModerationAction | undefined
 
 /** A target and a reason: a Denúncia, or an admin's Ocultar of an item. */
-const aboutTarget = (form: FormData) => {
-  const target = matching(field(form, 'alvo'), TARGET)
-  const reason = oneOf(FLAG_REASONS, field(form, 'motivo'))
+const aboutTarget = (form: ModerationActionInput) => {
+  const target = matching(form.target?.trim() || undefined, TARGET)
+  const reason = oneOf(FLAG_REASONS, form.reason?.trim() || undefined)
   return target === undefined || reason === undefined
     ? undefined
     : { target, reason }
@@ -105,14 +106,14 @@ const aboutTarget = (form: FormData) => {
 const onProfile =
   (kind: 'block' | 'unblock'): Parse =>
   (form) => {
-    const handle = matching(field(form, 'perfil'), HANDLE)
+    const handle = matching(form.profile?.trim() || undefined, HANDLE)
     return handle === undefined ? undefined : { kind, handle }
   }
 
 const onFlag =
   (kind: 'hide' | 'dismiss' | 'profile-hide'): Parse =>
   (form) => {
-    const id = matching(field(form, 'denuncia'), FLAG_ID)
+    const id = matching(form.report?.trim() || undefined, FLAG_ID)
     return id === undefined ? undefined : { kind, id }
   }
 
@@ -120,7 +121,7 @@ const onFlag =
 const PARSERS: Readonly<Record<string, Parse>> = {
   denunciar: (form) => {
     const about = aboutTarget(form)
-    const text = field(form, 'texto')
+    const text = form.text?.trim() || undefined
     return about && { kind: 'flag', ...about, ...(text && { text }) }
   },
   'ocultar-item': (form) => {
@@ -135,8 +136,10 @@ const PARSERS: Readonly<Record<string, Parse>> = {
 }
 
 /** The form as an action; undefined for a form the pages never send. */
-export function parseModeration(form: FormData): ModerationAction | undefined {
-  const acao = field(form, 'acao')
+export function parseModeration(
+  form: ModerationActionInput,
+): ModerationAction | undefined {
+  const acao = form.action?.trim() || undefined
   return acao !== undefined && Object.hasOwn(PARSERS, acao)
     ? PARSERS[acao]?.(form)
     : undefined
@@ -150,7 +153,7 @@ const BACK =
   /^\/(?:meu-gosto|operacoes|amigos\/bloqueados|u\/[a-z0-9-]+(?:\/(?:diario|lista|viu)\/[0-9a-z-]+|\/historico\/[\w.-]+(?:%3A[\w.-]+)*)?)$/
 
 /** The page in `voltar`, when it is one of them; Meu gosto otherwise. */
-export const moderationBack = (form: FormData): string => {
-  const back = field(form, 'voltar')
+export const moderationBack = (form: ModerationActionInput): string => {
+  const back = form.back?.trim() || undefined
   return back !== undefined && BACK.test(back) ? back : '/meu-gosto'
 }

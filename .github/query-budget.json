@@ -1,0 +1,51 @@
+{
+  "home": {
+    "filmesQueries": 314,
+    "rowsReturned": 722,
+    "usersOpens": 0,
+    "usersQueries": 48,
+    "gitForks": 0
+  },
+  "billboard": {
+    "filmesQueries": 60,
+    "rowsReturned": 25,
+    "usersOpens": 0,
+    "usersQueries": 5,
+    "gitForks": 0
+  },
+  "gallery": {
+    "filmesQueries": 5,
+    "rowsReturned": 63,
+    "usersOpens": 0,
+    "usersQueries": 4,
+    "gitForks": 0
+  },
+  "feed": {
+    "filmesQueries": 7,
+    "rowsReturned": 3,
+    "usersOpens": 0,
+    "usersQueries": 11,
+    "gitForks": 0
+  },
+  "filmDetails": {
+    "filmesQueries": 10,
+    "rowsReturned": 19,
+    "usersOpens": 0,
+    "usersQueries": 2,
+    "gitForks": 0
+  },
+  "personStats": {
+    "filmesQueries": 47,
+    "rowsReturned": 87,
+    "usersOpens": 0,
+    "usersQueries": 14,
+    "gitForks": 0
+  },
+  "sessionPage": {
+    "filmesQueries": 0,
+    "rowsReturned": 0,
+    "usersOpens": 0,
+    "usersQueries": 5,
+    "gitForks": 0
+  }
+}

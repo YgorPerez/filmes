@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { checkLive } from './check-live.ts'
+import { checkLive, formatLivePerfSummary } from './check-live.ts'
 
 const HTML = 'text/html;charset=utf-8'
 const JS = 'text/javascript; charset=utf-8'
@@ -71,6 +71,25 @@ const check = (answers: Record<string, Answer>) =>
     ...noWait(),
   })
 
+it.each([502, 200])(
+  'rejects invalid page headers before reading the body (%i)',
+  async (status) => {
+    const response = new Response('unexpected', {
+      status,
+      headers: { 'content-type': 'application/json' },
+    })
+    const result = await checkLive({
+      host: 'example.org',
+      mark: 'test',
+      fetch: async () => response,
+      deadlineMs: 0,
+      ...noWait(),
+    })
+    expect(result.ok).toBe(false)
+    expect(response.bodyUsed).toBe(false)
+  },
+)
+
 describe('checkLive', () => {
   it('passes when the page, its assets and https are right', async () => {
     const { fetch, requests } = site(LIVE)
@@ -90,14 +109,102 @@ describe('checkLive', () => {
         'cinema.temestudo.cloud: /assets/main-Df81kZ.js arrives as text/javascript; charset=utf-8',
         'cinema.temestudo.cloud: /saude says ok (database and user data)',
         'cinema.temestudo.cloud: http://cinema.temestudo.cloud/?x=1 leads to https://cinema.temestudo.cloud/?x=1',
+        'cinema.temestudo.cloud: TTFB cold 0 ms, warm 0 ms',
+        'cinema.temestudo.cloud: assets 2 (0/2 immutable cache, 0/2 compressed)',
       ],
+      perf: {
+        coldTtfbMs: 0,
+        warmTtfbMs: 0,
+        assets: [
+          {
+            path: '/assets/estilo-B3x_9a.css',
+            cacheControl: null,
+            encoding: null,
+            immutable: false,
+            compressed: false,
+          },
+          {
+            path: '/assets/main-Df81kZ.js',
+            cacheControl: null,
+            encoding: null,
+            immutable: false,
+            compressed: false,
+          },
+        ],
+      },
     })
     // The query busts the cache of whoever is in between.
     expect(requests[0]).toBe('/?check=abc1234')
+    // The warm check hits `/` without the cache-busting query.
+    expect(requests[1]).toBe('/')
     // The same asset cited twice is requested once.
     expect(requests.filter((p) => p.endsWith('.js'))).toHaveLength(1)
   })
+})
 
+describe('checkLive performance report', () => {
+  it('reports cold/warm TTFB and asset cache/compression headers', async () => {
+    let clock = 1000
+    const { fetch: baseFetch } = site({
+      ...LIVE,
+      '/assets/main-Df81kZ.js': {
+        type: JS,
+        body: 'export {}',
+        headers: {
+          'cache-control': 'public, max-age=31536000, immutable',
+          'content-encoding': 'br',
+        },
+      },
+      '/assets/estilo-B3x_9a.css': {
+        type: CSS,
+        body: 'body{}',
+        headers: {
+          'cache-control': 'public, max-age=31536000, immutable',
+          'content-encoding': 'gzip',
+        },
+      },
+    })
+
+    const timedFetch = async (url: string) => {
+      const { pathname, search } = new URL(url)
+      if (pathname === '/' && search.startsWith('?check=')) clock += 145
+      else if (pathname === '/' && search === '') clock += 38
+      return baseFetch(url)
+    }
+
+    const r = await checkLive({
+      host: 'cinema.temestudo.cloud',
+      mark: 'abc1234',
+      fetch: timedFetch,
+      now: () => clock,
+      wait: async (ms) => {
+        clock += ms
+      },
+    })
+
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.perf.coldTtfbMs).toBe(145)
+    expect(r.perf.warmTtfbMs).toBe(38)
+    expect(r.perf.assets.every((a) => a.immutable && a.compressed)).toBe(true)
+    expect(r.lines).toContain(
+      'cinema.temestudo.cloud: TTFB cold 145 ms, warm 38 ms',
+    )
+    expect(r.lines).toContain(
+      'cinema.temestudo.cloud: assets 2 (2/2 immutable cache, 2/2 compressed)',
+    )
+
+    const summary = formatLivePerfSummary('cinema.temestudo.cloud', r.perf)
+    expect(summary).toContain('| Cold TTFB (`/`) | 145 ms |')
+    expect(summary).toContain('| Warm TTFB (`/`) | 38 ms |')
+    expect(summary).toContain('| Assets with `immutable` cache | 2/2 |')
+    expect(summary).toContain(
+      '| Assets compressed (`br`/`gzip`/`zstd`) | 2/2 |',
+    )
+  })
+})
+
+describe('checkLive asset types', () => {
   it('fails if an asset comes as HTML', async () => {
     const r = await check({
       ...LIVE,
@@ -162,7 +269,9 @@ describe('checkLive, on what the page cites and answers', () => {
 
     expect(!r.ok && r.reason).toContain('/ answered 502')
   })
+})
 
+describe('checkLive health and redirect checks', () => {
   it('fails if /saude says the user data does not answer (#483)', async () => {
     const r = await check({
       ...LIVE,

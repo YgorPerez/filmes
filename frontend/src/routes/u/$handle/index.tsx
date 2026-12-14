@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/ds/button'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { followNotice, readFollowState } from '#/content/follows'
 import { asFollowerSearch, PROFILE_HEADERS } from '#/content/profile'
@@ -5,16 +6,20 @@ import { MY_LISTS, publicListPath } from '#/content/list-form'
 import { moderationSearch } from '#/content/moderation-form'
 import { FollowButton } from '#/ui/follow-button'
 import { FollowerViewBar } from '#/ui/follower-view-bar'
-import { useListPages } from '#/ui/kit/infinite-list'
-import { PostAnswers } from '#/ui/kit/post-form'
+import { useListPages } from '#/ui/infinite-list'
+import { PostAnswers } from '#/ui/post-form'
 import { HiddenProfileNotice, ModerationNotice } from '#/ui/moderation-notice'
-import { ProfileLists, ProfileScreen, ProfileSkeleton } from '#/ui/profile'
+import {
+  ProfileLists,
+  ProfileScreen,
+  ProfileSkeleton,
+  ProfileModeration,
+} from '#/ui/profile'
 import { ProfileFavorites } from '#/ui/profile-favorites'
-import { ProfileModeration } from '#/ui/profile-moderation'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { SocialPage } from '#/ui/social-page'
 import { shortDate } from '#/ui/dates'
-import { PROFILE } from '#/ui/profile.copy'
+import { HISTORY, PROFILE } from '#/ui/social-labels'
 import {
   profileHistoryQuery,
   profileQuery,
@@ -22,7 +27,6 @@ import {
   type ProfileView,
 } from '#/ui/social-queries'
 import { ProfileHistory } from '#/ui/history'
-import { HISTORY } from '#/ui/history.copy'
 import { myTastePath } from '#/content/my-taste-tabs'
 
 // A Pessoa's Perfil (#594, map #459), open to anyone and outside `_owner`:
@@ -234,12 +238,12 @@ function History({
       more={list}
       {...(off && {
         note: (
-          <a
+          <AppLink
             href={myTastePath('conta', 'perfil')}
             className="underline underline-offset-3"
           >
             {HISTORY.section.off}
-          </a>
+          </AppLink>
         ),
       })}
     />

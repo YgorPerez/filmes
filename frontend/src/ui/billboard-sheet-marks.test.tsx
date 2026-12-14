@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vite-plus/test'
 import { Billboard } from './billboard'
 import { MODEL } from './billboard.fixture'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD } from './billboard-lines'
 
 /** The card whose film's sheet is open, if any. */
 let sheetOf: number | null = null
@@ -49,8 +49,10 @@ async function sheet(user: ReturnType<typeof userEvent.setup>, n: number) {
   }
   return within(open())
 }
-const text = () =>
-  (document.querySelector('input[name="texto"]') as HTMLInputElement).value
+const text = () => {
+  const value = new FormData(document.querySelector('form')!).get('texto')
+  return typeof value === 'string' ? value : ''
+}
 
 describe('only the swipe says Já vi, mas reveria and Nunca mais (#1542)', () => {
   it('the film’s sheet has the stars and Comentar, no Nunca mais nor reveria', async () => {

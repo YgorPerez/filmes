@@ -22,23 +22,13 @@ const fake = vi.hoisted(
 vi.mock('#/content/households', async (original) => ({
   ...(await original<object>()),
   readHouseholdPage: fake('page', () => answers.household),
-}))
-vi.mock('#/content/household-defaults-read', () => ({
   readDefaultsChoices: fake('choices', () => ({ moods: [] })),
-}))
-vi.mock('#/content/household-collection-read', () => ({
   readHouseholdCollection: fake('collection', () => []),
 }))
-vi.mock('#/content/household-list', async (original) => ({
+vi.mock('#/content/household-collection', async (original) => ({
   ...(await original<object>()),
   readHouseholdListSection: fake('list', () => null),
-}))
-vi.mock('#/content/household-stats', async (original) => ({
-  ...(await original<object>()),
   readHouseholdStats: fake('stats', () => null),
-}))
-vi.mock('#/content/household-shows', async (original) => ({
-  ...(await original<object>()),
   readHouseholdShows: fake('shows', () => []),
 }))
 vi.mock('#/content/ratings', () => ({

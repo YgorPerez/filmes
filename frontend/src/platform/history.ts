@@ -31,7 +31,15 @@ import {
 } from '#/content/history-form'
 import type { PersonAction } from '#/content/person-action'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
+import type { HistoryCommand } from '#/content/social-inputs'
+import {
+  type Result,
+  authorize,
+  destination,
+  failureOf,
+  identity,
+  isResult,
+} from './form-post'
 import type { Owner } from './owners'
 import { peopleFromEngine, type People } from './people'
 
@@ -197,24 +205,24 @@ const DONE: Record<HistoryPost['kind'], HistoryNotice> = {
   remove: 'apagado',
 }
 
-const back = (params: Record<string, string>) =>
-  seeOther(`${HISTORY_PATH}?${new URLSearchParams(params).toString()}`)
+const back = (params: Record<string, string>): Result =>
+  destination(`${HISTORY_PATH}?${new URLSearchParams(params).toString()}`)
 
 /** `POST /historico/enviar`: edits or removes a watch of the logged-in
  * Dono's Histórico, and goes back to it saying what it did (`?feito=`) or
  * why not (`?erro=`). Only a Dono, and only a form of this site: the page
  * gate does not cover this route. */
 export async function historyAction(
-  request: Request,
+  request: HistoryCommand,
   owner: Owner | null,
   people: People,
   trakt: TraktWatches,
   sessions: SessionWatches,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const post = parseHistoryForm(await request.formData())
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const post = parseHistoryForm(request.data)
   if (post === null) return back({ erro: 'pedido' })
   const outcome = await write(post, poster, people, trakt, sessions)
   if (outcome.exitCode !== 0)
@@ -235,8 +243,8 @@ export const appHistoryPage = (
 ) => historyPage(appEngine(), person, viewer, before, as)
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
-export const serveHistory = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveHistory = async (request: HistoryCommand) => {
+  const { owner, origin } = await identity(request.http)
   const engine = appEngine()
   return historyAction(
     request,

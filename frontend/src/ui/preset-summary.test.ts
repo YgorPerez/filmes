@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { durationOf, presetSummary } from './preset-summary'
-import { SESSIONS } from './sessions.copy'
+import { SESSIONS } from './session-actions'
 
 const { night } = SESSIONS.form
 

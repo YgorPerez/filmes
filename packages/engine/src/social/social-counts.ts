@@ -7,6 +7,8 @@
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import type { Environment } from '../runtime/Environment.ts'
+import type { ResultCache } from '../runtime/ResultCache.ts'
+import type { Run } from '../runtime/Run.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { visibleComments } from './comments.ts'
@@ -53,7 +55,7 @@ export const socialCounts = (
 ): Effect.Effect<
   readonly SocialCount[],
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > =>
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer)

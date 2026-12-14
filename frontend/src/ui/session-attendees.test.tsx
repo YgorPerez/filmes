@@ -4,9 +4,9 @@
 // (#571, #971), and Nova Sessão makes a Pessoa in place (#971).
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { AttendeeOptions, SessionAttendees } from './session-attendees'
-import { PEOPLE as PEOPLE_COPY } from './people.copy'
-import { SESSIONS } from './sessions.copy'
+import { AttendeeOptions, SessionAttendees } from './session-link'
+import { PEOPLE as PEOPLE_COPY } from './people-labels'
+import { SESSIONS } from './session-actions'
 
 afterEach(cleanup)
 
@@ -53,7 +53,9 @@ describe('the Presentes and the rating mode (#571)', () => {
         .textContent,
     ).toBe(SESSIONS.form.ratingModeOwnShort)
   })
+})
 
+describe('attendee links in new and edited sessions', () => {
   it('follows the chips: unchecked, her link goes; checked, it comes (#971)', () => {
     render(<AttendeeOptions people={PEOPLE} chips={['iara']} />)
     // Only the Dono is checked to start with.
@@ -197,7 +199,9 @@ describe('the chips and the combobox (#1156)', () => {
     fireEvent.focus(others())
     expect(screen.queryByRole('option', { name: 'Zé' })).toBeNull()
   })
+})
 
+describe('attendee keyboard navigation and empty results', () => {
   it('walks the list with the arrows; Enter takes the option and never sends the form', () => {
     let sent = 0
     render(
@@ -312,9 +316,9 @@ describe('Editar Presentes of a told Sessão (#371)', () => {
     const { container } = render(
       <SessionAttendees session={told} people={PEOPLE} refusal="vazio" />,
     )
-    expect(
-      container.querySelector<HTMLInputElement>('input[name="contada"]')?.value,
-    ).toBe('sim')
+    expect(new FormData(container.querySelector('form')!).get('contada')).toBe(
+      'sim',
+    )
     expect(screen.getByText(SESSIONS.editAttendees.refusals.vazio)).toBeTruthy()
     expect(
       screen.getByRole('button', { name: SESSIONS.editAttendees.correct }),

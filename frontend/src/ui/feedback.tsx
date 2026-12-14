@@ -1,3 +1,6 @@
+import { AppLink } from './ds/button'
+import { feedbackActionSubmit } from '#/content/billboard-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { useId, useState, type ComponentProps } from 'react'
 import {
   REPORT_CHOICES,
@@ -12,13 +15,23 @@ import type {
   FeedbackPage,
   QuickLink,
 } from '#/platform/feedback'
-import { FEEDBACK } from './feedback.copy'
-import { CopyAddress } from './home-parts'
-import { SessionFrame } from './session-frame'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
+import { FEEDBACK } from './session-feedback'
+import { CopyAddress } from './home'
+import {
+  SessionFrame,
+  Avatars,
+  SessionDate,
+  PersonAvatar,
+  NightRequest,
+} from './session-frame'
+import {
+  useMutationSubmit,
+  useHydrated,
+  refusalOn,
+  useRefusalInPlace,
+} from './mutation-submit'
 import { buttonVariants } from './session-actions'
-import { Option } from './kit/option'
+import { Option } from './ds/option'
 import { PriceSticker } from './session-marks'
 import {
   Alert,
@@ -31,19 +44,13 @@ import {
   ActionTextField,
 } from './person-parts'
 import { SessionFilmLookup } from './film-lookup'
-import { QUICK_REACTION } from './quick-reaction.copy'
+import { QUICK_REACTION } from './reaction-text'
 import { RatingScale } from './rating-scale'
 import { names } from './session-names'
 import { sessionLabel } from './billboard-request'
-import {
-  Avatars,
-  SessionDate,
-  PersonAvatar,
-  NightRequest,
-} from './session-parts'
-import { FilmTitle } from './kit/film-title'
-import { KitIcon as Icon } from './kit/icon'
-import { BusyLabel } from './kit/busy-label'
+import { FilmTitle } from './ds/film-title'
+import { InlineIcon as Icon } from './ds/icons'
+import { BusyLabel } from './ds/busy-label'
 import { Sheet } from './ds/sheet'
 import { Notice } from './ds/notice'
 
@@ -173,19 +180,19 @@ function NotOpen({
       </h1>
       {!told && <p className="text-fg-2">{form.unknownLead}</p>}
       <div className="flex flex-wrap items-center gap-lg">
-        <a
+        <AppLink
           href={told ? sessionPath(session) : '/sessoes'}
           className={buttonVariants({ variant: 'option' })}
         >
           {told ? form.toSession : form.toList}
-        </a>
+        </AppLink>
         {told?.mine && (
-          <a
+          <AppLink
             href={`${feedbackPath(session)}?corrigir=sim`}
             className={buttonVariants({ variant: 'link' })}
           >
             {form.correct}
-          </a>
+          </AppLink>
         )}
       </div>
     </section>
@@ -271,6 +278,19 @@ function useChoice({
   return { other, choice, choose, fixed }
 }
 
+// A rating already given in Como foi is shown as text. Keep it with
+// the form's state while the reactions fieldset is enabled.
+function ownRatings(page: FeedbackPage, draft: FeedbackDraft | null) {
+  const theirOwn = new Set(page.theirOwn ?? [])
+  const values: Record<string, string> = {}
+  for (const { person } of page.attendees) {
+    const value = draft?.[person]?.reaction ?? ''
+    if (theirOwn.has(person) && keptRating(value) !== null)
+      values[`reacao.${person}`] = value
+  }
+  return values
+}
+
 function FeedbackForm(props: FeedbackFormProps) {
   const { session, page, film, search, draft, pick, refusal, correcting } =
     props
@@ -279,10 +299,18 @@ function FeedbackForm(props: FeedbackFormProps) {
     refusal,
     refusalOn(isFeedbackRefusal, feedbackPath(session)),
   )
-  const { onSubmit, busy, failed } = useFetchForm(onAnswer)
+  const { onSubmit, busy, failed } = useMutationSubmit(onAnswer)
   return (
-    <form
-      method="post"
+    <MutationForm
+      submit={feedbackActionSubmit}
+      values={{
+        ...(choice !== 'nada' && ownRatings(page, draft)),
+        corrigir: correcting ? 'sim' : undefined,
+        presentes: props.editAttendees
+          ? page.attendees.map((a) => a.person)
+          : undefined,
+      }}
+
       action={`/feedback/${encodeURIComponent(session)}/enviar`}
       aria-label={FEEDBACK.form.label}
       className="group/feedback flex flex-col gap-3xl"
@@ -293,11 +321,9 @@ function FeedbackForm(props: FeedbackFormProps) {
         else onSubmit(event)
       }}
     >
-      <HiddenFields
-        page={page}
-        correcting={correcting}
-        editAttendees={props.editAttendees}
-      />
+      <button type="submit" name="tecla" value="enter" hidden>
+        {FEEDBACK.form.submit}
+      </button>
       {refused && !(fixed && FILM_REFUSALS.has(refused)) && (
         <div ref={alert}>
           <Alert>{refusalText(page, refused)}</Alert>
@@ -331,34 +357,7 @@ function FeedbackForm(props: FeedbackFormProps) {
         alone={page.attendees.length === 1}
         drops={droppedNotes(page, draft, choice)}
       />
-    </form>
-  )
-}
-
-/** Enter in any field sends the form: the first submit button is the one
- * Enter presses. With a search not run yet in its field, the server
- * searches instead (`searchAsked`). The correction and the Presentes
- * edited go hidden. */
-function HiddenFields({
-  page,
-  correcting,
-  editAttendees,
-}: {
-  page: FeedbackPage
-  correcting: boolean
-  editAttendees: boolean
-}) {
-  return (
-    <>
-      <button type="submit" name="tecla" value="enter" hidden>
-        {FEEDBACK.form.submit}
-      </button>
-      {correcting && <input type="hidden" name="corrigir" value="sim" />}
-      {editAttendees &&
-        page.attendees.map(({ person }) => (
-          <input key={person} type="hidden" name="presentes" value={person} />
-        ))}
-    </>
+    </MutationForm>
   )
 }
 
@@ -888,7 +887,6 @@ function Reaction({
         <ReactionChoice attendee={attendee} name={name} value={value} />
       ) : (
         <p className="clear-left pt-sm text-body text-fg">
-          <input type="hidden" name={name} value={value} />
           {form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}
         </p>
       )}

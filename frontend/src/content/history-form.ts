@@ -10,7 +10,8 @@
 
 import { WATCH_TEXT_MAX } from './film-action'
 import { dayOf } from './watch-day'
-import { field, oneOf, within } from './form-fields'
+import type { HistoryInput } from './social-inputs'
+import { oneOf, within } from './form-fields'
 
 export const HISTORY_PATH = '/historico'
 export const HISTORY_SEND_PATH = `${HISTORY_PATH}/enviar`
@@ -50,33 +51,33 @@ const RATING = /^(?:[1-9]|10)$/
 const idOf = (id: string | undefined) =>
   id !== undefined && FACT_ID.test(id) ? id : undefined
 
-function fieldsOf(form: FormData): HistoryFields | null {
-  const typed = field(form, 'dia')
+function fieldsOf(form: HistoryInput): HistoryFields | null {
+  const typed = form.day?.trim() || undefined
   const day = typed === undefined ? undefined : dayOf(typed)
   if (typed !== undefined && day === undefined) return null
-  const rating = field(form, 'nota')
+  const rating = form.rating?.trim() || undefined
   if (rating !== undefined && !RATING.test(rating)) return null
-  const text = field(form, 'achou') ?? null
+  const text = form.thought?.trim() || null
   if (text !== null && text.length > WATCH_TEXT_MAX) return null
   return {
-    ...(form.get('nao-lembro') !== null
+    ...(form.unknownDay !== undefined
       ? { watched: null }
       : day !== undefined && { watched: day }),
     rating: rating === undefined ? null : Number(rating),
-    rewatch: form.get('revisto') !== null,
+    rewatch: form.rewatch !== undefined,
     text,
-    spoiler: text !== null && form.get('spoiler') !== null,
-    private: form.get('so-eu') !== null,
+    spoiler: text !== null && form.spoiler !== undefined,
+    private: form.onlyMe !== undefined,
   }
 }
 
 /** The post, or null when a field holds what the page never sends. */
-export function parseHistoryForm(form: FormData): HistoryPost | null {
-  const origin = oneOf(HISTORY_ORIGINS, field(form, 'origem'))
+export function parseHistoryForm(form: HistoryInput): HistoryPost | null {
+  const origin = oneOf(HISTORY_ORIGINS, form.origin?.trim() || undefined)
   if (!origin) return null
-  const id = idOf(field(form, 'id'))
+  const id = idOf(form.id?.trim() || undefined)
   if (id === undefined) return null
-  switch (form.get('acao')) {
+  switch (form.action) {
     case 'editar': {
       const fields = fieldsOf(form)
       return fields === null ? null : { kind: 'edit', origin, id, fields }

@@ -1,7 +1,4 @@
-// Programa pessoal (#634): a Pessoa's own named Programas, saved in
-// filmes-dados under `programs/<slug>.json`, listed after the fixed ones of
-// `presets.toml`, read by the Leitura do pedido and seen only by her.
-import { writeFileSync } from 'node:fs'
+import { writeFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
@@ -14,8 +11,20 @@ import {
   withProgram,
   type ProgramSaveInput,
   type RecommendSessionRequest,
+  ADDITION_FIELDS,
+  readPresets,
+  panelSliders,
+  recommend,
+  type RecommendRequest,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { useFixture, type Fixture, ROOT } from '../fixture.ts'
+import { engineRecommendation, film, titles } from './support.ts'
+
+// Programs
+
+// Programa pessoal (#634): a Pessoa's own named Programas, saved in
+// filmes-dados under `programs/<slug>.json`, listed after the fixed ones of
+// `presets.toml`, read by the Leitura do pedido and seen only by her.
 
 const PRESETS = `
 ["Noite com as crianças"]
@@ -32,9 +41,9 @@ const FRIDAY: ProgramSaveInput = {
   fields: { noSad: true, maxDuration: 120, unseen: true, moods: ['Leve'] },
 }
 
-const useFixtureWithPresets = (): Fixture => {
+const useFixtureWithPresets = (toml = PRESETS): Fixture => {
   const fixture = useFixture()
-  writeFileSync(join(fixture.config, 'presets.toml'), PRESETS)
+  writeFileSync(join(fixture.config, 'presets.toml'), toml)
   return fixture
 }
 
@@ -56,7 +65,12 @@ describe('a personal Programa', () => {
 
     expect(saved).toEqual({
       name: 'Sexta com a Iara',
-      fields: { moods: ['leve'], maxDuration: 120, unseen: true, noSad: true },
+      fields: {
+        moods: ['leve'],
+        maxDuration: 120,
+        unseen: true,
+        noSad: true,
+      },
       own: true,
     })
     expect(listed.map((p) => [p.name, p.own])).toEqual([
@@ -534,5 +548,321 @@ describe('a fixed Programa', () => {
     )
 
     expect(await names(fixture)).toEqual(['Noite com as crianças', 'Maratona'])
+  })
+})
+
+// Presets
+
+// Programas (#402): `presets.toml` read and checked, and the Leitura do
+// pedido reading a Programa's name into its Climas and Restrições. The
+// cases write their own `presets.toml`, so the shipped one can change.
+
+const READING_PRESETS = `
+["Noite com as crianças"]
+moods = ["Leve", "pra rir"]
+no_moods = ["assustador"]
+child = 0
+no_sad = true
+max_duration = 110
+
+[Encontro]
+moods = ["romântico"]
+unseen = true
+since = 1990
+language = "fr"
+no_slow = true
+no_violence = true
+`
+
+describe('presets.toml', () => {
+  test('the shipped file reads', async () => {
+    const presets = await useFixture().ok(readPresets)
+
+    expect(presets.length).toBeGreaterThan(0)
+  })
+
+  test('the shipped child Programa leaves violent films out (#1103)', async () => {
+    const presets = await useFixture().ok(readPresets)
+    const child = presets.find((p) => p.fields.child !== undefined)
+
+    expect(child?.fields.noViolence).toBe(true)
+  })
+
+  test('each Programa in the file order, its Climas as moods.toml spells them', async () => {
+    const presets = await useFixtureWithPresets(READING_PRESETS).ok(readPresets)
+
+    expect(presets).toEqual([
+      {
+        name: 'Noite com as crianças',
+        fields: {
+          moods: ['leve', 'pra rir'],
+          noMoods: ['assustador'],
+          child: 0,
+          maxDuration: 110,
+          noSad: true,
+        },
+      },
+      {
+        name: 'Encontro',
+        fields: {
+          moods: ['romântico'],
+          since: 1990,
+          language: 'fr',
+          unseen: true,
+          noSlow: true,
+          noViolence: true,
+        },
+      },
+    ])
+  })
+
+  test.each([
+    ['a Clima outside moods.toml', 'moods = ["alegre"]', "o Clima 'alegre'"],
+    [
+      'a Nada de um Clima outside moods.toml',
+      'no_moods = ["alegre"]',
+      "o Clima 'alegre'",
+    ],
+    ['a key it does not know', 'climas = ["leve"]', 'climas'],
+    ['a Restrição that makes no sense', 'child = 30', '--crianca'],
+    ['a value of the wrong kind', 'unseen = "sim"', 'unseen'],
+  ])('%s is invalid_config', async (_, line, message) => {
+    const fixture = useFixtureWithPresets(`[Encontro]\n${line}\n`)
+
+    const outcome = await fixture.run(readPresets)
+
+    expect(outcome).toMatchObject({
+      exitCode: 1,
+      output: { error: { code: 'invalid_config' } },
+    })
+    expect(JSON.stringify(outcome.output)).toContain(
+      "presets.toml ['Encontro']",
+    )
+    expect(JSON.stringify(outcome.output)).toContain(message)
+  })
+})
+
+describe('the Leitura do pedido reads a Programa', () => {
+  test('its name is its Climas and Restrições', async () => {
+    const reading = await useFixtureWithPresets(READING_PRESETS).ok(
+      readRequest({ text: 'encontro com a Iara' }),
+    )
+
+    expect(reading.request).toEqual({
+      moods: ['romântico'],
+      since: 1990,
+      language: 'fr',
+      unseen: true,
+      noSlow: true,
+      noViolence: true,
+      attendees: ['iara'],
+    })
+    expect(reading.understood.map((i) => [i.field, i.words, i.label])).toEqual([
+      ['preset', 'encontro', 'Programa: Encontro'],
+      ['attendees', 'Iara', 'Presente: Iara'],
+    ])
+    expect(reading.notUnderstood).toEqual([])
+  })
+
+  test('a longer name wins over the words in it', async () => {
+    const reading = await useFixtureWithPresets(READING_PRESETS).ok(
+      readRequest({ text: 'Noite com as criancas, pra rir' }),
+    )
+
+    expect(reading.understood.map((i) => i.field)).toEqual(['preset', 'moods'])
+    expect(reading.request).toEqual({
+      moods: ['leve', 'pra rir'],
+      noMoods: ['assustador'],
+      child: 0,
+      maxDuration: 110,
+      noSad: true,
+    })
+  })
+
+  test('a Clima of its own joins the Programa’s', async () => {
+    const reading = await useFixtureWithPresets(READING_PRESETS).ok(
+      readRequest({ text: 'encontro, algo tenso' }),
+    )
+
+    expect(reading.request.moods).toEqual(['romântico', 'tenso'])
+  })
+
+  test('the Cartaz’s Acrescentar reads it too', async () => {
+    const reading = await useFixtureWithPresets(READING_PRESETS).ok(
+      readRequest({ text: 'encontro', fields: ADDITION_FIELDS }),
+    )
+
+    expect(reading.understood.map((i) => i.field)).toEqual(['preset'])
+  })
+})
+
+// Panel
+
+// The Painel [panel] (#481): sliders of 5 steps that nudge the Regra's
+// score, from `config/panel.toml`. In the fixture, Pequenos Milagres has
+// 80,000 votes, Maré Baixa 32,000, Dia de Feira 13,000 and Mar Aberto
+// 1,000.
+
+describe('panelSliders', () => {
+  test('gives each slider with its 5 steps, the number of each and the default', async () => {
+    const sliders = await useFixture().ok(panelSliders)
+
+    expect(sliders.find((s) => s.name === 'popularity')).toEqual({
+      name: 'popularity',
+      label: 'Conhecido ↔ Desconhecido',
+      defaultStep: 3,
+      steps: [
+        { step: 1, label: 'bem conhecido', value: 2 },
+        { step: 2, label: 'conhecido', value: 1 },
+        { step: 3, label: 'tanto faz', value: 0 },
+        { step: 4, label: 'desconhecido', value: -1 },
+        { step: 5, label: 'bem desconhecido', value: -2 },
+      ],
+    })
+  })
+})
+
+describe('a broken panel.toml', () => {
+  const PANEL = readFileSync(join(ROOT, 'config/panel.toml'), 'utf8')
+  const POPULARITY = PANEL.slice(
+    PANEL.indexOf('[popularity]'),
+    PANEL.indexOf(
+      ']\n',
+      PANEL.indexOf('steps', PANEL.indexOf('[popularity]')),
+    ) + 2,
+  )
+
+  const refusal = async (fixture: Fixture, text: string) => {
+    writeFileSync(join(fixture.config, 'panel.toml'), text)
+    const out = await fixture.run(panelSliders)
+    expect(out.exitCode).not.toBe(0)
+    return JSON.stringify(out)
+  }
+
+  test('refuses a slider the engine does not have', async () => {
+    expect(
+      await refusal(
+        useFixture(),
+        `${PANEL}\n[loudness]\nlabel = "x"\ndefault = 3\nsteps = []\n`,
+      ),
+    ).toContain("a régua 'loudness' não existe no motor")
+  })
+
+  test('refuses a missing slider', async () => {
+    expect(
+      await refusal(useFixture(), PANEL.replace(POPULARITY, '')),
+    ).toContain("falta a régua 'popularity'")
+  })
+
+  test('refuses a slider without 5 steps', async () => {
+    expect(
+      await refusal(
+        useFixture(),
+        PANEL.replace(
+          POPULARITY,
+          POPULARITY.replace(/ {2}\{ label = "bem desconhecido".*\n/, ''),
+        ),
+      ),
+    ).toContain("a régua 'popularity' precisa de 5 passos")
+  })
+
+  test('refuses a default step outside 1 to 5', async () => {
+    expect(
+      await refusal(
+        useFixture(),
+        PANEL.replace(
+          POPULARITY,
+          POPULARITY.replace('default = 3', 'default = 6'),
+        ),
+      ),
+    ).toContain("o passo padrão de 'popularity' vai de 1 a 5")
+  })
+})
+
+const ask = (fixture: Fixture, request: Partial<RecommendRequest>) =>
+  engineRecommendation(fixture, {
+    attendees: ['dono'],
+    count: 100,
+    ...request,
+  })
+
+describe('the slider Conhecido ↔ Desconhecido', () => {
+  test('step 1 pulls the films with many votes, step 5 those with few', async () => {
+    const fixture = useFixture()
+    const known = await ask(fixture, { panel: { popularity: 1 } })
+    const unknown = await ask(fixture, { panel: { popularity: 5 } })
+
+    // Pequenos Milagres has 80,000 votes, Mar Aberto 1,000.
+    expect(film(known, 'Pequenos Milagres').filmLines).toContainEqual(
+      expect.objectContaining({
+        text: 'Clima conhecido: 80.000 votos no IMDb',
+        // (log10(80,000) − 3) / 3 = 0.6344; 2 × 0.6344 − 1 = 0.2687; × 0.1 × 2.
+        contribution: 0.0537,
+      }),
+    )
+    expect(film(unknown, 'Mar Aberto').filmLines).toContainEqual(
+      expect.objectContaining({
+        text: 'Clima desconhecido: 1.000 votos no IMDb',
+        contribution: 0.2,
+      }),
+    )
+    expect(titles(known).sort()).toEqual(titles(unknown).sort())
+    expect(titles(known).indexOf('Mar Aberto')).toBeGreaterThan(
+      titles(unknown).indexOf('Mar Aberto'),
+    )
+  })
+
+  test('the default step ranks as no panel at all', async () => {
+    const fixture = useFixture()
+
+    expect(await ask(fixture, { panel: { popularity: 3 } })).toEqual(
+      await ask(fixture, {}),
+    )
+  })
+
+  test('the Clima conhecido ranks as step 2, and desconhecido as step 4', async () => {
+    const fixture = useFixture()
+
+    expect(titles(await ask(fixture, { moods: ['conhecido'] }))).toEqual(
+      titles(await ask(fixture, { panel: { popularity: 2 } })),
+    )
+    expect(titles(await ask(fixture, { moods: ['desconhecido'] }))).toEqual(
+      titles(await ask(fixture, { panel: { popularity: 4 } })),
+    )
+  })
+
+  test('with the Clima of the same end, the larger bonus counts, not the sum', async () => {
+    const fixture = useFixture()
+    const both = await ask(fixture, {
+      moods: ['conhecido'],
+      panel: { popularity: 1 },
+    })
+
+    expect(
+      film(both, 'Pequenos Milagres').filmLines.filter((l) =>
+        l.text.startsWith('Clima conhecido'),
+      ),
+    ).toMatchObject([{ contribution: 0.0537 }])
+  })
+})
+
+describe('a panel the engine does not have', () => {
+  test.each([
+    [{ popularity: 0 }, "a régua 'popularity' vai de 1 a 5, não 0"],
+    [{ popularity: 2.5 }, "a régua 'popularity' vai de 1 a 5, não 2.5"],
+    [{ loudness: 2 }, "o Painel não tem a régua 'loudness'"],
+  ])('%o is invalid usage', async (panel, message) => {
+    const out = await useFixture().run(
+      recommend({
+        attendees: ['dono'],
+        panel: panel as RecommendRequest['panel'],
+      }),
+    )
+
+    expect(out).toMatchObject({
+      exitCode: 2,
+      output: { error: { code: 'invalid_usage' } },
+    })
+    expect(JSON.stringify(out.output)).toContain(message)
   })
 })

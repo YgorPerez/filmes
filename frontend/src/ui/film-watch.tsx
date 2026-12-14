@@ -3,10 +3,11 @@ import { brDay } from '#/content/watch-day'
 import { WATCH_TEXT_MAX } from '#/content/film-action'
 import { buttonClass } from './ds/button-class'
 import { TextArea, TextField } from './ds/field'
-import { BusyLabel } from './kit/busy-label'
-import { Option } from './kit/option'
-import { PostForm } from './kit/post-form'
-import { FILM_WATCH } from './film-watch.copy'
+import { BusyLabel } from './ds/busy-label'
+import { Option } from './ds/option'
+import { ValidatedForm } from './post-form'
+import { filmActionSubmit } from '#/content/catalog-mutations'
+import { FILM_WATCH } from './social-labels'
 
 // The watch of her Nota (#1742, map #1740): a Nota given on the page is a
 // watch of today in her Histórico; under the scale she says another day
@@ -28,7 +29,8 @@ export function FilmWatchForm({
   watch: FilmPageWatch
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={filmActionSubmit}
       action={action}
       label={FILM_WATCH.title}
       className="flex flex-col gap-3"
@@ -92,6 +94,6 @@ export function FilmWatchForm({
           </div>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }

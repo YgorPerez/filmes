@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cx } from './ds/cx'
 import { coverWordStyle } from './ds/cover-title'
-import { TmdbImage, type ImageLoad } from './kit/tmdb-image'
+import { TmdbImage, type ImageLoad } from './ds/tmdb-image'
 import { echoes } from './billboard-request'
-import { ANNOTATION, EARLIER_ADDITIONS } from './session-marks.copy'
+import { ANNOTATION, EARLIER_ADDITIONS } from './session-actions'
 
 // The marks of the Hoje screens in the Sala de cinema (#991, DESIGN.md),
 // with the props of the Locadora's kit pieces they replace there (the

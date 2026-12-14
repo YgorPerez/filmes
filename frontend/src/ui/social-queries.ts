@@ -12,7 +12,7 @@ import type { FollowListPage, FollowSide } from '#/platform/follows'
 import type { ProfilePage } from '#/platform/profile'
 import type { HistoryScreenPage } from '#/platform/history'
 import type { QueryClient } from '@tanstack/react-query'
-import { cursorListQuery, useListPages } from './kit/infinite-list'
+import { cursorListQuery, useListPages } from './infinite-list'
 
 // The lists of the Histórico, the Feed, the Perfil and Seguir as TanStack
 // Query holds them (#895, map #887): one infinite query each, which the

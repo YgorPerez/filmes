@@ -1,3 +1,5 @@
+import { votesInput } from '#/content/link-input'
+import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import {
   makeEngine,
@@ -38,24 +40,22 @@ async function linkedSession(fixture: ReturnType<typeof useFixture>) {
    * the opener (#376). */
   const post = (presente: string, body: string) =>
     voteAction(
-      new Request(
-        `${ORIGIN}/participar/votos?${new URLSearchParams({ ...link, presente })}`,
-        {
-          method: 'POST',
+      {
+        ...command(votesInput, {
           headers: {
             origin: ORIGIN,
-            'content-type': 'application/x-www-form-urlencoded',
           },
-          body,
-        },
-      ),
+          fields: body,
+        }),
+        search: sessionLinkSearch({ ...link, presente }),
+      },
       engine,
       database,
       ORIGIN,
       presente === 'bruno' ? 'bruno' : null,
     )
-  const done = (r: Response) =>
-    new URL(r.headers.get('location') ?? '', ORIGIN).searchParams.get('feito')
+  const done = (r: import('./form-post').Result) =>
+    new URL(r.to ?? '', ORIGIN).searchParams.get('feito')
   const ids = first.films.map((f) => f.id)
   return { engine, database, session, link, ids, post, done }
 }
@@ -95,17 +95,15 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
       },
     ) =>
       voteAction(
-        new Request(
-          `${ORIGIN}/participar/votos?${new URLSearchParams(search)}`,
-          {
-            method: 'POST',
+        {
+          ...command(votesInput, {
             headers: {
               ...from,
-              'content-type': 'application/x-www-form-urlencoded',
             },
-            body,
-          },
-        ),
+            fields: body,
+          }),
+          search: sessionLinkSearch(search),
+        },
         engine,
         database,
         ORIGIN,
@@ -136,8 +134,8 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
     expect(await refused({ origin: 'https://evil.example' })).toBe(403)
     expect(await refused({ origin: 'null' })).toBe(403)
     const anonymous = await post(as(), `versao=1&nao=${b}`)
-    expect(anonymous.status).toBe(303)
-    expect(anonymous.headers.get('location')).toMatch(/^\/participar\?/)
+    expect(anonymous.to).toBeDefined()
+    expect(anonymous.to).toMatch(/^\/participar\?/)
     expect(await films()).toEqual([a, b, c])
 
     expect(await deck('iara')).toMatchObject({
@@ -153,19 +151,16 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
     })
 
     const nowhere = await post({}, `versao=1&nao=${b}`)
-    expect(nowhere.headers.get('location')).toBe('/participar')
+    expect(nowhere.to).toBe('/participar')
     const refusedVersion = await post(as('iara'), `versao=9&nao=${b}`)
     expect(
-      new URL(
-        refusedVersion.headers.get('location') ?? '',
-        ORIGIN,
-      ).searchParams.get('erro'),
+      new URL(refusedVersion.to ?? '', ORIGIN).searchParams.get('erro'),
     ).toBe('indisponivel')
     expect(await films()).toEqual([a, b, c])
 
     const voted = await post(as('iara'), `versao=1&sim=${a}&nao=${b}`)
-    expect(voted.status).toBe(303)
-    const back = new URL(voted.headers.get('location') ?? '', ORIGIN)
+    expect(voted.to).toBeDefined()
+    const back = new URL(voted.to ?? '', ORIGIN)
     expect(back.pathname).toBe('/participar/votar')
     expect(Object.fromEntries(back.searchParams)).toEqual({
       ...as('iara'),
@@ -204,11 +199,9 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
     const yes = await post(as('bruno'), `versao=2&${his}`, {
       origin: ORIGIN,
     })
-    expect(
-      new URL(yes.headers.get('location') ?? '', ORIGIN).searchParams.get(
-        'feito',
-      ),
-    ).toBe('votado')
+    expect(new URL(yes.to ?? '', ORIGIN).searchParams.get('feito')).toBe(
+      'votado',
+    )
     expect(await films()).toEqual(now)
     expect((await deck('bruno'))?.version).toBe(2)
 
@@ -217,9 +210,7 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
     const matched = await post(as('bruno'), `versao=2&sim=${a}`, {
       origin: ORIGIN,
     })
-    expect(
-      new URL(matched.headers.get('location') ?? '', ORIGIN).pathname,
-    ).toBe('/participar')
+    expect(new URL(matched.to ?? '', ORIGIN).pathname).toBe('/participar')
     expect((await deck('iara'))?.closed).toBe(true)
 
     await fixture.ok(
@@ -228,7 +219,7 @@ test('a Presente’s no swaps the film and redoes the Session; her yes stays and
       { owner: 'bruno' },
     )
     const closed = await post(as('iara'), `versao=2&nao=${c}`)
-    expect(closed.headers.get('location')).toMatch(/^\/participar\?/)
+    expect(closed.to).toMatch(/^\/participar\?/)
     expect(await deck('iara')).toBeNull()
   } finally {
     await engine.dispose()
@@ -258,17 +249,15 @@ test('two Presentes posting at once both count', async () => {
     const link = Object.fromEntries(new URL(url).searchParams)
     const post = (presente: string, body: string) =>
       voteAction(
-        new Request(
-          `${ORIGIN}/participar/votos?${new URLSearchParams({ ...link, presente })}`,
-          {
-            method: 'POST',
+        {
+          ...command(votesInput, {
             headers: {
               origin: ORIGIN,
-              'content-type': 'application/x-www-form-urlencoded',
             },
-            body,
-          },
-        ),
+            fields: body,
+          }),
+          search: sessionLinkSearch({ ...link, presente }),
+        },
         engine,
         database,
         ORIGIN,
@@ -281,11 +270,7 @@ test('two Presentes posting at once both count', async () => {
     ])
 
     expect(
-      answers.map((r) =>
-        new URL(r.headers.get('location') ?? '', ORIGIN).searchParams.get(
-          'feito',
-        ),
-      ),
+      answers.map((r) => new URL(r.to ?? '', ORIGIN).searchParams.get('feito')),
     ).toEqual(['regerada', 'regerada'])
     const films = (
       await resolveSessionLink(
@@ -327,24 +312,22 @@ test('a sim from an older deck on a film that already left is named on the deck'
     const link = Object.fromEntries(new URL(url).searchParams)
     const post = (presente: string, body: string) =>
       voteAction(
-        new Request(
-          `${ORIGIN}/participar/votos?${new URLSearchParams({ ...link, presente })}`,
-          {
-            method: 'POST',
+        {
+          ...command(votesInput, {
             headers: {
               origin: ORIGIN,
-              'content-type': 'application/x-www-form-urlencoded',
             },
-            body,
-          },
-        ),
+            fields: body,
+          }),
+          search: sessionLinkSearch({ ...link, presente }),
+        },
         engine,
         database,
         ORIGIN,
         presente === 'bruno' ? 'bruno' : null,
       )
-    const where = (r: Response) =>
-      new URL(r.headers.get('location') ?? '', ORIGIN).searchParams
+    const where = (r: import('./form-post').Result) =>
+      new URL(r.to ?? '', ORIGIN).searchParams
 
     await post('iara', `versao=1&nao=${b}`)
     // Bruno's deck still showed version 1: his sim on b came too late.
@@ -404,17 +387,15 @@ test('only the logged-in Dono votes as the opener; a visitor with the link canno
     }
     const post = (viewer: string | null, body: string) =>
       voteAction(
-        new Request(
-          `${ORIGIN}/participar/votos?${new URLSearchParams(asOpener)}`,
-          {
-            method: 'POST',
+        {
+          ...command(votesInput, {
             headers: {
               origin: ORIGIN,
-              'content-type': 'application/x-www-form-urlencoded',
             },
-            body,
-          },
-        ),
+            fields: body,
+          }),
+          search: sessionLinkSearch(asOpener),
+        },
         engine,
         database,
         ORIGIN,
@@ -447,8 +428,8 @@ test('only the logged-in Dono votes as the opener; a visitor with the link canno
         await voteDeck(sessionLinkSearch(asOpener), engine, database, viewer),
       ).toBeNull()
       const refused = await post(viewer, `versao=1&nao=${b}`)
-      expect(refused.status).toBe(303)
-      expect(refused.headers.get('location')).toMatch(/^\/participar\?/)
+      expect(refused.to).toBeDefined()
+      expect(refused.to).toMatch(/^\/participar\?/)
       expect(await films()).toEqual([a, b, c])
     }
 
@@ -458,11 +439,9 @@ test('only the logged-in Dono votes as the opener; a visitor with the link canno
         ?.films,
     ).toHaveLength(3)
     const voted = await post('bruno', `versao=1&sim=${a}&nao=${b}`)
-    expect(
-      new URL(voted.headers.get('location') ?? '', ORIGIN).searchParams.get(
-        'feito',
-      ),
-    ).toBe('regerada')
+    expect(new URL(voted.to ?? '', ORIGIN).searchParams.get('feito')).toBe(
+      'regerada',
+    )
     const now = await films()
     expect(now).toContain(a)
     expect(now).not.toContain(b)

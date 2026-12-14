@@ -1,5 +1,5 @@
-import { buttonVariants } from './kit/button-variants'
-import { OFFLINE } from './offline-page.copy'
+import { formButtonClass } from './ds/button-class'
+import { OFFLINE } from './account-labels'
 import { OutsideShell } from './outside-shell'
 
 // The page the service worker shows when a navigation finds no network
@@ -21,7 +21,7 @@ export function OfflinePage() {
           <p className="max-w-[60ch] text-pretty text-ink-2">{OFFLINE.lead}</p>
         </div>
         <form method="get">
-          <button type="submit" className={buttonVariants()}>
+          <button type="submit" className={formButtonClass()}>
             {OFFLINE.retry}
           </button>
         </form>

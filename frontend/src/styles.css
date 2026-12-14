@@ -1,6 +1,6 @@
 /* The app's base in the DESIGN.md system: neutral ground, one column, mobile
  * first. Components dress in Tailwind classes over the tokens
- * (`ui/tokens.css`) and the shared pieces of `ui/kit/`. The fonts come from
+ * (`ui/tokens.css`) and the shared pieces of `ui/ds/`. The fonts come from
  * `/fonts/fonts.css` (`platform/fonts.ts`), linked in the root route. */
 @layer theme, base, components, utilities;
 @import 'tailwindcss/theme.css' layer(theme);

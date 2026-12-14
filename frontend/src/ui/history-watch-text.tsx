@@ -1,7 +1,7 @@
 import type { HistoryItem } from '@filmes/engine'
 import { shortDate } from './dates'
-import { PROFILE } from './profile.copy'
-import { SpoilerFold } from './kit/spoiler-fold'
+import { PROFILE } from './social-labels'
+import { SpoilerFold } from './spoiler-fold'
 
 // What a watch of her Histórico says on its page (#594, #602, #1744; on the
 // design system in #993): the day she watched it (or that she does not

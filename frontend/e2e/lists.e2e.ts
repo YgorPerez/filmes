@@ -7,7 +7,15 @@
 // finds it on the Perfil; another Dona copies it to hers.
 
 import { type Page } from '@playwright/test'
-import { addOwner, expect, loginAs, notice, snap, test } from './support'
+import {
+  reactHydrated,
+  addOwner,
+  expect,
+  loginAs,
+  notice,
+  snap,
+  test,
+} from './support'
 
 /** The two Donas of the project: the one who writes the Lista and the
  * one who copies it. */
@@ -46,6 +54,7 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   await page.goto('/meu-gosto/conta')
   await page.getByRole('link', { name: 'Suas Listas' }).click()
   await expect(page).toHaveURL(/\/listas$/)
+  await reactHydrated(page.getByRole('textbox', { name: 'Título' }))
   await page.getByRole('textbox', { name: 'Título' }).fill('Faróis e marés')
   await page.getByRole('button', { name: 'Criar Lista' }).click()
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
@@ -81,7 +90,9 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   await snap(page, info, 'list-editor')
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()
   await expect(page).toHaveURL(/\?feito=salva$/)
-  await expect(notice(page)).toHaveText('Lista salva.')
+  await expect(notice(page).filter({ hasText: 'Lista salva.' })).toHaveText(
+    'Lista salva.',
+  )
   await expect(editorFilms(page)).toHaveText([
     '1ºCidade de Vidro (2018)',
     '2ºO Farol de Areia (2012)',
@@ -157,6 +168,7 @@ test('the editor asks before leaving with changes not saved', async ({
   await addOwner(`Teca ${info.project.name}`, email)
   await loginAs(page, email)
   await page.goto('/listas')
+  await reactHydrated(page.getByRole('textbox', { name: 'Título' }))
   await page.getByRole('textbox', { name: 'Título' }).fill('Para depois')
   await page.getByRole('button', { name: 'Criar Lista' }).click()
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
@@ -177,7 +189,9 @@ test('the editor asks before leaving with changes not saved', async ({
   await expect(editorFilms(page)).toHaveText([/O Farol de Areia/])
 
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()
-  await expect(notice(page)).toHaveText('Lista salva.')
+  await expect(notice(page).filter({ hasText: 'Lista salva.' })).toHaveText(
+    'Lista salva.',
+  )
   await back.click()
   await expect(page).toHaveURL(/\/listas$/)
 })
@@ -192,6 +206,7 @@ test('Enter puts a film in before the answer, and asks between films of the same
   await addOwner(`Enzo ${info.project.name}`, email)
   await loginAs(page, email)
   await page.goto('/listas')
+  await reactHydrated(page.getByRole('textbox', { name: 'Título' }))
   await page.getByRole('textbox', { name: 'Título' }).fill('Noir essencial')
   await page.getByRole('button', { name: 'Criar Lista' }).click()
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)

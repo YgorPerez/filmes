@@ -8,9 +8,9 @@ import { parseSessionRequest } from '#/content/session-request'
 import { POPULARITY } from './dj-panel.fixture'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 import { NewSession } from './new-session'
-import { STEPS, type StepScreenId } from './request-step-lines'
-import { REQUEST_STEPS } from './request-steps.copy'
-import { SESSIONS } from './sessions.copy'
+import { STEPS, type StepScreenId } from './request-summary'
+import { REQUEST_STEPS } from './request-step-events'
+import { SESSIONS } from './session-actions'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 
 // The screen's own props: the test leaves the server module alone.

@@ -1,7 +1,4 @@
-// The database's schema: `schema/NN_area.sql`, applied in name order, each
-// file as one script (Python's `banco/esquema/*.sql` through `executescript`).
-// The tables keep Python's Portuguese names until the cutover (ADR 0004); a
-// new table is a new file here, no list to edit. `schema/compact/*.sql` run
+// Apply the catalog and activity scripts in name order. Compaction runs
 // after the loading steps, in the same transaction: they move what the load
 // wrote into a smaller shape the reads see unchanged (#891).
 //

@@ -1,6 +1,6 @@
-import { buttonVariants } from './kit/button-variants'
-import { ActionHint } from './kit/pressed-pill'
-import { NEVER_AGAIN } from './never-again.copy'
+import { formButtonClass } from './ds/button-class'
+import { ActionHint } from './ds/pressed-pill'
+import { NEVER_AGAIN } from './taste-labels'
 
 // Nunca mais (#400): a film Veto in one tap, each person for herself. The
 // film leaves the list as a Trocado of hers, and the Veto is recorded on
@@ -20,7 +20,7 @@ export function NeverAgainButton({ onPress }: { onPress: () => void }) {
       <button
         type="button"
         onClick={onPress}
-        className={buttonVariants({ variant: 'option' })}
+        className={formButtonClass({ variant: 'option' })}
       >
         {NEVER_AGAIN.label}
       </button>

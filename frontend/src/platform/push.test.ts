@@ -4,7 +4,7 @@
 import { makeEngine, NOTIFICATION_KINDS } from '@filmes/engine'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture'
-import { PUSH_SETTINGS } from '#/ui/push-settings.copy'
+import { PUSH_SETTINGS } from '#/ui/account-labels'
 import { pushAction, pushSettings } from './push'
 
 const ORIGIN = 'https://cinema.example'

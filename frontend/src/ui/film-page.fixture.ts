@@ -1,5 +1,4 @@
 import type { FilmDetails, FilmPage } from '@filmes/engine'
-import backdrop from './fixture-posters/backdrop-tt9016502.svg?url'
 import { EMPTY_DETAILS } from './film-details.fixture'
 
 // A film page (#472) as the engine gives it, for the stories; its Ficha
@@ -179,12 +178,6 @@ export const FILM_PAGE_RATED: FilmPage = {
   },
 }
 
-/** The same film with TMDB's backdrop behind the header. */
-export const FILM_PAGE_BACKDROP: FilmPage = {
-  ...FILM_PAGE_SAMPLE,
-  details: { ...DETAILS, backdrop },
-}
-
 const episode = (
   episode: string,
   season: number,
@@ -254,31 +247,6 @@ export const SHOW_PAGE_SAMPLE: FilmPage = {
   },
 }
 
-/** The same show, over: Vila Serena ended in 2022 and she saw it all. */
-export const SHOW_PAGE_FINISHED: FilmPage = {
-  ...SHOW_PAGE_SAMPLE,
-  endYear: 2022,
-  viewer: {
-    ...SHOW_PAGE_SAMPLE.viewer!,
-    progress: {
-      watched: ['tt9050731', 'tt9050732', 'tt9050733'],
-      last: 'T2E1',
-      next: null,
-    },
-  },
-}
-
-/** The same show with no episode in the Catálogo (#1042): an IMDb dump
- * without `title.episode`. She saw nothing, so nothing is "next". */
-export const SHOW_PAGE_NO_EPISODES: FilmPage = {
-  ...SHOW_PAGE_SAMPLE,
-  seasons: [],
-  viewer: {
-    ...SHOW_PAGE_SAMPLE.viewer!,
-    progress: { watched: [], last: null, next: null },
-  },
-}
-
 /** The same film, rated 2 and with nothing said of it (#1542): under the
  * Nota, "Quer dizer por quê?" opens, with "Nunca mais quer ver?". */
 export const FILM_PAGE_RATED_LOW: FilmPage = {
@@ -288,35 +256,6 @@ export const FILM_PAGE_RATED_LOW: FilmPage = {
     rating: { ...FILM_PAGE_RATED.viewer!.rating!, value: 2, text: '2' },
     vetoes: [],
     statements: [],
-  },
-}
-
-/** The same film, vetoed by the viewer ("nunca mais", #473): seen and
- * marked to rewatch. */
-export const FILM_PAGE_VETOED: FilmPage = {
-  ...FILM_PAGE_SAMPLE,
-  viewer: {
-    ...FILM_PAGE_SAMPLE.viewer!,
-    seen: { date: '2026-11-20', source: 'página do filme' },
-    watchlist: null,
-    vetoes: [
-      {
-        id: 'vetos:c0ffee123456',
-        text: 'nunca mais',
-        target: 'Cais 2',
-        onFilm: true,
-      },
-    ],
-    statements: [
-      {
-        id: 'declarados:abcdef012345',
-        text: 'já vi, mas reveria',
-        date: '2026-11-20',
-        source: 'página do filme',
-        kind: 'said',
-        reaction: null,
-      },
-    ],
   },
 }
 
@@ -333,94 +272,5 @@ export const FILM_PAGE_ON_MY_LIST: FilmPage = {
   viewer: {
     ...FILM_PAGE_SAMPLE.viewer!,
     watchlist: { date: '2026-11-19', source: 'filmes' },
-  },
-}
-
-/** A viewer with 9 lines (#1086): the strongest 5 show, 4 fold, one of
- * them against the film. */
-export const FILM_PAGE_MANY_LINES: FilmPage = {
-  ...FILM_PAGE_SAMPLE,
-  viewer: {
-    ...FILM_PAGE_SAMPLE.viewer!,
-    lines: [
-      {
-        strength: 'strong',
-        text: 'dirigido por Helena Prado, como 6 filmes a que deu nota alta, entre eles O Farol de Areia (2012), Maré Baixa (2015) e Cidade de Vidro (2018)',
-        source: 'Wikidata',
-        against: false,
-      },
-      {
-        strength: 'strong',
-        text: 'deu 10 de 10 a Cais (2010), da mesma série',
-        source: 'Letterboxd do Bruno',
-        against: false,
-      },
-      {
-        strength: 'moderate',
-        text: 'escrito por Leo Matos, como 3 filmes a que deu nota alta: Maré Baixa (2015), Poeira (2019) e Cais (2010)',
-        source: 'Wikidata',
-        against: false,
-      },
-      {
-        strength: 'moderate',
-        text: 'está na lista do Letterboxd',
-        source: 'Letterboxd do Bruno',
-        against: false,
-      },
-      {
-        strength: 'strong',
-        text: 'deu 5 de 10 a Tenet (2020), também de Helena Prado',
-        source: 'Letterboxd do Bruno',
-        against: true,
-      },
-      {
-        strength: 'weak',
-        text: 'dos gêneros drama, crime e noir, como filmes a que deu nota alta: O Farol de Areia (2012), Maré Baixa (2015) e Cidade de Vidro (2018)',
-        source: 'Wikidata',
-        against: false,
-      },
-      {
-        strength: 'weak',
-        text: 'com fotografia de Rui Teles, como 2 filmes a que deu nota alta: Poeira (2019) e Cais (2010)',
-        source: 'Wikidata',
-        against: false,
-      },
-      {
-        strength: 'weak',
-        text: 'com Ana Brito no elenco, como 2 filmes a que deu nota alta: Cais (2010) e Maré Baixa (2015)',
-        source: 'Wikidata',
-        against: false,
-      },
-      {
-        strength: 'weak',
-        text: 'produzido por Caio Reis, como 2 filmes a que deu nota alta: Poeira (2019) e Cidade de Vidro (2018)',
-        source: 'Wikidata',
-        against: false,
-      },
-    ],
-  },
-}
-
-/** Rated on the page (#1742): her watch, with the day, what she thought
- * with a spoiler and "só eu", is hers to change under the Nota. */
-export const FILM_PAGE_RATED_HERE: FilmPage = {
-  ...FILM_PAGE_RATED,
-  viewer: {
-    ...FILM_PAGE_RATED.viewer!,
-    rating: {
-      id: 'vistos:4a1c9e2b7d30',
-      value: 9,
-      text: '9',
-      date: '2026-11-20',
-      source: 'página do filme',
-      watch: {
-        watched: '2026-11-15',
-        text: 'O farol aceso no fim me pegou.',
-        spoiler: true,
-        private: true,
-        rewatch: false,
-      },
-    },
-    seen: { date: '2026-11-20', source: 'página do filme' },
   },
 }

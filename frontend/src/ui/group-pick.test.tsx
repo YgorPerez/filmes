@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event'
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { GroupPickQuestion } from './group-pick'
-import { GROUP_PICK } from './group-pick.copy'
+import { GROUP_PICK } from './session-feedback'
 import { GROUPS } from './group-pick.fixture'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PairwiseQuestion } from './pairwise'
@@ -27,9 +27,7 @@ it('asks the groups first, as a plain form with the link and a checkbox per grou
   )
   const form = screen.getByRole('form', { name: GROUP_PICK.title })
   expect(form.getAttribute('action')).toBe('/participar/perguntas/grupos')
-  expect(
-    form.querySelector<HTMLInputElement>('input[name="chave"]')?.value,
-  ).toBe(LINK.token)
+  expect(new FormData(form as HTMLFormElement).get('chave')).toBe(LINK.token)
   const tides = within(form).getByRole('checkbox', { name: /Faróis e marés/u })
   expect(tides.getAttribute('name')).toBe('grupo')
   expect(tides.getAttribute('value')).toBe('tides')

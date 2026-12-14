@@ -5,20 +5,21 @@
 // the typing, focus and keyboard of a form and of an edit in progress, and
 // the pages a story does not set up. What the page shows and each ficha
 // posts as it opens is in `person.stories` and `my-start.stories`.
+import { personActionInput } from '#/content/people-inputs'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { parseAction } from '#/content/person-action'
 import type { PersonPage } from '#/platform/people'
-import { PERSON } from './person.copy'
-import { RATING_SCALE } from './rating-scale.copy'
+import { PERSON } from './people-labels'
+import { RATING_SCALE } from './rating-draft'
 import {
   RATING_SCREEN_SOURCE,
   SETUP_STEPS,
   type SetupStep,
 } from '@filmes/engine'
 import type { SetupView } from '#/platform/setup-guide'
-import { MY_START } from './my-start.copy'
+import { MY_START } from './taste-labels'
 import type { MyStart } from './my-start'
 import { PersonScreen } from './person'
 
@@ -27,7 +28,7 @@ afterEach(cleanup)
 // The Catálogo the targets' search finds (#273): a genre and a film,
 // whatever is typed; "Terror", the genre's whole name, after five films
 // called Terror, as the engine answers it (#447).
-vi.mock('./kit/film-search', () => {
+vi.mock('./film-search', () => {
   const film = (id: string, title: string, year: number, exact: boolean) => ({
     id,
     title,
@@ -194,7 +195,7 @@ const posted = (form: HTMLElement, person = 'iara') => {
   const element = form as HTMLFormElement
   expect(element.method).toBe('post')
   expect(new URL(element.action).pathname).toBe(`/pessoas/${person}/acao`)
-  return parseAction(new FormData(element))
+  return parseAction(personActionInput.read(new FormData(element)))
 }
 
 const section = (name: string) => screen.getByRole('region', { name })

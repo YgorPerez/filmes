@@ -1,9 +1,11 @@
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 // `POST /sessoes/<id>/pedido/contar` (#1640): Editar o pedido's form
 // counted as its save reads it, with the Session's kind, as the Dono;
 // nothing written; another site's form or no Dono is refused.
 import type { Outcome } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
-import type { RequestCount } from '#/content/request-count'
+import type { RequestCount } from '#/content/session-request'
 import type { CountRun } from './session-count'
 import { sessionEditCountAction, type KindRun } from './session-edit-count'
 
@@ -17,11 +19,10 @@ const BRUNO = {
 }
 
 const post = (fields: [string, string][], origin = ORIGIN) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}/sessoes/${ID}/pedido/contar`, {
-    method: 'POST',
-    body,
+  return command(requestInput, {
+    fields: body,
     headers: { origin },
   })
 }
@@ -59,7 +60,7 @@ describe('sessionEditCountAction', () => {
       },
       'bruno',
     )
-    expect(await response.json()).toEqual({
+    expect(response.value).toEqual({
       total: 42,
       uncounted: [],
       narrowing: ['tempo', 'genero'],
@@ -84,9 +85,11 @@ describe('sessionEditCountAction', () => {
       { candidates: true, include: { genres: ['Drama'] } },
       'bruno',
     )
-    expect(((await response.json()) as RequestCount).total).toBe(7)
+    expect((response.value as RequestCount).total).toBe(7)
   })
+})
 
+describe('sessionEditCountAction refusals', () => {
   it('counts nothing for a Session she does not see', async () => {
     const count = counting()
 
@@ -105,7 +108,7 @@ describe('sessionEditCountAction', () => {
     )
 
     expect(count).not.toHaveBeenCalled()
-    expect(((await response.json()) as RequestCount).total).toBeNull()
+    expect((response.value as RequestCount).total).toBeNull()
   })
 
   it('refuses another site’s form, and sends no Dono to the login', async () => {
@@ -127,8 +130,8 @@ describe('sessionEditCountAction', () => {
       ORIGIN,
     )
 
-    expect(foreign.status).toBe(403)
-    expect(nobody.headers.get('Location')).toBe('/entrar')
+    expect(foreign).toMatchObject({ status: 403 })
+    expect(nobody).toMatchObject({ to: '/entrar' })
     expect(count).not.toHaveBeenCalled()
   })
 })

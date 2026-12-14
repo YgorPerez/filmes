@@ -15,14 +15,14 @@ const answers = vi.hoisted(() => ({
   asked: [] as unknown[],
 }))
 
-vi.mock('#/content/year-in-review', async (original) => ({
+vi.mock('#/content/stats', async (original) => ({
   ...(await original<object>()),
   readYearInReviewPage: (input: { data: unknown }) => {
     answers.asked.push(input.data)
     return Promise.resolve(answers.page)
   },
 }))
-vi.mock('#/content/group-year-in-review', async (original) => ({
+vi.mock('#/content/group-stats', async (original) => ({
   ...(await original<object>()),
   readGroupYearInReviewPage: (input: { data: unknown }) => {
     answers.asked.push(input.data)

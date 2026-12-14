@@ -1,3 +1,5 @@
+import { showActionInput } from '#/content/catalog-inputs'
+import { command } from '../../test/domain-command'
 // Continuar assistindo (#520): what the home and her page read of her shows,
 // and the marking forms, over a stand-in engine.
 import { makeEngine, type Outcome } from '@filmes/engine'
@@ -91,12 +93,11 @@ const post = (
   fields: Record<string, string | string[]>,
   origin: string | null = ORIGIN,
 ) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of Object.entries(fields))
     for (const one of [value].flat()) body.append(name, one)
-  return new Request('http://localhost/series/marcar', {
-    method: 'POST',
-    body,
+  return command(showActionInput, {
+    fields: body,
     headers: origin === null ? {} : { origin },
   })
 }
@@ -148,8 +149,8 @@ describe('showAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe(
       '/?serie=tt1&resultado=marcado&marcados=tt11%2Ctt12#continuar-assistindo',
     )
     expect(calls).toEqual([
@@ -173,7 +174,7 @@ describe('showAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBe(
       '/serie/tt1?serie=tt1&resultado=marcado&marcados=tt11%2Ctt12#temporadas',
     )
   })
@@ -190,7 +191,9 @@ describe('showAction', () => {
       ['mark', expect.objectContaining({ upTo: 'tt12', date: '2026-11-20' })],
     ])
   })
+})
 
+describe('undoing episode progress', () => {
   it('undoes on her page: another Pessoa, or Meu gosto for the Dono', async () => {
     const { shelf, calls } = fakeShelf()
     const other = await showAction(
@@ -204,7 +207,7 @@ describe('showAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(other.headers.get('Location')).toBe(
+    expect(other.to).toBe(
       '/pessoas/iara?serie=tt1&resultado=desfeito#continuar-assistindo',
     )
     expect(calls[0]).toEqual([
@@ -222,9 +225,11 @@ describe('showAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(own.headers.get('Location')).toMatch(/^\/meu-gosto\?/)
+    expect(own.to).toMatch(/^\/meu-gosto\?/)
   })
+})
 
+describe('showAction refusals', () => {
   it('comes back refused when the form or the engine says no', async () => {
     const { shelf, calls } = fakeShelf({ mark: async () => DOWN })
     const failed = await showAction(
@@ -233,7 +238,7 @@ describe('showAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(failed.headers.get('Location')).toBe(
+    expect(failed.to).toBe(
       '/?serie=tt1&resultado=recusado#continuar-assistindo',
     )
     const wrong = await showAction(
@@ -242,7 +247,7 @@ describe('showAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(wrong.headers.get('Location')).toBe('/meu-gosto')
+    expect(wrong.to).toBe('/meu-gosto')
     expect(calls).toEqual([])
   })
 
@@ -260,7 +265,7 @@ describe('showAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(refused.headers.get('Location')).toBe(
+    expect(refused.to).toBe(
       '/meu-gosto?serie=tt1&resultado=recusado#continuar-assistindo',
     )
     const nobody = await showAction(
@@ -269,15 +274,17 @@ describe('showAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(nobody.headers.get('Location')).toBe('/')
+    expect(nobody.to).toBe('/')
     log.mockRestore()
   })
+})
 
+describe('showAction login', () => {
   it('sends whoever is not a Dono to the login, and refuses another site', async () => {
     const { shelf, calls } = fakeShelf()
     const fields = { pessoa: 'bruno', serie: 'tt1', ate: 'tt12' }
     const login = await showAction(post(fields), null, shelf, ORIGIN)
-    expect(login.headers.get('Location')).toBe('/entrar')
+    expect(login.to).toBe('/entrar')
     const foreign = await showAction(
       post(fields, 'https://elsewhere.example'),
       BRUNO,
@@ -307,7 +314,7 @@ describe('her shows over the engine', () => {
       shelf,
       ORIGIN,
     )
-    expect(marked.headers.get('Location')).toBe(
+    expect(marked.to).toBe(
       `/pessoas/iara?serie=${VILA}&resultado=marcado&marcados=tt9050711%2Ctt9050712#continuar-assistindo`,
     )
     const shows = await showsOf('iara', shelf)
@@ -332,7 +339,7 @@ describe('her shows over the engine', () => {
       shelf,
       ORIGIN,
     )
-    expect(undone.headers.get('Location')).toContain('resultado=desfeito')
+    expect(undone.to).toContain('resultado=desfeito')
     expect((await showsOf('iara', shelf))?.watching).toEqual([])
   })
 

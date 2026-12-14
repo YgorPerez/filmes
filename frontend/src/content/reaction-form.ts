@@ -1,4 +1,5 @@
-import { field, within } from './form-fields'
+import type { ReactionsInput } from '#/content/social-inputs'
+import { within } from './form-fields'
 
 // Curtidas and Comentários públicos on a page (#602, map #459): what their
 // forms post (`REACTIONS_SEND_PATH`) and what the page hears back in
@@ -62,20 +63,19 @@ export type ReactionPost =
   | { kind: 'remove'; id: string; back: string }
 
 /** The post, or null when a field holds what the page never sends. */
-export function parseReactionForm(form: FormData): ReactionPost | null {
-  const back = field(form, 'voltar')
+export function parseReactionForm(form: ReactionsInput): ReactionPost | null {
+  const back = form.back?.trim() || undefined
   if (back === undefined || !BACK.test(back)) return null
-  const target = field(form, 'alvo')
-  const id = field(form, 'id')
+  const target = form.target?.trim() || undefined
+  const id = form.id?.trim() || undefined
   // The engine says what an empty or too long text is.
-  const raw = form.get('texto')
-  const text = typeof raw === 'string' ? raw : ''
-  switch (form.get('acao')) {
+  const text = form.text ?? ''
+  switch (form.action) {
     case 'curtir':
     case 'descurtir':
       return isReactionTarget(target)
         ? {
-            kind: form.get('acao') === 'curtir' ? 'heart' : 'unheart',
+            kind: form.action === 'curtir' ? 'heart' : 'unheart',
             target,
             back,
           }

@@ -1,11 +1,12 @@
+import type { PersonActionInput, PersonCreateInput } from './people-inputs'
+import { NEVER_AGAIN } from './film-action'
+import { oneOf, within } from './form-fields'
+import { isStremioAnswer } from './stremio'
+
 // What a Pessoa's page can ask (`POST /pessoas/<slug>/acao`) and what it
 // hears back in its query: `?feito=<notice>` or `?erro=<refusal>`. Shared by
 // the page and the server (`platform/people.ts`), so nothing here imports
 // the engine.
-
-import { NEVER_AGAIN } from './film-action'
-import { field, oneOf, within } from './form-fields'
-import { isStremioAnswer } from './stremio'
 
 /** The form's `acao`, one per `pessoa` action the page offers. */
 const PERSON_ACTIONS = [
@@ -123,28 +124,39 @@ export type WatchEdit = {
   readonly private?: boolean
 }
 
-type Reader = (form: FormData) => PersonAction | null
+type Reader = (form: PersonActionInput) => PersonAction | null
 
 /** A Declarado or a Relato: a target must be an id, and a reaction needs
  * one. */
 const statement =
   (kind: 'state' | 'report'): Reader =>
   (form) => {
-    const text = field(form, 'texto')
-    const target = field(form, 'alvo')
-    const reaction = oneOf(REACTIONS, field(form, 'reacao'))
+    const text = form.text?.trim() || undefined
+    const target = form.target?.trim() || undefined
+    const reaction = oneOf(REACTIONS, form.reaction?.trim() || undefined)
     if (!text) return null
     if (target !== undefined && !ID.test(target)) return null
     if (reaction !== undefined && target === undefined) return null
-    return { kind, text, target, reaction, source: field(form, 'fonte') }
+    return {
+      kind,
+      text,
+      target,
+      reaction,
+      source: form.source?.trim() || undefined,
+    }
   }
 
 const seen: Reader = (form) => {
-  const film = field(form, 'filme')
-  const rating = field(form, 'nota')
+  const film = form.film?.trim() || undefined
+  const rating = form.rating?.trim() || undefined
   if (!film || !/^tt\d+$/.test(film)) return null
   if (rating !== undefined && !RATING.test(rating)) return null
-  return { kind: 'seen', film, rating, source: field(form, 'fonte') }
+  return {
+    kind: 'seen',
+    film,
+    rating,
+    source: form.source?.trim() || undefined,
+  }
 }
 
 /** A Veto to a tag group (`grupo`) or to an id (`alvo`), never both: the
@@ -152,9 +164,9 @@ const seen: Reader = (form) => {
  * the target is there (#1275): without it, the Veto says "nunca mais", as
  * on the film's page. */
 const veto: Reader = (form) => {
-  const text = field(form, 'texto') ?? NEVER_AGAIN
-  const group = field(form, 'grupo')
-  const target = field(form, 'alvo')
+  const text = form.text?.trim() || NEVER_AGAIN
+  const group = form.group?.trim() || undefined
+  const target = form.target?.trim() || undefined
   if (group !== undefined && target !== undefined) return null
   if (group !== undefined)
     return { kind: 'veto', text, target: group, group: true }
@@ -163,36 +175,38 @@ const veto: Reader = (form) => {
 }
 
 const skip: Reader = (form) => {
-  const text = field(form, 'texto')
-  return text ? { kind: 'skip', text, subject: field(form, 'assunto') } : null
+  const text = form.text?.trim() || undefined
+  return text
+    ? { kind: 'skip', text, subject: form.subject?.trim() || undefined }
+    : null
 }
 
 const answer: Reader = (form) => {
-  const text = field(form, 'texto')
-  const question = field(form, 'pergunta')
-  const reaction = oneOf(REACTIONS, field(form, 'reacao'))
+  const text = form.text?.trim() || undefined
+  const question = form.question?.trim() || undefined
+  const reaction = oneOf(REACTIONS, form.reaction?.trim() || undefined)
   return text && question ? { kind: 'answer', question, text, reaction } : null
 }
 
 const remove: Reader = (form) => {
-  const what = oneOf(REMOVABLE, field(form, 'tipo'))
-  const id = field(form, 'id')
+  const what = oneOf(REMOVABLE, form.what?.trim() || undefined)
+  const id = form.id?.trim() || undefined
   return what && id ? { kind: 'remove', what, id } : null
 }
 
 const edit: Reader = (form) => {
-  const what = oneOf(REMOVABLE, field(form, 'tipo'))
-  const id = field(form, 'id')
+  const what = oneOf(REMOVABLE, form.what?.trim() || undefined)
+  const id = form.id?.trim() || undefined
   if (!what || !id) return null
   if (what === 'seen') {
-    const rating = field(form, 'nota')
+    const rating = form.rating?.trim() || undefined
     if (rating !== undefined && !RATING.test(rating)) return null
     return {
       kind: 'edit',
       what,
       id,
       rating: rating ?? null,
-      source: field(form, 'fonte'),
+      source: form.source?.trim() || undefined,
     }
   }
   if (what === 'veto') {
@@ -215,13 +229,13 @@ const edit: Reader = (form) => {
 }
 
 const grant: Reader = (form) => {
-  const email = field(form, 'email')
+  const email = form.email?.trim() || undefined
   return email ? { kind: 'grant', email } : null
 }
 
 /** The keeper by her own Pessoa's slug (#518). */
 const dropKeeper: Reader = (form) => {
-  const keeper = field(form, 'cuidador')
+  const keeper = form.keeper?.trim() || undefined
   return keeper && /^[\w-]+$/.test(keeper)
     ? { kind: 'dropKeeper', keeper }
     : null
@@ -233,9 +247,9 @@ export const FAVORITES_MAX = 4
 /** Her Favoritos (#660): `filmes`, the list in its new order, and with
  * `adicionar` the film of the add form (`filme`) at the end. */
 const favorites: Reader = (form) => {
-  const films = (field(form, 'filmes') ?? '').split(',').filter(Boolean)
-  if (field(form, 'adicionar') !== undefined) {
-    const film = field(form, 'filme')
+  const films = (form.films?.trim() || '').split(',').filter(Boolean)
+  if (form.add?.trim()) {
+    const film = form.film?.trim() || undefined
     if (film === undefined) return null
     films.push(film)
   }
@@ -248,16 +262,15 @@ const favorites: Reader = (form) => {
 /** The name she goes by (#926): the engine checks what else a name must
  * be. */
 const rename: Reader = (form) => {
-  const name = field(form, 'nome')
+  const name = form.name?.trim() || undefined
   return name ? { kind: 'rename', name } : null
 }
 
 /** A child's birth year (#1116): four digits, or `tirar` to take it
  * out; the engine checks it is a child's age. */
 const birthYear: Reader = (form) => {
-  if (field(form, 'tirar') !== undefined)
-    return { kind: 'birthYear', birthYear: null }
-  const year = field(form, 'ano')
+  if (form.remove?.trim()) return { kind: 'birthYear', birthYear: null }
+  const year = form.year?.trim() || undefined
   return year && /^\d{4}$/.test(year)
     ? { kind: 'birthYear', birthYear: Number(year) }
     : null
@@ -304,12 +317,12 @@ export type FieldProblem = {
     | 'unpicked'
 }
 
-const statementProblem = (form: FormData): FieldProblem | null => {
-  const target = field(form, 'alvo')
-  if (!field(form, 'texto')) return { field: 'texto', problem: 'required' }
+const statementProblem = (form: PersonActionInput): FieldProblem | null => {
+  const target = form.target?.trim() || undefined
+  if (!form.text?.trim()) return { field: 'texto', problem: 'required' }
   if (target !== undefined && !ID.test(target))
     return { field: 'alvo', problem: 'id' }
-  if (field(form, 'reacao') !== undefined && target === undefined)
+  if (form.reaction?.trim() && target === undefined)
     return { field: 'alvo', problem: 'reaction' }
   return null
 }
@@ -317,14 +330,14 @@ const statementProblem = (form: FormData): FieldProblem | null => {
 const PROBLEMS: Partial<
   Record<
     (typeof PERSON_ACTIONS)[number],
-    (form: FormData) => FieldProblem | null
+    (form: PersonActionInput) => FieldProblem | null
   >
 > = {
   declarar: statementProblem,
   relatar: statementProblem,
   visto: (form) => {
-    const film = field(form, 'filme')
-    const rating = field(form, 'nota')
+    const film = form.film?.trim() || undefined
+    const rating = form.rating?.trim() || undefined
     if (!film) return { field: 'filme', problem: 'required' }
     if (!/^tt\d+$/.test(film)) return { field: 'filme', problem: 'film' }
     if (rating !== undefined && !RATING.test(rating))
@@ -332,16 +345,16 @@ const PROBLEMS: Partial<
     return null
   },
   vetar: (form) => {
-    const target = field(form, 'alvo')
-    if (field(form, 'grupo') !== undefined)
+    const target = form.target?.trim() || undefined
+    if (form.group?.trim())
       return target === undefined ? null : { field: 'alvo', problem: 'both' }
     if (target === undefined) return { field: 'alvo', problem: 'target' }
     return ID.test(target) ? null : { field: 'alvo', problem: 'id' }
   },
   editar: (form) => {
-    const what = oneOf(REMOVABLE, field(form, 'tipo'))
+    const what = oneOf(REMOVABLE, form.what?.trim() || undefined)
     if (what === 'seen') {
-      const rating = field(form, 'nota')
+      const rating = form.rating?.trim() || undefined
       return rating !== undefined && !RATING.test(rating)
         ? { field: 'nota', problem: 'rating' }
         : null
@@ -350,18 +363,18 @@ const PROBLEMS: Partial<
     return statementProblem(form)
   },
   responder: (form) =>
-    field(form, 'texto') ? null : { field: 'texto', problem: 'required' },
+    form.text?.trim() ? null : { field: 'texto', problem: 'required' },
   'dar-acesso': (form) =>
-    field(form, 'email') ? null : { field: 'email', problem: 'required' },
+    form.email?.trim() ? null : { field: 'email', problem: 'required' },
   renomear: (form) =>
-    field(form, 'nome') ? null : { field: 'nome', problem: 'required' },
+    form.name?.trim() ? null : { field: 'nome', problem: 'required' },
   nascimento: (form) =>
-    field(form, 'tirar') !== undefined || field(form, 'ano')
+    form.remove?.trim() || form.year?.trim()
       ? null
       : { field: 'ano', problem: 'required' },
   favoritos: (form) => {
-    if (field(form, 'adicionar') === undefined) return null
-    const film = field(form, 'filme')
+    if (!form.add?.trim()) return null
+    const film = form.film?.trim() || undefined
     if (!film) return { field: 'filme', problem: 'required' }
     return /^tt\d+$/.test(film) ? null : { field: 'filme', problem: 'film' }
   },
@@ -370,8 +383,8 @@ const PROBLEMS: Partial<
 /** The first field of the form that its action would refuse, or null: the
  * page marks it and keeps the post (`ActionForm`); the server refuses the
  * same form as `pedido`. */
-export function formProblem(form: FormData): FieldProblem | null {
-  const kind = oneOf(PERSON_ACTIONS, field(form, 'acao'))
+export function formProblem(form: PersonActionInput): FieldProblem | null {
+  const kind = oneOf(PERSON_ACTIONS, form.action?.trim() || undefined)
   if (!kind) return null
   return unpicked(form) ?? PROBLEMS[kind]?.(form) ?? null
 }
@@ -383,12 +396,10 @@ export const searchFieldOf = (name: string) => `${name}_busca`
 /** A name typed in a target's search with no result picked (#447): it is
  * not a target, and a Veto or a Declarado without one would go wrong. A
  * Veto's tag group takes the target's place. */
-const unpicked = (form: FormData): FieldProblem | null => {
-  const typed = (name: string) =>
-    field(form, searchFieldOf(name)) !== undefined &&
-    field(form, name) === undefined
-  if (typed('filme')) return { field: 'filme', problem: 'unpicked' }
-  if (typed('alvo') && field(form, 'grupo') === undefined)
+const unpicked = (form: PersonActionInput): FieldProblem | null => {
+  if (form.filmSearch?.trim() && !form.film?.trim())
+    return { field: 'filme', problem: 'unpicked' }
+  if (form.targetSearch?.trim() && !form.target?.trim() && !form.group?.trim())
     return { field: 'alvo', problem: 'unpicked' }
   return null
 }
@@ -396,8 +407,8 @@ const unpicked = (form: FormData): FieldProblem | null => {
 /** The form's action, or null when a field is missing or not one the page
  * offers. Whatever the engine itself checks (the target in the Catalog,
  * the text's words) it checks again. */
-export function parseAction(form: FormData): PersonAction | null {
-  const kind = oneOf(PERSON_ACTIONS, field(form, 'acao'))
+export function parseAction(form: PersonActionInput): PersonAction | null {
+  const kind = oneOf(PERSON_ACTIONS, form.action?.trim() || undefined)
   return kind ? READERS[kind](form) : null
 }
 
@@ -432,11 +443,11 @@ const SPOTS: Record<(typeof PERSON_ACTIONS)[number], string> = {
  * that posted, so the page comes back there (`#<spot>`) and says what
  * happened inside it. Undefined for a form that is not one of the
  * page's. */
-export function spotOf(form: FormData): string | undefined {
-  const kind = oneOf(PERSON_ACTIONS, field(form, 'acao'))
+export function spotOf(form: PersonActionInput): string | undefined {
+  const kind = oneOf(PERSON_ACTIONS, form.action?.trim() || undefined)
   if (!kind) return undefined
   if (kind === 'remover' || kind === 'editar') {
-    const what = oneOf(REMOVABLE, field(form, 'tipo'))
+    const what = oneOf(REMOVABLE, form.what?.trim() || undefined)
     return what ? REMOVED_IN[what] : SPOTS[kind]
   }
   return SPOTS[kind]
@@ -587,4 +598,136 @@ export const nameSearch = (search: Record<string, unknown>) => {
   if (search.em !== 'nome') return {}
   const { feito, erro, campo } = personSearch(search)
   return { em: 'nome' as const, feito, erro, campo }
+}
+
+// What the "Acrescentar Pessoa" form of `/pessoas` posts
+// (`POST /pessoas/nova/enviar`) and what the list hears back when it is
+// refused: `/pessoas?erro=<refusal>` with what the Dono typed, so one typo
+// does not make her start over. On success the new Pessoa's page opens with
+// `?feito=criada`. Shared by the page and the server
+// (`platform/people.ts`), so nothing here imports the engine.
+//
+// Fields (PT, as the other forms): `nome`, `apelidos` (separated by
+// commas), `dono` (checkbox, `sim`), `email` and, for who is no Dono,
+// `nascimento`, a child's birth year (#1222).
+
+/** The new Pessoa as the form says it, with the engine's names
+ * (`personCreate`). */
+export type NewPersonForm = {
+  name: string
+  aliases: string[]
+  owner: boolean
+  email?: string
+  /** A child's birth year (#1222); never a Dono's. */
+  birthYear?: number
+}
+
+/** Why not, in `?erro=`. */
+export const PERSON_CREATE_REFUSALS = [
+  // No name, or one that makes no valid slug.
+  'nome',
+  // "dono" is how a request finds the Dono.
+  'reservado',
+  // A Pessoa with that slug exists.
+  'existe',
+  // The name or an alias already finds another Pessoa.
+  'nome-usado',
+  // A Dono without an e-mail, or one that is not an address.
+  'email',
+  // Another Pessoa has that e-mail.
+  'email-usado',
+  // A birth year that is not four digits, or gives no child's age (#1222).
+  'nascimento',
+  // The Conta keeps as many Pessoas as `[quotas] people` allows (#527).
+  'limite-pessoas',
+  // The engine cannot run here, or failed in a way that passes: the reason
+  // is in the log.
+  'indisponivel',
+  // The engine failed in a way waiting does not fix (#258): the reason is
+  // in the log.
+  'falha',
+] as const
+export type PersonCreateRefusal = (typeof PERSON_CREATE_REFUSALS)[number]
+
+export const isPersonCreateRefusal = within(PERSON_CREATE_REFUSALS)
+
+/** What the Dono typed, to fill the form again after a refusal. */
+export type TypedPerson = {
+  name?: string
+  aliases?: string
+  owner?: boolean
+  email?: string
+  birthYear?: string
+}
+
+/** The same, as it rides in the query: the form's field names (PT). */
+type TypedQuery = {
+  nome?: string
+  apelidos?: string
+  dono?: 'sim'
+  email?: string
+  nascimento?: string
+}
+
+/** What the form held. */
+export const typedPerson = (form: PersonCreateInput): TypedPerson => ({
+  name: form.name?.trim() || undefined,
+  aliases: form.aliases?.trim() || undefined,
+  owner: form.owner?.trim() === 'sim' || undefined,
+  email: form.email?.trim() || undefined,
+  birthYear: form.birthYear?.trim() || undefined,
+})
+
+/** The query that brings it back. */
+export const queryOfTyped = (typed: TypedPerson): TypedQuery => ({
+  nome: typed.name,
+  apelidos: typed.aliases,
+  dono: typed.owner ? 'sim' : undefined,
+  email: typed.email,
+  nascimento: typed.birthYear,
+})
+
+/** The typed values a page keeps from its query: strings only. */
+export function typedQuery(search: Record<string, unknown>): TypedQuery {
+  const text = (value: unknown) =>
+    typeof value === 'string' && value !== '' ? value : undefined
+  return {
+    nome: text(search.nome),
+    apelidos: text(search.apelidos),
+    dono: search.dono === 'sim' ? 'sim' : undefined,
+    email: text(search.email),
+    nascimento: text(search.nascimento),
+  }
+}
+
+/** The query's values back in the form's terms. */
+export const typedOfQuery = (query: TypedQuery): TypedPerson => ({
+  name: query.nome,
+  aliases: query.apelidos,
+  owner: query.dono === 'sim' || undefined,
+  email: query.email,
+  birthYear: query.nascimento,
+})
+
+/** The new Pessoa, or why the form cannot make one. The engine checks the
+ * rest (the slug, the address, who has it). An e-mail typed for someone
+ * who is not a Dono is left out: only a Dono has one, to log in; so is a
+ * birth year typed for a Dono, who is no child. */
+export function parseNewPerson(
+  form: PersonCreateInput,
+): NewPersonForm | 'nome' | 'email' | 'nascimento' {
+  const typed = typedPerson(form)
+  if (!typed.name) return 'nome'
+  const aliases = (typed.aliases ?? '')
+    .split(',')
+    .map((alias) => alias.trim())
+    .filter((alias) => alias !== '')
+  if (!typed.owner) {
+    const year = typed.birthYear?.trim()
+    if (!year) return { name: typed.name, aliases, owner: false }
+    if (!/^\d{4}$/.test(year)) return 'nascimento'
+    return { name: typed.name, aliases, owner: false, birthYear: Number(year) }
+  }
+  if (!typed.email) return 'email'
+  return { name: typed.name, aliases, owner: true, email: typed.email }
 }

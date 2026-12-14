@@ -19,16 +19,17 @@ import { TextArea, TextField } from './ds/field'
 import { Notice } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Screen } from './ds/screen'
-import { HISTORY } from './history.copy'
-import { BusyLabel } from './kit/busy-label'
-import type { MorePages } from './kit/more-button'
-import { Option } from './kit/option'
-import { LoadMoreFoot, PagedList } from './kit/paged-list'
-import { PostForm } from './kit/post-form'
-import { SpoilerFold } from './kit/spoiler-fold'
-import { Alert } from './kit/status'
+import { HISTORY } from './social-labels'
+import { BusyLabel } from './ds/busy-label'
+import type { MorePages } from './more-button'
+import { Option } from './ds/option'
+import { LoadMoreFoot, PagedList } from './paged-list'
+import { ValidatedForm } from './post-form'
+import { historySubmit } from '#/content/social-mutations'
+import { SpoilerFold } from './spoiler-fold'
+import { Alert } from './ds/status'
 import { RatingScale } from './rating-scale'
-import { YOU_BACK } from './tab-landings.copy'
+import { YOU_BACK } from './navigation'
 
 // The Histórico (#1743, map #1740), in place of the Diário: every time she
 // watched a film, newest first by the day, from every source (`history`).
@@ -361,7 +362,8 @@ function EditFold({
   return (
     <details className="group w-full">
       <summary className={SUMMARY}>{edit.open}</summary>
-      <PostForm
+      <ValidatedForm
+        submit={historySubmit}
         action={HISTORY_SEND_PATH}
         label={edit.title(item.title)}
         className="mt-2 flex flex-col gap-3"
@@ -398,7 +400,7 @@ function EditFold({
             </div>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </details>
   )
 }
@@ -468,7 +470,8 @@ function SessionFold({ item }: { item: HistoryCard }) {
   return (
     <details className="group w-full">
       <summary className={SUMMARY}>{edit.open}</summary>
-      <PostForm
+      <ValidatedForm
+        submit={historySubmit}
         action={HISTORY_SEND_PATH}
         label={edit.title(item.title)}
         className="mt-2 flex flex-col gap-3"
@@ -500,7 +503,7 @@ function SessionFold({ item }: { item: HistoryCard }) {
             </div>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </details>
   )
 }
@@ -517,7 +520,8 @@ function RemoveFold({
   return (
     <details className="w-full">
       <summary className={SUMMARY}>{remove.open}</summary>
-      <PostForm
+      <ValidatedForm
+        submit={historySubmit}
         action={HISTORY_SEND_PATH}
         label={remove.open}
         className="mt-2 flex flex-col gap-2"
@@ -543,7 +547,7 @@ function RemoveFold({
             </div>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </details>
   )
 }

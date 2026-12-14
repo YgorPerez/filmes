@@ -10,9 +10,8 @@ import {
 } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { HouseholdChips } from './household-chips'
-import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import { HouseholdDefaultsSection } from './household-defaults'
-import { HouseholdScreen } from './household'
+import { HOUSEHOLD_DEFAULTS } from './household-settings'
+import { HouseholdDefaultsSection, HouseholdScreen } from './household'
 import { ERA, POPULARITY } from './dj-panel.fixture'
 import { HOUSEHOLD } from './households.fixture'
 import { SessionList } from './sessions'
@@ -149,10 +148,9 @@ it('puts the Painel’s steps first in the line and starts each slider there (#5
   ])
   fireEvent.change(sliders[1]!, { target: { value: '5' } })
   expect((sliders[1] as HTMLInputElement).value).toBe('5')
-  expect(
-    (form.querySelector('input[name="painel-era-padrao"]') as HTMLInputElement)
-      .value,
-  ).toBe('3')
+  expect(new FormData(form as HTMLFormElement).get('painel-era-padrao')).toBe(
+    '3',
+  )
 })
 
 describe('HouseholdDefaultsSection, saving', () => {
@@ -254,7 +252,9 @@ describe('HouseholdChips', () => {
     // In the card of who watches (#1156): a group, not a card of its own.
     expect(screen.getByRole('group', { name: 'Casa' })).toBeTruthy()
     expect(screen.queryByRole('heading')).toBeNull()
-    expect(container.querySelector('input[name="casa"]')).toBeNull()
+    expect(
+      new FormData(container.querySelector('form')!).get('casa'),
+    ).toBeNull()
     rerender(
       <form>
         <HouseholdChips
@@ -265,9 +265,9 @@ describe('HouseholdChips', () => {
         />
       </form>,
     )
-    expect(
-      (container.querySelector('input[name="casa"]') as HTMLInputElement).value,
-    ).toBe('casa-do-bruno')
+    expect(new FormData(container.querySelector('form')!).get('casa')).toBe(
+      'casa-do-bruno',
+    )
     expect(chip.getAttribute('aria-pressed')).toBe('true')
     // Its members are the chips under it; the line says its Padrões.
     expect(

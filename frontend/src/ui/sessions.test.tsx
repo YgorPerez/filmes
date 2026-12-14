@@ -28,12 +28,11 @@ import {
 } from 'vite-plus/test'
 import type { CartazPage } from '#/platform/billboard'
 import type { SessionItem } from '#/platform/sessions'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD } from './billboard-lines'
 import { CLOSED as TOLD, MODEL } from './billboard.fixture'
 import { SessionList, SessionScreen } from './sessions'
-import { SESSION_EDIT } from './session-edit.copy'
-import { SESSIONS } from './sessions.copy'
-import { saveVoting } from './phone-ask'
+import { SESSION_EDIT, SESSIONS } from './session-actions'
+import { saveVoting } from './phone-turns'
 
 afterEach(() => {
   cleanup()
@@ -471,8 +470,7 @@ describe('a Session’s page, Hoje é este (#398)', () => {
     render(<SessionScreen page={withTonight({ film: first })} />)
     const form = screen.getByRole('form', { name: 'Hoje é este?' })
     expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
-    const film = form.querySelector('input[name=filme]') as HTMLInputElement
-    expect(film.value).toBe(first)
+    expect(new FormData(form as HTMLFormElement).get('filme')).toBe(first)
     expect(within(form).getByRole('button', { name: 'Confirmar' })).toBeTruthy()
     const reason =
       'O que teve mais sins. Porque você e Iara gostam de Rui Tavares.'
@@ -569,8 +567,7 @@ describe('a Session’s page, Surpreenda-me (#652)', () => {
     render(<SessionScreen page={withTonight({})} surprise={drawn} />)
     const form = screen.getByRole('form', { name: 'Surpresa' })
     expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
-    const film = form.querySelector('input[name=filme]') as HTMLInputElement
-    expect(film.value).toBe('tt9000403')
+    expect(new FormData(form as HTMLFormElement).get('filme')).toBe('tt9000403')
     expect(
       screen.getByRole('link', { name: 'Outro' }).getAttribute('href'),
     ).toBe('/sessoes/2026-11-20-iara?surpresa=tt9000101,tt9000403')
@@ -620,8 +617,7 @@ describe('a Session’s page, Todos toparam (#647)', () => {
     render(<SessionScreen page={withTonight({ allYes: ['tt9000104'] })} />)
     const form = screen.getByRole('form', { name: ALL_YES })
     expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara/hoje')
-    const film = form.querySelector('input[name=filme]') as HTMLInputElement
-    expect(film.value).toBe('tt9000104')
+    expect(new FormData(form as HTMLFormElement).get('filme')).toBe('tt9000104')
   })
 
   it('a Dono not among the Presentes sees it without Confirmar', () => {

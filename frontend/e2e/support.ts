@@ -226,14 +226,15 @@ export function roomForOpenSessions(open: number) {
   )
 }
 
-/** Waits until React has hydrated `target` (it sets its props on the
- * node then), for a page whose controls look the same before: a form
- * submitted before that posts plainly, not in place (#984). */
+// Hydration attaches props before the first client commit releases the
+// form. Filling an inert number input can silently lose the first edit.
 export const reactHydrated = (target: Locator) =>
   expect
     .poll(() =>
-      target.evaluate((node) =>
-        Object.keys(node).some((key) => key.startsWith('__reactProps$')),
+      target.evaluate(
+        (node) =>
+          !node.closest('form[inert]') &&
+          Object.keys(node).some((key) => key.startsWith('__reactProps$')),
       ),
     )
     .toBe(true)
@@ -299,6 +300,9 @@ export async function toStep(page: Page, step: NewSessionStep) {
   for (let moves = 0; moves <= 12 && !(await summary.isVisible()); moves++) {
     const before = page.url()
     await expect(async () => {
+      // A previous click can finish between retries. On the summary
+      // there is no next button and retrying would wait forever.
+      if (page.url() !== before || (await summary.isVisible())) return
       await next.click({ timeout: 1000 })
       await expect(page).not.toHaveURL(before, { timeout: 1000 })
     }).toPass()
@@ -347,18 +351,14 @@ export async function pickOther(page: Page, option: Locator) {
  * A Session it opens comes with the same-phone swipe over its Cartaz
  * (#1482), which it leaves for the Cartaz unless `swipe` keeps it. */
 export async function recommendNew(page: Page, { swipe = false } = {}) {
-  const posted = page
-    .waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        new URL(response.url()).pathname === '/sessoes/nova/enviar',
-    )
-    .then(
-      async (response) =>
-        ((await response.json().catch(() => null)) as { to?: string } | null)
-          ?.to ?? null,
-      () => null,
-    )
+  const posted = Promise.race([
+    page.waitForURL(/\/sessoes\/[^/?]+\?feito=aberta/).then(() => true),
+    page
+      .getByRole('alert')
+      .first()
+      .waitFor()
+      .then(() => false),
+  ])
   // "Recomendar já" on a step, "Recomendar" on the summary (#1480).
   await page
     .locator('[data-action-bar]')
@@ -373,8 +373,7 @@ export async function recommendNew(page: Page, { swipe = false } = {}) {
     posted.then(() => false),
   ])
   if (asked) await another.click()
-  if (!swipe && (await posted)?.includes('feito=aberta'))
-    await pastPhoneSwipe(page)
+  if ((await posted) && !swipe) await pastPhoneSwipe(page)
 }
 
 /** The same-phone swipe (#1482): its own screens and the link's deck. */
@@ -493,6 +492,7 @@ export async function newCasa(
 ) {
   await loginAsBruno(page)
   await page.goto('/casas/nova')
+  await reactHydrated(page.getByRole('textbox', { name: /Nome da Casa/ }))
   await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
   for (const member of members)
     await page.getByRole('checkbox', { name: member }).check()

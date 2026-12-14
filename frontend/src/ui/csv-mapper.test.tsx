@@ -7,8 +7,8 @@ import { afterEach, expect, it, vi } from 'vite-plus/test'
 import type { CsvPreview } from '@filmes/engine'
 import type { CsvPreviewer } from '#/content/csv-map'
 import { parseImport } from '#/content/import-action'
-import { CSV_MAPPER as COPY } from './csv-mapper.copy'
-import { CsvMapper } from './csv-mapper'
+import { CSV_MAPPER as COPY } from './import-status'
+import { CsvMapper } from './imports'
 
 afterEach(cleanup)
 

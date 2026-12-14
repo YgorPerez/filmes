@@ -5,8 +5,8 @@ import {
   isHistoryWarning,
 } from '#/content/history-form'
 import { HistoryScreen } from '#/ui/history'
-import { useListPages } from '#/ui/kit/infinite-list'
-import { PostAnswers } from '#/ui/kit/post-form'
+import { useListPages } from '#/ui/infinite-list'
+import { PostAnswers } from '#/ui/post-form'
 import { pendingShape } from '#/ui/page-pending'
 import { myHistoryQuery } from '#/ui/social-queries'
 

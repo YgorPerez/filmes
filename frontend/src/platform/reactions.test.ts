@@ -1,3 +1,5 @@
+import { reactionsInput } from '#/content/social-inputs'
+import { command } from '../../test/domain-command'
 import {
   block,
   makeEngine,
@@ -12,7 +14,6 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { legacyEntry } from '../../../packages/engine/test/social/watch.ts'
-import { Route as Send } from '#/routes/reacoes/enviar'
 import type { Owner } from './owners'
 import { historyWatchPage, profilePage } from './profile'
 import { reactionAction, reactionsOf } from './reactions'
@@ -48,12 +49,10 @@ const withEngine = async <A>(
 }
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/reacoes/enviar`, {
-    method: 'POST',
+  const body = new URLSearchParams(fields)
+  return command(reactionsInput, {
     headers: { origin },
-    body,
+    fields: body,
   })
 }
 
@@ -90,9 +89,7 @@ const act = async (
   const response = await withEngine(fixture, (engine) =>
     reactionAction(post(fields, origin), owner, engine, ORIGIN),
   )
-  return response.status === 303
-    ? response.headers.get('Location')
-    : response.status
+  return response.to ?? response.status
 }
 
 /** The scene, with Beto's Curtida and comment on Ana's entry. */
@@ -289,20 +286,6 @@ describe('the form route', () => {
       await broken.dispose()
     }
   })
-
-  it('sends a POST with no login to the login', async () => {
-    const handlers = Send.options.server?.handlers as {
-      POST: (ctx: { request: Request }) => Promise<Response>
-    }
-    const response = await handlers.POST({
-      request: new Request(`${ORIGIN}/reacoes/enviar`, {
-        method: 'POST',
-        body: new FormData(),
-      }),
-    })
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/entrar')
-  })
 })
 
 describe('the page of a watch that was a Diário entry', () => {
@@ -433,9 +416,7 @@ describe('when the engine fails', () => {
       ORIGIN,
     )
 
-    expect(response.headers.get('Location')).toBe(
-      `${back}?reacao=indisponivel#curtidas`,
-    )
+    expect(response.to).toBe(`${back}?reacao=indisponivel#curtidas`)
     expect(log).toHaveBeenCalledTimes(1)
     log.mockRestore()
   })

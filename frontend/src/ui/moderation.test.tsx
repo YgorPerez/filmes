@@ -3,13 +3,11 @@
 import type { FlagView } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { BlockedPeople } from './blocked-people'
-import { CommentModeration } from './comment-moderation'
+import { BlockedPeople, ProfileModeration } from './profile'
+import { CommentModeration } from './comment-thread'
 import { FlagsQueue } from './flags-queue'
-import { HiddenNotice } from './hidden-notice'
-import { ModerationStatus } from './moderation-status'
-import { targetLabel, targetSubject } from './moderation.copy'
-import { ProfileModeration } from './profile-moderation'
+import { HiddenNotice, ModerationStatus } from './moderation-notice'
+import { targetLabel, targetSubject } from './flag-reasons'
 import { comment } from './reactions.fixture'
 
 afterEach(cleanup)

@@ -38,12 +38,13 @@ export const Route = createFileRoute('/_owner/')({
   // skeleton's <noscript> link) waits for them (#1280).
   loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
   loader: async ({ context, deps }) => {
+    const shelves = readHomeShelves()
+    void shelves.catch(() => undefined)
     const [home, stremio, shows] = await Promise.all([
       readHome(),
       readStremioQuestions(),
       readShows({ data: context.owner.person }),
     ])
-    const shelves = readHomeShelves()
     return { home, stremio, shows, shelves: deps.now ? await shelves : shelves }
   },
   component: HomePage,

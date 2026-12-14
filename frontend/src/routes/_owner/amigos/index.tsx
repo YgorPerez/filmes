@@ -3,9 +3,9 @@ import type { ReactNode } from 'react'
 import { profileQueryText } from '#/content/profile-search'
 import { FeedList } from '#/ui/feed'
 import { pendingShape } from '#/ui/page-pending'
-import { ProfileSearch } from '#/ui/profile-search'
+import { ProfileSearch } from '#/ui/social-page'
 import { FriendsTabs, WriteupsList, type FriendsTab } from '#/ui/writeups'
-import { WRITEUPS } from '#/ui/writeups.copy'
+import { WRITEUPS } from '#/ui/social-labels'
 import {
   loadFeed,
   loadWriteups,

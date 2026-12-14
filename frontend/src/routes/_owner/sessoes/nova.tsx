@@ -6,15 +6,15 @@ import {
   similarParam,
   withPeopleParam,
 } from '#/content/catalog-search'
-import { isPersonCreateRefusal } from '#/content/person-create'
-import { isSessionRequestRefusal } from '#/content/session-request'
+import { isPersonCreateRefusal } from '#/content/person-action'
+import { isSessionRequestRefusal } from '#/content/session-edit'
 import {
   draftFor,
   readRequestOptions,
   readStaleSessions,
 } from '#/content/sessions'
 import { NewSession } from '#/ui/new-session'
-import { isStepScreen } from '#/ui/request-step-lines'
+import { isStepScreen } from '#/content/session-request'
 
 export const Route = createFileRoute('/_owner/sessoes/nova')({
   validateSearch: (search) => ({

@@ -26,8 +26,6 @@ export function getRouter() {
   const router = createRouter({
     routeTree,
     context: { queryClient },
-    // The links preload their pages themselves (`ui/client-links.ts`):
-    // they are plain `<a>`, which the router's own preloading never sees.
     // What a preload read stays good for a minute, as the Query client's.
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 60_000,

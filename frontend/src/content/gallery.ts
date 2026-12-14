@@ -1,7 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { searchParam } from './catalog-search'
-import { ratingModeSearch } from './gallery-rating'
-import { gallerySearch } from './gallery-search'
+import { ratingModeSearch, gallerySearch } from './gallery-search'
 import { ownerMiddleware, pathSlug, requireOwner } from './owner'
 
 /** What a page of a list asks for: the query and the cursor the last

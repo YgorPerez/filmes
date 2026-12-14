@@ -1,12 +1,8 @@
-// The Casas of the stories and the tests: the fixture's Casa do Bruno and
+// The Casas of the tests: the fixture's Casa do Bruno and
 // one of Vera's.
 import type { StreamingService } from '@filmes/engine'
-import type {
-  HouseholdEntry,
-  HouseholdPage,
-  HouseholdPerson,
-} from '#/platform/households'
-// Made-up logos, as in "Onde assistir", so the stories need no network.
+import type { HouseholdPage, HouseholdPerson } from '#/platform/households'
+// Made-up logos, as in "Onde assistir", so the tests need no network.
 import apple from './fixture-posters/logo-apple.svg?url'
 import claro from './fixture-posters/logo-claro.svg?url'
 import netflix from './fixture-posters/logo-netflix.svg?url'
@@ -17,18 +13,6 @@ const IARA: HouseholdPerson = { person: 'iara', name: 'Iara', owner: false }
 const TEO: HouseholdPerson = { person: 'teo', name: 'Teo', owner: false }
 const QUIM: HouseholdPerson = { person: 'quim', name: 'Quim', owner: false }
 const VERA: HouseholdPerson = { person: 'vera', name: 'Vera', owner: true }
-
-export const HOUSEHOLD_LIST: HouseholdEntry[] = [
-  {
-    household: 'casa-do-bruno',
-    name: 'Casa do Bruno',
-    members: [BRUNO, IARA, TEO],
-  },
-  { household: 'volei', name: 'Vôlei de domingo', members: [VERA] },
-]
-
-/** The Pessoas a new Casa offers. */
-export const PEOPLE: HouseholdPerson[] = [IARA, TEO]
 
 /** TMDB's services of Brazil (#494), the most common first: 12 toggles
  * and the rest by search. */

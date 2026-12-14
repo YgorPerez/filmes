@@ -9,10 +9,10 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { FILM_PAGE } from './film-page.copy'
+import { FILM_PAGE } from './film-sections'
 import { FILM_PAGE_SAMPLE } from './film-page.fixture'
 import { NameScreen } from './name-page'
-import { NAME_PAGE } from './name-page.copy'
+import { NAME_PAGE } from './film-declared'
 import { NAME_PAGE_SAMPLE, NAME_PAGE_VISITOR } from './name-page.fixture'
 import { SessionFilmSheetView } from './session-film-sheet'
 import { OWNER_DECK } from './session-votes.fixture'

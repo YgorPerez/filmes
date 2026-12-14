@@ -1,4 +1,14 @@
 import {
+  ListCount,
+  ListsOnly,
+  OriginExtras,
+  PanelSliders,
+  Popularity,
+  Triggers,
+} from './request-fields'
+import { sessionEditSubmit } from '#/content/session-mutations'
+import { MutationForm } from '#/ui/post-form'
+import {
   sessionEditBack,
   sessionEditPath,
   type SessionEditRefusal,
@@ -9,24 +19,17 @@ import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { usePanel } from './dj-panel'
 import { chipMoods } from './dj-panel-moods'
 import { SessionFrame } from './session-frame'
-import { useHydrated } from './kit/fetch-form'
+import { useHydrated } from './mutation-submit'
 import {
   ACTION_BAR,
   STEP_FORM,
   ACTION_BAR_LINE,
-  Duration,
+  TimeAndServices,
   GenreAndEra,
-  ListCount,
-  ListsOnly,
-  MinDuration,
   NightNo,
-  OfferTypes,
-  OriginExtras,
-  PanelSliders,
-  Popularity,
   SeriesOrder,
-  Triggers,
   useChosenFilms,
+  PresentChild,
 } from './new-session'
 import {
   AdjustSection,
@@ -35,42 +38,23 @@ import {
   type RequestFilters,
 } from './adjust'
 import { TagPicker } from './tag-picker'
-import { TAG_PICKER } from './tag-picker.copy'
+import { TAG_PICKER, startingTags, tagsSummary } from './tag-chips'
 import { listSizeOf, withListSize } from './discovery-steps'
 import { StepCount } from './live-count'
-import { ADJUST_IDS, presentOf, requestOf } from './request-summary'
-import { ChosenFilms, SessionFilmLookup } from './film-lookup'
-import { MoodStep } from './mood-step'
-import { Kind } from './request-choices'
-import { OnlyOurs } from './only-ours'
-import { oursOpen } from './only-ours-open'
-import { PresentChild } from './present-child'
-import { SessionSeenAndRating } from './session-seen-and-rating'
-import { youngestPresent } from './youngest-present'
-import { sessionListState, withListsOf } from './session-list-state'
-import { startingTags, tagsSummary } from './tag-chips'
-import { movedSteps } from './preset-summary'
-import { SESSIONS } from './sessions.copy'
-import { SaveProgram } from './programs'
-import { AttendeeOptions, useRedoing } from './session-attendees'
-import { Alert, ActionTextField } from './person-parts'
-import { buttonVariants } from './session-actions'
-import { useLearned } from './list-filters'
-import { knownLabelIn, listGroups } from './list-filter-groups'
 import {
-  SESSION_PARAMS,
-  fieldsOf,
-  listStateOf,
-} from '#/content/list-filter-params'
-import { REQUEST_STEPS } from './request-steps.copy'
-import {
+  ADJUST_IDS,
+  presentOf,
+  requestOf,
   ORIGIN_GROUPS,
   refusalStep,
   STEPS,
   stepLines,
   type StepScreenId,
-} from './request-step-lines'
+} from './request-summary'
+import { ChosenFilms, SessionFilmLookup } from './film-lookup'
 import {
+  MoodStep,
+  Kind,
   StepBack,
   StepNav,
   StepScreen,
@@ -78,8 +62,22 @@ import {
   useStepFlow,
   type StepFlow,
 } from './request-steps'
-import { stepEnter } from './request-step-events'
-import { SESSION_EDIT } from './session-edit.copy'
+import { SessionSeenAndRating } from './session-seen-and-rating'
+import { youngestPresent } from './new-session-draft'
+import { sessionListState, withListsOf } from './session-list-state'
+import { movedSteps } from './preset-summary'
+import { SESSIONS, buttonVariants, SESSION_EDIT } from './session-actions'
+import { SaveProgram } from './programs'
+import { AttendeeOptions, useRedoing } from './session-link'
+import { Alert, ActionTextField } from './person-parts'
+import { useLearned } from './list-filters'
+import { knownLabelIn, listGroups } from './list-filter-groups'
+import {
+  SESSION_PARAMS,
+  fieldsOf,
+  listStateOf,
+} from '#/content/list-filter-params'
+import { REQUEST_STEPS, stepEnter } from './request-step-events'
 
 /** `/sessoes/<id>/pedido`: the Presentes, the request and Restrições of
  * an open Session, filled with its current version (#372), or with a new
@@ -192,9 +190,11 @@ function SessionEditForm({
   const { redoing, onSubmit } = useRedoing()
   const { data, start, listen, read } = useFormData()
   return (
-    <form
+    <MutationForm
+      submit={sessionEditSubmit}
+      values={{ passo: flow.screen, 'presentes-campo': 'sim' }}
       ref={start}
-      method="post"
+
       action={`${path}/enviar`}
       aria-label={SESSION_EDIT.label}
       className={STEP_FORM}
@@ -210,9 +210,9 @@ function SessionEditForm({
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
       {/* The step she posts from: "Salvar como Programa" comes back to it
           (#1504). */}
-      <input type="hidden" name="passo" value={flow.screen} />
+
       {/* The Presentes too (#548): a field with nobody checked is refused. */}
-      <input type="hidden" name="presentes-campo" value="sim" />
+
       <EditFields
         page={childShown(page)}
         refusal={refusal}
@@ -222,7 +222,7 @@ function SessionEditForm({
         redoing={redoing}
         flow={flow}
       />
-    </form>
+    </MutationForm>
   )
 }
 
@@ -484,31 +484,13 @@ function FirstSteps({
         <EditSimilar similar={asked.similar} films={live ? films : null} />
         <FilterGroups filters={filters} ids={['people']} />
       </StepScreen>
-      <StepScreen
-        id="tempo"
+      <TimeAndServices
         flow={flow}
-        title={steps.tempo.title}
-        lead={steps.tempo.lead}
-      >
-        <Duration
-          maxDuration={asked.maxDuration}
-          labelledBy="passo-tempo-titulo"
-        />
-        <MinDuration minDuration={asked.minDuration} />
-      </StepScreen>
-      <StepScreen id="onde" flow={flow} title={steps.onde.title}>
-        <OnlyOurs
-          choice={page.ours}
-          asked={asked.onlyOurs}
-          open={oursOpen(filters, asked)}
-          sendHousehold
-          listed={filters.services}
-          onAny={() => filters.clear(['services'])}
-        >
-          <FilterGroups filters={filters} ids={['services']} />
-          <OfferTypes asked={asked} />
-        </OnlyOurs>
-      </StepScreen>
+        asked={asked}
+        filters={filters}
+        choice={page.ours}
+        sendHousehold
+      />
     </>
   )
 }

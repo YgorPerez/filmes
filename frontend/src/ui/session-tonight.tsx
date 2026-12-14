@@ -1,12 +1,14 @@
+import { AppLink } from './ds/button'
+import { tonightSubmit } from '#/content/billboard-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { FilmDetails as Details, WatchProviders } from '@filmes/engine'
 import type { FormEventHandler, ReactNode } from 'react'
 import { AgeRating } from './age-rating'
 import { FilmDetails } from './film-details'
-import { buttonVariants } from './session-actions'
-import { TONIGHT, type Missing } from './session-tonight.copy'
+import { buttonVariants, TONIGHT, type Missing } from './session-actions'
 import { WatchProvidersBlock } from './watch-providers'
-import { FilmTitle } from './kit/film-title'
-import { KitIcon } from './kit/icon'
+import { FilmTitle } from './ds/film-title'
+import { InlineIcon } from './ds/icons'
 
 /** Tonight's film as the Cartaz's model has it (`BillboardTonight`),
  * without who is still voting. */
@@ -131,7 +133,7 @@ export function SessionTonight({
 function ConfirmedMark() {
   return (
     <span className="inline-flex items-center gap-2xs text-caption font-semibold text-fg">
-      <KitIcon name="check" className="size-[14px] text-ok" />
+      <InlineIcon name="check" className="size-[14px] text-ok" />
       {TONIGHT.confirmedMark}
     </span>
   )
@@ -210,9 +212,9 @@ function Waiting({ waiting, ask }: { waiting: Missing; ask: Ask | null }) {
     >
       <p>{TONIGHT.waiting(waiting)}</p>
       {typeof ask === 'string' && (
-        <a href={ask} className={buttonVariants({ variant: 'option' })}>
+        <AppLink href={ask} className={buttonVariants({ variant: 'option' })}>
           {TONIGHT.ask}
-        </a>
+        </AppLink>
       )}
       {typeof ask === 'function' && (
         <button
@@ -237,9 +239,12 @@ function Closed({ feedback }: { feedback: string | null }) {
         {feedback && ` ${TONIGHT.after}`}
       </p>
       {feedback && (
-        <a href={feedback} className={buttonVariants({ variant: 'option' })}>
+        <AppLink
+          href={feedback}
+          className={buttonVariants({ variant: 'option' })}
+        >
           {TONIGHT.tell}
-        </a>
+        </AppLink>
       )}
     </div>
   )
@@ -263,14 +268,15 @@ export function ConfirmForm({
   beside?: ReactNode
 }) {
   return (
-    <form
-      method="post"
+    <MutationForm
+      submit={tonightSubmit}
+      values={{ filme: film }}
+
       action={confirm.action}
       onSubmit={confirm.post?.onSubmit}
       aria-label={label}
       className="flex flex-wrap items-center gap-sm"
     >
-      <input type="hidden" name="filme" value={film} />
       <button
         type="submit"
         name="hoje"
@@ -284,6 +290,6 @@ export function ConfirmForm({
       {confirm.post?.busy === 'hoje' && (
         <p role="status">{TONIGHT.confirming}</p>
       )}
-    </form>
+    </MutationForm>
   )
 }

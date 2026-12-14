@@ -1,3 +1,12 @@
+import type { FilmActionCommand } from '#/content/catalog-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // The film page's actions (#473): a Nota, a Veto on the film or one taken
 // out, a Declarado about it (or a change to one, #1542), the film on her
 // Lista do filmes or off it (#970).
@@ -15,7 +24,6 @@ import {
 } from '#/content/film-action'
 import type { PersonAction, PersonDone } from '#/content/person-action'
 import { logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { appPeople, type People } from './people'
 
@@ -148,17 +156,17 @@ function refusalOf(outcome: { output: ErrorOutput }): FilmRefusal {
  * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
  * site: the page gate does not cover this route. */
 export async function filmAction(
-  request: Request,
+  request: FilmActionCommand,
   film: string,
   owner: Owner | null,
   people: People,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const back = (query: string) =>
-    seeOther(`/filme/${encodeURIComponent(film)}?${query}`)
-  const action = parseFilmAction(await request.formData())
+    destination(`/filme/${encodeURIComponent(film)}?${query}`)
+  const action = parseFilmAction(request.data)
   if (action === null) return back('erro=pedido')
   const outcome = await run(people, poster, action, film)
   if (outcome.exitCode !== 0) return back(`erro=${refusalOf(outcome)}`)
@@ -168,7 +176,10 @@ export async function filmAction(
 
 /** The action route for the app: the logged-in Dono, the process's
  * engine. */
-export const serveFilmAction = async (request: Request, film: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveFilmAction = async (
+  request: FilmActionCommand,
+  film: string,
+) => {
+  const { owner, origin } = await identity(request.http)
   return filmAction(request, film, owner, appPeople(), origin)
 }

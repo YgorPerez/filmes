@@ -7,9 +7,8 @@ import type { FormEvent } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Billboard } from './billboard'
-import { ASK } from './billboard-ask.copy'
-import { withPreset } from './billboard-ask-preset'
-import { BILLBOARD } from './billboard.copy'
+import { ASK, withPreset } from './billboard-request'
+import { BILLBOARD } from './billboard-lines'
 import { CLOSED, MODEL } from './billboard.fixture'
 
 beforeEach(() => localStorage.clear())
@@ -46,8 +45,9 @@ describe('Nada agradou?', () => {
     await user.click(screen.getByRole('button', { name: BILLBOARD.reply.send }))
 
     expect(onSubmit).toHaveBeenCalledOnce()
-    const text = document.querySelector<HTMLInputElement>('input[name="texto"]')
-    expect(text?.value).toContain('acrescentar: Encontro, algo leve')
+    expect(
+      new FormData(document.querySelector('form')!).get('texto'),
+    ).toContain('acrescentar: Encontro, algo leve')
   })
 
   it('offers the Climas, not the Painel steps conhecido and desconhecido (#1647)', () => {

@@ -26,6 +26,7 @@ import {
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
+import type { ResultCache } from '../runtime/ResultCache.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Connection, Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
@@ -193,7 +194,7 @@ const saveHearts = (
     ),
   )
 
-type Services = DataStore | Environment | Sqlite | Run
+type Services = DataStore | Environment | Sqlite | ResultCache | Run
 
 /** She hearts a public item of someone else's that she sees, from today;
  * twice is one Curtida. */

@@ -3,13 +3,13 @@
 // kind, the link out to TMDB's watch page and JustWatch's line.
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { BillboardCard } from './billboard-card'
+import { BillboardCard } from './billboard'
 import { MODEL } from './billboard.fixture'
 import { SessionFilmSheetView } from './session-film-sheet'
 import { FILM_PAGE_SAMPLE } from './film-page.fixture'
 import { SessionTonight } from './session-tonight'
 import { GUEST_DECK } from './session-votes.fixture'
-import { WATCH } from './watch-providers.copy'
+import { WATCH } from './service-ids'
 import { NO_OFFER, OFFERS } from './watch-providers.fixture'
 
 afterEach(cleanup)

@@ -4,10 +4,9 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
-import { BillboardCard } from './billboard-card'
+import { BillboardCard } from './billboard'
 import { MODEL } from './billboard.fixture'
-import { HouseholdScreen } from './household'
-import { HouseholdCollectionSection } from './household-collection'
+import { HouseholdScreen, HouseholdCollectionSection } from './household'
 import { COLLECTION_FILMS } from './household-collection.fixture'
 import { HOUSEHOLD } from './households.fixture'
 

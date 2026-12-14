@@ -192,7 +192,7 @@
 }
 
 /* The same fit for the title inside a tape whose case carries `cover-title`
- * (`kit/tape-case.tsx`): the word length is known on the title, not on the
+ * (`ds/tape-case.tsx`): the word length is known on the title, not on the
  * case, so the title sets its own size (#1462). */
 @utility cover-fit {
   font-size: clamp(

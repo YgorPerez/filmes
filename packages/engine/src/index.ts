@@ -1,31 +1,12 @@
-// The engine in TypeScript, with Effect v4 throughout (map #72). The Python
-// engine (`filmes/`) still answers the CLI and the MCP until the port is done.
+// Public engine API. Keep explicit selections for modules that also expose
+// internal helpers to other areas.
 
 export * from './compat/index.ts'
-export {
-  consult,
-  type ConsultResult,
-  type ConsultValue,
-} from './consult/consult.ts'
-export { consultSchema, type SchemaTable } from './consult/schema.ts'
-export {
-  contribution,
-  evidenceToJson,
-  makeEvidence,
-  requestLine,
-  withoutFact,
-  type Evidence,
-  type EvidenceJson,
-} from './evidence/Evidence.ts'
+export * from './consult/consult.ts'
+export * from './consult/schema.ts'
+export * from './evidence/Evidence.ts'
 export * from './evidence/ruler.ts'
-export {
-  KINDS,
-  STRENGTHS,
-  type Kind,
-  type Level,
-  type Link,
-  type Strength,
-} from './evidence/strength.ts'
+export * from './evidence/strength.ts'
 export * from './evidence/wording.ts'
 export { genreInPortuguese, WIKIDATA_GENRE } from './catalog/genres.ts'
 export {
@@ -48,24 +29,7 @@ export {
   type FilterItemField,
 } from './catalog/list-filter-search.ts'
 export { personIds } from './catalog/person-name.ts'
-export {
-  BROWSE_LIMIT,
-  BROWSE_LIMIT_MAX,
-  BROWSE_SORTS,
-  RELEASE_YEARS,
-  type ReleaseYear,
-  browseCatalog,
-  browseCount,
-  browseOptions,
-  type BrowseCountRequest,
-  type BrowseFilm,
-  type BrowseOption,
-  type BrowseOptions,
-  type BrowsePage,
-  type BrowseRequest,
-  type BrowseSort,
-  warmGallery,
-} from './catalog/browse.ts'
+export * from './catalog/browse.ts'
 export {
   computePredictions,
   type ComputePredictionsRequest,
@@ -91,18 +55,8 @@ export {
   type ListFilterField,
   type ListFilters,
 } from './catalog/list-filters.ts'
-export { filmCovers, type CoversRequest } from './catalog/covers.ts'
-export {
-  releases,
-  RELEASE_MIN_PREDICTED,
-  TMDB_GENRES,
-  RELEASES_AFTER,
-  RELEASES_BEFORE,
-  type Release,
-  type Releases,
-  type ReleaseSort,
-  type ReleasesRequest,
-} from './catalog/releases.ts'
+export * from './catalog/covers.ts'
+export * from './catalog/releases.ts'
 export {
   shelfPage,
   shelves,
@@ -114,24 +68,10 @@ export {
   type Shelves,
   type ShelvesRequest,
 } from './recommendation/shelves.ts'
-export {
-  tip,
-  TIP_POOL,
-  type Tip,
-  type TipRequest,
-} from './recommendation/tip.ts'
-export {
-  filmCard,
-  type FilmCard,
-  type FilmCardRequest,
-} from './catalog/film-card.ts'
-export { filmCards, type PublicFilmCard } from './catalog/cards.ts'
-export {
-  contentNotes,
-  type ContentNote,
-  type ContentNotes,
-  type ContentNotesRequest,
-} from './catalog/content-notes.ts'
+export * from './recommendation/tip.ts'
+export * from './catalog/film-card.ts'
+export * from './catalog/cards.ts'
+export * from './catalog/content-notes.ts'
 export { CLASSIND_BADGES } from './catalog/age-rating.ts'
 export {
   filmDetails,
@@ -143,36 +83,13 @@ export {
   type FilmDetailsRequest,
   type FilmTag,
 } from './catalog/film-details.ts'
-export {
-  filmPage,
-  type FilmPage,
-  type FilmPageLine,
-  type FilmPageRequest,
-  type FilmPageViewer,
-  type FilmPageWatch,
-  type StatementKind,
-  type FilmPerson,
-  type FilmSeries,
-  type RelatedFilm,
-  type SeriesFilm,
-  type ViewerFact,
-} from './catalog/film-page.ts'
+export * from './catalog/film-page.ts'
 export type {
   PageEpisode,
   ShowPageProgress,
   ShowSeason,
 } from './catalog/show-page.ts'
-export {
-  NAME_ROLES,
-  namePage,
-  type NameFilm,
-  type NamePage,
-  type NamePerson,
-  type NamePageRequest,
-  type NamePageViewer,
-  type NameRole,
-  type NameRoleFilms,
-} from './catalog/name-page.ts'
+export * from './catalog/name-page.ts'
 export {
   SAGAS_LIMIT,
   SAGAS_LIMIT_MAX,
@@ -185,52 +102,20 @@ export {
   type Sagas,
   type SagasRequest,
 } from './catalog/sagas.ts'
-export {
-  watchProviders,
-  withWatchProviders,
-  type FilmWatchProviders,
-  type WatchProvidersRequest,
-} from './catalog/watch-providers.ts'
-export {
-  EXPORT_FORMATS,
-  exportRatings,
-  type ExportFormat,
-  type ExportResult,
-} from './export/export.ts'
+export * from './catalog/watch-providers.ts'
+export * from './export/export.ts'
 export { IMDB_HEADER } from './export/imdb.ts'
-export {
-  exportFilmList,
-  type FilmListExport,
-  type FilmListExportInput,
-} from './export/letterboxd-list.ts'
-export { sendAllToTrakt, type TraktSendResult } from './export/trakt.ts'
+export * from './export/letterboxd-list.ts'
+export * from './export/trakt.ts'
 export {
   exportMyData,
   type MyData,
   type MyDataInput,
 } from './export/my-data.ts'
-export {
-  restoreMyData,
-  type RestoreCounts,
-  type RestoreInput,
-  type RestoreReport,
-} from './imports/restore.ts'
-export { resolveAttendees } from './recommendation/attendees.ts'
-export {
-  predictionBreakdown,
-  type ExplainedPrediction,
-  type PredictionBreakdown,
-  type PredictionBreakdownRequest,
-  type PredictionSpread,
-} from './recommendation/prediction-breakdown.ts'
-export {
-  attributionsOf,
-  CREDITS,
-  TRAKT_ATTRIBUTION,
-  type Attribution,
-  type Credit,
-  type CreditSource,
-} from './recommendation/attributions.ts'
+export * from './imports/restore.ts'
+export * from './recommendation/attendees.ts'
+export * from './recommendation/prediction-breakdown.ts'
+export * from './recommendation/attributions.ts'
 export {
   catalogFilm,
   chooseCandidates,
@@ -270,24 +155,15 @@ export {
   SERIES_ORDER_MODES,
   type SeriesOrderMode,
   type UnseenBefore,
-} from './recommendation/constraints/series-order.ts'
+} from './recommendation/constraints/exceptions.ts'
 export {
   groupSatisfaction,
   satisfactionLine,
   type GroupSatisfaction,
 } from './recommendation/group-satisfaction.ts'
-export {
-  filmHeader,
-  firstSentence,
-  type FilmHeader,
-} from './recommendation/header.ts'
+export * from './recommendation/header.ts'
 export { readMoods, resolveMoods, type Mood } from './recommendation/moods.ts'
-export {
-  POPULAR_TAGS_LIMIT,
-  popularTags,
-  type PopularTag,
-  type PopularTagsRequest,
-} from './recommendation/popular-tags.ts'
+export * from './recommendation/popular-tags.ts'
 export {
   searchTags,
   TAG_SEARCH_LIMIT,
@@ -320,7 +196,7 @@ export {
   withProgram,
   type ProgramSaveInput,
 } from './recommendation/programs.ts'
-export { mergeReadFields } from './reading/merge-fields.ts'
+export * from './reading/merge-fields.ts'
 export {
   readRequest,
   REQUEST_READING_MAX_LENGTH,
@@ -329,7 +205,7 @@ export {
   type RequestReading,
   type RequestReadingInput,
 } from './reading/read-request.ts'
-export { ADDITION_FIELDS, withAddition } from './reading/addition.ts'
+export * from './reading/addition.ts'
 export type { ReadCandidate, ReadField, ReadFields } from './reading/reader.ts'
 export {
   drawBets,
@@ -352,17 +228,8 @@ export {
   type RecommendedFilm,
   type RecommendRequest,
 } from './recommendation/recommend.ts'
-export {
-  DEFAULT_RULE,
-  NEUTRAL_UTILITY,
-  RULE_NAMES,
-  ruleKey,
-  ruleToJson,
-  usesSatisfaction,
-  type Rule,
-  type RuleName,
-} from './recommendation/rule.ts'
-export { SIGNALS } from './recommendation/signals/index.ts'
+export * from './recommendation/rule.ts'
+export * from './recommendation/signals/index.ts'
 export type {
   Round,
   Signal,
@@ -381,7 +248,7 @@ export {
   type Regenerate,
   type RemovalCause,
 } from './recommendation/kept.ts'
-export { individualUtility } from './recommendation/utility.ts'
+export * from './recommendation/utility.ts'
 export {
   applyVetoes,
   isTagGroup,
@@ -391,12 +258,8 @@ export {
   type VetoPath,
   type VetoReport,
 } from './recommendation/vetoes.ts'
-export {
-  deleteSession,
-  sessionDeletion,
-  type DeleteSessionRequest,
-} from './sessions/delete.ts'
-export { sessionOrder } from './sessions/order.ts'
+export * from './sessions/delete.ts'
+export * from './sessions/order.ts'
 export {
   currentVersion,
   filmsInBody,
@@ -442,11 +305,7 @@ export {
   reloadSessions,
   syncSession,
 } from './sessions/database.ts'
-export {
-  satisfactionNow,
-  type PersonSatisfactionNow,
-  type SatisfactionNow,
-} from './sessions/satisfaction-now.ts'
+export * from './sessions/satisfaction-now.ts'
 export {
   dropComment,
   recordFeedback,
@@ -455,16 +314,8 @@ export {
   type FeedbackRequest,
   type FeedbackResult,
 } from './sessions/feedback.ts'
-export {
-  addReaction,
-  type AddReactionRequest,
-  type AddReactionResult,
-} from './sessions/reaction.ts'
-export {
-  recordedFeedback,
-  type ToldFeedback,
-  type ToldReaction,
-} from './sessions/told.ts'
+export * from './sessions/reaction.ts'
+export * from './sessions/told.ts'
 export {
   feedbackEpisodes,
   type ShowEpisodes,
@@ -473,6 +324,7 @@ export {
   listSessions,
   openSession,
   openSessions,
+  readSessionSummary,
   recommendationFields,
   sessionContext,
   type OpenSession,
@@ -481,7 +333,7 @@ export {
   type SessionRef,
   type SessionSummary,
 } from './sessions/open.ts'
-export { staleSessions, type StaleSession } from './sessions/stale.ts'
+export * from './sessions/stale.ts'
 export {
   attendeeOptions,
   type AttendeeOptions,
@@ -494,27 +346,11 @@ export {
   editSessionAttendees,
 } from './sessions/redo.ts'
 export { sessionRedoRequest } from './sessions/redo-request.ts'
-export {
-  nominateFilm,
-  nominationCheck,
-  type NominateRequest,
-  type NominationCheckRequest,
-} from './sessions/nominate.ts'
+export * from './sessions/nominate.ts'
 export { storedNominations as sessionNominations } from './sessions/nominations.ts'
 export { openSessionOfToday, type SessionOfToday } from './sessions/reuse.ts'
-export {
-  guestImportAuthor,
-  joinSession,
-  redoForGuest,
-  sessionGuests,
-  type GuestRequest,
-  type JoinSessionRequest,
-} from './sessions/guest.ts'
-export {
-  editSessionRequest,
-  sessionRequestEditDraft,
-  type SessionRequestEdit,
-} from './sessions/edit-request.ts'
+export * from './sessions/guest.ts'
+export * from './sessions/edit-request.ts'
 export {
   answerPairwise,
   decidePairwise,
@@ -546,29 +382,16 @@ export {
   type GroupPickAnswer,
   type GroupPickRequest,
 } from './sessions/group-pick.ts'
-export { readFilmGroups, type FilmGroup } from './sessions/film-groups.ts'
-export {
-  confirmTonight,
-  reopenVotes,
-  sessionTonight,
-  tonightOf,
-  type ConfirmTonight,
-  type ConfirmTonightRequest,
-  type ReopenVotes,
-  type Tonight,
-} from './sessions/tonight.ts'
-export {
-  surpriseDraw,
-  type SurpriseDraw,
-  type SurpriseDrawRequest,
-} from './sessions/surprise.ts'
+export * from './sessions/film-groups.ts'
+export * from './sessions/tonight.ts'
+export * from './sessions/surprise.ts'
 export {
   JOIN_CODE_ALPHABET,
   JOIN_CODE_LENGTH,
   sessionByCode,
   type JoinCodeMatch,
 } from './sessions/join-code.ts'
-export { sessionJoinCode } from './sessions/join-code-on-demand.ts'
+export * from './sessions/join-code-on-demand.ts'
 export {
   addHouseholdMember,
   createHousehold,
@@ -594,25 +417,9 @@ export {
   type HouseholdSeen,
   type HouseholdSeenBy,
 } from './households/list.ts'
-export {
-  ARRIVALS_PAGE_SIZE,
-  householdArrivals,
-  type ArrivalItem,
-  type ArrivalsInput,
-  type ArrivalsPage,
-} from './households/arrivals.ts'
-export {
-  setHouseholdServices,
-  streamingServices,
-  type HouseholdServicesInput,
-  type StreamingServicesJson,
-} from './households/services.ts'
-export {
-  householdHistory,
-  type HouseholdHistory,
-  type HouseholdSession,
-  type MemberSatisfaction,
-} from './households/history.ts'
+export * from './households/arrivals.ts'
+export * from './households/services.ts'
+export * from './households/history.ts'
 export {
   householdProgress,
   markHouseholdEpisodes,
@@ -627,14 +434,7 @@ export {
   COLLECTION_FORMATS,
   type CollectionFormat,
 } from './households/collection-file.ts'
-export {
-  addToCollection,
-  householdCollection,
-  removeFromCollection,
-  type AddToCollectionInput,
-  type CollectionFilmJson,
-  type CollectionJson,
-} from './households/collection.ts'
+export * from './households/collection.ts'
 export {
   castVotes,
   matchAmong,
@@ -654,39 +454,22 @@ export {
   type TurnAnswers,
   type VoteValue,
 } from './sessions/votes.ts'
-export { undoNo, type UndoNo, type UndoNoRequest } from './sessions/undo-no.ts'
-export { dueNotifications } from './notifications/due.ts'
+export * from './sessions/undo-no.ts'
+export * from './notifications/due.ts'
 export {
   markNotified,
   type MarkNotifiedRequest,
 } from './notifications/notified.ts'
 export { NOTIFICATION_KINDS } from './notifications/kinds/index.ts'
-export {
-  lastNotificationRun,
-  notificationDelay,
-  notificationSchedule,
-  sendDueNotifications,
-  type NotificationRun,
-} from './notifications/daily.ts'
+export * from './notifications/daily.ts'
 export {
   type NotificationSend,
   type PushOutcome,
   type Tally as NotificationTally,
 } from './notifications/deliver.ts'
-export { sendSessionInvites } from './notifications/invites.ts'
-export {
-  dropPushSubscription,
-  pushSubscriptions,
-  setPushKinds,
-  subscribePush,
-  takesKind,
-  unsubscribePush,
-  type NewPushSubscription,
-  type PushKeys,
-  type PushSubscription,
-  type PushWriteOptions,
-} from './notifications/subscriptions.ts'
-export { deviceLabel } from './notifications/device.ts'
+export * from './notifications/invites.ts'
+export * from './notifications/subscriptions.ts'
+export * from './notifications/device.ts'
 export type {
   FilmNotification,
   Notification,
@@ -694,43 +477,16 @@ export type {
   NotificationTarget,
   SessionNotification,
 } from './notifications/Notification.ts'
-export {
-  lastActivity,
-  quietSessions,
-  type QuietSession,
-} from './sessions/quiet.ts'
-export {
-  groupStats,
-  type ChosenReaction,
-  type GroupChosenFilm,
-  type GroupStats,
-  type GroupStatsRequest,
-  type GroupPeriod,
-  type GroupSwap,
-} from './stats/group/group-stats.ts'
-export type { StatsCount } from './stats/group/tally.ts'
-export type { SatisfactionPoint } from './stats/group/satisfaction.ts'
-export type { BetHitRate } from './stats/group/bets.ts'
-export type { PairStat } from './stats/group/compatibility.ts'
-export {
-  engineLayer,
-  errorOutcome,
-  makeEngine,
-  type Engine,
-  type EngineServices,
-  type ErrorOutput,
-  type Outcome,
-  type RunOptions,
-} from './runtime/Engine.ts'
+export * from './sessions/quiet.ts'
+export * from './stats/group/group-stats.ts'
+export type { StatsCount } from './stats/group/participation.ts'
+export type { SatisfactionPoint } from './stats/group/participation.ts'
+export type { BetHitRate } from './stats/group/participation.ts'
+export type { PairStat } from './stats/group/films.ts'
+export * from './runtime/Engine.ts'
 export { TRAKT_REVOKED, type TraktConnection } from './sources/Trakt.ts'
-export { Owner, ownerOf } from './runtime/Owner.ts'
-export {
-  ERROR_CODES,
-  EngineError,
-  engineError,
-  type ErrorCode,
-  type ErrorReason,
-} from './runtime/EngineError.ts'
+export * from './runtime/Owner.ts'
+export * from './runtime/EngineError.ts'
 export {
   databasePath,
   Environment,
@@ -741,16 +497,11 @@ export {
   type SourceKeyVariable,
   type Vars,
 } from './runtime/Environment.ts'
-export { requestToday, Run } from './runtime/Run.ts'
-export { TIME_ZONE, Today } from './runtime/Today.ts'
+export * from './runtime/Run.ts'
+export * from './runtime/Today.ts'
 export { Weights } from './runtime/Weights.ts'
-export { num, numOrNull, text, textOrNull } from './sqlite/row.ts'
-export {
-  kindOf,
-  LINK_PREDICATE,
-  linkOf,
-  targetOf,
-} from './sqlite/vocabulary.ts'
+export * from './sqlite/row.ts'
+export * from './sqlite/vocabulary.ts'
 export {
   checkDatabase,
   missingDatabase,
@@ -768,6 +519,7 @@ export {
   authorOf,
   DataStore,
   ENGINE_AUTHOR,
+  pushAlertStatus,
   pushNow,
   pushStatus,
   storeAnswers,
@@ -777,35 +529,10 @@ export {
   type WriteOptions,
 } from './data/DataStore.ts'
 export { GitError } from './data/git.ts'
-export {
-  formatMarkdown,
-  parseMarkdown,
-  readMarkdown,
-  writeMarkdown,
-  type Markdown,
-} from './data/markdown.ts'
-export { formatRating, readRating, type ReadRating } from './data/rating.ts'
+export * from './data/markdown.ts'
+export * from './data/rating.ts'
 export { accountLimits, type Limits } from './data/limits.ts'
-export {
-  isMapping,
-  isPyDate,
-  isPyFloat,
-  isPyInt,
-  isSequence,
-  parseYaml,
-  pyDate,
-  pyIterate,
-  pyReprValue,
-  pyStrValue,
-  pyTruthy,
-  stringifyYaml,
-  yamlToJson,
-  YamlError,
-  type PyDate,
-  type YamlMapping,
-  type YamlScalar,
-  type YamlValue,
-} from './data/yaml.ts'
+export * from './data/yaml.ts'
 export {
   addItem,
   items,
@@ -846,16 +573,9 @@ export {
   savePerson,
   type NewPerson,
 } from './people/people.ts'
-export {
-  watchlistAdd,
-  watchlistRemove,
-  type WatchlistAddInput,
-  type WatchlistEntryJson,
-  type WatchlistInput,
-  type WatchlistResult,
-} from './people/watchlist-edit.ts'
+export * from './people/watchlist-edit.ts'
 export type { WatchlistEntry } from './people/watchlist.ts'
-export { personWatchlistOf, type WatchlistMark } from './people/watchlist-of.ts'
+export * from './people/watchlist-of.ts'
 export {
   openQuestionJson,
   personCreate,
@@ -891,13 +611,7 @@ export {
   type FavoriteJson,
   type FavoritesSetInput,
 } from './people/favorites.ts'
-export {
-  choiceSettings,
-  choiceSettingsSet,
-  type ChoiceSettingsInput,
-  type ChoiceSettingsJson,
-  type ChoiceSettingsSetInput,
-} from './people/choice-settings.ts'
+export * from './people/choice-settings.ts'
 export {
   BONUSES,
   BOUNDS as CHOICE_SETTING_BOUNDS,
@@ -914,12 +628,7 @@ export {
   type ChildBirthYearResult,
   type ChildBirthYearSetInput,
 } from './people/child-age.ts'
-export {
-  NAME_MAX,
-  personRename,
-  type PersonRenameInput,
-  type PersonRenameResult,
-} from './people/rename.ts'
+export * from './people/rename.ts'
 export {
   stremioAnswer,
   stremioConnect,
@@ -968,14 +677,14 @@ export {
   type Topic,
   type Topics,
 } from './sources/DoesTheDogDie.ts'
-export { OMDB_NAME, Omdb, type OmdbRating } from './sources/Omdb.ts'
+export * from './sources/Omdb.ts'
 export {
   Fetch,
   SourceFailure,
   Transport,
   type SourceProfile,
 } from './sources/Source.ts'
-export { SourceCache, type CachedAnswer } from './sources/SourceCache.ts'
+export * from './sources/SourceCache.ts'
 export {
   TMDB_ATTRIBUTION,
   TMDB_NAME,
@@ -994,83 +703,22 @@ export {
   type WatchProviderKind,
   type WatchProviders,
 } from './sources/WatchProviders.ts'
-export {
-  personQuestions,
-  personSkip,
-  personVeto,
-  tagGroupLabel,
-  type QuestionsResult,
-  type SkipInput,
-  type SkipResult,
-  type VetoInput,
-  type VetoResult,
-} from './people/taste.ts'
-export {
-  PREVIEW_SIZE,
-  previewLinkWeight,
-  type LinkWeightPreview,
-  type LinkWeightPreviewFilm,
-  type LinkWeightPreviewInput,
-} from './people/link-weight-preview.ts'
+export * from './people/taste.ts'
+export * from './people/link-weight-preview.ts'
 export { type NeverAgainVeto } from './people/never-again.ts'
-export {
-  personRemove,
-  REMOVABLE,
-  type Removable,
-  type RemovedJson,
-  type RemoveInput,
-  type RemoveResult,
-} from './people/remove.ts'
-export {
-  EDITABLE,
-  personEdit,
-  type Editable,
-  type EditedJson,
-  type EditInput,
-  type EditResult,
-} from './people/edit.ts'
+export * from './people/remove.ts'
+export * from './people/edit.ts'
 export {
   swipeTutorialDone,
   swipeTutorialSeen,
   type SwipeTutorialInput,
   type SwipeTutorialResult,
 } from './people/actions.ts'
-export {
-  setupGuide,
-  skipSetupStep,
-  type SetupGuide,
-  type SetupGuideInput,
-  type SetupStepState,
-  type SkipSetupInput,
-  type SkipSetupResult,
-} from './people/setup.ts'
+export * from './people/setup.ts'
 export { fewRatings, type FewRatingsRequest } from './people/rating-scale.ts'
-export {
-  peopleCounts,
-  personDelete,
-  personSessions,
-  type PersonCounts,
-  type PersonDeleteInput,
-  type PersonDeleteResult,
-  type PersonSession,
-  type PersonSessions,
-} from './people/directory.ts'
-export {
-  normalizeEmail,
-  ownerByEmail,
-  personByEmail,
-  personByLoginSlug,
-  type PersonLogin,
-} from './people/logins.ts'
-export {
-  accountAccess,
-  accountIdByEmail,
-  accountLogin,
-  signIn,
-  type GoogleIdentity,
-  type SignIn,
-  type SignInOptions,
-} from './people/accounts.ts'
+export * from './people/directory.ts'
+export * from './people/logins.ts'
+export * from './people/accounts.ts'
 export type { AccessRole, PersonAccess } from './data/accounts.ts'
 export {
   claimByLink,
@@ -1091,20 +739,8 @@ export {
   type Keeper,
   type RemoveKeeperInput,
 } from './people/claim.ts'
-export {
-  accountDeletion,
-  deleteMyAccount,
-  type AccountDeletion,
-  type DeletedAccount,
-  type DeleteMyAccountInput,
-} from './people/delete-account.ts'
-export {
-  grantAccess,
-  revokeAccess,
-  type AccessResult,
-  type GrantAccessInput,
-  type RevokeAccessInput,
-} from './people/access.ts'
+export * from './people/delete-account.ts'
+export * from './people/access.ts'
 export {
   importLetterboxd,
   importLetterboxdRss,
@@ -1129,20 +765,7 @@ export {
   type ReprocessedItem,
   type ResolutionPath,
 } from './imports/letterboxd.ts'
-export {
-  confirmQueueItem,
-  discardQueueItem,
-  reopenQueueItem,
-  viewQueue,
-  viewQueueDetailed,
-  type DetailedCandidate,
-  type DetailedQueueItem,
-  type DetailedQueueView,
-  type QueueDecision,
-  type QueueItem,
-  type QueueRating,
-  type QueueView,
-} from './imports/letterboxd-queue.ts'
+export * from './imports/letterboxd-queue.ts'
 export {
   EXPORT_FILES,
   filmKey,
@@ -1151,21 +774,8 @@ export {
   type ExportFile,
   type LetterboxdRow,
 } from './imports/letterboxd-export.ts'
-export {
-  readResolutions,
-  RESOLUTIONS_PATH,
-  saveResolutions,
-  statusOf,
-  textField,
-  type Resolution,
-  type Resolutions,
-} from './imports/letterboxd-resolutions.ts'
-export {
-  fetchLetterboxdRss,
-  letterboxdRssUrl,
-  readLetterboxdRss,
-  RSS_ORIGIN,
-} from './imports/letterboxd-rss.ts'
+export * from './imports/letterboxd-resolutions.ts'
+export * from './imports/letterboxd-rss.ts'
 export {
   importTvTime,
   type TvTimeImport,
@@ -1173,16 +783,12 @@ export {
   type TvTimeOutside,
 } from './imports/tvtime.ts'
 export { storedImports, storeImport, type Stored } from './imports/stored.ts'
-export { readUpload, type Upload } from './imports/upload.ts'
+export * from './imports/upload.ts'
 export { CsvDictReader, CsvError, type CsvRow } from './imports/csv.ts'
 export { Zip, ZipError } from './imports/zip.ts'
-export { zipStored } from './imports/zip-write.ts'
-export {
-  verifyAnswer,
-  type Verification,
-  type VerifyRequest,
-} from './verify/verify.ts'
-export { exportSource, type ExportSource } from './imports/export-source.ts'
+export * from './imports/zip-write.ts'
+export * from './verify/verify.ts'
+export * from './imports/export-source.ts'
 export {
   readTraktExport,
   type TraktFilm,
@@ -1200,13 +806,7 @@ export {
   type TraktReport,
   type TraktUnresolved,
 } from './imports/trakt.ts'
-export {
-  linkedTraktUser,
-  syncAttendeesTrakt,
-  syncTrakt,
-  type TraktSync,
-  type TraktSyncInput,
-} from './imports/trakt-sync.ts'
+export * from './imports/trakt-sync.ts'
 export {
   traktWatchEdit,
   traktWatchRemove,
@@ -1261,22 +861,12 @@ export {
   type LeftOutFilm,
   type SourceFilms,
 } from './imports/report.ts'
-export {
-  removeImport,
-  type ImportRemoval,
-  type ImportRemovalInput,
-} from './imports/remove.ts'
+export * from './imports/remove.ts'
 export type { RatingChange, TasteChange } from './imports/taste-change.ts'
 export { rebuild, type Rebuilt } from './rebuild/rebuild.ts'
 export { schemaHash } from './rebuild/schema.ts'
-export { SCHEMA_VERSION } from './rebuild/schema-version.ts'
-export {
-  update,
-  type PinnedDump,
-  type Updated,
-  type UpdateProgress,
-  type UpdateRequest,
-} from './catalog/update.ts'
+export * from './rebuild/schema-version.ts'
+export * from './catalog/update.ts'
 export {
   formatModelTags,
   MODEL_TAGS_RUBRIC,
@@ -1298,41 +888,23 @@ export {
   type TagLabels,
 } from './catalog/tag-labels.ts'
 export { withDatabaseFile } from './sqlite/Sqlite.ts'
-export { reloadData, type DataReload } from './data/reload.ts'
+export * from './data/reload.ts'
 export { importData, type DataImported } from './data/import.ts'
-export { exportData, type DataExported } from './data/export.ts'
-export {
-  allDocuments,
-  writeDocuments,
-  type StoredDocument,
-} from './data/documents.ts'
+export * from './data/export.ts'
+export * from './data/documents.ts'
 export {
   nightlyBackup,
   nightlyDelay,
   type NightlyBackup,
 } from './data/nightly.ts'
-export {
-  evaluate,
-  evaluationsFolder,
-  progressTo,
-  type EvaluateRequest,
-  type Evaluation,
-  type EvaluationProgress,
-  type OnlineMeasures,
-} from './evaluation/evaluate.ts'
+export * from './evaluation/evaluate.ts'
 export type { Measures } from './evaluation/offline.ts'
 export {
   makeAdminJobs,
   type AdminJob,
   type AdminJobs,
 } from './evaluation/admin-jobs.ts'
-export {
-  replaySessions,
-  type ReplayedFilm,
-  type ReplaySummary,
-  type SessionReplay,
-  type SessionsReplay,
-} from './evaluation/replay-sessions.ts'
+export * from './evaluation/replay-sessions.ts'
 export {
   BATCH as NEIGHBOR_BATCH,
   computeNeighbors,
@@ -1391,31 +963,8 @@ export type {
   BillboardRemoved,
   BillboardRemovedFilm,
 } from './billboard/removed.ts'
-export {
-  RATING_QUEUE_LIMIT,
-  RATING_QUEUE_LIMIT_MAX,
-  RATING_SCREEN_SOURCE,
-  personRate,
-  personRatingsOf,
-  personRatingOf,
-  type CurrentRating,
-  type PersonRatingOfRequest,
-  personSeenOf,
-  ratingQueue,
-  type GivenRating,
-  type PersonRatingsOfRequest,
-  type PersonRateInput,
-  type PersonRateResult,
-  type SeenMark,
-  type QueueFilm,
-  type RatingQueue,
-  type RatingQueueRequest,
-} from './people/rating.ts'
-export {
-  ratingProgress,
-  type RatingProgress,
-  type RatingProgressRequest,
-} from './people/rating-progress.ts'
+export * from './people/rating.ts'
+export * from './people/rating-progress.ts'
 export {
   recordSeenBatch,
   SEEN_CHECK_SOURCE,
@@ -1423,29 +972,10 @@ export {
   type SeenBatchResult,
   type SeenFilm,
 } from './people/seen-batch.ts'
-export {
-  answerSeenCheck,
-  type SeenCheckAnswer,
-  type SeenCheckAnswered,
-} from './sessions/seen-check-answer.ts'
-export {
-  seenCheck,
-  SEEN_CHECK_FILMS,
-  type SeenCheck,
-  type SeenCheckFilm,
-  type SeenCheckPerson,
-  type SeenCheckSaga,
-} from './sessions/seen-check.ts'
-export {
-  asksRequest,
-  REFUSED_VERSIONS,
-  sessionAsksRequest,
-} from './sessions/ask-request.ts'
-export {
-  tasteSummary,
-  type TasteSummary,
-  type TasteSummaryRequest,
-} from './people/taste-summary.ts'
+export * from './sessions/seen-check-answer.ts'
+export * from './sessions/seen-check.ts'
+export * from './sessions/ask-request.ts'
+export * from './people/taste-summary.ts'
 export {
   personCompatibility,
   type Compatibility,
@@ -1466,32 +996,20 @@ export {
   type StatsList,
   type StatsTabs,
 } from './stats/person-stats.ts'
-export type { FilmListProgress } from './stats/progress/film-lists.ts'
+export type { FilmListProgress } from './stats/progress/lists.ts'
 export type {
   FinishedShowStat,
   StatsShow,
   StatsShows,
 } from './stats/sections/shows.ts'
-export {
-  compareStats,
-  type CompareSide,
-  type CompareStats,
-  type CompareStatsRequest,
-} from './stats/compare.ts'
+export * from './stats/compare.ts'
 export type {
   FilmSet,
   StatsAudience,
   StatsPeriod,
   Viewing,
 } from './stats/film-set.ts'
-export {
-  publicStats,
-  publicYearInReview,
-  type PublicStats,
-  type PublicStatsInput,
-  type PublicYearInReview,
-  type PublicYearInReviewInput,
-} from './stats/public.ts'
+export * from './stats/public.ts'
 export {
   yearInReview,
   yearsInReview,
@@ -1501,17 +1019,10 @@ export {
   type YearInReviewRequest,
   type YearStory,
 } from './stats/year-in-review.ts'
-export {
-  groupYearInReview,
-  groupYearsInReview,
-  type GroupReviewChoice,
-  type GroupReviewWho,
-  type GroupYearInReview,
-  type GroupYearInReviewRequest,
-} from './stats/year-in-review-group.ts'
-export type { StatsTotals } from './stats/sections/totals.ts'
+export * from './stats/year-in-review-group.ts'
+export type { StatsTotals } from './stats/sections/viewings.ts'
 export type { RatingBucket, StatsRatings } from './stats/sections/ratings.ts'
-export type { StatsDecade } from './stats/sections/decades.ts'
+export type { StatsDecade } from './stats/sections/viewings.ts'
 export type {
   StatsCalendar,
   StatsCalendarTitles,
@@ -1521,9 +1032,9 @@ export type {
   StatsWeek,
 } from './stats/sections/calendar.ts'
 export type { StatsFilm, StatsItem, StatsRanking } from './stats/ranking.ts'
-export type { StatsCrew } from './stats/sections/crew.ts'
-export type { WatchedFilm } from './stats/sections/most-watched.ts'
-export type { CrowdFilm, StatsCrowd } from './stats/sections/crowd.ts'
+export type { StatsCrew } from './stats/sections/rankings.ts'
+export type { WatchedFilm } from './stats/sections/viewings.ts'
+export type { CrowdFilm, StatsCrowd } from './stats/sections/viewings.ts'
 export {
   markEpisodes,
   progress,
@@ -1542,20 +1053,7 @@ export {
   type UnmarkEpisodesInput,
   type UnmarkEpisodesResult,
 } from './episodes/actions.ts'
-export {
-  expandSeed,
-  SEED_EXPANSION,
-  SEED_GRID_SIZE,
-  SEED_PICKS_MAX,
-  seedGrid,
-  type ExpandSeedRequest,
-  type SeedGrid,
-  type SeedGridRequest,
-  type SeedGridFilters,
-  type SeedTileOrigin,
-  type SeedTile,
-  warmSeedGrids,
-} from './recommendation/seed-grid.ts'
+export * from './recommendation/seed-grid.ts'
 export {
   canSee,
   isPublic,
@@ -1566,17 +1064,7 @@ export {
   type ViewAs,
   type Visibility,
 } from './social/visibility.ts'
-export {
-  publicProfile,
-  setProfilePublic,
-  setShowHistory,
-  type PublicProfile,
-  type PublicProfileInput,
-  type SetProfilePublicInput,
-  type SetProfilePublicResult,
-  type SetShowHistoryInput,
-  type SetShowHistoryResult,
-} from './social/profile.ts'
+export * from './social/profile.ts'
 export {
   profileWatched,
   WATCHED_PAGE_SIZE,
@@ -1585,11 +1073,8 @@ export {
   type SessionPick,
   type WatchedMark,
 } from './social/watched.ts'
-export {
-  sessionWatchPrivacy,
-  type SessionWatchPrivacyInput,
-  type SessionWatchPrivacyResult,
-} from './social/session-watch.ts'
+export * from './social/watched-page.ts'
+export * from './social/session-watch.ts'
 export {
   HISTORY_PAGE_SIZE,
   history,
@@ -1601,11 +1086,6 @@ export {
   type HistorySource,
   type HistorySourceKind,
 } from './social/history.ts'
-export {
-  watchedMark,
-  type WatchedMarkInput,
-  type WatchedMarkPage,
-} from './social/watched-page.ts'
 export { WRITEUP_MAX } from './people/watch.ts'
 export {
   listClone,
@@ -1673,16 +1153,7 @@ export {
   type FollowPerson,
   type FollowResult,
 } from './social/follows.ts'
-export {
-  everyoneFollows,
-  openEveryProfile,
-  trimKeepers,
-  type EveryoneFollowed,
-  type KeepersTrimmed,
-  type OneOffInput,
-  type ProfilesOpened,
-  type TrimKeepersInput,
-} from './social/everyone.ts'
+export * from './social/everyone.ts'
 export {
   FLAG_REASONS,
   FLAG_STATUSES,
@@ -1710,61 +1181,10 @@ export {
   type ProfileHideInput,
   type UnhideInput,
 } from './social/moderation.ts'
-export {
-  blocking,
-  flagQueue,
-  type BlockedPerson,
-  type FlagView,
-} from './social/moderation-views.ts'
-export {
-  FEED_PAGE_SIZE,
-  feed,
-  type FeedCompany,
-  type FeedFilm,
-  type FeedInput,
-  type FeedItem,
-  type FeedList,
-  type FeedPage,
-  type FeedPerson,
-  type FeedWatch,
-} from './social/feed.ts'
-export {
-  POPULAR_DAYS,
-  PUBLIC_REVIEWS_PAGE_SIZE,
-  publicWriteups,
-  type PublicWriteup,
-  type WriteupWatch,
-  type PublicWriteupsInput,
-  type PublicWriteupsPage,
-} from './social/public-writeups.ts'
-export {
-  FOLLOW_SUGGESTION_LIMIT,
-  PROFILE_SEARCH_LIMIT,
-  PROFILE_SEARCH_MIN,
-  followSuggestions,
-  searchProfiles,
-  type FollowSuggestion,
-  type FollowSuggestionsInput,
-  type ProfileMatch,
-  type SearchProfilesInput,
-} from './social/people-search.ts'
-export {
-  LISTS_WITH_FILM_PAGE_SIZE,
-  listsWithFilm,
-  type ListWithFilm,
-  type ListsWithFilm,
-  type ListsWithFilmInput,
-} from './social/lists-with-film.ts'
-export {
-  FAVORITED_BY_MAX,
-  favoritedBy,
-  type FavoritedBy,
-  type FavoritedByInput,
-} from './social/favorited-by.ts'
-export {
-  friendsWatched,
-  type FriendEntry,
-  type FriendWatched,
-  type FriendsWatched,
-  type FriendsWatchedInput,
-} from './social/friends-watched.ts'
+export * from './social/moderation-views.ts'
+export * from './social/feed.ts'
+export * from './social/public-writeups.ts'
+export * from './social/people-search.ts'
+export * from './social/lists-with-film.ts'
+export * from './social/favorited-by.ts'
+export * from './social/friends-watched.ts'

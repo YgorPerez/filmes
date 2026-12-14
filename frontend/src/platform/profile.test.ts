@@ -1,3 +1,5 @@
+import { profileSwitchInput, showHistoryInput } from '#/content/social-inputs'
+import { command } from '../../test/domain-command'
 import {
   history,
   makeEngine,
@@ -11,7 +13,6 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { watch } from '../../../packages/engine/test/social/watch.ts'
-import { Route as Switch } from '#/routes/perfil/publico'
 import type { Owner } from './owners'
 import {
   historyDayPage,
@@ -52,15 +53,16 @@ const withEngine = async <A>(
   }
 }
 
-const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/perfil/publico`, {
-    method: 'POST',
+const post = (value: string, origin = ORIGIN) =>
+  command(profileSwitchInput, {
     headers: { origin },
-    body,
+    fields: new URLSearchParams({ publico: value }),
   })
-}
+const watched = (value: string) =>
+  command(showHistoryInput, {
+    headers: { origin: ORIGIN },
+    fields: new URLSearchParams({ mostrar: value }),
+  })
 
 // the Perfil page:
 it('shows anyone her name and counts her public Histórico, never a "só eu" watch nor the e-mail', async () => {
@@ -121,15 +123,8 @@ it('is unknown for a handle with no Perfil, and for a closed one to others', asy
     // Bruno is a Pessoa of the fixture with no Conta.
     expect(await profilePage(engine, 'bruno', null)).toBe('unknown')
     expect(await profilePage(engine, 'ninguem', null)).toBe('unknown')
-    const closed = await profileAction(
-      post({ publico: 'nao' }),
-      ana.owner,
-      engine,
-      ORIGIN,
-    )
-    expect(closed.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=fechado#perfil',
-    )
+    const closed = await profileAction(post('nao'), ana.owner, engine, ORIGIN)
+    expect(closed.to).toBe('/meu-gosto/conta?perfil=fechado#perfil')
     expect(await profilePage(engine, 'ana', null)).toBe('unknown')
     // She still sees hers.
     const own = await profilePage(engine, 'ana', 'ana')
@@ -152,7 +147,7 @@ it('shows her own Perfil as a follower sees it, and says when no one does', asyn
     if (view === null || view === 'unknown') throw new Error('no Perfil')
     expect(view.asFollower).toBe('open')
     expect(view.profile.counts.history).toBe(1)
-    await profileAction(post({ publico: 'nao' }), ana.owner, engine, ORIGIN)
+    await profileAction(post('nao'), ana.owner, engine, ORIGIN)
     const closed = await profilePage(engine, 'ana', 'ana', 'follower')
     expect(closed).toMatchObject({
       asFollower: 'closed',
@@ -182,21 +177,14 @@ it('says whether her Perfil is open, and opens it again', async () => {
       public: true,
       showHistory: true,
     })
-    await profileAction(post({ publico: 'nao' }), ana.owner, engine, ORIGIN)
+    await profileAction(post('nao'), ana.owner, engine, ORIGIN)
     expect(await profileSwitch(engine, ana.owner)).toEqual({
       handle: 'ana',
       public: false,
       showHistory: true,
     })
-    const opened = await profileAction(
-      post({ publico: 'sim' }),
-      ana.owner,
-      engine,
-      ORIGIN,
-    )
-    expect(opened.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=aberto#perfil',
-    )
+    const opened = await profileAction(post('sim'), ana.owner, engine, ORIGIN)
+    expect(opened.to).toBe('/meu-gosto/conta?perfil=aberto#perfil')
     expect((await profileSwitch(engine, ana.owner))?.public).toBe(true)
   })
 })
@@ -206,34 +194,28 @@ it('turns her Histórico off for everyone else and on again (#1743)', async () =
   const ana = await signUp(fixture, 'ana', 'Ana')
   await withEngine(fixture, async (engine) => {
     const off = await showHistoryAction(
-      post({ mostrar: 'nao' }),
+      watched('nao'),
       ana.owner,
       engine,
       ORIGIN,
     )
-    expect(off.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=esconde#perfil',
-    )
+    expect(off.to).toBe('/meu-gosto/conta?perfil=esconde#perfil')
     expect((await profileSwitch(engine, ana.owner))?.showHistory).toBe(false)
     const on = await showHistoryAction(
-      post({ mostrar: 'sim' }),
+      watched('sim'),
       ana.owner,
       engine,
       ORIGIN,
     )
-    expect(on.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=mostra#perfil',
-    )
+    expect(on.to).toBe('/meu-gosto/conta?perfil=mostra#perfil')
     expect((await profileSwitch(engine, ana.owner))?.showHistory).toBe(true)
     const bad = await showHistoryAction(
-      post({ mostrar: 'talvez' }),
+      watched('talvez'),
       ana.owner,
       engine,
       ORIGIN,
     )
-    expect(bad.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=falha#perfil',
-    )
+    expect(bad.to).toBe('/meu-gosto/conta?perfil=falha#perfil')
   })
 })
 
@@ -255,28 +237,16 @@ it('refuses a form of another site, a bad value and no login', async () => {
   const ana = await signUp(fixture, 'ana', 'Ana')
   await withEngine(fixture, async (engine) => {
     const foreign = await profileAction(
-      post({ publico: 'nao' }, 'https://outro.example'),
+      post('nao', 'https://outro.example'),
       ana.owner,
       engine,
       ORIGIN,
     )
     expect(foreign.status).toBe(403)
-    const bad = await profileAction(
-      post({ publico: 'talvez' }),
-      ana.owner,
-      engine,
-      ORIGIN,
-    )
-    expect(bad.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=falha#perfil',
-    )
-    const anonymous = await profileAction(
-      post({ publico: 'nao' }),
-      null,
-      engine,
-      ORIGIN,
-    )
-    expect(anonymous.headers.get('Location')).toBe('/entrar')
+    const bad = await profileAction(post('talvez'), ana.owner, engine, ORIGIN)
+    expect(bad.to).toBe('/meu-gosto/conta?perfil=falha#perfil')
+    const anonymous = await profileAction(post('nao'), null, engine, ORIGIN)
+    expect(anonymous.to).toBe('/entrar')
   })
   expect(
     (await withEngine(fixture, (e) => profileSwitch(e, ana.owner)))?.public,
@@ -290,7 +260,7 @@ it('says falha when the engine refuses', async () => {
   const engine = makeEngine({ ...fixture.vars, FILMES_CONFIG: '/nowhere' })
   try {
     const response = await profileAction(
-      post({ publico: 'nao' }),
+      post('nao'),
       {
         person: 'bruno',
         name: 'Bruno',
@@ -300,19 +270,8 @@ it('says falha when the engine refuses', async () => {
       engine,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
-      '/meu-gosto/conta?perfil=falha#perfil',
-    )
+    expect(response.to).toBe('/meu-gosto/conta?perfil=falha#perfil')
   } finally {
     await engine.dispose()
   }
-})
-
-it('sends a POST with no login to the login', async () => {
-  const handlers = Switch.options.server?.handlers as {
-    POST: (ctx: { request: Request }) => Promise<Response>
-  }
-  const response = await handlers.POST({ request: post({ publico: 'nao' }) })
-  expect(response.status).toBe(303)
-  expect(response.headers.get('Location')).toBe('/entrar')
 })

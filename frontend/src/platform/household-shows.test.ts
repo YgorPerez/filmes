@@ -1,3 +1,5 @@
+import { householdShowsInput } from '#/content/household-inputs'
+import { command } from '../../test/domain-command'
 // The Progresso da Casa in the app (#526): what a Casa's page reads of its
 // shows, and its marking forms, over a stand-in engine.
 import { makeEngine, type ErrorCode, type Outcome } from '@filmes/engine'
@@ -85,12 +87,11 @@ function fakeShelf(overrides: Partial<HouseholdShelf> = {}) {
 }
 
 const post = (fields: Record<string, string | string[]>) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of Object.entries(fields))
     for (const one of [value].flat()) body.append(name, one)
-  return new Request(`http://localhost/casas/${CASA}/series`, {
-    method: 'POST',
-    body,
+  return command(householdShowsInput, {
+    fields: body,
     headers: { origin: ORIGIN },
   })
 }
@@ -149,8 +150,8 @@ describe('householdShowAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe(
       `/casas/${CASA}?serie=tt1&resultado=marcado&marcados=tt12#continuar-assistindo`,
     )
     expect(calls).toEqual([
@@ -170,14 +171,16 @@ describe('householdShowAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBe(
       `/casas/${CASA}?serie=tt1&resultado=desfeito#continuar-assistindo`,
     )
     expect(calls).toEqual([
       ['unmark', { household: CASA, show: 'tt1', episodes: ['tt11', 'tt12'] }],
     ])
   })
+})
 
+describe('householdShowAction refusals', () => {
   it('says a refusal, and sends a Casa she cannot see to the list', async () => {
     const refused = await householdShowAction(
       post({ serie: 'tt1', ate: 'tt12' }),
@@ -193,10 +196,10 @@ describe('householdShowAction', () => {
       fakeShelf({ mark: async () => failure('unknown_household') }).shelf,
       ORIGIN,
     )
-    expect(refused.headers.get('Location')).toBe(
+    expect(refused.to).toBe(
       `/casas/${CASA}?serie=tt1&resultado=recusado#continuar-assistindo`,
     )
-    expect(unknown.headers.get('Location')).toBe('/casas?erro=casa')
+    expect(unknown.to).toBe('/casas?erro=casa')
   })
 
   it('goes back to the Casa on a form it cannot read, and says a refused undo', async () => {
@@ -211,7 +214,7 @@ describe('householdShowAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(unread.headers.get('Location')).toBe(`/casas/${CASA}`)
+    expect(unread.to).toBe(`/casas/${CASA}`)
     const refused = await householdShowAction(
       post({ acao: 'desfazer', serie: 'tt1', episodio: 'tt11' }),
       CASA,
@@ -219,13 +222,15 @@ describe('householdShowAction', () => {
       shelf,
       ORIGIN,
     )
-    expect(refused.headers.get('Location')).toBe(
+    expect(refused.to).toBe(
       `/casas/${CASA}?serie=tt1&resultado=recusado#continuar-assistindo`,
     )
     expect(calls).toEqual([])
     log.mockRestore()
   })
+})
 
+describe('householdShowAction login', () => {
   it('refuses without a Dono', async () => {
     const { shelf, calls } = fakeShelf()
     const response = await householdShowAction(
@@ -264,7 +269,7 @@ describe('the Casa’s shows over the engine', () => {
       shelf,
       ORIGIN,
     )
-    expect(marked.headers.get('Location')).toBe(
+    expect(marked.to).toBe(
       `/casas/${CASA}?serie=${VILA}&resultado=marcado&marcados=tt9050711%2Ctt9050712#continuar-assistindo`,
     )
     const shows = await householdShowsOf(CASA, shelf)
@@ -288,7 +293,7 @@ describe('the Casa’s shows over the engine', () => {
       shelf,
       ORIGIN,
     )
-    expect(undone.headers.get('Location')).toContain('resultado=desfeito')
+    expect(undone.to).toContain('resultado=desfeito')
     expect((await householdShowsOf(CASA, shelf))?.watching).toEqual([])
   })
 

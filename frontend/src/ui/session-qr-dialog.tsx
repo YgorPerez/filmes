@@ -1,8 +1,9 @@
+import { AppLink } from './ds/button'
 import { useId, useRef } from 'react'
 import { encode } from 'uqr'
 import { buttonVariants } from './session-actions'
-import { ShareButton } from './kit/share-button'
-import { PARTICIPATION, SESSION_QR } from './session-link.copy'
+import { ShareButton } from './share-button'
+import { PARTICIPATION, SESSION_QR } from './session-names'
 
 // The "Chamar" dialog (#396, #1509), with the QR encoder: `session-qr` loads
 // it only when the Dono opens it, so the Cartaz does not carry the encoder
@@ -95,9 +96,9 @@ export function QrDialog({
         />
         {/* The link itself, to open or long-press and copy; it left the
             ⋯ menu (#1037). */}
-        <a href={url} className={buttonVariants({ variant: 'link' })}>
+        <AppLink href={url} className={buttonVariants({ variant: 'link' })}>
           {PARTICIPATION.share}
-        </a>
+        </AppLink>
         {/* A button, not a `method="dialog"` form: on the web the dialog
             sits inside the Cartaz's form. */}
         <button

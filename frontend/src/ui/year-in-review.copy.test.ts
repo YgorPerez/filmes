@@ -1,8 +1,10 @@
 // The words of the Retrospectiva (#624, map #586): hers or another's, one
 // or many.
 import { expect, it } from 'vite-plus/test'
-import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
-import { YEAR_IN_REVIEW } from './year-in-review.copy'
+import {
+  YEAR_IN_REVIEW_CARD,
+  YEAR_IN_REVIEW,
+} from './year-in-review-card-films'
 
 it('speaks to her or of her', () => {
   expect(YEAR_IN_REVIEW.lead(true, 'Ana', 2025)).toBe(

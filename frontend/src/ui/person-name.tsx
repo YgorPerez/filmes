@@ -12,8 +12,8 @@ import {
   Submit,
   ActionTextField,
 } from './person-parts'
-import { PERSON } from './person.copy'
-import { PERSON_NAME } from './person-name.copy'
+import { PERSON } from './people-labels'
+import { PERSON_NAME } from './taste-labels'
 
 // Mudar nome (#926): the name she goes by, prefilled with the one she has.
 // Meu gosto's Conta holds it in a slip; the Guia de início asks it of a
@@ -22,7 +22,7 @@ import { PERSON_NAME } from './person-name.copy'
 
 /** The field and its button; from the guide (`back="inicio"`), the answer
  * comes back home. */
-export function NameForm({
+function NameForm({
   slug,
   name,
   back,
@@ -36,6 +36,7 @@ export function NameForm({
 }) {
   return (
     <ActionForm
+      values={{ voltar: back ? back : undefined }}
       slug={slug}
       action="renomear"
       label={PERSON_NAME.title}
@@ -43,7 +44,6 @@ export function NameForm({
       problem={problem}
       className="flex flex-col gap-md"
     >
-      {back && <input type="hidden" name="voltar" value={back} />}
       <ActionTextField
         name="nome"
         label={PERSON_NAME.label}

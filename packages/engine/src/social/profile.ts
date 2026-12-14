@@ -22,6 +22,8 @@ import { readPersonBySlug, resolvePerson } from '../people/people.ts'
 import { existingUsers } from '../people/visibility.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
+import type { ResultCache } from '../runtime/ResultCache.ts'
+import type { Run } from '../runtime/Run.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { visibleListCount } from './lists.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
@@ -91,7 +93,7 @@ export const publicProfile = (
 ): Effect.Effect<
   PublicProfile,
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > =>
   Effect.gen(function* () {
     const account = yield* accountOf(input.handle)

@@ -6,7 +6,7 @@
 // Portuguese, Wikidata's `pt-br` or `pt`; without one, by its first film:
 // "O Poderoso Chefão e sequências" (#1362), never Wikidata's English.
 
-import type { ProgressFilm } from './titles.ts'
+import type { ProgressFilm } from './catalog.ts'
 import { Effect } from 'effect'
 import { portugueseLabelSql } from '../../catalog/genre-label.ts'
 import { displayTitleSql } from '../../catalog/title.ts'

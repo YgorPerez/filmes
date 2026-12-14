@@ -8,10 +8,10 @@ import {
 import type { ReactionsData } from '#/platform/reactions'
 import { shortDate } from './dates'
 import { Notice } from './ds/notice'
-import { FEED } from './follow.copy'
-import { PROFILE } from './profile.copy'
+import { FEED } from './social-labels'
+import { PROFILE } from './social-labels'
 import { Reactions } from './reactions'
-import { REACTIONS } from './reactions.copy'
+import { REACTIONS } from './reaction-text'
 import { SocialPage } from './social-page'
 
 // `/u/<handle>/historico/<kind>.<day>` (#1747, map #1740): one import day of

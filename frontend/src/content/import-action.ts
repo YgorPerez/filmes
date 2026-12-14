@@ -1,12 +1,14 @@
+import type { QueueActionCommand } from './imports-input'
+import type { MutationFields } from '#/content/form-fields'
+import type { CsvMapping } from '@filmes/engine'
+import { csvMappingOf } from './csv-map'
+import { field, within } from './form-fields'
+
 // What the Imports pages can ask and what they hear back in their query.
 // A Pessoa's imports page posts to `/importar/<slug>/acao` (an upload, the
 // RSS, removing an import); the resolution queue posts to `/fila/acao`.
 // Shared by the pages and the server (`platform/imports.ts`), so nothing
 // here imports the engine.
-
-import type { CsvMapping } from '@filmes/engine'
-import { csvMappingOf } from './csv-map'
-import { field, within } from './form-fields'
 
 /** A file as uploaded (a ZIP, IMDb's CSV or Simkl's JSON): its name and its
  * bytes. */
@@ -94,7 +96,7 @@ function traktUser(typed: string): string | null {
 const DEFAULT_DISCARD_REASON = 'ignorar'
 
 /** Why an import form cannot run, before the engine sees it. */
-export type ImportFormError =
+type ImportFormError =
   | 'pedido'
   | 'arquivo'
   | 'consentimento'
@@ -106,7 +108,7 @@ export type ImportFormError =
  * Pessoa's consent `consentimento`, unless `own` (the Dono's own page,
  * where she answers for herself). */
 export async function parseImport(
-  form: FormData,
+  form: MutationFields,
   own = false,
 ): Promise<ImportAction | ImportFormError> {
   const parse = IMPORT_PARSERS.get(field(form, 'acao') ?? '')
@@ -114,17 +116,17 @@ export async function parseImport(
 }
 
 type ImportParser = (
-  form: FormData,
+  form: MutationFields,
   own: boolean,
 ) => ImportAction | ImportFormError | Promise<ImportAction | ImportFormError>
 
 /** Whether the Pessoa said yes to reading her profile: on the Dono's own
  * page (`own`) she answers for herself. */
-const consented = (form: FormData, own: boolean) =>
+const consented = (form: MutationFields, own: boolean) =>
   own || field(form, 'consentimento') === 'sim'
 
 /** The file of the form, or null without one. */
-const uploadOf = async (form: FormData, fallback: string) => {
+const uploadOf = async (form: MutationFields, fallback: string) => {
   const file = form.get('arquivo')
   if (file === null || typeof file === 'string' || file.size === 0) return null
   return {
@@ -179,20 +181,22 @@ const IMPORT_PARSERS: ReadonlyMap<string, ImportParser> = new Map([
   ['csv', parseCsv],
 ])
 
-export function parseQueue(form: FormData): QueueAction | null {
-  const action = field(form, 'acao')
+export function parseQueue(
+  form: QueueActionCommand['data'],
+): QueueAction | null {
+  const action = form.action?.trim() || undefined
   if (action === 'reprocessar') return { kind: 'reprocess' }
-  const id = field(form, 'id')
+  const id = form.id?.trim() || undefined
   if (!id) return null
   if (action === 'confirmar') {
-    const film = field(form, 'filme')
+    const film = form.film?.trim() || undefined
     return film ? { kind: 'confirm', id, film } : null
   }
   if (action === 'descartar')
     return {
       kind: 'discard',
       id,
-      reason: field(form, 'motivo') ?? DEFAULT_DISCARD_REASON,
+      reason: form.reason?.trim() || DEFAULT_DISCARD_REASON,
     }
   if (action === 'reabrir') return { kind: 'reopen', id }
   return null
@@ -381,3 +385,12 @@ export const changesOf = (value: unknown): ChangedRating[] =>
       })
 
 export { IMPORT_NOTICES, IMPORT_REFUSALS, QUEUE_NOTICES, QUEUE_REFUSALS }
+
+export const TRAKT_PATH = '/trakt'
+export const TRAKT_CONNECT = '/trakt/conectar'
+export const TRAKT_DISCONNECT = '/trakt/desconectar'
+
+const ERRORS = ['login', 'trakt', 'consentimento'] as const
+export type TraktError = (typeof ERRORS)[number]
+export const isTraktError = (value: unknown): value is TraktError =>
+  (ERRORS as readonly unknown[]).includes(value)

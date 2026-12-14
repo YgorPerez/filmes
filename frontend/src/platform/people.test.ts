@@ -1,3 +1,5 @@
+import { personActionInput, personCreateInput } from '#/content/people-inputs'
+import { command, submitted } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,8 +12,11 @@ import {
 } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { parseAction, type PersonAction } from '#/content/person-action'
-import type { NewPersonForm } from '#/content/person-create'
+import {
+  parseAction,
+  type PersonAction,
+  type NewPersonForm,
+} from '#/content/person-action'
 import type { Owner } from './owners'
 import { peopleDirectory } from './people-directory'
 import {
@@ -47,8 +52,7 @@ const failure = (code: ErrorCode): Outcome<never> => ({
 })
 
 const form = (fields: Record<string, string>) => {
-  const data = new FormData()
-  for (const [name, value] of Object.entries(fields)) data.set(name, value)
+  const data = new URLSearchParams(fields)
   return data
 }
 
@@ -191,7 +195,9 @@ const ACTION_FORMS: [Record<string, string>, PersonAction][] = [
 
 describe('parseAction', () => {
   it.each(ACTION_FORMS)('reads the form %j', (fields, action) => {
-    expect(parseAction(form(fields))).toEqual(action)
+    expect(parseAction(submitted(personActionInput, form(fields)))).toEqual(
+      action,
+    )
   })
 })
 
@@ -217,7 +223,7 @@ describe('parseAction', () => {
     { acao: 'tirar-cuidador', cuidador: '../bruno' },
     { acao: 'renomear', nome: '  ' },
   ])('refuses the form %j', (fields) => {
-    expect(parseAction(form(fields))).toBeNull()
+    expect(parseAction(submitted(personActionInput, form(fields)))).toBeNull()
   })
 })
 
@@ -267,10 +273,9 @@ function fakePeople(
 }
 
 const post = (fields: Record<string, string>, origin: string | null = ORIGIN) =>
-  new Request(`${ORIGIN}/pessoas/iara/acao`, {
-    method: 'POST',
+  command(personActionInput, {
     headers: origin ? { Origin: origin } : {},
-    body: form(fields),
+    fields: form(fields),
   })
 
 const VETO = { acao: 'vetar', texto: 'nunca terror', alvo: 'Q9001801' }
@@ -285,11 +290,9 @@ describe('personAction', () => {
       people,
       ORIGIN,
     )
-    expect(response.status).toBe(303)
+    expect(response.to).toBeDefined()
     // Back to the ficha that posted (#273): the query and the fragment.
-    expect(response.headers.get('Location')).toBe(
-      '/pessoas/iara?feito=gravado&em=vetos#vetos',
-    )
+    expect(response.to).toBe('/pessoas/iara?feito=gravado&em=vetos#vetos')
     expect(acted).toEqual([
       {
         person: 'iara',
@@ -313,7 +316,7 @@ describe('personAction', () => {
       people,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe('/entrar')
+    expect(response.to).toBe('/entrar')
     expect(acted).toEqual([])
   })
 
@@ -345,7 +348,7 @@ describe('personAction', () => {
       ORIGIN,
     )
     // The field it lacks, for the page to mark without the JavaScript.
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBe(
       '/pessoas/iara?erro=pedido&campo=alvo%3Atarget&em=vetos#vetos',
     )
     expect(acted).toEqual([])
@@ -360,7 +363,7 @@ describe('personAction', () => {
       people,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBe(
       '/pessoas/iara?erro=pedido&campo=alvo%3Atarget&em=vetos#vetos',
     )
     expect(acted).toEqual([])
@@ -375,7 +378,7 @@ describe('personAction', () => {
       people,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe('/pessoas?feito=removida')
+    expect(response.to).toBe('/pessoas?feito=removida')
     expect(acted.map((a) => a.action)).toEqual([{ kind: 'delete' }])
   })
 })
@@ -398,7 +401,7 @@ describe('personAction', () => {
       people,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(location)
+    expect(response.to).toBe(location)
     // Only what the Dono cannot fix goes to the server log.
     expect(log.mock.calls).toEqual(
       code === 'missing_database'
@@ -413,10 +416,9 @@ const postNew = (
   fields: Record<string, string>,
   origin: string | null = ORIGIN,
 ) =>
-  new Request(`${ORIGIN}/pessoas/nova/enviar`, {
-    method: 'POST',
+  command(personCreateInput, {
     headers: origin ? { Origin: origin } : {},
-    body: form(fields),
+    fields: form(fields),
   })
 
 const LUANA = { nome: 'Luana Reis', apelidos: 'Lu' }
@@ -430,10 +432,8 @@ describe('personCreateAction', () => {
       people,
       ORIGIN,
     )
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe(
-      '/pessoas/luana-reis?feito=criada',
-    )
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe('/pessoas/luana-reis?feito=criada')
     expect(created).toEqual([
       {
         input: { name: 'Luana Reis', aliases: ['Lu'], owner: false },
@@ -445,7 +445,7 @@ describe('personCreateAction', () => {
   it('sends whoever is not a Dono to the login, and refuses another site', async () => {
     const { people, created } = fakePeople()
     const login = await personCreateAction(postNew(LUANA), null, people, ORIGIN)
-    expect(login.headers.get('Location')).toBe('/entrar')
+    expect(login.to).toBe('/entrar')
     const other = await personCreateAction(
       postNew(LUANA, 'https://elsewhere.example'),
       BRUNO,
@@ -464,9 +464,7 @@ describe('personCreateAction', () => {
       people,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
-      '/pessoas?erro=email&nome=Farias&dono=sim',
-    )
+    expect(response.to).toBe('/pessoas?erro=email&nome=Farias&dono=sim')
     expect(created).toEqual([])
   })
 })
@@ -500,7 +498,7 @@ describe('personCreateAction', () => {
       people,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe(
+    expect(response.to).toBe(
       `/pessoas?erro=${refusal}&nome=Luana+Reis&apelidos=Lu`,
     )
     expect(log.mock.calls.length).toBe(
@@ -793,7 +791,7 @@ describe('peopleFromEngine', () => {
 /** What the engine refuses comes back to the list with its reason and
  * what was typed. */
 async function expectCreateRefusals(
-  send: (fields: Record<string, string>) => Promise<string | null>,
+  send: (fields: Record<string, string>) => Promise<string | undefined>,
 ) {
   expect(await send({ nome: 'Iara' })).toBe('/pessoas?erro=existe&nome=Iara')
   expect(await send({ nome: 'Lia', apelidos: 'eu' })).toBe(
@@ -823,9 +821,7 @@ describe('peopleFromEngine', () => {
     try {
       const people = peopleFromEngine(engine)
       const send = async (fields: Record<string, string>) =>
-        (
-          await personCreateAction(postNew(fields), BRUNO, people, ORIGIN)
-        ).headers.get('Location')
+        (await personCreateAction(postNew(fields), BRUNO, people, ORIGIN)).to
       expect(await send({ nome: 'Luana Reis', apelidos: 'Lu, Luana' })).toBe(
         '/pessoas/luana-reis?feito=criada',
       )
@@ -875,15 +871,12 @@ const useAccessForm = () => {
     person: string,
     fields: Record<string, string>,
   ) => {
-    const request = new Request(`${ORIGIN}/pessoas/${person}/acao`, {
-      method: 'POST',
+    const request = command(personActionInput, {
       headers: { Origin: ORIGIN },
-      body: form(fields),
+      fields: form(fields),
     })
     const response = await personAction(request, person, owner, people, ORIGIN)
-    return response.status === 303
-      ? response.headers.get('Location')
-      : response.status
+    return response.to ?? response.status
   }
   const directory = peopleDirectory(engine)
   const owners = {
@@ -1237,7 +1230,7 @@ describe('the pages, when part of the engine fails', () => {
       people,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe('/pessoas/iara?erro=pedido')
+    expect(response.to).toBe('/pessoas/iara?erro=pedido')
     expect(acted).toEqual([])
   })
 })

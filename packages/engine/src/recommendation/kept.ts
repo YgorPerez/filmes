@@ -63,7 +63,7 @@ import type { Candidate } from './candidates.ts'
 import type { Constraint, DropDetail } from './constraints.ts'
 import { constraintLabel } from './constraints/index.ts'
 import { nominatedBy, withNominated, type Nomination } from './nomination.ts'
-import type { UnseenBefore } from './constraints/series-order.ts'
+import type { UnseenBefore } from './constraints/exceptions.ts'
 import { applyVetoes, type TagMinimums } from './vetoes.ts'
 
 /** What a refazer carries into the ranking (Python's `Regerar`). */

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import {
   TRAKT_PATH as PAGE,
   TRAKT_DISCONNECT as DISCONNECT,
-} from '#/content/trakt-form'
+} from '#/content/import-action'
 import type { TraktConnection } from '@filmes/engine'
 import { tokenHash } from './auth-database'
 import type { PeopleDirectory } from './people-directory'

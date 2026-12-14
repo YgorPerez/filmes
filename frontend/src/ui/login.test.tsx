@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vite-plus/test'
-import { LOGIN_REFUSALS } from '#/content/login-refusal'
-import { LOGIN } from './login.copy'
+import { LOGIN_REFUSALS } from '#/content/login-back'
+import { LOGIN } from './account-labels'
 import { Login, TraktScreen } from './login'
 
 describe('Login', () => {
@@ -96,7 +96,9 @@ describe('the Trakt connection screen', () => {
     )
     expect(html).not.toContain('Importar e exportar</a>')
   })
+})
 
+describe('returning from Trakt and managing the connection', () => {
   it('has the way back to Importar e exportar for a Dono, in the app (#348)', () => {
     const html = renderToStaticMarkup(
       <TraktScreen page={{ status: 'connected', name: 'Iara' }} inApp />,

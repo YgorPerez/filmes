@@ -1,5 +1,5 @@
 // The accounts repository (#497): the rows of `accounts` and `person_access`
-// in users.sqlite, whichever store holds the documents. A read opens its
+// in users.sqlite, whichever store holds the documents. A read borrows its
 // own connection; a write holds `Sqlite`'s write lock and opens users.sqlite
 // inside `BEGIN IMMEDIATE`, so it never runs inside a store transaction of
 // this process (which would wait on its own lock).
@@ -9,7 +9,7 @@ import { Effect } from 'effect'
 import { Environment } from '../runtime/Environment.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import { closeUsers, openUsers, sqliteError } from './users-db.ts'
+import { releaseUsers, openUsers, sqliteError } from './users-db.ts'
 
 /** Server only: the e-mail never goes to the browser. */
 export interface Account {
@@ -34,11 +34,12 @@ const withUsers = <A>(
   step: (db: DatabaseSync) => A,
 ): Effect.Effect<A, EngineError, Environment> =>
   Effect.gen(function* () {
-    const path = yield* (yield* Environment).path('users')
+    const env = yield* Environment
+    const path = yield* env.path('users')
     return yield* Effect.acquireUseRelease(
-      openUsers(path),
+      openUsers(env.usersPool, path),
       (db) => Effect.try({ try: () => step(db), catch: sqliteError }),
-      closeUsers,
+      releaseUsers(env.usersPool),
     ).pipe(Effect.catchTag('SqliteError', Effect.die))
   })
 

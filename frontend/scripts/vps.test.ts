@@ -41,6 +41,9 @@ describe.skipIf(NO_BASH)('the deploy on the VPS', () => {
     expect(vps.read(join(folder, 'live'))).toBe(`${SHA_1}\n`)
     expect(vps.read(join(folder, 'previous'))).toBeNull()
     expect(vps.calls()).toContain(`chown 1000:1000 ${data} ${data}/db`)
+    expect(
+      vps.read(join(vps.paths.public, 'assets', `index-${SHA_1}.js`)),
+    ).toBe(`// asset ${SHA_1}\n`)
   })
 
   it("leaves temestudo's containers, images, vhost and the default site alone", () => {
@@ -133,6 +136,13 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     expect(reload).toBeGreaterThan(-1)
     // The old one only stops after Nginx already passes to the new one.
     expect(stop).toBeGreaterThan(reload)
+    // Both deploys' hashed assets stay on disk for in-flight clients and rollbacks.
+    expect(
+      vps.read(join(vps.paths.public, 'assets', `index-${SHA_1}.js`)),
+    ).toBe(`// asset ${SHA_1}\n`)
+    expect(
+      vps.read(join(vps.paths.public, 'assets', `index-${SHA_2}.js`)),
+    ).toBe(`// asset ${SHA_2}\n`)
   })
 
   it('the third deploy goes back to the first port and deletes the images before the previous one', () => {

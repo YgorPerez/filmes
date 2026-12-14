@@ -9,15 +9,14 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { RATING_SCALE } from './rating-scale.copy'
+import { RATING_SCALE, RATINGS } from './rating-draft'
 import { RatingScreen } from './ratings'
-import { RATINGS } from './ratings.copy'
 
 const searched = vi.hoisted(() => ({
   answer: null as SearchAnswer | null,
 }))
 
-vi.mock('./kit/film-search', () => ({
+vi.mock('./film-search', () => ({
   searchFilms: () => Promise.resolve(searched.answer),
 }))
 
@@ -126,11 +125,9 @@ afterEach(() => {
 const card = () => within(screen.getByRole('article'))
 const sent = () =>
   Object.fromEntries(
-    [
-      ...document.querySelectorAll<HTMLInputElement>(
-        'form[action="/notas/enviar"] input[type="hidden"]',
-      ),
-    ].map((input) => [input.name, input.value]),
+    new FormData(
+      document.querySelector<HTMLFormElement>('form[action="/notas/enviar"]')!,
+    ),
   )
 
 describe('the rating screen', () => {
@@ -160,7 +157,9 @@ describe('the rating screen', () => {
     ).toEqual(Array.from({ length: 10 }, (_, i) => RATING_SCALE.option(i + 1)))
     expect(card().queryByRole('button', { name: /Não vi/ })).toBeNull()
   })
+})
 
+describe('rating keyboard and submission', () => {
   it('takes a digit key as the Nota, 0 for 10, while the card has the focus', async () => {
     const user = userEvent.setup()
     const { rerender } = render(<Picked />)
@@ -223,7 +222,7 @@ describe('the rating screen', () => {
     await user.click(card().getByRole('button', { name: 'Nota 8' }))
 
     expect(screen.queryByRole('article')).toBeNull()
-    expect(screen.getByText(RATINGS.goal(20))).toBeTruthy()
+    expect(screen.getByText(RATINGS.goal(20)).className).toContain('font-hand')
     await user.click(screen.getByRole('button', { name: RATINGS.more }))
     expect(
       screen.getByRole('link', { name: RATINGS.ratingMode.link }),
@@ -372,7 +371,9 @@ describe('the rating card, at its edges', () => {
         written={3}
       />,
     )
-    expect(screen.getByText(RATINGS.writtenNext)).toBeTruthy()
+    expect(screen.getByText(RATINGS.writtenNext).className).toContain(
+      'font-hand',
+    )
   })
 })
 

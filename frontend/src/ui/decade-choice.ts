@@ -1,4 +1,4 @@
-import { REQUEST_STEPS } from './request-steps.copy'
+import { REQUEST_STEPS } from './request-step-events'
 
 // The Década of Pedir filme's Gênero e época step (#1506, #1531, map
 // #1503) is the list filters' decades (`filters.include.decades` and

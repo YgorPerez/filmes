@@ -1,3 +1,4 @@
+import { showActionInput } from '#/content/catalog-inputs'
 // Continuar assistindo (#520): the marking forms' fields, and the query a
 // marking comes back with, read back as what happened.
 import { describe, expect, it } from 'vite-plus/test'
@@ -13,7 +14,7 @@ const form = (fields: Record<string, string | string[]>) => {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields))
     for (const one of [value].flat()) body.append(name, one)
-  return body
+  return showActionInput.read(body)
 }
 
 describe('parseShowMarking', () => {

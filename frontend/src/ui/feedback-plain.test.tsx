@@ -6,7 +6,7 @@
 import { renderToString } from 'react-dom/server'
 import { expect, it } from 'vite-plus/test'
 import type { FeedbackPage } from '#/platform/feedback'
-import { CATALOG_SEARCH } from './catalog-search.copy'
+import { CATALOG_SEARCH } from './search-items'
 import { FeedbackScreen } from './feedback'
 
 const PAGE: FeedbackPage = {

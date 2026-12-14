@@ -462,9 +462,10 @@ const readHistory = (
   person: string,
   viewer: Viewer,
   as?: ViewAs,
+  known?: Visibility,
 ): Effect.Effect<Read, EngineError | SqliteError, Services> =>
   Effect.gen(function* () {
-    const rule = yield* visibilityFor(viewer, as)
+    const rule = known ?? (yield* visibilityFor(viewer, as))
     const self = !rule.asFollower && rule.viewer === person
     if (!self && !rule.canSeeProfile(person))
       return yield* engineError(
@@ -569,10 +570,13 @@ export const wholeHistory = (person: string, viewer: Viewer) =>
 /** The same, whole: the Fonte's name, the Sessão and the Fatos still in,
  * for a read that keeps them to itself (the Feed, which tells a Sessão's
  * watch by its Fatos and never shows them). */
-export const historyWithFacts = (person: string, viewer: Viewer) =>
+/** Her watches with their Fatos, as `rule` (the viewer's, read once for
+ * all the Pessoas of a Feed) lets them through. */
+export const historyWithFacts = (person: string, rule: Visibility) =>
   noneUnseen(
-    Effect.map(readHistory(person, viewer), ({ watches }) =>
-      watches.map(({ item }) => item),
+    Effect.map(
+      readHistory(person, rule.viewer, undefined, rule),
+      ({ watches }) => watches.map(({ item }) => item),
     ),
   )
 

@@ -13,6 +13,7 @@ import {
   expect,
   loginAs,
   notice,
+  reactHydrated,
   snap,
   test,
   writeWatch,
@@ -74,7 +75,10 @@ const contextLike = (browser: Browser, page: Page, info: TestInfo) =>
 
 /** She comments `text` on the page's item. */
 async function postComment(page: Page, text: string) {
-  await page.getByLabel('Seu comentário').fill(text)
+  const field = page.getByLabel('Seu comentário')
+  // The form is inert until React takes the page: a fill before that is lost.
+  await reactHydrated(field)
+  await field.fill(text)
   await page.getByRole('button', { name: 'Comentar' }).click()
   await expect(notice(page)).toContainText('Comentário publicado.')
 }

@@ -1,10 +1,4 @@
-// The watchlist [watchlist] as a Declarado in favour (#280): a film on a
-// Presente's Letterboxd, Trakt or Simkl (#299) watchlist. Teo has no Nota, so his only
-// Evidence on Jardim Suspenso (tt9000301) is the one his import gives.
-
 import { describe, expect, test } from 'vite-plus/test'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import {
   importImdb,
   importMappedCsv,
@@ -14,9 +8,17 @@ import {
   personImports,
   personSeen,
 } from '../../src/index.ts'
-import { ROOT, useFixture, type Fixture } from '../fixture.ts'
-import { zipOf } from '../imports/zip.ts'
+import { useFixture, type Fixture, ROOT } from '../fixture.ts'
 import { engineRecommendation, film } from './support.ts'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { zipOf } from '../imports/zip.ts'
+
+// Watchlist
+
+// The watchlist [watchlist] as a Declarado in favour (#280): a film on a
+// Presente's Letterboxd, Trakt or Simkl (#299) watchlist. Teo has no Nota, so his only
+// Evidence on Jardim Suspenso (tt9000301) is the one his import gives.
 
 const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
 const HEADER = 'Date,Name,Year,Letterboxd URI\n'

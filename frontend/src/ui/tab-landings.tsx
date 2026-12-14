@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
 import { HISTORY_PATH } from '#/content/history-form'
@@ -5,9 +6,9 @@ import { followerViewPath } from '#/content/paths'
 import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/my-taste-tabs'
 import { buttonClass } from './ds/button-class'
 import { LinkList } from './ds/link-list'
-import { InstallRow } from './install-row'
-import { CREDITS_PATH } from './kit/site-footer'
-import { TAB_LANDINGS } from './tab-landings.copy'
+import { InstallRow } from './install-sheet'
+import { CREDITS_PATH } from './site-footer'
+import { TAB_LANDINGS } from './navigation'
 
 // The tab landings (#987, map #985): Amigos and Você open on the
 // list of what lives under them, one row per screen (`ds/link-list.tsx`),
@@ -154,9 +155,12 @@ function PlacesRow({
       <ul className="-ml-2 flex flex-wrap gap-x-2">
         {items.map((item) => (
           <li key={item.href}>
-            <a href={item.href} className={buttonClass({ variant: 'quiet' })}>
+            <AppLink
+              href={item.href}
+              className={buttonClass({ variant: 'quiet' })}
+            >
               {item.label}
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>

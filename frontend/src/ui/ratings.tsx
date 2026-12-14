@@ -1,6 +1,10 @@
-import type { FilmCard, RatingQueue } from '@filmes/engine'
-import { MY_TASTE } from '#/content/paths'
-import { RATING_MODE_PATH } from '#/content/gallery-rating'
+import { rateModeSubmit, rateSubmit } from '#/content/taste-mutations'
+import { MutationForm } from '#/ui/post-form'
+import { ratingField, type RatingRefusal } from '#/content/rating-form'
+import { seenField, RATING_MODE_PATH } from '#/content/gallery-search'
+import { GALLERY_RATING } from './gallery-marks'
+import { Button, AppLink } from './ds/button'
+import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
 import {
   useEffect,
   useRef,
@@ -9,15 +13,28 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
-import { ratingField, type RatingRefusal } from '#/content/rating-form'
+import { RATINGS_PATH, MY_TASTE } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { useFetchForm, type Answered } from './kit/fetch-form'
-import { usePostedFeedback } from './kit/posted-feedback'
-import { Chip } from './kit/chip'
-import { Screen } from './ds/screen'
-import { PosterCover, TapeCase } from './kit/tape-case'
-import { Alert, Meta, PlainNotice, PostFailed } from './person-parts'
 import {
+  CATALOG_SEARCH,
+  filmOptions,
+  useSearchCovers,
+  filmItem,
+  foundTitle,
+} from './search-items'
+import { CatalogSearch } from './film-lookup'
+import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
+import {
+  useHydrated,
+  useMutationSubmit,
+  type Answered,
+  usePostedFeedback,
+} from './mutation-submit'
+import { searchFilms } from './film-search'
+import { RatingDisc } from './person'
+import { RatingScale } from './rating-scale'
+import {
+  RATINGS,
   lastTaken,
   loadDraft,
   parseDraft,
@@ -31,14 +48,294 @@ import {
   withRating,
   type Draft,
 } from './rating-draft'
-import { RatingDisc } from './person-marks'
-import { RatingScale } from './rating-scale'
-import { RatingSearch, type LoadRatings } from './rating-search'
-import { RATINGS } from './ratings.copy'
-import { FilmTitle } from './kit/film-title'
-import { foundTitle } from './search-items'
-import { Button } from './ds/button'
+import { Chip } from './ds/chip'
+import { Screen } from './ds/screen'
+import { PosterCover, TapeCase } from './ds/tape-case'
+import { Alert, Meta, PlainNotice, PostFailed } from './person-parts'
+import { FilmTitle } from './ds/film-title'
 import { buttonClass } from './ds/button-class'
+
+// The pending count of the Galeria's rating mode (#569) and its Pronto: a
+// POST form that carries the draft, `nota.<tt…>` for each Nota and
+// `visto.<tt…>` for each "Vi, sem nota", to `action`, which writes it all
+// in one commit. A piece of its own, so the per-Session "Quem já viu?"
+// grid (#543) can take it. Dar notas shows it only with something to
+// save, her Notas' count under it (#1558).
+
+/** The films the Dono marked, not written yet: a Nota or "seen". */
+export type PendingDraft = Readonly<Record<string, number | 'seen'>>
+
+export function RatingPending({
+  draft,
+  action,
+  onSend,
+  saga = 0,
+  progress,
+}: {
+  draft: PendingDraft
+  /** The opened saga's films, waiting for the saga's own Gravar (#1513). */
+  saga?: number
+  /** Where Pronto posts, with the page's query. */
+  action: string
+  /** Pronto is on its way: leaving no longer loses anything. */
+  onSend?: () => void
+  /** Her Notas against the ruler's minimum, under the count (#1558): on
+   * Dar notas, the count moves here while something waits. */
+  progress?: string
+}) {
+  const entries = Object.entries(draft)
+  const seen = entries.filter(([, value]) => value === 'seen').length
+  return (
+    <MutationForm
+      submit={rateModeSubmit}
+      values={Object.fromEntries(
+        entries.map(([film, value]) =>
+          value === 'seen'
+            ? [seenField(film), 'sim']
+            : [ratingField(film), value],
+        ),
+      )}
+
+      action={action}
+      onSubmit={onSend}
+      className="flex items-center justify-between gap-md"
+    >
+      <div className="flex min-w-0 flex-col">
+        <p
+          aria-live="polite"
+          className="font-display text-row-title tabular-nums"
+        >
+          {GALLERY_RATING.pending(entries.length - seen, seen, saga)}
+        </p>
+        {progress !== undefined && (
+          <p className="text-caption text-fg-2 tabular-nums">{progress}</p>
+        )}
+      </div>
+      <Button type="submit" disabled={entries.length === 0}>
+        {GALLERY_RATING.done}
+      </Button>
+    </MutationForm>
+  )
+}
+
+// Dar notas's Catálogo search (#923): with the JavaScript, the Catálogo
+// combobox (#924), each film with her Nota; the film picked opens the 1–10
+// scale under the field: a tap puts the Nota in the draft, with no reload,
+// so the page stays where she was, and the field takes the focus back.
+// Before it, the GET form whose pick opens the film on the card
+// (`?filme=`).
+
+/** A film of the results, as the draft keeps it. */
+export type SearchedFilm = {
+  readonly id: string
+  readonly title: string
+  readonly year: number | null
+}
+
+/** Her Notas of some films, 1 to 10: the route's server function; none in
+ * the tests and the stories that leave the server alone. */
+export type LoadRatings = (
+  ids: readonly string[],
+) => Promise<Readonly<Record<string, number>>>
+
+/** The address a result's pick opens before the JavaScript: the film on
+ * the card, with the search kept. */
+const pickIn = (search: SearchAnswer | null) => (id: string) => {
+  const params = new URLSearchParams({ filme: id })
+  if (search) params.set('buscar', search.query)
+  return `${RATINGS_PATH}?${params.toString()}`
+}
+
+/** Her Notas of the films found, asked once per film as they come up. */
+function useRated(
+  loadRatings: LoadRatings | undefined,
+  given: Readonly<Record<string, number>>,
+  ids: readonly string[],
+) {
+  const [rated, setRated] = useState<Record<string, number>>({})
+  const [asked] = useState(() => new Set(Object.keys(given)))
+  const shown = ids.join(' ')
+  useEffect(() => {
+    if (!loadRatings) return
+    const fresh = shown.split(' ').filter((id) => id !== '' && !asked.has(id))
+    if (fresh.length === 0) return
+    for (const id of fresh) asked.add(id)
+    loadRatings(fresh).then(
+      (found) => setRated((all) => ({ ...all, ...found })),
+      () => undefined,
+    )
+  }, [loadRatings, shown, asked])
+  return { ...given, ...rated }
+}
+
+export function RatingSearch({
+  initial,
+  rated: given,
+  pending,
+  onRate,
+  loadRatings,
+}: {
+  /** What the page's `?buscar=` found. */
+  initial: SearchAnswer | null
+  /** Her Notas of the films the page found already. */
+  rated: Readonly<Record<string, number>>
+  /** The Notas of the draft, by film. */
+  pending: Readonly<Record<string, number>>
+  /** A tap on the scale of a film found. */
+  onRate: (film: SearchedFilm, rating: number) => void
+  loadRatings?: LoadRatings
+}) {
+  const live = useHydrated()
+  if (!live)
+    return (
+      <CatalogSearch
+        action={RATINGS_PATH}
+        scope="films"
+        answer={initial}
+        pick={pickIn(initial)}
+        pickAs={{
+          text: RATINGS.pick,
+          label: RATINGS.pickLabel,
+          card: {
+            directedBy: RATINGS.directedBy,
+            rated: (id) => given[id],
+            ratedText: RATINGS.yourRating,
+            change: { text: RATINGS.change, label: RATINGS.changeLabel },
+          },
+        }}
+        lead={RATINGS.searchLead}
+      />
+    )
+  return (
+    <LiveSearch
+      initial={initial}
+      given={given}
+      pending={pending}
+      onRate={onRate}
+      loadRatings={loadRatings}
+    />
+  )
+}
+
+type LiveSearchProps = {
+  initial: SearchAnswer | null
+  given: Readonly<Record<string, number>>
+  pending: Readonly<Record<string, number>>
+  onRate: (film: SearchedFilm, rating: number) => void
+  loadRatings?: LoadRatings
+}
+
+function LiveSearch({
+  initial,
+  given,
+  pending,
+  onRate,
+  loadRatings,
+}: LiveSearchProps) {
+  const [shown, setShown] = useState<readonly string[]>(() =>
+    initial && 'found' in initial ? initial.found.films.map((f) => f.id) : [],
+  )
+  const rated = useRated(loadRatings, given, shown)
+  const [picked, setPicked] = useState<FilmMatch | null>(null)
+  const field = useRef<HTMLInputElement>(null)
+  return (
+    <section
+      aria-labelledby="buscar-notas"
+      className="flex flex-col gap-md"
+      id="buscar-catalogo"
+    >
+      <h2 id="buscar-notas" className="font-display text-step-title-small">
+        {CATALOG_SEARCH.title}
+      </h2>
+      <CatalogCombobox
+        label={RATINGS.searchLabel}
+        hint={RATINGS.searchLead}
+        name="buscar"
+        initial={initial}
+        inputRef={field}
+        // The field keeps the text: the list opens again on it, each film
+        // with the Nota just given (#924).
+        keep
+        search={searchFilms}
+        optionsOf={(answer) =>
+          filmOptions(answer).map((option) => ({
+            ...option,
+            aside: ratingText(pending[option.key], rated[option.key]),
+          }))
+        }
+        onAnswer={(answer) =>
+          setShown(
+            answer && 'found' in answer
+              ? answer.found.films.map((f) => f.id)
+              : [],
+          )
+        }
+        onPick={setPicked}
+      />
+      {picked && (
+        <PickedFilm
+          film={picked}
+          rated={rated[picked.id]}
+          pending={pending[picked.id]}
+          onRate={(rating) => {
+            onRate(
+              {
+                id: picked.id,
+                title: foundTitle(picked).title,
+                year: picked.year,
+              },
+              rating,
+            )
+            setPicked(null)
+            requestAnimationFrame(() => field.current?.focus())
+          }}
+        />
+      )}
+    </section>
+  )
+}
+
+/** Her Nota of a film found: in the draft, or written; none. */
+const ratingText = (pending: number | undefined, rated: number | undefined) =>
+  pending !== undefined
+    ? RATINGS.pendingRating(pending)
+    : rated === undefined
+      ? undefined
+      : RATINGS.yourRating(rated)
+
+/** The film she picked: its row and the 1–10 scale under it. */
+function PickedFilm({
+  film,
+  rated,
+  pending,
+  onRate,
+}: {
+  film: FilmMatch
+  rated: number | undefined
+  pending: number | undefined
+  onRate: (rating: number) => void
+}) {
+  const { title } = foundTitle(film)
+  const label = film.year === null ? title : `${title} (${film.year})`
+  const covers = useSearchCovers([film.id])
+  return (
+    <div className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg">
+      <div className="flex items-center gap-md">
+        {pending !== undefined && <RatingDisc>{pending}</RatingDisc>}
+        <SearchResultRow
+          item={filmItem(film)}
+          poster={covers[film.id] ?? null}
+          aside={ratingText(pending, rated)}
+        />
+      </div>
+      <RatingScale
+        label={RATINGS.scaleOf(label)}
+        value={pending ?? rated ?? null}
+        onRate={onRate}
+      />
+    </div>
+  )
+}
 
 // The rating screen (#144; #274 made it say what each tap did; #923 made
 // it keep her place): the Catálogo search right under the title, which
@@ -57,7 +354,7 @@ const digitRating = (key: string) =>
 /** How the screen asks for a film's card (poster, synopsis, directors):
  * the route's server function; none in the tests and the stories that
  * leave the server alone. */
-export type LoadCard = (film: string) => Promise<FilmCard | null>
+type LoadCard = (film: string) => Promise<FilmCard | null>
 
 /** The film on the card: the year and the genres (from the Fila) in chips,
  * the directors and the runtime under the title. */
@@ -488,12 +785,12 @@ function RatingModeLink() {
     <section className="flex flex-col items-start gap-md rounded-card border border-rule bg-surface p-xl">
       <h2 className="font-display text-step-title-small">{ratingMode.title}</h2>
       <p className="text-evidence text-pretty text-ink-2">{ratingMode.text}</p>
-      <a
+      <AppLink
         href={RATING_MODE_PATH}
         className={buttonClass({ variant: 'secondary' })}
       >
         {ratingMode.link}
-      </a>
+      </AppLink>
     </section>
   )
 }
@@ -546,9 +843,9 @@ function WrittenNote({
         </p>
       )}
       <div className="flex flex-wrap gap-sm">
-        <a href="/sessoes/nova" className={buttonClass()}>
+        <AppLink href="/sessoes/nova" className={buttonClass()}>
           {RATINGS.ask}
-        </a>
+        </AppLink>
         <Button variant="secondary" onClick={onMore}>
           {RATINGS.moreRatings}
         </Button>
@@ -669,7 +966,7 @@ type RatingBarProps = {
  * plain option, not the orange (#274), and says so instead of posting. */
 function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
   const rated = Object.entries(draft.ratings)
-  const { onSubmit, busy, failed } = useFetchForm(onAnswer)
+  const { onSubmit, busy, failed } = useMutationSubmit(onAnswer)
   const [empty, setEmpty] = useState(false)
   return (
     <section
@@ -677,8 +974,12 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
       aria-label={RATINGS.bar}
       className="sticky bottom-0 z-10 flex flex-col gap-2xs rounded-t-panel border-x border-t border-rule bg-surface px-lg pt-sm pb-bar-safe"
     >
-      <form
-        method="post"
+      <MutationForm
+        submit={rateSubmit}
+        values={Object.fromEntries(
+          rated.map(([id, entry]) => [ratingField(id), entry.rating]),
+        )}
+
         action="/notas/enviar"
         className="flex items-center justify-between gap-md"
         onSubmit={(event) => {
@@ -692,14 +993,6 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
           onSubmit(event)
         }}
       >
-        {rated.map(([id, entry]) => (
-          <input
-            key={id}
-            type="hidden"
-            name={ratingField(id)}
-            value={entry.rating}
-          />
-        ))}
         <Progress draft={draft} count={count} goal={goal} />
         <button
           type="submit"
@@ -714,7 +1007,7 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
         >
           {busy === null ? RATINGS.done(rated.length) : RATINGS.writing}
         </button>
-      </form>
+      </MutationForm>
       {empty && rated.length === 0 && (
         <p className="text-meta text-ink">{RATINGS.nothing}</p>
       )}

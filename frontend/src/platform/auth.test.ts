@@ -1,7 +1,15 @@
+import { withObserver } from '@filmes/engine/sqlite-observer'
 import { createHash, randomBytes } from 'node:crypto'
-import { cpSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  renameSync,
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { makeEngine, revokeAccess } from '@filmes/engine'
 import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
@@ -234,7 +242,9 @@ describe('the Google login', () => {
     })
     expect(existsSync(join(data, 'people/nina-costa.md'))).toBe(true)
   })
+})
 
+describe('Google account ownership', () => {
   it('leaves her account in the request, which runs the engine as her (#516)', async () => {
     const { login, session, owner, setIdentity } = setup()
     setIdentity({ email: 'nina@example.org', email_verified: true, sub: 'n' })
@@ -604,4 +614,55 @@ describe('from the environment', () => {
       DATA_REPO_PATH: '/data/filmes-dados',
     })
   })
+})
+
+it('observes auth database opens only during a measurement', async () => {
+  const opens: string[] = []
+  await withObserver(
+    {
+      opened(name) {
+        opens.push(name)
+      },
+      gitFork() {
+        throw new Error('Unexpected git call')
+      },
+    },
+    async () => {
+      openAuthDatabase(':memory:').close()
+    },
+  )
+  openAuthDatabase(':memory:').close()
+  expect(opens).toEqual(['auth'])
+})
+
+it('serves repeated owner checks without reopening either database', async () => {
+  const { login, session, owner } = setup()
+  const cookie = session((await login())!)
+  const first = await owner(cookie)
+  expect(first?.person).toBe('bruno')
+  const opens: string[] = []
+  await withObserver(
+    {
+      opened(name) {
+        opens.push(name)
+      },
+      gitFork() {
+        throw new Error('Unexpected git call')
+      },
+    },
+    async () => {
+      expect(await owner(cookie)).toEqual(first)
+    },
+  )
+  expect(opens).toEqual([])
+})
+
+it('drops cached sessions when a new database replaces the file', async () => {
+  const { databasePath, login, session, owner } = setup()
+  const cookie = session((await login())!)
+  expect((await owner(cookie))?.person).toBe('bruno')
+  const directory = dirname(databasePath)
+  renameSync(directory, directory + '-old')
+  mkdirSync(directory)
+  expect(await owner(cookie)).toBeNull()
 })

@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { publicYearInReviewPath } from '#/content/paths'
-import { pathYear } from '#/content/year-in-review'
+import { pathYear } from '#/content/stats'
 
 // The Retrospectiva's share image (#628): `imagem.png` is the link's
 // preview (1200×630) and `imagem.png?formato=story` the phone's story

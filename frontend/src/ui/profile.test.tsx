@@ -3,11 +3,37 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { ProfileHistory } from './history'
-import { historyCard } from './history.fixture'
-import { ProfileScreen } from './profile'
-import { ProfileSwitch } from './profile-switch'
+import type { HistoryCard } from '#/platform/history'
+import { ProfileScreen, ProfileSwitch } from './profile'
 
 afterEach(cleanup)
+
+const historyCard = (
+  id: string,
+  film: string,
+  title: string,
+  fields: Partial<HistoryCard> = {},
+): HistoryCard => ({
+  id,
+  film,
+  title,
+  originalTitle: null,
+  year: 2014,
+  kind: 'film',
+  day: '2026-11-18',
+  recorded: '2026-11-18',
+  source: { kind: 'app', name: 'página do filme', session: null },
+  rating: null,
+  text: null,
+  spoiler: false,
+  rewatch: false,
+  editable: false,
+  visibility: 'public',
+  target: `seen:ana.${film}`,
+  facts: [id],
+  poster: null,
+  ...fields,
+})
 
 const WATCH = historyCard('diario:x', 'tt9000101', 'O Farol de Areia', {
   year: null,
@@ -91,7 +117,7 @@ describe('ProfileSwitch', () => {
   it('posts the opposite of what it shows', () => {
     const { container, rerender } = render(<ProfileSwitch handle="ana" open />)
     const value = () =>
-      container.querySelector<HTMLInputElement>('input[name=publico]')?.value
+      new FormData(container.querySelector('form')!).get('publico')
     expect(value()).toBe('nao')
     rerender(<ProfileSwitch handle="ana" open={false} notice="aberto" />)
     expect(value()).toBe('sim')

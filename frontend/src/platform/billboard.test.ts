@@ -1,3 +1,5 @@
+import { replyInput } from '#/content/billboard-input'
+import { command } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
 import {
   makeEngine,
@@ -70,11 +72,10 @@ function fake(answer?: Awaited<ReturnType<Billboards['answer']>>) {
 }
 
 const post = (text: string | null, origin = ORIGIN) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   if (text !== null) body.append('texto', text)
-  return new Request(`${ORIGIN}/sessoes/${ID}/responder`, {
-    method: 'POST',
-    body,
+  return command(replyInput, {
+    fields: body,
     headers: { origin },
   })
 }
@@ -83,7 +84,7 @@ const MARKED = `#cartaz ${ID} v2\n1 tt9000104 · trocar\n`
 
 /** `replyAction` on the Session `ID`, as `owner` (Bruno by default). */
 const act = (
-  request: Request,
+  request: ReturnType<typeof post>,
   billboards: Billboards,
   notes = new Notes(),
   owner: typeof BRUNO | null = BRUNO,
@@ -93,11 +94,9 @@ describe('replyAction', () => {
   it('records the reply as the Dono and says it was redone, since the version she answered', async () => {
     const { billboards, answered } = fake()
     const response = await act(post(MARKED), billboards)
-    expect(response.status).toBe(303)
+    expect(response.to).toBeDefined()
     // `desde`: "Refeito" counts from v2 (#1092).
-    expect(response.headers.get('Location')).toBe(
-      `/sessoes/${ID}?feito=regerada&desde=2`,
-    )
+    expect(response.to).toBe(`/sessoes/${ID}?feito=regerada&desde=2`)
     expect(answered).toHaveBeenCalledWith(ID, MARKED, 'bruno', {
       filters: false,
     })
@@ -109,9 +108,7 @@ describe('replyAction', () => {
       post('cartaz\n1 tt9000104 · trocar\n'),
       billboards,
     )
-    expect(response.headers.get('Location')).toBe(
-      `/sessoes/${ID}?feito=regerada`,
-    )
+    expect(response.to).toBe(`/sessoes/${ID}?feito=regerada`)
   })
 
   it('keeps the warnings and the acrescentar in a note for the page', async () => {
@@ -121,8 +118,7 @@ describe('replyAction', () => {
       output: { regenerated: false, note },
     })
     const notes = new Notes()
-    const location =
-      (await act(post(MARKED), billboards, notes)).headers.get('Location') ?? ''
+    const location = (await act(post(MARKED), billboards, notes)).to ?? ''
     expect(location).toMatch(
       new RegExp(`^/sessoes/${ID}\\?feito=anotada&nota=`),
     )
@@ -134,14 +130,12 @@ describe('replyAction refusing', () => {
   it('sends nothing with no mark, and only for a Dono of this site', async () => {
     const { billboards, answered } = fake()
     for (const text of [null, `#cartaz ${ID} v2\n`])
-      expect((await act(post(text), billboards)).headers.get('Location')).toBe(
+      expect((await act(post(text), billboards)).to).toBe(
         `/sessoes/${ID}?erro=nada`,
       )
-    expect(
-      (await act(post(MARKED), billboards, new Notes(), null)).headers.get(
-        'Location',
-      ),
-    ).toBe('/entrar')
+    expect((await act(post(MARKED), billboards, new Notes(), null)).to).toBe(
+      '/entrar',
+    )
     expect(
       (await act(post(MARKED, 'https://evil.example'), billboards)).status,
     ).toBe(403)
@@ -157,7 +151,7 @@ describe('replyAction refusing', () => {
   ])('says why: %s at %s', async (code, stage, refusal, logged) => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { billboards } = fake({ ...failure(code), stage })
-    expect((await act(post(MARKED), billboards)).headers.get('Location')).toBe(
+    expect((await act(post(MARKED), billboards)).to).toBe(
       `/sessoes/${ID}?erro=${refusal}`,
     )
     expect(log.mock.calls.length > 0).toBe(logged)
@@ -167,12 +161,11 @@ describe('replyAction refusing', () => {
 
 describe('replyAction with an acrescentar it does not apply', () => {
   const withAddition = (addition: string) => {
-    const body = new FormData()
+    const body = new URLSearchParams()
     body.append('texto', MARKED)
     body.append('acrescentar', addition)
-    return new Request(`${ORIGIN}/sessoes/${ID}/responder`, {
-      method: 'POST',
-      body,
+    return command(replyInput, {
+      fields: body,
       headers: { origin: ORIGIN },
     })
   }
@@ -185,9 +178,7 @@ describe('replyAction with an acrescentar it does not apply', () => {
       excluded: ['animação'],
     })
     const location = new URL(
-      (
-        await act(withAddition('nada de animação, xpto'), billboards)
-      ).headers.get('Location') ?? '',
+      (await act(withAddition('nada de animação, xpto'), billboards)).to ?? '',
       ORIGIN,
     )
     expect(location.pathname).toBe(`/sessoes/${ID}`)
@@ -202,19 +193,9 @@ describe('replyAction with an acrescentar it does not apply', () => {
     const unread = vi.fn<NonNullable<Billboards['unread']>>()
     billboards.unread = unread
     const request = withAddition('nada de animação')
-    const body = await request.formData()
-    body.append('confirmar', 'filtros')
-    const response = await act(
-      new Request(request.url, {
-        method: 'POST',
-        body,
-        headers: { origin: ORIGIN },
-      }),
-      billboards,
-    )
-    expect(response.headers.get('Location')).toBe(
-      `/sessoes/${ID}?feito=regerada&desde=2`,
-    )
+    request.data.confirmed = 'filtros'
+    const response = await act(request, billboards)
+    expect(response.to).toBe(`/sessoes/${ID}?feito=regerada&desde=2`)
     expect(unread).not.toHaveBeenCalled()
     expect(answered).toHaveBeenCalledWith(ID, MARKED, 'bruno', {
       filters: true,

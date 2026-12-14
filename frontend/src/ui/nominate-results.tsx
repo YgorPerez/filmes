@@ -7,17 +7,20 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { CATALOG_SEARCH } from './catalog-search.copy'
-import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './kit/field'
-import { KitIcon } from './kit/icon'
-import type { SearchAnswer } from './kit/film-search'
-import { useSearchCovers } from './kit/search-covers'
-import { Alert } from './kit/status'
-import { NOMINATE } from './nominate.copy'
-import { filmItem, foundTitle } from './search-items'
+import {
+  CATALOG_SEARCH,
+  useSearchCovers,
+  filmItem,
+  foundTitle,
+} from './search-items'
+import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './ds/field-class'
+import { InlineIcon } from './ds/icons'
+import type { SearchAnswer } from './film-search'
+import { Alert } from './ds/status'
+import { NOMINATE } from './seen-check-tiles'
 import { buttonVariants } from './session-actions'
-import { SearchResultRow } from './search-result-row'
-import { BusyLabel } from './kit/busy-label'
+import { SearchResultRow } from './catalog-combobox'
+import { BusyLabel } from './ds/busy-label'
 
 // The films of an Indicação's search (#1077), the same on the Cartaz's
 // sheet and on the Link da Sessão: the Catálogo's result row (#924), and
@@ -38,7 +41,7 @@ export function NominateField({
     <label className={`flex flex-col gap-xs ${className}`}>
       <span className="text-control-s">{NOMINATE.label}</span>
       <span className="relative flex">
-        <KitIcon name="search" className={SEARCH_LENS} />
+        <InlineIcon name="search" className={SEARCH_LENS} />
         <input
           type="search"
           autoComplete="off"

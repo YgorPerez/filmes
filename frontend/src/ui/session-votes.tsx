@@ -1,3 +1,10 @@
+import { buttonVariants, REWATCH } from './session-actions'
+import { FIELD } from './ds/field-class'
+import { Option } from './ds/option'
+import { VOTE_ASK, VOTES, SIDE } from './vote-sides'
+import { AppLink } from './ds/button'
+import { votesSubmit } from '#/content/link-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   useEffect,
   useEffectEvent,
@@ -14,27 +21,23 @@ import {
   type VoteRefusal,
 } from '#/content/session-votes-address'
 import type { VoteDeck } from '#/platform/session-votes'
-import { buttonVariants } from './session-actions'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { KitIcon as Icon } from './kit/icon'
-import { Avatar } from './kit/person'
-import { Alert, PostFailed } from './kit/status'
+import { useMutationSubmit, useHydrated } from './mutation-submit'
+import { InlineIcon } from './ds/icons'
+import { Avatar } from './ds/avatar'
+import { Alert, PostFailed } from './ds/status'
 import { CHOSEN_PRESSED } from './ds/chosen'
-import { linkContentNotes } from '#/content/content-notes'
-import { linkPredictionBreakdown } from '#/content/prediction-breakdown'
+import { linkContentNotes, linkPredictionBreakdown } from '#/content/film-page'
 import { ContentNotesLoader } from './content-notes-loader'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
 import { SessionFilmSheet } from './session-film-sheet'
 import { takeSheet } from './film-sheet-back'
 import { SheetWantedToggle } from './household-list-toggle'
 import { RewatchToggle } from './film-sheet-rewatch'
-import { REWATCH } from './billboard-rewatch.copy'
 import { LinkFilmList, VotedOptions } from './session-link'
-import { VOTES } from './session-votes.copy'
 import { NeverAgainButton } from './never-again'
-import { NEVER_AGAIN } from './never-again.copy'
+import { NEVER_AGAIN } from './taste-labels'
 import { VoteCard } from './vote-card'
-import { draftKey, useDraft, writeDraft } from './vote-draft'
+import { draftKey, useDraft, writeDraft, refillDeck } from './vote-refill'
 import {
   cueOf,
   placed,
@@ -53,12 +56,71 @@ import {
   readVoteDeck,
   saveVoteNo,
 } from '#/content/session-link'
-import { refillDeck } from './deck-refill'
 import { useLiveVotes, type LiveVotes } from './vote-live'
-import { VoteAsk } from './vote-ask'
-import { VOTE_ASK } from './vote-ask.copy'
-import { SIDE } from './vote-sides'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
+
+// Nada agradou? on the swipe (#1586): her deck and then her batch of 5
+// ended with no sim, so the vote asks what she wants tonight instead of a
+// third batch, as the Cartaz does after two lists with nothing kept
+// (#549): the Clima chips and the request box. It sits in the deck's form,
+// above the recap: "Pedir outra lista" sends her answers with what she
+// asked for (`pedir-clima`, `pedido`), and the Session is redone with it.
+
+export function VoteAsk({
+  moods,
+  sending = false,
+}: {
+  /** The Climas offered (`moodChoices`). */
+  moods: readonly string[]
+  sending?: boolean
+}) {
+  return (
+    <section
+      aria-labelledby="pedir-votos"
+      className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
+    >
+      <h2
+        id="pedir-votos"
+        className="text-title-m font-stretch-condensed text-balance"
+      >
+        {VOTE_ASK.title}
+      </h2>
+      <p className="text-caption text-pretty text-fg-2">{VOTE_ASK.lead}</p>
+      {moods.length > 0 && (
+        <fieldset className="flex flex-col gap-xs">
+          <legend className="mb-xs text-control-s">
+            {VOTE_ASK.moods}{' '}
+            <span className="font-normal text-fg-2">{VOTE_ASK.moodsHint}</span>
+          </legend>
+          <div className="flex flex-wrap gap-sm">
+            {moods.map((mood) => (
+              <Option key={mood} name="pedir-clima" value={mood}>
+                {mood}
+              </Option>
+            ))}
+          </div>
+        </fieldset>
+      )}
+      <label className="flex flex-col gap-xs">
+        <span className="text-control-s">
+          {VOTE_ASK.request}{' '}
+          <span className="font-normal text-fg-2">{VOTE_ASK.requestHint}</span>
+        </span>
+        <textarea name="pedido" rows={2} className={FIELD} />
+      </label>
+      <button
+        type="submit"
+        disabled={sending}
+        className={buttonVariants({
+          variant: 'option',
+          className: 'self-start',
+        })}
+      >
+        {VOTE_ASK.send}
+      </button>
+    </section>
+  )
+}
 
 // The group swipe's deck (#182, #275, #377, #420): one film at a time
 // over the whole screen, Tinder-like: a card with the whole poster in its
@@ -81,7 +143,7 @@ import { BusyLabel } from './kit/busy-label'
 // add up: her latest on a film counts.
 
 /** The form field each answer posts in. */
-const FIELD = {
+const SESSION_VOTES_FIELD = {
   yes: 'sim',
   no: 'nao',
   like: 'gostei',
@@ -232,7 +294,7 @@ function useArrowKeys(
 
 /** What the form posts: the version, the films of her round (`deck`,
  * for whether her turn is done, #1529), and her answers. */
-function DeckFields({
+function deckValues({
   version,
   films,
   votes,
@@ -246,29 +308,18 @@ function DeckFields({
   /** Her nãos the server already has (#1586): not sent again. */
   saved: ReadonlySet<string>
 }) {
-  return (
-    <>
-      <input type="hidden" name="versao" value={version} />
-      {films.map((f) => (
-        <input key={`deck-${f.id}`} type="hidden" name="deck" value={f.id} />
-      ))}
-      {votes.map((vote, i) =>
-        vote === 'no' && saved.has(films[i]?.id ?? '') ? null : (
-          <input
-            key={films[i]?.id}
-            type="hidden"
-            name={FIELD[vote]}
-            value={films[i]?.id}
-          />
-        ),
-      )}
-      {films
-        .filter((f, i) => rewatch.has(f.id) && !isSeen(votes[i]))
-        .map((f) => (
-          <input key={f.id} type="hidden" name="reveria" value={f.id} />
-        ))}
-    </>
-  )
+  const values: [string, string][] = [['versao', String(version)]]
+  for (const film of films) values.push(['deck', film.id])
+  votes.forEach((vote, i) => {
+    const id = films[i]?.id
+    if (!id || (vote === 'no' && saved.has(id))) return
+    values.push([SESSION_VOTES_FIELD[vote], id])
+  })
+  films.forEach((film, i) => {
+    if (rewatch.has(film.id) && !isSeen(votes[i]))
+      values.push(['reveria', film.id])
+  })
+  return values
 }
 
 /** The deck's films and her Votos on them: on Mudar votos, every film,
@@ -315,9 +366,6 @@ type CardStepProps = {
   /** What the last post did, said on the deck, which covers the page's
    * header (#1038). */
   status?: ReactNode
-  /** Before the JavaScript, the deck's address with her answers so far
-   * (#1038): each card's button asks for it again, on the next card. */
-  again: string | null
   /** The first-time tutorial (#1341). */
   tutorial: TutorialProp
 }
@@ -472,7 +520,6 @@ export function CardStep({
   rewatch,
   onRewatch,
   status,
-  again,
   tutorial,
   keep,
   ...top
@@ -526,10 +573,6 @@ export function CardStep({
           busy={toss.leaving}
           quitting={quitting}
           shown={guide !== null}
-          post={{
-            film: film.id,
-            again: top.place < top.total ? again : null,
-          }}
         />
       </DeckDialog>
       {sheet && (
@@ -597,11 +640,7 @@ function CardSheet({
   )
 }
 
-/** The round buttons, under the stage. Before the JavaScript (#1038), on
- * the last card each one posts her Votos with its own; on another, it
- * asks for the deck again (`again`) with her answers so far in the query,
- * and the deck opens on the next card: nothing is sent before the end,
- * as with the JavaScript. */
+/** The round buttons under the stage. */
 function DeckButtons({
   cast,
   cue,
@@ -609,7 +648,6 @@ function DeckButtons({
   busy,
   quitting,
   shown,
-  post,
 }: {
   cast: (vote: Vote) => void
   cue: Cue | null
@@ -618,15 +656,12 @@ function DeckButtons({
   quitting: boolean
   /** The tutorial shows them (#1341): they light up, and take no tap. */
   shown: boolean
-  post: Post
 }) {
-  const live = useHydrated()
   return (
     <div
       inert={shown}
       className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe"
     >
-      {!live && post.again && <AgainFields again={post.again} />}
       <VoteButtons
         labelled
         cast={cast}
@@ -634,7 +669,6 @@ function DeckButtons({
         held={held}
         busy={busy || quitting}
         dim={quitting}
-        post={post}
       />
     </div>
   )
@@ -842,7 +876,7 @@ function DeckBar({
             className: '-mr-sm min-h-touch min-w-touch gap-xs px-sm text-fg',
           })}
         >
-          <Icon name="undo" className="size-5" />
+          <InlineIcon name="undo" className="size-5" />
           {VOTES.back}
         </button>
       )}
@@ -872,17 +906,17 @@ function DeckExit({
       aria-label={VOTES.leaveUnsent}
       className={look}
     >
-      <Icon name="home" className="size-6" />
+      <InlineIcon name="home" className="size-6" />
     </button>
   ) : (
-    <a
+    <AppLink
       href={href}
       onClick={inPlace(close)}
       aria-label={VOTES.leave}
       className={look}
     >
-      <Icon name="home" className="size-6" />
-    </a>
+      <InlineIcon name="home" className="size-6" />
+    </AppLink>
   )
 }
 
@@ -989,13 +1023,13 @@ function DeckLeave({
           >
             {VOTES.leaveNo}
           </button>
-          <a
+          <AppLink
             href={href}
             onClick={inPlace(close)}
             className={buttonVariants({ variant: 'link' })}
           >
             {VOTES.leaveYes}
-          </a>
+          </AppLink>
         </div>
       </div>
     </div>
@@ -1022,9 +1056,6 @@ type VoteCardsProps = {
   draft?: string | null
   /** What the last post did, said over the cards (`CardStep`). */
   status?: ReactNode
-  /** Before the JavaScript, the deck's address each card asks for again
-   * (#1038), and her answers so far, which it came with. */
-  again?: string | null
   answered?: ReadonlyMap<string, Vote>
   /** The first-time tutorial (#1341): whether the deck opens on it, and
    * what keeps that she finished or skipped it. */
@@ -1149,7 +1180,6 @@ export function VoteCards({
   voter = null,
   draft = null,
   status,
-  again = null,
   answered = NONE_ANSWERED,
   tutorial = NO_TUTORIAL,
   follow = null,
@@ -1174,9 +1204,17 @@ export function VoteCards({
   return (
     <>
       {header?.(step)}
-      <form
+      <MutationForm
+        submit={votesSubmit}
+        values={deckValues({
+          version: deck.version,
+          films,
+          votes,
+          rewatch: rewatch.films,
+          saved: now.saved,
+        })}
         ref={form}
-        method="post"
+
         action={action}
         onSubmit={(event) => {
           // Sent: the swipe is no longer in progress.
@@ -1186,13 +1224,6 @@ export function VoteCards({
         aria-busy={sending}
         className="flex flex-col gap-lg"
       >
-        <DeckFields
-          version={deck.version}
-          films={films}
-          votes={votes}
-          rewatch={rewatch.films}
-          saved={now.saved}
-        />
         {film ? (
           <DeckCard
             film={film}
@@ -1203,7 +1234,6 @@ export function VoteCards({
             voter={voter}
             rewatch={rewatch}
             status={status}
-            again={again}
             tutorial={tutorial}
           />
         ) : now.dealing ? (
@@ -1224,7 +1254,7 @@ export function VoteCards({
             />
           </>
         )}
-      </form>
+      </MutationForm>
     </>
   )
 }
@@ -1239,7 +1269,6 @@ function DeckCard({
   voter,
   rewatch,
   status,
-  again,
   tutorial,
 }: {
   film: Film
@@ -1250,7 +1279,6 @@ function DeckCard({
   voter: Voter | null
   rewatch: ReturnType<typeof useRewatch>
   status: ReactNode
-  again: string | null
   tutorial: TutorialProp
 }) {
   const { votes, heading, cast, back, said } = voting
@@ -1271,7 +1299,6 @@ function DeckCard({
       rewatch={rewatch.films.has(film.id)}
       onRewatch={(on) => rewatch.set(film.id, on)}
       status={status}
-      again={again}
       tutorial={tutorial}
     />
   )
@@ -1332,24 +1359,6 @@ const BUTTONS = [
 /** How much the button of the side grows at the line. */
 const BUTTON_GROW = 0.18
 
-/** The card a deck's button answers before the JavaScript, and, but on
- * the last card, the deck's address it asks for again. */
-type Post = { film: string; again: string | null }
-
-/** The query of the deck's address, as the form's own fields: a GET
- * form drops its action's query. */
-function AgainFields({ again }: { again: string }) {
-  const query = new URLSearchParams(again.split('?')[1] ?? '')
-  return [...query].map(([name, value]) => (
-    <input key={name} type="hidden" name={name} value={value} />
-  ))
-}
-
-/** The four round buttons, named by what they answer; in the sheet, where
- * no rule shows, with their word under them (`labelled`). Before the page
- * hydrates, the deck's post their Voto on the card (`post`, #1038) and the
- * sheet's wait disabled: a tap then would be lost; they wait while a card
- * flies too (`busy`). */
 function VoteButtons({
   cast,
   cue = null,
@@ -1357,7 +1366,6 @@ function VoteButtons({
   busy = false,
   dim = false,
   labelled = false,
-  post,
 }: {
   cast: (vote: Vote) => void
   /** The answer a card on the deck goes toward: its button lights up. */
@@ -1368,24 +1376,16 @@ function VoteButtons({
   /** Waiting for longer than a card's flight: they look off too. */
   dim?: boolean
   labelled?: boolean
-  post?: Post
 }) {
   const live = useHydrated()
-  const plain = !live && post !== undefined
   return (
     <div className="mx-auto flex w-full max-w-88 items-start justify-between gap-xs">
       {BUTTONS.map((button) => (
         <button
           key={button.vote}
-          type={plain ? 'submit' : 'button'}
-          {...(plain && { name: FIELD[button.vote], value: post.film })}
-          {...(plain &&
-            post.again && {
-              formMethod: 'get',
-              formAction: post.again.split('?')[0],
-            })}
-          disabled={!plain && (!live || busy)}
-          onClick={plain ? undefined : () => cast(button.vote)}
+          type="button"
+          disabled={!live || busy}
+          onClick={() => cast(button.vote)}
           aria-label={labelled ? undefined : button.label}
           className="flex w-16 cursor-pointer flex-col items-center gap-xs text-caption leading-tight text-fg disabled:cursor-default"
         >
@@ -1395,7 +1395,7 @@ function VoteButtons({
             side={SIDE[button.vote]}
             lit={sideOf(cue) === button.vote ? (cue?.near ?? 0) : 0}
             held={held}
-            off={!(live || plain) || dim}
+            off={!live || dim}
           />
           {labelled && <span className="text-center">{button.label}</span>}
         </button>
@@ -1435,7 +1435,7 @@ function ButtonFace({
         style={{ opacity: lit }}
         className={`absolute inset-0 rounded-full ${side.fill}`}
       />
-      <Icon
+      <InlineIcon
         name={icon}
         className={`relative size-8 ${lit >= 0.5 ? side.on : ink}`}
       />
@@ -1749,7 +1749,7 @@ function RecapAnswer({
   return (
     <>
       <span className="inline-flex min-h-touch items-center gap-2xs rounded-md border-2 border-brand bg-brand-tint px-sm font-bold text-fg">
-        <Icon name={answer.icon} className="size-[18px]" />
+        <InlineIcon name={answer.icon} className="size-[18px]" />
         {answer.label}
       </span>
       <button
@@ -1789,7 +1789,7 @@ function RecapChoice({
       onClick={() => onChange(choice.vote)}
       className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 border-transparent px-2xs py-xs text-center text-caption leading-tight text-fg-2 hover:text-fg disabled:cursor-default disabled:opacity-60 aria-pressed:hover:text-fg ${CHOSEN_PRESSED}`}
     >
-      <Icon name={choice.icon} className="size-[18px]" />
+      <InlineIcon name={choice.icon} className="size-[18px]" />
       {choice.label}
     </button>
   )
@@ -1863,7 +1863,7 @@ type VoteSearch = {
   erro?: VoteRefusal | undefined
   mudar?: boolean | undefined
   fora?: string | undefined
-} & Partial<Record<(typeof FIELD)[Vote], string[] | undefined>>
+} & Partial<Record<(typeof SESSION_VOTES_FIELD)[Vote], string[] | undefined>>
 
 /** The post of the Votos: `retry` once a write failed that a new try may
  * fix; `lost`, the post that did not reach the server. A failed redo still needs a fresh deck: the server already counted
@@ -1874,7 +1874,7 @@ function useVotePost() {
     onSubmit,
     busy,
     failed: lost,
-  } = useFetchForm((to) => {
+  } = useMutationSubmit((to) => {
     const url = new URL(to, window.location.origin)
     const retry =
       url.pathname === '/participar/votar' &&
@@ -1919,7 +1919,7 @@ function screenTitle(
 function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
   if (!home) return null
   return (
-    <a
+    <AppLink
       href={home}
       className={buttonVariants(
         plain
@@ -1928,7 +1928,7 @@ function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
       )}
     >
       {VOTES.list}
-    </a>
+    </AppLink>
   )
 }
 
@@ -1957,8 +1957,10 @@ const votedOf = (deck: VoteDeck | null) =>
 /** Her answers so far in the deck's query, by film (#1038). */
 function answeredOf(search: VoteSearch): ReadonlyMap<string, Vote> {
   return new Map(
-    (Object.keys(FIELD) as Vote[]).flatMap((vote) =>
-      (search[FIELD[vote]] ?? []).map((film) => [film, vote] as const),
+    (Object.keys(SESSION_VOTES_FIELD) as Vote[]).flatMap((vote) =>
+      (search[SESSION_VOTES_FIELD[vote]] ?? []).map(
+        (film) => [film, vote] as const,
+      ),
     ),
   )
 }
@@ -2126,7 +2128,6 @@ export function VoteScreen({
               voter={voter}
               draft={draftOf(link, mudar)}
               status={status}
-              again={votePath('votar', link, mudar ? { mudar: true } : {})}
               answered={answeredOf(search)}
               tutorial={{
                 due: cards.tutorial === true && !tutorial.kept,

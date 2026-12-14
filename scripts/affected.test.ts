@@ -1,7 +1,20 @@
+import { readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
-import { planForDiff, SLOW_ENGINE_TESTS } from './affected.ts'
+import {
+  E2E_BY_AREA,
+  planForDiff,
+  SLOW_ENGINE_TESTS,
+  SMOKE_E2E,
+} from './affected.ts'
 
 describe('planForDiff', () => {
+  it('runs the engine for a SQLite budget edit alone', () => {
+    expect(planForDiff(['.github/query-budget.json']).vitest).toEqual([
+      'packages/engine',
+    ])
+  })
+
   it('an app file runs only the app Vitest', () => {
     expect(planForDiff(['frontend/src/ui/home.tsx'])).toMatchObject({
       full: null,
@@ -79,32 +92,69 @@ describe('planForDiff', () => {
     }
   })
 
-  it('every plan runs the smoke e2e spec, even for text alone', () => {
-    expect(planForDiff(['README.md']).e2e).toEqual(['login.e2e.ts'])
+  it('docs-only diffs skip e2e and stories; non-docs diffs include the smoke specs', () => {
+    expect(planForDiff(['README.md'])).toMatchObject({
+      e2e: [],
+      stories: false,
+    })
+    expect(planForDiff([]).e2e).toEqual([])
     expect(planForDiff(['scripts/verify-push.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
     ])
   })
 
-  it("an app area runs the smoke spec and that area's e2e specs", () => {
+  it('stories run only when UI, styles, fonts, Storybook config, or full-plan files change', () => {
+    for (const file of [
+      'frontend/src/ui/home.tsx',
+      'frontend/src/styles.css',
+      'frontend/.storybook/preview.ts',
+      'frontend/src/platform/storybook/start-stand-in.ts',
+      'frontend/lint/stories.ts',
+      'pnpm-lock.yaml',
+    ])
+      expect({ file, stories: planForDiff([file]).stories }).toEqual({
+        file,
+        stories: true,
+      })
+
+    for (const file of [
+      'README.md',
+      'packages/engine/src/recommendation/rank.ts',
+      'packages/mcp-server/src/tools/recommend.ts',
+      'frontend/src/platform/billboard.ts',
+      'frontend/src/routes/importar/index.tsx',
+      'frontend/e2e/home.e2e.ts',
+      'scripts/affected.ts',
+    ])
+      expect({ file, stories: planForDiff([file]).stories }).toEqual({
+        file,
+        stories: false,
+      })
+  })
+
+  it("an app area runs the smoke specs and that area's e2e specs", () => {
     expect(planForDiff(['frontend/src/routes/importar/index.tsx']).e2e).toEqual(
-      ['login.e2e.ts', 'imports.e2e.ts'],
+      ['login.e2e.ts', 'perf-budget.e2e.ts', 'imports.e2e.ts'],
     )
     expect(planForDiff(['frontend/src/platform/billboard.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
       'billboard.e2e.ts',
     ])
   })
 
-  it('an app file no area claims runs only the smoke spec', () => {
+  it('an app file no area claims runs only the smoke specs', () => {
     expect(planForDiff(['frontend/src/ui/base.css']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
     ])
   })
 
   it('an engine area runs the e2e specs of the screens over it', () => {
     expect(planForDiff(['packages/engine/src/export/imdb.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
       'export.e2e.ts',
     ])
   })
@@ -112,12 +162,13 @@ describe('planForDiff', () => {
   it('the MCP server runs the MCP e2e spec', () => {
     expect(
       planForDiff(['packages/mcp-server/src/tools/recommend.ts']).e2e,
-    ).toEqual(['login.e2e.ts', 'mcp.e2e.ts'])
+    ).toEqual(['login.e2e.ts', 'perf-budget.e2e.ts', 'mcp.e2e.ts'])
   })
 
   it('a changed e2e spec runs itself', () => {
     expect(planForDiff(['frontend/e2e/owners.e2e.ts']).e2e).toEqual([
       'login.e2e.ts',
+      'perf-budget.e2e.ts',
       'owners.e2e.ts',
     ])
   })
@@ -166,7 +217,6 @@ describe('planForDiff', () => {
       'tests/fixture/catalogo/filmes.csv',
       'packages/engine/test/fixture.ts',
       'packages/engine/test/global-setup.ts',
-      'packages/engine/test/evaluation/__snapshots__/evaluate.test.ts.snap',
       ...SLOW_ENGINE_TESTS,
     ])
       expect({
@@ -183,5 +233,27 @@ describe('planForDiff', () => {
         '.github/workflows/pr.yml',
       ]),
     ).toMatchObject({ vitest: expect.arrayContaining(['.']), skip: [] })
+  })
+})
+
+describe('E2E_BY_AREA', () => {
+  const e2eDir = join(resolve(import.meta.dirname, '..'), 'frontend/e2e')
+  const specsOnDisk = readdirSync(e2eDir)
+    .filter((file) => file.endsWith('.e2e.ts'))
+    .sort()
+  const mappedSpecs = new Set([
+    ...SMOKE_E2E,
+    ...E2E_BY_AREA.flatMap(([, specs]) => specs),
+  ])
+
+  it('maps every frontend/e2e/*.e2e.ts spec', () => {
+    const unmapped = specsOnDisk.filter((spec) => !mappedSpecs.has(spec))
+    expect(unmapped).toEqual([])
+  })
+
+  it('references only specs that exist in frontend/e2e/', () => {
+    const onDisk = new Set(specsOnDisk)
+    const missing = [...mappedSpecs].filter((spec) => !onDisk.has(spec))
+    expect(missing).toEqual([])
   })
 })

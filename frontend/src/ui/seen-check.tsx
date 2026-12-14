@@ -1,23 +1,189 @@
+import { AppLink } from './ds/button'
 import { useState } from 'react'
-import type { SeenCheckFilm, SeenCheckPerson } from '@filmes/engine'
-import { buttonVariants } from './session-actions'
+import type {
+  SeenCheckFilm,
+  SeenCheckSaga,
+  SeenCheckPerson,
+} from '@filmes/engine'
 import { FilmCover } from './session-marks'
-import { PostForm } from './kit/post-form'
-import { Alert } from './kit/status'
-import { KitIcon as Icon } from './kit/icon'
-import type { TitleKind } from './billboard.copy'
-import { SEEN_CHECK, VOCE } from './seen-check.copy'
-import { RatingScale } from './rating-scale'
-import { BusyLabel } from './kit/busy-label'
+import { SEEN_CHECK, VOCE, gridTiles } from './seen-check-tiles'
 import { CHOSEN_CHECKED } from './ds/chosen'
+import { SAGA_FILM_FIELD } from '#/content/rating-form'
+import { linkSeenCheckSubmit } from '#/content/taste-mutations'
+import { buttonVariants } from './session-actions'
+import { ValidatedForm } from './post-form'
+import { Alert } from './ds/status'
+import { InlineIcon } from './ds/icons'
+import type { TitleKind } from './billboard-lines'
+import { RatingScale } from './rating-scale'
+import { BusyLabel } from './ds/busy-label'
 import { Notice } from './ds/notice'
-import {
-  MarkedSagas,
-  SagaTile,
-  useSagaMarks,
-  type SagaMarks,
-} from './seen-check-saga'
-import { gridTiles } from './seen-check-tiles'
+
+// Quem já viu? by saga (#1491): 2 or more of a Presente's films of one Saga
+// are one cover in her grid, "Saga Trilogia do Cais: 4 filmes"; marked, the
+// whole saga opens under the grid as a checked list, to uncheck what she
+// didn't see. The checked films post as `saga-filme` beside the single
+// ones, so "Pronto" records them together through `answerSeenCheck`; a
+// saga's film needs no Nota, a single one does (#1542). Its own piece,
+// beside the saga picker of #1490, so the two lists can become one.
+
+const sagaAnchor = (person: string, saga: string) => `saga-${person}-${saga}`
+
+/** The films of `saga` she has not seen yet: the ones a mark can post. */
+const unseen = (saga: SeenCheckSaga) => saga.films.filter((f) => !f.seen)
+
+/** The marked sagas and the films she unchecked in their lists. */
+function useSagaMarks(sagas: ReadonlyArray<SeenCheckSaga>) {
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set())
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set())
+  const flip = (set: ReadonlySet<string>, id: string, on: boolean) => {
+    const next = new Set(set)
+    if (on) next.add(id)
+    else next.delete(id)
+    return next
+  }
+  const checked = (saga: SeenCheckSaga) =>
+    unseen(saga).filter((f) => !off.has(f.id)).length
+  return {
+    marked,
+    off,
+    checked,
+    /** How many films the marked sagas post. */
+    count: sagas
+      .filter((s) => marked.has(s.id))
+      .reduce((sum, s) => sum + checked(s), 0),
+    toggle: (id: string, on: boolean) => setMarked((was) => flip(was, id, on)),
+    toggleFilm: (id: string, on: boolean) =>
+      setOff((was) => flip(was, id, !on)),
+  }
+}
+
+type SagaMarks = ReturnType<typeof useSagaMarks>
+
+/** The saga's one cover in the grid: the poster of its first film there,
+ * a checkbox in the corner as on a film's tile; marked, a link under it
+ * goes to its list under the grid. */
+function SagaTile({
+  saga,
+  cover,
+  person,
+  marks,
+  dense,
+}: {
+  saga: SeenCheckSaga
+  /** Her first film of the saga in the grid. */
+  cover: SeenCheckFilm
+  person: string
+  marks: SagaMarks
+  dense: boolean
+}) {
+  const name = SEEN_CHECK.saga(saga.label, saga.films.length)
+  return (
+    <li className="flex min-w-0 flex-col gap-2xs">
+      <label
+        className={`group/tile flex min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs ${CHOSEN_CHECKED}`}
+      >
+        <span className="relative">
+          <FilmCover
+            poster={cover.poster}
+            title={saga.label}
+            sizes={
+              dense
+                ? '(min-width: 560px) 96px, 30vw'
+                : '(min-width: 560px) 120px, 45vw'
+            }
+            className="w-full [&_.cover-title]:pt-7"
+          />
+          <input
+            type="checkbox"
+            aria-label={name}
+            onChange={(e) => marks.toggle(saga.id, e.target.checked)}
+            className="absolute top-xs right-xs size-5 accent-brand"
+          />
+        </span>
+        <span
+          aria-hidden="true"
+          className="line-clamp-2 min-w-0 text-caption text-fg-2 group-has-checked/tile:text-fg"
+        >
+          {name}
+        </span>
+      </label>
+      {marks.marked.has(saga.id) && (
+        <AppLink
+          href={`#${sagaAnchor(person, saga.id)}`}
+          className="inline-flex min-h-touch items-center px-2xs text-caption font-bold text-fg underline underline-offset-2"
+        >
+          {SEEN_CHECK.sagaTile(marks.checked(saga), unseen(saga).length)}
+        </AppLink>
+      )}
+    </li>
+  )
+}
+
+/** One marked saga's list under the grid: every film of it in release
+ * order, checked; one she has a Já visto of stays checked and is not
+ * posted. */
+function SagaList({
+  saga,
+  person,
+  marks,
+}: {
+  saga: SeenCheckSaga
+  person: string
+  marks: SagaMarks
+}) {
+  return (
+    <fieldset id={sagaAnchor(person, saga.id)} className="scroll-mt-lg">
+      <legend className="mb-xs text-pretty text-fg">
+        {SEEN_CHECK.sagaLead(saga.label)}
+      </legend>
+      <ul className="flex flex-col">
+        {saga.films.map((film) => (
+          <li key={film.id}>
+            <label className="flex min-h-touch cursor-pointer items-center gap-sm">
+              <input
+                type="checkbox"
+                name={film.seen ? undefined : SAGA_FILM_FIELD}
+                value={film.id}
+                checked={film.seen || !marks.off.has(film.id)}
+                disabled={film.seen}
+                onChange={(e) => marks.toggleFilm(film.id, e.target.checked)}
+                className="size-5 shrink-0 accent-brand"
+              />
+              <span className="min-w-0 text-pretty">
+                {SEEN_CHECK.film(film.title, film.year)}
+                {film.seen && (
+                  <span className="text-fg-2"> · {SEEN_CHECK.sagaSeen}</span>
+                )}
+              </span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  )
+}
+
+/** The marked sagas' lists, after the grid, in the grid's order. */
+function MarkedSagas({
+  sagas,
+  person,
+  marks,
+}: {
+  sagas: ReadonlyArray<SeenCheckSaga>
+  person: string
+  marks: SagaMarks
+}) {
+  const open = sagas.filter((s) => marks.marked.has(s.id))
+  if (open.length === 0) return null
+  return (
+    <div className="flex flex-col gap-lg">
+      {open.map((saga) => (
+        <SagaList key={saga.id} saga={saga} person={person} marks={marks} />
+      ))}
+    </div>
+  )
+}
 
 /** Where a marked film's Nota waits, under the grid: its tile links there. */
 const ratingAnchor = (person: string, film: string) => `nota-${person}-${film}`
@@ -75,12 +241,12 @@ function FilmToggle({
         </span>
       </label>
       {marked && (
-        <a
+        <AppLink
           href={`#${ratingAnchor(person, film.id)}`}
           className="inline-flex min-h-touch items-center px-2xs text-caption font-bold text-fg underline underline-offset-2"
         >
           {SEEN_CHECK.tileRating(rating)}
-        </a>
+        </AppLink>
       )}
     </li>
   )
@@ -181,7 +347,7 @@ function PersonGrid({
             <span className="hidden group-open:inline">
               {SEEN_CHECK.hideOwn(count, kind)}
             </span>
-            <Icon
+            <InlineIcon
               name="chevron"
               className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
             />
@@ -245,7 +411,7 @@ function RowSummary({ count, kind }: { count: number; kind: TitleKind }) {
           {SEEN_CHECK.lead([VOCE], kind)}
         </span>
       </span>
-      <Icon
+      <InlineIcon
         name="chevron"
         className="size-[18px] shrink-0 text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
       />
@@ -314,17 +480,15 @@ function PersonForm({
   row = false,
 }: PersonFormProps) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={linkSeenCheckSubmit}
+      values={{ ...fields, presente: person.person }}
       action={action}
       label={SEEN_CHECK.legend(person.name, kind)}
       className={`flex flex-col gap-md pt-sm pb-xs ${row ? 'px-xl max-[480px]:px-lg' : ''}`}
     >
       {(busy) => (
         <>
-          {Object.entries(fields).map(([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-          <input type="hidden" name="presente" value={person.person} />
           <fieldset>
             <legend className="sr-only">
               {SEEN_CHECK.legend(person.name, kind)}
@@ -383,7 +547,7 @@ function PersonForm({
           />
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

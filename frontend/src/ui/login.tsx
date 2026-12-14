@@ -1,20 +1,18 @@
-import type { LoginRefusal } from '#/content/login-refusal'
+import { EXAMPLE_PATH, MY_TASTE } from '#/content/paths'
+import { type LoginRefusal, googleLoginPath } from '#/content/login-back'
 import {
   TRAKT_CONNECT,
   TRAKT_DISCONNECT,
   type TraktError,
-} from '#/content/trakt-form'
-import { EXAMPLE_PATH, MY_TASTE } from '#/content/paths'
+} from '#/content/import-action'
 import { JOIN_PATH } from '#/content/join-code'
-import { googleLoginPath } from '#/content/login-back'
-import { LOGIN, TRAKT_SCREEN as TRAKT } from './login.copy'
-import { Alert } from './kit/status'
-import { buttonVariants } from './kit/button-variants'
-import { SiteFooter } from './kit/site-footer'
-import { Slip } from './kit/slip'
+import { LOGIN, TRAKT_SCREEN as TRAKT } from './account-labels'
+import { Alert } from './ds/status'
+import { SiteFooter } from './site-footer'
+import { Slip } from './ds/slip'
 import { BrandBar } from './outside-shell'
 import { ShadcnButton as Button } from './shadcn/button'
-import { buttonClass } from './ds/button-class'
+import { buttonClass, formButtonClass } from './ds/button-class'
 
 // The pages without a Dono, so outside the app shell: `/entrar`, and
 // `/trakt` before the login (a Dono sees it in the shell).
@@ -189,7 +187,7 @@ export function TraktScreen({
       {inApp && (
         <a
           href={`${MY_TASTE}/importar`}
-          className={buttonVariants({
+          className={formButtonClass({
             variant: 'option',
             className: 'self-start',
           })}
@@ -221,7 +219,7 @@ function TraktBody({ page }: { page: TraktPage }) {
         <p>{TRAKT.login}</p>
         <a
           href="/auth/google"
-          className={buttonVariants({ variant: 'primary' })}
+          className={formButtonClass({ variant: 'primary' })}
         >
           {TRAKT.google}
         </a>

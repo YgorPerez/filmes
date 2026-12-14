@@ -1,9 +1,10 @@
+import { setupSkipInput } from '#/content/people-inputs'
+import { command } from '../../test/domain-command'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Outcome, SetupGuide } from '@filmes/engine'
 import { describe, expect, it } from 'vite-plus/test'
-import { Route as Skip } from '#/routes/inicio/pular'
 import { openAuthDatabase } from './auth-database'
 import {
   hasConnector,
@@ -186,7 +187,9 @@ describe('homeData, on the shelf and a failing engine', () => {
     expect(home.covers).toEqual({ tt1: 'https://image.example/tt1.jpg' })
     expect(asked).toEqual([home.latest?.recommendation.map((f) => f.id)])
   })
+})
 
+describe('homeData reactions', () => {
   it('asks for the reactions and the chosen cover of a counted Sessão only (#1459)', async () => {
     const line = {
       person: 'bruno',
@@ -233,7 +236,9 @@ describe('homeData, on the shelf and a failing engine', () => {
     expect(open.reactions).toBeUndefined()
     expect(asked).toEqual(['2026-11-19-1'])
   })
+})
 
+describe('homeData when the engine fails', () => {
   it('shows no guide and no Sessão when the engine cannot run', async () => {
     const home = await homeData(
       BRUNO,
@@ -257,11 +262,9 @@ const post = (
   fields: Record<string, string>,
   origin: string | null = ORIGIN,
 ) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request('http://localhost/inicio/pular', {
-    method: 'POST',
-    body,
+  const body = new URLSearchParams(fields)
+  return command(setupSkipInput, {
+    fields: body,
     headers: origin === null ? {} : { origin },
   })
 }
@@ -275,8 +278,8 @@ describe('setupSkipAction', () => {
       source,
       ORIGIN,
     )
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/')
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe('/')
     expect(skipped).toEqual(['connector'])
   })
 
@@ -288,7 +291,7 @@ describe('setupSkipAction', () => {
       source,
       ORIGIN,
     )
-    expect(login.headers.get('Location')).toBe('/entrar')
+    expect(login.to).toBe('/entrar')
     const foreign = await setupSkipAction(
       post({ passo: 'import' }, 'https://elsewhere.example'),
       BRUNO,
@@ -307,7 +310,7 @@ describe('setupSkipAction', () => {
       source,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe('/')
+    expect(response.to).toBe('/')
     expect(skipped).toEqual([])
   })
 
@@ -320,17 +323,6 @@ describe('setupSkipAction', () => {
       failing,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe('/')
-  })
-})
-
-describe('the skip route', () => {
-  it('sends a form with no Dono session to the login', async () => {
-    const handlers = Skip.options.server?.handlers as {
-      POST: (ctx: { request: Request }) => Promise<Response>
-    }
-    const response = await handlers.POST({ request: post({ passo: 'import' }) })
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/entrar')
+    expect(response.to).toBe('/')
   })
 })

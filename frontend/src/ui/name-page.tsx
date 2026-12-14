@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useState, type ReactNode } from 'react'
 import { hasMore, shelfOf } from '#/content/name-shelves'
 import type {
@@ -7,7 +8,7 @@ import type {
   NamePageViewer,
   NameRole,
 } from '@filmes/engine'
-import { BILLBOARD } from './billboard.copy'
+import { BILLBOARD } from './billboard-lines'
 import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
@@ -16,11 +17,11 @@ import { PageHeader } from './ds/page-header'
 import { PosterCard } from './ds/poster-card'
 import { ShelfItem, ShelfRow } from './ds/shelf-row'
 import { Segmented } from './ds/segmented'
-import { NAME_PAGE } from './name-page.copy'
+import { NAME_PAGE } from './film-declared'
 import { CHOICE_PATH } from '#/content/choice-settings'
 import { useBack, useVoteBack } from './came-from'
-import { FILM_PAGE } from './film-page.copy'
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { FILM_PAGE } from './film-sections'
+import { BACK_TO_EXPLORE } from './navigation'
 
 // The name page (#474), `/nome/<id>`: a director's, writer's or actor's
 // films, newest first or, by the switch, the most voted first: one list,
@@ -112,12 +113,12 @@ function NameHead({ page, visitor }: { page: NamePage; visitor: boolean }) {
       />
       <PersonPart name={page.name} person={page.person} />
       {!visitor && (
-        <a
+        <AppLink
           href={`/sessoes/nova?com=${encodeURIComponent(page.id)}`}
           className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
         >
           {NAME_PAGE.newSession(page.name)}
-        </a>
+        </AppLink>
       )}
     </>
   )
@@ -274,13 +275,13 @@ function ViewerPart({
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-overline text-fg-2 uppercase">{NAME_PAGE.you}</h2>
         {weights.length > 0 && (
-          <a
+          <AppLink
             href={CHOICE_PATH}
             aria-label={NAME_PAGE.changeLinksLabel}
             className="text-body-m text-brand-ink underline underline-offset-2"
           >
             {NAME_PAGE.changeLinks}
-          </a>
+          </AppLink>
         )}
       </div>
       {viewer.statements.length > 0 && (
@@ -317,14 +318,14 @@ function RoleShelf({
       title={NAME_PAGE.roles[role.role]}
       aside={
         hasMore(role) && (
-          <a
+          <AppLink
             href={`#${ALL_ID}`}
             onClick={onAll}
             aria-label={NAME_PAGE.seeAllLabel(NAME_PAGE.roles[role.role])}
             className="inline-flex min-h-11 items-center px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
           >
             {NAME_PAGE.seeAll}
-          </a>
+          </AppLink>
         )
       }
     >
@@ -430,12 +431,12 @@ function FilmRow({
   return (
     <li className="relative flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors duration-(--duration-state) not-first:border-t not-first:border-line has-[a:hover]:bg-sunken">
       <span className="flex min-w-0 flex-1 flex-col">
-        <a
+        <AppLink
           href={`/filme/${film.id}`}
           className="text-title-s text-fg no-underline font-stretch-semi-condensed after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
         >
           {film.title}
-        </a>
+        </AppLink>
         {film.originalTitle && (
           <span className="text-caption text-fg-2 italic">
             {film.originalTitle}
@@ -469,9 +470,12 @@ export function UnknownName() {
         icon="search"
         title={unknown.title}
         action={
-          <a href="/explorar" className={buttonClass({ variant: 'secondary' })}>
+          <AppLink
+            href="/explorar"
+            className={buttonClass({ variant: 'secondary' })}
+          >
             {unknown.home}
-          </a>
+          </AppLink>
         }
       >
         {unknown.lead}

@@ -587,7 +587,9 @@ describe('the account gate', () => {
       'invalid_grant',
     )
   })
+})
 
+describe('OAuth account grants', () => {
   it('maps a grant from before accounts by its e-mail once, then keeps the id', async () => {
     const server = new Server()
     const tokens = await server.tokens()
@@ -756,7 +758,9 @@ describe('the device flow', () => {
         .status,
     ).toBe(400)
   })
+})
 
+describe('device authorization refusals', () => {
   it('asks a client that polls too often to slow down', async () => {
     const server = new Server()
     const device = await deviceStart(server)
@@ -802,7 +806,9 @@ describe('the device flow', () => {
     server.down = false
     expect((await deviceLogin(server, device.user_code!)).status).toBe(200)
   })
+})
 
+describe('device code polling', () => {
   it('refuses the poll once the account that approved is gone', async () => {
     const server = new Server()
     const device = await deviceStart(server)
@@ -825,7 +831,9 @@ describe('the device flow', () => {
       await error(await poll(server, device.clientId!, device.device_code!)),
     ).toBe('expired_token')
   })
+})
 
+describe('device client validation', () => {
   it('refuses an unknown client, another client polling, and a form from another site', async () => {
     const server = new Server()
     const unknown = await server.post('/oauth/device_authorization', {

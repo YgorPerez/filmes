@@ -2,8 +2,8 @@
 import type { RestoreReport } from '@filmes/engine'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
-import { RestorePackage } from './my-data-restore'
-import { MY_DATA_RESTORE } from './my-data-restore.copy'
+import { RestorePackage } from './my-data'
+import { MY_DATA_RESTORE } from './account-labels'
 
 afterEach(cleanup)
 

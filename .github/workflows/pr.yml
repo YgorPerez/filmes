@@ -58,6 +58,7 @@ jobs:
       mode: ${{ steps.plan.outputs.mode }}
       full: ${{ steps.plan.outputs.full }}
       vitest: ${{ steps.plan.outputs.vitest }}
+      stories: ${{ steps.plan.outputs.stories }}
       e2e: ${{ steps.plan.outputs.e2e }}
       skip: ${{ steps.plan.outputs.skip }}
       shards: ${{ steps.plan.outputs.shards }}
@@ -134,6 +135,18 @@ jobs:
           BASE: origin/${{ github.base_ref }}
           TARGET: ${{ github.event.pull_request.head.sha }}
         run: node .github/scripts/suppressions.ts --base "$BASE" --target "$TARGET"
+
+      # The file-count and LOC ratchet (`.github/code-budget.json`).
+      - name: Code budget
+        run: node scripts/code-budget.ts
+
+      # Diff-based fallow + React Doctor gate on `spec/*` PRs: fails only when
+      # HEAD is worse than the merge base.
+      - name: Code health
+        if: needs.plan.outputs.mode == 'affected' && github.event_name == 'pull_request'
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: node scripts/check-code-health.ts "$BASE"
 
       # Each package's `tsc`, with the Effect diagnostics.
       - name: Types
@@ -234,8 +247,11 @@ jobs:
 
   # Storybook builds, and each story opens in a real Chrome at phone and
   # desktop width (`frontend/vitest.stories.config.ts`), with the ubuntu
-  # image's Chrome.
+  # image's Chrome. On a PR into a `spec/*`, runs only when the plan says
+  # stories are affected.
   stories:
+    needs: plan
+    if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.stories == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -275,9 +291,10 @@ jobs:
 
   # The app build, as the deploy will do it, its `/` answering, and the e2e,
   # in two jobs when every spec runs (Playwright's `--shard`), each with a
-  # build of its own.
+  # build of its own. Skipped on docs-only `spec/*` PRs.
   e2e:
     needs: plan
+    if: needs.plan.outputs.mode == 'full' || needs.plan.outputs.e2e != ''
     name: e2e ${{ matrix.shard }}/${{ strategy.job-total }}
     strategy:
       fail-fast: false
@@ -306,6 +323,10 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Bundle budget
+        if: matrix.shard == 1
+        run: node scripts/bundle-budget.ts
 
       # Without a Dono logged in, `/` leads to the login page.
       - name: Serve /entrar

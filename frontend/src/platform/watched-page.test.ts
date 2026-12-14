@@ -1,3 +1,5 @@
+import { command } from '../../test/domain-command'
+import { reactionsInput } from '#/content/social-inputs'
 // `/u/<handle>/viu/<film>` (#1682, map #1676): a film of her "Já viu" opens
 // for whoever sees it on her Perfil, with its Curtidas and comments, and
 // is the 404 everywhere else.
@@ -106,7 +108,9 @@ describe('the page of a film she watched', () => {
     )
     expect(await page(fixture, 'ana', 'tt9000101', 'beto')).toBe('unknown')
   })
+})
 
+describe('watched film reactions', () => {
   it('takes a Curtida and a comment from its own form', async () => {
     const fixture = useFixture()
     const { beto } = await scene(fixture)
@@ -117,21 +121,20 @@ describe('the page of a film she watched', () => {
       { acao: 'curtir', alvo: target, voltar: back },
       { acao: 'comentar', alvo: target, texto: 'Que farol!', voltar: back },
     ]) {
-      const body = new FormData()
+      const body = new URLSearchParams()
       for (const [name, value] of Object.entries(fields)) body.set(name, value)
       const response = await withEngine(fixture, (engine) =>
         reactionAction(
-          new Request(`${ORIGIN}/reacoes/enviar`, {
-            method: 'POST',
+          command(reactionsInput, {
             headers: { origin: ORIGIN },
-            body,
+            fields: body,
           }),
           beto.owner,
           engine,
           ORIGIN,
         ),
       )
-      expect(response.headers.get('Location')).toMatch(
+      expect(response.to).toMatch(
         /^\/u\/ana\/viu\/tt9000101(?:\?reacao=comentado)?#/u,
       )
     }

@@ -16,6 +16,8 @@
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import type { Environment } from '../runtime/Environment.ts'
+import type { ResultCache } from '../runtime/ResultCache.ts'
+import type { Run } from '../runtime/Run.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { readPersonBySlug } from '../people/people.ts'
@@ -44,7 +46,7 @@ const parseTarget = (target: string): TargetName | null => {
   return match === null ? null : { kind: match[1] ?? '', id: match[2] ?? '' }
 }
 
-type Services = DataStore | Environment | Sqlite
+type Services = DataStore | Environment | Sqlite | ResultCache | Run
 
 /** Whose watch each Diário entry became (#1744). */
 const diaryOwners = (ids: readonly string[]) =>

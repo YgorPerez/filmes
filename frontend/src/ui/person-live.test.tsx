@@ -24,7 +24,7 @@ import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { isPersonNotice } from '#/content/person-action'
 import { PersonScreen } from './person'
-import { PERSON } from './person.copy'
+import { PERSON } from './people-labels'
 
 afterEach(() => {
   cleanup()
@@ -33,7 +33,7 @@ afterEach(() => {
 
 // The Catálogo the Veto's target finds: one genre, whatever is typed; and
 // a film by its Brazilian title (#479).
-vi.mock('./kit/film-search', () => {
+vi.mock('./film-search', () => {
   const answer = (query: string) =>
     Promise.resolve({
       query,
@@ -182,9 +182,8 @@ it('shows a refusal in the form that got it, keeping what was typed', async () =
   expect((await within(form).findByRole('alert')).textContent).toContain(
     PERSON.refusals('Iara').alvo,
   )
-  const [url, init] = answered.mock.calls[0] ?? []
+  const [url] = answered.mock.calls[0] ?? []
   expect(url).toBe(form.action)
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect(new FormData(form).get('texto')).toBe('nunca')
   expect(form.closest('details')?.open).toBe(true)
   expect(router.state.location.href).toBe('/pessoas/iara')

@@ -1,3 +1,6 @@
+import { personActionInput } from '#/content/people-inputs'
+import { personActionSubmit } from '#/content/people-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   createContext,
   useContext,
@@ -16,20 +19,24 @@ import {
   type FieldProblem,
 } from '#/content/person-action'
 import { ROW_ACTION } from './person-action-style'
-import { PERSON } from './person.copy'
-import { FIELD } from './kit/field'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { FieldLabel } from './kit/field-label'
-import { KitIcon as Icon } from './kit/icon'
-import { Alert, PlainNotice, PostFailed } from './kit/status'
+import { PERSON } from './people-labels'
+import { FIELD } from './ds/field-class'
+import {
+  useMutationSubmit,
+  useHydrated,
+  refusalOn,
+  useRefusalInPlace,
+} from './mutation-submit'
+import { FieldLabel } from './ds/field-label'
+import { InlineIcon as Icon } from './ds/icons'
+import { Alert, PlainNotice, PostFailed } from './ds/status'
 import { ShadcnButton as Button } from './shadcn/button'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
 // them: the alert and the notice, a section's card, the fields, the forms
 // that post an action and their submit button. The alert and the notice
-// are kit/status's; these screens take them from here with the rest of
-// their parts, which keeps kit/status under fallow's coupling threshold
+// are ds/status's; these screens take them from here with the rest of
+// their parts, which keeps ds/status under fallow's coupling threshold
 // (its fan-in at most the project's p95).
 
 export { Alert, PlainNotice, PostFailed }
@@ -219,6 +226,7 @@ function useProblemFocus(initial: FieldProblem | null) {
 }
 
 type ActionFormProps = {
+  values?: Record<string, string | undefined>
   slug: string
   action: string
   label?: string
@@ -241,6 +249,7 @@ type ActionFormProps = {
  * action would refuse (`formProblem`) keeps the post: the field is marked,
  * says why under it and takes the focus (#268); typing clears it. */
 export function ActionForm({
+  values,
   slug,
   action,
   label,
@@ -260,7 +269,7 @@ export function ActionForm({
     onSubmit,
     busy: running,
     failed,
-  } = useFetchForm((to, form) => {
+  } = useMutationSubmit((to, form) => {
     const kept = onAnswer(to)
     shared?.show(kept ? id : null)
     if (kept) return true
@@ -271,16 +280,20 @@ export function ActionForm({
   const shown = shared === null || shared.form === id ? refused : undefined
   const { form, problem, setProblem } = useProblemFocus(initialProblem)
   return (
-    <form
+    <MutationForm
+      submit={personActionSubmit}
+      values={{ ...values, acao: action }}
       ref={form}
-      method="post"
+
       action={`/pessoas/${encodeURIComponent(slug)}/acao`}
       aria-label={label}
       // `formProblem` says what is wrong in Portuguese, under the field: no
       // browser bubble in English (#1275).
       noValidate
       onSubmit={(event) => {
-        const found = formProblem(new FormData(event.currentTarget))
+        const found = formProblem(
+          personActionInput.read(new FormData(event.currentTarget)),
+        )
         setProblem(found)
         if (found) event.preventDefault()
         else onSubmit(event)
@@ -294,13 +307,13 @@ export function ActionForm({
         </div>
       )}
       <PostFailed failed={failed} />
-      <input type="hidden" name="acao" value={action} />
+
       <ProblemIn.Provider value={problem}>
         <Posting.Provider value={running === null ? null : busy}>
           {children}
         </Posting.Provider>
       </ProblemIn.Provider>
-    </form>
+    </MutationForm>
   )
 }
 
@@ -334,13 +347,12 @@ export function RemoveForm({
   const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
   return (
     <ActionForm
+      values={{ tipo: what, id: id }}
       slug={slug}
       action="remover"
       className="flex shrink-0 flex-wrap gap-xs"
       busy={PERSON.removing}
     >
-      <input type="hidden" name="tipo" value={what} />
-      <input type="hidden" name="id" value={id} />
       {live && asking && (
         <p className="basis-full text-meta text-ink-2">
           {PERSON.removeWarning}

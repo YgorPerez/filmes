@@ -18,7 +18,8 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { legacyEntry } from '../../../packages/engine/test/social/watch.ts'
-import { Route as Send } from '#/routes/historico/enviar'
+import { historyInput } from '#/content/social-inputs'
+import { command } from '../../test/domain-command'
 import {
   historyAction,
   historyPage,
@@ -59,15 +60,11 @@ const withEngine = async <A>(
   }
 }
 
-const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/historico/enviar`, {
-    method: 'POST',
-    headers: { Origin: origin },
-    body,
+const post = (fields: Record<string, string>, origin = ORIGIN) =>
+  command(historyInput, {
+    fields: new URLSearchParams(fields),
+    headers: { origin },
   })
-}
 
 /** Beto with a Nota given in the app and an entry of the Diário that the
  * start-up reload made a watch (#1744). */
@@ -106,7 +103,7 @@ const send = async (
     )
     const page = await historyPage(engine, owner.person, owner.person)
     if (page === null || page === 'unknown') throw new Error('no page')
-    return { location: response.headers.get('Location'), page }
+    return { location: response.to, page }
   })
 
 describe('historyPage', () => {
@@ -366,16 +363,17 @@ describe('historyAction', () => {
   })
 
   it('sends a post with no Dono session to the login', async () => {
-    const handlers = Send.options.server?.handlers as {
-      POST: (ctx: { request: Request }) => Promise<Response>
-    }
-    const response = await handlers.POST({
-      request: new Request(`${ORIGIN}/historico/enviar`, {
-        method: 'POST',
-        body: new FormData(),
-      }),
+    const fixture = useFixture()
+    await withEngine(fixture, async (engine) => {
+      const response = await historyAction(
+        post({ acao: 'apagar', id: 'x' }),
+        null,
+        peopleFromEngine(engine),
+        traktWatchesFromEngine(engine),
+        sessionWatchesFromEngine(engine),
+        ORIGIN,
+      )
+      expect(response.to).toBe('/entrar')
     })
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/entrar')
   })
 })

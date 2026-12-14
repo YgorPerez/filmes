@@ -1,3 +1,14 @@
+import type { RateCommand } from '#/content/taste-inputs'
+import type { QueueActionCommand } from '#/content/imports-input'
+import {
+  type Mutation,
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // Imports (map #72, W5): a Pessoa's Letterboxd and Trakt exports, her
 // IMDb ratings CSV (#285), her Simkl backup (#299), her TV Time backup
 // (#300), her Netflix viewing history (#644), her Letterboxd RSS, and the
@@ -58,7 +69,6 @@ import type { CsvPreviewAnswer, CsvPreviewRequest } from '#/content/csv-map'
 import { exportPath, importsPath, QUEUE_PATH } from '#/content/paths'
 import { queueFrom } from '#/content/queue-search'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { ownerAuthor } from './people'
 import {
   filmCardOf,
@@ -70,8 +80,8 @@ import {
 } from './ratings'
 import { traktLink } from './trakt-page'
 
-/** Whoever is logged in, as the login reads her (`appPoster`). */
-type LoggedIn = Awaited<ReturnType<typeof appPoster>>['owner']
+/** Whoever is logged in, as the login reads her (`identity`). */
+type LoggedIn = Awaited<ReturnType<typeof identity>>['owner']
 
 /** A TMDB suggestion for a queued film, as the page shows it. */
 export type QueueSuggestion = {
@@ -575,24 +585,24 @@ const query = (fields: Record<string, string | number | undefined>) => {
  * herself), or removing an import; as the logged-in Dono, who signs the
  * commit. */
 export async function importAction(
-  request: Request,
+  request: Mutation,
   person: string,
   owner: LoggedIn,
   imports: Imports,
   origin: string | undefined,
-): Promise<Response> {
-  const signer = formPoster(request, owner, origin)
-  if (signer instanceof Response) return signer
+): Promise<Result> {
+  const signer = authorize(request, owner, origin)
+  if (isResult(signer)) return signer
   const self = person === signer.person
   let page = importsPath(person, self)
   // The form that was sent, so the page shows its refusal under it.
-  const sent = new URL(request.url).searchParams.get('de')
+  const sent = request.search.get('de')
   const from = isImportForm(sent) ? sent : undefined
   const refused = (erro: ImportRefusal) =>
-    seeOther(`${page}${query({ erro, de: from })}`)
+    destination(`${page}${query({ erro, de: from })}`)
   if (Number(request.headers.get('content-length')) > MAX_UPLOAD_BYTES)
     return refused('grande')
-  const action = await parseImport(await request.formData(), self)
+  const action = await parseImport(request.fields, self)
   if (typeof action === 'string') return refused(action)
   // "Enviar tudo ao Trakt" lives on Levar daqui, and comes back there
   // (#1421).
@@ -602,12 +612,12 @@ export async function importAction(
   const outcome = await imports.run(person, run, ownerAuthor(signer))
   if (outcome.exitCode !== 0) {
     if (outcome.output.error.code === 'unknown_person')
-      return seeOther('/pessoas?erro=pessoa')
+      return destination('/pessoas?erro=pessoa')
     return refused(importRefusal(outcome, run.kind))
   }
   const done = outcome.output
   if (done.refusal) return refused(done.refusal)
-  return seeOther(
+  return destination(
     `${page}${query({
       feito: done.notice,
       // One count per thing the notice says (#932): the Fatos only tell
@@ -631,25 +641,26 @@ export async function importAction(
 /** `POST /fila/acao`: confirm or discard a queued film, or ask TMDB again;
  * as the logged-in Dono. */
 export async function queueAction(
-  request: Request,
+  request: QueueActionCommand,
   owner: LoggedIn,
   imports: Imports,
   origin: string | undefined,
-): Promise<Response> {
-  const signer = formPoster(request, owner, origin)
-  if (signer instanceof Response) return signer
-  const form = await request.formData()
+): Promise<Result> {
+  const signer = authorize(request, owner, origin)
+  if (isResult(signer)) return signer
+  const form = request.data
   // Whose import sent her to the queue: it stays across her decisions.
-  const de = queueFrom(form.get('de'))
+  const de = queueFrom(form.from)
   const action = parseQueue(form)
-  if (!action) return seeOther(`${QUEUE_PATH}${query({ erro: 'pedido', de })}`)
+  if (!action)
+    return destination(`${QUEUE_PATH}${query({ erro: 'pedido', de })}`)
   const outcome = await imports.decide(action, ownerAuthor(signer))
   if (outcome.exitCode !== 0)
-    return seeOther(
+    return destination(
       `${QUEUE_PATH}${query({ erro: queueRefusal(outcome), de })}`,
     )
   const { notice, resolved, left, item } = outcome.output
-  return seeOther(
+  return destination(
     `${QUEUE_PATH}${query({
       feito: notice,
       resolvidos: resolved,
@@ -698,13 +709,13 @@ export const appQueuePage = () => queuePage(appImports())
 export const appCsvPreview = (request: CsvPreviewRequest) =>
   csvPreview(request, appImports())
 
-export const serveImportAction = async (request: Request, person: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveImportAction = async (request: Mutation, person: string) => {
+  const { owner, origin } = await identity(request.http)
   return importAction(request, person, owner, appImports(), origin)
 }
 
-export const serveQueueAction = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveQueueAction = async (request: QueueActionCommand) => {
+  const { owner, origin } = await identity(request.http)
   return queueAction(request, owner, appImports(), origin)
 }
 
@@ -732,7 +743,7 @@ export const appTasteSummary = (owner: { person: string }) =>
   tasteSummaryOf(owner, appRatings())
 
 /** Pronto's route for the app: the logged-in Dono, the process's engine. */
-export const serveRate = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveRate = async (request: RateCommand) => {
+  const { owner, origin } = await identity(request.http)
   return rateAction(request, owner, appRatings(), origin)
 }

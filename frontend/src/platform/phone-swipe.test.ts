@@ -1,3 +1,5 @@
+import { phoneVotesInput } from '#/content/billboard-input'
+import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import { makeEngine, recommendSession } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
@@ -29,13 +31,11 @@ test('the Dono’s phone deals turns from her, the others’ sins first; a não 
     if (!a || !b) throw new Error('Expected two films')
     const post = (body: string[][], origin = ORIGIN) =>
       phoneVoteAction(
-        new Request(`${ORIGIN}/sessoes/${session}/escolher`, {
-          method: 'POST',
+        command(phoneVotesInput, {
           headers: {
             origin,
-            'content-type': 'application/x-www-form-urlencoded',
           },
-          body: new URLSearchParams(body).toString(),
+          fields: new URLSearchParams(body).toString(),
         }),
         { person: 'bruno' },
         session,

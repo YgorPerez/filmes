@@ -8,7 +8,7 @@ import {
   isReactionAnswer,
 } from '#/content/reaction-form'
 import { readReactions } from '#/content/reactions'
-import { CommentModeration } from '#/ui/comment-moderation'
+import { CommentModeration } from '#/ui/comment-thread'
 import { HistoryDayScreen } from '#/ui/history-day-page'
 import {
   HistoryWatchScreen,

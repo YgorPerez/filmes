@@ -15,8 +15,10 @@ export type Plan = {
    * `packages/engine`, `packages/mcp-server`, or `.` for the root
    * scripts. */
   readonly vitest: readonly string[]
+  /** Whether Storybook build + story tests need to run. */
+  readonly stories: boolean
   /** The e2e specs (`frontend/e2e/*.e2e.ts`) to run, the smoke spec first,
-   * or `'all'`. */
+   * empty when only docs changed, or `'all'`. */
   readonly e2e: readonly string[] | 'all'
   /** The test files Vitest leaves out, with paths from the repo root: the
    * slow engine tests, unless the diff touches what they prove. */
@@ -60,19 +62,31 @@ export const SLOW_ENGINE_TESTS = [
 ]
 
 /** What the slow engine tests prove: the evaluation, the load, the config
- * and the fixture they run on, and the files themselves, with their
- * recorded snapshots. A full plan leaves them out too, without one of
- * these in the diff. */
+ * and the fixture they run on, and the files themselves. A full plan leaves
+ * them out too, without one of these in the diff. */
 const RUNS_SLOW_ENGINE_TESTS = [
   /^packages\/engine\/src\/(evaluation|rebuild)\//,
   ENGINE_FIXTURE,
   /^packages\/engine\/test\/(fixture|global-setup)\.ts$/,
-  /^packages\/engine\/test\/evaluation\/(__snapshots__\/)?(evaluate|movielens)\.test\.ts(\.snap)?$/,
+  /^packages\/engine\/test\/evaluation\/(evaluate|movielens)\.test\.ts$/,
   /^packages\/engine\/test\/rebuild-real\.test\.ts$/,
 ]
 
-/** Runs on every plan: the app builds, serves its login and lets a Dono in. */
-const SMOKE_E2E = 'login.e2e.ts'
+/** Runs on every non-docs plan: the app builds, serves its login, lets a Dono
+ * in, and holds its network budget. */
+export const SMOKE_E2E = ['login.e2e.ts', 'perf-budget.e2e.ts'] as const
+
+/** What Storybook builds and tests: UI pieces, styles, fonts, Storybook config
+ * and stand-ins, public assets, and the story linter. */
+const RUNS_STORIES = [
+  /^frontend\/src\/ui\//,
+  /^frontend\/src\/styles\.css$/,
+  /^frontend\/src\/fonts\//,
+  /^frontend\/src\/platform\/storybook\//,
+  /^frontend\/\.storybook\//,
+  /^frontend\/public\//,
+  /^frontend\/lint\/stories\.ts$/,
+]
 
 /** What every e2e spec stands on: the harness that builds and serves the
  * app, the routes' root, the engine's core and the data the app's servers
@@ -87,32 +101,67 @@ const ALL_E2E = [
 ]
 
 /** From an app or engine area (a word in the path) to the e2e specs of the
- * screens over it. A file no area claims runs only the smoke spec. */
-const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
+ * screens over it. Every `frontend/e2e/*.e2e.ts` spec (besides `SMOKE_E2E`)
+ * must appear here; `scripts/affected.test.ts` fails if any spec is unmapped. */
+export const E2E_BY_AREA: ReadonlyArray<[RegExp, readonly string[]]> = [
+  [/account-delet|excluir-conta/, ['account-delete.e2e.ts']],
   [/arrivals|chegou/, ['arrivals.e2e.ts']],
   [/billboard|cartaz/, ['billboard.e2e.ts']],
   [/catalog/, ['catalog-search.e2e.ts']],
-  [/edit-attendees|session-edit/, ['edit-attendees.e2e.ts']],
+  [/child|crianca|age-rating|classificacao/, ['child-age.e2e.ts']],
+  [/choice-settings|como-escolhe/, ['choice-settings.e2e.ts']],
+  [/claim-link|convite/, ['claim-link.e2e.ts']],
+  [/claim|reivindic/, ['claim.e2e.ts']],
+  [/history|historico|diary|diario|film-watch/, ['history.e2e.ts']],
+  [/edit-attendees|session-edit|attendee/, ['edit-attendees.e2e.ts']],
   [/export/, ['export.e2e.ts']],
   [/feedback|contar|tonight/, ['feedback.e2e.ts']],
-  [/import|fila|trakt/, ['imports.e2e.ts']],
+  [/film-page|film-details|film-view|film-actions|filme/, ['film-page.e2e.ts']],
+  [/follow|feed|seguindo|seguidores/, ['follow-feed.e2e.ts']],
+  [/gallery|galeria|shelves|prateleira|explore|explorar/, ['gallery.e2e.ts']],
+  [/global-search|busca/, ['global-search.e2e.ts']],
+  [/group-stats|stats|estatistica/, ['group-stats.e2e.ts']],
+  [/home|inicio/, ['home.e2e.ts']],
+  [/household-collection|acervo/, ['household-collection.e2e.ts']],
+  [/household-list/, ['household-list.e2e.ts']],
+  [/household-shows/, ['household-shows.e2e.ts']],
+  [/household|casa/, ['households.e2e.ts']],
+  [/import|fila|trakt|letterboxd|csv-mapper/, ['imports.e2e.ts']],
+  [/film-list|lists|lista/, ['lists.e2e.ts']],
   [/^packages\/mcp-server\/|mcp|oauth/, ['mcp.e2e.ts']],
+  [/moderation|moderacao|flag|blocked/, ['moderation.e2e.ts']],
+  [/name-page/, ['name-page.e2e.ts']],
+  [/only-ours|so-nossos/, ['only-ours.e2e.ts']],
   [
     /operations|operacoes|evaluation|verify|consult/,
     ['operations.e2e.ts', 'not-admin.e2e.ts'],
   ],
   [/owners|setup-guide|inicio|meu-gosto/, ['owners.e2e.ts']],
-  [/people|pessoas/, ['people.e2e.ts']],
+  [/people|pessoas|person/, ['people.e2e.ts']],
+  [/phone-swipe|vote-|swipe|votar/, ['phone-swipe.e2e.ts']],
+  [/profile|perfil|social/, ['profile.e2e.ts']],
+  [/push|notification|aviso/, ['push.e2e.ts']],
+  [/pwa|service-worker|manifest/, ['pwa.e2e.ts']],
+  [/quick-reaction/, ['quick-reaction.e2e.ts']],
+  [/reaction|reacao|comment|comentario|hearts/, ['reactions.e2e.ts']],
+  [/release|lancamento/, ['releases.e2e.ts']],
+  [/seen-check|ja-vi/, ['seen-check.e2e.ts']],
   [
     /session|sessoes|recommendation|evidence|reading|sources/,
     ['sessions.e2e.ts'],
   ],
   [/recommendation|evidence|reading|sources/, ['billboard.e2e.ts']],
+  [/show-page|show-seasons/, ['show-page.e2e.ts']],
+  [/show-progress|shows|episodes|serie/, ['shows.e2e.ts']],
+  [/stremio/, ['stremio.e2e.ts']],
+  [/tip|dica|nominate|indicar/, ['tip.e2e.ts']],
+  [/year-in-review|retrospectiva/, ['year-in-review-image.e2e.ts']],
 ]
 
 /** The e2e specs a diff affects; `files` skips text, which none reads. */
 function e2eForDiff(files: readonly string[]): Plan['e2e'] {
-  const specs = new Set([SMOKE_E2E])
+  if (files.length === 0) return []
+  const specs = new Set<string>(SMOKE_E2E)
   for (const file of files) {
     if (ALL_E2E.some((pattern) => pattern.test(file))) return 'all'
     const spec = /^frontend\/e2e\/([^/]+\.e2e\.ts)$/.exec(file)?.[1]
@@ -141,6 +190,7 @@ export function planForDiff(files: readonly string[]): Plan {
       return {
         full: `${affectsAll[1]} (${file})`,
         vitest: VITEST_FOLDERS,
+        stories: true,
         e2e: 'all',
         skip,
       }
@@ -152,6 +202,7 @@ export function planForDiff(files: readonly string[]): Plan {
       vitest.add('packages/engine')
       vitest.add('packages/mcp-server')
     }
+    if (file === '.github/query-budget.json') vitest.add('packages/engine')
     if (FROM_ROOT.test(file)) vitest.add('.')
     else if (file.startsWith('frontend/')) vitest.add('frontend')
     else if (file.startsWith('packages/mcp-server/'))
@@ -162,9 +213,13 @@ export function planForDiff(files: readonly string[]): Plan {
       vitest.add('packages/mcp-server')
     }
   }
+  const stories = read.some((file) =>
+    RUNS_STORIES.some((pattern) => pattern.test(file)),
+  )
   return {
     full: null,
     vitest: VITEST_FOLDERS.filter((f) => vitest.has(f)),
+    stories,
     e2e: e2eForDiff(read),
     skip,
   }
@@ -173,7 +228,8 @@ export function planForDiff(files: readonly string[]): Plan {
 // The PR's CI (`.github/workflows/pr.yml`): `node scripts/affected.ts <base>`
 // prints the plan of the diff from `<base>` to HEAD as `key=value` lines for
 // `$GITHUB_OUTPUT`: `full` (empty when only the affected part runs),
-// `vitest` and `e2e` (space-separated, or `all`) and `skip` (space-separated).
+// `vitest` and `e2e` (space-separated, or `all`, or empty), `stories`
+// (`true`/`false`), and `skip` (space-separated).
 if (import.meta.main) {
   const { execFileSync } = await import('node:child_process')
   const base = process.argv[2]
@@ -190,6 +246,7 @@ if (import.meta.main) {
     [
       `full=${plan.full ?? ''}`,
       `vitest=${plan.vitest.join(' ')}`,
+      `stories=${plan.stories}`,
       `e2e=${plan.e2e === 'all' ? 'all' : plan.e2e.join(' ')}`,
       `skip=${plan.skip.join(' ')}`,
     ].join('\n'),

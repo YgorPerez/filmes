@@ -2,15 +2,16 @@
 // The Galeria's rating mode as the Dono uses it (#569): whose taste, the
 // strip a tap opens (and the digits), the draft Pronto posts, "Não vi"
 // kept in this browser, and the question before leaving with a draft.
+import { rateModeInput } from '#/content/taste-inputs'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { parseRatingMode } from '#/content/gallery-rating'
+import { parseRatingMode } from '#/content/gallery-search'
 import type { RatingModeView } from '#/platform/gallery-rating'
 import { GALLERY_PAGE } from './gallery.fixture'
 import { GalleryRatingScreen } from './gallery-rating'
 import { ratingBack } from './gallery-rating-back'
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { BACK_TO_EXPLORE } from './navigation'
 
 afterEach(() => {
   cleanup()
@@ -50,7 +51,11 @@ const leave = () => {
 }
 
 const posted = () =>
-  parseRatingMode(new FormData(pronto().closest('form') as HTMLFormElement))
+  parseRatingMode(
+    rateModeInput.read(
+      new FormData(pronto().closest('form') as HTMLFormElement),
+    ),
+  )
 
 describe('GalleryRatingScreen', () => {
   it('opens the strip as a dialog named by its heading, the film’s Nota (#1600)', async () => {

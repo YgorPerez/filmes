@@ -8,7 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import type { PushSettingsView } from '#/platform/push'
 import { nextKinds } from './push-client'
 import { PushSettings, PushSettingsPanel } from './push-settings'
-import { PUSH_SETTINGS as COPY } from './push-settings.copy'
+import { PUSH_SETTINGS as COPY } from './account-labels'
 
 const PHONE = 'https://push.example/phone'
 const LAPTOP = 'https://push.example/laptop'

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { publicListPath } from '#/content/list-form'
 import { historyWatchPath, watchPagePath } from '#/content/reaction-form'
@@ -5,17 +6,15 @@ import type { FeedCard, FeedScreenPage } from '#/platform/feed'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
-import type { MorePages } from './kit/more-button'
+import type { MorePages } from './more-button'
 import { Poster } from './ds/poster'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import { LoadMoreFoot, PagedList } from './kit/paged-list'
+import { LoadMoreFoot, PagedList } from './paged-list'
 import { excerpt } from './excerpt'
 import { Icon } from './ds/icons'
-import { PROFILE } from './profile.copy'
-import { FEED, FEED_WORDS } from './follow.copy'
+import { PROFILE, FEED, FEED_WORDS, WATCHED } from './social-labels'
 import { SocialPage } from './social-page'
-import { SpoilerFold } from './kit/spoiler-fold'
-import { WATCHED } from './watched-films.copy'
+import { SpoilerFold } from './spoiler-fold'
 
 // `/feed` (#599, map #459; redesigned for the phone in #993, map #985):
 // what the Pessoas she follows watched and the Listas they made or
@@ -115,7 +114,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
   return (
     <>
       {/* The title is the link a screen reader hears. */}
-      <a
+      <AppLink
         href={href}
         tabIndex={-1}
         aria-hidden="true"
@@ -127,24 +126,24 @@ export function FeedRow({ item }: { item: FeedCard }) {
           sizes="64px"
           className="rounded-sm"
         />
-      </a>
+      </AppLink>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-caption text-fg-2">
-          <a
+          <AppLink
             href={`/u/${person.handle}`}
             className="tap-target font-semibold text-fg underline-offset-3 hover:underline"
           >
             {headline(item)}
-          </a>{' '}
+          </AppLink>{' '}
           <When item={item} />
         </p>
         <h2 className="text-title-s text-balance font-stretch-semi-condensed">
-          <a
+          <AppLink
             href={href}
             className="tap-target text-fg underline-offset-3 hover:underline"
           >
             {title}
-          </a>
+          </AppLink>
         </h2>
         {item.kind === 'list' && <List item={item} />}
         {(item.kind === 'watch' || item.kind === 'session') && (
@@ -162,7 +161,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
             {PROFILE.watch.reactions(counts.hearts, counts.comments)}
           </p>
         )}
-        <a
+        <AppLink
           href={href}
           className={buttonClass({
             variant: 'quiet',
@@ -170,7 +169,7 @@ export function FeedRow({ item }: { item: FeedCard }) {
           })}
         >
           {item.kind === 'list' ? FEED.seeList : FEED.seeEntry}
-        </a>
+        </AppLink>
       </div>
     </>
   )
@@ -316,12 +315,12 @@ function Imports({ item }: { item: Extract<FeedCard, { kind: 'imports' }> }) {
       <ul className="flex flex-col gap-1 pb-1">
         {item.watches.map((watch) => (
           <li key={watch.id} className="flex items-baseline gap-2">
-            <a
+            <AppLink
               href={watchPagePath(item.person.handle, watch)}
               className="tap-target text-fg underline-offset-3 hover:underline"
             >
               {watch.title}
-            </a>
+            </AppLink>
             {watch.rating !== null && (
               <span
                 aria-label={FEED.ratingLabel(watch.rating)}

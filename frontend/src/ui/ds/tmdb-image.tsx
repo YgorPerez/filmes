@@ -1,0 +1,52 @@
+import type { ComponentPropsWithRef } from 'react'
+import { tmdbSrcSet, type TmdbImageKind } from '../tmdb-src-set'
+
+// A TMDB image sized for the screen (#897): the engine hands one URL at
+// some width (`…/t/p/w185/abc.jpg`) and the page asks the CDN for the
+// width the slot needs, through `srcset` and `sizes`.
+
+/** The intrinsic box of each kind, so the slot is reserved before the
+ * image arrives: 2:3 for a poster, 16:9 for a backdrop. */
+const BOX = {
+  poster: { width: 342, height: 513 },
+  backdrop: { width: 1280, height: 720 },
+} as const
+
+/** How the image loads: `priority` is the first poster the screen shows
+ * (eager, `fetchpriority="high"`), `eager` another one above the fold and
+ * `lazy` one below it. */
+export type ImageLoad = 'priority' | 'eager' | 'lazy'
+
+/** A poster or backdrop from TMDB, with `srcset`, the `sizes` of its slot,
+ * the intrinsic `width` and `height` and `decoding="async"`. */
+export function TmdbImage({
+  src,
+  kind,
+  sizes,
+  load = 'lazy',
+  ...rest
+}: Omit<
+  ComponentPropsWithRef<'img'>,
+  'src' | 'srcSet' | 'sizes' | 'width' | 'height' | 'loading'
+> & {
+  src: string
+  kind: TmdbImageKind
+  /** The slot's width, as the `sizes` attribute (`"(min-width: 560px)
+   * 180px, 112px"`). */
+  sizes: string
+  load?: ImageLoad
+}) {
+  const srcSet = tmdbSrcSet(src, kind)
+  return (
+    <img
+      {...rest}
+      src={src}
+      srcSet={srcSet}
+      sizes={srcSet === undefined ? undefined : sizes}
+      {...BOX[kind]}
+      decoding="async"
+      loading={load === 'lazy' ? 'lazy' : 'eager'}
+      fetchPriority={load === 'priority' ? 'high' : undefined}
+    />
+  )
+}

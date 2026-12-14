@@ -1,4 +1,4 @@
-import { RATING_MODE_PATH } from './gallery-rating'
+import { RATING_MODE_PATH } from './gallery-search'
 
 const BACK_PATHS = new Set<string>([
   RATING_MODE_PATH,

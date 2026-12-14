@@ -1,6 +1,7 @@
+import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { FOLLOWER_VIEW } from './follower-view-bar.copy'
+import { FOLLOWER_VIEW } from './tab-of'
 
 // "Como os outros me veem" (#1683, map #1676): the thin bar over her own
 // Perfil read as one of her followers reads it, saying so, with the way
@@ -26,9 +27,9 @@ export function FollowerViewBar({
         <Icon name="eye" size={20} className="shrink-0 text-fg-2" />
         {FOLLOWER_VIEW[state]}
       </span>
-      <a href={back} className={buttonClass({ variant: 'quiet' })}>
+      <AppLink href={back} className={buttonClass({ variant: 'quiet' })}>
         {FOLLOWER_VIEW.back}
-      </a>
+      </AppLink>
     </div>
   )
 }

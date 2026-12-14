@@ -1,3 +1,5 @@
+import { claimKeeperActionInput } from '#/content/people-inputs'
+import { command } from '../../test/domain-command'
 // The Link de reivindicação through the app (#521): the keeper's form makes
 // the signed link, the public page reads it, and the Google login that
 // starts from it gives the Pessoa to the account that signs in.
@@ -72,20 +74,19 @@ async function claimSetup(fixture: Fixture) {
     auth.handle(new Request(`${ORIGIN}${path}`, init))
   /** The keeper's form, as Vera. */
   const keeper = async (acao: string) => {
-    const form = new FormData()
+    const form = new URLSearchParams()
     form.set('acao', acao)
     const response = await claimKeeperAction(
-      new Request(`${ORIGIN}/pessoas/teo/reivindicacao`, {
-        method: 'POST',
+      command(claimKeeperActionInput, {
         headers: { origin: ORIGIN },
-        body: form,
+        fields: form,
       }),
       'teo',
       VERA,
       asVera,
       { origin: ORIGIN, database },
     )
-    return new URL(response.headers.get('location')!, ORIGIN)
+    return new URL(response.to!, ORIGIN)
   }
   /** Opens the link's Google login and comes back from Google. */
   const claim = async (chave: string) => {
@@ -168,14 +169,13 @@ test('a revoked link and a forged key give no Pessoa', async () => {
 
 test('a Dono gets no link: she enters with her own account', async () => {
   const { asVera, database } = await claimSetup(useFixture())
-  const form = new FormData()
+  const form = new URLSearchParams()
   form.set('acao', 'criar')
 
   const response = await claimKeeperAction(
-    new Request(`${ORIGIN}/pessoas/bruno/reivindicacao`, {
-      method: 'POST',
+    command(claimKeeperActionInput, {
       headers: { origin: ORIGIN },
-      body: form,
+      fields: form,
     }),
     'bruno',
     VERA,
@@ -183,8 +183,6 @@ test('a Dono gets no link: she enters with her own account', async () => {
     { origin: ORIGIN, database },
   )
 
-  expect(response.headers.get('location')).toBe(
-    '/pessoas/bruno/entregar?erro=dono',
-  )
+  expect(response.to).toBe('/pessoas/bruno/entregar?erro=dono')
   expect(await claimKeeperPage('nobody', asVera)).toBe('unknown')
 })

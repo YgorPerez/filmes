@@ -1,20 +1,34 @@
+import { AppLink } from './ds/button'
+import {
+  guestImportSubmit,
+  quickReactionImportSubmit,
+} from '#/content/imports-mutations'
+import { guestJoinSubmit } from '#/content/link-mutations'
 import { useId, useState, type ReactNode } from 'react'
 import {
   GUEST_JOIN_ACTION,
   type GuestImportNotice,
   type GuestImportRefusal,
   type JoinRefusal,
+  type GuestImportForm,
 } from '#/content/guest-link'
 import { buttonVariants } from './session-actions'
-import { FIELD } from './kit/field'
-import { KitIcon as Icon } from './kit/icon'
-import { FieldLabel } from './kit/field-label'
-import { FilePicker } from './kit/file-picker'
-import { PostForm } from './kit/post-form'
-import { Alert } from './kit/status'
+import { FIELD } from './ds/field-class'
+import { InlineIcon } from './ds/icons'
+import { FieldLabel } from './ds/field-label'
+import { FilePicker } from './ds/file-picker'
+import { ValidatedForm } from './post-form'
+import { Alert } from './ds/status'
 import { Notice } from './ds/notice'
-import { GUEST_IMPORT, GUEST_JOIN } from './guest-link.copy'
-import { BusyLabel } from './kit/busy-label'
+import {
+  GUEST_IMPORT,
+  GUEST_JOIN,
+  MORE_REFUSALS,
+} from './guest-import-refusals'
+import { BusyLabel } from './ds/busy-label'
+import type { CsvPreviewer } from '#/content/csv-map'
+import { CsvMapper, ServiceGuides } from './imports'
+import { PERSON_IMPORTS } from './import-status'
 
 // A guest on the Link da Sessão (#399): "Não estou na lista" under the
 // names, the invite to bring her taste on her film list, and the page that
@@ -96,12 +110,14 @@ export function GuestJoin({
     >
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {GUEST_JOIN.open}
-        <Icon
+        <InlineIcon
           name="chevron"
           className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
         />
       </summary>
-      <PostForm
+      <ValidatedForm
+        submit={guestJoinSubmit}
+        values={{ sessao: session, chave: token }}
         action={GUEST_JOIN_ACTION}
         label={GUEST_JOIN.open}
         check={(form) => {
@@ -113,8 +129,6 @@ export function GuestJoin({
       >
         {(busy) => (
           <>
-            <input type="hidden" name="sessao" value={session} />
-            <input type="hidden" name="chave" value={token} />
             <NameField refusal={shown} present={present} />
             <p className="max-w-[60ch] text-caption text-pretty text-fg-2">
               {GUEST_JOIN.lead(owner)}
@@ -132,7 +146,7 @@ export function GuestJoin({
             </button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </details>
   )
 }
@@ -151,15 +165,16 @@ export function GuestTasteInvite({
     <aside className="flex flex-col gap-xs rounded-md border border-line bg-raised p-lg">
       <h2 className="text-title-s">{GUEST_IMPORT.title}</h2>
       <p className="max-w-[60ch] text-pretty text-fg-2">{lead}</p>
-      <a href={href} className={buttonVariants({ variant: 'link' })}>
+      <AppLink href={href} className={buttonVariants({ variant: 'link' })}>
         {GUEST_IMPORT.invite}
-      </a>
+      </AppLink>
     </aside>
   )
 }
 
 /** A profile name and its button, as one form. */
 function ProfileForm({
+  afterNight,
   action,
   kind,
   copy,
@@ -167,6 +182,7 @@ function ProfileForm({
   recommended = false,
 }: {
   action: string
+  afterNight: boolean
   kind: 'rss' | 'trakt'
   copy: { title: string; user: string; hint: string; send: string }
   refused?: string
@@ -175,7 +191,9 @@ function ProfileForm({
 }) {
   const problem = useId()
   return (
-    <PostForm
+    <ValidatedForm
+      submit={afterNight ? quickReactionImportSubmit : guestImportSubmit}
+      values={{ acao: kind }}
       action={action}
       label={copy.title}
       fieldMessages
@@ -186,7 +204,7 @@ function ProfileForm({
         return (
           <>
             <h2 className="text-title-s">{copy.title}</h2>
-            <input type="hidden" name="acao" value={kind} />
+
             <FieldLabel
               label={copy.user}
               hint={copy.hint}
@@ -221,15 +239,25 @@ function ProfileForm({
           </>
         )
       }}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
 /** Either service's exported ZIP. */
-function FileForm({ action, refused }: { action: string; refused?: string }) {
+function FileForm({
+  action,
+  refused,
+  afterNight,
+}: {
+  afterNight: boolean
+  action: string
+  refused?: string
+}) {
   const { file } = GUEST_IMPORT
   return (
-    <PostForm
+    <ValidatedForm
+      submit={afterNight ? quickReactionImportSubmit : guestImportSubmit}
+      values={{ acao: 'arquivo' }}
       action={action}
       label={file.title}
       upload
@@ -239,7 +267,7 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
       {(busy, said) => (
         <>
           <h2 className="text-title-s">{file.title}</h2>
-          <input type="hidden" name="acao" value="arquivo" />
+
           <FilePicker
             name="arquivo"
             label={file.label}
@@ -265,7 +293,7 @@ function FileForm({ action, refused }: { action: string; refused?: string }) {
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -310,7 +338,7 @@ const PLACE: Record<GuestImportRefusal, 'rss' | 'trakt' | 'file' | 'page'> = {
 
 /** Trakt and the ZIP, folded under the Letterboxd profile; open when the
  * refusal belongs to one of them (#1295). */
-export function OtherWays({
+function OtherWays({
   open,
   summary = GUEST_IMPORT.otherWays,
   children,
@@ -326,7 +354,7 @@ export function OtherWays({
     >
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-2 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {summary}
-        <Icon
+        <InlineIcon
           name="chevron"
           className="size-[18px] text-fg-2 transition-[rotate] group-open:rotate-180 motion-reduce:transition-none"
         />
@@ -363,6 +391,7 @@ function ImportForms({
       {done && <ImportDone done={done} afterNight={afterNight} />}
       {place === 'page' && <Alert>{said}</Alert>}
       <ProfileForm
+        afterNight={afterNight}
         action={action}
         kind="rss"
         copy={GUEST_IMPORT.letterboxd}
@@ -371,12 +400,14 @@ function ImportForms({
       />
       <OtherWays open={place === 'trakt' || place === 'file'}>
         <ProfileForm
+          afterNight={afterNight}
           action={action}
           kind="trakt"
           copy={GUEST_IMPORT.trakt}
           refused={place === 'trakt' ? said : undefined}
         />
         <FileForm
+          afterNight={afterNight}
           action={action}
           refused={place === 'file' ? said : undefined}
         />
@@ -447,7 +478,7 @@ export function GuestImport({
           {sagas}
         </>
       )}
-      <a
+      <AppLink
         href={skip ?? back}
         className={buttonVariants({ variant: 'link', className: 'self-start' })}
       >
@@ -456,7 +487,107 @@ export function GuestImport({
           : afterNight
             ? GUEST_IMPORT.afterNight.back
             : GUEST_IMPORT.back}
-      </a>
+      </AppLink>
     </section>
+  )
+}
+
+// The guest's other sources on "Traga o seu gosto" (#1490): every source
+// of the Importar but Letterboxd and Trakt, folded under them. A file of
+// another site (IMDb, Netflix, TV Time, Simkl; the server tells which by
+// what it holds) and a CSV of anywhere with its columns, posted as the
+// guest's other forms, signed by the Session's Dono. Apart from
+// `guest-link.tsx`, so her film list does not load the CSV mapper.
+
+/** The fold's forms (#1490): where they post, the guest the CSV preview
+ * is for, and which of them posted last. */
+type MoreSourcesProps = {
+  file: string
+  csv: string
+  person: string
+  preview: CsvPreviewer
+  from?: GuestImportForm
+}
+
+/** A file of another site the Importar reads: the server tells which by
+ * what it holds. */
+function OtherFileForm({
+  action,
+  refused,
+}: {
+  action: string
+  refused?: string
+}) {
+  const { other, picker } = PERSON_IMPORTS
+  const copy = GUEST_IMPORT.more.file
+  return (
+    <ValidatedForm
+      submit={guestImportSubmit}
+      values={{ acao: 'arquivo' }}
+      action={action}
+      label={copy.title}
+      upload
+      fieldMessages
+      className="flex flex-col gap-sm"
+    >
+      {(busy, said) => (
+        <>
+          <h3 className="text-title-s">{copy.title}</h3>
+
+          <FilePicker
+            name="arquivo"
+            label={other.file}
+            accept=".zip,application/zip,.csv,text/csv,.json,application/json"
+            extensions={['.zip', '.csv', '.json']}
+            wrongType={other.wrongType}
+            copy={picker}
+            error={said('arquivo') ?? refused}
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className={buttonVariants({
+              variant: 'option',
+              className: 'self-start',
+            })}
+          >
+            <BusyLabel
+              busy={busy}
+              label={copy.send}
+              pending={GUEST_IMPORT.sending}
+            />
+          </button>
+        </>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** Every other source of the Importar, folded under Letterboxd and Trakt
+ * (#1490): how to get each site's file, the file, and a CSV of anywhere
+ * with its columns. Open when the last post of one came back refused. */
+export function GuestMoreSources({
+  more,
+  refusal,
+}: {
+  more: MoreSourcesProps
+  refusal?: GuestImportRefusal
+}) {
+  const said = refusal && MORE_REFUSALS[refusal]
+  return (
+    <OtherWays open={said !== undefined} summary={GUEST_IMPORT.more.title}>
+      <ServiceGuides />
+      <OtherFileForm
+        action={more.file}
+        refused={more.from === 'outro' ? said : undefined}
+      />
+      <CsvMapper
+        slug={more.person}
+        preview={more.preview}
+        action={more.csv}
+        refused={more.from === 'csv' ? said : undefined}
+        plain
+      />
+    </OtherWays>
   )
 }

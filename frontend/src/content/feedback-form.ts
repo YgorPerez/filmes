@@ -1,3 +1,4 @@
+import type { FeedbackActionCommand } from './billboard-input'
 // What the Feedback form posts (`POST /feedback/<sessao>/enviar`) and what
 // the form hears back in its query when refused:
 // `/sessoes/<sessao>/contar?erro=<refusal>`. Shared by the page and the server
@@ -12,7 +13,7 @@
 // Session's Feedback (#344). In a Sessão of séries, `episodio.<tt da série>`
 // is the episode they stopped at (#523).
 
-import { all, field, searchAsked, within } from './form-fields'
+import { within } from './form-fields'
 
 /** The Relato levels the form offers, by their value in the form. */
 export const REPORT_CHOICES = {
@@ -87,13 +88,20 @@ const isRating = (value: string) =>
 const isReport = (value: string): value is ReportChoice =>
   Object.hasOwn(REPORT_CHOICES, value)
 
+type FeedbackInput = FeedbackActionCommand['data']
+const response = (form: FeedbackInput, key: string) =>
+  form.responses[key]?.[0]?.trim() || undefined
+export const feedbackAttendees = (form: FeedbackInput) => [
+  ...new Set(form.attendees.map((person) => person.trim()).filter(Boolean)),
+]
+
 const REACTION = 'reacao.'
 const COMMENT = 'comentario.'
 
 /** The Presentes named by the form's fields, in the form's order. */
-function peopleIn(form: FormData): string[] {
+function peopleIn(form: FeedbackInput): string[] {
   const people = new Set<string>()
-  for (const key of form.keys())
+  for (const key of Object.keys(form.responses))
     for (const prefix of [REACTION, COMMENT])
       if (key.startsWith(prefix) && key.length > prefix.length)
         people.add(key.slice(prefix.length))
@@ -103,9 +111,12 @@ function peopleIn(form: FormData): string[] {
 /** The Catálogo search the post asks for (`searchAsked`): the text to look
  * up, at most 200 characters, empty when nothing was typed; undefined when
  * the post sends the Feedback. */
-export const feedbackSearch = (form: FormData): string | undefined =>
-  searchAsked(form, 'busca')
-    ? (field(form, 'busca')?.slice(0, 200) ?? '')
+export const feedbackSearch = (form: FeedbackInput): string | undefined =>
+  form.searchCatalog === 'sim' ||
+  (form.key === 'enter' &&
+    form.search?.trim() &&
+    form.search.trim() !== form.searched?.trim())
+    ? (form.search?.trim().slice(0, 200) ?? '')
     : undefined
 
 /** What each Presente had filled when the Dono searched the Catálogo: the
@@ -115,11 +126,11 @@ export type FeedbackDraft = Readonly<
 >
 
 /** The reactions and comments of the form as they are, refused or not. */
-export function feedbackDraftOf(form: FormData): FeedbackDraft {
+export function feedbackDraftOf(form: FeedbackInput): FeedbackDraft {
   const draft: Record<string, { reaction?: string; comment?: string }> = {}
   for (const person of peopleIn(form)) {
-    const reaction = field(form, `${REACTION}${person}`)
-    const comment = field(form, `${COMMENT}${person}`)
+    const reaction = response(form, `${REACTION}${person}`)
+    const comment = response(form, `${COMMENT}${person}`)
     if (reaction !== undefined || comment !== undefined)
       draft[person] = {
         ...(reaction !== undefined && { reaction }),
@@ -134,11 +145,11 @@ type Parsed<A> = { ok: A } | { refused: FeedbackRefusal }
 /** One Presente's reaction: absent (a comment alone is refused), a Nota or
  * a Relato. */
 function reactionOf(
-  form: FormData,
+  form: FeedbackInput,
   person: string,
 ): Parsed<FeedbackReaction | null> {
-  const said = field(form, `${REACTION}${person}`)
-  const comment = field(form, `${COMMENT}${person}`)
+  const said = response(form, `${REACTION}${person}`)
+  const comment = response(form, `${COMMENT}${person}`)
   if (said === undefined)
     return comment === undefined ? { ok: null } : { refused: 'comentario' }
   const sep = said.indexOf(':')
@@ -158,11 +169,11 @@ function reactionOf(
 /** The film chosen: a tt… of the list, "nada" (null) or the search's
  * text. Typing in the search is choosing "outro filme", even with no
  * radio. */
-function filmOf(form: FormData): Parsed<string | null> {
-  const chosen = field(form, 'filme')
+function filmOf(form: FeedbackInput): Parsed<string | null> {
+  const chosen = form.film?.trim() || undefined
   if (chosen === 'nada') return { ok: null }
   const search = chosen === undefined || chosen === 'outro'
-  const film = search ? field(form, 'busca') : chosen
+  const film = search ? form.search?.trim() || undefined : chosen
   if (film === undefined) return { refused: 'filme' }
   if (!search && !/^tt\d+$/.test(film)) return { refused: 'pedido' }
   return { ok: film }
@@ -170,7 +181,7 @@ function filmOf(form: FormData): Parsed<string | null> {
 
 /** The form's Feedback, or why the page refuses it. The engine checks the
  * rest again (the Presentes, the film in the Catalog). */
-export function parseFeedback(form: FormData): Parsed<FeedbackForm> {
+export function parseFeedback(form: FeedbackInput): Parsed<FeedbackForm> {
   const reactions: FeedbackReaction[] = []
   for (const person of peopleIn(form)) {
     const reaction = reactionOf(form, person)
@@ -180,16 +191,17 @@ export function parseFeedback(form: FormData): Parsed<FeedbackForm> {
   const film = filmOf(form)
   if ('refused' in film) return film
   if (film.ok === null && reactions.length > 0) return { refused: 'nada' }
-  const upTo = film.ok === null ? undefined : field(form, `episodio.${film.ok}`)
+  const upTo =
+    film.ok === null ? undefined : response(form, `episodio.${film.ok}`)
   if (upTo !== undefined && !/^tt\d+$/.test(upTo)) return { refused: 'pedido' }
-  const correct = field(form, 'corrigir') === 'sim'
-  const attendees = all(form, 'presentes')
+  const correct = form.correct?.trim() === 'sim'
+  const attendees = feedbackAttendees(form)
   return {
     ok: {
       film: film.ok,
       reactions,
       ...(correct && { correct }),
-      ...(form.has('presentes') && { attendees }),
+      ...(form.attendees.length > 0 && { attendees }),
       ...(upTo !== undefined && { upTo }),
     },
   }

@@ -1,3 +1,16 @@
+import type { PairwiseAnswerCommand, VotesCommand } from '#/content/link-input'
+import type {
+  PairwiseDecisionCommand,
+  ReplyCommand,
+} from '#/content/billboard-input'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // The Cartaz [billboard] on the web (#114): a Session's page shows the
 // engine's `billboardModel`, and the Cartaz's Enviar posts its text to
 // `/sessoes/<id>/responder`. There the reply is recorded as the logged-in
@@ -46,7 +59,6 @@ import type { SessionLinkSearch } from '#/content/session-link-address'
 import { ownNominatePath } from '#/content/nominate-address'
 import { ownVotePath } from '#/content/session-votes-address'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import { appNotes, type Note, type Notes } from './notes'
 import { isSetupWarning } from '#/content/plain-warning'
 import {
@@ -74,6 +86,8 @@ import {
 } from './session-votes'
 import { sessionPage, sessionsFromEngine, type Sessions } from './sessions'
 import type { SessionItem } from './sessions'
+import { cartazWanted } from './household-list'
+import type { WantedList } from './household-list-wanted'
 
 /** What a reply did: redone or only noted, and what to tell the Dono. */
 export type ReplyDone = { regenerated: boolean; note: Note }
@@ -259,6 +273,9 @@ export type CartazPage = {
   /** Back from her own reply (`?desde=`): the version it answered, for
    * "Refeito" (#1092). */
   since?: number
+  /** The Lista da Casa lists each card toggles (#502), folded into the
+   * Session page load to avoid a sequential RPC. */
+  wanted?: WantedList[]
 }
 
 export async function cartazPage(
@@ -268,9 +285,11 @@ export async function cartazPage(
   billboards: Billboards,
   notes: Notes,
 ): Promise<CartazPage | 'unknown' | null> {
-  const session = await sessionPage(id, sessions)
+  const [session, made] = await Promise.all([
+    sessionPage(id, sessions),
+    billboards.model(id),
+  ])
   if (session === null || session === 'unknown') return session
-  const made = await billboards.model(id)
   if (made.exitCode !== 0) logEngineError(made)
   const recalled = notes.recall(note)
   const warnings = [
@@ -321,7 +340,7 @@ const repliedVersion = (text: string): number | null => {
 /** The page's query that asks about the acrescentar's words the reading
  * does not take (`erro=leitura`), or null when there is none to ask. */
 async function unreadQuery(
-  addition: FormDataEntryValue | null,
+  addition: string | undefined | null,
   owner: string,
   billboards: Billboards,
 ): Promise<string | null> {
@@ -341,32 +360,29 @@ async function unreadQuery(
  * happened (`?feito=`, `?nota=`) or why not (`?erro=`). Only a Dono, and
  * only a form of this site. */
 export async function replyAction(
-  request: Request,
+  request: ReplyCommand,
   owner: { readonly person: string } | null,
   id: string,
   billboards: Billboards,
   notes: Notes,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const page = `/sessoes/${encodeURIComponent(id)}`
-  const form = await request.formData()
-  const text = form.get('texto')
+  const { text, addition, confirmed } = request.data
   // Only the header: nothing was marked.
   if (typeof text !== 'string' || !text.trim().includes('\n'))
-    return seeOther(`${page}?erro=nada`)
+    return destination(`${page}?erro=nada`)
   // An acrescentar with words the reading does not take stops here, before
   // anything is recorded, until the Dono sends it as it is (#272) or
   // applies the exclusion it read (`filtros`, #1411).
-  const addition = form.get('acrescentar')
-  const confirmed = form.get('confirmar')
   const asked = await unreadQuery(
     confirmed === 'sim' || confirmed === 'filtros' ? null : addition,
     poster.person,
     billboards,
   )
-  if (asked !== null) return seeOther(`${page}?${asked}`)
+  if (asked !== null) return destination(`${page}?${asked}`)
   // A form sends its line breaks as CRLF.
   const done = await billboards.answer(
     id,
@@ -375,13 +391,13 @@ export async function replyAction(
     { filters: confirmed === 'filtros' },
   )
   if (done.exitCode !== 0)
-    return seeOther(`${page}?erro=${refusalOf(done, done.stage)}`)
+    return destination(`${page}?erro=${refusalOf(done, done.stage)}`)
   const feito: SessionNotice = done.output.regenerated ? 'regerada' : 'anotada'
   const token = notes.remember(done.output.note)
   // The version she answered: "Refeito" counts from it (#1092), also
   // when another Dono's reply made a version in between.
   const since = done.output.regenerated ? repliedVersion(text) : null
-  return seeOther(
+  return destination(
     `${page}?feito=${feito}${token ? `&nota=${token}` : ''}${
       since === null ? '' : `&desde=${since}`
     }`,
@@ -394,6 +410,29 @@ const appBillboards = () => billboardsFromEngine(appEngine())
 
 /** One Session's page for the app, as the logged-in Dono `viewer` sees
  * it. */
+async function withOpenSessionLinks(
+  page: CartazPage,
+  id: string,
+  viewer: string,
+  sessionLink: string | null,
+  engine: ReturnType<typeof appEngine>,
+): Promise<CartazPage> {
+  // Every Dono among the Presentes votes and nominates as herself, not
+  // only the one who opened it (#1076).
+  const attends = page.session.attendees.some((p) => p.person === viewer)
+  const tonight = page.billboard?.tonight
+  const voted = tonight !== undefined && !tonight.waiting.includes(viewer)
+  return {
+    ...page,
+    sessionLink,
+    joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
+    voteLink: sessionLink && attends ? ownVotePath(sessionLink, viewer) : null,
+    voted,
+    nominateLink:
+      sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
+  }
+}
+
 export async function appCartazPage(
   id: string,
   note: string | undefined,
@@ -410,13 +449,28 @@ export async function appCartazPage(
     appNotes(),
   )
   if (!made || made === 'unknown') return made
-  const deletion = made.session.attendees.some((person) => person.owner)
-    ? await engine.run(sessionDeletion(id), { owner: viewer })
-    : null
-  const visible = await engine.run(readVisiblePeople, { owner: viewer })
-  const page = {
+  const { APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv()
+  const [deletion, visible, pairwise, wanted, sessionLink] = await Promise.all([
+    made.session.attendees.some((person) => person.owner)
+      ? engine.run(sessionDeletion(id), { owner: viewer })
+      : null,
+    engine.run(readVisiblePeople, { owner: viewer }),
+    pairwiseWaiting(id, engine),
+    made.billboard
+      ? cartazWanted(
+          engine,
+          { person: viewer },
+          made.billboard.household ?? null,
+        )
+      : Promise.resolve([]),
+    made.session.open
+      ? issueSessionLink(id, viewer, engine, AUTH_DATABASE_PATH, APP_ORIGIN)
+      : Promise.resolve(null),
+  ])
+  const page: CartazPage = {
     ...made,
-    pairwise: await pairwiseWaiting(id, engine),
+    pairwise,
+    wanted,
     // The head links a Presente to her page only where it opens (#1090).
     personPages:
       visible.exitCode === 0 ? visible.output.map((p) => p.slug) : [],
@@ -426,28 +480,7 @@ export async function appCartazPage(
   // Satisfação of now, which later Sessions change (#272). Contar and the
   // next Nova Sessão show that.
   if (!page.session.open) return page
-  const { APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv()
-  const sessionLink = await issueSessionLink(
-    id,
-    viewer,
-    engine,
-    AUTH_DATABASE_PATH,
-    APP_ORIGIN,
-  )
-  // Every Dono among the Presentes votes and nominates as herself, not
-  // only the one who opened it (#1076).
-  const attends = page.session.attendees.some((p) => p.person === viewer)
-  const tonight = page.billboard?.tonight
-  const voted = tonight !== undefined && !tonight.waiting.includes(viewer)
-  return {
-    ...page,
-    sessionLink,
-    joinCode: sessionLink ? await joinCodeFor(id, engine) : null,
-    voteLink: sessionLink && attends ? ownVotePath(sessionLink, viewer) : null,
-    voted,
-    nominateLink:
-      sessionLink && attends ? ownNominatePath(sessionLink, viewer) : null,
-  }
+  return withOpenSessionLinks(page, id, viewer, sessionLink, engine)
 }
 
 /** The public page of a Link da Sessão, for the app, as `viewer` (the
@@ -509,8 +542,8 @@ export const appVoteBatch = (
 
 /** The group swipe's post (#182), for the app: the logged-in Dono, if
  * any, is who may vote as the opener (#376). */
-export const serveVotes = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveVotes = async (request: VotesCommand) => {
+  const { owner, origin } = await identity(request.http)
   return voteAction(
     request,
     appLinkEngine(),
@@ -521,8 +554,8 @@ export const serveVotes = async (request: Request) => {
 }
 
 /** The reply's route for the app. */
-export const serveReply = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
+export const serveReply = async (request: ReplyCommand, id: string) => {
+  const { owner, origin } = await identity(request.http)
   return replyAction(request, owner, id, appBillboards(), appNotes(), origin)
 }
 
@@ -533,7 +566,7 @@ export const appPairwisePage = (search: SessionLinkSearch) =>
   pairwisePage(search, appLinkEngine(), serverEnv().AUTH_DATABASE_PATH)
 
 /** The route of a Presente's answer, for the app. */
-export const servePairwiseAnswer = (request: Request) => {
+export const servePairwiseAnswer = (request: PairwiseAnswerCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return pairwiseAnswerAction(
     request,
@@ -544,7 +577,10 @@ export const servePairwiseAnswer = (request: Request) => {
 }
 
 /** The route of the Dono's decision on the answers, for the app. */
-export const servePairwiseDecision = async (request: Request, id: string) => {
-  const { owner, origin } = await appPoster(request)
+export const servePairwiseDecision = async (
+  request: PairwiseDecisionCommand,
+  id: string,
+) => {
+  const { owner, origin } = await identity(request.http)
   return pairwiseDecisionAction(request, owner, id, appEngine(), origin)
 }

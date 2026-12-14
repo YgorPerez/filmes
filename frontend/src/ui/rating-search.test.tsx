@@ -13,12 +13,8 @@ import {
 import { renderToString } from 'react-dom/server'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import {
-  RatingSearch,
-  type LoadRatings,
-  type SearchedFilm,
-} from './rating-search'
-import { RATINGS } from './ratings.copy'
+import { RatingSearch, type LoadRatings, type SearchedFilm } from './ratings'
+import { RATINGS } from './rating-draft'
 
 afterEach(() => {
   cleanup()

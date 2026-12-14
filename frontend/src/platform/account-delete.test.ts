@@ -17,7 +17,12 @@ import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
-import { Route as Delete } from '#/routes/conta/excluir'
+import { serveAccountDeletion } from './account-delete'
+import { setResponseHeader } from '@tanstack/react-start/server'
+vi.mock('@tanstack/react-start/server', async (original) => ({
+  ...(await original<object>()),
+  setResponseHeader: vi.fn<typeof setResponseHeader>(),
+}))
 import { Route as Page } from '#/routes/_owner/meu-gosto/excluir-conta'
 import { appAccountDeletion } from './account-delete'
 import { Auth } from './auth'
@@ -83,19 +88,14 @@ async function veraLoggedIn(fixture: Fixture) {
 }
 
 const post = (cookie: string, confirm: string | null, origin = ORIGIN) => {
-  const handlers = Delete.options.server?.handlers as {
-    POST: (ctx: { request: Request }) => Promise<Response>
-  }
   return withRequestScope(() =>
-    handlers.POST({
-      request: new Request(`${ORIGIN}/conta/excluir`, {
+    serveAccountDeletion(
+      new Request(ORIGIN, {
         method: 'POST',
         headers: { Cookie: cookie, Origin: origin },
-        body: new URLSearchParams(
-          confirm === null ? {} : { confirmar: confirm },
-        ),
       }),
-    }),
+      confirm ?? '',
+    ),
   )
 }
 
@@ -143,17 +143,18 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
   )
   for (const confirm of ['Vera', null]) {
     const wrong = await post(cookie, confirm)
-    expect(wrong.headers.get('Location')).toBe(
-      '/meu-gosto/excluir-conta?erro=handle',
-    )
+    expect(wrong.to).toBe('/meu-gosto/excluir-conta?erro=handle')
   }
   expect(fixture.docs.exists('people/vera.md')).toBe(true)
 
   const done = await post(cookie, 'vera')
 
-  expect(done.status).toBe(303)
-  expect(done.headers.get('Location')).toBe('/entrar?conta=excluida')
-  expect(done.headers.get('set-cookie')).toMatch(/Max-Age=0/u)
+  expect(done.to).toBeDefined()
+  expect(done.to).toBe('/entrar?conta=excluida')
+  expect(setResponseHeader).toHaveBeenCalledWith(
+    'Set-Cookie',
+    expect.stringMatching(/Max-Age=0/u),
+  )
   expect(fixture.docs.exists('people/vera.md')).toBe(false)
   expect(await withRequestScope(() => auth.current(request))).toBeNull()
   expect(rows(databasePath, 'SELECT * FROM web_sessions')).toEqual([])
@@ -166,7 +167,7 @@ test('her handle deletes the Conta, its logins and its MCP grants, and logs her 
 
 test('a form from no login goes to the login', async () => {
   const response = await post('', 'vera')
-  expect(response.headers.get('Location')).toBe('/entrar')
+  expect(response.to).toBe('/entrar')
 })
 
 test('on the git store, the page has nothing to show and the form refuses', async () => {
@@ -184,14 +185,12 @@ test('on the git store, the page has nothing to show and the form refuses', asyn
   ).toBeNull()
   const response = await scope.withRequestScope(() =>
     deletion.serveAccountDeletion(
-      new Request(`${ORIGIN}/conta/excluir`, {
+      new Request(ORIGIN, {
         method: 'POST',
         headers: { Cookie: cookie, Origin: ORIGIN },
-        body: new URLSearchParams({ confirmar: 'vera' }),
       }),
+      'vera',
     ),
   )
-  expect(response.headers.get('Location')).toBe(
-    '/meu-gosto/excluir-conta?erro=indisponivel',
-  )
+  expect(response.to).toBe('/meu-gosto/excluir-conta?erro=indisponivel')
 })

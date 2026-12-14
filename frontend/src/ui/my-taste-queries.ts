@@ -18,7 +18,7 @@ import { readTraktPage } from '#/content/trakt'
 
 // What every tab of Meu gosto shows (#1041): her page and her Moderação,
 // as TanStack Query holds them, so switching tabs reads only the tab's
-// own data. A post through `useFetchForm` marks them stale, and the route
+// own data. A post through `useMutationSubmit` marks them stale, and the route
 // reads them fresh when she comes from another page. Client-safe.
 
 /** Her Pessoa page. */

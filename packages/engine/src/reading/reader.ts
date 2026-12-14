@@ -1,6 +1,6 @@
 // What a reader of the Leitura do pedido is: one kind of field, its section
 // of `request_reading.toml`, and the words it claims in a sentence. A new
-// kind is a new file in `readers/`, listed in `readers/index.ts`.
+// kind belongs with related readers and is listed in `readers/index.ts`.
 
 import { Effect, Schema } from 'effect'
 import type { RecommendRequest } from '../recommendation/recommend.ts'
@@ -162,13 +162,11 @@ export const makeReader = <
   field: reader.field,
   open: reader.open ?? false,
   read: (words, file, context) =>
-    Schema.decodeUnknownEffect(reader.vocabulary)(file[reader.section]).pipe(
-      Effect.mapError((error) =>
-        engineError(
-          'invalid_config',
-          `request_reading.toml [${reader.section}]: ${error.message}`,
-        ),
-      ),
+    decodeVocabulary(
+      reader.vocabulary,
+      reader.section,
+      file[reader.section],
+    ).pipe(
       Effect.flatMap((vocabulary) => reader.read(words, vocabulary, context)),
     ),
 })
@@ -227,3 +225,23 @@ export const flagReader = (
       )
     },
   })
+
+export const decodeVocabulary = <S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
+  section: string,
+  value: unknown,
+) =>
+  Schema.decodeUnknownEffect(schema)(value).pipe(
+    Effect.mapError((error) =>
+      engineError(
+        'invalid_config',
+        `request_reading.toml [${section}]: ${error.message}`,
+      ),
+    ),
+  )
+
+const Only = Schema.Struct({ words: Schema.Array(Schema.String) })
+export const onlyPhrases = (value: unknown) =>
+  decodeVocabulary(Only, 'only', value).pipe(
+    Effect.map(({ words }) => phrasesOf(words)),
+  )

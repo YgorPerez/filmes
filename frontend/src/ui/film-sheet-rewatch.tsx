@@ -1,5 +1,5 @@
-import { REWATCH } from './billboard-rewatch.copy'
-import { ActionHint, PressedPill } from './kit/pressed-pill'
+import { REWATCH } from './session-actions'
+import { ActionHint, PressedPill } from './ds/pressed-pill'
 
 // Já vi, mas reveria in the swipe's film sheet (#401): a pill that stays
 // pressed. It is no answer of the deck: it goes with her Voto on the film,

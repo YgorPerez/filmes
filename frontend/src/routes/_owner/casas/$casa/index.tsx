@@ -1,18 +1,20 @@
 import { useCallback } from 'react'
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { householdCollectionSearch } from '#/content/household-collection'
-import { readHouseholdCollection } from '#/content/household-collection-read'
-import { householdDefaultsSearch } from '#/content/household-defaults'
-import { readDefaultsChoices } from '#/content/household-defaults-read'
-import { householdSearch } from '#/content/household-form'
 import {
+  householdCollectionSearch,
+  householdDefaultsSearch,
   householdListSearch,
   readHouseholdListSection,
   readHouseholdSeen,
-} from '#/content/household-list'
-import { readHouseholdStats } from '#/content/household-stats'
-import { readHouseholdPage } from '#/content/households'
-import { readHouseholdShows } from '#/content/household-shows'
+  readHouseholdStats,
+  readHouseholdShows,
+} from '#/content/household-collection'
+import {
+  readHouseholdCollection,
+  readDefaultsChoices,
+  readHouseholdPage,
+} from '#/content/households'
+import { householdSearch } from '#/content/household-form'
 import { readShowDone, showSearch } from '#/content/show-progress'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/lost'
