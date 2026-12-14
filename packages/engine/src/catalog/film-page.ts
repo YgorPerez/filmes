@@ -162,7 +162,7 @@ const watchOf = (
   db: Connection,
   fact: string,
 ): Effect.Effect<FilmPageWatch | null, SqliteError> =>
-  fact.startsWith('vistos:')
+  fact.startsWith('vistos:') || fact.startsWith('diario:')
     ? Effect.map(
         db.get(
           `SELECT n.assistida, w.writeup, w.spoiler, w.visibility, w.rewatched

@@ -1,20 +1,19 @@
 // Seguir and the Feed (#599, map #459): two Donas of each project (they
 // share the copy) log in, so their Contas make their Perfis. The second
-// writes a public Diário entry through the engine, and sees no button on
+// writes a public watch with what she thought through the engine, and sees no button on
 // her own Perfil. The first opens it, follows it, finds herself on its followers' page and sees the
 // entry on `/feed` (the tab); then she unfollows, and the Feed is empty
 // again, with the hint.
 
-import { diaryAdd, diaryList } from '@filmes/engine'
 import {
   addOwner,
-  engineRun,
   expect,
   loginAs,
   notice,
   snap,
   tab,
   test,
+  writeWatch,
 } from './support'
 
 /** The two Donas of the project: who follows, and whom. */
@@ -31,26 +30,14 @@ const donasOf = (project: string) =>
 
 const WRITEUP = 'Fui sem saber nada, e o farol me pegou.'
 
-/** Her public entry, once: a retry finds it there. */
-async function writeEntry(slug: string) {
-  const written = await engineRun((engine) =>
-    engine.run(diaryList({ handle: slug, viewer: slug })),
-  )
-  if (written.total > 0) return
-  await engineRun((engine) =>
-    engine.run(
-      diaryAdd({
-        film: 'tt9000101',
-        watched: '2026-11-17',
-        rating: 9,
-        writeup: WRITEUP,
-      }),
-      {
-        owner: slug,
-      },
-    ),
-  )
-}
+/** Her public watch with what she thought, once. */
+const writeEntry = (slug: string) =>
+  writeWatch(slug, {
+    film: 'tt9000101',
+    watched: '2026-11-17',
+    rating: 9,
+    text: WRITEUP,
+  })
 
 test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   page,
@@ -121,7 +108,7 @@ test('she follows a Perfil, sees its entry on the Feed, and unfollows', async ({
   // The item opens the entry's own page, where she hearts and comments,
   // and its title opens the film's (#1039).
   await page.getByRole('link', { name: 'Curtir e comentar' }).click()
-  await expect(page).toHaveURL(new RegExp(`/u/${writer.slug}/historico/`))
+  await expect(page).toHaveURL(new RegExp(`/u/${writer.slug}/viu/tt9000101`))
   await expect(page.getByRole('button', { name: /Curtir/ })).toBeVisible()
   await page.getByRole('link', { name: 'O Farol de Areia' }).click()
   await expect(page).toHaveURL(/\/filme\/tt/)

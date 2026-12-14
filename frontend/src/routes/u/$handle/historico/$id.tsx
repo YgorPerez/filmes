@@ -1,22 +1,26 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { moderationSearch } from '#/content/moderation-form'
-import { PROFILE_HEADERS, readDiaryEntryPage } from '#/content/profile'
+import { PROFILE_HEADERS, readHistoryWatchPage } from '#/content/profile'
 import {
   commentParam,
-  diaryEntryPath,
+  watchPagePath,
   isReactionAnswer,
 } from '#/content/reaction-form'
 import { readReactions } from '#/content/reactions'
 import { CommentModeration } from '#/ui/comment-moderation'
-import { DiaryEntryScreen, DiaryEntrySkeleton } from '#/ui/diary-entry-page'
+import {
+  HistoryWatchScreen,
+  HistoryWatchSkeleton,
+} from '#/ui/history-watch-page'
 import { ModerationNotice } from '#/ui/moderation-notice'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 
-// One entry of a Pessoa's Diário (#602, map #459), with its Curtidas and
-// comments, at its place in her Histórico (#1743, map #1740; the old
-// `/u/<h>/diario/<id>` comes here; #1747 gives every watch a page here): open to whoever sees her Perfil, outside `_owner` as the
-// Perfil is. An entry she cannot see (private, closed Perfil, a Bloqueio
-// either way, Oculto), of someone else or gone, is the 404. Never indexed.
+// One watch of a Pessoa's Histórico (#1743, map #1740), with its Curtidas
+// and comments (#602, map #459), by its id or by the id of the Diário entry
+// it was (#1744; the old `/u/<h>/diario/<id>` comes here): open to whoever
+// sees her Perfil, outside `_owner` as the Perfil is. A watch he cannot see
+// ("só eu", closed Perfil, a Bloqueio either way, Oculto, her Histórico
+// off), of someone else or gone, is the 404. Never indexed.
 // Denunciar and an admin's Ocultar on a comment post to `/moderacao/acao`
 // (#604), which comes back here with `?moderacao=`.
 export const Route = createFileRoute('/u/$handle/historico/$id')({
@@ -26,18 +30,18 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
     ...moderationSearch(search),
   }),
   loader: async ({ params }) => {
-    const [page, reactions] = await Promise.all([
-      readDiaryEntryPage({ data: { handle: params.handle, id: params.id } }),
-      readReactions({ data: { target: `diary:${params.id}` } }),
-    ])
+    const page = await readHistoryWatchPage({
+      data: { handle: params.handle, id: params.id },
+    })
     if (page === 'unknown') throw notFound()
     // The engine cannot run here: the page that failed to open.
-    if (page === null) throw new Error('diary entry unavailable')
-    // A private entry takes no Curtida nor comment.
-    return {
-      page,
-      reactions: page.entry.visibility === 'public' ? reactions : null,
-    }
+    if (page === null) throw new Error('history watch unavailable')
+    // A "só eu" watch takes no Curtida nor comment.
+    const reactions =
+      page.watch.visibility === 'public'
+        ? await readReactions({ data: { target: page.watch.target } })
+        : null
+    return { page, reactions }
   },
   head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
   headers: () => PROFILE_HEADERS,
@@ -57,7 +61,7 @@ function EntryPending() {
       owner={Route.useRouteContext().owner}
       handle={Route.useParams().handle}
     >
-      <DiaryEntrySkeleton />
+      <HistoryWatchSkeleton />
     </PublicShell>
   )
 }
@@ -66,12 +70,12 @@ function EntryRoute() {
   const { owner } = Route.useRouteContext()
   const { page, reactions } = Route.useLoaderData()
   const search = Route.useSearch()
-  const back = diaryEntryPath(page.author.handle, page.entry.id)
+  const back = watchPagePath(page.author.handle, page.watch)
   return (
     <PublicShell owner={owner} handle={page.author.handle}>
-      <DiaryEntryScreen
+      <HistoryWatchScreen
         author={page.author}
-        entry={page.entry}
+        watch={page.watch}
         cover={page.cover}
         linked={Boolean(owner)}
         reactions={reactions}

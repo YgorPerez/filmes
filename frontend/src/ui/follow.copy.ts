@@ -15,7 +15,7 @@ export const FOLLOW = {
   label: (name: string) => `Seguir ${name}`,
   notices: {
     seguindo: (name: string) =>
-      `Você segue ${name}. As entradas públicas do Diário e as Listas públicas de ${name} aparecem no seu Feed.`,
+      `Você segue ${name}. O que ${name} viu e as Listas públicas de ${name} aparecem no seu Feed.`,
     deixou: (name: string) => `Você deixou de seguir ${name}.`,
     falha: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
   },
@@ -38,7 +38,7 @@ export const FOLLOW_LIST = {
       title: 'Quem segue você',
       empty: 'Ninguém segue você ainda.',
       emptyHint:
-        'Quem seguir seu Perfil aparece aqui. Um Diário público ajuda a ser encontrado.',
+        'Quem seguir seu Perfil aparece aqui. Um Histórico à mostra no Perfil ajuda a ser encontrado.',
     },
     following: {
       title: 'Quem você segue',

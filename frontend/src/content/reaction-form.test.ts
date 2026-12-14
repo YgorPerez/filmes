@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
   commentParam,
-  diaryEntryPath,
+  historyWatchPath,
   isReactionAnswer,
   parseReactionForm,
   reactionsHref,
@@ -92,7 +92,7 @@ describe('where a post goes back', () => {
         at: 'comentarios',
       }),
     ).toBe('/u/ana/diario/1?reacao=pedido&comentario=2026-11-20-1#comentarios')
-    expect(diaryEntryPath('ana', '2026-11-20-1')).toBe(
+    expect(historyWatchPath('ana', '2026-11-20-1')).toBe(
       '/u/ana/historico/2026-11-20-1',
     )
     expect(isReactionAnswer('apagado')).toBe(true)

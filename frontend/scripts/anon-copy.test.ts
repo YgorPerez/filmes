@@ -24,7 +24,6 @@ vi.hoisted(() => {
 
 import {
   createClaimLink,
-  diaryAdd,
   follow,
   importLetterboxd,
   listCreate,
@@ -40,6 +39,7 @@ import {
 } from '@filmes/engine'
 import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
 import { zipOf } from '../../packages/engine/test/imports/zip.ts'
+import { watch } from '../../packages/engine/test/social/watch.ts'
 import { appEnv, makeCopy, runAnonCopy } from './anon-copy.ts'
 import type { Vps } from './vps.ts'
 import { Identities, parseCsv } from './anonymize.ts'
@@ -123,10 +123,10 @@ async function production(fixture: Fixture) {
     vera,
   )
   await fixture.ok(
-    diaryAdd({
+    watch('vera', {
       film: 'tt9000103',
       rating: 7,
-      writeup: 'Vi com o Quim, segredo de família.',
+      text: 'Vi com o Quim, segredo de família.',
     }),
     {},
     vera,

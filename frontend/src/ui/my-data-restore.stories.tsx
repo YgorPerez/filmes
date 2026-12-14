@@ -40,7 +40,6 @@ const REPORT: RestoreReport = {
   ignored: {
     sessions: 4,
     people: 1,
-    diary: 2,
     lists: 1,
     social: 6,
     households: 1,

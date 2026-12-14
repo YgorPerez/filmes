@@ -8,7 +8,6 @@ import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, test } from 'vite-plus/test'
 import {
-  diaryAdd,
   importTrakt,
   personCreate,
   personSeen,
@@ -19,6 +18,7 @@ import {
   removeImport,
   watchlistAdd,
 } from '../src/index.ts'
+import { watch } from './social/watch.ts'
 import { ROOT, useFixture, type Fixture } from './fixture.ts'
 import { zipOf } from './imports/zip.ts'
 
@@ -104,11 +104,15 @@ describe('reloadData', () => {
       recommendSession({ attendees: ['dono', 'bruno'] }),
     )
     await fixture.ok(
-      diaryAdd({ film: 'tt9000103', rating: 7, writeup: 'Vidro.' }),
+      watch('bruno', { film: 'tt9000103', rating: 7, text: 'Vidro.' }),
       {},
       { owner: 'bruno' },
     )
-    await fixture.ok(diaryAdd({ film: 'tt9000104' }), {}, { owner: 'bruno' })
+    await fixture.ok(
+      watch('bruno', { film: 'tt9000104' }),
+      {},
+      { owner: 'bruno' },
+    )
 
     const reload = await fixture.ok(reloadData, { FILMES_BANCO: before })
 

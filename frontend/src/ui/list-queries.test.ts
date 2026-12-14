@@ -21,7 +21,6 @@ import {
   feedQuery,
   followListQuery,
   followListView,
-  myDiaryQuery,
   profileQuery,
   profileView,
 } from './social-queries'
@@ -33,10 +32,8 @@ const pages = vi.hoisted(() => ({
   gallery: [] as unknown[],
   rating: [] as unknown[],
   feed: [] as unknown[],
-  diary: [] as unknown[],
   follows: [] as unknown[],
   profile: [] as unknown[],
-  profileDiary: [] as unknown[],
 }))
 const calls = vi.hoisted(() => [] as { fn: string; data: object }[])
 const fake = vi.hoisted(
@@ -68,9 +65,6 @@ vi.mock('#/content/ratings', () => ({
 vi.mock('#/content/feed', () => ({
   readFeedPage: fake('feed', () => pages.feed),
 }))
-vi.mock('#/content/diary', () => ({
-  readMyDiary: fake('diary', () => pages.diary),
-}))
 vi.mock('#/content/follows', async (original) => ({
   ...(await original<object>()),
   readFollowList: fake('follows', () => pages.follows),
@@ -78,7 +72,6 @@ vi.mock('#/content/follows', async (original) => ({
 vi.mock('#/content/profile', async (original) => ({
   ...(await original<object>()),
   readProfilePage: fake('profile', () => pages.profile),
-  readProfileDiary: fake('profileDiary', () => pages.profileDiary),
 }))
 
 beforeEach(() => {
@@ -181,47 +174,18 @@ test('the Feed pages by the engine’s cursor', async () => {
   ])
 })
 
-test('her Diário pages by number while the pages hold fewer than the total', async () => {
-  pages.diary.push(
-    { handle: 'bruno', page: 1, total: 21, entries: [] },
-    { handle: 'bruno', page: 2, total: 21, entries: [] },
-  )
-  expect(await readAll(myDiaryQuery())).toHaveLength(2)
-  expect(calls.map((c) => c.data)).toEqual([{ page: 1 }, { page: 2 }])
-})
-
-const diaryPage = (page: number, pages: number, id: string) => ({
-  handle: 'vera',
-  page,
-  pages,
-  total: pages,
-  entries: [{ id }],
-  counts: { [id]: { hearts: page, comments: 0 } },
-})
-
-test('the Perfil reads itself whole first and then only its Diário', async () => {
+test('the Perfil reads itself whole, in one page', async () => {
   pages.profile.push({
     profile: { handle: 'vera' },
     lists: [{ id: 'l1' }],
-    diary: diaryPage(1, 2, 'e1'),
+    favorites: [],
   })
-  pages.profileDiary.push({ diary: diaryPage(2, 2, 'e2') })
   const read = await readAll(profileQuery('vera'))
-  expect(calls).toEqual([
-    { fn: 'profile', data: { handle: 'vera', page: 1 } },
-    { fn: 'profileDiary', data: { handle: 'vera', page: 2 } },
-  ])
+  expect(calls).toEqual([{ fn: 'profile', data: { handle: 'vera' } }])
   expect(profileView(read as Parameters<typeof profileView>[0])).toEqual({
     profile: { handle: 'vera' },
     lists: [{ id: 'l1' }],
-    diary: {
-      entries: [{ id: 'e1' }, { id: 'e2' }],
-      counts: {
-        e1: { hearts: 1, comments: 0 },
-        e2: { hearts: 2, comments: 0 },
-      },
-      more: false,
-    },
+    favorites: [],
   })
 })
 
@@ -231,7 +195,6 @@ test('an unknown or unread Perfil is no view, and stops', async () => {
   expect(profileView([])).toBeNull()
   expect(profileView([null])).toBeNull()
   expect(profileView(['unknown'])).toBeNull()
-  expect(profileView([{ diary: diaryPage(1, 1, 'e1') } as never])).toBeNull()
 })
 
 const followPage = (page: number, more: boolean, slug: string) => ({

@@ -3,20 +3,20 @@
 // done, or `?erro=` why not, and `?aviso=` when a change kept here did not
 // reach Trakt. An app watch (`origem=app`) is edited or removed by its
 // fato_id, and so is a watch her connected Trakt gave (`origem=trakt`,
-// #1745: only its day and Nota); a Diário entry (`origem=diario`), until
-// #1744 moves them into the app's watches, by its id. Shared by the page and the
+// #1745: only its day and Nota); a Diário entry became an app watch
+// (#1744). Shared by the page and the
 // server (`platform/history.ts`), so nothing here imports the engine.
 
-import { dayOf, isDiaryId } from './diary-form'
 import { WATCH_TEXT_MAX } from './film-action'
+import { dayOf } from './watch-day'
 import { field, oneOf, within } from './form-fields'
 
 export const HISTORY_PATH = '/historico'
 export const HISTORY_SEND_PATH = `${HISTORY_PATH}/enviar`
 
-/** Where an editable watch lives: her file's `## Já vistos`, a Diário
- * entry, or her connected Trakt (#1745). */
-export const HISTORY_ORIGINS = ['app', 'diario', 'trakt'] as const
+/** Where an editable watch lives: her file's `## Já vistos` (a Diário
+ * entry too, #1744), or her connected Trakt (#1745). */
+export const HISTORY_ORIGINS = ['app', 'trakt'] as const
 export type HistoryOrigin = (typeof HISTORY_ORIGINS)[number]
 
 /** What the edit says of the watch; every field is sent, the form coming
@@ -45,10 +45,8 @@ export type HistoryPost =
 const FACT_ID = /^[a-z_]+:[\w-]+$/
 const RATING = /^(?:[1-9]|10)$/
 
-const idOf = (origin: HistoryOrigin, id: string | undefined) =>
-  id !== undefined && (origin === 'diario' ? isDiaryId(id) : FACT_ID.test(id))
-    ? id
-    : undefined
+const idOf = (id: string | undefined) =>
+  id !== undefined && FACT_ID.test(id) ? id : undefined
 
 function fieldsOf(form: FormData): HistoryFields | null {
   const typed = field(form, 'dia')
@@ -74,7 +72,7 @@ function fieldsOf(form: FormData): HistoryFields | null {
 export function parseHistoryForm(form: FormData): HistoryPost | null {
   const origin = oneOf(HISTORY_ORIGINS, field(form, 'origem'))
   if (!origin) return null
-  const id = idOf(origin, field(form, 'id'))
+  const id = idOf(field(form, 'id'))
   if (id === undefined) return null
   switch (form.get('acao')) {
     case 'editar': {
@@ -117,17 +115,4 @@ export const isHistoryWarning = within(HISTORY_WARNINGS)
 /** The origin of an editable item, by its source; none for an import's
  * other than Trakt's. */
 export const originOf = (kind: string): HistoryOrigin | null =>
-  kind === 'app'
-    ? 'app'
-    : kind === 'diary'
-      ? 'diario'
-      : kind === 'trakt'
-        ? 'trakt'
-        : null
-
-/** The id a form names for the item: the fato_id of an app watch, the
- * Diário entry's id of one it leads. */
-export const formIdOf = (item: { id: string; target: string }) =>
-  item.target.startsWith('diary:')
-    ? item.target.slice('diary:'.length)
-    : item.id
+  kind === 'app' ? 'app' : kind === 'trakt' ? 'trakt' : null

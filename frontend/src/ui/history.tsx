@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react'
-import { brDay } from '#/content/diary-form'
+import { brDay } from '#/content/watch-day'
 import { WATCH_TEXT_MAX } from '#/content/film-action'
 import {
-  formIdOf,
   HISTORY_SEND_PATH,
   originOf,
   type HistoryNotice,
@@ -11,7 +10,7 @@ import {
   type HistoryWarning,
 } from '#/content/history-form'
 import { titlePath } from '#/content/paths'
-import { diaryEntryPath, watchedPath } from '#/content/reaction-form'
+import { watchPagePath } from '#/content/reaction-form'
 import type { HistoryCard } from '#/platform/history'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
@@ -36,7 +35,7 @@ import { YOU_BACK } from './tab-landings.copy'
 // Each watch is the poster, the title (to the film's page), the day (or
 // that she does not remember), where it came from, her Nota, the Reprise
 // mark and what she wrote, folded when it has a Spoiler. `/historico` is
-// hers: a watch of the app (or a Diário entry, until #1744) has Editar,
+// hers: a watch of the app (a Diário entry became one, #1744) has Editar,
 // the form of its day, Nota, "já tinha visto", "o que achou", spoiler and
 // "só eu", and Apagar, which asks first, both in folds that work before
 // the JavaScript; a watch her connected Trakt gave (#1745) has the same
@@ -183,13 +182,11 @@ const titled = (item: HistoryCard) =>
   item.year === null ? item.title : `${item.title} (${item.year})`
 
 /** Where the title leads: on a Perfil, the watch's own page, where its
- * Curtidas and comments are (a Diário entry's, else her film's mark,
+ * Curtidas and comments are (one that was a Diário entry's, else her film's mark,
  * #1682); on her `/historico`, the film's page. */
 const hrefOf = (item: HistoryCard, handle: string | undefined) => {
   if (handle === undefined) return titlePath(item.film, item.kind)
-  return item.target.startsWith('diary:')
-    ? diaryEntryPath(handle, item.target.slice('diary:'.length))
-    : watchedPath(handle, item.film)
+  return watchPagePath(handle, item)
 }
 
 function HistoryRow({
@@ -314,7 +311,7 @@ function Names({
     <>
       <input type="hidden" name="acao" value={action} />
       <input type="hidden" name="origem" value={origin} />
-      <input type="hidden" name="id" value={formIdOf(item)} />
+      <input type="hidden" name="id" value={item.id} />
     </>
   )
 }

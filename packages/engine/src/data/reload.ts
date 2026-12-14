@@ -21,7 +21,7 @@ import { reloadPeople } from '../people/facts.ts'
 import { reloadFavorites } from '../people/favorites.ts'
 import { keepPeopleRows } from '../people/forget-rows.ts'
 import { dropAbsentSessions, reloadSessions } from '../sessions/database.ts'
-import { reloadDiary } from '../social/diary-database.ts'
+import { migrateDiary } from '../social/diary-migration.ts'
 import { reloadFilmLists } from '../social/list-tables.ts'
 import { reloadFollows } from '../social/follows.ts'
 import { reloadHeartsComments } from '../social/reactions-tables.ts'
@@ -34,14 +34,14 @@ export interface DataReload {
   readonly sessions: readonly string[]
 }
 
-/** Reloads the database's rows from filmes-dados: every Pessoa, the
- * Diário (#592), whom she follows, her Letterboxd, Trakt, IMDb and Simkl
+/** Reloads the database's rows from filmes-dados: every Pessoa (after the
+ * Diário's entries left still move into her file, #1744), whom she follows, her Letterboxd, Trakt, IMDb and Simkl
  * imports, every Session, the episode histories (#513), every Lista, the
  * Curtidas and Comentários públicos, and the Favoritos (#1174). Each step is its own
  * write; the app holds its requests until the last one ends. */
 export const reloadData = Effect.gen(function* () {
+  yield* migrateDiary
   const people = yield* reloadPeople
-  yield* reloadDiary
   yield* reloadFollows
   yield* reloadLetterboxd
   yield* reloadTrakt

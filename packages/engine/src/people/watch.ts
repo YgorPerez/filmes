@@ -7,9 +7,11 @@
 
 import { Effect } from 'effect'
 import { pyIsoDate } from '../compat/parse.ts'
-import { WRITEUP_MAX } from '../social/diary.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { Seen } from './Person.ts'
+
+/** The longest "o que achou", in characters. */
+export const WRITEUP_MAX = 20_000
 
 /** The day of a new watch when the request says nothing. */
 export const TODAY = 'today'

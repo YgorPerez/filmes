@@ -6,7 +6,6 @@ import { expect, test } from 'vite-plus/test'
 import {
   block,
   confirmTonight,
-  diaryAdd,
   feed,
   follow,
   personCreate,
@@ -21,6 +20,7 @@ import {
   watchedMark,
   type RunOptions,
 } from '../../src/index.ts'
+import { watch } from './watch.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 
 /** A new Conta and her own Pessoa. */
@@ -44,7 +44,8 @@ const AUTHOR = { name: 'Teste', email: 'teste@example.org' }
 const on = (day: string) => ({ FILMES_HOJE: day })
 
 /** Ana follows Beto, who rated two films on Dar notas, saw a third without
- * a Nota, wrote one public and one private Diário entry. */
+ * a Nota, and gave one public and one "só eu" Nota on the film page (once
+ * Diário entries, #1744: in the Já viu like any watch). */
 const setUp = async (fixture: Fixture) => {
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
@@ -66,9 +67,13 @@ const setUp = async (fixture: Fixture) => {
     on('2026-11-12'),
     beto.as,
   )
-  await fixture.ok(diaryAdd({ film: 'tt9000401', rating: 8 }), {}, beto.as)
   await fixture.ok(
-    diaryAdd({ film: 'tt9000501', rating: 2, visibility: 'private' }),
+    watch(beto.person, { film: 'tt9000401', rating: 8 }),
+    {},
+    beto.as,
+  )
+  await fixture.ok(
+    watch(beto.person, { film: 'tt9000501', rating: 2, private: true }),
     {},
     beto.as,
   )
@@ -88,21 +93,27 @@ test('the Perfil shows the same Já viu, counts it, and one film of it opens', a
     publicProfile({ handle: 'beto', viewer: 'ana' }),
   )
 
-  expect(films(page.films)).toEqual(['tt9000201', 'tt9000301', 'tt9000101'])
-  expect(page.total).toBe(3)
-  expect(profile.counts.watched).toBe(3)
+  expect(films(page.films)).toEqual([
+    'tt9000401',
+    'tt9000201',
+    'tt9000301',
+    'tt9000101',
+  ])
+  expect(page.total).toBe(4)
+  expect(profile.counts.watched).toBe(4)
   expect(profile.showHistory).toBeUndefined()
   expect(
     await fixture.ok(
       watchedMark({ handle: 'beto', film: 'tt9000101', viewer: 'ana' }),
     ),
   ).toMatchObject({ film: 'tt9000101', rating: 9, nights: [] })
-  for (const film of ['tt9000401', 'tt9000501'])
-    expect(
-      await codeOf(
-        fixture.run(watchedMark({ handle: 'beto', film, viewer: 'ana' })),
+  expect(
+    await codeOf(
+      fixture.run(
+        watchedMark({ handle: 'beto', film: 'tt9000501', viewer: 'ana' }),
       ),
-    ).toBe('not_found')
+    ),
+  ).toBe('not_found')
 })
 
 test('the Perfil pages by the next key without repeating a film', async () => {
@@ -121,8 +132,8 @@ test('the Perfil pages by the next key without repeating a film', async () => {
     }),
   )
 
-  expect(films(first.films)).toEqual(['tt9000201', 'tt9000301'])
-  expect(films(second.films)).toEqual(['tt9000101'])
+  expect(films(first.films)).toEqual(['tt9000401', 'tt9000201'])
+  expect(films(second.films)).toEqual(['tt9000301', 'tt9000101'])
   expect(second.next).toBeNull()
   expect(
     await codeOf(

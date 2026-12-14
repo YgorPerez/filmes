@@ -84,8 +84,7 @@ ORDER BY v.data, v.episodio_id
 
 /** Her Já vistos of a show; `?2` is 1 for the public set. */
 const SEEN_SHOWS = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
-  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM diary_entries
-    WHERE visibility = 'private' UNION ALL SELECT fato_id FROM watch_notes
+  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM watch_notes
     WHERE visibility = 'private'))
   AND ${IS_SHOW}`
 

@@ -32,7 +32,7 @@ export interface PersonStatsRequest {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   readonly period: StatsPeriod
-  /** `public`: as anyone may see them, without her private Diário entries
+  /** `public`: as anyone may see them, without her "só eu" watches
    * (#630). `self`, the default, counts them. */
   readonly audience?: StatsAudience
   /** A Lista's id (#631): the set is then its films she saw in the period. */

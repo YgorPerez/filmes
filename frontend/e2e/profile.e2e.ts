@@ -1,21 +1,20 @@
 // The Perfil (#594, map #459): a Dona of each project (they share the
-// copy) logs in, so her Conta makes her Perfil, and writes two Diário
-// entries through the engine, one public and one private. A visitor with no
-// login opens `/u/<handle>`: her name and the public entry, never the
-// private one nor her e-mail, "Entrar" in the bar and none of the Dono's
+// copy) logs in, so her Conta makes her Perfil, and marks two watches
+// through the engine, one public and one "só eu". A visitor with no login
+// opens `/u/<handle>`: her name and the public watch, never the "só eu"
+// one nor her e-mail, "Entrar" in the bar and none of the Dono's
 // tabs, and `noindex`. She closes her Perfil on Meu gosto: the visitor's
 // page is the 404; "Ver meu Perfil" still opens it for her. She opens it
 // again.
 
-import { diaryAdd, diaryList } from '@filmes/engine'
 import {
   addOwner,
-  engineRun,
   expect,
   loginAs,
   notice,
   snap,
   test,
+  writeWatch,
 } from './support'
 
 /** The Dona of the project: her name, slug and e-mail. */
@@ -24,21 +23,13 @@ const donaOf = (project: string) =>
     ? { name: 'Nina', slug: 'nina', email: 'nina@example.org' }
     : { name: 'Olga', slug: 'olga', email: 'olga@example.org' }
 
-/** Her two entries, once: a retry finds them there. */
+/** Her two watches, once: a retry finds them there. */
 async function writeDiary(slug: string) {
-  const written = await engineRun((engine) =>
-    engine.run(diaryList({ handle: slug, viewer: slug })),
-  )
-  if (written.total > 0) return
-  for (const [film, visibility, writeup] of [
-    ['tt9000101', 'public', 'O farol no fim, e a areia.'],
-    ['tt9000102', 'private', 'Só para mim: dormi no meio.'],
+  for (const [film, onlyMe, text] of [
+    ['tt9000101', false, 'O farol no fim, e a areia.'],
+    ['tt9000102', true, 'Só para mim: dormi no meio.'],
   ] as const)
-    await engineRun((engine) =>
-      engine.run(diaryAdd({ film, rating: 8, visibility, writeup }), {
-        owner: slug,
-      }),
-    )
+    await writeWatch(slug, { film, rating: 8, private: onlyMe, text })
 }
 
 test('a visitor reads a public Perfil, and its Dona closes it', async ({
@@ -68,7 +59,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     // The public watch, in the Histórico section.
     await expect(
       anonymous.getByRole('link', { name: 'O Farol de Areia (2012)' }),
-    ).toHaveAttribute('href', /^\/u\/[^/]+\/historico\//)
+    ).toHaveAttribute('href', /^\/u\/[^/]+\/viu\/tt9000101$/)
     await expect(anonymous.getByText(/dormi no meio/)).toHaveCount(0)
     await expect(anonymous.getByRole('link', { name: 'Entrar' })).toBeVisible()
     await expect(

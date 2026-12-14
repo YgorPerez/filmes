@@ -5,13 +5,13 @@
 
 import { expect, test } from 'vite-plus/test'
 import {
-  diaryAdd,
   follow,
   friendsWatched,
   setProfilePublic,
   signIn,
   type RunOptions,
 } from '../../src/index.ts'
+import { watch } from './watch.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 
 const FILM = 'tt9000101'
@@ -36,23 +36,27 @@ test('counts only the public entries of whom she follows', async () => {
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
   await fixture.ok(follow({ handle: 'caio' }), {}, ana.as)
   const shown = await fixture.ok(
-    diaryAdd({
+    watch(beto.person, {
       film: FILM,
       watched: '2026-11-18',
       rating: 8,
-      writeup: 'O farol no fim.',
+      text: 'O farol no fim.',
       spoiler: true,
     }),
     {},
     beto.as,
   )
   await fixture.ok(
-    diaryAdd({ film: FILM, rating: 3, visibility: 'private' }),
+    watch(caio.person, { film: FILM, rating: 3, private: true }),
     {},
     caio.as,
   )
-  await fixture.ok(diaryAdd({ film: FILM, rating: 10 }), {}, dani.as)
-  await fixture.ok(diaryAdd({ film: 'tt9000102', rating: 9 }), {}, beto.as)
+  await fixture.ok(watch(dani.person, { film: FILM, rating: 10 }), {}, dani.as)
+  await fixture.ok(
+    watch(beto.person, { film: 'tt9000102', rating: 9 }),
+    {},
+    beto.as,
+  )
 
   const friends = await fixture.ok(
     friendsWatched({ film: FILM, viewer: 'ana' }),
@@ -71,6 +75,7 @@ test('counts only the public entries of whom she follows', async () => {
           rewatched: false,
           writeup: 'O farol no fim.',
           spoiler: true,
+          target: shown.target,
         },
       },
     ],
@@ -86,26 +91,30 @@ test('takes the latest entry of each and averages 2 or more Notas', async () => 
   for (const handle of ['beto', 'caio', 'eva'])
     await fixture.ok(follow({ handle }), {}, ana.as)
   await fixture.ok(
-    diaryAdd({ film: FILM, watched: '2026-10-01', rating: 5 }),
+    watch(beto.person, { film: FILM, watched: '2026-10-01', rating: 5 }),
     {},
     beto.as,
   )
   await fixture.ok(
-    diaryAdd({
+    watch(beto.person, {
       film: FILM,
       watched: '2026-11-10',
       rating: 9,
-      rewatched: true,
+      rewatch: true,
     }),
     {},
     beto.as,
   )
   await fixture.ok(
-    diaryAdd({ film: FILM, watched: '2026-11-15', rating: 6 }),
+    watch(caio.person, { film: FILM, watched: '2026-11-15', rating: 6 }),
     {},
     caio.as,
   )
-  await fixture.ok(diaryAdd({ film: FILM, watched: '2026-11-19' }), {}, eva.as)
+  await fixture.ok(
+    watch(eva.person, { film: FILM, watched: '2026-11-19' }),
+    {},
+    eva.as,
+  )
 
   const friends = await fixture.ok(
     friendsWatched({ film: FILM, viewer: 'ana' }),
@@ -126,7 +135,7 @@ test('a followed Pessoa who closes her Perfil drops out, and nobody logged in ha
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
-  await fixture.ok(diaryAdd({ film: FILM, rating: 7 }), {}, beto.as)
+  await fixture.ok(watch(beto.person, { film: FILM, rating: 7 }), {}, beto.as)
   await fixture.ok(
     setProfilePublic({ person: 'beto', public: false }),
     {},

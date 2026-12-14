@@ -1,6 +1,7 @@
-// The Resenhas tab of Amigos (#1680, map #1676): the public entries of the
-// Diário with a Resenha, from anyone whose Perfil she sees (`publicWriteups`,
-// #1679), "Populares da semana" first. Each comes as a Feed card, with the
+// The Resenhas tab of Amigos (#1680, map #1676): the public watches with
+// what she thought (a Diário entry's Resenha before #1744), from anyone
+// whose Perfil she sees (`publicWriteups`, #1679), "Populares da semana"
+// first. Each comes as a Feed card, with the
 // poster of its film, the Catálogo's Portuguese title and its Curtidas and
 // comments, so the tab looks like the Feed. Server only.
 
@@ -13,9 +14,9 @@ import { appEngine, logEngineError } from './engine'
 import type { FeedCard } from './feed'
 import { cardsById } from './session-link'
 
-/** An entry with a Resenha as the Feed shows an entry, and whether it is
- * among "Populares da semana". */
-export type WriteupCard = Extract<FeedCard, { kind: 'diary' }> & {
+/** A watch with what she thought as the Feed shows a watch, and whether
+ * it is among "Populares da semana". */
+export type WriteupCard = Extract<FeedCard, { kind: 'watch' }> & {
   popular: boolean
 }
 
@@ -47,12 +48,28 @@ export async function writeupsPage(
   return {
     next: page.output.next,
     items: page.output.items.map((item): WriteupCard => {
-      const card = cards.get(item.entry.film)
+      const { entry } = item
+      const card = cards.get(entry.film)
       return {
-        kind: 'diary',
+        kind: 'watch',
         at: item.at,
         person: item.person,
-        entry: { ...item.entry, title: card?.title ?? item.entry.title },
+        watch: {
+          id: entry.id,
+          film: entry.film,
+          title: card?.title ?? entry.title,
+          originalTitle: null,
+          year: entry.year,
+          kind: entry.kind,
+          day: entry.watched,
+          recorded: item.at,
+          source: { kind: 'app', name: 'filmes', session: null },
+          rating: entry.rating,
+          text: entry.writeup,
+          spoiler: entry.spoiler,
+          rewatch: entry.rewatched,
+          target: entry.target,
+        },
         poster: card?.poster ?? null,
         counts: { hearts: item.hearts, comments: item.comments },
         popular: item.popular,

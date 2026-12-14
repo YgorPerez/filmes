@@ -127,15 +127,18 @@ export const statementId = (
 const ratingValue = (rating: number | null): PyValue =>
   rating === null ? null : pyFloat(rating)
 
+/** A Já visto's id; a former Diário entry's is the entry's (#1744). */
 export const seenId = (slug: string, seen: Seen): string =>
-  factId(
-    'vistos',
-    slug,
-    seen.date,
-    seen.source,
-    seen.target,
-    ratingValue(seen.rating),
-  )
+  seen.entry !== undefined
+    ? factId('diario', slug, seen.entry)
+    : factId(
+        'vistos',
+        slug,
+        seen.date,
+        seen.source,
+        seen.target,
+        ratingValue(seen.rating),
+      )
 
 export const groupPickId = (slug: string, pick: GroupPick): string =>
   factId(
@@ -323,16 +326,18 @@ const insertSeen = (db: Connection, person: Person) =>
         seen.rewatch === true ||
         seen.private === true ||
         seen.spoiler === true ||
-        seen.text !== undefined
+        seen.text !== undefined ||
+        seen.entry !== undefined
       )
         yield* db.run(
-          'INSERT OR IGNORE INTO watch_notes (fato_id, person, rewatched, writeup, spoiler, visibility) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT OR IGNORE INTO watch_notes (fato_id, person, rewatched, writeup, spoiler, visibility, entry) VALUES (?, ?, ?, ?, ?, ?, ?)',
           id,
           slug,
           seen.rewatch === true ? 1 : 0,
           seen.text ?? null,
           seen.spoiler === true ? 1 : 0,
           seen.private === true ? 'private' : 'public',
+          seen.entry ?? null,
         )
     }
   })
@@ -408,9 +413,9 @@ const deleteRows = (db: Connection, slug: string | null) => {
   const params = slug === null ? [] : [slug]
   return Effect.forEach(
     [
-      `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%')`,
-      `DELETE FROM ja_visto WHERE ${of}fato_id LIKE 'vistos:%'`,
-      `DELETE FROM watch_notes WHERE ${slug === null ? '' : 'person = ? AND '}fato_id LIKE 'vistos:%'`,
+      `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
+      `DELETE FROM ja_visto WHERE ${of}(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
+      `DELETE FROM watch_notes WHERE ${slug === null ? '' : 'person = ? AND '}(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
       `DELETE FROM declarados WHERE ${of}fato_id LIKE 'declarados:%'`,
       DELETE_WATCHLIST(slug !== null),
       ...[

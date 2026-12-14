@@ -1,6 +1,6 @@
 // The film page's actions (#473), redesigned for the phone (#990): the
 // first button by what she did with the film (#970: "Quero ver" on one she
-// has not met, a new Sessão on one she wants, the Diário on one she saw),
+// has not met, a new Sessão on one she wants, "Registrar que vi" on one she saw),
 // the one-tap actions two by two, and the Nota in one tap. A show's (#930)
 // in a series' words. Under a Nota, what she says of it (#1542), and the
 // film elsewhere.
@@ -189,16 +189,16 @@ export const FromTheVote: Story = {
   },
 }
 
-/** Rated: no velvet first button, the Diário a compact one (#1592). */
+/** Rated: no velvet first button, "Registrar que vi" a compact one (#1592). */
 export const Rated: Story = {
   args: { film: FILM_PAGE_RATED.id, viewer: FILM_PAGE_RATED.viewer! },
   play: async ({ canvasElement }) => {
     const part = within(canvasElement)
     await expect(
-      part.getByRole('link', { name: FILM_ACTIONS.logDiary }),
+      part.getByRole('link', { name: FILM_ACTIONS.logWatch }),
     ).toBeVisible()
     await expect(
-      part.getByRole('link', { name: FILM_ACTIONS.logDiary }).className,
+      part.getByRole('link', { name: FILM_ACTIONS.logWatch }).className,
     ).not.toContain('w-full')
     await expect(part.getByRole('button', { name: 'Nota 10' })).toHaveAttribute(
       'aria-pressed',

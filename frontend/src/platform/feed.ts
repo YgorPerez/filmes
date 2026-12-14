@@ -31,13 +31,11 @@ export type FeedScreenPage = {
   next: string | null
 }
 
-/** The item a Curtida or a comment is about: a watch's own (its Diário
- * entry, or her watched mark of the film, #1678); an import day has none
- * until its page comes (#1747). */
+/** The item a Curtida or a comment is about: a watch's own (the Diário
+ * entry it was, #1744, or her watched mark of the film, #1678); an import
+ * day has none until its page comes (#1747). */
 const targetOf = (item: FeedItem): string | null => {
   switch (item.kind) {
-    case 'diary':
-      return `diary:${item.entry.id}`
     case 'list':
       return `list:${item.list.id}`
     case 'imports':
@@ -72,8 +70,6 @@ async function countsOf(
 
 const filmOf = (item: FeedItem): string | undefined => {
   switch (item.kind) {
-    case 'diary':
-      return item.entry.film
     case 'list':
       return item.list.preview[0]?.film
     case 'imports':
@@ -124,8 +120,6 @@ export async function feedPage(
       switch (item.kind) {
         case 'list':
           return { ...item, ...extra }
-        case 'diary':
-          return { ...item, entry: titled(item.entry), ...extra }
         case 'imports':
           return { ...item, watches: item.watches.map(titled), ...extra }
         default:

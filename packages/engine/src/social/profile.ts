@@ -23,7 +23,6 @@ import { existingUsers } from '../people/visibility.ts'
 import { AccountAccess } from '../runtime/AccountAccess.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { visibleDiaryCount } from './diary.ts'
 import { visibleListCount } from './lists.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { followCounts } from './follows.ts'
@@ -57,11 +56,10 @@ export interface PublicProfile {
   readonly public: boolean
   /** Only for her: "Mostrar meu Histórico no Perfil" (#1743). */
   readonly showHistory?: boolean
-  /** What the Perfil lists, as many as the viewer may see: the Diário
-   * (#592), the Listas (#595), follows (#597) and the films of "Já viu"
-   * (#1677, zero with her switch off). */
+  /** What the Perfil lists, as many as the viewer may see: the Listas
+   * (#595), follows (#597) and the films of "Já viu" (#1677, zero with her
+   * switch off). */
   readonly counts: {
-    readonly diary: number
     readonly lists: number
     readonly followers: number
     readonly following: number
@@ -115,7 +113,6 @@ export const publicProfile = (
         showHistory: person.profile.showHistory,
       }),
       counts: {
-        diary: yield* visibleDiaryCount(person.slug, rule.canSee),
         lists: yield* visibleListCount(person.slug, rule),
         ...follows,
         watched: (yield* profileWatchedMarks(rule, person.slug)).length,

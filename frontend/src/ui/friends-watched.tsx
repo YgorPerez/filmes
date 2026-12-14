@@ -2,18 +2,19 @@ import type {
   FriendsWatched as FriendsWatchedData,
   FriendWatched,
 } from '@filmes/engine'
-import { diaryEntryPath } from '#/content/reaction-form'
+import { watchPagePath } from '#/content/reaction-form'
 import { shortDate } from './dates'
 import { excerpt } from './excerpt'
 import { FEED } from './follow.copy'
 import { FRIENDS_WATCHED } from './friends-watched.copy'
 import { SpoilerFold } from './kit/spoiler-fold'
 
-// "Amigos que viram" (#600, map #459), on the film page: the latest public
-// Diário entry about the film of each Pessoa she follows (`friendsWatched`),
-// newest first, with her Nota, the day, the start of the Resenha (folded
-// when it has a Spoiler) and a link to the entry's page (#1743: its own, the Perfil's
-// Histórico has no anchor per entry); then the
+// "Amigos que viram" (#600, map #459), on the film page: the latest watch
+// of the film the viewer sees in the Histórico of each Pessoa she follows
+// (`friendsWatched`, #1744), newest first, with her Nota, the day, the start
+// of what she thought (folded when it has a Spoiler) and a link to the
+// watch's page (#1743: its own, the Perfil's Histórico has no anchor per
+// watch); then the
 // average of their Notas, which the engine gives with 2 or more.
 //
 // The redesign (#990): the design system's tones; each friend's Nota as a
@@ -34,7 +35,7 @@ export function FriendsWatched({
       ) : (
         <ul className="flex flex-col">
           {friends.friends.map((friend) => (
-            <Friend key={friend.entry.id} friend={friend} />
+            <Friend key={friend.entry.id} friend={friend} film={friends.film} />
           ))}
         </ul>
       )}
@@ -47,7 +48,7 @@ export function FriendsWatched({
   )
 }
 
-function Friend({ friend }: { friend: FriendWatched }) {
+function Friend({ friend, film }: { friend: FriendWatched; film: string }) {
   const { person, entry } = friend
   const who = entry.rewatched
     ? FEED.rewatched(person.name)
@@ -56,7 +57,7 @@ function Friend({ friend }: { friend: FriendWatched }) {
     <li className="flex flex-col gap-1 border-t border-line py-3">
       <p className="text-caption text-fg-2">
         <a
-          href={diaryEntryPath(person.handle, entry.id)}
+          href={watchPagePath(person.handle, { ...entry, film })}
           className="inline-flex min-h-11 items-center text-control-m text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
         >
           {who}

@@ -136,6 +136,10 @@ const BY_OTHER_RULE = new Set([
  * and the TMDB offers a Casa last saw, a cache (`household-offers/`). */
 const NO_ONES = new Set(['notifications', 'household-offers'])
 
+/** Folders the engine only reads, to move them elsewhere: the Diário's
+ * entries, which the start-up reload makes watches of her file (#1744). */
+const MIGRATED = new Set(['diary'])
+
 test('every folder the engine writes is in the export, or said here why not', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'sub-ana', 'Ana')
@@ -144,7 +148,7 @@ test('every folder the engine writes is in the export, or said here why not', as
   for (const known of ['people', 'episodes', 'push', ...NO_ONES])
     expect(folders).toContain(known)
   const byPerson = [...folders].filter(
-    (f) => !BY_OTHER_RULE.has(f) && !NO_ONES.has(f),
+    (f) => !BY_OTHER_RULE.has(f) && !NO_ONES.has(f) && !MIGRATED.has(f),
   )
   for (const folder of byPerson)
     fixture.docs.write(`${folder}/ana/audit-928.json`, '{}\n')

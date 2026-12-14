@@ -1,5 +1,5 @@
 // "Amigos que viram" (#600) as the engine gives it: two Pessoas she follows,
-// one with a Spoiler Resenha and a Revisão, and the average of their Notas.
+// one with a Spoiler text and a Revisão, and the average of their Notas.
 import type { FriendsWatched } from '@filmes/engine'
 
 export const FRIENDS_WATCHED: FriendsWatched = {
@@ -15,6 +15,7 @@ export const FRIENDS_WATCHED: FriendsWatched = {
         rewatched: false,
         writeup: 'Bonito, mas longo demais.',
         spoiler: false,
+        target: 'diary:2026-11-19-1',
       },
     },
     {
@@ -26,6 +27,7 @@ export const FRIENDS_WATCHED: FriendsWatched = {
         rewatched: true,
         writeup: 'O farol apaga no fim.',
         spoiler: true,
+        target: 'diary:2026-11-18-2',
       },
     },
   ],

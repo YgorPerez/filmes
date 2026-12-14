@@ -152,7 +152,7 @@ describe('CommentModeration, by who looks', () => {
 
   it('names each kind of target in the queue', () => {
     for (const [target, label] of [
-      ['diary:2026-11-20-1', 'Entrada do Diário de Beto'],
+      ['diary:2026-11-20-1', 'Vez no Histórico de Beto'],
       ['list:0a1b2c3d4e', 'Lista de Beto'],
       ['comment:2026-11-20-1', 'Comentário de Beto'],
     ] as const)

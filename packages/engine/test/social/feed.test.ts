@@ -8,11 +8,10 @@ import {
   block,
   importLetterboxd,
   personCreate,
+  personEdit,
   personRate,
   recommendSession,
   recordFeedback,
-  diaryAdd,
-  diaryEdit,
   feed,
   follow,
   listCreate,
@@ -24,6 +23,7 @@ import {
   type RunOptions,
   type Vars,
 } from '../../src/index.ts'
+import { watch } from './watch.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
 import { zipOf } from '../imports/zip.ts'
 import { RECORDINGS } from '../sources/support.ts'
@@ -50,22 +50,20 @@ const codeOf = async (outcome: ReturnType<Fixture['run']>) => {
   return done.exitCode === 0 ? 'ok' : done.output.error.code
 }
 
-/** What each item is about: the film of an entry, the title of a Lista. */
+/** What each item is about: the film of a watch, the title of a Lista. */
 const what = (items: readonly FeedItem[]) =>
   items.map((item) =>
-    item.kind === 'diary'
-      ? `${item.person.handle}:${item.entry.film}`
-      : item.kind === 'list'
-        ? `${item.person.handle}:${item.list.title}`
-        : item.kind === 'imports'
-          ? `${item.person.handle}:${item.watches.map((w) => w.film).join('+')}`
-          : `${item.person.handle}:${item.watch.film}`,
+    item.kind === 'list'
+      ? `${item.person.handle}:${item.list.title}`
+      : item.kind === 'imports'
+        ? `${item.person.handle}:${item.watches.map((w) => w.film).join('+')}`
+        : `${item.person.handle}:${item.watch.film}`,
   )
 
 const on = (day: string) => ({ FILMES_HOJE: day })
 
 // the Feed:
-test('has the public entries of whom she follows, not the private ones nor those of whom she does not', async () => {
+test('has the public watches of whom she follows, not the "só eu" ones nor those of whom she does not', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
@@ -73,22 +71,22 @@ test('has the public entries of whom she follows, not the private ones nor those
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
 
   const shown = await fixture.ok(
-    diaryAdd({
+    watch(beto.person, {
       film: 'tt9000101',
       watched: '2026-11-18',
       rating: 9,
-      writeup: 'O farol no fim.',
+      text: 'O farol no fim.',
       spoiler: true,
     }),
     {},
     beto.as,
   )
   await fixture.ok(
-    diaryAdd({ film: 'tt9000102', visibility: 'private' }),
+    watch(beto.person, { film: 'tt9000102', private: true }),
     {},
     beto.as,
   )
-  await fixture.ok(diaryAdd({ film: 'tt9000103' }), {}, caio.as)
+  await fixture.ok(watch(caio.person, { film: 'tt9000103' }), {}, caio.as)
 
   const page = await fixture.ok(feed({ viewer: 'ana' }))
 
@@ -96,19 +94,24 @@ test('has the public entries of whom she follows, not the private ones nor those
     next: null,
     items: [
       {
-        kind: 'diary',
+        kind: 'watch',
         at: '2026-11-18',
         person: { handle: 'beto', name: 'Beto' },
-        entry: {
+        watch: {
           id: shown.id,
           film: 'tt9000101',
           title: shown.title,
+          originalTitle: null,
           year: expect.any(Number),
-          watched: '2026-11-18',
+          kind: 'film',
+          day: '2026-11-18',
+          recorded: '2026-11-20',
+          source: { kind: 'app', name: 'página do filme', session: null },
           rating: 9,
-          rewatched: false,
-          writeup: 'O farol no fim.',
+          text: 'O farol no fim.',
           spoiler: true,
+          rewatch: false,
+          target: shown.target,
         },
       },
     ],
@@ -120,7 +123,7 @@ test('has the public Listas of whom she follows, made or changed, and never her 
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
-  await fixture.ok(diaryAdd({ film: 'tt9000104' }), {}, ana.as)
+  await fixture.ok(watch(ana.person, { film: 'tt9000104' }), {}, ana.as)
 
   const made = await fixture.ok(
     listCreate({
@@ -185,10 +188,14 @@ test('is newest first, and pages stay stable when items share a day', async () =
   const caio = await signUp(fixture, 'caio', 'Caio')
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
   await fixture.ok(follow({ handle: 'caio' }), {}, ana.as)
-  await fixture.ok(diaryAdd({ film: 'tt9000105' }), on('2026-11-01'), beto.as)
+  await fixture.ok(
+    watch(beto.person, { film: 'tt9000105' }),
+    on('2026-11-01'),
+    beto.as,
+  )
   for (const film of ['tt9000101', 'tt9000102', 'tt9000103'])
-    await fixture.ok(diaryAdd({ film }), {}, beto.as)
-  await fixture.ok(diaryAdd({ film: 'tt9000104' }), {}, caio.as)
+    await fixture.ok(watch(beto.person, { film }), {}, beto.as)
+  await fixture.ok(watch(caio.person, { film: 'tt9000104' }), {}, caio.as)
   await fixture.ok(listCreate({ title: 'Hoje' }), {}, caio.as)
 
   const whole = what((await fixture.ok(feed({ viewer: 'ana' }))).items)
@@ -206,29 +213,34 @@ test('is newest first, and pages stay stable when items share a day', async () =
   expect(pages).toEqual(whole)
 })
 
-test('a later entry on the same day comes before an earlier one, and an edit does not move it', async () => {
+test('an edit of a watch does not move it among those of its day', async () => {
   const fixture = useFixture()
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
   const first = await fixture.ok(
-    diaryAdd({ film: 'tt9000101' }),
+    watch(beto.person, { film: 'tt9000101' }),
     on('2026-11-18'),
     beto.as,
   )
   for (const film of ['tt9000102', 'tt9000103', 'tt9000104', 'tt9000105'])
-    await fixture.ok(diaryAdd({ film }), on('2026-11-18'), beto.as)
-  await fixture.ok(diaryEdit({ id: first.id, rating: 7 }), {}, beto.as)
+    await fixture.ok(watch(beto.person, { film }), on('2026-11-18'), beto.as)
+  const before = what((await fixture.ok(feed({ viewer: 'ana' }))).items)
+  await fixture.ok(
+    personEdit({
+      person: beto.person,
+      kind: 'seen',
+      id: first.id,
+      text: 'Revi as anotações.',
+    }),
+    {},
+    beto.as,
+  )
 
   const { items } = await fixture.ok(feed({ viewer: 'ana' }))
 
-  expect(what(items)).toEqual([
-    'beto:tt9000105',
-    'beto:tt9000104',
-    'beto:tt9000103',
-    'beto:tt9000102',
-    'beto:tt9000101',
-  ])
+  expect(before).toHaveLength(5)
+  expect(what(items)).toEqual(before)
 })
 
 test('unfollowing empties it, and a Perfil closed later drops out', async () => {
@@ -238,7 +250,7 @@ test('unfollowing empties it, and a Perfil closed later drops out', async () => 
   const caio = await signUp(fixture, 'caio', 'Caio')
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
   await fixture.ok(follow({ handle: 'caio' }), {}, ana.as)
-  await fixture.ok(diaryAdd({ film: 'tt9000101' }), {}, beto.as)
+  await fixture.ok(watch(beto.person, { film: 'tt9000101' }), {}, beto.as)
   await fixture.ok(listCreate({ title: 'Do Caio' }), {}, caio.as)
 
   await fixture.ok(unfollow({ handle: 'beto' }), {}, ana.as)
@@ -262,9 +274,9 @@ test('a Bloqueio either way takes the other out of her Feed', async () => {
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
   await fixture.ok(follow({ handle: 'caio' }), {}, ana.as)
   await fixture.ok(follow({ handle: 'ana' }), {}, beto.as)
-  await fixture.ok(diaryAdd({ film: 'tt9000101' }), {}, beto.as)
+  await fixture.ok(watch(beto.person, { film: 'tt9000101' }), {}, beto.as)
   await fixture.ok(listCreate({ title: 'Do Caio' }), {}, caio.as)
-  await fixture.ok(diaryAdd({ film: 'tt9000102' }), {}, ana.as)
+  await fixture.ok(watch(ana.person, { film: 'tt9000102' }), {}, ana.as)
 
   // Beto blocks Ana; Ana blocks Caio.
   await fixture.ok(block({ handle: 'ana' }), {}, beto.as)
@@ -381,11 +393,15 @@ test('the Feed goes by the day watched, not the day it was written', async () =>
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
   await fixture.ok(listCreate({ title: 'Lista' }), on('2026-11-10'), beto.as)
   await fixture.ok(
-    diaryAdd({ film: 'tt9000101', watched: '2026-11-01' }),
+    watch(beto.person, { film: 'tt9000101', watched: '2026-11-01' }),
     on('2026-11-18'),
     beto.as,
   )
-  await fixture.ok(diaryAdd({ film: 'tt9000102' }), on('2026-11-05'), beto.as)
+  await fixture.ok(
+    watch(beto.person, { film: 'tt9000102' }),
+    on('2026-11-05'),
+    beto.as,
+  )
 
   const { items } = await fixture.ok(feed({ viewer: 'ana' }))
 

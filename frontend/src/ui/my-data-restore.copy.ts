@@ -27,25 +27,17 @@ export const MY_DATA_RESTORE = {
     n === 1
       ? '1 item que você já tem fica como está.'
       : `${n.toLocaleString('pt-BR')} itens que você já tem ficam como estão.`,
-  /** What stays out, each kind with why (#926): her own Diário and Listas
-   * are counted apart from the other Pessoas' files. */
+  /** What stays out, each kind with why (#926): her own Listas are
+   * counted apart from the other Pessoas' files; her Diário entries come
+   * back as watches (#1744). */
   ignored: {
     title: 'Fica de fora',
     sessions: (n: number) =>
       `${count('Sessão', 'Sessões')(n)}: Sessões não voltam num pacote.`,
     people: (n: number) =>
       `${count('Pessoa de que você cuidava', 'Pessoas de que você cuidava')(n)}: o gosto de cada uma é dela, não seu.`,
-    mine: (diary: number, lists: number) =>
-      `${[
-        diary > 0
-          ? count('entrada do seu Diário', 'entradas do seu Diário')(diary)
-          : null,
-        lists > 0 ? count('Lista sua', 'Listas suas')(lists) : null,
-      ]
-        .filter((part) => part !== null)
-        .join(
-          ' e ',
-        )}: a restauração traz só o gosto. ${diary + lists === 1 ? 'Ela continua' : 'Elas continuam'} no ZIP.`,
+    mine: (lists: number) =>
+      `${count('Lista sua', 'Listas suas')(lists)}: a restauração traz só o gosto. ${lists === 1 ? 'Ela continua' : 'Elas continuam'} no ZIP.`,
     households: (n: number) =>
       `${count('arquivo das suas Casas', 'arquivos das suas Casas')(n)}: a Casa é de todos os membros, e quem está nela continua com ela.`,
     devices: (n: number) =>

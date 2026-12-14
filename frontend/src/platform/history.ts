@@ -2,8 +2,7 @@
 // viewer sees them (`history`), each with its film's poster, for `/historico`
 // and the Perfil; and the one form route (`HISTORY_SEND_PATH`) that edits
 // or removes one of hers. An app watch is a `pessoa` edit of her Já visto
-// (`People`), a Diário entry a `diaryEdit` or `diaryRemove`, until #1744
-// moves the entries into the app's watches. A watch her connected Trakt
+// (`People`); a Diário entry became one (#1744). A watch her connected Trakt
 // gave is a `traktWatchEdit` or `traktWatchRemove` (#1745), which also go
 // to Trakt; another import's watch is not hers to change here. Server
 // only.
@@ -29,7 +28,6 @@ import {
   type HistoryWarning,
 } from '#/content/history-form'
 import type { PersonAction } from '#/content/person-action'
-import { diaryFromEngine, type Diaries } from './diary'
 import { appEngine, logEngineError } from './engine'
 import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
@@ -150,31 +148,10 @@ function write(
   post: HistoryPost,
   owner: Owner,
   people: People,
-  diaries: Diaries,
   trakt: TraktWatches,
 ): Promise<Outcome<unknown>> {
   if (post.origin === 'trakt') return trakt.write(post, owner)
-  if (post.origin === 'app')
-    return people.act(owner.person, appAction(post), owner)
-  if (post.kind === 'remove')
-    return diaries.write({ kind: 'remove', id: post.id, page: 1 }, owner)
-  const { fields } = post
-  return diaries.write(
-    {
-      kind: 'edit',
-      id: post.id,
-      page: 1,
-      fields: {
-        ...(fields.watched !== undefined && { watched: fields.watched }),
-        rating: fields.rating,
-        rewatched: fields.rewatch,
-        writeup: fields.text,
-        spoiler: fields.spoiler,
-        visibility: fields.private ? 'private' : 'public',
-      },
-    },
-    owner,
-  )
+  return people.act(owner.person, appAction(post), owner)
 }
 
 function refusalOf(outcome: { output: ErrorOutput }): HistoryRefusal {
@@ -201,7 +178,6 @@ export async function historyAction(
   request: Request,
   owner: Owner | null,
   people: People,
-  diaries: Diaries,
   trakt: TraktWatches,
   origin: string | undefined,
 ): Promise<Response> {
@@ -209,7 +185,7 @@ export async function historyAction(
   if (poster instanceof Response) return poster
   const post = parseHistoryForm(await request.formData())
   if (post === null) return back({ erro: 'pedido' })
-  const outcome = await write(post, poster, people, diaries, trakt)
+  const outcome = await write(post, poster, people, trakt)
   if (outcome.exitCode !== 0)
     return back({ erro: refusalOf(outcome as { output: ErrorOutput }) })
   const warning = post.origin === 'trakt' ? warningOf(outcome) : null
@@ -235,7 +211,6 @@ export const serveHistory = async (request: Request) => {
     request,
     owner,
     peopleFromEngine(engine),
-    diaryFromEngine(engine),
     traktWatchesFromEngine(engine),
     origin,
   )

@@ -22,7 +22,7 @@ import {
   PENDING_FEEDBACK_PATH,
   sessionDeletePath,
 } from '#/content/session-paths'
-import { DIARY_PATH, groupStatsPath, titlePath } from '#/content/paths'
+import { groupStatsPath, titlePath } from '#/content/paths'
 import { sessionEditPath } from '#/content/session-edit'
 import { SESSION_EDIT } from './session-edit.copy'
 import { ownerPredictionBreakdown } from '#/content/prediction-breakdown'
@@ -1094,10 +1094,11 @@ function Tape({ page }: TapeProps) {
     s.chosen?.title != null
       ? titlePath(s.chosen.id, billboard?.kind === 'show' ? 'show' : 'film')
       : undefined
-  // The Diário takes films; a show Session's episodes are told already.
+  // Her Nota with its day, on the film's page (the Diário went into the
+  // Histórico, #1744); a show Session's episodes are told already.
   const diary =
     s.chosen && billboard?.kind !== 'show'
-      ? `${DIARY_PATH}?${new URLSearchParams({ filme: s.chosen.id }).toString()}#registrar`
+      ? `${titlePath(s.chosen.id, 'film')}#sua-nota`
       : null
   const again = `/sessoes/nova?${new URLSearchParams({
     presentes: s.attendees.map((a) => a.person).join(','),

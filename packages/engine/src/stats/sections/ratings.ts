@@ -30,13 +30,12 @@ const SCALE_RATINGS = `SELECT filme_id, nota FROM notas_vigentes
   WHERE pessoa = ?1 AND tipo = 'nota' AND NOT par_a_par
     AND filme_id IN (SELECT value FROM json_each(?2))`
 
-/** The Fatos of her private Diário entries and "só eu" app watches
- * (#1742). */
-const PRIVATE_DIARY = `SELECT fato_id FROM diary_entries
-  WHERE visibility = 'private'
-  UNION ALL SELECT fato_id FROM watch_notes WHERE visibility = 'private'`
+/** The Fatos of her "só eu" watches (#1742; a private Diário entry since
+ * #1744). */
+const PRIVATE_DIARY = `SELECT fato_id FROM watch_notes
+  WHERE visibility = 'private'`
 
-/** The same without her private Diário entries: the Nota in force among
+/** The same without her "só eu" watches: the Nota in force among
  * the others, as `notas_vigentes` picks it. */
 const PUBLIC_SCALE_RATINGS = `SELECT filme_id, nota FROM (
     SELECT filme_id, nota, tipo, par_a_par, row_number() OVER (

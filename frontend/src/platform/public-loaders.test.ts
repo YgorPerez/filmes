@@ -77,12 +77,12 @@ describe('the Perfil’s loader', () => {
       deps: { como: undefined },
     })
 
-  it('reads the first page, whatever the address says (#895)', async () => {
+  it('reads her Perfil by the handle, with no page: the Diário left it (#1744)', async () => {
     answers.profile = { profile: { handle: 'vera' } }
     readProfilePage.mockClear()
     await load()
     expect(readProfilePage).toHaveBeenCalledWith({
-      data: { handle: 'vera', page: 1 },
+      data: { handle: 'vera' },
     })
   })
 

@@ -10,7 +10,6 @@ import {
   comment,
   commentRemove,
   deleteMyAccount,
-  diaryAdd,
   exportMyData,
   flag,
   follow,
@@ -26,6 +25,7 @@ import {
   watchedTarget,
   type RunOptions,
 } from '../../src/index.ts'
+import { watch } from './watch.ts'
 import { unzipStored } from '../imports/zip.ts'
 import { onSqlite, useFixture, type Fixture } from '../fixture.ts'
 
@@ -70,7 +70,11 @@ const setUp = async (fixture: Fixture) => {
     {},
     beto.as,
   )
-  await fixture.ok(diaryAdd({ film: 'tt9000401', rating: 8 }), {}, beto.as)
+  await fixture.ok(
+    watch(beto.person, { film: 'tt9000401', rating: 8 }),
+    {},
+    beto.as,
+  )
   return { ana, beto, carla }
 }
 
@@ -139,10 +143,8 @@ test('a film outside her Já viu takes no reaction', async () => {
   const fixture = useFixture()
   const { ana } = await setUp(fixture)
 
-  // Her Diário's film has the entry's own reactions; a film she never saw
-  // and a Pessoa nobody is have no mark.
+  // A film she never saw and a Pessoa nobody is have no mark.
   for (const target of [
-    watchedTarget('beto', 'tt9000401'),
     watchedTarget('beto', 'tt9000301'),
     watchedTarget('ninguem', 'tt9000101'),
   ])

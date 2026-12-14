@@ -2,9 +2,9 @@ import { field, within } from './form-fields'
 
 // Curtidas and Comentários públicos on a page (#602, map #459): what their
 // forms post (`REACTIONS_SEND_PATH`) and what the page hears back in
-// `?reacao=`. The read a page's loader makes is in `reactions.ts`. An entry
-// of the Diário has them on `/u/<handle>/historico/<id>` (#1743; it was
-// `/u/<handle>/diario/<id>`, which comes there); a Lista (#596) takes
+// `?reacao=`. The read a page's loader makes is in `reactions.ts`. A watch
+// that was an entry of the Diário has them on `/u/<handle>/historico/<id>`
+// (#1743, #1744; `/u/<handle>/diario/<id>` comes there); a Lista (#596) takes
 // them with `readReactions` in its loader and `<Reactions>` on its page.
 // Shared by the pages and the server (`platform/reactions.ts`), so nothing
 // here imports the engine outside a handler.
@@ -12,14 +12,25 @@ import { field, within } from './form-fields'
 /** Where the forms of Curtidas and comments post. */
 export const REACTIONS_SEND_PATH = '/reacoes/enviar'
 
-/** The public page of an entry of her Diário, in her Histórico (#1743). */
-export const diaryEntryPath = (handle: string, id: string) =>
+/** The public page of a watch of her Histórico (#1743), by its id or by
+ * the id of the Diário entry it was (#1744). */
+export const historyWatchPath = (handle: string, id: string) =>
   `/u/${encodeURIComponent(handle)}/historico/${encodeURIComponent(id)}`
 
 /** The public page of a film she watched, from her Perfil's "Já viu"
  * (#1682, map #1676). */
 export const watchedPath = (handle: string, film: string) =>
   `/u/${encodeURIComponent(handle)}/viu/${encodeURIComponent(film)}`
+
+/** A watch's own page, where its Curtidas and comments are: the Diário
+ * entry's it was (#1744), else her mark of the film (#1682). */
+export const watchPagePath = (
+  handle: string,
+  watch: { readonly target: string; readonly film: string },
+) =>
+  watch.target.startsWith('diary:')
+    ? historyWatchPath(handle, watch.target.slice('diary:'.length))
+    : watchedPath(handle, watch.film)
 
 /** An item a Curtida or a comment is about: `diary:<id>`, `list:<id>` or
  * `seen:<slug>.<tconst>`, a film she watched (#1678). */

@@ -2,7 +2,9 @@
 -- map #1740), from the `## Já vistos` lines of people/<slug>.md: "já tinha
 -- visto", "só eu", the spoiler mark and "o que achou". One row per Fato
 -- (the `vistos:` fato_id of its notas or ja_visto row), only when one of
--- them holds. The day is the Fato's `assistida`.
+-- them holds. The day is the Fato's `assistida`. A watch that was a Diário
+-- entry (#1744) keeps the entry's id in `entry`, its fato_id the entry's
+-- (`diario:`) and its target `diary:<entry>`.
 
 CREATE TABLE watch_notes (
     fato_id    TEXT PRIMARY KEY,
@@ -10,6 +12,8 @@ CREATE TABLE watch_notes (
     rewatched  INTEGER NOT NULL CHECK (rewatched IN (0, 1)),  -- já tinha visto
     writeup    TEXT,                                          -- o que achou
     spoiler    INTEGER NOT NULL CHECK (spoiler IN (0, 1)),
-    visibility TEXT NOT NULL CHECK (visibility IN ('public', 'private'))
+    visibility TEXT NOT NULL CHECK (visibility IN ('public', 'private')),
+    entry      TEXT                                           -- 2026-11-20-1
 );
 CREATE INDEX watch_notes_by_person ON watch_notes(person);
+CREATE INDEX watch_notes_by_entry ON watch_notes(entry);

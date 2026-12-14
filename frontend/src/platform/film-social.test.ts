@@ -53,7 +53,7 @@ it('reads the Listas, the Favoritos and the Perfil’s posters', async () => {
     const social = await filmSocialFor(engine.run, FILM, 'ana')
     const all = await filmListsFor(engine.run, FILM, null, 1)
     const unknown = await filmListsFor(engine.run, 'tt0000000', null, 1)
-    const profile = await profilePage(engine, 'beto', null, 1)
+    const profile = await profilePage(engine, 'beto', null)
 
     expect(social?.lists).toMatchObject({
       total: FILM_PAGE_LISTS + 1,

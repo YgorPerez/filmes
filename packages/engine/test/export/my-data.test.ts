@@ -45,12 +45,10 @@ const zipOf = async (fixture: Fixture, account: string) => {
 }
 
 // exportMyData:
-test('her ZIP has her Pessoas, Session and diary, nothing of another Conta and no token', async () => {
+test('her ZIP has her Pessoas, Session and imports, nothing of another Conta and no token', async () => {
   const fixture = useFixture()
   const ana = await signUpWith(fixture, 'google-sub-ana-7f3c', 'Ana', 'Caio')
   const beto = await signUpWith(fixture, 'google-sub-beto-91aa', 'Beto', 'Duda')
-  fixture.docs.write('diary/ana/2026-11-20-tt0000001.md', 'entrada da Ana\n')
-  fixture.docs.write('diary/beto/2026-11-20-tt0000001.md', 'do Beto\n')
   fixture.docs.write('imports/ana/letterboxd-x.zip', 'zip da Ana')
   fixture.docs.write('imports/beto/letterboxd-y.zip', 'zip do Beto')
 
@@ -60,23 +58,19 @@ test('her ZIP has her Pessoas, Session and diary, nothing of another Conta and n
   expect([...members.keys()].sort()).toEqual([
     'LEIAME.txt',
     'account.json',
-    'diary/ana/2026-11-20-tt0000001.md',
     'imports/ana/letterboxd-x.zip',
     'manifest.json',
     'people/ana.md',
     'people/caio.md',
     `sessions/${ana.session}.md`,
   ])
-  expect(members.get('diary/ana/2026-11-20-tt0000001.md')?.toString()).toBe(
-    'entrada da Ana\n',
-  )
   const everything = [...members.values()].map(String).join('\n')
   for (const absent of [
     'google-sub-ana-7f3c',
     'google-sub-beto-91aa',
     'beto@example.org',
     beto.session,
-    'do Beto',
+    'zip do Beto',
   ])
     expect(everything).not.toContain(absent)
 
