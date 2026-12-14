@@ -29,6 +29,7 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   const name = `Nosso ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`
   await loginAsBruno(page)
   await page.goto('/casas/nova')
+  await reactHydrated(page.getByRole('textbox', { name: /Nome da Casa/ }))
   await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
   await page.getByRole('button', { name: 'Criar Casa' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
