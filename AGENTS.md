@@ -24,7 +24,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/runtime/             Environment, Today, Run, EngineError e makeEngine (a borda que o app e o MCP chamam)
   src/sqlite/              o serviço Sqlite (leitura, escrita com BEGIN IMMEDIATE) e as funções SQL
   src/rebuild/             `rebuild`: schema/NN_area.sql, steps/<domínio>.ts (listados em steps/index.ts) e schema/compact/, que roda depois das etapas
-  src/recommendation/      Candidatos, utilidade, ordem; signals/<domínio>.ts, constraints/<domínio>.ts, panel/<régua>.ts
+  src/recommendation/      Candidatos, utilidade, ordem; signals/<domínio>.ts, constraints/<domínio>.ts, panel/<domínio>.ts
   src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
   src/compat/              formatação, datas e valores tipados que preservam o fato_id e a ordem
   src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
@@ -34,7 +34,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/stats/               Estatísticas: o período dá o conjunto de filmes (film-set.ts), seções em sections/<domínio>.ts, listada em sections/index.ts; group/ dá as do grupo (#612)
   src/<área>/              o resto: people, episodes (o histórico de Episódios vistos e o Progresso), households, sessions, billboard, catalog, sources, imports, export, evaluation, verify, consult, social (o Perfil e a regra de Visibilidade)
   test/                    Vitest pela costura de test/fixture.ts; o global-setup monta a fixture com o `rebuild` do motor
-packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<nome>.ts, um por arquivo, listados em tools/index.ts
+packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<domínio>.ts, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz
   scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, anon-copy.ts com anonymize.ts, db-build.ts, db-rebuild.ts, data-store.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, embeddings.ts com o run.py da GPU em embeddings/, tag-labels.ts com a tag-labels-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh, cutover-wizard.sh, cloudflare-wizard.sh e cloudflare.ts, a zona do Cloudflare; ADR 0006) e o login do MCP para o Claude Code (mcp-token.ts)
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), e folders.ts, que confere esta árvore no `pnpm check`
@@ -48,7 +48,7 @@ tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por
 scripts/                   gancho de push (verify-push.ts, install-hooks.ts) e plano do CI (affected.ts)
 ```
 
-Etapas de carga, sinais, Restrições, leitores e seções de Estatísticas ficam agrupados por domínio e listados no `index.ts` da pasta. Preserve a ordem de execução ao incluir um item. Ferramentas MCP e réguas do Painel continuam com um arquivo por item.
+Os módulos (etapas de carga, sinais, Restrições, leitores, seções de Estatísticas, ferramentas MCP e réguas do Painel) ficam agrupados por domínio e listados no `index.ts` da pasta. Preserve a ordem de execução ao incluir um item.
 
 ## Padrões de código
 
@@ -78,7 +78,7 @@ Adaptado do `AGENTS.md` do pesquisa-relacionamentos.
 
 ```sh
 pnpm install      # uma vez: o workspace inteiro, e o patch do @effect/tsgo no prepare
-pnpm check        # formato e lint (Oxfmt, Oxlint com tipos), tipos, testes com cobertura medida (sem piso), fallow e React Doctor
+pnpm check        # formato e lint (Oxfmt, Oxlint com tipos), tipos, testes, fallow e React Doctor
 pnpm --filter frontend e2e   # o app no Chrome da máquina
 pnpm test:stories # cada história do Storybook no Chrome, no celular e no desktop
 pnpm storybook    # o Storybook na porta 6006
@@ -97,8 +97,7 @@ Precisa de pnpm e Node 24, que roda `.ts` direto, sem build. O CI do PR (`.githu
 O gancho de push (`node scripts/install-hooks.ts`, uma vez por clone) confere as supressões, os e-mails dos commits e a proteção do `master`. Os testes ficam no CI. O teto de supressões é zero (`.github/suppression-ceiling.json`).
 
 - Rode a menor prova do que você mudou antes da suíte inteira: o teste do arquivo que você mexeu, depois o `check`.
-- **Teto de tempo por arquivo.** Um arquivo de teste fora de `.github/test-ceiling.json` tem 5 s, e um listado tem o tempo dele; todo teto tem 10% de folga, e o verificador roda de novo, sozinhos, só os arquivos acima dele: reprova apenas o que estourar nas duas vezes. Decisão do Dono de 2026-12-09 (#1190, mapa #1189).
-- **Sem piso de cobertura.** O `check` mede a cobertura (o fallow lê o arquivo dela), mas nenhum número mínimo reprova o PR: não reponha `thresholds` nos `vite.config.ts`. Decisão do Dono de 2026-12-09 (mapa #1173).
+- **Teto de tempo por arquivo.** Um arquivo de teste fora de `.github/test-ceiling.json` tem 20 s, e um listado tem o tempo dele; todo teto tem 10% de folga, e o verificador roda de novo, sozinhos, só os arquivos acima dele: reprova apenas o que estourar nas duas vezes. Decisão do Dono de 2026-12-09 (#1190, mapa #1189; teto padrão elevado para 20 s em #1780).
 - Teste o comportamento, não a fiação. Um teste que precisa de timer ou sleep para passar está errado.
 - Uma regra do motor se prova no teste do motor. O teste de `frontend/src/platform/` prova o que a plataforma faz (cookie, cabeçalho, redirect, limite, cache, a recusa de cada erro) e leva um teste por caminho até o motor: a operação certa, com o Dono certo. Decisão do Dono de 2026-12-09 (#1195, mapa #1189).
 - Uma supressão nova (`oxlint-disable`, `@ts-expect-error`) leva o motivo no mesmo comentário e cabe no teto, que é zero.

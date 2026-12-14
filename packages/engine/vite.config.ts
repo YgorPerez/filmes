@@ -80,10 +80,5 @@ export default defineConfig({
       '**/engine/src/rebuild/schema/**/*.sql',
       '**/config/*.{toml,json}',
     ],
-    coverage: {
-      provider: 'v8',
-      reporter: ['text-summary', 'json'],
-      include: ['src/**/*.ts'],
-    },
   },
 })

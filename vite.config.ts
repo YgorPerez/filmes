@@ -34,11 +34,6 @@ export default defineConfig({
   test: {
     include: ['scripts/**/*.test.ts', '.github/scripts/**/*.test.ts'],
     environment: 'node',
-    coverage: {
-      provider: 'v8',
-      reporter: ['text-summary', 'json'],
-      include: ['scripts/**/*.ts', '.github/scripts/**/*.ts'],
-    },
   },
   fmt: {
     // The pesquisa-relacionamentos style: single quotes, no semicolons, 80
