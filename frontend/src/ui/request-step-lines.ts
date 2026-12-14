@@ -1,3 +1,4 @@
+import { STEPS, type Step, type StepScreenId } from '#/content/request-steps'
 import { PRESENT_CHILD, UNSEEN_SHOWN } from '#/content/session-request'
 import {
   ORIGIN_GROUPS,
@@ -25,29 +26,12 @@ import { SESSIONS } from './sessions.copy'
 // the name it always posted, so the summary of Editar o pedido (#1481)
 // reads the same lines from its own form.
 
-/** The steps, in order; the summary comes after the last. */
-export const STEPS = [
-  'quem',
-  'tipo',
-  'clima',
-  'parecido',
-  'tempo',
-  'onde',
-  'limites',
-  'genero',
-  'origem',
-  'tags',
-  'painel',
-  'grupo',
-] as const
-
-export type Step = (typeof STEPS)[number]
-
-/** A screen of the flow: a step, or the summary. */
-export type StepScreenId = Step | 'resumo'
-
-export const isStepScreen = (value: unknown): value is StepScreenId =>
-  value === 'resumo' || STEPS.includes(value as Step)
+export {
+  STEPS,
+  isStepScreen,
+  type Step,
+  type StepScreenId,
+} from '#/content/request-steps'
 
 /** The screen after `screen`, and the one before; null at either end. */
 export const nextOf = (screen: StepScreenId): StepScreenId | null =>

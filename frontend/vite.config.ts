@@ -4,13 +4,31 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
 import { defineConfig, type PluginOption } from 'vite-plus'
+import { routePreloads } from './scripts/route-preloads'
 
 // Vitest only needs React: Start and nitro build the server, which no Vitest
 // test uses.
 const appPlugins = (): PluginOption[] => [
   // The Tailwind classes (`styles.css`, `ui/tokens.css`), before Start.
   tailwindcss(),
-  tanstackStart(),
+  // Import a route once, including its loader, pending UI and 404. Leaving
+  // any of those eager can pull the entire screen into the route tree.
+  tanstackStart({
+    router: {
+      codeSplittingOptions: {
+        defaultBehavior: [
+          [
+            'loader',
+            'pendingComponent',
+            'component',
+            'notFoundComponent',
+            'errorComponent',
+          ],
+        ],
+      },
+    },
+  }),
+  routePreloads(),
   nitro(),
   viteReact(),
   // The React Compiler memoizes every component and hook in the build.
@@ -21,6 +39,46 @@ const appPlugins = (): PluginOption[] => [
 ]
 
 export default defineConfig({
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            // Rolldown's codeSplitting replaces advancedChunks. Keep the Start
+            // client entry with the app: it imports the router instance.
+            codeSplitting: {
+              includeDependenciesRecursively: false,
+              minSize: 4096,
+              groups: [
+                {
+                  name: 'react',
+                  test: /node_modules\/(react|react-dom|scheduler)\//,
+                  priority: 30,
+                },
+                {
+                  name: 'tanstack',
+                  test: /node_modules\/(?:@tanstack\/(?:react-router|router-core|history|react-store|store|react-query|query-core)|seroval|seroval-plugins|cookie-es|use-sync-external-store)\//,
+                  tags: ['$initial'],
+                  priority: 20,
+                },
+                { name: 'startup', tags: ['$initial'], priority: 10 },
+                // Group by fan-out alone. A size filter can strand a dependency
+                // in a chunk that imports this one, breaking initialization.
+                { name: 'shared', minShareCount: 25, priority: 5 },
+                // Friends and the profile links in its navigation are read
+                // together. Keep their small route entries in one request.
+                {
+                  name: 'social',
+                  test: /\/routes\/(?:_owner\/(?:amigos\/[^/]+|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  includeDependenciesRecursively: true,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
   resolve: { tsconfigPaths: true },
   // resvg's WebAssembly goes into the share image's chunk as an asset
   // (`?inline`, `platform/year-in-review-image.ts`, #628): Vite only takes
