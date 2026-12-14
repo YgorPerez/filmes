@@ -7,7 +7,7 @@ import type { EngineServices } from '../runtime/Engine.ts'
 import type { Environment, EngineError } from '../runtime/EngineError.ts'
 import { listSessions } from '../sessions/directory.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
-import { claimedPeople, visibilityFor, type Viewer } from './diary.ts'
+import { claimedPeople, visibilityFor, type Viewer } from './visibility.ts'
 
 // Finding Perfis to follow (#929, map #919). The Feed searches the public Perfis by name or handle and, when it is
 // empty, suggests the Pessoas she shared a Sessão or a Casa with. Both read every Pessoa with her own Conta through

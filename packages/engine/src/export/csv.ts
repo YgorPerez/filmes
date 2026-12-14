@@ -6,7 +6,7 @@ import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { resolvePerson } from '../people/people.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { listGet } from '../social/lists.ts'
-import type { Viewer } from '../social/diary.ts'
+import type { Viewer } from '../social/visibility.ts'
 
 // CSV as Python's `csv.writer` writes it with the default `excel` dialect: fields joined by commas, a field quoted
 // only when it holds a comma, a quote or a line break (quotes doubled inside), and every row ended by "\r\n".

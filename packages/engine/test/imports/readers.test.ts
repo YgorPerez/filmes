@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import { readdirSync, readFileSync, rmSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
@@ -20,41 +20,39 @@ import {
   exportSource,
   importImdb,
   importNetflix,
-  createHousehold,
   exportMyData,
-  favoritesSet,
-  markEpisodes,
-  choiceSettingsSet,
-  personState,
   personVeto,
   presets,
   programRemove,
   programSave,
-  recommendSession,
-  recordSeenBatch,
   restoreMyData,
-  diaryAdd,
   listCreate,
   signIn,
-  subscribePush,
-  watchlistAdd,
   type RunOptions,
   importTrakt,
-  LETTERBOXD_RSS_KIND,
+  personSeen,
   personView,
-  reloadLetterboxd,
   reloadTrakt,
   removeImport,
-  resolvePerson,
-  storeImport,
   makeEngine,
   syncTrakt,
+  TRAKT_REVOKED,
   type Engine,
   type TraktConnection,
+  history as readHistory,
+  traktWatchEdit,
+  traktWatchRemove,
+  type HistoryItem,
+  type Outcome,
   importTvTime,
   Zip,
+  recommendSession,
   addToCollection,
+  createHousehold,
+  favoritesSet,
+  markEpisodes,
   stremioConnect,
+  subscribePush,
   exportFilmList,
   exportRatings,
   sendAllToTrakt,
@@ -64,6 +62,9 @@ import { ROOT, useFixture, type Fixture } from '../fixture.ts'
 import { RECORDINGS, recordFailure, recordingsCopy } from '../sources/support.ts'
 import { zipOf, type Member, unzipStored } from './zip.ts'
 import { titledCatalog } from '../titled-catalog.ts'
+import { watch } from '../social/watch.ts'
+import { createHash } from 'node:crypto'
+import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 
 describe('letterboxd', () => {
@@ -549,8 +550,6 @@ describe('readers', () => {
 })
 
 describe('restore', () => {
-  const VERA_CSV = readFileSync(join(ROOT, 'tests/fixture/imdb/vera.csv'))
-
   /** A new Conta and her own Pessoa, as the app runs her. */
   const signUp = async (fixture: Fixture, name: string) => {
     const result = await fixture.ok(
@@ -569,82 +568,13 @@ describe('restore', () => {
 
   type Conta = Awaited<ReturnType<typeof signUp>>
 
-  /** Ana's taste: a Veto, an elo weight, a Declarado, Notas and a Já visto of
-   * the rating screen, an IMDb import, a Programa, a film on her Lista do
-   * filmes, two episodes, two Favoritos, a Session, a phone and a Casa. */
-  const withTaste = async (fixture: Fixture, ana: Conta) => {
-    const { person, as, author } = ana
-    await fixture.ok(personVeto({ person, text: 'nunca mais', target: 'tt9000602', author }), {}, as)
-    await fixture.ok(choiceSettingsSet({ person, settings: { links: { cast: 0.25 } }, author }), {}, as)
-    await fixture.ok(
-      personState({
-        person,
-        text: 'adoro os filmes dela',
-        target: 'Q9000001',
-        reaction: 'love',
-        author,
-      }),
-      {},
-      as,
-    )
-    await fixture.ok(
-      recordSeenBatch({
-        person,
-        films: [{ film: 'tt9000101', rating: 8 }, { film: 'tt9000201' }],
-        author,
-      }),
-      {},
-      as,
-    )
-    await fixture.ok(
-      importImdb({
-        person,
-        original: 'ratings.csv',
-        content: new Uint8Array(VERA_CSV),
-        author,
-      }),
-      {},
-      as,
-    )
-    await fixture.ok(
-      programSave({
-        name: 'Sexta leve',
-        fields: { moods: ['leve'], noSad: true },
-        author,
-      }),
-      {},
-      as,
-    )
-    await fixture.ok(watchlistAdd({ person, film: 'tt9000701', author }), {}, as)
-    await fixture.ok(recommendSession({ attendees: [person], count: 3 }), {}, as)
-    await fixture.ok(markEpisodes({ person, show: VILA, upTo: 'tt9050712', author }), {}, as)
-    await fixture.ok(favoritesSet({ person, films: ['tt9000101', 'tt9000102'], author }), {}, as)
-    await fixture.ok(
-      subscribePush(person, {
-        endpoint: 'https://push.example/ana',
-        keys: { p256dh: 'BAnaKey', auth: 'anaAuth' },
-        device: 'Chrome no Android',
-      }),
-      {},
-      as,
-    )
-    await fixture.ok(createHousehold({ name: 'Casa da Ana' }), {}, as)
-    // An Escolha de grupo, as the Link da Sessão writes it (#415).
-    const file = `people/${person}.md`
-    fixture.docs.write(file, `${fixture.docs.read(file)}\n## Escolhas de grupo\n\n${GROUP_PICK}\n`)
-  }
-
-  const VILA = 'tt9050701'
-
-  const GROUP_PICK = '- 2026-11-19 · escolha de grupo 2026-11-19-ana · Comoventes (bittersweet) · tt9000101, tt9000201, tt9000301'
-
   const packageOf = async (fixture: Fixture, conta: Conta) => (await fixture.ok(exportMyData({ account: conta.account }))).content
 
   describe('restoreMyData', () => {
-    test('counts her own Diário and Listas apart from the other kinds (#926)', async () => {
+    test('counts her own Listas apart from the other kinds (#926)', async () => {
       const fixture = useFixture()
       const ana = await signUp(fixture, 'Ana')
-      for (const film of ['tt9000101', 'tt9000102']) await fixture.ok(diaryAdd({ film }), {}, ana.as)
+      for (const film of ['tt9000101', 'tt9000102']) await fixture.ok(watch(ana.person, { film }), {}, ana.as)
       await fixture.ok(listCreate({ title: 'Faróis' }), {}, ana.as)
       const zip = await packageOf(fixture, ana)
 
@@ -653,7 +583,6 @@ describe('restore', () => {
       expect(report.ignored).toEqual({
         sessions: 0,
         people: 0,
-        diary: 2,
         lists: 1,
         social: 0,
         households: 0,
@@ -686,22 +615,22 @@ describe('restore', () => {
       expect((await fixture.ok(presets(), {}, caio.as)).map((p) => p.name)).toEqual(['Noite com as crianças'])
     })
 
-    test('the whole restore is one change, by the Conta that restores', async () => {
+    test('her own package restores into her, and the Pessoas she kept stay out', async () => {
       const fixture = useFixture()
       const ana = await signUp(fixture, 'Ana')
-      await withTaste(fixture, ana)
+      await fixture.ok(personCreate({ name: 'Caio', author: ana.author }), {}, ana.as)
+      const caio = fixture.docs.read('people/caio.md')
       const zip = await packageOf(fixture, ana)
-      const beto = await signUp(fixture, 'Beto')
-      const changes = fixture.trackChanges()
 
-      await fixture.ok(restoreMyData({ account: beto.account, zip, author: beto.author }), {}, beto.as)
+      const report = await fixture.ok(restoreMyData({ account: ana.account, zip }), {}, ana.as)
 
-      expect(changes()).toEqual([
-        {
-          author: 'Beto <beto@example.org>',
-          message: 'restaurar pacote em beto: de ana',
-        },
-      ])
+      expect(report).toMatchObject({
+        person: 'ana',
+        from: 'ana',
+        sameAccount: true,
+        ignored: { people: 1 },
+      })
+      expect(fixture.docs.read('people/caio.md')).toBe(caio)
     })
 
     test('another Pessoa of the package never reaches another Pessoa here', async () => {
@@ -758,22 +687,6 @@ describe('trakt', () => {
      WHERE pessoa = 'teo' ORDER BY episodio_id`,
     )
 
-  // Trakt
-
-  // The Trakt import and removing an import (ticket #101), the Vitest twins
-  // of tests/test_trakt.py and tests/test_importar_remover.py. Teo's export
-  // comes from tests/fixture/trakt/. Where Python rebuilt the database, these
-  // reload the imports' Fatos (`reloadLetterboxd` then `reloadTrakt`, the
-  // loading steps of a rebuild). The RSS import is #100's: here Olga's feed
-  // is stored from the recording and loaded by her ZIP import.
-
-  const OLGA = join(ROOT, 'tests/fixture/letterboxd/olga')
-
-  const TMDB_ON: Vars = {
-    FILMES_TMDB_CHAVE: 'chave-de-teste',
-    FILMES_GRAVACOES: RECORDINGS,
-  }
-
   const fixtureFile = (name: string) => readFileSync(join(TRAKT, name))
 
   /** Teo's export, the files in a `trakt-export/` folder, as Trakt sends it. */
@@ -792,11 +705,6 @@ describe('trakt', () => {
       vars,
     )
 
-  const rebuild = (fixture: Fixture) =>
-    fixture.ok(Effect.andThen(reloadLetterboxd, reloadTrakt), {
-      FILMES_TMDB_CHAVE: undefined,
-    })
-
   describe('importTrakt', () => {
     test('a TMDB id two films share does not resolve', async () => {
       const fixture = useFixture()
@@ -813,67 +721,34 @@ describe('trakt', () => {
     })
   })
 
-  const olgaZip = () =>
-    zipOf(
-      ['diary.csv', 'ratings.csv', 'reviews.csv', 'watched.csv', 'watchlist.csv']
-        .filter((name) => existsSync(join(OLGA, name)))
-        .map((name) => [name, readFileSync(join(OLGA, name))] as const),
-    )
-
-  const olgaRatings = (fixture: Fixture) =>
-    traktQuery(fixture, "SELECT filme_id, data, fonte FROM notas WHERE pessoa = 'olga' ORDER BY data, filme_id")
-
-  /** Stores the recorded RSS as Olga's import and gives its file. */
-  const storeOlgaRss = (fixture: Fixture) => {
-    const feed = readFileSync(join(ROOT, 'tests/fixture/gravacoes/letterboxd/rss-olga_farol.xml'))
-    return fixture.ok(
-      Effect.gen(function* () {
-        const olga = yield* resolvePerson('olga')
-        return (yield* storeImport(olga, LETTERBOXD_RSS_KIND, 'https://letterboxd.com/olga_farol/rss/', feed, 'xml')).file
-      }),
-    )
-  }
-
-  const olgaFacts = (fixture: Fixture) =>
-    traktQuery(
-      fixture,
-      "SELECT fato_id FROM notas WHERE pessoa = 'olga' UNION ALL SELECT fato_id FROM ja_visto WHERE pessoa = 'olga' ORDER BY 1",
-    )
-
   describe('removeImport', () => {
-    test('removing the RSS leaves only the Fatos of the ZIP', async () => {
+    test("removing Trakt's last import takes all its Fatos", async () => {
       const fixture = useFixture()
-      await fixture.ok(personCreate({ name: 'Olga' }))
-      const rss = await storeOlgaRss(fixture)
-      const zip = (
-        await fixture.ok(
-          importLetterboxd({
-            person: 'olga',
-            original: 'letterboxd-olga.zip',
-            content: olgaZip(),
-            author: AUTHOR,
-          }),
-          TMDB_ON,
-        )
-      ).file
-      expect(await olgaRatings(fixture)).toContainEqual(['tt9000101', '2024-05-05', 'RSS do Letterboxd de Olga'])
+      const { file } = await fixture.ok(importZip(traktZip()))
+      await fixture.ok(personSeen({ person: 'teo', film: 'tt9000601' }))
 
-      const removed = await fixture.ok(removeImport({ file: rss, author: AUTHOR }), TMDB_ON)
+      const removed = await fixture.ok(
+        removeImport({
+          file: file.slice(file.lastIndexOf('/') + 1),
+          person: 'teo',
+          author: AUTHOR,
+        }),
+      )
 
-      expect(removed.person).toBe('olga')
-      expect(removed.removed).toMatchObject({
-        file: rss,
-        kind: 'letterboxd-rss',
+      expect(removed.removedFacts).toEqual({
+        ratings: 2,
+        seen: 1,
+        stated: 0,
+        watchlist: 0,
       })
-      expect(removed.removedFacts.ratings).toBeGreaterThanOrEqual(1)
-      expect(fixture.docs.exists(rss)).toBe(false)
-      expect(fixture.docs.exists(zip)).toBe(true)
-      expect((await fixture.ok(personView('olga'))).imports.map((i) => (i as { file: string }).file)).toEqual([zip])
-      expect(new Set((await olgaRatings(fixture)).map(([, , source]) => source))).toEqual(new Set(['Letterboxd de Olga']))
-      const facts = () => olgaFacts(fixture)
-      const after = await facts()
-      await rebuild(fixture)
-      expect(await facts()).toEqual(after)
+      expect((await fixture.ok(personView('teo'))).imports).toEqual([])
+      expect(fixture.docs.exists(file)).toBe(false)
+      expect(
+        await traktQuery(
+          fixture,
+          "SELECT filme_id, fonte FROM ja_visto WHERE pessoa = 'teo' UNION ALL SELECT filme_id, fonte FROM notas WHERE pessoa = 'teo'",
+        ),
+      ).toEqual([['tt9000601', 'conversa com o Dono']])
     })
 
     test('an outdated database is refused before anything changes', async () => {
@@ -979,6 +854,216 @@ describe('trakt', () => {
       const page = await fixture.ok(personImports('teo'))
       expect(page.imports.filter((i) => i.kind === 'trakt-api').map((i) => i.original)).toEqual(['conta conectada'])
       expect(page.trakt).toEqual({ ratings: 2, seen: 1, watchlist: 0 })
+    })
+  })
+
+  // Editing and deleting a watch her Trakt gave (#1745, map #1740): with her Trakt connected, the change is kept in her file
+  // and goes to Trakt (a Nota to /sync/ratings, a day and a delete to /sync/history), so its next read does not bring the
+  // watch back; when Trakt fails, the change stays. Trakt answers from recordings this test writes, never the network: a
+  // POST with no recording of its exact body is a failure.
+  describe('editing a watch her Trakt gave', () => {
+    const AUTHOR = { name: 'Teo', email: 'teo@example.org' }
+
+    /** Teo's Raw Export: O Farol de Areia seen on 2025-02-03 (play 1111111111) and rated 9, Maré Baixa rated 1. */
+    const withTeo = async (fixture: Fixture) => {
+      const file = (name: string) => readFileSync(join(ROOT, 'tests/fixture/trakt', name))
+      await fixture.ok(
+        importTrakt({
+          person: 'teo',
+          original: 'trakt.zip',
+          content: zipOf([
+            ['ratings-movies.json', file('ratings-movies.json')],
+            ['watched-history-1.json', file('watched-history-1.json')],
+          ]),
+          author: AUTHOR,
+        }),
+      )
+    }
+
+    type Post = { path: string; body: unknown; response: unknown }
+
+    /** Recordings of Trakt's answers to exactly these POSTs. */
+    const recordings = (posts: readonly Post[]) => {
+      const dir = mkdtempSync(join(tmpdir(), 'trakt-edit-'))
+      mkdirSync(join(dir, 'trakt'))
+      for (const { path, body, response } of posts) {
+        const hash = createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 12)
+        const kind = path.slice('/sync/'.length).replace('/', '-')
+        writeFileSync(join(dir, 'trakt', `post-${kind}-${hash}.json`), JSON.stringify({ request: { path, body }, response }))
+      }
+      return dir
+    }
+
+    const engineFor = (
+      fixture: Fixture,
+      dir: string,
+      token: string | null | typeof TRAKT_REVOKED = 'fixture-token',
+      connected = true,
+    ): Engine => {
+      const connection: TraktConnection = {
+        clientId: 'fixture',
+        accessToken: async () => token,
+        connected: async (person) => connected && person === 'teo',
+      }
+      return makeEngine({ ...fixture.vars, FILMES_GRAVACOES: dir }, { trakt: connection })
+    }
+
+    const using = async <A>(engine: Engine, task: (e: Engine) => Promise<A>) => {
+      try {
+        return await task(engine)
+      } finally {
+        await engine.dispose()
+      }
+    }
+
+    /** The output of a run that must succeed. */
+    const ok = async <A>(running: Promise<Outcome<A>>): Promise<A> => {
+      const done = await running
+      if (done.exitCode !== 0) throw new Error(JSON.stringify(done.output))
+      return done.output
+    }
+
+    const traktItems = (engine: Engine) =>
+      ok(engine.run(readHistory({ person: 'teo', viewer: 'teo' }))).then(({ items }) =>
+        items.filter((item) => item.source.kind === 'trakt'),
+      )
+
+    const farol = (items: readonly HistoryItem[]) => items.find((item) => item.title === 'O Farol de Areia')
+
+    const NONE_MISSING = { not_found: { movies: [] } }
+
+    test('a new day and Nota go to Trakt and stay in her Histórico', async () => {
+      const fixture = useFixture()
+      await withTeo(fixture)
+      const dir = recordings([
+        {
+          path: '/sync/history/remove',
+          body: { ids: [1111111111] },
+          response: { deleted: { movies: 1 }, ...NONE_MISSING },
+        },
+        {
+          path: '/sync/history',
+          body: {
+            movies: [
+              {
+                ids: { imdb: 'tt9000101' },
+                watched_at: '2025-03-01T12:00:00.000Z',
+              },
+            ],
+          },
+          response: { added: { movies: 1 }, ...NONE_MISSING },
+        },
+        {
+          path: '/sync/ratings',
+          body: {
+            movies: [
+              {
+                ids: { imdb: 'tt9000101' },
+                rating: 7,
+                rated_at: '2025-03-01T12:00:00.000Z',
+              },
+            ],
+          },
+          response: { added: { movies: 1 }, ...NONE_MISSING },
+        },
+      ])
+      const { result, after } = await using(engineFor(fixture, dir), async (engine) => {
+        const before = farol(await traktItems(engine))!
+        expect(before).toMatchObject({ day: '2025-02-03', rating: 9 })
+        const result = await ok(
+          engine.run(
+            traktWatchEdit({
+              person: 'teo',
+              id: before.id,
+              watched: '2025-03-01',
+              rating: 7,
+              author: AUTHOR,
+            }),
+          ),
+        )
+        // Her Trakt Fatos loaded again from her exports, as the app's start
+        // does: the edit is in her file and holds.
+        await ok(engine.run(reloadTrakt))
+        return { result, after: farol(await traktItems(engine)) }
+      })
+
+      expect(result).toEqual({ person: 'teo', id: after!.id, sent: true })
+      expect(after).toMatchObject({
+        day: '2025-03-01',
+        rating: 7,
+        editable: true,
+      })
+    })
+
+    test('a delete takes the play and the Nota out of Trakt', async () => {
+      const fixture = useFixture()
+      await withTeo(fixture)
+      const dir = recordings([
+        {
+          path: '/sync/history/remove',
+          body: { ids: [1111111111] },
+          response: { deleted: { movies: 1 }, ...NONE_MISSING },
+        },
+        {
+          path: '/sync/ratings/remove',
+          body: { movies: [{ ids: { imdb: 'tt9000101' } }] },
+          response: { deleted: { movies: 1 }, ...NONE_MISSING },
+        },
+      ])
+      const { result, items } = await using(engineFor(fixture, dir), async (engine) => {
+        const id = farol(await traktItems(engine))!.id
+        const result = await ok(engine.run(traktWatchRemove({ person: 'teo', id, author: AUTHOR })))
+        return { result, items: await traktItems(engine) }
+      })
+
+      expect(result.sent).toBe(true)
+      expect(farol(items)).toBeUndefined()
+      // Maré Baixa stays.
+      expect(items.length).toBeGreaterThan(0)
+    })
+
+    test('when Trakt fails, the change stays here with a warning', async () => {
+      const fixture = useFixture()
+      await withTeo(fixture)
+      const { result, after } = await using(engineFor(fixture, recordings([])), async (engine) => {
+        const id = farol(await traktItems(engine))!.id
+        const result = await ok(engine.run(traktWatchEdit({ person: 'teo', id, rating: 5, author: AUTHOR })))
+        return { result, after: farol(await traktItems(engine)) }
+      })
+
+      expect(result.sent).toBe(false)
+      expect(result.warnings).toEqual([expect.stringContaining('o envio ao Trakt falhou')])
+      expect(after).toMatchObject({ day: '2025-02-03', rating: 5 })
+    })
+
+    test('a refused grant asks her to reconnect and keeps the change', async () => {
+      const fixture = useFixture()
+      await withTeo(fixture)
+      const { result, items } = await using(engineFor(fixture, recordings([]), TRAKT_REVOKED), async (engine) => {
+        const id = farol(await traktItems(engine))!.id
+        const result = await ok(engine.run(traktWatchRemove({ person: 'teo', id, author: AUTHOR })))
+        return { result, items: await traktItems(engine) }
+      })
+
+      expect(result).toMatchObject({
+        sent: false,
+        warnings: [expect.stringContaining('reconecte o Trakt')],
+      })
+      expect(farol(items)).toBeUndefined()
+    })
+
+    test('without her Trakt connected, a Trakt watch is not hers to change', async () => {
+      const fixture = useFixture()
+      await withTeo(fixture)
+      const done = await using(engineFor(fixture, recordings([]), null, false), async (engine) => {
+        const id = farol(await traktItems(engine))!.id
+        return engine.run(traktWatchEdit({ person: 'teo', id, rating: 5, author: AUTHOR }))
+      })
+
+      expect(done.exitCode).not.toBe(0)
+      expect(done.output).toMatchObject({
+        error: { code: 'invalid_usage', reason: 'trakt_not_linked' },
+      })
     })
   })
 })

@@ -35,6 +35,47 @@ describe('person', () => {
       })
     })
 
+    test('seen gives the day watched, what she thought and "só eu"; edit changes them and keeps the factId', async () => {
+      const c = await connect(useFixture())
+      await person(c, { action: 'create', name: 'Ana', slug: 'ana' })
+
+      const today = await person(c, {
+        action: 'seen',
+        person: 'ana',
+        film: 'tt9000101',
+      })
+      const given = await person(c, {
+        action: 'seen',
+        person: 'ana',
+        film: 'tt9000601',
+        rating: '8/10',
+        watched: '2026-11-15',
+        text: 'Lindo.',
+        spoiler: true,
+        onlyMe: true,
+        seenBefore: true,
+      })
+      const edited = await person(c, {
+        action: 'edit',
+        person: 'ana',
+        edit: { kind: 'seen', id: given.seen.factId },
+        watched: null,
+        clear: ['text'],
+        onlyMe: false,
+      })
+
+      assert.equal(today.seen.watched, '2026-11-20')
+      assert.deepEqual(
+        [given.seen.watched, given.seen.text, given.seen.spoiler, given.seen.private, given.seen.rewatch],
+        ['2026-11-15', 'Lindo.', true, true, true],
+      )
+      assert.equal(edited.edited.factId, given.seen.factId)
+      assert.deepEqual(
+        [edited.edited.watched, edited.edited.text, edited.edited.private, edited.edited.rewatch],
+        [undefined, undefined, undefined, true],
+      )
+    })
+
     test('records a Já visto with a Nota out of 10; unseen leaves the film out', async () => {
       const c = await connect(useFixture())
 
@@ -251,17 +292,29 @@ describe('social', () => {
     }
   }
 
-  describe('the Diário on the MCP', () => {
-    test('each Conta reads only her own Diário', async () => {
+  describe('the Histórico on the MCP', () => {
+    test('another Pessoa’s Histórico shows only what her Perfil shows', async () => {
       const fixture = useFixture()
       const ana = await asAccount(fixture, 'ana', 'Ana')
-      await ana.mcp.ok('diary_add', { film: 'tt9000101' })
+      await ana.mcp.ok('person', {
+        action: 'seen',
+        person: ana.slug,
+        film: 'tt9000101',
+      })
+      await ana.mcp.ok('person', {
+        action: 'seen',
+        person: ana.slug,
+        film: 'tt9000102',
+        onlyMe: true,
+      })
       const beto = await asAccount(fixture, 'beto', 'Beto')
 
-      const diary = await beto.mcp.ok('diary_list')
+      const hers = await beto.mcp.ok('history', { person: ana.slug })
 
-      assert.equal(diary.handle, 'beto')
-      assert.deepEqual(diary.entries, [])
+      assert.deepEqual(
+        hers.items.map((item: { film: string }) => item.film),
+        ['tt9000101'],
+      )
     })
   })
 

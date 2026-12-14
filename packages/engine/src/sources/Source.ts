@@ -179,10 +179,8 @@ const readRecording = (
     return post ? field(answer, 'response') : read()
   })
 
-/** The `fetch` the sources call: the global one, unless an effect provides
- * another (tests do, so no test reaches the network). Plain `fetch`, not
- * `effect/http`'s HttpClient: that module is flagged unstable, and the lint
- * denies the warning. */
+/** The `fetch` the sources call: the global one, unless an effect provides another (tests do, so no test reaches the
+ * network). Plain `fetch`, not `effect/http`'s HttpClient: that module is flagged unstable, and the lint denies the warning. */
 export const Fetch = Context.Reference<typeof globalThis.fetch>('@filmes/engine/sources/Fetch', {
   defaultValue: () => globalThis.fetch,
 })
@@ -413,10 +411,8 @@ const brazilPriority = (offer: unknown) => {
   return typeof value === 'number' ? value : priority(offer)
 }
 
-/** The services of a `/watch/providers/movie?watch_region=BR` answer, the
- * most common in Brazil first (TMDB's Brazilian display priority), each
- * once: the ids under one name are one service, the most common's id with
- * the others as its aliases. */
+/** The services of a `/watch/providers/movie?watch_region=BR` answer, the most common in Brazil first (TMDB's Brazilian
+ * display priority), each once: the ids under one name are one service, the most common's id with the others as its aliases. */
 export const streamingServicesOf = (body: unknown): ReadonlyArray<StreamingService> => {
   const all = [...list(field(body, 'results'))]
     .sort((a, b) => brazilPriority(a) - brazilPriority(b))
@@ -706,6 +702,9 @@ export const traktRevokedWarning = (name: string) =>
 export interface TraktConnection {
   readonly clientId: string
   readonly accessToken: (person: string, signal: AbortSignal) => Promise<string | null | typeof TRAKT_REVOKED>
+  /** Whether she has her own account connected, without asking Trakt
+   * (#1741: her Trakt watches are hers to edit). Absent: never. */
+  readonly connected?: (person: string) => Promise<boolean>
 }
 
 export const TraktAccess = Context.Reference<TraktConnection | null>('@filmes/engine/sources/TraktAccess', {
@@ -718,17 +717,23 @@ const SKIPPED = Symbol('no Trakt consent')
 const failure = (reason: string) => new SourceFailure({ reason, transient: false })
 
 /** What a send posts: films, episodes or both, as Trakt's sync takes them. */
-interface TraktItems {
+export interface TraktItems {
   readonly movies?: ReadonlyArray<unknown>
+  readonly shows?: ReadonlyArray<unknown>
   readonly episodes?: ReadonlyArray<unknown>
+  /** History ids, each one play to remove (#1745). */
+  readonly ids?: ReadonlyArray<number | string>
 }
 
-/** The IMDb ids in Trakt's `not_found.movies` and `not_found.episodes`, or
- * `null` when the answer has neither list. */
+/** Where a send posts: an addition, or a removal (#1745). */
+export type TraktSyncPath = 'history' | 'ratings' | 'history/remove' | 'ratings/remove'
+
+/** The IMDb ids in Trakt's `not_found.movies`, `not_found.shows` and `not_found.episodes`, or `null` when the answer has
+ * none of the lists (a removal's `not_found.ids` counts as one). */
 const notFound = (response: unknown): ReadonlyArray<string> | null => {
   const missing = field(response, 'not_found')
-  const lists = [field(missing, 'movies'), field(missing, 'episodes')].filter(Array.isArray)
-  if (lists.length === 0) return null
+  const lists = [field(missing, 'movies'), field(missing, 'shows'), field(missing, 'episodes')].filter(Array.isArray)
+  if (lists.length === 0 && !Array.isArray(field(missing, 'ids'))) return null
   return lists.flat().flatMap((item: unknown) => {
     const imdb = field(field(item, 'ids'), 'imdb')
     return typeof imdb === 'string' ? [imdb] : []
@@ -768,7 +773,7 @@ export const guardTraktSend = <E, R>(
  * `TRAKT_REVOKED` when her grant was refused; otherwise the titles Trakt did
  * not find, which are a gap in its data and not a failure: the rest was
  * written. */
-export const writeTrakt = (kind: 'history' | 'ratings', body: TraktItems, connection: TraktConnection, person: string) =>
+export const writeTrakt = (kind: TraktSyncPath, body: TraktItems, connection: TraktConnection, person: string) =>
   Effect.gen(function* () {
     const transport = yield* Transport
     const { paths } = yield* Environment
@@ -786,7 +791,7 @@ export const writeTrakt = (kind: 'history' | 'ratings', body: TraktItems, connec
     const hash = createHash('sha256').update(json).digest('hex').slice(0, 12)
     const response = yield* transport.answer(
       TraktPROFILE,
-      `post-${kind}-${hash}`,
+      `post-${kind.replace('/', '-')}-${hash}`,
       Effect.gen(function* () {
         // Recheck consent before each attempt, including retries.
         const token = yield* tokenFor

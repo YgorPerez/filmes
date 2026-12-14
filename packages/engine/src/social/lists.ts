@@ -28,7 +28,7 @@ import {
   type Viewer,
   type ViewAs,
   type Visibility,
-} from './diary.ts'
+} from './visibility.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import type { FeedPerson } from './watched.ts'
 

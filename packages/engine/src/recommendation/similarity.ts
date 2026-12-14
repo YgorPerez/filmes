@@ -14,35 +14,33 @@ import { compareTuple, pySum } from '../compat/text.ts'
 // Vizinhos de gosto [taste neighbours] and the Nota prevista [predicted rating] (#174), Criticker's Probable Score
 // Indicator on public data.
 //
-// A Pessoa's neighbours are the `[taste_neighbors] k` users of the MovieLens sample (`notas_gosto_movielens`)
-// closest to her: the distance is the mean, over the films both rated, of the difference between the percentile of
-// her Nota on her scale and the percentile of the user's on his (`percentis_gosto_movielens`), each film weighted
-// by the Decaimento of her Nota (`decay.ts`), so her taste of today chooses them. Only users who rated at least
-// `min_shared` of her films count. Ties go to whoever shares more films, then to the lower user id. Each
-// neighbour's freshness is the mean Decaimento (`decay.ts`) of her Notas he shares: the Evidence of the neighbours
-// fades with it, as a Nota seed fades on the other paths.
+// A Pessoa's neighbours are the `[taste_neighbors] k` users of the MovieLens sample (`notas_gosto_movielens`) closest to
+// her: the distance is the mean, over the films both rated, of the difference between the percentile of her Nota on her
+// scale and the percentile of the user's on his (`percentis_gosto_movielens`), each film weighted by the Decaimento of her
+// Nota (`decay.ts`), so her taste of today chooses them. Only users who rated at least `min_shared` of her films count. Ties
+// go to whoever shares more films, then to the lower user id. Each neighbour's freshness is the mean Decaimento (`decay.ts`)
+// of her Notas he shares: the Evidence of the neighbours fades with it, as a Nota seed fades on the other paths.
 //
-// On a Candidate, the neighbours who rated it give its prediction: the mean of their percentiles, read back as a
-// Nota on her scale (`ratingAtPercentile`) and doubled to the 1 to 10 of the Cartaz. Fewer than `MIN_TASTE_RATERS`
-// give none. Her scale is the ruler's, so the same percentile is a higher Nota for someone who rates high.
+// On a Candidate, the neighbours who rated it give its prediction: the mean of their percentiles, read back as a Nota on her
+// scale (`ratingAtPercentile`) and doubled to the 1 to 10 of the Cartaz. One rater is enough (#1793): the confidence of a
+// prediction from fewer than `MIN_TASTE_RATERS` is low (`prediction-confidence.ts`), and only from `MIN_TASTE_RATERS` on do
+// they give Evidence or a bet. Her scale is the ruler's, so the same percentile is a higher Nota for someone who rates high.
 //
-// The prediction is then calibrated to her (#210, `prediction-calibration.ts`): on each film she rated, the
-// neighbours chosen without that film predict it, and a line from their percentile to hers corrects every
-// prediction. The Evidence keeps the neighbours' own percentile; the Nota prevista and its deviation are the
-// calibrated ones, and `raw` keeps the one before.
+// The prediction is then calibrated to her (#210, `prediction-calibration.ts`): on each film she rated, the neighbours
+// chosen without that film predict it (from `MIN_TASTE_RATERS` of them on, so one or two raters do not bend her line), and a
+// line from their percentile to hers corrects every prediction. The Evidence keeps the neighbours' own percentile; the Nota
+// prevista and its deviation are the calibrated ones, and `raw` keeps the one before.
 //
 // It reads `notas_vigentes`, so in `evaluate` it sees only the Notas before the cut, in the neighbours and in the
 // calibration, and `notas_gosto_movielens`, which `evaluate` shadows without its own sampled users.
 
 interface TasteNeighbor {
   readonly user: number
-  /** Mean difference of percentiles over the films shared, weighted by
-   * the Decaimento of her Notas, 0 to 1. */
+  /** Mean difference of percentiles over the films shared, weighted by the Decaimento of her Notas, 0 to 1. */
   readonly distance: number
   /** Films both rated. */
   readonly shared: number
-  /** The mean Decaimento of her Notas on those films, from the floor
-   * to 1. */
+  /** The mean Decaimento of her Notas on those films, from the floor to 1. */
   readonly freshness: number
 }
 
@@ -58,19 +56,16 @@ interface TastePrediction {
   readonly spread: number
   /** The mean number of films each shares with the Pessoa. */
   readonly overlap: number
-  /** The mean freshness of the raters: how much the Evidence keeps of
-   * its weight as her Notas age. */
+  /** The mean freshness of the raters: how much the Evidence keeps of its weight as her Notas age. */
   readonly freshness: number
-  /** The Nota prevista: `percentile` calibrated to her and read on her
-   * scale, 1 to 10. */
+  /** The Nota prevista: `percentile` calibrated to her and read on her scale, 1 to 10. */
   readonly value: number
   /** `percentile` read on her scale without the calibration, 1 to 10. */
   readonly raw: number
   /** The standard deviation of each neighbour's calibrated percentile
    * read on her scale, 1 to 10: how uncertain `value` is. */
   readonly deviation: number
-  /** How far the Calibração misses her own Notas, 1 to 10 (#1723): the
-   * same for every film of hers. */
+  /** How far the Calibração misses her own Notas, 1 to 10 (#1723): the same for every film of hers. */
   readonly residual: number
 }
 
@@ -122,8 +117,7 @@ interface UserSums {
   decay: number
 }
 
-/** Who is closer: by distance, then by more films shared, then by the
- * lower user id. */
+/** Who is closer: by distance, then by more films shared, then by the lower user id. */
 const closer = (
   a: Pick<TasteNeighbor, 'user' | 'distance' | 'shared'>,
   b: Pick<TasteNeighbor, 'user' | 'distance' | 'shared'>,
@@ -133,15 +127,13 @@ interface RatedComparison extends Comparison {
   readonly rating: number
 }
 
-/** Her taste neighbours, and the comparisons the calibration is fitted
- * on. */
+/** Her taste neighbours, and the comparisons the calibration is fitted on. */
 interface Neighbourhood {
   readonly neighbors: ReadonlyArray<TasteNeighbor>
   readonly comparisons: ReadonlyArray<RatedComparison>
 }
 
-/** Every user who shares `minShared` of her films or more, the closest
- * first, from his sums. */
+/** Every user who shares `minShared` of her films or more, the closest first, from his sums. */
 const ranked = (sums: ReadonlyMap<number, UserSums>, minShared: number): ReadonlyArray<TasteNeighbor> =>
   [...sums]
     .filter(([, { shared }]) => shared >= minShared)
@@ -153,10 +145,9 @@ const ranked = (sums: ReadonlyMap<number, UserSums>, minShared: number): Readonl
     }))
     .sort(closer)
 
-/** What the neighbours chosen without one of her films would have
- * predicted for it: the mean percentile of its `raters` among the closest
- * `k`, or `null` with fewer than `MIN_TASTE_RATERS`. Only its raters move
- * when it leaves: the others keep their place in `everyone`. */
+/** What the neighbours chosen without one of her films would have predicted for it: the mean percentile of its `raters`
+ * among the closest `k`, or `null` with fewer than `MIN_TASTE_RATERS`. Only its raters move when it leaves: the others keep
+ * their place in `everyone`. */
 const leftOut = (
   mine: OwnRating,
   raters: ReadonlyArray<SharedRating>,
@@ -198,8 +189,7 @@ const leftOut = (
   return chosen.length < MIN_TASTE_RATERS ? null : mean(chosen)
 }
 
-/** By neighbour, the decayed distance to `own` on the films both rated;
- * by film, the neighbours' ratings of it. */
+/** By neighbour, the decayed distance to `own` on the films both rated; by film, the neighbours' ratings of it. */
 const sharedRatings = (rows: ReadonlyArray<Row>, own: ReadonlyMap<string, OwnRating>) => {
   const sums = new Map<number, UserSums>()
   const byFilm = new Map<string, SharedRating[]>()
@@ -222,9 +212,8 @@ const sharedRatings = (rows: ReadonlyArray<Row>, own: ReadonlyMap<string, OwnRat
   return { sums, byFilm }
 }
 
-/** Per connection, by Pessoa and what she rated: `evaluate` ranks the
- * same Pessoa many times with the same Notas, on a connection of its own
- * that keeps no memo. */
+/** Per connection, by Pessoa and what she rated: `evaluate` ranks the same Pessoa many times with the same Notas, on a
+ * connection of its own that keeps no memo. */
 const found = new WeakMap<Connection, Map<string, Neighbourhood>>()
 
 /** The memo's name for a neighbourhood: the MovieLens sample is the
@@ -260,16 +249,14 @@ const tasteNeighbourhood = (
     found.set(db, cache)
     const cached = cache.get(key)
     if (cached !== undefined) return cached
-    // The pooled connections share it by the file (`Connection.memo`), so
-    // each of them does not read the sample again for the same Notas: on
-    // the real one, a second and a half (#1084).
+    // The pooled connections share it by the file (`Connection.memo`), so each of them does not read the sample again for
+    // the same Notas: on the real one, a second and a half (#1084).
     const result = yield* db.memo(memoName(key), neighbourhoodOf(db, own, k, min_shared))
     cache.set(key, result)
     return result
   })
 
-/** Her taste neighbours and the calibration's comparisons, from the
- * sample's ratings of the films she rated (`own`). */
+/** Her taste neighbours and the calibration's comparisons, from the sample's ratings of the films she rated (`own`). */
 const neighbourhoodOf = (
   db: Connection,
   own: ReadonlyMap<string, OwnRating>,
@@ -309,26 +296,22 @@ export interface PersonPredictionError {
   readonly meanAbsoluteError: number
 }
 
-/** Her prediction error by database file and all it depends on. The
- * Pessoa page reads it on each visit, on a connection of its own, and on
- * the real sample building her neighbourhood takes seconds. A rebuild
- * puts a new file in place, so the MovieLens sample is the file's; her
- * Notas, her scale, the weights and today are in the key. */
+/** Her prediction error by database file and all it depends on. The Pessoa page reads it on each visit, on a connection of
+ * its own, and on the real sample building her neighbourhood takes seconds. A rebuild puts a new file in place, so the
+ * MovieLens sample is the file's; her Notas, her scale, the weights and today are in the key. */
 const errors = new Map<string, PersonPredictionError | null>()
 /** Enough for every Pessoa of the house a few times over. */
 const MAX_ERRORS = 64
 
-/** The file's identity and its last change, so a file rebuilt or
- * replaced at the same path is another. */
+/** The file's identity and its last change, so a file rebuilt or replaced at the same path is another. */
 const fileVersion = (file: string): string => {
   const { dev, ino, size, mtimeNs } = statSync(file, { bigint: true })
   return [file, dev, ino, size, mtimeNs].join(':')
 }
 
-/** How far her calibrated Nota prevista is from her Nota, in points out
- * of 10, on average over the films she rated: each film scored with the
- * calibration fitted on the others, as `evaluate` scores a film the
- * calibration never saw. `file` is the database `db` reads. */
+/** How far her calibrated Nota prevista is from her Nota, in points out of 10, on average over the films she rated: each
+ * film scored with the calibration fitted on the others, as `evaluate` scores a film the calibration never saw. `file` is
+ * the database `db` reads. */
 export const personPredictionError = (
   db: Connection,
   file: string,
@@ -382,15 +365,14 @@ export interface Rater {
   readonly freshness: number
 }
 
-/** A Candidate's prediction from what its raters gave it, calibrated to
- * her, or `null` with too few raters or an empty scale. */
+/** A Candidate's prediction from what its raters gave it, calibrated to her, or `null` with no rater or an empty scale. */
 export const predict = (
   scale: RatingScale,
   calibration: PredictionCalibration,
   raters: ReadonlyArray<Rater>,
   residual = 0,
 ): TastePrediction | null => {
-  if (raters.length < MIN_TASTE_RATERS) return null
+  if (raters.length === 0) return null
   const percentiles = raters.map((r) => r.percentile)
   const percentile = mean(percentiles)
   const value = onHerScale(scale, calibrate(calibration, percentile))
@@ -410,11 +392,9 @@ export const predict = (
   }
 }
 
-/** How far the Calibração misses her own Notas (#1723): the root mean
- * square, on her 1 to 10, of the calibrated prediction of each film she
- * rated against twice her Nota, pulled toward `prior_deviation` as the
- * neighbours' deviation is (`prediction-confidence.ts`); 0 with no film
- * to measure it on. */
+/** How far the Calibração misses her own Notas (#1723): the root mean square, on her 1 to 10, of the calibrated prediction
+ * of each film she rated against twice her Nota, pulled toward `prior_deviation` as the neighbours' deviation is
+ * (`prediction-confidence.ts`); 0 with no film to measure it on. */
 const calibrationResidual = (
   scale: RatingScale,
   calibration: PredictionCalibration,
@@ -431,9 +411,8 @@ const calibrationResidual = (
   return Math.sqrt((n * mean(squares) + prior_raters * prior_deviation ** 2) / (n + prior_raters))
 }
 
-/** Her taste neighbours on the round's Candidates: her scale, her
- * Calibração, how many neighbours she has and, by film, those who rated
- * it. What `predictRatings` and the breakdown (#651) both read. */
+/** Her taste neighbours on the round's Candidates: her scale, her Calibração, how many neighbours she has and, by film,
+ * those who rated it. What `predictRatings` and the breakdown (#651) both read. */
 export interface RoundRaters {
   readonly scale: RatingScale
   readonly calibration: PredictionCalibration
@@ -481,10 +460,8 @@ export const roundRaters = (round: Round, person: string): Effect.Effect<RoundRa
 
 const predictions = new WeakMap<Round, Map<string, ReadonlyMap<string, TastePrediction>>>()
 
-/** What `person`'s taste neighbours say about each of the round's
- * Candidates they rated, by film id. Computed once per round and Pessoa:
- * the signal makes Evidence of it, the recommendation shows the predicted
- * rating. */
+/** What `person`'s taste neighbours say about each of the round's Candidates they rated, by film id. Computed once per round
+ * and Pessoa: the signal makes Evidence of it, the recommendation shows the predicted rating. */
 export const predictRatings = (round: Round, person: string): Effect.Effect<ReadonlyMap<string, TastePrediction>, SqliteError> =>
   Effect.gen(function* () {
     const ofRound = predictions.get(round) ?? new Map()
@@ -526,8 +503,7 @@ const readModels = (db: Connection) =>
     return models
   })
 
-/** One stored vector with its norm, or undefined when it does not fit its
- * model or has no length. */
+/** One stored vector with its norm, or undefined when it does not fit its model or has no length. */
 const toVector = (bytes: unknown, squaredScales: Float64Array | undefined, hasGenome: boolean): Vector | undefined => {
   if (!(bytes instanceof Uint8Array) || squaredScales?.length !== bytes.byteLength) return undefined
   const values = new Int8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -565,9 +541,8 @@ function* cosines(
   vectors: ReadonlyMap<string, Vector>,
   among: ReadonlySet<string> | undefined,
 ) {
-  // In the cosine, the two dequantization factors give scale² per dimension.
-  // The common 1/127 factor cancels against the norms. Fold the reference,
-  // scales and its norm together once, keeping the other vectors as int8.
+  // In the cosine, the two dequantization factors give scale² per dimension. The common 1/127 factor cancels against the
+  // norms. Fold the reference, scales and its norm together once, keeping the other vectors as int8.
   const query = Float64Array.from(reference.values, (value, i) => (value * reference.squaredScales[i]!) / reference.norm)
   for (const [id, film] of vectors) {
     if (id === referenceId || film.squaredScales !== reference.squaredScales || (among && !among.has(id))) continue
@@ -594,8 +569,7 @@ const plotEmbeddingCosines = (db: Connection, referenceId: string, among: Readon
     return reference ? cosines(referenceId, reference, vectors, among) : EMPTY
   })
 
-// Parecença [similarity] between a reference film and the others in the Catálogo (`recomendacao/parecenca.py`,
-// #67).
+// Parecença [similarity] between a reference film and the others in the Catálogo (`recomendacao/parecenca.py`, #67).
 //
 // Each source gives the pair (reference, film) a number from 0 to 1:
 //
@@ -627,8 +601,7 @@ const plotEmbeddingCosines = (db: Connection, referenceId: string, among: Readon
 // keywords, neighbours or a TMDB recommendation above 0, the same director, or a plot cosine above the configured
 // minimum comes in: genre and actors in common, alone, do not make a film similar.
 //
-// The tag means, the tag rarities and each film's vector norm are ready from the rebuild
-// (`banco/etapas/70_parecenca.py`).
+// The tag means, the tag rarities and each film's vector norm are ready from the rebuild (`banco/etapas/70_parecenca.py`).
 //
 // The order of everything summed is Python's: a pair's sources keep their insertion order (it feeds `pySum`), and
 // every query has a total `ORDER BY`.
@@ -666,8 +639,7 @@ export interface Pair {
   readonly sources: Map<SimilaritySource, number>
   /** Tag in common → its weight and citation, for the explanation. */
   readonly themes: Map<string, Theme>
-  /** TMDB keyword in common → its weight and citation (#1404): shown only
-   * by its label (`mainThemes`). */
+  /** TMDB keyword in common → its weight and citation (#1404): shown only by its label (`mainThemes`). */
   readonly keywords: Map<string, Theme>
   /** The reference's neighbour row, if the film is one. */
   neighbor: Neighbor | null
@@ -699,9 +671,8 @@ export const pairValue = (pair: Pair, weights: Weights['similar']['weight']): nu
   return total ? pySum(present.map(([source, v]) => weightOf(weights, source) * v)) / total : 0
 }
 
-/** The heaviest tags in common: (tag, citation), at most `count`
- * (`Par.temas_principais`). A TMDB keyword counts by its label, and one
- * `keywordLabel` gives none for never shows (#1404). */
+/** The heaviest tags in common: (tag, citation), at most `count` (`Par.temas_principais`). A TMDB keyword counts by its
+ * label, and one `keywordLabel` gives none for never shows (#1404). */
 export const mainThemes = (
   pair: Pair,
   keywordLabel: (keyword: string) => string | undefined,
@@ -715,8 +686,7 @@ export const mainThemes = (
   return [...themes].sort((a, b) => compareTuple([-a[1].weight, a[0]], [-b[1].weight, b[0]])).slice(0, count)
 }
 
-/** Ids as a JSON list, for `IN (SELECT value FROM json_each(?))`
- * (`lista_json`; membership only, so the order is free). */
+/** Ids as a JSON list, for `IN (SELECT value FROM json_each(?))` (`lista_json`; membership only, so the order is free). */
 const jsonList = (ids: Iterable<string>): string => JSON.stringify([...ids].sort())
 
 type Pairs = Map<string, Pair>
@@ -729,8 +699,7 @@ const RECOMMENDATION_DATA: ReadonlyArray<SimilaritySource> = [
   'tmdb_recommendations',
 ]
 
-/** Shared themes or neighbours, or the same director
- * (`_tem_algo_em_comum`). */
+/** Shared themes or neighbours, or the same director (`_tem_algo_em_comum`). */
 const hasSomethingInCommon = (pair: Pair): boolean =>
   RECOMMENDATION_DATA.some((source) => (pair.sources.get(source) ?? 0) > 0) || pair.director !== null
 
@@ -743,8 +712,7 @@ interface WithDataParams {
 
 const onlyMissing = ({ missing }: WithDataParams) => [missing]
 
-/** The films of a list that have data in a source (`_COM_DADO`), each
- * query with its own parameters. */
+/** The films of a list that have data in a source (`_COM_DADO`), each query with its own parameters. */
 const WITH_DATA: ReadonlyArray<{
   readonly source: SimilaritySource
   readonly sql: string
@@ -790,8 +758,7 @@ const WITH_DATA: ReadonlyArray<{
   },
 ]
 
-/** Limits a query to some films: `AND <column> IN (...)` and its
- * parameter, or nothing when every film counts. */
+/** Limits a query to some films: `AND <column> IN (...)` and its parameter, or nothing when every film counts. */
 interface Among {
   readonly ids: ReadonlySet<string> | undefined
   readonly sql: (column: string) => string
@@ -812,10 +779,9 @@ const amongOf = (films: Iterable<string> | undefined): Among => {
 
 /** How `measure` reads. */
 interface MeasureOptions {
-  /** Only for an order of the pairs by value (the Grade de sementes,
-   * #1557): skips the genome rows at or under the tag's mean, which add
-   * exactly 0. A pair can then list its sources in another order, so its
-   * value can differ in the last bit; the Parecido keeps Python's order. */
+  /** Only for an order of the pairs by value (the Grade de sementes, #1557): skips the genome rows at or under the tag's
+   * mean, which add exactly 0. A pair can then list its sources in another order, so its value can differ in the last bit;
+   * the Parecido keeps Python's order. */
   readonly forOrder?: boolean
 }
 
@@ -841,8 +807,7 @@ const withPlots = (
     return pairs
   })
 
-/** A source the reference has: the film with data in it and nothing in
- * common gets 0. */
+/** A source the reference has: the film with data in it and nothing in common gets 0. */
 const zeroWithoutCommon = (
   db: Connection,
   reference: string,
@@ -859,10 +824,8 @@ const zeroWithoutCommon = (
     }
   })
 
-/** The similarity of every film that has something in common with the
- * reference (`medir`), or only of the films `among` when given: each
- * film's pair is the same either way, and the limited one reads far fewer
- * rows. */
+/** The similarity of every film that has something in common with the reference (`medir`), or only of the films `among` when
+ * given: each film's pair is the same either way, and the limited one reads far fewer rows. */
 export const measure = (
   db: Connection,
   reference: string,
@@ -881,8 +844,7 @@ export const measure = (
       measured.set(filmId, created)
       return created
     }
-    // A source the reference has: the film with data in it and nothing in
-    // common gets 0.
+    // A source the reference has: the film with data in it and nothing in common gets 0.
     const present = new Map<SimilaritySource, boolean>([
       ['genome', yield* genome(db, reference, config, model, limit, pairOf, options)],
       ['movielens_tags', yield* tags(db, reference, config, limit, pairOf)],
@@ -909,8 +871,7 @@ const cited = (row: Row): Cited => ({
   date: textOrNull(row, 'data'),
 })
 
-/** The value ready for each tag in a source (`_por_tag`,
- * `tags_no_catalogo`). */
+/** The value ready for each tag in a source (`_por_tag`, `tags_no_catalogo`). */
 const byTag = (
   db: Connection,
   source: 'genoma' | 'tags_movielens',
@@ -930,19 +891,17 @@ const valueOf = (values: ReadonlyMap<string, number>, tag: string): number => {
   return value
 }
 
-/** A film's genome rows, or its Tags do modelo as genome rows (#390): the
- * model's from `min_confidence`, at `as_relevance`, with `modelo` 1. A film
- * has one or the other, never both. */
+/** A film's genome rows, or its Tags do modelo as genome rows (#390): the model's from `min_confidence`, at `as_relevance`,
+ * with `modelo` 1. A film has one or the other, never both. */
 const GENOME_ROWS = `
     SELECT filme_id, tag, relevancia, fonte, data, 0 AS modelo FROM genoma
     UNION ALL
     SELECT filme_id, tag, ?1 AS relevancia, NULL AS fonte, NULL AS data, 1 AS modelo
       FROM tags_do_modelo WHERE confianca >= ?2`
 
-/** `GENOME_ROWS` above each tag's mean, the only rows whose `common` is
- * above 0 (the mean `byTag` reads), for an order by value (#1557). The
- * `+` on the films keeps SQLite on the tag index: with every Candidato in
- * `among`, a lookup per film and tag read ten times the rows. */
+/** `GENOME_ROWS` above each tag's mean, the only rows whose `common` is above 0 (the mean `byTag` reads), for an order by
+ * value (#1557). The `+` on the films keeps SQLite on the tag index: with every Candidato in `among`, a lookup per film and
+ * tag read ten times the rows. */
 const GENOME_ROWS_ABOVE_MEAN = `
     SELECT g.filme_id, g.tag, g.relevancia, g.fonte, g.data, 0 AS modelo FROM genoma g
       JOIN tags_no_catalogo c ON c.fonte = 'genoma' AND c.tag = g.tag AND g.relevancia > c.valor
@@ -1047,16 +1006,14 @@ const tags = (
     const tf = yield* tagVector(db, reference)
     if (tf === null) return false
     const { vector, rarity, norm } = tf
-    // Only the reference's heaviest tags look for films; the product uses
-    // them all.
+    // Only the reference's heaviest tags look for films; the product uses them all.
     const search = new Set(
       [...vector.keys()]
         .sort((a, b) => compareTuple([-valueOf(vector, a), a], [-valueOf(vector, b), b]))
         .slice(0, config.movielens_tags),
     )
-    // The `+` keeps SQLite from looking up every (film, tag) pair of a
-    // vector of hundreds of tags: it reads each film's own tags instead
-    // (#1557), the same rows in the same order.
+    // The `+` keeps SQLite from looking up every (film, tag) pair of a vector of hundreds of tags: it reads each film's own
+    // tags instead (#1557), the same rows in the same order.
     const products = new Map<string, number>()
     const common = new Map<string, Array<readonly [Row, number]>>()
     for (const row of yield* db.all(
@@ -1088,11 +1045,9 @@ const tags = (
     return true
   })
 
-/** The TMDB keywords (#1404): between two films with no genome, the
- * cosine of their keyword vectors, each keyword weighted by its rarity
- * (`palavras_tmdb_no_catalogo`), a keyword or a film's norm ready from the
- * rebuild. A film with a genome reads the genome, as before, and stays out
- * of this source on either side. */
+/** The TMDB keywords (#1404): between two films with no genome, the cosine of their keyword vectors, each keyword weighted
+ * by its rarity (`palavras_tmdb_no_catalogo`), a keyword or a film's norm ready from the rebuild. A film with a genome reads
+ * the genome, as before, and stays out of this source on either side. */
 const keywords = (
   db: Connection,
   reference: string,
@@ -1133,12 +1088,10 @@ const keywords = (
     return true
   })
 
-/** "Of 412 who gave X 4+, 61% gave Y 4+" favours the film everyone loves.
- * With Y's base rate of 4+ (`altas_movielens`, #519), the pair reads the
- * lift: the share over that rate (#534). Without it, the similarity divides
- * both sides: both / sqrt(X's base × Y's base), with Y's base from the row
- * where it is the seed (without one, X's). Each measure is over its own
- * strongest neighbour. */
+/** "Of 412 who gave X 4+, 61% gave Y 4+" favours the film everyone loves. With Y's base rate of 4+ (`altas_movielens`,
+ * #519), the pair reads the lift: the share over that rate (#534). Without it, the similarity divides both sides: both /
+ * sqrt(X's base × Y's base), with Y's base from the row where it is the seed (without one, X's). Each measure is over its
+ * own strongest neighbour. */
 const neighbors = (
   db: Connection,
   reference: string,
@@ -1281,8 +1234,7 @@ const genres = (db: Connection, reference: string, pairs: Pairs): Effect.Effect<
     }
   })
 
-/** The Parecença from `reference` to each film of `among`, from 0 to 1; a
- * film with nothing in common gets 0. */
+/** The Parecença from `reference` to each film of `among`, from 0 to 1; a film with nothing in common gets 0. */
 export const similarityTo = (
   db: Connection,
   reference: string,

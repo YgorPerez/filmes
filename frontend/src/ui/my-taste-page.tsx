@@ -287,7 +287,7 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
       pending={data.pending}
       taste={data.taste}
       push={data.push}
-      profile={profile && <ProfileSwitch handle={profile.handle} open={profile.public} showWatched={profile.showWatched} notice={perfil} />}
+      profile={profile && <ProfileSwitch handle={profile.handle} open={profile.public} showHistory={profile.showHistory} notice={perfil} />}
       notice={feito}
       refusal={erro}
       spot={em}

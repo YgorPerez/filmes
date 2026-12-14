@@ -127,19 +127,14 @@ export const MY_DATA_RESTORE = {
   nothing: 'Nada novo: você já tem tudo o que o pacote traz.',
   fromOther: (from: string) => `O pacote é de outra conta (a Pessoa "${from}"); o gosto dessa Pessoa entra no seu.`,
   kept: (n: number) => (n === 1 ? '1 item que você já tem fica como está.' : `${n.toLocaleString('pt-BR')} itens que você já tem ficam como estão.`),
-  /** What stays out, each kind with why (#926): her own Diário and Listas
-   * are counted apart from the other Pessoas' files. */
+  /** What stays out, each kind with why (#926): her own Listas are counted apart from the other Pessoas' files; her Diário
+   * entries come back as watches (#1744). */
   ignored: {
     title: 'Fica de fora',
     sessions: (n: number) => `${count('Sessão', 'Sessões')(n)}: Sessões não voltam num pacote.`,
     people: (n: number) => `${count('Pessoa de que você cuidava', 'Pessoas de que você cuidava')(n)}: o gosto de cada uma é dela, não seu.`,
-    mine: (diary: number, lists: number) =>
-      `${[
-        diary > 0 ? count('entrada do seu Diário', 'entradas do seu Diário')(diary) : null,
-        lists > 0 ? count('Lista sua', 'Listas suas')(lists) : null,
-      ]
-        .filter((part) => part !== null)
-        .join(' e ')}: a restauração traz só o gosto. ${diary + lists === 1 ? 'Ela continua' : 'Elas continuam'} no ZIP.`,
+    mine: (lists: number) =>
+      `${count('Lista sua', 'Listas suas')(lists)}: a restauração traz só o gosto. ${lists === 1 ? 'Ela continua' : 'Elas continuam'} no ZIP.`,
     households: (n: number) =>
       `${count('arquivo das suas Casas', 'arquivos das suas Casas')(n)}: a Casa é de todos os membros, e quem está nela continua com ela.`,
     devices: (n: number) =>
@@ -449,8 +444,6 @@ export const PERSON = {
       return `${these} que deu para testar, a previsão errou ${rounded.toLocaleString('pt-BR')} ${points} em média.`
     },
     rate: 'Dar notas',
-    /** Her Diário (#593), beside Dar notas. */
-    diary: 'Diário',
     // The page's own title (#274, #1301): each app's card brings in and
     // takes away.
     import: 'Importar e exportar',
@@ -961,7 +954,7 @@ export const MODERATION = {
     open: 'Bloquear',
     title: (name: string) => `Bloquear ${name}?`,
     lead: (name: string) =>
-      `Você e ${name} deixam de ver o Perfil, o Diário e as Listas um do outro, e quem seguia quem deixa de seguir. Para desbloquear, vá em Amigos, Bloqueados. O Seguir não volta.`,
+      `Você e ${name} deixam de ver o Perfil, o Histórico e as Listas um do outro, e quem seguia quem deixa de seguir. Para desbloquear, vá em Amigos, Bloqueados. O Seguir não volta.`,
     confirm: 'Bloquear',
     sending: 'Salvando…',
   },
@@ -1025,9 +1018,10 @@ const TARGET_KINDS: Readonly<Record<string, { label: (name: string) => string; s
     label: (name) => `Perfil de ${name}`,
     subject: (name) => `o Perfil de ${name}`,
   },
+  // A watch that was an entry of the Diário keeps its target (#1744).
   diary: {
-    label: (name) => `Entrada do Diário de ${name}`,
-    subject: (name) => `a entrada do Diário de ${name}`,
+    label: (name) => `Vez no Histórico de ${name}`,
+    subject: (name) => `a vez no Histórico de ${name}`,
   },
   list: {
     label: (name) => `Lista de ${name}`,
@@ -1036,6 +1030,11 @@ const TARGET_KINDS: Readonly<Record<string, { label: (name: string) => string; s
   seen: {
     label: (name) => `Filme que ${name} viu`,
     subject: (name) => `o filme que ${name} viu`,
+  },
+  // An import day of her Histórico (#1747).
+  imports: {
+    label: (name) => `Dia de import de ${name}`,
+    subject: (name) => `o dia de import de ${name}`,
   },
   comment: {
     label: (name) => `Comentário de ${name}`,

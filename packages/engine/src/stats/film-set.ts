@@ -9,14 +9,15 @@ import { readPersonBySlug } from '../people/people.ts'
 import { AccountAccess } from '../runtime/Run.ts'
 import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
 import { readFilmList, readFilmLists, type FilmList } from '../social/lists.ts'
-import { visibilityFor, type SocialItem } from '../social/diary.ts'
+import { visibilityFor, type SocialItem } from '../social/visibility.ts'
 
-// The film set of the Estatísticas (#610, map #586): the period picks the films and the viewings a section counts,
-// and every section reads only that. All time, the films are her distinct Já vistos and the repeats every Reprise
-// she has. A year (#614) is her Assistidas of that year: the films are the distinct ones, and every viewing after a
-// film's first in the year is a repeat, so a Reprise of a film first seen before the year counts its runtime once
-// there. A Lista (#631) narrows either to its films. The public set (#630) leaves out what only her private Diário
-// entries give: those Assistidas, and the films only they make Já vistos.
+// The film set of the Estatísticas (#610, map #586): the period picks the films and the viewings a section counts, and every
+// section reads only that. All time, the films are her distinct Já vistos and the repeats every Reprise she has. A year
+// (#614) is her Assistidas of that year: the films are the distinct ones, and every viewing after a film's first in the year
+// is a repeat, so a Reprise of a film first seen before the year counts its runtime once there. A Lista (#631) narrows
+// either to its films. The public set (#630) leaves out what only her "só eu" watches give (an app watch's, #1742, a former
+// Diário entry's among them, or a Sessão's she hid, map #1740: `private_facts`): those Assistidas, and the films only they
+// make Já vistos.
 
 /** The period a stats page covers: all time or one calendar year. */
 export type StatsPeriod = 'all' | { readonly year: number }
@@ -30,7 +31,7 @@ export interface Viewing {
   readonly repeat: boolean
 }
 
-/** Who reads the set: she herself, or anyone (no private Diário entry). */
+/** Who reads the set: she herself, or anyone (no "só eu" watch). */
 export type StatsAudience = 'self' | 'public'
 
 export interface FilmSet {
@@ -62,8 +63,7 @@ export const IS_SHOW = `EXISTS (SELECT 1 FROM filmes s
 
 /** `?2` is 1 for the public set. */
 const SEEN = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
-  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM diary_entries
-    WHERE visibility = 'private'))
+  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM private_facts))
   AND ${NOT_SHOW} ORDER BY filme_id`
 
 const REPEATS = `SELECT filme_id FROM assistidas WHERE pessoa = ?1 AND reprise

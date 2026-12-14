@@ -34,11 +34,12 @@ import {
   parseModeration,
   profilePath,
   commentParam,
-  diaryEntryPath,
+  historyWatchPath,
   isReactionAnswer,
   parseReactionForm,
   reactionsHref,
   watchedPath,
+  watchPagePath,
 } from './person-action'
 import { listEdit, editOf } from './lists'
 import { moderationActionInput, reactionsInput } from '#/content/lists'
@@ -844,6 +845,10 @@ describe('csv-map', () => {
   describe('where the Moderação forms go back', () => {
     it('go back only to a page of the site that shows them', () => {
       expect(moderationBack(moderationFormForm({ voltar: '/u/beto' }))).toBe('/u/beto')
+      // A watch of the Histórico and an import day (#1747).
+      for (const voltar of ['/u/beto/historico/ja_visto%3A0123456789ab', '/u/beto/historico/letterboxd.2023-03-12'])
+        expect(moderationBack(moderationFormForm({ voltar }))).toBe(voltar)
+      expect(moderationBack(moderationFormForm({ voltar: '/u/beto/historico/x%2F%2Fhost' }))).toBe('/meu-gosto')
       expect(moderationBack(moderationFormForm({ voltar: '/meu-gosto' }))).toBe('/meu-gosto')
       expect(moderationBack(moderationFormForm({ voltar: '/operacoes' }))).toBe('/operacoes')
       for (const voltar of ['/u/ana/diario/2026-11-20-1', '/u/ana/lista/0a1b2c3d4e', '/u/ana/viu/tt9000101'])
@@ -989,6 +994,32 @@ describe('csv-map', () => {
       expect(parseReactionForm(reactionFormForm({ acao: 'curtir', voltar: '/' }))).toBeNull()
     })
 
+    it('takes any watch and an import day, from its own page (#1747)', () => {
+      const watch = watchPagePath('ana', {
+        id: 'ja_visto:0123456789ab',
+        target: 'seen:ana.tt9000101',
+      })
+      expect(watch).toBe('/u/ana/historico/ja_visto%3A0123456789ab')
+      expect(
+        watchPagePath('ana', {
+          id: 'diario:ana:x',
+          target: 'diary:2026-11-20-1',
+        }),
+      ).toBe('/u/ana/historico/2026-11-20-1')
+      expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo: 'seen:ana.tt9000101', voltar: watch }))).toEqual({
+        kind: 'heart',
+        target: 'seen:ana.tt9000101',
+        back: watch,
+      })
+      const day = historyWatchPath('ana', 'letterboxd.2023-03-12')
+      for (const alvo of ['imports:ana.letterboxd.2023-03-12', 'imports:ana.trakt.r2023-03-12'])
+        expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo, voltar: day }))).toEqual({ kind: 'heart', target: alvo, back: day })
+      for (const alvo of ['imports:ana', 'imports:ana.letterboxd.12-03-2023'])
+        expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo, voltar: day }))).toBeNull()
+      // A path with any other escape is no way back.
+      expect(parseReactionForm(reactionFormForm({ acao: 'curtir', alvo: 'list:x1', voltar: '/u/ana/%2F%2Fhost' }))).toBeNull()
+    })
+
     it('takes a film she watched as a target, from its page (#1682)', () => {
       const back = watchedPath('ana', 'tt9000101')
       expect(back).toBe('/u/ana/viu/tt9000101')
@@ -1016,7 +1047,7 @@ describe('csv-map', () => {
           at: 'comentarios',
         }),
       ).toBe('/u/ana/diario/1?reacao=pedido&comentario=2026-11-20-1#comentarios')
-      expect(diaryEntryPath('ana', '2026-11-20-1')).toBe('/u/ana/diario/2026-11-20-1')
+      expect(historyWatchPath('ana', '2026-11-20-1')).toBe('/u/ana/historico/2026-11-20-1')
       expect(isReactionAnswer('apagado')).toBe(true)
       expect(isReactionAnswer('x')).toBe(false)
       expect(commentParam('2026-11-20-1')).toBe('2026-11-20-1')

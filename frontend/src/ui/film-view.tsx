@@ -56,12 +56,14 @@ import {
   type StatementSide,
   type ShowDone,
   CHOICE_PATH,
+  watchPagePath,
 } from '#/content/person-action'
 import { FILM_RATING_ID, signInPath, titlePath, titleListsPath } from '#/content/paths'
 import { TextArea, TextField } from './ds/field'
 import { Sheet } from './ds/sheet'
 import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
 import { RatingScale } from './rating-scale'
+import { FilmWatchForm } from './film-watch'
 import { shortDate, dayAndMonth, BACK_TO_EXPLORE, excerpt } from './dates'
 import { QueryClientContext, useQuery, QueryClient } from '@tanstack/react-query'
 import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
@@ -102,23 +104,31 @@ const decimal = (n: number) =>
 
 const isYou = (who: string) => who === 'Você'
 
+/** Below this many raters, the taste neighbours give no Evidence and the
+ * Nota prevista a low confidence (`MIN_TASTE_RATERS`, #1793). */
+const FEW_RATERS = 3
+
 const BREAKDOWN = {
   title: 'Como chegamos nisso',
-  /** Once, at the end of the "previsto" line whose names open the panel
-   * (#1349): before, "(como?)" followed each name. */
+  /** Once, at the end of the "previsto" line whose names open the panel (#1349): before, "(como?)" followed each name. */
   how: 'como chegamos nisso?',
   /** After it, where it is said (the Cartaz's first card, #1405). */
   tap: 'Toque no nome.',
   open: (who: string, value: string) => `${who} ${value}: como chegamos nisso`,
-  raters: (raters: number, neighbors: number) => `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido deram nota a este filme.`,
-  spread: (who: string, min: number, median: number, max: number) => {
+  raters: (raters: number, neighbors: number) =>
+    `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido ${raters === 1 ? 'deu' : 'deram'} nota a este filme.`,
+  spread: (who: string, raters: number, { min, median, max }: { min: number; median: number; max: number }) => {
     const scale = isYou(who) ? 'Na sua escala' : `Na escala de ${who}`
+    if (raters === 1) return `${scale}, ela daria ${decimal(min)}.`
     return min === max
       ? `${scale}, todas dariam ${decimal(min)}.`
       : `${scale}, dariam de ${decimal(min)} a ${decimal(max)}; no meio, ${decimal(median)}.`
   },
-  shared: (who: string, films: number) =>
-    `Cada uma tem por volta de ${plural(Math.round(films), 'filme', 'filmes')} em comum com ${isYou(who) ? 'você' : who}.`,
+  shared: (who: string, raters: number, films: number) =>
+    `${raters === 1 ? 'Ela tem' : 'Cada uma tem'} por volta de ${plural(Math.round(films), 'filme', 'filmes')} em comum com ${isYou(who) ? 'você' : who}.`,
+  /** Below 3 raters (#1793), the Nota prevista still shows, less sure. */
+  few: (raters: number) =>
+    `Com ${raters === 1 ? 'uma pessoa só' : 'só duas pessoas'}, a confiança fica baixa: elas não dizem quanto as outras discordariam.`,
   steps: (raw: number, value: number) => `Antes da Calibração: ${decimal(raw)} · depois: ${decimal(value)}`,
   calibration: (who: string, films: number, shift: number) => {
     const theirs = isYou(who) ? 'Seus vizinhos' : `Os vizinhos de ${who}`
@@ -128,8 +138,7 @@ const BREAKDOWN = {
     if (shift >= 0.05) return `${theirs} dão notas mais baixas que ${than}: somamos ${decimal(shift)}.`
     return `Com ${plural(films, 'filme', 'filmes')} para comparar, a Calibração não mexe nesta nota.`
   },
-  /** How sure the Nota prevista is (#1702), and why: also how far the
-   * prediction misses her own Notas (#1723). */
+  /** How sure the Nota prevista is (#1702), and why: also how far the prediction misses her own Notas (#1723). */
   confidence: (who: string, confidence: number, deviation: number, margin: number, residual = 0) =>
     `Confiança: ${Math.round(confidence * 100)}%. É a chance de ${isYou(who) ? 'a sua nota' : `a nota de ${who}`} ficar a até ${margin.toLocaleString('pt-BR')} ${margin === 1 ? 'ponto' : 'pontos'} desta: sobe com mais vizinhos e quando eles concordam (as notas deles variam ${decimal(deviation)} para cima ou para baixo)${residual > 0 ? ` e cai quando a previsão erra ${isYou(who) ? 'as suas notas' : `as notas de ${who}`} (nos filmes ${isYou(who) ? 'a que você deu nota' : 'a que deu nota'}, ela erra ${decimal(residual)} em média).` : '.'}`,
   /** The safe score (#1702), the order of Explorar's Nota prevista. */
@@ -139,14 +148,7 @@ const BREAKDOWN = {
   failed: 'Não deu para carregar a conta agora.',
 } as const
 
-// "Como chegamos nisso" (#651): how a Presente's Nota prevista came about, under the "previsto" line of the Cartaz's
-// card and of the film sheet. How many taste neighbours rated the film, where they sit on her scale, the films they
-// share with her, the number before and after the Calibração, with what it does for her, and how sure the number is,
-// with its safe score (#1702). The neighbours are anonymous. Loaded when a name opens the panel: the engine stores
-// none of it.
-
-/** The panel's lines, for a breakdown already loaded. `who` is "Você"
- * or her name. */
+/** The panel's lines, for a breakdown already loaded. `who` is "Você" or her name. */
 function PredictionBreakdownPanel({ breakdown, who }: { breakdown: PredictionBreakdown; who: string }) {
   const { prediction } = breakdown
   return (
@@ -157,8 +159,9 @@ function PredictionBreakdownPanel({ breakdown, who }: { breakdown: PredictionBre
       ) : (
         <ul className="flex flex-col gap-xs text-evidence tabular-nums">
           <li>{BREAKDOWN.raters(breakdown.raters, breakdown.neighbors)}</li>
-          <li>{BREAKDOWN.spread(who, prediction.spread.min, prediction.spread.median, prediction.spread.max)}</li>
-          <li>{BREAKDOWN.shared(who, prediction.sharedFilms)}</li>
+          <li>{BREAKDOWN.spread(who, breakdown.raters, prediction.spread)}</li>
+          <li>{BREAKDOWN.shared(who, breakdown.raters, prediction.sharedFilms)}</li>
+          {breakdown.raters < FEW_RATERS && <li>{BREAKDOWN.few(breakdown.raters)}</li>}
           <li>{BREAKDOWN.steps(prediction.raw, prediction.value)}</li>
           <li>{BREAKDOWN.calibration(who, prediction.calibration.films, prediction.calibration.shift)}</li>
           <li>
@@ -239,12 +242,9 @@ type PredictedEntry = {
 
 const shownText = (entry: PredictedEntry) => noteWithConfidence(entry.text, entry.confidence)
 
-/** The "previsto" line where each name opens her panel below it: "previsto
- * · Você 8,3 · Iara 7,1 · como chegamos nisso? Toque no nome.", the last sentence on the
- * Cartaz's first card only (#1405). The
- * number is the app's reading, in the aisle light's ink, outside the
- * button (mark-ink never on a button); the invitation is said once, at the
- * end (#1349). */
+/** The "previsto" line where each name opens her panel below it: "previsto · Você 8,3 · Iara 7,1 · como chegamos nisso?
+ * Toque no nome.", the last sentence on the Cartaz's first card only (#1405). The number is the app's reading, in the aisle
+ * light's ink, outside the button (mark-ink never on a button); the invitation is said once, at the end (#1349). */
 function ExplainedPredicted({
   title,
   entries,
@@ -256,8 +256,7 @@ function ExplainedPredicted({
   entries: readonly PredictedEntry[]
   film: string
   load: LoadPredictionBreakdown
-  /** Ends in "Toque no nome."; on the Cartaz, the first card only
-   * (#1405). */
+  /** Ends in "Toque no nome."; on the Cartaz, the first card only (#1405). */
   invite?: boolean
 }) {
   const { shown, toggle } = useBreakdown(load)
@@ -303,14 +302,11 @@ const FRIENDS_WATCHED = {
   average: (n: number) => `Média dos amigos: ${ratingText(n)}`,
 } as const
 
-// "Em N Listas" and "Nos Favoritos de" (#1174, map #1173), on the film
-// page: the public Listas that hold the film, the ones of whom she follows
-// first, each a row to the Lista's page, with the way to all of them when
-// there are more; and the Pessoas who have the film among their Favoritos,
-// under the tabs Amigos (whom she follows) and Todos, each a link to her
-// Perfil. The engine already left out what she may not see. A part with
-// nothing does not show. The tabs are two radios and CSS, so they work
-// before the JavaScript, like the rest of the film page.
+// "Em N Listas" and "Nos Favoritos de" (#1174, map #1173), on the film page: the public Listas that hold the film, the ones
+// of whom she follows first, each a row to the Lista's page, with the way to all of them when there are more; and the
+// Pessoas who have the film among their Favoritos, under the tabs Amigos (whom she follows) and Todos, each a link to her
+// Perfil. The engine already left out what she may not see. A part with nothing does not show. The tabs are two radios and
+// CSS, so they work before the JavaScript, like the rest of the film page.
 
 type FilmSocialKind = 'film' | 'show'
 
@@ -353,8 +349,7 @@ export function FilmListRows({ title, lists }: { title?: string; lists: readonly
 const TAB =
   'flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-sm px-3 text-control-s text-fg-2 transition-colors duration-(--duration-state) hover:text-fg has-checked:bg-lifted has-checked:font-bold has-checked:text-fg has-focus-visible:outline-2 has-focus-visible:outline-brand-ink'
 
-/** Who has the film among the Favoritos, under Amigos and Todos; Amigos
- * opens first when she follows one of them. */
+/** Who has the film among the Favoritos, under Amigos and Todos; Amigos opens first when she follows one of them. */
 function FavoritedPeople({ favorites, kind }: { favorites: FavoritedBy; kind: FilmSocialKind }) {
   const name = useId()
   const { title, tabs, noFriends, more } = FILM_SOCIAL.favorites
@@ -405,10 +400,10 @@ function People({ label, people }: { label: string; people: FavoritedBy['everyon
   )
 }
 
-// "Amigos que viram" (#600, map #459), on the film page: the latest public Diário entry about the film of each Pessoa
-// she follows (`friendsWatched`), newest first, with her Nota, the day, the start of the Resenha (folded when it has
-// a Spoiler) and a link to the entry on her Perfil; then the average of their Notas, which the engine gives with 2 or
-// more.
+// "Amigos que viram" (#600, map #459), on the film page: the latest watch of the film the viewer sees in the Histórico of
+// each Pessoa she follows (`friendsWatched`, #1744), newest first, with her Nota, the day, the start of what she thought
+// (folded when it has a Spoiler) and a link to the watch's page (#1743: its own, the Perfil's Histórico has no anchor per
+// watch); then the average of their Notas, which the engine gives with 2 or more.
 //
 // The redesign (#990): the design system's tones; each friend's Nota as a number, the one she chose, so plain text,
 // not the app's amber.
@@ -438,7 +433,7 @@ function Friend({ friend }: { friend: FriendWatched }) {
     <li className="flex flex-col gap-1 border-t border-line py-3">
       <p className="text-caption text-fg-2">
         <AppLink
-          href={`/u/${person.handle}#diario-${entry.id}`}
+          href={watchPagePath(person.handle, entry)}
           className="inline-flex min-h-11 items-center text-control-m text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
         >
           {who}
@@ -466,17 +461,14 @@ function Writeup({ text, spoiler }: { text: string; spoiler: boolean }) {
   )
 }
 
-// The pieces of "Por que" that the Cartaz card and the film's sheet both
-// show: one line of Evidência and the Nota prevista line. Their own module,
-// so the card and the sheet do not import each other.
+// The pieces of "Por que" that the Cartaz card and the film's sheet both show: one line of Evidência and the Nota prevista
+// line. Their own module, so the card and the sheet do not import each other.
 
-/** Their names as the Cartaz says them: the Dono who looks is "Você"
- * (#277). */
+/** Their names as the Cartaz says them: the Dono who looks is "Você" (#277). */
 const namesOf = (people: readonly BillboardPerson[]) => BILLBOARD.names(people)
 
-/** One line of "Por que": the Força, then whose it is and the engine's
- * text, with the Fonte below. A line against the film (a Já visto) says
- * "pesa contra" after it, never read as a reason to like it (#272). */
+/** One line of "Por que": the Força, then whose it is and the engine's text, with the Fonte below. A line against the film
+ * (a Já visto) says "pesa contra" after it, never read as a reason to like it (#272). */
 export function BillboardEvidence({ line, people }: { line: BillboardLine; people: ReadonlyMap<string, BillboardPerson> }) {
   const who = line.people.flatMap((slug) => people.get(slug) ?? [])
   return (
@@ -514,16 +506,12 @@ type PredictedProps = {
   explain?: boolean
 }
 
-/** Each Presente's Nota prevista, in the people's order, under the title
- * of "Por que": "previsto · Ana 8,3 (84%) · Iara 7,1 (60%)", the numbers
- * in the aisle light's ink, each with how sure it is when the version kept
- * its spread (#1702). Her name carries the hint of how many taste neighbours back
- * it, when the version kept it; where the page gives a loader (#651), it
- * opens "Como chegamos nisso" instead, unless `explain` is off (the
- * Cartaz card, #1644). A Presente with no Nota prevista is
- * left out of the line (#263), and with nobody to name there is no line
- * (#1349): "ninguém de gosto parecido viu ainda" on every card said
- * nothing. */
+/** Each Presente's Nota prevista, in the people's order, under the title of "Por que": "previsto · Ana 8,3 (84%) · Iara 7,1
+ * (60%)", the numbers in the aisle light's ink, each with how sure it is when the version kept its spread (#1702). Her name
+ * carries the hint of how many taste neighbours back it, when the version kept it; where the page gives a loader (#651), it
+ * opens "Como chegamos nisso" instead, unless `explain` is off (the Cartaz card, #1644). A Presente with no Nota prevista is
+ * left out of the line (#263), and with nobody to name there is no line (#1349): "ninguém de gosto parecido viu ainda" on
+ * every card said nothing. */
 export function Predicted({ ratings, people, film, explain = true }: PredictedProps) {
   const { card } = BILLBOARD
   const load = usePredictionBreakdownLoader()
@@ -583,8 +571,7 @@ type EloLine = {
   readonly details?: ReadonlyArray<{ readonly text: string }>
 }
 
-/** The lines through no elo first, in their order, then one group per
- * elo, in the order of its strongest line (#1591). */
+/** The lines through no elo first, in their order, then one group per elo, in the order of its strongest line (#1591). */
 function byElo<L extends EloLine>(lines: readonly L[]) {
   const loose: L[] = []
   const groups = new Map<LineLink, L[]>()
@@ -614,11 +601,9 @@ function MoreLines({ label, children }: { label: string; children: ReactNode }) 
   )
 }
 
-/** A film's lines grouped by elo (#1591): the lines through no elo (the
- * neighbours, a Declarado, a Já visto) first, the strongest few with the
- * rest folded, then one group per elo, "Elenco · 2", each folding past its
- * first two. `render` draws a line as an `<li>`; `after` goes last in the
- * loose list (who has no Fato). */
+/** A film's lines grouped by elo (#1591): the lines through no elo (the neighbours, a Declarado, a Já visto) first, the
+ * strongest few with the rest folded, then one group per elo, "Elenco · 2", each folding past its first two. `render` draws
+ * a line as an `<li>`; `after` goes last in the loose list (who has no Fato). */
 function EloGroups<L extends EloLine>({
   lines,
   label,
@@ -712,9 +697,8 @@ type ShareButtonProps = {
 export function ShareButton({ url, title, text, icon, className }: ShareButtonProps) {
   const [state, setState] = useState<State>('ready')
   const copied = state === 'copied'
-  // "Copiado" takes the word's place on the button, in a cell as wide as
-  // the wider of the two, so the row around it does not move (#1238); the
-  // status says it for the screen reader.
+  // "Copiado" takes the word's place on the button, in a cell as wide as the wider of the two, so the row around it does not
+  // move (#1238); the status says it for the screen reader.
   return (
     <div className="flex flex-col gap-xs">
       <button type="button" aria-label={SHARE.label} className={className} onClick={async () => setState(await shareOrCopy({ title, text, url }))}>
@@ -744,9 +728,9 @@ export function ShareButton({ url, title, text, icon, className }: ShareButtonPr
 // engine already has and comes back to the page; with the JavaScript it posts by `fetch` (`ValidatedForm`), and the
 // Galeria's sheet keeps the answer in place (#990).
 //
-// The critique (#970): the first button fits where she is with the film (`leadOf`): on one she saw, "Registrar no
-// diário"; on one she has not, "Quero ver" (her Lista do filmes, #564), and once it is on a list of hers, "Nova
-// Sessão parecida com este". The Nota is one tap.
+// The critique (#970): the first button fits where she is with the film (`leadOf`): on one she saw, "Registrar que vi"; on
+// one she has not, "Quero ver" (her Lista do filmes, #564), and once it is on a list of hers, "Nova Sessão parecida com
+// este". The Nota is one tap.
 //
 // The redesign (#990): what she does most sits together under the head, within the thumb's reach on a phone: the
 // first button, the one velvet of the screen, across the width; the other one-tap actions in one row of compact
@@ -757,10 +741,10 @@ export function ShareButton({ url, title, text, icon, className }: ShareButtonPr
 // from the Nota, and with a Nota from 1 to 3 the Veto of the film. The same field sits under the Nota, open, while
 // she has a Nota and no Declarado; with one, it shows it with Editar.
 //
-// One ask at a time (#1592): after a low Nota the page asked why, what she thinks and Nunca mais at once, under
-// "Registrar no diário" still the velvet. Now "Quer dizer por quê?" comes alone, and "Nunca mais quer ver?" only once
-// she answered it or said "Agora não"; a rated film has no velvet first button, the Diário is one of the compact
-// ones. Without the JavaScript nothing can be dismissed, so the page shows both, as before.
+// One ask at a time (#1592): after a low Nota the page asked why, what she thinks and Nunca mais at once, under "Registrar
+// que vi" still the velvet. Now "Quer dizer por quê?" comes alone, and "Nunca mais quer ver?" only once she answered it or
+// said "Agora não"; a rated film has no velvet first button, "Registrar que vi" is one of the compact ones. Without the
+// JavaScript nothing can be dismissed, so the page shows both, as before.
 //
 // Back to the vote (#1648): opened from a vote's card, the velvet is "Voltar à votação", not "Nova Sessão parecida
 // com este", which would pull her out of the vote; what would have been first joins the row.
@@ -789,14 +773,15 @@ function FilmActionStatus({ notice, refusal, kind = 'film' }: { notice?: FilmNot
 /** The new Sessão with the film as its Parecido (of shows, for a show). */
 const similarPath = (film: string, kind: Kind) => `/sessoes/nova?parecido=${encodeURIComponent(film)}${kind === 'show' ? '&tipo=serie' : ''}`
 
-const diaryPath = (film: string) => `/diario?filme=${encodeURIComponent(film)}`
+// The Diário gave way to the Histórico (#1743): logging a watch is the
+// Nota with its day, just below: "Registrar que vi" (#1744).
+const WATCH_HREF = `#${FILM_RATING_ID}`
 
-/** The page's first button (#970): what fits a film she saw, one she
- * wants, one she has not met; none once she rated it (#1592), where the
- * Nota and what she says of it lead. */
-type Lead = 'diary' | 'want' | 'similar' | null
+/** The page's first button (#970): what fits a film she saw, one she wants, one she has not met; none once she rated it
+ * (#1592), where the Nota and what she says of it lead. */
+type Lead = 'watch' | 'want' | 'similar' | null
 
-const leadOf = (viewer: FilmPageViewer): Lead => (viewer.rating ? null : viewer.seen ? 'diary' : viewer.watchlist ? 'similar' : 'want')
+const leadOf = (viewer: FilmPageViewer): Lead => (viewer.rating ? null : viewer.seen ? 'watch' : viewer.watchlist ? 'similar' : 'want')
 
 /** Her Lista do filmes, not an import's: the page can take the film off
  * it (the engine's Fonte "filmes", or "filmes, por <slug>"). */
@@ -809,8 +794,7 @@ type Tap = {
   icon?: IconName
 } & ({ href: string; kind?: never; fields?: never } | { kind: string; fields?: Record<string, string>; href?: never })
 
-/** A compact outline button of the row: its own width, never the
- * screen's. */
+/** A compact outline button of the row: its own width, never the screen's. */
 const TAP_FACE = buttonClass({ variant: 'secondary', className: 'px-3.5' })
 
 function TapAction({ tap, action }: { tap: Tap; action: string }) {
@@ -855,11 +839,11 @@ function LeadAction({ film, kind, lead, action }: { film: string; kind: Kind; le
         )}
       </ValidatedForm>
     )
-  return lead === 'diary' ? (
-    <AppLink href={diaryPath(film)} className={primary}>
+  return lead === 'watch' ? (
+    <a href={WATCH_HREF} className={primary}>
       <Icon name="plus" size={20} />
-      {FILM_ACTIONS.logDiary}
-    </AppLink>
+      {FILM_ACTIONS.logWatch}
+    </a>
   ) : (
     <AppLink href={similarPath(film, kind)} className={primary}>
       {FILM_ACTIONS.similar[kind]}
@@ -867,8 +851,7 @@ function LeadAction({ film, kind, lead, action }: { film: string; kind: Kind; le
   )
 }
 
-/** "Quero ver" as one of the row's buttons, when the vote takes the
- * first place (#1648). */
+/** "Quero ver" as one of the row's buttons, when the vote takes the first place (#1648). */
 const WANT_TAP: Tap = {
   key: 'want',
   kind: 'quero-ver',
@@ -881,13 +864,13 @@ const WANT_TAP: Tap = {
 function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer, lead: Lead): Tap[] {
   return [
     ...(lead === null && leadOf(viewer) === 'want' ? [WANT_TAP] : []),
-    ...(lead === 'diary'
+    ...(lead === 'watch'
       ? []
       : [
           {
-            key: 'diary',
-            href: diaryPath(film),
-            label: FILM_ACTIONS.logDiary,
+            key: 'watch',
+            href: WATCH_HREF,
+            label: FILM_ACTIONS.logWatch,
             icon: 'plus',
           } as const,
         ]),
@@ -914,8 +897,7 @@ function tapsOf(film: string, kind: Kind, viewer: FilmPageViewer, lead: Lead): T
   ]
 }
 
-/** One "tirar o Veto" for each Veto on the film itself; vetoing comes
- * with a low Nota (#1542). */
+/** One "tirar o Veto" for each Veto on the film itself; vetoing comes with a low Nota (#1542). */
 function vetoTaps(viewer: FilmPageViewer): Tap[] {
   return viewer.vetoes
     .filter((v) => v.onFilm)
@@ -927,8 +909,7 @@ function vetoTaps(viewer: FilmPageViewer): Tap[] {
     }))
 }
 
-/** Her Nota, 1 to 10, in one tap; a change edits the current one in
- * place. */
+/** Her Nota, 1 to 10, in one tap; a change edits the current one in place. */
 function RatingForm({ action, rating }: { action: string; rating: FilmPageViewer['rating'] }) {
   return (
     <ValidatedForm submit={filmActionSubmit} values={{ acao: 'nota', substitui: rating ? rating.id : undefined }} action={action}>
@@ -953,18 +934,15 @@ type FilmActionsProps = {
   kind?: Kind
   /** What the last form did, under the buttons that did it. */
   status?: ReactNode
-  /** What the last form did: after a Nota, "Quer dizer por quê?" opens
-   * (#1542). */
+  /** What the last form did: after a Nota, "Quer dizer por quê?" opens (#1542). */
   notice?: FilmNotice
   /** Opened from a vote's card (#1648): its address, the first button. */
   vote?: string | null
 }
 
-/** What she does most with film (or show) `film`, for her: the first
- * button, the one-tap actions and her Nota, with what she says of it
- * under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and
- * Nunca mais are not here: seen is said with a Nota, and the Veto comes
- * with a low one. */
+/** What she does most with film (or show) `film`, for her: the first button, the one-tap actions and her Nota, with what she
+ * says of it under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and Nunca mais are not here: seen is said with a
+ * Nota, and the Veto comes with a low one. */
 function FilmActions({ film, viewer, kind = 'film', status, notice, vote = null }: FilmActionsProps) {
   const action = filmActionPath(film)
   const lead = vote === null ? leadOf(viewer) : null
@@ -988,16 +966,15 @@ function FilmActions({ film, viewer, kind = 'film', status, notice, vote = null 
       <div id={FILM_RATING_ID} className="flex scroll-mt-4 flex-col gap-3 pt-2">
         <RatingForm action={action} rating={viewer.rating} />
         {viewer.rating && <FilmWhy action={action} kind={kind} viewer={viewer} rating={viewer.rating.value} notice={notice} />}
+        {viewer.rating?.watch && <FilmWatchForm action={action} id={viewer.rating.id} watch={viewer.rating.watch} />}
       </div>
     </section>
   )
 }
 
-/** Under her Nota (#1542): the Declarado she wrote, with Editar, or the
- * field to write one, open; and right after a Nota, the same in the sheet
- * "Quer dizer por quê?", which closing skips. With a Nota from 1 to 3,
- * "Nunca mais quer ver?" comes after the why, answered or skipped, never
- * beside it (#1592). */
+/** Under her Nota (#1542): the Declarado she wrote, with Editar, or the field to write one, open; and right after a Nota,
+ * the same in the sheet "Quer dizer por quê?", which closing skips. With a Nota from 1 to 3, "Nunca mais quer ver?" comes
+ * after the why, answered or skipped, never beside it (#1592). */
 function FilmWhy({
   action,
   kind,
@@ -1038,9 +1015,8 @@ function FilmWhy({
   )
 }
 
-/** Each new Nota opens the sheet once; the answer that comes back from it
- * (a Declarado, a Veto) is another notice, which closes it. Set while
- * rendering, when what the page says changes, not in an effect. */
+/** Each new Nota opens the sheet once; the answer that comes back from it (a Declarado, a Veto) is another notice, which
+ * closes it. Set while rendering, when what the page says changes, not in an effect. */
 function useWhyAsk(notice: FilmNotice | undefined, rating: number, declared: ReturnType<typeof declaredOf>, vetoPending: boolean) {
   const shouldAsk = notice === 'nota' && declared === null
   const key = `${notice ?? ''}|${rating}|${declared?.id ?? ''}`
@@ -1091,8 +1067,7 @@ function WhyAskSheet({
   )
 }
 
-/** The Declarado she wrote, how it counts, and Editar, which opens the
- * form with it. */
+/** The Declarado she wrote, how it counts, and Editar, which opens the form with it. */
 function Declared({ action, kind, declared }: { action: string; kind: Kind; declared: NonNullable<ReturnType<typeof declaredOf>> }) {
   const side = sideOfReaction(declared.reaction)
   return (
@@ -1117,9 +1092,8 @@ function Declared({ action, kind, declared }: { action: string; kind: Kind; decl
   )
 }
 
-/** "Nunca mais quer ver?", after a Nota from 1 to 3: the Veto of the
- * film, with its reason, as the Nunca mais was (#400). In the sheet
- * (`onSkip`), the sheet's title asks it, and "Agora não" closes. */
+/** "Nunca mais quer ver?", after a Nota from 1 to 3: the Veto of the film, with its reason, as the Nunca mais was (#400). In
+ * the sheet (`onSkip`), the sheet's title asks it, and "Agora não" closes. */
 function VetoOffer({ action, kind, onSkip }: { action: string; kind: Kind; onSkip?: () => void }) {
   return (
     <ValidatedForm
@@ -1203,9 +1177,8 @@ function StatementForm({
   )
 }
 
-/** For, misto or against: a radio whose box is the whole 44px pill, the
- * chosen one in bold and with the check, never the colour alone, in the
- * one chosen look (`ds/chosen.ts`, #1423). */
+/** For, misto or against: a radio whose box is the whole 44px pill, the chosen one in bold and with the check, never the
+ * colour alone, in the one chosen look (`ds/chosen.ts`, #1423). */
 function Side({ value, defaultChecked, children }: { value: string; defaultChecked?: boolean; children: string }) {
   return (
     <label
@@ -1248,8 +1221,7 @@ function FilmLinks({ film, kind = 'film', trailer = null }: { film: string; kind
 const SHORTCUT =
   'inline-flex min-h-11 items-center rounded-sm px-2 text-control-s text-brand-ink no-underline underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
 
-/** The link to select by hand, while there is no JavaScript to share or
- * copy it. */
+/** The link to select by hand, while there is no JavaScript to share or copy it. */
 function ShareField({ url }: { url: string }) {
   return (
     <label className="flex basis-full flex-col gap-1 text-caption text-fg-2">
@@ -1263,9 +1235,8 @@ function ShareField({ url }: { url: string }) {
   )
 }
 
-/** Under the title: a shortcut to each section the page has, and
- * Compartilhar with the page's address (the system's sheet, or the copy
- * where the browser has none). */
+/** Under the title: a shortcut to each section the page has, and Compartilhar with the page's address (the system's sheet,
+ * or the copy where the browser has none). */
 function FilmShortcuts({
   sections,
   url,
@@ -1304,9 +1275,8 @@ function FilmShortcuts({
   )
 }
 
-/** Where her own part would be, for whoever has no Conta: Entrar, and
- * each thing an account does with the film, saying what it does; every one
- * leads to `/entrar` and back to this page (`back`, its path). */
+/** Where her own part would be, for whoever has no Conta: Entrar, and each thing an account does with the film, saying what
+ * it does; every one leads to `/entrar` and back to this page (`back`, its path). */
 function FilmSignIn({ back, kind }: { back: string; kind: 'film' | 'show' }) {
   const { signIn } = FILM_PAGE
   const href = signInPath(back)
@@ -1419,8 +1389,7 @@ function Offers({ group }: { group: ProviderGroup }) {
 //    what she thinks in words, the film series, the prizes and lists, the
 //    critics, the Ficha técnica (#570), and the film elsewhere.
 //
-// Nothing here needs the JavaScript: every action is a form that posts and comes back to the page (#473), every link
-// a link.
+// Nothing here needs the JavaScript: every action is a form that posts and comes back to the page (#473), every link a link.
 
 type FilmViewProps = {
   page: FilmPage
@@ -1442,9 +1411,8 @@ type FilmViewProps = {
   address?: string
   /** Nobody is logged in (#1175): the way in where her part would be. */
   visitor?: boolean
-  /** Opened from a Session (#1534): the night's actions (`top`), right
-   * under the head, and each Presente's Evidência (`people`), after "Por
-   * que". */
+  /** Opened from a Session (#1534): the night's actions (`top`), right under the head, and each Presente's Evidência
+   * (`people`), after "Por que". */
   session?: { top?: ReactNode; people?: ReactNode }
   /** Opened from a vote's card (#1648): its address, her first button. */
   vote?: string | null
@@ -1541,9 +1509,8 @@ function FilmView({
   )
 }
 
-/** Under the head: her part; for a visitor, the way in (#1175); and with
- * no viewer otherwise (the sheet of a read that had none), only what the
- * last action said. */
+/** Under the head: her part; for a visitor, the way in (#1175); and with no viewer otherwise (the sheet of a read that had
+ * none), only what the last action said. */
 function OwnPart({
   page,
   notice,
@@ -1559,8 +1526,7 @@ function OwnPart({
   return <FilmActionStatus notice={notice} refusal={refusal} kind={page.kind} />
 }
 
-/** Her part: what she does most with the film, then what the app knows
- * she did with it. */
+/** Her part: what she does most with the film, then what the app knows she did with it. */
 function ViewerPart({
   page,
   viewer,
@@ -1618,8 +1584,7 @@ function viewerFacts(viewer: FilmPageViewer): string[] {
   ]
 }
 
-/** Her reviews from the Letterboxd, each as her own text, without quotes
- * around it (#930). */
+/** Her reviews from the Letterboxd, each as her own text, without quotes around it (#930). */
 function Reviews({ statements }: { statements: FilmPageViewer['statements'] }) {
   const reviews = statements.filter((s) => s.kind === 'review')
   if (reviews.length === 0) return null
@@ -1635,9 +1600,8 @@ function Reviews({ statements }: { statements: FilmPageViewer['statements'] }) {
   )
 }
 
-/** "Por que pode ser para você" only while it reads as that, on a film she
- * has not seen and whose lines are all for it (#930): over a line that
- * weighs against, it is "O que o filmes sabe" (#1348). */
+/** "Por que pode ser para você" only while it reads as that, on a film she has not seen and whose lines are all for it
+ * (#930): over a line that weighs against, it is "O que o filmes sabe" (#1348). */
 const whyTitle = (viewer: FilmPageViewer) =>
   viewer.seen || viewer.rating || viewer.lines.some((line) => line.against) ? FILM_PAGE.whyNeutral : FILM_PAGE.why
 
@@ -1657,11 +1621,9 @@ function Line({ line }: { line: FilmPageViewer['lines'][number] }) {
 
 const lineKey = (line: FilmPageViewer['lines'][number]) => `${line.text}:${line.source ?? ''}`
 
-/** "Por que": her Nota prevista with how many back it, and every
- * Evidência line, or "sem fato", grouped by elo (#1591): the lines through
- * no elo first, then "Elenco · 2" and the others, each folding its rest in
- * a `<details>` that opens without JavaScript (#1086): every line is still
- * there, as "Página do filme" (#472) asks. */
+/** "Por que": her Nota prevista with how many back it, and every Evidência line, or "sem fato", grouped by elo (#1591): the
+ * lines through no elo first, then "Elenco · 2" and the others, each folding its rest in a `<details>` that opens without
+ * JavaScript (#1086): every line is still there, as "Página do filme" (#472) asks. */
 function WhyLines({ viewer }: { viewer: FilmPageViewer }) {
   const id = useId()
   const { lines } = viewer
@@ -1722,8 +1684,7 @@ function RelatedFilms({ heading, films }: { heading: string; films: ReadonlyArra
   )
 }
 
-/** Awards and curated lists, or the critics' score; nothing when the film
- * has none. */
+/** Awards and curated lists, or the critics' score; nothing when the film has none. */
 function Lines({ heading, lines }: { heading: string; lines: readonly string[] }) {
   const id = useId()
   if (lines.length === 0) return null
@@ -1741,9 +1702,8 @@ function Lines({ heading, lines }: { heading: string; lines: readonly string[] }
   )
 }
 
-/** The page while it loads (#990): its head, the first button, the
- * one-tap actions' rows, the Nota's ten cells and a section, in their
- * sizes, so nothing jumps when the film lands. */
+/** The page while it loads (#990): its head, the first button, the one-tap actions' rows, the Nota's ten cells and a
+ * section, in their sizes, so nothing jumps when the film lands. */
 function FilmViewSkeleton() {
   return (
     <div aria-busy="true" className="flex flex-col gap-8 font-ui">
@@ -1822,8 +1782,7 @@ function FilmViewSheet({
   )
 }
 
-/** What the sheet holds: the film, the skeleton while it comes, or why
- * there is none. */
+/** What the sheet holds: the film, the skeleton while it comes, or why there is none. */
 function SheetContent({ state, after }: { state: FilmSheetState; after: After }) {
   if (state.status === 'loading') return <FilmViewSkeleton />
   const page = state.status === 'ready' ? state.data.page : null
@@ -1840,14 +1799,12 @@ function NoFilm({ unknown }: { unknown: boolean }) {
   )
 }
 
-/** The routes of a title's own page, whose read-ahead an action in the
- * sheet makes old. */
+/** The routes of a title's own page, whose read-ahead an action in the sheet makes old. */
 const TITLE_ROUTES: ReadonlySet<string> = new Set(['/filme/$id/', '/serie/$id'])
 
-/** What an action in a film's sheet does with its answer: one that comes
- * back to the film stays in the sheet (`after`), which reads the film
- * again, and so does the film's own page when it opens next; the poster
- * under the sheet says what she just did (#1695). */
+/** What an action in a film's sheet does with its answer: one that comes back to the film stays in the sheet (`after`),
+ * which reads the film again, and so does the film's own page when it opens next; the poster under the sheet says what she
+ * just did (#1695). */
 function useFilmAnswer(id: string) {
   // Neither in a story or a test that renders the sheet alone.
   const client = useContext(QueryClientContext)
@@ -1868,8 +1825,7 @@ function useFilmAnswer(id: string) {
   return { after, onAnswer }
 }
 
-/** The sheet of film `id`, read by its query; an action's answer that
- * comes back to the film stays here. */
+/** The sheet of film `id`, read by its query; an action's answer that comes back to the film stays here. */
 export function GalleryFilmSheet({ id, kind, onClose }: { id: string; kind?: 'film' | 'show'; onClose: () => void }) {
   const query = useQuery(filmViewQuery(id))
   const { after, onAnswer } = useFilmAnswer(id)
@@ -1881,26 +1837,19 @@ export function GalleryFilmSheet({ id, kind, onClose }: { id: string; kind?: 'fi
   )
 }
 
-// The name page (#474), `/nome/<id>`: a director's, writer's or actor's
-// films, newest first or, by the switch, the most voted first: one list,
-// each film once with its roles (#1232). Each film links to its page (`/filme/<id>`) and carries the
-// Dono's Nota or Já visto. What she said of the name shows above, and her
-// elo weight on a role of it (#1300) only when it changes the name's films
-// for her, saying how (#1598), one short line per elo with "Mudar" on the
-// box's heading, so the films start higher (#1654). "Nova Sessão com <nome>" opens the
-// new Sessão with the name in "Com" (#650, #930), and the IMDb reads as on
-// the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the
-// design system in #992: the Sessão is the screen's one red button, the
-// order a segmented control, and each film a row the whole width. Since
-// #1368 each role opens as a shelf of its 6 newest films, with posters,
-// and the one list of them all is folded under "Todos os N filmes", which
-// a role's "Ver todos" opens. Since #1536 the name opens with her photo
-// from TMDB (her initials without one), her birth and the first lines of
-// her biography, the English one marked `lang="en"`. Anyone opens it
-// (#1633), as the film's page (#1175): a guest of the Link da Sessão taps a
-// name in a film's sheet and reads the Catálogo's part, with no Dono data,
-// no "Nova Sessão com" and no way back into the app; from a vote's card,
-// the way back is "Voltar à votação" (#1585), and Back comes to that card.
+// The name page (#474), `/nome/<id>`: a director's, writer's or actor's films, newest first or, by the switch, the most
+// voted first: one list, each film once with its roles (#1232). Each film links to its page (`/filme/<id>`) and carries the
+// Dono's Nota or Já visto. What she said of the name shows above, and her elo weight on a role of it (#1300) only when it
+// changes the name's films for her, saying how (#1598), one short line per elo with "Mudar" on the box's heading, so the
+// films start higher (#1654). "Nova Sessão com <nome>" opens the new Sessão with the name in "Com" (#650, #930), and the
+// IMDb reads as on the film page and the Cartaz: "7,4 IMDb · 28 mil votos". Redrawn on the design system in #992: the Sessão
+// is the screen's one red button, the order a segmented control, and each film a row the whole width. Since #1368 each role
+// opens as a shelf of its 6 newest films, with posters, and the one list of them all is folded under "Todos os N filmes",
+// which a role's "Ver todos" opens. Since #1536 the name opens with her photo from TMDB (her initials without one), her
+// birth and the first lines of her biography, the English one marked `lang="en"`. Anyone opens it (#1633), as the film's
+// page (#1175): a guest of the Link da Sessão taps a name in a film's sheet and reads the Catálogo's part, with no Dono
+// data, no "Nova Sessão com" and no way back into the app; from a vote's card, the way back is "Voltar à votação" (#1585),
+// and Back comes to that card.
 
 /** The fold of the whole list, which "Ver todos" opens. */
 const ALL_ID = 'todos-os-filmes'
@@ -1925,8 +1874,7 @@ export function NameScreen({
   page: NamePage | null
   /** The shelves' posters by film id (#1368). */
   covers?: Covers
-  /** Nobody is logged in (#1633): the Catálogo's part, with no Sessão to
-   * open and no way back into the app. */
+  /** Nobody is logged in (#1633): the Catálogo's part, with no Sessão to open and no way back into the app. */
   visitor?: boolean
 }) {
   return (
@@ -1946,8 +1894,7 @@ export function NameScreen({
 
 type Order = 'newest' | 'votes'
 
-/** The head: the way back, the name and her roles, what TMDB says of her
- * and, for a Dono, "Nova Sessão com" her. */
+/** The head: the way back, the name and her roles, what TMDB says of her and, for a Dono, "Nova Sessão com" her. */
 function NameHead({ page, visitor }: { page: NamePage; visitor: boolean }) {
   const roles = page.roles.map((role) => NAME_PAGE.roles[role.role])
   // From the film she came from, back to it (#1039).
@@ -2013,9 +1960,8 @@ const birthday = (date: string) =>
     timeZone: 'UTC',
   })
 
-/** The photo, or the initials, beside the birth line and the first lines
- * of the biography (#1536). Without anything from TMDB, the initials
- * alone. */
+/** The photo, or the initials, beside the birth line and the first lines of the biography (#1536). Without anything from
+ * TMDB, the initials alone. */
 function PersonPart({ name, person }: { name: string; person: NamePerson | null }) {
   const born =
     person !== null && (person.birthday !== null || person.placeOfBirth !== null)
@@ -2049,10 +1995,9 @@ function PersonPart({ name, person }: { name: string; person: NamePerson | null 
   )
 }
 
-/** Her Declarados on the name, and her elo weight on each of its roles
- * that changes its films for her (#1300, #1598): a role she rated a film
- * of the name in, said with how the weight moves her Nota. A weight on a
- * role she rated nothing in changes nothing here, and is not said. */
+/** Her Declarados on the name, and her elo weight on each of its roles that changes its films for her (#1300, #1598): a role
+ * she rated a film of the name in, said with how the weight moves her Nota. A weight on a role she rated nothing in changes
+ * nothing here, and is not said. */
 function NamePageViewerPart({ page, viewer }: { page: NamePage; viewer: NamePageViewer }) {
   const weights = viewer.links.flatMap(({ role, factor }) => {
     const rated = page.roles.find((r) => r.role === role)?.films.filter((f) => f.viewer?.rating != null).length ?? 0
@@ -2171,9 +2116,8 @@ function FilmsSection({ films, withRoles, byVotes }: { films: readonly FilmRoles
 const rolesText = (roles: FilmRoles['roles']) =>
   NAME_PAGE.rolesLine(roles.map(({ role, billing }) => (billing === null ? NAME_PAGE.roles[role].toLowerCase() : NAME_PAGE.billing(billing))))
 
-/** A row the whole width: the title links to the film's page, the
- * original under it, then her roles on it (when she has more than one on
- * the page), the year, the IMDb, the billing and the Dono's mark. */
+/** A row the whole width: the title links to the film's page, the original under it, then her roles on it (when she has more
+ * than one on the page), the year, the IMDb, the billing and the Dono's mark. */
 function FilmRow({ entry: { film, roles }, withRoles }: { entry: FilmRoles; withRoles: boolean }) {
   const details = [
     ...(film.year ? [String(film.year)] : []),
@@ -2225,13 +2169,12 @@ export function UnknownName() {
 }
 
 // The film page (#472), `/filme/<id>`, and a Série de TV's (#529), `/serie/<id>`: the room's canvas around `FilmView`
-// (#990), the same view the Galeria's sheet shows. The column is the phone's first, 16px gutters, the wide one from
-// 900px (#1290), and keeps the tab bar's room at the foot. Over it, the way back: to the page she came from in the
-// app (the Galeria, the Cartaz, a search), else to Explorar (#1039). Anyone opens it (#1175): a visitor reads the
-// Catálogo's part in the outside shell, with no way back into the app. Opened from a vote's card, the way back is
-// "Voltar à votação", to that card (#1585), for a guest too, and the velvet of her part says it too (#1648). An
-// action that comes back to the page stamps the film's poster in the Explorar she came from (#1695), which then reads
-// no page again.
+// (#990), the same view the Galeria's sheet shows. The column is the phone's first, 16px gutters, the wide one from 900px
+// (#1290), and keeps the tab bar's room at the foot. Over it, the way back: to the page she came from in the app (the
+// Galeria, the Cartaz, a search), else to Explorar (#1039). Anyone opens it (#1175): a visitor reads the Catálogo's part in
+// the outside shell, with no way back into the app. Opened from a vote's card, the way back is "Voltar à votação", to that
+// card (#1585), for a guest too, and the velvet of her part says it too (#1648). An action that comes back to the page
+// stamps the film's poster in the Explorar she came from (#1695), which then reads no page again.
 
 const MAIN = 'mx-auto flex w-full max-w-page flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
 
@@ -2246,16 +2189,13 @@ type FilmScreenProps = {
   done?: ShowDone
   /** The page's whole address, for its share button (#1175). */
   address?: string
-  /** Nobody is logged in (#1175): the Catálogo's part, with the way in,
-   * and no way back into the app. */
+  /** Nobody is logged in (#1175): the Catálogo's part, with the way in, and no way back into the app. */
   visitor?: boolean
 }
 
-/** The page, or the block that says the engine failed (`null`), with what
- * the last action did (`notice`) or why not (`refusal`); without `friends`
- * (not read, or the read failed), no "Amigos que viram"; without
- * `providers`, no "Onde assistir". A show's page (#529) takes what its last
- * marking did (`done`). */
+/** The page, or the block that says the engine failed (`null`), with what the last action did (`notice`) or why not
+ * (`refusal`); without `friends` (not read, or the read failed), no "Amigos que viram"; without `providers`, no "Onde
+ * assistir". A show's page (#529) takes what its last marking did (`done`). */
 export function FilmScreen({
   page,
   notice,
@@ -2300,9 +2240,8 @@ export function FilmScreen({
   )
 }
 
-/** An action's answer on title `id`'s page: the page goes to it as
- * always and, when it comes back to the title, the title's poster in the
- * Galerias the app holds says what she just did (#1695). */
+/** An action's answer on title `id`'s page: the page goes to it as always and, when it comes back to the title, the title's
+ * poster in the Galerias the app holds says what she just did (#1695). */
 function useStampOnAnswer(id: string | undefined) {
   // None in a story or a test that renders the page alone.
   const client = useContext(QueryClientContext)
@@ -2340,6 +2279,12 @@ export function UnknownFilm() {
   )
 }
 
+// The film's trailer played in place (#636): a button, "Ver o trailer", that only when tapped swaps in YouTube's
+// player from the nocookie host, playing at once (the tap is the gesture). Nothing of YouTube loads before it: no
+// thumbnail, no script. Fechar or Esc takes the player out and gives the focus back to the button; Esc there never
+// closes the sheet around it. "Abrir no YouTube" stays as a small link. Where no frame may load (`inPlace` false: the
+// MCP Apps view) or the address is not a YouTube video, it is that link only.
+
 const TRAILER = {
   /** The button that loads the player. */
   play: 'Ver o trailer',
@@ -2353,18 +2298,11 @@ const TRAILER = {
   youtube: 'Abrir no YouTube',
 } as const
 
-// The film's trailer played in place (#636): a button, "Ver o trailer", that only when tapped swaps in YouTube's
-// player from the nocookie host, playing at once (the tap is the gesture). Nothing of YouTube loads before it: no
-// thumbnail, no script. Fechar or Esc takes the player out and gives the focus back to the button; Esc there never
-// closes the sheet around it. "Abrir no YouTube" stays as a small link. Where no frame may load (`inPlace` false: the
-// MCP Apps view) or the address is not a YouTube video, it is that link only.
-
 const EMBED = 'https://www.youtube-nocookie.com/embed/'
 
 const ID = /^[\w-]+$/u
 
-/** The video of a YouTube watch link (the engine's, #289); `null` for any
- * other address. */
+/** The video of a YouTube watch link (the engine's, #289); `null` for any other address. */
 function youtubeId(trailer: string): string | null {
   let url: URL
   try {
@@ -2493,8 +2431,7 @@ type SessionFilmSheetProps = {
   dark?: boolean
   /** What the screen under the sheet keeps for Back from a name. */
   keep?: () => unknown
-  /** The sheet is a vote's card (#1585): "Abrir página" leads to a page
-   * that says "Voltar à votação". */
+  /** The sheet is a vote's card (#1585): "Abrir página" leads to a page that says "Voltar à votação". */
   vote?: boolean
 }
 
@@ -2557,8 +2494,7 @@ function SessionFilmSheetView({
   useOpenOn(section, ready)
   const top = <SheetTop actions={actions} film={ready ? page : null} />
   const people = <PresentesSection film={id} presentes={presentes} />
-  // What Back from a name, or from the film's page, opens again (#1534,
-  // #1585).
+  // What Back from a name, or from the film's page, opens again (#1534, #1585).
   const kept = (): KeptSheet => ({
     film: id,
     ...(section && { section }),
@@ -2627,9 +2563,8 @@ function SheetFilm({
   )
 }
 
-/** Above the film: the marks the Cartaz gives, then the trailer, played
- * in place as the swipe's sheet had it (#636); the page keeps its link
- * out, among the film elsewhere. */
+/** Above the film: the marks the Cartaz gives, then the trailer, played in place as the swipe's sheet had it (#636); the
+ * page keeps its link out, among the film elsewhere. */
 function SheetTop({ actions, film }: { actions?: ReactNode; film: { trailer: string | null; title: string } | null }) {
   const trailer = film?.trailer ?? null
   if (!actions && !trailer) return null
@@ -2653,8 +2588,7 @@ function NotesOf({ film }: { film: string }) {
 function useOpenOn(section: 'people' | undefined, ready: boolean) {
   useEffect(() => {
     if (section !== 'people' || !ready) return
-    // The sheet's body alone: a `scrollIntoView` took the header and its
-    // X off the top (#1590).
+    // The sheet's body alone: a `scrollIntoView` took the header and its X off the top (#1590).
     const frame = requestAnimationFrame(() => scrollSheetTo(document.getElementById(PEOPLE_SECTION_ID)))
     return () => cancelAnimationFrame(frame)
   }, [section, ready])
@@ -2663,9 +2597,8 @@ function useOpenOn(section: 'people' | undefined, ready: boolean) {
 /** The tab a sheet opens on: whoever looks, else the first. */
 const firstOf = (people: readonly BillboardPerson[]) => (people.find((p) => p.owner) ?? people[0])?.slug ?? null
 
-/** "Fatos de cada um": one tab per Presente, each with her Nota prevista
- * and every line of her Evidência, or that there is no Fato. The arrows
- * move between the tabs, as a tab list does. */
+/** "Fatos de cada um": one tab per Presente, each with her Nota prevista and every line of her Evidência, or that there is
+ * no Fato. The arrows move between the tabs, as a tab list does. */
 function PresentesSection({ film, presentes }: { film: string; presentes: SheetPresentes }) {
   const { people, sheet } = presentes
   const heading = useId()

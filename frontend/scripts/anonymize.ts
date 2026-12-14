@@ -12,7 +12,8 @@
 //   `conta-N@example.test`, in an order of its own: the fake Google of the
 //   e2e logs in as any of them. The words are drawn at random for each run
 //   and live only in memory: nothing prints or writes the mapping.
-// - What she wrote (`FreeText`): the Resenhas, the Comentários públicos,
+// - What she wrote (`FreeText`): what she thought of a watch (the Diário's
+//   Resenhas since #1744), the Comentários públicos,
 //   the text of Declarados, Relatos and Vetos, the Listas' titles,
 //   descriptions and notes, the request and the comments of a Session, a
 //   Denúncia's reason: "Texto de teste N.", the same text for the same
@@ -290,6 +291,9 @@ const DROPPED = ['push/', 'stremio/']
  * one. */
 const STATEMENT_TEXT = / · "(.*)"((?: · editado [0-9]{4}-[0-9]{2}-[0-9]{2})?)$/u
 const QUOTED = /(disse|segundo o Dono,) "([^"]*)"/gu
+/** What she thought of a watch, on a `## Já vistos` line (#1742), where
+ * the Diário's Resenhas went (#1744): a JSON string. */
+const WATCH_TEXT = / · achou ("(?:[^"\\]|\\.)*")/u
 
 export class Anonymizer {
   readonly identities: Identities
@@ -362,11 +366,17 @@ export class Anonymizer {
         ? rest
             .split('\n')
             .map((line) =>
-              line.replace(
-                STATEMENT_TEXT,
-                (_, said: string, edited: string) =>
-                  ` · "${this.free.fake(said)}"${edited}`,
-              ),
+              line
+                .replace(
+                  WATCH_TEXT,
+                  (_, said: string) =>
+                    ` · achou ${JSON.stringify(this.free.fake(JSON.parse(said) as string))}`,
+                )
+                .replace(
+                  STATEMENT_TEXT,
+                  (_, said: string, edited: string) =>
+                    ` · "${this.free.fake(said)}"${edited}`,
+                ),
             )
             .join('\n')
         : rest

@@ -32,30 +32,25 @@ import {
   unblock,
   type BlockedPerson,
   type FlagView,
-  DIARY_PAGE_SIZE,
-  diaryEntry,
-  diaryList,
-  profileWatched,
+  historyDay,
+  historyWatch,
   setProfilePublic,
-  setShowWatched,
-  socialCounts,
-  type DiaryEntryJson,
-  type DiaryList,
+  setShowHistory,
   type FavoriteJson,
+  type HistoryDay,
+  type HistoryItem,
   type ViewAs,
-  diaryAdd,
-  diaryEdit,
-  diaryRemove,
-  type DiaryRemoveResult,
   feed,
   FEED_PAGE_SIZE,
-  feedWatched,
   filmTileMeta,
-  watchedTarget,
+  socialCounts,
   type FeedItem,
-  type FeedPerson,
   type FilmTileMeta,
-  type WatchedMark,
+  history,
+  sessionWatchPrivacy,
+  traktWatchEdit,
+  traktWatchRemove,
+  type TraktWatchResult,
   publicWriteups,
   PUBLIC_REVIEWS_PAGE_SIZE,
   comment,
@@ -87,8 +82,8 @@ import type {
   FollowCommand,
   ModerationActionCommand,
   ProfileSwitchCommand,
-  ShowWatchedCommand,
-  DiaryCommand,
+  ShowHistoryCommand,
+  HistoryCommand,
   ReactionsCommand,
   HouseholdListCommand,
   LinkListCommand,
@@ -116,11 +111,13 @@ import {
   type ModerationAction,
   type ModerationNotice,
   type ModerationRefusal,
-  DIARY_PAGE_SIZE as FeedDIARY_PAGE_SIZE,
-  parseDiaryForm,
-  type DiaryNotice,
-  type DiaryPost,
-  type DiaryRefusal,
+  HISTORY_PATH,
+  parseHistoryForm,
+  type HistoryNotice,
+  type HistoryPost,
+  type HistoryRefusal,
+  type HistoryWarning,
+  type PersonAction,
   parseReactionForm,
   reactionsHref,
   type ReactionAnswer,
@@ -130,9 +127,9 @@ import {
   type ShowDone,
   type ShowMarking,
 } from '#/content/person-action'
-import { ACCOUNT_PAGE, DIARY_PATH, sessionLinkSearch, sessionLinkPath } from '#/content/paths'
-import type { Rater } from './people'
-import { cardsById, type WantedList, resolveSessionLink } from './session-link'
+import { ACCOUNT_PAGE, sessionLinkSearch, sessionLinkPath } from '#/content/paths'
+import { peopleFromEngine, type People } from './people'
+import { cardsById, resolveSessionLink, type WantedList } from './session-link'
 import { WANTED_COPY } from '#/ui/household-settings'
 import { shortDate } from '#/ui/dates'
 import { fromThisSite, serverEnv } from './server-env'
@@ -293,477 +290,6 @@ export async function appListEditor(owner: Owner, id: string) {
 
 /** A public Lista for the app. */
 export const appPublicList = (handle: string, id: string, viewer: string | null) => publicList(appEngine(), handle, id, viewer)
-
-// The Diário page (#593): the logged-in Dono's entries, newest first, and the one form route (`DIARY_SEND_PATH`) that
-// registers a film, edits an entry or removes one, as her own Pessoa (`diaryAdd`, `diaryEdit`, `diaryRemove`),
-// signing the commit. Server only.
-
-/** What the page and the form route need from the engine. */
-interface Diaries {
-  list(person: string, page: number): Promise<Outcome<DiaryList>>
-  /** Acts on her Diário as the Dono `owner`, who signs the commit. */
-  write(post: DiaryPost, owner: Rater): Promise<Outcome<DiaryEntryJson | DiaryRemoveResult>>
-}
-
-function diaryFromEngine(engine: Engine): Diaries {
-  return {
-    list: (person, page) =>
-      engine.run(
-        diaryList({
-          handle: person,
-          viewer: person,
-          page,
-          pageSize: FeedDIARY_PAGE_SIZE,
-        }),
-        { owner: person },
-      ),
-    write: (post, owner) => {
-      const author = { name: owner.name, email: owner.email }
-      const options = { owner: owner.person }
-      switch (post.kind) {
-        case 'add':
-          return engine.run(diaryAdd({ film: post.film, ...post.fields, author }), options)
-        case 'edit':
-          return engine.run(diaryEdit({ id: post.id, ...post.fields, author }), options)
-        case 'remove':
-          return engine.run(diaryRemove({ id: post.id, author }), options)
-      }
-    },
-  }
-}
-
-/** Her entries on `page`, or null when the engine cannot run (logged). */
-async function myDiaryPage(owner: Pick<Rater, 'person'>, diaries: Diaries, page: number): Promise<DiaryList | null> {
-  const list = await diaries.list(owner.person, page)
-  if (list.exitCode !== 0) {
-    logEngineError(list)
-    return null
-  }
-  return list.output
-}
-
-function feedRefusalOf(outcome: { output: ErrorOutput }): DiaryRefusal {
-  const { code } = outcome.output.error
-  if (code === 'invalid_usage') return 'pedido'
-  if (code === 'unknown_target' || code === 'not_found') return 'alvo'
-  logEngineError(outcome)
-  return failureOf(outcome)
-}
-
-const DONE: Record<DiaryPost['kind'], DiaryNotice> = {
-  add: 'registrado',
-  edit: 'editado',
-  remove: 'apagado',
-}
-
-/** The page again, with `params` and the page she was on. */
-function feedBack(params: Record<string, string>, page: number): Result {
-  const query = new URLSearchParams(params)
-  if (page > 1) query.set('pagina', String(page))
-  return destination(`${DIARY_PATH}?${query.toString()}`)
-}
-
-/** Where a refused post goes back: the form with the film or the entry it
- * held, unless what it named is gone. */
-function feedRefused(post: DiaryPost, why: DiaryRefusal): Result {
-  const keep: Record<string, string> = { erro: why }
-  if (why !== 'alvo' && post.kind === 'add') keep.filme = post.film
-  if (why !== 'alvo' && post.kind === 'edit') keep.editar = post.id
-  return feedBack(keep, post.page)
-}
-
-/** `POST /diario/enviar`: registers, edits or removes an entry of the
- * logged-in Dono's Diário, and goes back to the page saying what it did
- * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
- * site: the page gate does not cover this route. */
-async function diaryAction(request: DiaryCommand, owner: Rater | null, diaries: Diaries, origin: string | undefined): Promise<Result> {
-  const poster = authorize(request, owner, origin)
-  if (isResult(poster)) return poster
-  const post = parseDiaryForm(request.data)
-  if (post === null) return feedBack({ erro: 'pedido' }, 1)
-  const outcome = await diaries.write(post, poster)
-  if (outcome.exitCode !== 0) return feedRefused(post, feedRefusalOf(outcome))
-  return feedBack({ feito: DONE[post.kind] }, post.page)
-}
-
-const appDiaries = () => diaryFromEngine(appEngine())
-
-/** Her Diário's `page`, for the logged-in Dono. */
-export const appMyDiary = (owner: { person: string }, page: number) => myDiaryPage(owner, appDiaries(), page)
-
-/** The form route for the app: the logged-in Dono, the process's engine. */
-export const serveDiary = async (request: DiaryCommand) => {
-  const { owner, origin } = await identity(request.http)
-  return diaryAction(request, owner, appDiaries(), origin)
-}
-
-// The Feed page (#599, map #459): what the Pessoas she follows wrote in the Diário, the Listas they made or changed
-// (`feed`, #598) and the films their Sessões chose (#1681, map #1676), each with the poster of its film (of a Lista,
-// the first one's) and its Curtidas and comments (#1039); and under the timeline "Também viram" (`feedWatched`), what
-// each of them watched without a day, a row of posters each. The engine already passed every item through the
-// Visibilidade. Server only.
-
-/** An item's Curtidas and comments, as the viewer sees them. */
-export type FeedCounts = { readonly hearts: number; readonly comments: number }
-
-/** An item with the poster of its film, the Catálogo's Portuguese title
- * when it has one, and its counts when they could be read. */
-export type FeedCard = FeedItem & {
-  poster: string | null
-  counts?: FeedCounts
-}
-
-export type FeedScreenPage = {
-  items: readonly FeedCard[]
-  /** The `before` of the next page; null on the last. */
-  next: string | null
-}
-
-/** The item a Curtida or a comment is about: a Sessão pick's is her
- * watched mark of the film (#1678). */
-const targetOf = (item: FeedItem) =>
-  item.kind === 'diary' ? `diary:${item.entry.id}` : item.kind === 'list' ? `list:${item.list.id}` : watchedTarget(item.person.handle, item.pick.film)
-
-/** The counts of each item by target; none when the engine fails (logged),
- * the Feed showing without them. */
-async function feedCountsOf(engine: Engine, targets: readonly string[], viewer: string): Promise<ReadonlyMap<string, FeedCounts>> {
-  if (targets.length === 0) return new Map()
-  const outcome = await engine.run(socialCounts({ targets: [...targets], viewer }))
-  if (outcome.exitCode !== 0) {
-    logEngineError(outcome)
-    return new Map()
-  }
-  return new Map(outcome.output.map((c) => [c.target, { hearts: c.hearts, comments: c.comments }]))
-}
-
-const filmOf = (item: FeedItem) => (item.kind === 'diary' ? item.entry.film : item.kind === 'list' ? item.list.preview[0]?.film : item.pick.film)
-
-async function tileMetaById(engine: Engine, ids: readonly string[]): Promise<ReadonlyMap<string, FilmTileMeta>> {
-  if (ids.length === 0) return new Map()
-  const tiles = await engine.run(filmTileMeta(ids))
-  return new Map(tiles.exitCode === 0 ? tiles.output.map((t) => [t.id, t]) : [])
-}
-
-/** A page of `viewer`'s Feed after `before`; null when the engine cannot
- * run. */
-async function feedPage(engine: Engine, viewer: string, before?: string, limit = FEED_PAGE_SIZE): Promise<FeedScreenPage | null> {
-  const page = await engine.run(feed({ viewer, limit, ...(before !== undefined && { before }) }))
-  if (page.exitCode !== 0) {
-    logEngineError(page)
-    return null
-  }
-  const { items } = page.output
-  const films = items.flatMap((item) => filmOf(item) ?? [])
-  const [cards, counts] = await Promise.all([tileMetaById(engine, films), feedCountsOf(engine, items.map(targetOf), viewer)])
-  return {
-    next: page.output.next,
-    items: items.map((item): FeedCard => {
-      const film = filmOf(item)
-      const card = film === undefined ? undefined : cards.get(film)
-      const poster = card?.poster ?? null
-      const count = counts.get(targetOf(item))
-      const extra = { poster, ...(count && { counts: count }) }
-      if (item.kind === 'list') return { ...item, ...extra }
-      if (item.kind === 'session')
-        return {
-          ...item,
-          pick: { ...item.pick, title: card?.title ?? item.pick.title },
-          ...extra,
-        }
-      return {
-        ...item,
-        entry: { ...item.entry, title: card?.title ?? item.entry.title },
-        ...extra,
-      }
-    }),
-  }
-}
-
-/** A film of "Também viram" or of the Perfil's "Já viu": the mark, its
- * poster and, when someone reacted to it, its Curtidas and comments. */
-export type WatchedCard = WatchedMark & {
-  poster: string | null
-  counts?: FeedCounts
-}
-
-/** One row of "Também viram": whose, her newest films and how many she
- * has in all. */
-export type WatchedRow = {
-  person: FeedPerson
-  films: readonly WatchedCard[]
-  total: number
-}
-
-/** Her marks with their posters and counts; without them where the engine
- * could not give them (logged). */
-async function watchedCards(
-  engine: Engine,
-  marks: ReadonlyArray<{ handle: string; films: readonly WatchedMark[] }>,
-  viewer: string | null,
-): Promise<WatchedCard[][]> {
-  const films = [...new Set(marks.flatMap((m) => m.films.map((f) => f.film)))]
-  const targets = marks.flatMap((m) => m.films.map((f) => watchedTarget(m.handle, f.film)))
-  const [covers, counts] = await Promise.all([
-    films.length === 0
-      ? null
-      : engine.run(filmCovers({ films })).then((outcome) => {
-          if (outcome.exitCode === 0) return outcome.output
-          logEngineError(outcome)
-          return null
-        }),
-    viewer === null ? new Map<string, FeedCounts>() : feedCountsOf(engine, targets, viewer),
-  ])
-  return marks.map((m) =>
-    m.films.map((film): WatchedCard => {
-      const count = counts.get(watchedTarget(m.handle, film.film))
-      return {
-        ...film,
-        poster: covers?.[film.film] ?? null,
-        ...(count &&
-          (count.hearts > 0 || count.comments > 0) && {
-            counts: count,
-          }),
-      }
-    }),
-  )
-}
-
-/** The first rows of `viewer`'s "Também viram"; none when the engine
- * cannot run (logged), the Feed showing without them. */
-async function watchedRows(engine: Engine, viewer: string): Promise<WatchedRow[]> {
-  const page = await engine.run(feedWatched({ viewer }))
-  if (page.exitCode !== 0) {
-    logEngineError(page)
-    return []
-  }
-  const { rows } = page.output
-  const cards = await watchedCards(
-    engine,
-    rows.map((row) => ({ handle: row.person.handle, films: row.films })),
-    viewer,
-  )
-  return rows.map((row, at) => ({
-    person: row.person,
-    films: cards[at] ?? [],
-    total: row.total,
-  }))
-}
-
-/** The Feed for the app. */
-export const appFeedPage = (viewer: string, before?: string) => feedPage(appEngine(), viewer, before)
-
-/** "Também viram" for the app. */
-export const appWatchedRows = (viewer: string) => watchedRows(appEngine(), viewer)
-
-// The Resenhas tab of Amigos (#1680, map #1676): the public entries of the Diário with a Resenha, from anyone whose
-// Perfil she sees (`publicWriteups`, #1679), "Populares da semana" first. Each comes as a Feed card, with the poster
-// of its film, the Catálogo's Portuguese title and its Curtidas and comments, so the tab looks like the Feed. Server
-// only.
-
-/** An entry with a Resenha as the Feed shows an entry, and whether it is
- * among "Populares da semana". */
-export type WriteupCard = Extract<FeedCard, { kind: 'diary' }> & {
-  popular: boolean
-}
-
-export type WriteupsScreenPage = {
-  items: readonly WriteupCard[]
-  /** The `cursor` of the next page; null on the last. */
-  next: string | null
-}
-
-/** A page of the Resenhas `viewer` sees after `cursor`; null when the
- * engine cannot run. */
-async function writeupsPage(engine: Engine, viewer: string, cursor?: string, limit = PUBLIC_REVIEWS_PAGE_SIZE): Promise<WriteupsScreenPage | null> {
-  const page = await engine.run(publicWriteups({ viewer, limit, ...(cursor !== undefined && { cursor }) }))
-  if (page.exitCode !== 0) {
-    logEngineError(page)
-    return null
-  }
-  const cards = await cardsById(
-    engine,
-    page.output.items.map((item) => item.entry.film),
-  )
-  return {
-    next: page.output.next,
-    items: page.output.items.map((item): WriteupCard => {
-      const card = cards.get(item.entry.film)
-      return {
-        kind: 'diary',
-        at: item.at,
-        person: item.person,
-        entry: { ...item.entry, title: card?.title ?? item.entry.title },
-        poster: card?.poster ?? null,
-        counts: { hearts: item.hearts, comments: item.comments },
-        popular: item.popular,
-      }
-    }),
-  }
-}
-
-/** The Resenhas for the app. */
-export const appWriteupsPage = (viewer: string, cursor?: string) => writeupsPage(appEngine(), viewer, cursor)
-
-// Curtidas and Comentários públicos (#602, map #459): what a page shows of an item (`socialCounts`, `publicComments`,
-// whose the item is) and the one form route that hearts, comments, edits and removes, as the logged-in Pessoa
-// (`heart`, `unheart`, `comment`, `commentEdit`, `commentRemove`). The engine decides who may: a public item she
-// sees, never a heart on her own, an edit by the comment's author only, a removal by it or by the item's author.
-// Server only.
-
-/** What the page shows under an item: its Curtidas and comments as the
- * viewer sees them, and who may do what with them. */
-export type ReactionsData = {
-  readonly target: string
-  /** The slug of the item's author, who removes any comment on it. */
-  readonly owner: string
-  /** Her slug, or null for nobody logged in. */
-  readonly viewer: string | null
-  readonly hearts: number
-  readonly hearted: boolean
-  /** The comments she sees, on every page. */
-  readonly total: number
-  /** The first page of them, oldest first. */
-  readonly comments: readonly PublicCommentJson[]
-  readonly more: boolean
-}
-
-/** Nothing to show: an item gone in between, or an engine failure, which
- * goes to the log. */
-const unread = (outcome: { output: ErrorOutput }) => {
-  if (outcome.output.error.code !== 'not_found') logEngineError(outcome)
-  return null
-}
-
-/** The item's Curtidas and comments for `viewer`; null when it is not
- * there for her, or the engine cannot run (logged). */
-async function reactionsOf(engine: Engine, target: string, viewer: string | null): Promise<ReactionsData | null> {
-  const item = await engine.run(socialTarget(target))
-  if (item.exitCode !== 0) {
-    logEngineError(item)
-    return null
-  }
-  if (item.output === null) return null
-  const [counts, thread] = await Promise.all([
-    engine.run(socialCounts({ targets: [target], viewer })),
-    engine.run(publicComments({ target, viewer })),
-  ])
-  if (counts.exitCode !== 0) return unread(counts)
-  if (thread.exitCode !== 0) return unread(thread)
-  const [count] = counts.output
-  return {
-    target,
-    owner: item.output.owner,
-    viewer,
-    hearts: count?.hearts ?? 0,
-    hearted: count?.hearted ?? false,
-    total: thread.output.total,
-    comments: thread.output.comments,
-    more: thread.output.more,
-  }
-}
-
-const feedRun = (engine: Engine, post: ReactionPost, owner: Owner) => {
-  const author = { name: owner.name, email: owner.email }
-  const options = { owner: owner.person }
-  switch (post.kind) {
-    case 'heart':
-      return engine.run(heart({ target: post.target, author }), options)
-    case 'unheart':
-      return engine.run(unheart({ target: post.target, author }), options)
-    case 'comment':
-      return engine.run(comment({ target: post.target, text: post.text, author }), options)
-    case 'edit':
-      return engine.run(commentEdit({ id: post.id, text: post.text, author }), options)
-    case 'remove':
-      return engine.run(commentRemove({ id: post.id, author }), options)
-  }
-}
-
-const REACTION_NOTICES: Partial<Record<ReactionPost['kind'], ReactionAnswer>> = {
-  comment: 'comentado',
-  edit: 'editado',
-  remove: 'apagado',
-}
-
-function feedFeedRefusalOf(outcome: { output: ErrorOutput }): ReactionAnswer {
-  const { code, reason } = outcome.output.error
-  if (reason === 'no_account') return 'conta'
-  if (reason === 'text_required' || reason === 'text_too_long') return 'pedido'
-  if (code === 'not_found' || code === 'invalid_usage') return 'alvo'
-  logEngineError(outcome)
-  return failureOf(outcome)
-}
-
-/** Where on the page the answer lands. */
-const anchorOf = (post: ReactionPost) => (post.kind === 'heart' || post.kind === 'unheart' ? 'curtidas' : 'comentarios')
-
-/** `POST /reacoes/enviar`: hearts, comments, edits or removes as the
- * logged-in Pessoa, and goes back to the page it came from saying what it
- * did or why not (`?reacao=`). A refused edit keeps its form open. Only a
- * form of this site, and nobody logged in goes to the login. */
-async function reactionAction(request: ReactionsCommand, owner: Owner | null, engine: Engine, origin: string | undefined): Promise<Result> {
-  const poster = authorize(request, owner, origin)
-  if (isResult(poster)) return poster
-  const post = parseReactionForm(request.data)
-  if (post === null) return destination('/')
-  const outcome = await feedRun(engine, post, poster)
-  const at = anchorOf(post)
-  if (outcome.exitCode !== 0) {
-    const answer = feedFeedRefusalOf(outcome)
-    const editing = post.kind === 'edit' && answer !== 'alvo' ? post.id : undefined
-    return destination(reactionsHref(post.back, { answer, editing, at }))
-  }
-  return destination(reactionsHref(post.back, { answer: REACTION_NOTICES[post.kind], at }))
-}
-
-/** The item's Curtidas and comments for the app. */
-export const appReactions = (target: string, viewer: string | null) => reactionsOf(appEngine(), target, viewer)
-
-/** The form route for the app: the logged-in Pessoa, the process's engine. */
-export const serveReactions = async (request: ReactionsCommand) => {
-  const { owner, origin } = await identity(request.http)
-  return reactionAction(request, owner, appEngine(), origin)
-}
-
-// The people search of `/feed` (#929, map #919): the public Perfis whose name or handle has the text
-// (`searchProfiles`) and the ones of the Pessoas she shared a Sessão or a Casa with (`followSuggestions`). The engine
-// already passed both through the Visibilidade. Server only.
-
-type ProfileSearchPage = {
-  /** The text searched; '' for none. */
-  query: string
-  /** What it found; empty without a text. */
-  results: readonly ProfileMatch[]
-  suggestions: readonly FollowSuggestion[]
-}
-
-/** What a read gave; empty when there was none or it failed. */
-function listOf<T>(outcome: Outcome<readonly T[]> | null): readonly T[] {
-  if (outcome === null) return []
-  if (outcome.exitCode !== 0) {
-    logEngineError(outcome)
-    return []
-  }
-  return outcome.output
-}
-
-/** The search and the suggestions for `viewer`; a part the engine could
- * not read comes out empty. */
-async function profileSearch(engine: Engine, viewer: string, query: string): Promise<ProfileSearchPage> {
-  const options = { owner: viewer }
-  const [found, suggested] = await Promise.all([
-    query === '' ? null : engine.run(searchProfiles({ viewer, query }), options),
-    engine.run(followSuggestions({ viewer }), options),
-  ])
-  return {
-    query,
-    results: listOf(found),
-    suggestions: listOf(suggested),
-  }
-}
-
-/** The search for the app. */
-export const appProfileSearch = (viewer: string, query: string) => profileSearch(appEngine(), viewer, query)
 
 // Seguir on the Perfil (#599, map #459): whether the logged-in Pessoa follows the one at `/u/<handle>`, the button's
 // POST (`follow`, `unfollow`, #597) and the pages of who follows a Perfil and whom it follows. What the engine gives
@@ -1027,9 +553,49 @@ export const appBlocked = () => blockedPage(appModeration())
 /** A Perfil for the app, as `viewer` sees it. */
 export const appProfile = (handle: string, viewer: string | null) => moderatedProfilePage(appModeration(), handle, viewer)
 
-// The Perfil (#594, map #459): what `/u/<handle>` shows anyone, through the Visibilidade of the engine
-// (`publicProfile`, `diaryList`), and the switch on Meu gosto that opens or closes hers (`setProfilePublic`). A
-// closed Perfil, a Pessoa without her own Conta and an unknown handle are the same 404. Server only.
+// The people search of `/feed` (#929, map #919): the public Perfis whose name or handle has the text
+// (`searchProfiles`) and the ones of the Pessoas she shared a Sessão or a Casa with (`followSuggestions`). The engine
+// already passed both through the Visibilidade. Server only.
+
+type ProfileSearchPage = {
+  /** The text searched; '' for none. */
+  query: string
+  /** What it found; empty without a text. */
+  results: readonly ProfileMatch[]
+  suggestions: readonly FollowSuggestion[]
+}
+
+/** What a read gave; empty when there was none or it failed. */
+function listOf<T>(outcome: Outcome<readonly T[]> | null): readonly T[] {
+  if (outcome === null) return []
+  if (outcome.exitCode !== 0) {
+    logEngineError(outcome)
+    return []
+  }
+  return outcome.output
+}
+
+/** The search and the suggestions for `viewer`; a part the engine could
+ * not read comes out empty. */
+async function profileSearch(engine: Engine, viewer: string, query: string): Promise<ProfileSearchPage> {
+  const options = { owner: viewer }
+  const [found, suggested] = await Promise.all([
+    query === '' ? null : engine.run(searchProfiles({ viewer, query }), options),
+    engine.run(followSuggestions({ viewer }), options),
+  ])
+  return {
+    query,
+    results: listOf(found),
+    suggestions: listOf(suggested),
+  }
+}
+
+/** The search for the app. */
+export const appProfileSearch = (viewer: string, query: string) => profileSearch(appEngine(), viewer, query)
+
+// The Perfil (#594, map #459): what `/u/<handle>` shows anyone, through the Visibilidade of the engine (`publicProfile`,
+// `listsOf`), and the switch on Meu gosto that opens or closes hers (`setProfilePublic`). A closed Perfil, a Pessoa without
+// her own Conta and an unknown handle are the same 404. Server only.
 
 /** Her Perfil as `viewer` sees it; `'unknown'` where she has none for him,
  * null when the engine cannot run (logged). */
@@ -1041,16 +607,9 @@ async function profileOf(engine: Engine, handle: string, viewer: string | null, 
   return null
 }
 
-/** What `/u/<handle>` shows: the Perfil, a page of the Diário, with how
- * many pages there are, and her Listas (#596). */
+/** What `/u/<handle>` shows: the Perfil and her Listas (#596); her Histórico comes on its own (`historyPage`). */
 export type ProfilePage = {
   profile: PublicProfile
-  diary: DiaryList & {
-    pages: number
-    /** The Curtidas and comments of each public entry on the page, by id
-     * (#602). */
-    counts: Readonly<Record<string, EntryCounts>>
-  }
   lists: readonly FilmListJson[]
   /** Her Favoritos (#1174), each with its poster. */
   favorites: readonly ProfileFavorite[]
@@ -1072,80 +631,25 @@ async function favoritesOf(engine: Engine, favorites: readonly FavoriteJson[]): 
   return favorites.map((f) => ({ ...f, poster: posters[f.film] ?? null }))
 }
 
-/** How many Curtidas and comments an entry has, as the viewer sees them. */
-export type EntryCounts = { readonly hearts: number; readonly comments: number }
-
-/** The counts of the page's public entries; none when the engine cannot
- * give them (logged), as the page still shows the entries. */
-async function countsOf(engine: Engine, entries: readonly DiaryEntryJson[], viewer: string | null): Promise<Record<string, EntryCounts>> {
-  const ids = entries.filter((e) => e.visibility === 'public').map((e) => e.id)
-  if (ids.length === 0) return {}
-  const outcome = await engine.run(socialCounts({ targets: ids.map((id) => `diary:${id}`), viewer }))
-  if (outcome.exitCode !== 0) {
-    logEngineError(outcome)
-    return {}
-  }
-  return Object.fromEntries(outcome.output.map((c) => [c.target.slice('diary:'.length), { hearts: c.hearts, comments: c.comments }]))
-}
-
-/** A page of her Diário as `viewer` sees it, with how many pages there
- * are and the counts of each public entry (#895: the pages after the
- * first, as the Perfil scrolls). */
-export type ProfileDiaryPage = { diary: ProfilePage['diary'] }
-
-/** Her Diário's page as `diaryList` gave it, with how many pages there
- * are and the counts of its public entries; null when the engine could not
- * read it (logged). */
-async function diaryOf(engine: Engine, diary: Outcome<DiaryList>, viewer: string | null, pageSize: number): Promise<ProfilePage['diary'] | null> {
-  if (diary.exitCode !== 0) {
-    logEngineError(diary)
-    return null
-  }
-  return {
-    ...diary.output,
-    pages: Math.max(1, Math.ceil(diary.output.total / pageSize)),
-    counts: await countsOf(engine, diary.output.entries, viewer),
-  }
-}
-
 /** The Perfil at `handle` as `viewer` sees it; `'unknown'` where she has
  * none for him, null when the engine cannot run. With `as: 'follower'`
  * (#1683), her own Perfil as one of her followers sees it: when they see
  * none, the page says so with her name and nothing of hers. */
-async function profilePage(
-  engine: Engine,
-  handle: string,
-  viewer: string | null,
-  page: number,
-  pageSize = DIARY_PAGE_SIZE,
-  as: ViewAs = 'self',
-): Promise<ProfilePage | 'unknown' | null> {
+async function profilePage(engine: Engine, handle: string, viewer: string | null, as: ViewAs = 'self'): Promise<ProfilePage | 'unknown' | null> {
   const profile = await profileOf(engine, handle, viewer, as)
   if (as === 'follower' && profile === 'unknown') return closedToFollowers(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const [read, lists, favorites] = await Promise.all([
-    engine.run(diaryList({ handle, viewer, as, page, pageSize })),
-    engine.run(listsOf({ handle, viewer, as })),
-    favoritesOf(engine, profile.favorites),
-  ])
-  if (read.exitCode !== 0) {
-    logEngineError(read)
-    return null
-  }
+  const [lists, favorites] = await Promise.all([engine.run(listsOf({ handle, viewer, as })), favoritesOf(engine, profile.favorites)])
   if (lists.exitCode !== 0) {
     logEngineError(lists)
     return null
   }
-  const diary = await diaryOf(engine, read, viewer, pageSize)
-  return diary === null
-    ? null
-    : {
-        profile,
-        diary,
-        lists: lists.output.lists,
-        favorites,
-        ...(as === 'follower' && { asFollower: 'open' as const }),
-      }
+  return {
+    profile,
+    lists: lists.output.lists,
+    favorites,
+    ...(as === 'follower' && { asFollower: 'open' as const }),
+  }
 }
 
 /** Her own Perfil that no follower sees (closed, or Oculto): her name and
@@ -1156,92 +660,71 @@ async function closedToFollowers(engine: Engine, handle: string, viewer: string 
   return {
     profile: {
       ...profile,
-      counts: { diary: 0, lists: 0, followers: 0, following: 0, watched: 0 },
+      counts: {
+        lists: 0,
+        followers: 0,
+        following: 0,
+        watched: 0,
+        history: 0,
+      },
       favorites: [],
     },
-    diary: { handle, page: 1, total: 0, entries: [], pages: 1, counts: {} },
     lists: [],
     favorites: [],
     asFollower: 'closed',
   }
 }
 
-/** Page `page` of the Diário of the Perfil at `handle`, without the rest
- * of the Perfil; `'unknown'` where she has none for him, null when the
- * engine cannot run. */
-async function profileDiaryPage(
-  engine: Engine,
-  handle: string,
-  viewer: string | null,
-  page: number,
-  pageSize = DIARY_PAGE_SIZE,
-  as: ViewAs = 'self',
-): Promise<ProfileDiaryPage | 'unknown' | null> {
-  const profile = await profileOf(engine, handle, viewer, as)
-  if (profile === null || profile === 'unknown') return profile
-  const read = await engine.run(diaryList({ handle, viewer, as, page, pageSize }))
-  const diary = await diaryOf(engine, read, viewer, pageSize)
-  return diary === null ? null : { diary }
-}
-
-/** `/u/<handle>/diario/<id>` (#602): one entry of her Diário; its
- * Curtidas and comments come from `readReactions`. */
-type DiaryEntryPage = {
+/** `/u/<handle>/historico/<id>` (#602, #1743): one watch of her Histórico, by its id or the id of the Diário entry it was
+ * (#1744); its Curtidas and comments come from `readReactions`. */
+type HistoryWatchPage = {
+  kind: 'watch'
   author: { readonly handle: string; readonly name: string }
-  entry: DiaryEntryJson
+  watch: HistoryItem
   /** The film's poster, null where TMDB has none (#1039). */
   cover: string | null
 }
 
-/** Her entry `id` as `viewer` sees it; `'unknown'` where he cannot, or it
- * is not hers, null when the engine cannot run. */
-async function diaryEntryPage(engine: Engine, handle: string, id: string, viewer: string | null): Promise<DiaryEntryPage | 'unknown' | null> {
-  const entry = await engine.run(diaryEntry({ id, viewer }))
-  if (entry.exitCode !== 0) {
-    if (entry.output.error.code === 'not_found') return 'unknown'
-    logEngineError(entry)
+/** Her watch `id` as `viewer` sees it; `'unknown'` where he cannot, null when the engine cannot run. */
+async function historyWatchPage(engine: Engine, handle: string, id: string, viewer: string | null): Promise<HistoryWatchPage | 'unknown' | null> {
+  const watch = await engine.run(historyWatch({ person: handle, id, viewer }))
+  if (watch.exitCode !== 0) {
+    if (watch.output.error.code === 'not_found') return 'unknown'
+    logEngineError(watch)
     return null
   }
-  if (entry.output.author !== handle) return 'unknown'
   const profile = await profileOf(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const covers = await engine.run(filmCovers({ films: [entry.output.film] }))
+  const covers = await engine.run(filmCovers({ films: [watch.output.film] }))
   return {
+    kind: 'watch',
     author: { handle, name: profile.name },
-    entry: entry.output,
-    cover: covers.exitCode === 0 ? (covers.output[entry.output.film] ?? null) : null,
+    watch: watch.output,
+    cover: covers.exitCode === 0 ? (covers.output[watch.output.film] ?? null) : null,
   }
 }
 
-/** A page of her Perfil's "Já viu" (#1681): the films with their posters
- * and counts, how many there are and the cursor of the next page. */
-export type ProfileWatchedScreenPage = {
-  films: readonly WatchedCard[]
-  total: number
-  next: string | null
+/** One import day of her Histórico (#1747): its films; its Curtidas and comments come from `readReactions`. */
+type HistoryDayPage = {
+  kind: 'day'
+  author: { readonly handle: string; readonly name: string }
+  day: HistoryDay
 }
 
-/** A page of the "Já viu" of the Perfil at `handle` after `after`, as
- * `viewer` sees it: the same for her and her followers, since a private
- * Diário entry is never in it; `'unknown'` where she has no Perfil for
- * him, null when the engine cannot run (logged). */
-async function profileWatchedPage(
-  engine: Engine,
-  handle: string,
-  viewer: string | null,
-  after?: string,
-): Promise<ProfileWatchedScreenPage | 'unknown' | null> {
-  const page = await engine.run(profileWatched({ handle, viewer, ...(after !== undefined && { after }) }))
-  if (page.exitCode !== 0) {
-    if (page.output.error.code === 'not_found') return 'unknown'
-    logEngineError(page)
+/** Her import day `id` as `viewer` sees it; `'unknown'` where he cannot, null when the engine cannot run. */
+async function historyDayPage(engine: Engine, handle: string, id: string, viewer: string | null): Promise<HistoryDayPage | 'unknown' | null> {
+  const day = await engine.run(historyDay({ person: handle, id, viewer }))
+  if (day.exitCode !== 0) {
+    if (day.output.error.code === 'not_found') return 'unknown'
+    logEngineError(day)
     return null
   }
-  const [films] = await watchedCards(engine, [{ handle, films: page.output.films }], viewer)
+  const profile = await profileOf(engine, handle, viewer)
+  if (profile === null || profile === 'unknown') return profile
   return {
-    films: films ?? [],
-    total: page.output.total,
-    next: page.output.next,
+    kind: 'day',
+    author: { handle, name: profile.name },
+    day: day.output,
   }
 }
 
@@ -1253,15 +736,15 @@ async function profileSwitch(
 ): Promise<{
   handle: string
   public: boolean
-  /** Whether her followers see everything she watched (#1681). */
-  showWatched: boolean
+  /** "Mostrar meu Histórico no Perfil" (#1743). */
+  showHistory: boolean
 } | null> {
   const outcome = await engine.run(publicProfile({ handle: owner.person, viewer: owner.person }), { owner: owner.person })
   if (outcome.exitCode !== 0) return null
   return {
     handle: outcome.output.handle,
     public: outcome.output.public,
-    showWatched: outcome.output.showWatched ?? true,
+    showHistory: outcome.output.showHistory ?? true,
   }
 }
 
@@ -1290,15 +773,14 @@ async function profileAction(request: ProfileSwitchCommand, owner: Owner | null,
 }
 
 /** The watched switch's POST (#1681): `mostrar=sim` shows her followers
- * everything she watched, `mostrar=nao` keeps it to the Diário and the
- * Listas. Only her own: the engine refuses anyone else's. */
-async function showWatchedAction(request: ShowWatchedCommand, owner: Owner | null, engine: Engine, origin: string | undefined): Promise<Result> {
+ * everything she watched, `mostrar=nao` keeps it to the Listas. Only her own: the engine refuses anyone else's. */
+async function showHistoryAction(request: ShowHistoryCommand, owner: Owner | null, engine: Engine, origin: string | undefined): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const value = request.data.show
   if (value !== 'sim' && value !== 'nao') return profileBack('falha')
   const outcome = await engine.run(
-    setShowWatched({
+    setShowHistory({
       person: poster.person,
       show: value === 'sim',
       author: { name: poster.name, email: poster.email },
@@ -1313,13 +795,10 @@ async function showWatchedAction(request: ShowWatchedCommand, owner: Owner | nul
 }
 
 /** The watched switch's route for the app. */
-export const serveShowWatched = async (request: ShowWatchedCommand) => {
+export const serveShowHistory = async (request: ShowHistoryCommand) => {
   const { owner, origin } = await identity(request.http)
-  return showWatchedAction(request, owner, appEngine(), origin)
+  return showHistoryAction(request, owner, appEngine(), origin)
 }
-
-/** "Já viu" for the app. */
-export const appProfileWatchedPage = (handle: string, viewer: string | null, after?: string) => profileWatchedPage(appEngine(), handle, viewer, after)
 
 /** The switch's route for the app. */
 export const serveProfileSwitch = async (request: ProfileSwitchCommand) => {
@@ -1328,18 +807,490 @@ export const serveProfileSwitch = async (request: ProfileSwitchCommand) => {
 }
 
 /** `/u/<handle>` for the app, as the logged-in Pessoa sees it. */
-export const appProfilePage = (handle: string, viewer: string | null, page: number, as: ViewAs = 'self') =>
-  profilePage(appEngine(), handle, viewer, page, DIARY_PAGE_SIZE, as)
+export const appProfilePage = (handle: string, viewer: string | null, as: ViewAs = 'self') => profilePage(appEngine(), handle, viewer, as)
 
-/** A page of the Perfil's Diário for the app. */
-export const appProfileDiaryPage = (handle: string, viewer: string | null, page: number, as: ViewAs = 'self') =>
-  profileDiaryPage(appEngine(), handle, viewer, page, DIARY_PAGE_SIZE, as)
+/** `/u/<handle>/historico/<id>` for the app. */
+export const appHistoryWatchPage = (handle: string, id: string, viewer: string | null) => historyWatchPage(appEngine(), handle, id, viewer)
 
-/** `/u/<handle>/diario/<id>` for the app. */
-export const appDiaryEntryPage = (handle: string, id: string, viewer: string | null) => diaryEntryPage(appEngine(), handle, id, viewer)
+/** `historyDayPage` for the app. */
+export const appHistoryDayPage = (handle: string, id: string, viewer: string | null) => historyDayPage(appEngine(), handle, id, viewer)
 
 /** Meu gosto's switch for the app. */
 export const appProfileSwitch = (owner: Owner) => profileSwitch(appEngine(), owner)
+
+// The Feed page (#599, map #459; from the Histórico since #1746, map #1740): what the Pessoas she follows watched, from
+// every source, and the Listas they made or changed (`feed`), each with the poster of its film (of a Lista or an import day,
+// the first one's), the Catálogo's Portuguese title and its Curtidas and comments (#1039). The engine already passed every
+// item through the Visibilidade. Server only.
+
+/** An item's Curtidas and comments, as the viewer sees them. */
+export type FeedCounts = { readonly hearts: number; readonly comments: number }
+
+/** An item with the poster of its film, the Catálogo's Portuguese title
+ * when it has one, and its counts when they could be read. */
+export type FeedCard = FeedItem & {
+  poster: string | null
+  counts?: FeedCounts
+}
+
+export type FeedScreenPage = {
+  items: readonly FeedCard[]
+  /** The `before` of the next page; null on the last. */
+  next: string | null
+}
+
+/** The item a Curtida or a comment is about: a watch's own (the Diário entry it was, #1744, or her watched mark of the film,
+ * #1678), an import day's (#1747). */
+const targetOf = (item: FeedItem): string => {
+  switch (item.kind) {
+    case 'list':
+      return `list:${item.list.id}`
+    case 'imports':
+      return item.target
+    default:
+      return item.watch.target
+  }
+}
+
+/** The counts of each item by target; none when the engine fails (logged),
+ * the Feed showing without them. */
+async function countsOf(engine: Engine, targets: readonly string[], viewer: string): Promise<ReadonlyMap<string, FeedCounts>> {
+  if (targets.length === 0) return new Map()
+  const outcome = await engine.run(socialCounts({ targets: [...targets], viewer }))
+  if (outcome.exitCode !== 0) {
+    logEngineError(outcome)
+    return new Map()
+  }
+  return new Map(outcome.output.map((c) => [c.target, { hearts: c.hearts, comments: c.comments }]))
+}
+
+const filmOf = (item: FeedItem): string | undefined => {
+  switch (item.kind) {
+    case 'list':
+      return item.list.preview[0]?.film
+    case 'imports':
+      return item.watches[0]?.film
+    default:
+      return item.watch.film
+  }
+}
+
+async function tileMetaById(engine: Engine, ids: readonly string[]): Promise<ReadonlyMap<string, FilmTileMeta>> {
+  if (ids.length === 0) return new Map()
+  const tiles = await engine.run(filmTileMeta(ids))
+  return new Map(tiles.exitCode === 0 ? tiles.output.map((t) => [t.id, t]) : [])
+}
+
+/** A page of `viewer`'s Feed after `before`; null when the engine cannot
+ * run. */
+async function feedPage(engine: Engine, viewer: string, before?: string, limit = FEED_PAGE_SIZE): Promise<FeedScreenPage | null> {
+  const page = await engine.run(feed({ viewer, limit, ...(before !== undefined && { before }) }))
+  if (page.exitCode !== 0) {
+    logEngineError(page)
+    return null
+  }
+  const { items } = page.output
+  const films = items.flatMap((item) => (item.kind === 'imports' ? item.watches.map((watch) => watch.film) : (filmOf(item) ?? [])))
+  const targets = items.map(targetOf)
+  const [cards, counts] = await Promise.all([tileMetaById(engine, films), countsOf(engine, targets, viewer)])
+  const titled = <T extends { film: string; title: string }>(watch: T): T => ({
+    ...watch,
+    title: cards.get(watch.film)?.title ?? watch.title,
+  })
+  return {
+    next: page.output.next,
+    items: items.map((item): FeedCard => {
+      const film = filmOf(item)
+      const poster = (film && cards.get(film)?.poster) ?? null
+      const count = counts.get(targetOf(item))
+      const extra = { poster, ...(count && { counts: count }) }
+      switch (item.kind) {
+        case 'list':
+          return { ...item, ...extra }
+        case 'imports':
+          return { ...item, watches: item.watches.map(titled), ...extra }
+        default:
+          return { ...item, watch: titled(item.watch), ...extra }
+      }
+    }),
+  }
+}
+
+/** The Feed for the app. */
+export const appFeedPage = (viewer: string, before?: string) => feedPage(appEngine(), viewer, before)
+
+// The Histórico (#1743, map #1740): a page of a Pessoa's watches as the viewer sees them (`history`), each with its film's
+// poster, for `/historico` and the Perfil; and the one form route (`HISTORY_SEND_PATH`) that edits or removes one of hers.
+// An app watch is a `pessoa` edit of her Já visto (`People`); a Diário entry became one (#1744). A watch her connected Trakt
+// gave is a `traktWatchEdit` or `traktWatchRemove` (#1745), which also go to Trakt; a Sessão's watch only takes "só eu"
+// (`sessionWatchPrivacy`, map #1740); another import's watch is not hers to change here. Server only.
+
+/** A watch with its film's poster. */
+export type HistoryCard = HistoryItem & { poster: string | null }
+
+export type HistoryScreenPage = {
+  items: readonly HistoryCard[]
+  /** How many watches the viewer sees in all. */
+  total: number
+  /** The `before` of the next page; null on the last. */
+  next: string | null
+}
+
+/** A page of the Histórico of `person` after `before`, as `viewer` sees it (`as` her follower on her own, #1683);
+ * `'unknown'` where she has no Perfil for him, null when the engine cannot run (logged). */
+export async function historyPage(
+  engine: Engine,
+  person: string,
+  viewer: string | null,
+  before?: string,
+  as: ViewAs = 'self',
+): Promise<HistoryScreenPage | 'unknown' | null> {
+  const page = await engine.run(
+    history({
+      person,
+      viewer,
+      ...(as === 'follower' && { as }),
+      ...(before !== undefined && { before }),
+    }),
+  )
+  if (page.exitCode !== 0) {
+    if (page.output.error.code === 'not_found') return 'unknown'
+    logEngineError(page)
+    return null
+  }
+  const films = [...new Set(page.output.items.map((item) => item.film))]
+  const covers =
+    films.length === 0
+      ? null
+      : await engine.run(filmCovers({ films })).then((outcome) => {
+          if (outcome.exitCode === 0) return outcome.output
+          logEngineError(outcome)
+          return null
+        })
+  return {
+    items: page.output.items.map((item) => ({
+      ...item,
+      poster: covers?.[item.film] ?? null,
+    })),
+    total: page.output.total,
+    next: page.output.next,
+  }
+}
+
+/** The `pessoa` action an edit or a removal of an app watch is. */
+function appAction(post: HistoryPost): PersonAction {
+  if (post.kind === 'remove') return { kind: 'remove', what: 'seen', id: post.id }
+  const { fields } = post
+  return {
+    kind: 'edit',
+    what: 'seen',
+    id: post.id,
+    rating: fields.rating === null ? null : `${fields.rating}/10`,
+    ...(fields.watched !== undefined && { watched: fields.watched }),
+    rewatch: fields.rewatch,
+    text: fields.text,
+    spoiler: fields.spoiler,
+    private: fields.private,
+  }
+}
+
+/** Edits or removes a watch her connected Trakt gave, here and there. */
+export type TraktWatches = {
+  write: (post: HistoryPost, owner: Owner) => Promise<Outcome<TraktWatchResult>>
+}
+
+export function traktWatchesFromEngine(engine: Engine): TraktWatches {
+  return {
+    write: (post, owner) => {
+      const by = {
+        person: owner.person,
+        id: post.id,
+        author: { name: owner.name, email: owner.email },
+      }
+      if (post.kind === 'remove') return engine.run(traktWatchRemove(by), { owner: owner.person })
+      const { watched, rating } = post.fields
+      return engine.run(
+        traktWatchEdit({
+          ...by,
+          rating,
+          // A Trakt play always has a day: "não lembro" keeps it.
+          ...(typeof watched === 'string' && { watched }),
+        }),
+        { owner: owner.person },
+      )
+    },
+  }
+}
+
+/** Marks her watch of a Sessão "só eu", or public again. */
+export type SessionWatches = {
+  setPrivate: (id: string, hidden: boolean, owner: Owner) => Promise<Outcome<unknown>>
+}
+
+export function sessionWatchesFromEngine(engine: Engine): SessionWatches {
+  return {
+    setPrivate: (id, hidden, owner) =>
+      engine.run(
+        sessionWatchPrivacy({
+          person: owner.person,
+          id,
+          private: hidden,
+          author: { name: owner.name, email: owner.email },
+        }),
+        { owner: owner.person },
+      ),
+  }
+}
+
+/** Why a change kept here did not reach Trakt, if it did not. */
+const warningOf = (outcome: Outcome<unknown>): HistoryWarning | null => {
+  if (outcome.exitCode !== 0) return null
+  const result = outcome.output as Partial<TraktWatchResult>
+  if (result.warnings === undefined || result.warnings.length === 0) return null
+  return result.warnings.some((w) => w.includes('reconecte')) ? 'reconectar' : 'trakt'
+}
+
+/** Runs the post as the logged-in Dono on her own watch. */
+function write(post: HistoryPost, owner: Owner, people: People, trakt: TraktWatches, sessions: SessionWatches): Promise<Outcome<unknown>> {
+  if (post.origin === 'trakt') return trakt.write(post, owner)
+  // A Sessão's watch is never removed here: the form has no Apagar.
+  if (post.origin === 'sessao' && post.kind === 'edit') return sessions.setPrivate(post.id, post.fields.private, owner)
+  return people.act(owner.person, appAction(post), owner)
+}
+
+function feedRefusalOf(outcome: { output: ErrorOutput }): HistoryRefusal {
+  const { code } = outcome.output.error
+  if (code === 'invalid_usage') return 'pedido'
+  if (code === 'not_found' || code.startsWith('unknown_')) return 'alvo'
+  logEngineError(outcome)
+  return failureOf(outcome)
+}
+
+const DONE: Record<HistoryPost['kind'], HistoryNotice> = {
+  edit: 'editado',
+  remove: 'apagado',
+}
+
+const feedBack = (params: Record<string, string>): Result => destination(`${HISTORY_PATH}?${new URLSearchParams(params).toString()}`)
+
+/** `POST /historico/enviar`: edits or removes a watch of the logged-in Dono's Histórico, and goes back to it saying what it
+ * did (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this site: the page gate does not cover this route. */
+export async function historyAction(
+  request: HistoryCommand,
+  owner: Owner | null,
+  people: People,
+  trakt: TraktWatches,
+  sessions: SessionWatches,
+  origin: string | undefined,
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const post = parseHistoryForm(request.data)
+  if (post === null) return feedBack({ erro: 'pedido' })
+  const outcome = await write(post, poster, people, trakt, sessions)
+  if (outcome.exitCode !== 0) return feedBack({ erro: feedRefusalOf(outcome as { output: ErrorOutput }) })
+  const warning = post.origin === 'trakt' ? warningOf(outcome) : null
+  return feedBack({
+    feito: DONE[post.kind],
+    ...(warning !== null && { aviso: warning }),
+  })
+}
+
+/** A page of the Histórico for the app. */
+export const appHistoryPage = (person: string, viewer: string | null, before?: string, as: ViewAs = 'self') =>
+  historyPage(appEngine(), person, viewer, before, as)
+
+/** The form route for the app: the logged-in Dono, the process's engine. */
+export const serveHistory = async (request: HistoryCommand) => {
+  const { owner, origin } = await identity(request.http)
+  const engine = appEngine()
+  return historyAction(request, owner, peopleFromEngine(engine), traktWatchesFromEngine(engine), sessionWatchesFromEngine(engine), origin)
+}
+
+// The Resenhas tab of Amigos (#1680, map #1676): the public watches with what she thought (a Diário entry's Resenha before
+// #1744), from anyone whose Perfil she sees (`publicWriteups`, #1679), "Populares da semana" first. Each comes as a Feed
+// card, with the poster of its film, the Catálogo's Portuguese title and its Curtidas and comments, so the tab looks like
+// the Feed. Server only.
+
+/** A watch with what she thought as the Feed shows a watch, and whether it is among "Populares da semana". */
+export type WriteupCard = Extract<FeedCard, { kind: 'watch' }> & {
+  popular: boolean
+}
+
+export type WriteupsScreenPage = {
+  items: readonly WriteupCard[]
+  /** The `cursor` of the next page; null on the last. */
+  next: string | null
+}
+
+/** A page of the Resenhas `viewer` sees after `cursor`; null when the
+ * engine cannot run. */
+async function writeupsPage(engine: Engine, viewer: string, cursor?: string, limit = PUBLIC_REVIEWS_PAGE_SIZE): Promise<WriteupsScreenPage | null> {
+  const page = await engine.run(publicWriteups({ viewer, limit, ...(cursor !== undefined && { cursor }) }))
+  if (page.exitCode !== 0) {
+    logEngineError(page)
+    return null
+  }
+  const cards = await cardsById(
+    engine,
+    page.output.items.map((item) => item.entry.film),
+  )
+  return {
+    next: page.output.next,
+    items: page.output.items.map((item): WriteupCard => {
+      const { entry } = item
+      const card = cards.get(entry.film)
+      return {
+        kind: 'watch',
+        at: item.at,
+        person: item.person,
+        watch: {
+          id: entry.id,
+          film: entry.film,
+          title: card?.title ?? entry.title,
+          originalTitle: null,
+          year: entry.year,
+          kind: entry.kind,
+          day: entry.watched,
+          recorded: item.at,
+          source: { kind: 'app', name: 'filmes', session: null },
+          rating: entry.rating,
+          text: entry.writeup,
+          spoiler: entry.spoiler,
+          rewatch: entry.rewatched,
+          target: entry.target,
+        },
+        poster: card?.poster ?? null,
+        counts: { hearts: item.hearts, comments: item.comments },
+        popular: item.popular,
+      }
+    }),
+  }
+}
+
+/** The Resenhas for the app. */
+export const appWriteupsPage = (viewer: string, cursor?: string) => writeupsPage(appEngine(), viewer, cursor)
+
+// Curtidas and Comentários públicos (#602, map #459): what a page shows of an item (`socialCounts`, `publicComments`,
+// whose the item is) and the one form route that hearts, comments, edits and removes, as the logged-in Pessoa
+// (`heart`, `unheart`, `comment`, `commentEdit`, `commentRemove`). The engine decides who may: a public item she
+// sees, never a heart on her own, an edit by the comment's author only, a removal by it or by the item's author.
+// Server only.
+
+/** What the page shows under an item: its Curtidas and comments as the
+ * viewer sees them, and who may do what with them. */
+export type ReactionsData = {
+  readonly target: string
+  /** The slug of the item's author, who removes any comment on it. */
+  readonly owner: string
+  /** Her slug, or null for nobody logged in. */
+  readonly viewer: string | null
+  readonly hearts: number
+  readonly hearted: boolean
+  /** The comments she sees, on every page. */
+  readonly total: number
+  /** The first page of them, oldest first. */
+  readonly comments: readonly PublicCommentJson[]
+  readonly more: boolean
+}
+
+/** Nothing to show: an item gone in between, or an engine failure, which
+ * goes to the log. */
+const unread = (outcome: { output: ErrorOutput }) => {
+  if (outcome.output.error.code !== 'not_found') logEngineError(outcome)
+  return null
+}
+
+/** The item's Curtidas and comments for `viewer`; null when it is not
+ * there for her, or the engine cannot run (logged). */
+async function reactionsOf(engine: Engine, target: string, viewer: string | null): Promise<ReactionsData | null> {
+  const item = await engine.run(socialTarget(target))
+  if (item.exitCode !== 0) {
+    logEngineError(item)
+    return null
+  }
+  if (item.output === null) return null
+  const [counts, thread] = await Promise.all([
+    engine.run(socialCounts({ targets: [target], viewer })),
+    engine.run(publicComments({ target, viewer })),
+  ])
+  if (counts.exitCode !== 0) return unread(counts)
+  if (thread.exitCode !== 0) return unread(thread)
+  const [count] = counts.output
+  return {
+    target,
+    owner: item.output.owner,
+    viewer,
+    hearts: count?.hearts ?? 0,
+    hearted: count?.hearted ?? false,
+    total: thread.output.total,
+    comments: thread.output.comments,
+    more: thread.output.more,
+  }
+}
+
+const feedRun = (engine: Engine, post: ReactionPost, owner: Owner) => {
+  const author = { name: owner.name, email: owner.email }
+  const options = { owner: owner.person }
+  switch (post.kind) {
+    case 'heart':
+      return engine.run(heart({ target: post.target, author }), options)
+    case 'unheart':
+      return engine.run(unheart({ target: post.target, author }), options)
+    case 'comment':
+      return engine.run(comment({ target: post.target, text: post.text, author }), options)
+    case 'edit':
+      return engine.run(commentEdit({ id: post.id, text: post.text, author }), options)
+    case 'remove':
+      return engine.run(commentRemove({ id: post.id, author }), options)
+  }
+}
+
+const ReactionsDONE: Partial<Record<ReactionPost['kind'], ReactionAnswer>> = {
+  comment: 'comentado',
+  edit: 'editado',
+  remove: 'apagado',
+}
+
+function reactionsRefusalOf(outcome: { output: ErrorOutput }): ReactionAnswer {
+  const { code, reason } = outcome.output.error
+  if (reason === 'no_account') return 'conta'
+  if (reason === 'text_required' || reason === 'text_too_long') return 'pedido'
+  if (code === 'not_found' || code === 'invalid_usage') return 'alvo'
+  logEngineError(outcome)
+  return failureOf(outcome)
+}
+
+/** Where on the page the answer lands. */
+const anchorOf = (post: ReactionPost) => (post.kind === 'heart' || post.kind === 'unheart' ? 'curtidas' : 'comentarios')
+
+/** `POST /reacoes/enviar`: hearts, comments, edits or removes as the
+ * logged-in Pessoa, and goes back to the page it came from saying what it
+ * did or why not (`?reacao=`). A refused edit keeps its form open. Only a
+ * form of this site, and nobody logged in goes to the login. */
+async function reactionAction(request: ReactionsCommand, owner: Owner | null, engine: Engine, origin: string | undefined): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const post = parseReactionForm(request.data)
+  if (post === null) return destination('/')
+  const outcome = await feedRun(engine, post, poster)
+  const at = anchorOf(post)
+  if (outcome.exitCode !== 0) {
+    const answer = reactionsRefusalOf(outcome)
+    const editing = post.kind === 'edit' && answer !== 'alvo' ? post.id : undefined
+    return destination(reactionsHref(post.back, { answer, editing, at }))
+  }
+  return destination(reactionsHref(post.back, { answer: ReactionsDONE[post.kind], at }))
+}
+
+/** The item's Curtidas and comments for the app. */
+export const appReactions = (target: string, viewer: string | null) => reactionsOf(appEngine(), target, viewer)
+
+/** The form route for the app: the logged-in Pessoa, the process's engine. */
+export const serveReactions = async (request: ReactionsCommand) => {
+  const { owner, origin } = await identity(request.http)
+  return reactionAction(request, owner, appEngine(), origin)
+}
 
 // The Lista da Casa (#502) in the app: its section on the Casa's page; the "Queremos ver" of each Cartaz
 // card; and the posts that put a film on it or take it off. A Dono posts

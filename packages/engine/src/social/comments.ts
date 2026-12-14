@@ -16,17 +16,12 @@ import { engineError, type EngineError, type Environment } from '../runtime/Engi
 import { type ResultCache, Run, AccountAccess } from '../runtime/Run.ts'
 import { Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
 import { readPersonBySlug } from '../people/people.ts'
-import {
-  findDiaryEntry,
-  type SocialItem,
-  type Visibility,
-  visibilityFor,
-  type Viewer,
-  hiddenNotice,
-  type HiddenNotice,
-} from './diary.ts'
 import { readFilmList } from './lists.ts'
+import { importDayItem } from './history-day.ts'
+import { diaryWatchItems } from './history.ts'
+import { importDayTargetParts, watchedTargetParts } from './target-names.ts'
 import { watchedFilms } from './watched.ts'
+import { type SocialItem, type Visibility, visibilityFor, type Viewer, hiddenNotice, type HiddenNotice } from './visibility.ts'
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 
 // The Comentários públicos' documents (#601, map #459): one per file, at `comments/<kind>/<id>/<comment>.md` in the
@@ -142,17 +137,18 @@ const writePublicComment = (said: PublicComment): Effect.Effect<void, EngineErro
 export const removePublicComment = (said: PublicComment): Effect.Effect<void, EngineError, DataStore> =>
   Effect.flatMap(DataStore, (store) => store.remove(commentPath(said.target, said.id)))
 
-// Alvos (#601, map #459): a social item named by `<kind>:<id>`, as the Curtidas, the Comentários públicos and the
-// Moderação (#603) name what they are about. `diary:2026-11-20-1` is an entry of the Diário, `list:0123456789` a
-// Lista, `comment:2026-11-20-1` a Comentário público. `seen:beto.tt0000001` is a watched mark (#1678, map #1676):
-// Beto's film in his Perfil's "Já viu", one target per Pessoa and film whatever marks it (an import, a Nota, a
-// Sessão), so a re-import or a new Nota keeps its Curtidas and comments. Each kind finds its item, with the target
-// in it, so the Oculto keyed by target (#603) reaches it through `visibilityFor`. A watched mark is public while
-// the film is in her "Já viu" (the switch on, a Já visto outside her public Diário); when it goes, the item turns
-// private: its reactions stay stored, for her eyes only, and come back with the mark.
+// Alvos (#601, map #459): a social item named by `<kind>:<id>`, as the Curtidas, the Comentários públicos and the Moderação
+// (#603) name what they are about. `diary:2026-11-20-1` is a watch of the Histórico that was that entry of the Diário
+// (#1744: it keeps the entry's target), `list:0123456789` a Lista, `comment:2026-11-20-1` a Comentário público.
+// `seen:beto.tt0000001` is a watched mark (#1678, map #1676): Beto's film in his Perfil's "Já viu", the target of every
+// watch of the film that was no Diário entry, and `imports:olga.letterboxd.2023-03-12` an import day of the Histórico
+// (#1747; both named in `target-names.ts`). Each kind finds its item, with the target in it, so the Oculto keyed by target
+// (#603) reaches it through `visibilityFor`. A watched mark is public while the film is in her "Já viu" (the switch on, a Já
+// visto outside her public Diário); when it goes, the item turns private: its reactions stay stored, for her eyes only, and
+// come back with the mark.
 
 /** The kinds a Curtida or a Comentário público is about. */
-const REACTABLE_KINDS = ['diary', 'list', 'seen'] as const
+const REACTABLE_KINDS = ['diary', 'list', 'seen', 'imports'] as const
 
 /** A target's kind and id. */
 interface TargetName {
@@ -170,29 +166,39 @@ const parseTarget = (target: string): TargetName | null => {
 
 type Services = DataStore | Environment | Sqlite | ResultCache | Run
 
+/** Whose watch each Diário entry became (#1744). */
+const diaryOwners = (ids: readonly string[]) =>
+  Effect.map(
+    Effect.flatMap(Sqlite, (sqlite) =>
+      sqlite.read((db) =>
+        db.all(
+          `SELECT entry, person FROM watch_notes
+            WHERE entry IN (SELECT value FROM json_each(?))`,
+          JSON.stringify(ids),
+        ),
+      ),
+    ),
+    (rows) => new Map(rows.map((row) => [String(row['entry']), String(row['person'])])),
+  )
+
 type FindError = EngineError | SqliteError
-
-/** The target of her watched mark of `film`. */
-export const watchedTarget = (handle: string, film: string) => `seen:${handle}.${film}`
-
-const SEEN_ID = /^([0-9a-z-]+)\.([0-9a-z]+)$/
-
-/** The Pessoa and the film of a watched mark's target, or `null`. */
-export const watchedTargetParts = (target: string): { readonly handle: string; readonly film: string } | null => {
-  const name = parseTarget(target)
-  const match = name?.kind === 'seen' ? SEEN_ID.exec(name.id) : null
-  return match === null ? null : { handle: match[1] ?? '', film: match[2] ?? '' }
-}
 
 const finders: Readonly<Record<string, (id: string) => Effect.Effect<SocialItem | null, FindError, Services>>> = {
   diary: (id) =>
-    Effect.map(findDiaryEntry(id), (entry) =>
-      entry === null ? null : { owner: entry.author, visibility: entry.visibility, hidden: false },
-    ),
+    Effect.flatMap(diaryOwners([id]), (owners) => {
+      const owner = owners.get(id)
+      return owner === undefined
+        ? Effect.succeed(null)
+        : Effect.map(diaryWatchItems(owner), (items) => items.get(`diary:${id}`) ?? null)
+    }),
   list: (id) =>
     Effect.map(readFilmList(id), (list) =>
       list === null ? null : { owner: list.owner, visibility: list.visibility, hidden: false },
     ),
+  imports: (id) => {
+    const day = importDayTargetParts(`imports:${id}`)
+    return day === null ? Effect.succeed(null) : importDayItem(day.handle, day.id)
+  },
   comment: (id) =>
     Effect.map(findPublicComment(id), (said) =>
       said === null ? null : { owner: said.author, visibility: 'public', hidden: false },
@@ -209,6 +215,15 @@ const targetFinder = (
     const marks = targets.flatMap((t) => watchedTargetParts(t) ?? [])
     const films = yield* watchedFilms(marks.map((mark) => mark.handle))
     const people = new Set(marks.map((mark) => mark.handle))
+    // A watch that was a Diário entry: one read of her Histórico each.
+    const entries = targets.flatMap((t) => {
+      const name = parseTarget(t)
+      return name?.kind === 'diary' ? [name.id] : []
+    })
+    const owners: ReadonlyMap<string, string> = entries.length === 0 ? new Map() : yield* diaryOwners(entries)
+    const diaries = new Map<string, SocialItem>()
+    for (const owner of new Set(owners.values()))
+      for (const [target, item] of yield* diaryWatchItems(owner)) diaries.set(target, item)
     const seen = (target: string): Effect.Effect<SocialItem | null, FindError, Services> => {
       const mark = watchedTargetParts(target)
       if (mark === null) return Effect.succeed(null)
@@ -229,7 +244,14 @@ const targetFinder = (
     }
     return (target) => {
       const name = parseTarget(target)
-      const find = name === null ? undefined : name.kind === 'seen' ? () => seen(target) : finders[name.kind]
+      const find =
+        name === null
+          ? undefined
+          : name.kind === 'seen'
+            ? () => seen(target)
+            : name.kind === 'diary' && owners.has(name.id)
+              ? () => Effect.succeed(diaries.get(target) ?? null)
+              : finders[name.kind]
       if (name === null || find === undefined) return Effect.succeed(null)
       return Effect.map(find(name.id), (item) => (item === null ? null : { ...item, target }))
     }
@@ -259,7 +281,7 @@ const visibleTarget = (
     if (name === null || !REACTABLE_KINDS.some((kind) => kind === name.kind))
       return yield* engineError(
         'invalid_usage',
-        `alvo inválido: '${target}' (diary:<id>, list:<id> ou seen:<pessoa>.<filme>)`,
+        `alvo inválido: '${target}' (diary:<id>, list:<id>, seen:<pessoa>.<filme> ou imports:<pessoa>.<fonte>.<dia>)`,
         'invalid_target',
       )
     const item = yield* find(target)

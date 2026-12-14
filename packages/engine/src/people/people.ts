@@ -54,6 +54,7 @@ import {
   isEmpty,
   type ChoiceSettings,
 } from '../recommendation/choice-settings.ts'
+import { decodeTraktEdits, encodeTraktEdits, type TraktEdit } from './trakt-edits.ts'
 import type { WrittenBy } from './actions.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 
@@ -392,18 +393,19 @@ const decodeSkippedSetup = (file: string, list: readonly YamlValue[]): Effect.Ef
     return Effect.succeed(steps)
   })
 
-/** The Perfil is public unless `profile.public` is `false` (#591); her
- * watched marks show unless `profile.show_watched` is `false` (#1677). */
+/** The Perfil is public unless `profile.public` is `false` (#591); her Histórico shows unless `profile.show_history` is
+ * `false` (#1743). The switch was `show_watched` (#1677), for her watched marks: a file that still has it turned off keeps
+ * her Histórico hidden. */
 const decodeProfile = (value: YamlValue | undefined): Profile => ({
   public: !(isMapping(value) && value.get('public') === false),
-  showWatched: !(isMapping(value) && value.get('show_watched') === false),
+  showHistory: !(isMapping(value) && (value.get('show_history') ?? value.get('show_watched')) === false),
 })
 
 /** Her `profile:`, only the switches turned off. */
 const encodeProfile = (profile: Profile) => {
   const front = new Map<string, YamlValue>()
   if (!profile.public) front.set('public', false)
-  if (!profile.showWatched) front.set('show_watched', false)
+  if (!profile.showHistory) front.set('show_history', false)
   return front
 }
 
@@ -439,6 +441,14 @@ const decodeSwipeTutorial = (
     ? Effect.succeed({ swipeTutorial: pyStrValue(value) })
     : Effect.fail(invalid(`${file}: swipe_tutorial: ${pyReprValue(value)}`))
 }
+
+/** Her `trakt_edits:` (#1745); nothing when she has none. */
+const decodeTraktEditsOf = (file: string, list: readonly YamlValue[]): Effect.Effect<{ traktEdits?: TraktEdit[] }, EngineError> =>
+  Effect.map(decodeTraktEdits(file, list), (edits) => (edits.length === 0 ? {} : { traktEdits: edits }))
+
+/** Her `hidden_sessions:` (map #1740); nothing when she has none. */
+const decodeHiddenSessions = (list: readonly YamlValue[]): { hiddenSessions?: string[] } =>
+  list.length === 0 ? {} : { hiddenSessions: list.map(pyStrValue) }
 
 /** `frente.get(key) or []`, iterated as Python would. */
 const listOf = (map: YamlMapping, key: string): readonly YamlValue[] => {
@@ -482,6 +492,8 @@ const decodeParts = (file: string, frontmatter: YamlValue, body: string): Effect
       ...(yield* decodeSettings(file, frontmatter.get('settings'))),
       ...(yield* decodeBirthYear(file, frontmatter.get('birth_year'))),
       ...(yield* decodeSwipeTutorial(file, frontmatter.get('swipe_tutorial'))),
+      ...(yield* decodeTraktEditsOf(file, listOf(frontmatter, 'trakt_edits'))),
+      ...decodeHiddenSessions(listOf(frontmatter, 'hidden_sessions')),
       body,
     }
   })
@@ -568,6 +580,10 @@ export const encodePerson = (person: Person): YamlMapping => {
   if (person.settings !== undefined && !isEmpty(person.settings)) front.set('settings', encodeSettings(person.settings))
   if (person.birthYear !== undefined) front.set('birth_year', pyInt(person.birthYear))
   if (person.swipeTutorial !== undefined) front.set('swipe_tutorial', person.swipeTutorial)
+  if (person.traktEdits !== undefined && person.traktEdits.length > 0)
+    front.set('trakt_edits', encodeTraktEdits(person.traktEdits))
+  if (person.hiddenSessions !== undefined && person.hiddenSessions.length > 0)
+    front.set('hidden_sessions', [...person.hiddenSessions])
   return front
 }
 
@@ -729,7 +745,7 @@ export const createPerson = (input: NewPerson): Effect.Effect<Person, EngineErro
       imports: [],
       skippedSetup: [],
       watchlist: [],
-      profile: { public: true, showWatched: true },
+      profile: { public: true, showHistory: true },
       ...(input.birthYear !== undefined && { birthYear: input.birthYear }),
       body: '',
     }

@@ -2,14 +2,13 @@ import budgets from '../../../.github/query-budget.json' with { type: 'json' }
 import { expect, test } from 'vite-plus/test'
 import {
   accountLogin,
-  makeEngine,
   billboard,
   browseCatalog,
-  diaryAdd,
   feed,
   filmDetails,
   filmTileMeta,
   follow,
+  makeEngine,
   personStats,
   readSessionSummary,
   recommendSession,
@@ -19,6 +18,7 @@ import {
 import { signUp } from './data/accounts.ts'
 import { onSqlite, suiteFixture, useFixture, type Fixture } from './fixture.ts'
 import { measureQueries } from './measure-queries.ts'
+import { watch } from './social/watch.ts'
 
 const owner = { owner: 'bruno' }
 const operations = {
@@ -72,7 +72,7 @@ async function prepareFeed(fixture: Fixture) {
   const ana = await signUp(fixture, 'ana', 'Ana')
   const beto = await signUp(fixture, 'beto', 'Beto')
   await fixture.ok(follow({ handle: 'beto' }), {}, ana.as)
-  await fixture.ok(diaryAdd({ film: 'tt9000101' }), {}, beto.as)
+  await fixture.ok(watch(beto.person, { film: 'tt9000101' }), {}, beto.as)
   return state
 }
 

@@ -5,7 +5,6 @@ import { ownerMiddleware, requireOwner, pathSlug } from './owner'
 import { sessionLinkSearch, listsPage } from './paths'
 import { getRequest } from '@tanstack/react-start/server'
 import { pushAlertQuery, readPushAlert } from './operations'
-import { diaryPage } from './person-action'
 
 /** The credits page's sources (`CREDITS`, #292), read on the server so the
  * engine stays out of the browser's bundle. Public: no Dono needed. */
@@ -79,10 +78,8 @@ export const readTitleFrame = (owner: { admin: boolean } | null, queryClient?: Q
     typeof window === 'undefined' ? readSiteOrigin() : window.location.origin,
   ])
 
-/** Coalesced title page load for `/filme/<id>`, `/serie/<id>`, and the
- * Galeria's film sheet: runs `appFilmPage`, `appFriendsWatched` (when
- * requested and logged in), `appWatchProviders`, and `appFilmSocial` in
- * parallel in a single RPC. */
+/** Coalesced title page load for `/filme/<id>`, `/serie/<id>`, and the Galeria's film sheet: runs `appFilmPage`,
+ * `appFriendsWatched` (when requested and logged in), `appWatchProviders`, and `appFilmSocial` in parallel in a single RPC. */
 export const readTitleBundle = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((data: unknown) => {
@@ -208,22 +205,6 @@ export const readArrivalsPage = createServerFn({ method: 'GET' })
     return appArrivalsPage(context.owner.person, data.before)
   })
 
-/** What the Diário page (`DIARY_PATH`) lists: the logged-in Dono's
- * entries on one page, newest first (`myDiaryPage`), or null when the
- * engine cannot run. A request with no Dono is refused: the page gate does
- * not protect a server function. */
-export const readMyDiary = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator((value: unknown) => {
-    const { page } = (value ?? {}) as Record<string, unknown>
-    return { page: diaryPage(page) ?? 1 }
-  })
-  .handler(async ({ context, data }) => {
-    requireOwner(context.owner)
-    const { appMyDiary } = await import('#/platform/lists')
-    return appMyDiary(context.owner, data.page)
-  })
-
 // The Feed (#599): `/feed`, and "Carregar mais" asking for the next page. Shared by the page and the server, so
 // nothing here imports the engine outside a handler.
 
@@ -243,13 +224,46 @@ export const readFeedPage = createServerFn({ method: 'GET' })
     return appFeedPage(context.owner.person, data.before)
   })
 
-/** The first rows of the logged-in Pessoa's "Também viram" (#1681). */
-export const readFeedWatched = createServerFn({ method: 'GET' })
+// The Histórico's reads (#1743, map #1740): the logged-in Dono's own (`/historico`) and a Perfil's. Shared by the pages and
+// the server, so nothing here imports the engine outside a handler.
+
+/** The cursor a read takes: the page before's `next`. */
+const beforeOf = (value: unknown) => (typeof value === 'string' && value !== '' ? value : undefined)
+
+/** A page of the logged-in Dono's Histórico, or null when the engine cannot run. A request with no Dono is refused: the page
+ * gate does not protect a server function. */
+export const readMyHistory = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .handler(async ({ context }) => {
+  .validator((value: unknown) => {
+    const { before } = (value ?? {}) as Record<string, unknown>
+    return { before: beforeOf(before) }
+  })
+  .handler(async ({ context, data }) => {
     requireOwner(context.owner)
-    const { appWatchedRows } = await import('#/platform/lists')
-    return appWatchedRows(context.owner.person)
+    const { appHistoryPage } = await import('#/platform/lists')
+    const person = context.owner.person
+    const page = await appHistoryPage(person, person, data.before)
+    return page === 'unknown' ? null : page
+  })
+
+/** A page of the Histórico on the Perfil at `handle`, as the logged-in Pessoa (or nobody) sees it; her own in the follower's
+ * view only when she asks for it on her own (#1683). Null where she has no Perfil for him or the engine cannot run. */
+export const readProfileHistory = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => {
+    const { handle, before, asFollower } = (value ?? {}) as Record<string, unknown>
+    return {
+      handle: pathSlug(handle),
+      before: beforeOf(before),
+      asFollower: asFollower === true,
+    }
+  })
+  .handler(async ({ context, data }) => {
+    const { appHistoryPage } = await import('#/platform/lists')
+    const viewer = context.owner?.person ?? null
+    const as = data.asFollower && viewer === data.handle ? 'follower' : ('self' as const)
+    const page = await appHistoryPage(data.handle, viewer, data.before, as)
+    return page === 'unknown' ? null : page
   })
 
 // The Resenhas tab of Amigos (#1680): its first page and each page after, as the list scrolls. Shared by the page and

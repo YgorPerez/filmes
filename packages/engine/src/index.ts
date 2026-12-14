@@ -1073,6 +1073,13 @@ export {
   syncTrakt,
   syncAttendeesTrakt,
 } from './imports/trakt.ts'
+export {
+  traktWatchEdit,
+  traktWatchRemove,
+  type TraktWatchEditInput,
+  type TraktWatchRemoveInput,
+  type TraktWatchResult,
+} from './imports/trakt-edit.ts'
 export { rebuild, type Rebuilt, schemaHash } from './rebuild/rebuild.ts'
 export * from './rebuild/schema-version.ts'
 export * from './catalog/update.ts'
@@ -1168,28 +1175,12 @@ export {
   type Viewer,
   type ViewAs,
   type Visibility,
-  DIARY_PAGE_SIZE,
-  WRITEUP_MAX,
-  diaryAdd,
-  diaryEdit,
-  diaryEntry,
-  diaryList,
-  diaryRemove,
-  type DiaryAddInput,
-  type DiaryEditInput,
-  type DiaryEntryInput,
-  type DiaryEntryJson,
-  type DiaryList,
-  type DiaryListInput,
-  type DiaryRemoveInput,
-  type DiaryRemoveResult,
-  type DiaryEntry,
   FLAG_REASONS,
   FLAG_STATUSES,
   type Flag,
   type FlagReason,
   type FlagStatus,
-} from './social/diary.ts'
+} from './social/visibility.ts'
 export {
   type PublicProfileInput,
   type PublicProfile,
@@ -1197,9 +1188,9 @@ export {
   type SetProfilePublicInput,
   type SetProfilePublicResult,
   setProfilePublic,
-  type SetShowWatchedInput,
-  type SetShowWatchedResult,
-  setShowWatched,
+  type SetShowHistoryInput,
+  type SetShowHistoryResult,
+  setShowHistory,
   FOLLOW_PAGE_SIZE,
   follow,
   followers,
@@ -1230,19 +1221,27 @@ export {
   type FeedInput,
   type FeedPerson,
   type FeedFilm,
-  type FeedDiaryEntry,
   type FeedList,
+  type FeedWatch,
+  type FeedCompany,
   type FeedItem,
   type FeedPage,
   feed,
-  FEED_WATCHED_PAGE_SIZE,
-  FEED_WATCHED_FILMS,
-  type FeedWatchedInput,
-  type FeedWatchedRow,
-  type FeedWatchedPage,
-  feedWatched,
 } from './social/watched.ts'
 export * from './social/public-writeups.ts'
+export { type SessionWatchPrivacyInput, type SessionWatchPrivacyResult, sessionWatchPrivacy } from './social/session-watch.ts'
+export {
+  HISTORY_PAGE_SIZE,
+  history,
+  historyWatch,
+  type HistoryWatchInput,
+  type HistoryInput,
+  type HistoryItem,
+  type HistoryPage,
+  type HistorySource,
+  type HistorySourceKind,
+} from './social/history.ts'
+export { WRITEUP_MAX } from './people/watch.ts'
 export {
   listClone,
   listCreate,
@@ -1286,9 +1285,9 @@ export {
   type SocialCount,
   type SocialCountsInput,
   socialTarget,
-  watchedTarget,
-  watchedTargetParts,
 } from './social/comments.ts'
+export { importDayTarget, importDayTargetParts, watchedTarget, watchedTargetParts } from './social/target-names.ts'
+export { historyDay, type HistoryDay, type HistoryDayInput } from './social/history-day.ts'
 export {
   FLAG_TEXT_MAX,
   block,

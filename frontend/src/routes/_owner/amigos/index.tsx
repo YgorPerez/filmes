@@ -5,12 +5,7 @@ import { FeedList, FriendsTabs, WriteupsList, type FriendsTab } from '#/ui/feed'
 import { pendingShape } from '#/ui/page-pending'
 import { ProfileSearch } from '#/ui/feed'
 import { WRITEUPS } from '#/ui/social-labels'
-import {
-  loadFeed,
-  useFeedPages,
-  useFeedWatched,
-  useWriteupsPages,
-} from '#/ui/social-queries'
+import { loadFeed, useFeedPages, useWriteupsPages } from '#/ui/social-queries'
 import { FriendsLanding } from '#/ui/feed'
 
 // Amigos' landing (#987): the Feed on the screen (#1456), the same pages
@@ -46,7 +41,6 @@ function FriendsRoute() {
   const { aba } = Route.useSearch()
   const tab: FriendsTab = aba ?? 'feed'
   const { page, list } = useFeedPages()
-  const watched = useFeedWatched()
   return (
     <FriendsLanding
       handle={Route.useRouteContext().owner.person}
@@ -56,17 +50,13 @@ function FriendsRoute() {
           query={people.query}
           results={people.results}
           suggestions={people.suggestions}
-          suggest={page.items.length === 0 && watched.length === 0}
+          suggest={page.items.length === 0}
         />
       }
       tabs={<FriendsTabs current={tab} />}
       heading={tab === 'resenhas' ? WRITEUPS.title : WRITEUPS.tabs.following}
     >
-      {tab === 'resenhas' ? (
-        <Writeups />
-      ) : (
-        <FeedList page={page} more={list} watched={watched} />
-      )}
+      {tab === 'resenhas' ? <Writeups /> : <FeedList page={page} more={list} />}
     </FriendsLanding>
   )
 }

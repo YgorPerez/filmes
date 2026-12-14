@@ -61,10 +61,10 @@ export function Items({ empty, children }: { empty: string; children: ReactNode[
 }
 
 /** An item's row, for a list that draws its own `<li>` (#895). */
-export const ITEM_ROW = 'flex scroll-mt-2xl flex-wrap items-start justify-between gap-sm border-rule py-sm not-first:border-t'
+const ITEM_ROW = 'flex scroll-mt-2xl flex-wrap items-start justify-between gap-sm border-rule py-sm not-first:border-t'
 
 /** What goes in an item's row: the lines, then the actions. */
-export function ItemBody({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
+function ItemBody({ children, actions }: { children: ReactNode; actions?: ReactNode }) {
   return (
     <>
       <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">{children}</div>

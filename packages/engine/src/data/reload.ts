@@ -9,7 +9,7 @@ import { reloadPeople } from '../people/facts.ts'
 import { reloadFavorites } from '../people/people.ts'
 import { keepPeopleRows } from '../people/accounts.ts'
 import { dropAbsentSessions, reloadSessions } from '../sessions/facts.ts'
-import { reloadDiary } from '../social/diary.ts'
+import { migrateDiary } from '../social/diary-migration.ts'
 import { reloadFilmLists } from '../social/lists.ts'
 import { reloadFollows } from '../social/profile.ts'
 import { reloadHeartsComments } from '../social/comments.ts'
@@ -22,7 +22,8 @@ const replaced = [
   'perguntas_abertas',
   'relatos',
   'escolhas_de_grupo',
-  'diary_entries',
+  'watch_notes',
+  'hidden_sessions',
   'follows',
   'itens_letterboxd',
   'film_lists',
@@ -89,14 +90,12 @@ export interface DataReload {
   readonly sessions: readonly string[]
 }
 
-/** Reloads the database's rows from filmes-dados: every Pessoa, the
- * Diário (#592), whom she follows, her Letterboxd, Trakt, IMDb and Simkl
- * imports, every Session, the episode histories (#513), every Lista, the
- * Curtidas and Comentários públicos, and the Favoritos (#1174). All steps share
- * the transaction supplied by the caller. */
+/** Reloads the database's rows from filmes-dados: every Pessoa (after the Diário's entries left still move into her file,
+ * #1744), whom she follows, her Letterboxd, Trakt, IMDb and Simkl imports, every Session, the episode histories (#513),
+ * every Lista, the Curtidas and Comentários públicos, and the Favoritos (#1174). All steps share the transaction supplied by
+ * the caller. */
 const reloadSteps = Effect.gen(function* () {
   const people = yield* reloadPeople
-  yield* reloadDiary
   yield* reloadFollows
   yield* reloadLetterboxd
   yield* reloadTrakt
@@ -113,18 +112,22 @@ const reloadSteps = Effect.gen(function* () {
   return { people, sessions } satisfies DataReload
 })
 
-/** Keep the standalone reload operations usable on their own, but lend
- * them the outer writer here. A late failure rolls back every stage. */
-export const reloadData = Effect.flatMap(Sqlite, (sqlite) =>
-  sqlite.write((db) =>
-    Effect.gen(function* () {
-      const publish = yield* stageReload(db)
-      const result = yield* Effect.provideService(reloadSteps, Sqlite, {
-        ...sqlite,
-        write: (step) => step(db),
-      })
-      yield* db.exec(publish)
-      return result
-    }),
+/** Keep the standalone reload operations usable on their own, but lend them the outer writer here. A late failure rolls back
+ * every stage. The Diário entries left move into their Pessoa's file first (#1744), in their own commit, before the derived
+ * rows are staged. */
+export const reloadData = Effect.andThen(
+  migrateDiary,
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.write((db) =>
+      Effect.gen(function* () {
+        const publish = yield* stageReload(db)
+        const result = yield* Effect.provideService(reloadSteps, Sqlite, {
+          ...sqlite,
+          write: (step) => step(db),
+        })
+        yield* db.exec(publish)
+        return result
+      }),
+    ),
   ),
 )

@@ -7,6 +7,7 @@ import {
   withoutFact,
   type Evidence,
   type EvidenceJson,
+  MIN_TASTE_RATERS,
   type RatingScale,
 } from '../evidence/ruler.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
@@ -110,13 +111,12 @@ import { applyVetoes, type VetoReport } from './vetoes.ts'
 // lines that say why. The film signals go to `filmLines` too, after the Restrições' lines; their contributions add
 // a bonus to the Regra's score, which pulls the order without touching anyone's utility.
 //
-// The order follows the Regra de escolha (`rule.ts`), in three bands: (0) some Presente has a known utility, by the
-// Regra, with 0.5 for whoever has no Fact; (1) Facts only in the film signals; (2) only guesses, which show only
-// when Candidates with Facts run out. Then the most voted first, then the id. Each film carries each Presente's
-// utility and Evidence, grouped by slug in the Presentes' order; whoever has no Fact on the film gets the "sem
-// fato" line. The satisfaction line also goes in `filmLines` when weighing who is behind changes the order. The
-// critics' score (`critics.ts`, #282) then asks OMDb about the first `[constraints] on_demand_reach` films and
-// reorders only among them, before the on-demand Restrições.
+// The order follows the Regra de escolha (`rule.ts`), in three bands: (0) some Presente has a known utility, by the Regra,
+// with 0.5 for whoever has no Fact; (1) Facts only in the film signals; (2) only guesses, which show only when Candidates
+// with Facts run out. Then the most voted first, then the id. Each film carries each Presente's utility and Evidence,
+// grouped by slug in the Presentes' order; whoever has no Fact on the film gets the "sem fato" line. The satisfaction line
+// also goes in `filmLines` when weighing who is behind changes the order. The critics' score (`critics.ts`, #282) then asks
+// OMDb about the first `[constraints] on_demand_reach` films and reorders only among them, before the on-demand Restrições.
 //
 // With a seed (the Session id), the Aposta (`bet.ts`, #178) takes the place `[bet] position`, or the Painel's
 // Descoberta gives the bottom places to Apostas (`panel/discovery.ts`, #488): the Regra fills the other places, and
@@ -127,20 +127,17 @@ import { applyVetoes, type VetoReport } from './vetoes.ts'
 export interface PredictedRating {
   /** 1 to 10, on her scale, rounded to 2 places: what the Cartaz shows. */
   readonly value: number
-  /** `value` before the calibration, for `evaluate`; the Session does not
-   * keep it. */
+  /** `value` before the calibration, for `evaluate`; the Session does not keep it. */
   readonly raw: number
   /** How many taste neighbours rated the film. */
   readonly raters: number
   /** How uncertain `value` is: the standard deviation of each neighbour's
    * reading on her scale, 1 to 10, rounded to 2 places. */
   readonly deviation: number
-  /** How far her Calibração misses her own Notas, 1 to 10, rounded to 2
-   * places (#1723). */
+  /** How far her Calibração misses her own Notas, 1 to 10, rounded to 2 places (#1723). */
   readonly residual: number
-  /** The chance her Nota lands within `[prediction_confidence] margin` of
-   * `value`, 0 to 1, from `raters`, `deviation` and `residual` (#1702,
-   * #1723). */
+  /** The chance her Nota lands within `[prediction_confidence] margin` of `value`, 0 to 1, from `raters`, `deviation` and
+   * `residual` (#1702, #1723). */
   readonly confidence: number
 }
 
@@ -159,8 +156,7 @@ export interface RecommendedFilm extends FilmHeader {
   readonly onlyGuesses: boolean
   /** By Presente, rounded to 4 places; `null` with no Fact. */
   readonly utility: Readonly<Record<string, number | null>>
-  /** By Presente, only those whose taste neighbours predict a rating;
-   * absent when nobody's do. */
+  /** By Presente, only those whose taste neighbours predict a rating; absent when nobody's do. */
   readonly predictedRating?: Readonly<Record<string, PredictedRating>>
   /** By Presente, in the Presentes' order; the strongest first. */
   readonly evidence: Readonly<Record<string, ReadonlyArray<EvidenceJson>>>
@@ -182,8 +178,7 @@ export interface RefusedNomination {
   readonly title: string
   /** Who nominated it, by slug. */
   readonly people: ReadonlyArray<string>
-  /** Why, without the title (#1077): "Veto de Iara a terror", "Teo já
-   * viu". */
+  /** Why, without the title (#1077): "Veto de Iara a terror", "Teo já viu". */
   readonly why: string
   /** "Cais 3: Veto de Iara a terror". */
   readonly reason: string
@@ -197,8 +192,7 @@ export interface Recommendation {
   /** By Presente with a reaction in her recent shared Sessions, rounded to
    * 4 places; empty when the Regra or a Session alone does not weigh it. */
   readonly satisfaction: Readonly<Record<string, number>>
-  /** The highest satisfaction minus the lowest, rounded to 4 places; null
-   * with fewer than two. */
+  /** The highest satisfaction minus the lowest, rounded to 4 places; null with fewer than two. */
   readonly disagreement: number | null
   readonly vetoes: ReadonlyArray<VetoReport>
   readonly moods: ReadonlyArray<string>
@@ -251,33 +245,28 @@ export interface RankOptions {
   /** The Casa a new Session starts from (#489): its Satisfação reads the
    * Casa's Sessions (#492). A redo reads its Session's Casa. */
   readonly household?: string
-  /** A short list relaxes the Parecido, then the year, to fill `count`
-   * (#358). The Session's Recomendação asks for it; without it, the
-   * Restrições hold as asked and the list may come out shorter. */
+  /** A short list relaxes the Parecido, then the year, to fill `count` (#358). The Session's Recomendação asks for it;
+   * without it, the Restrições hold as asked and the list may come out shorter. */
   readonly relax?: boolean
   /** At most `[director_cap] max_films` films by the same director in the
    * list (#1115): the Session's Recomendação asks for it. */
   readonly directorCap?: boolean
   /** Films or Séries de TV (#512); films when absent. */
   readonly kind?: TitleKind
-  /** The Lista da Casa of the Session's Casa (#502): film → the name of
-   * who put it there. Its films get a bonus and a line, and Só das listas
-   * keeps them. */
+  /** The Lista da Casa of the Session's Casa (#502): film → the name of who put it there. Its films get a bonus and a line,
+   * and Só das listas keeps them. */
   readonly householdList?: ReadonlyMap<string, string>
-  /** The Aposta shelf (#653): in place of the Regra's list, the films
-   * that may be the Aposta, the best Nota prevista first, up to `count`.
-   * No draw: `seed` is not read. */
+  /** The Aposta shelf (#653): in place of the Regra's list, the films that may be the Aposta, the best Nota prevista first,
+   * up to `count`. No draw: `seed` is not read. */
   readonly bestBets?: boolean
   /** The Aposta shelf's Pessoa's stored Notas previstas when fresh (#1703):
    * the shelf orders by them in place of the round's. */
   readonly storedPredictions?: ReadonlyMap<string, BetOdds>
-  /** Record what the tag Restrições took out of the top (#537): the
-   * Session's Recomendação asks for it. */
+  /** Record what the tag Restrições took out of the top (#537): the Session's Recomendação asks for it. */
   readonly recordRemoved?: boolean
   /** One Pessoa's elo at an unsaved weight (the preview, #544, #1300). */
   readonly linkWeight?: LinkWeightOverride
-  /** Each Presente's elo weights off the default (#1300); `rank` reads
-   * them from the files. */
+  /** Each Presente's elo weights off the default (#1300); `rank` reads them from the files. */
   readonly linkWeights?: ReadonlyMap<string, Readonly<Record<string, number>>>
 }
 
@@ -300,14 +289,12 @@ const idOf = (item: Ordered) => item.film.id
 /** How many bands a tier of relaxed films holds (#358). */
 const BANDS = 3
 
-/** 1 when the request asks for Climas and none backs the film, which then
- * comes after every film one backs (#937); 0 otherwise. On the taste side
- * of the Pedido ↔ Gosto slider (#490) the Climas only pull. */
+/** 1 when the request asks for Climas and none backs the film, which then comes after every film one backs (#937); 0
+ * otherwise. On the taste side of the Pedido ↔ Gosto slider (#490) the Climas only pull. */
 const moodMiss = (r: Ranking, signals: Signals, filmId: string): number =>
   signals.moods !== null && requestMultiplier(r.round) >= 1 && !signals.moods.backed.has(filmId) ? 1 : 0
 
-/** 0 with some known utility, 1 with Facts only in the film signals, 2
- * with guesses only. */
+/** 0 with some known utility, 1 with Facts only in the film signals, 2 with guesses only. */
 const evidenceBand = (byRule: readonly number[] | null, hasFact: boolean) => (byRule !== null ? 0 : hasFact ? 1 : 2)
 
 const orderKey = (byRule: readonly number[] | null, band: number, film: Candidate, bonus: number): Key => [
@@ -319,11 +306,9 @@ const orderKey = (byRule: readonly number[] | null, band: number, film: Candidat
 
 const byKey = (a: { key: Key }, b: { key: Key }) => compareTuple([...a.key], [...b.key])
 
-/** Who is behind in satisfaction and made this film go up: the film gained
- * places with the satisfaction, the Pessoa has a Fact on it and is not the
- * default Regra's minimum (the film is hers: weighed by the satisfaction,
- * the films where she is the minimum fell and this one stayed). The minimum
- * is among those with a Fact: the 0.5 of whoever has none does not count. */
+/** Who is behind in satisfaction and made this film go up: the film gained places with the satisfaction, the Pessoa has a
+ * Fact on it and is not the default Regra's minimum (the film is hers: weighed by the satisfaction, the films where she is
+ * the minimum fell and this one stayed). The minimum is among those with a Fact: the 0.5 of whoever has none does not count. */
 const wentUpBySatisfaction = (
   filmId: string,
   contested: ReadonlyMap<string, number>,
@@ -481,10 +466,8 @@ const collect = (into: Map<string, Evidence[]>, evidence: ReadonlyArray<Evidence
   for (const e of evidence) into.set(e.filmId, [...(into.get(e.filmId) ?? []), e])
 }
 
-/** The Evidence of the Pessoa signals (`byFilm`) and the film signals
- * (`ofFilm`), by film, the request bonuses times the Pedido ↔ Gosto
- * slider's number (#490) and the acclaim bonuses times the Aclamado ↔
- * Tanto faz slider's (#1007). */
+/** The Evidence of the Pessoa signals (`byFilm`) and the film signals (`ofFilm`), by film, the request bonuses times the
+ * Pedido ↔ Gosto slider's number (#490) and the acclaim bonuses times the Aclamado ↔ Tanto faz slider's (#1007). */
 const signalEvidence = (
   round: Round,
   parallel = false,
@@ -519,9 +502,8 @@ const signalEvidence = (
     return { byFilm, ofFilm, moods: yield* moodSupport(round) }
   })
 
-/** Satisfação (#176): only in the default Regra and in a group.
- * `adjustment` is factor × how far each Pessoa is below the highest, the
- * factor times the Justo com o grupo ↔ Maioria slider's number (#1007). */
+/** Satisfação (#176): only in the default Regra and in a group. `adjustment` is factor × how far each Pessoa is below the
+ * highest, the factor times the Justo com o grupo ↔ Maioria slider's number (#1007). */
 const satisfactionOf = (
   r: Ranking,
 ): RankEffect<{
@@ -553,17 +535,15 @@ const idsToOrder = (r: Ranking, signals: Signals): Iterable<string> => {
   const { selection, regenerate, count } = r.options
   const { candidates } = r.round
   if (selection === undefined || signals.adjustment.size > 0 || r.asked.pending.size > 0) return candidates.keys()
-  // With no lookup that could refuse a film after the order, the other
-  // guesses never reach the top when there are already `count` more
-  // voted ones.
+  // With no lookup that could refuse a film after the order, the other guesses never reach the top when there are already
+  // `count` more voted ones.
   const popular = selection.popular.filter((id) => candidates.has(id)).slice(0, count)
   const some = new Set([...signals.byFilm.keys(), ...signals.ofFilm.keys(), ...popular])
   if (regenerate !== undefined) for (const id of regenerate.positions.keys()) if (candidates.has(id)) some.add(id)
   return some
 }
 
-/** The films by the Regra (`ordered`) and, with a satisfaction
- * adjustment, their keys without it (`unweighed`). */
+/** The films by the Regra (`ordered`) and, with a satisfaction adjustment, their keys without it (`unweighed`). */
 const orderFilms = (
   r: Ranking,
   signals: Signals,
@@ -623,11 +603,9 @@ const orderFilms = (
 /** `key` with `bonus` more on the Regra's score. */
 const raisedKey = (key: Key, bonus: number): Key => [key[0], (key[1] as readonly number[]).map((v) => v - bonus), ...key.slice(2)]
 
-/** The critics' score (#282): the films in the first `on_demand_reach`
- * places ask OMDb, and their lines' bonus reorders them only among
- * themselves; the films past that place are not asked and keep theirs.
- * `unweighed` gets the same bonus, so the satisfaction line compares
- * like with like. */
+/** The critics' score (#282): the films in the first `on_demand_reach` places ask OMDb, and their lines' bonus reorders them
+ * only among themselves; the films past that place are not asked and keep theirs. `unweighed` gets the same bonus, so the
+ * satisfaction line compares like with like. */
 const withCritics = (
   r: Ranking,
   { ordered, unweighed }: ReturnType<typeof orderFilms>,
@@ -663,9 +641,8 @@ const withCritics = (
     }
   })
 
-/** The first `places` films of `pool` that pass, after `present`, the
- * films already on the list: with the cap on films by one director
- * (#1115), a film past it waits below the others. */
+/** The first `places` films of `pool` that pass, after `present`, the films already on the list: with the cap on films by
+ * one director (#1115), a film past it waits below the others. */
 const fill = (r: Ranking, pool: ReadonlyArray<Ordered>, places: number, present: ReadonlyArray<Ordered> = []) =>
   Effect.gen(function* () {
     const admits = r.directorCap === undefined ? undefined : yield* r.directorCap(present.map(idOf))
@@ -676,8 +653,7 @@ const fill = (r: Ranking, pool: ReadonlyArray<Ordered>, places: number, present:
       (item) => item.film,
       admits && {
         admits: (item: Ordered) => admits(item.film.id),
-        // A relaxed film, or one no asked Clima backs, never comes before
-        // the film the cap holds back.
+        // A relaxed film, or one no asked Clima backs, never comes before the film the cap holds back.
         group: (item: Ordered) => Math.floor(Number(item.key[0]) / BANDS),
       },
     )
@@ -688,13 +664,12 @@ const oddsForFilm = Effect.fnUntraced(function* (r: Ranking, filmId: string) {
   const odds = new Map<string, BetOdds>()
   for (const person of r.options.attendees) {
     const prediction = (yield* predictRatings(round, person)).get(filmId)
-    if (prediction !== undefined) odds.set(person, prediction)
+    if (prediction !== undefined && prediction.raters >= MIN_TASTE_RATERS) odds.set(person, prediction)
   }
   return odds
 })
 
-/** The Aposta (#178): the films that may be the bet, with each
- * Presente's Nota prevista. */
+/** The Aposta (#178): the films that may be the bet, with each Presente's Nota prevista. */
 const betCandidates = (
   r: Ranking,
   ordered: ReadonlyArray<Ordered>,
@@ -714,11 +689,9 @@ const betCandidates = (
 
 interface BetFill {
   readonly regular: ReadonlyArray<Ordered>
-  /** In the order of their places: fewer than the places when the draw
-   * ran out. */
+  /** In the order of their places: fewer than the places when the draw ran out. */
   readonly bets: ReadonlyArray<Ordered>
-  /** The bets for which the Histórico de apostas required a higher Nota
-   * prevista. */
+  /** The bets for which the Histórico de apostas required a higher Nota prevista. */
   readonly cautious: ReadonlySet<string>
 }
 
@@ -728,9 +701,8 @@ const noBets = (regular: ReadonlyArray<Ordered>): BetFill => ({
   cautious: new Set(),
 })
 
-/** The bets among the films the Regra did not take, one per slot, the
- * best draw first: each slot draws without the films already chosen.
- * A slot without a bet goes back to the Regra. */
+/** The bets among the films the Regra did not take, one per slot, the best draw first: each slot draws without the films
+ * already chosen. A slot without a bet goes back to the Regra. */
 const drawBet = (
   r: Ranking,
   draw: {
@@ -778,8 +750,7 @@ const drawBet = (
     return { regular: [...regular, ...more], bets, cautious }
   })
 
-/** The Regra's films for `places` places of `pool`, and the bets for
- * `slots` of them when some film may be one. */
+/** The Regra's films for `places` places of `pool`, and the bets for `slots` of them when some film may be one. */
 const withBet = (
   r: Ranking,
   betOdds: ReadonlyMap<string, BetCandidate>,
@@ -845,8 +816,7 @@ const placeFresh = (r: Ranking, ordered: ReadonlyArray<Ordered>, { places, betOd
     }
   })
 
-/** The kept films that still pass the on-demand Restrições; the others
- * go to `removed`. */
+/** The kept films that still pass the on-demand Restrições; the others go to `removed`. */
 const keptThatPass = (
   r: Ranking,
   ordered: ReadonlyArray<Ordered>,
@@ -886,8 +856,7 @@ const placeRegenerated = (
     const regenerate = asked
     const others = ordered.filter((item) => !r.kept(item.film.id))
     const places = Math.max(count - fixed.length, 0)
-    // A kept bet stays a bet; the bet places no kept film holds take new
-    // ones, as many as the kept bets leave.
+    // A kept bet stays a bet; the bet places no kept film holds take new ones, as many as the kept bets leave.
     const keptBets = fixed.map(idOf).filter((id) => regenerate.bets?.includes(id) ?? false)
     const keptCautious = keptBets.filter((id) => regenerate.cautiousBets?.includes(id) ?? false)
     const held = new Set(fixed.map((item) => regenerate.positions.get(idOf(item))))
@@ -930,7 +899,9 @@ const placeBestBets = (r: Ranking, ordered: ReadonlyArray<Ordered>): RankEffect<
         : new Map(
             [...computed.keys()].flatMap((id) => {
               const odds = stored.get(id)
-              return odds === undefined ? [] : [[id, { id, odds: new Map([[person, odds]]) }] as const]
+              return odds === undefined || odds.raters < MIN_TASTE_RATERS
+                ? []
+                : [[id, { id, odds: new Map([[person, odds]]) }] as const]
             }),
           )
     const { floors } = betPolicy(r.options.attendees, yield* readBetRecord(r.round, r.options.session), r.weights.bet)
@@ -958,12 +929,9 @@ const placeFilms = (r: Ranking, ordered: ReadonlyArray<Ordered>, removed: Map<st
       : yield* placeFresh(r, ordered, bets)
   })
 
-/** The two orders by the Regra, with and without weighing the
- * satisfaction, over the same films: the ones with the same verdicts,
- * without asking an on-demand source for more answers. When
- * regenerating, only the free places compete: each one's order is among
- * the films not kept, and the kept film, there because the Dono asked,
- * gets no satisfaction line. */
+/** The two orders by the Regra, with and without weighing the satisfaction, over the same films: the ones with the same
+ * verdicts, without asking an on-demand source for more answers. When regenerating, only the free places compete: each one's
+ * order is among the films not kept, and the kept film, there because the Dono asked, gets no satisfaction line. */
 const satisfactionPositions = (
   r: Ranking,
   ordered: ReadonlyArray<Ordered>,
@@ -988,8 +956,7 @@ const allNames = (db: Connection): Effect.Effect<ReadonlyMap<string, string>, Sq
     (rows) => new Map(rows.map((row) => [text(row, 'slug'), text(row, 'nome')])),
   )
 
-/** The Pessoas' names, when a line names someone: the satisfaction's
- * or a nomination's (#506). */
+/** The Pessoas' names, when a line names someone: the satisfaction's or a nomination's (#506). */
 const personNames = (
   db: Connection,
   adjustment: ReadonlyMap<string, number>,
@@ -1013,13 +980,11 @@ interface Finish {
 const strongestFirst = (weights: Weights) => (a: Evidence, b: Evidence) =>
   compareTuple([-Math.abs(contribution(a, weights)), a.factId ?? ''], [-Math.abs(contribution(b, weights)), b.factId ?? ''])
 
-/** The Restrições' lines, the film signals, the satisfaction line and the
- * cautious bet's line. */
+/** The Restrições' lines, the film signals, the satisfaction line and the cautious bet's line. */
 const filmLinesOf = (r: Ranking, finish: Finish, { film, utilities }: Ordered): ReadonlyArray<Evidence> => {
   const { weights } = r
   const { group, betIds } = finish
-  // Film signals: the strongest first; on a tie, the order of the
-  // Climas asked for.
+  // Film signals: the strongest first; on a tie, the order of the Climas asked for.
   const signalLines = (finish.ofFilm.get(film.id) ?? [])
     .filter((e) => e.shown)
     .sort((a, b) => Math.abs(contribution(b, weights)) - Math.abs(contribution(a, weights)))
@@ -1111,8 +1076,7 @@ const recommendedFilm = (
         attendees.map((p) => [
           p,
           all
-            // A line with no words, such as a genre's with no Portuguese
-            // label (#1058), still counted in the utility.
+            // A line with no words, such as a genre's with no Portuguese label (#1058), still counted in the utility.
             .filter((e) => e.person === p && e.shown)
             .map((e) => evidenceToJson(e, weights)),
         ]),
@@ -1164,9 +1128,8 @@ const recommendation = (
     }
   })
 
-/** What the tag Restrições and the Vetos by tag group took out of the top
- * (#537): the films they removed, ordered as the ones that passed, and
- * merged into that order. */
+/** What the tag Restrições and the Vetos by tag group took out of the top (#537): the films they removed, ordered as the
+ * ones that passed, and merged into that order. */
 const tagRemovals = (
   r: Ranking,
   adjustment: ReadonlyMap<string, number>,
@@ -1204,8 +1167,7 @@ const nominatedOf = (regenerate: Regenerate | undefined, filmId: string) => {
   return people === undefined ? {} : { nominatedBy: people }
 }
 
-/** The nominated films a Veto, a Restrição or the IMDb minimum kept out
- * (#506), with the reason in words (#1077). */
+/** The nominated films a Veto, a Restrição or the IMDb minimum kept out (#506), with the reason in words (#1077). */
 const refusedIn = (
   r: Ranking,
   removed: ReadonlyMap<string, RemovalCause>,
@@ -1241,8 +1203,7 @@ const filmTitle = (r: Ranking, id: string): RankEffect<string> =>
     return row === undefined ? id : text(row, 'titulo')
   })
 
-/** The Restrições relaxed to let the placed films in, each with the films
- * whose last relaxed Restrição it is (#358). */
+/** The Restrições relaxed to let the placed films in, each with the films whose last relaxed Restrição it is (#358). */
 const relaxedIn = (
   r: Ranking,
   films: ReadonlyArray<RecommendedFilm>,
@@ -1266,8 +1227,7 @@ const relaxedIn = (
   return relaxed.length > 0 ? { relaxed } : {}
 }
 
-/** The Presentes' elo weights with one Pessoa's elo at an unsaved weight
- * (the preview). */
+/** The Presentes' elo weights with one Pessoa's elo at an unsaved weight (the preview). */
 const withOverride = (
   links: ReadonlyMap<string, Readonly<Record<string, number>>>,
   override: LinkWeightOverride | undefined,
@@ -1281,21 +1241,18 @@ const withOverride = (
   return next
 }
 
-/** What a list used off the default: the merged values without the elo
- * weights, which go by Presente (#1300). */
+/** What a list used off the default: the merged values without the elo weights, which go by Presente (#1300). */
 const usedSettings = (merged: ChoiceSettings, links: ReadonlyMap<string, Readonly<Record<string, number>>>): UsedSettings => {
   const { links: _merged, ...rest } = merged
   return links.size === 0 ? rest : { ...rest, links: Object.fromEntries(links) }
 }
 
-/** The recommendation for Presentes already resolved, on an open read
- * connection (Python's `recomendar(conn, ...)`). Warnings go to the
- * request's `Run`; the result carries the ones this call added. */
+/** The recommendation for Presentes already resolved, on an open read connection (Python's `recomendar(conn, ...)`).
+ * Warnings go to the request's `Run`; the result carries the ones this call added. */
 export const rank = (db: Connection, options: RankOptions): RankEffect<Recommendation> =>
   Effect.gen(function* () {
-    // Como o app escolhe (#1000): the Presentes' values in place of the
-    // config's, merged, and each one's elo weights for her own Evidências
-    // (#1300); the list says the ones off the default.
+    // Como o app escolhe (#1000): the Presentes' values in place of the config's, merged, and each one's elo weights for her
+    // own Evidências (#1300); the list says the ones off the default.
     const env = yield* Environment
     const { values, defaults, links } = yield* attendeeValues(options.attendees)
     const linkWeights = withOverride(links, options.linkWeight)
@@ -1311,10 +1268,8 @@ export const rank = (db: Connection, options: RankOptions): RankEffect<Recommend
     return { ...recommendation, settings }
   })
 
-/** Why each nominated film of `options.regenerate` would not enter
- * (#1077): only the ranking's preparation and the kept films' removals,
- * with the Presentes' values as `rank` takes them; no order, no Evidence,
- * nothing written. */
+/** Why each nominated film of `options.regenerate` would not enter (#1077): only the ranking's preparation and the kept
+ * films' removals, with the Presentes' values as `rank` takes them; no order, no Evidence, nothing written. */
 export const nominationRefusals = (db: Connection, options: RankOptions): RankEffect<ReadonlyArray<RefusedNomination>> =>
   Effect.gen(function* () {
     const env = yield* Environment
@@ -1527,9 +1482,8 @@ const prepareShelfRanking = Effect.fnUntraced(function* (
   return { base, climates, list, shared, lines, state, plain, environment }
 })
 
-/** Prepare each shelf's restrictions separately (a Clima may lift a Veto).
- * The union pays for the personal evidence and predictions once. The
- * watchlist keeps the catalog defaults it used before personal settings. */
+/** Prepare each shelf's restrictions separately (a Clima may lift a Veto). The union pays for the personal evidence and
+ * predictions once. The watchlist keeps the catalog defaults it used before personal settings. */
 export const shelfRanker = (connection: Connection, person: string, moods: readonly string[], count: number) =>
   Effect.gen(function* () {
     const { base, climates, list, shared, lines, state, plain, environment } = yield* prepareShelfRanking(

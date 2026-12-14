@@ -1,20 +1,8 @@
-import { readArrivalsPage, readMyDiary, readFeedPage, readFeedWatched, readWriteupsPage } from '#/content/film-page'
-import { DIARY_PAGE_SIZE } from '#/content/person-action'
-import { readFriendsLanding, readFollowList, readProfileDiary, readProfilePage, readProfileWatched } from '#/content/owner'
-import type { DiaryList } from '@filmes/engine'
+import { readArrivalsPage, readFeedPage, readWriteupsPage, readMyHistory, readProfileHistory } from '#/content/film-page'
+import { readFriendsLanding, readFollowList, readProfilePage } from '#/content/owner'
 import type { ArrivalsScreenPage } from '#/platform/people'
-import type {
-  FeedScreenPage,
-  WriteupsScreenPage,
-  FollowListPage,
-  FollowSide,
-  ProfileDiaryPage,
-  ProfilePage,
-  ProfileWatchedScreenPage,
-} from '#/platform/lists'
+import type { FeedScreenPage, WriteupsScreenPage, FollowListPage, FollowSide, ProfilePage, HistoryScreenPage } from '#/platform/lists'
 import {
-  queryOptions,
-  useQuery,
   type QueryClient,
   infiniteQueryOptions,
   keepPreviousData,
@@ -106,9 +94,9 @@ export function useKeptListPages<P>(query: CursorListQuery<P>): (ListPages<P> & 
   }
 }
 
-// The lists of the Diário, the Feed, the Perfil and Seguir as TanStack Query holds them (#895, map #887): one
-// infinite query each, which the route's loader fills and the screen grows as it scrolls. The Feed pages by the
-// engine's cursor; the others by page number, which is the cursor here. Client-safe.
+// The lists of the Histórico, the Feed, the Perfil and Seguir as TanStack Query holds them (#895, map #887): one infinite
+// query each, which the route's loader fills and the screen grows as it scrolls. The Feed pages by the engine's cursor; the
+// others by page number, which is the cursor here. Client-safe.
 
 /** The page number a cursor holds; the first without one. */
 const pageOf = (cursor: string | undefined) => (cursor === undefined ? 1 : Number(cursor))
@@ -124,36 +112,21 @@ const feedQuery = () =>
     (page: FeedScreenPage) => page.next,
   )
 
-/** "Também viram" under the Feed (#1681): the first rows. */
-const feedWatchedQuery = () =>
-  queryOptions({
-    queryKey: ['feed', 'viram'],
-    queryFn: () => readFeedWatched(),
-  })
-
-/** The rows of "Também viram" the loader read; none while they come. */
-export const useFeedWatched = () => useQuery(feedWatchedQuery()).data ?? []
-
-/** A Feed route's loader (`/feed`, Amigos, #1456): the Feed's first page
- * and "Também viram" into their queries and the people search for
- * `pessoa`. The engine that cannot run is the page that failed to open,
- * with nothing kept. */
+/** A Feed route's loader (`/feed`, Amigos, #1456): the Feed's first page into its query and the people search for `pessoa`.
+ * The engine that cannot run is the page that failed to open, with nothing kept. */
 export async function loadFeed(client: QueryClient, pessoa: string, reviews = false) {
   const feedKey = feedQuery().queryKey
-  const watchedKey = feedWatchedQuery().queryKey
   const writeupsKey = writeupsQuery().queryKey
-  const { people, feed, watched, writeups } = await readFriendsLanding({
+  const { people, feed, writeups } = await readFriendsLanding({
     data: {
       query: pessoa,
       feed: client.getQueryData(feedKey) === undefined,
-      watched: client.getQueryData(watchedKey) === undefined,
       writeups: reviews && client.getQueryData(writeupsKey) === undefined,
     },
   })
   if (feed === null) throw new Error('feed unavailable')
   if (writeups === null) throw new Error('writeups unavailable')
   if (feed !== undefined) client.setQueryData(feedKey, { pages: [feed], pageParams: [undefined] })
-  if (watched !== undefined) client.setQueryData(watchedKey, watched)
   if (writeups !== undefined)
     client.setQueryData(writeupsKey, {
       pages: [writeups],
@@ -200,38 +173,28 @@ export const arrivalsQuery = () =>
     (page: ArrivalsScreenPage) => page.next,
   )
 
-/** The logged-in Dono's Diário (`/diario`). */
-export const myDiaryQuery = () =>
-  cursorListQuery(
-    ['diario'],
-    (cursor) => readMyDiary({ data: { page: pageOf(cursor) } }),
-    (list: DiaryList) => after(list.page, list.page * DIARY_PAGE_SIZE < list.total),
-  )
-
-/** The Perfil at `handle`: the first page is the whole Perfil, the
- * others only its Diário. */
+/** The Perfil at `handle`: one page, the whole Perfil; her Histórico is its own query (`profileHistoryQuery`). */
 export const profileQuery = (handle: string, asFollower = false) =>
-  cursorListQuery<ProfilePage | ProfileDiaryPage | 'unknown'>(
+  cursorListQuery<ProfilePage | 'unknown'>(
     asFollower ? ['perfil', handle, 'seguidor'] : ['perfil', handle],
-    (cursor) => {
-      const view = asFollower ? { asFollower } : {}
-      return cursor === undefined
-        ? readProfilePage({ data: { handle, page: 1, ...view } })
-        : readProfileDiary({ data: { handle, page: pageOf(cursor), ...view } })
-    },
-    (page) => (page === 'unknown' ? null : after(page.diary.page, page.diary.page < page.diary.pages)),
+    () => readProfilePage({ data: { handle, ...(asFollower && { asFollower }) } }),
+    () => null,
   )
 
-/** The Perfil's "Já viu" (#1681), a page at a time by the engine's
- * cursor, as `/u/<handle>` (or its follower's view) shows it. */
-export const profileWatchedQuery = (handle: string, asFollower = false) =>
-  cursorListQuery<ProfileWatchedScreenPage | null>(
-    asFollower ? ['perfil', handle, 'viu', 'seguidor'] : ['perfil', handle, 'viu'],
-    (after) =>
-      readProfileWatched({
-        data: { handle, ...(after !== undefined && { after }), asFollower },
-      }),
-    (page) => page?.next ?? null,
+/** The logged-in Dono's Histórico (`/historico`, #1743), a page at a time by the engine's cursor. */
+export const myHistoryQuery = () =>
+  cursorListQuery<HistoryScreenPage>(
+    ['historico'],
+    (before) => readMyHistory({ data: { before } }),
+    (page) => page.next,
+  )
+
+/** The Histórico on the Perfil at `handle` (#1743), or its follower's view, a page at a time by the engine's cursor. */
+export const profileHistoryQuery = (handle: string, asFollower = false) =>
+  cursorListQuery<HistoryScreenPage>(
+    asFollower ? ['perfil', handle, 'historico', 'seguidor'] : ['perfil', handle, 'historico'],
+    (before) => readProfileHistory({ data: { handle, before, asFollower } }),
+    (page) => page.next,
   )
 
 /** Who follows the Perfil at `handle`, or whom it follows. */
@@ -258,24 +221,15 @@ export function followListView(pages: ReadonlyArray<FollowListPage | 'unknown' |
   }
 }
 
-/** The Perfil the pages hold: the first page's Perfil, Favoritos and Listas, and
- * her Diário on every page read; null when the first could not be read. */
-export function profileView(pages: ReadonlyArray<ProfilePage | ProfileDiaryPage | 'unknown' | null>) {
+/** The Perfil the pages hold: the first page's Perfil, Favoritos and Listas; null when it could not be read. */
+export function profileView(pages: ReadonlyArray<ProfilePage | 'unknown' | null>) {
   const first = pages[0]
   if (first === undefined || first === null || first === 'unknown') return null
-  if (!('profile' in first)) return null
-  const read = pages.filter((page) => page !== null && page !== 'unknown')
-  const last = read.at(-1)?.diary
   return {
     profile: first.profile,
     ...(first.asFollower && { asFollower: first.asFollower }),
     lists: first.lists,
     favorites: first.favorites,
-    diary: {
-      entries: read.flatMap((page) => page.diary.entries),
-      counts: Object.fromEntries(read.flatMap((page) => Object.entries(page.diary.counts))),
-      more: last !== undefined && last.page < last.pages,
-    },
   }
 }
 

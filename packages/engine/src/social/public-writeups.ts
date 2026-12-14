@@ -3,11 +3,13 @@ import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import { type Environment, type EngineError, engineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { type FeedPerson, type FeedDiaryEntry, profileWatchedMarks, type WatchedMark } from './watched.ts'
-import { visibilityFor, type Viewer, type Visibility, hiddenNotice, type HiddenNotice } from './diary.ts'
+import { type FeedPerson, profileWatchedMarks, type WatchedMark } from './watched.ts'
+import { visibilityFor, type Viewer, type Visibility, hiddenNotice, type HiddenNotice } from './visibility.ts'
+import { wholeHistory, type HistoryItem } from './history.ts'
 import { Run, type ResultCache } from '../runtime/Run.ts'
 import { displayTitleSql } from '../catalog/title.ts'
-import { countOf, watchedTarget } from './comments.ts'
+import { watchedTarget } from './target-names.ts'
+import { countOf } from './comments.ts'
 
 // "Nos Favoritos de" (#1174, map #1173): on a film's page, the Pessoas who have the film among their Favoritos
 // (#660), the ones the viewer follows (Amigos) and everyone. The Favoritos are public with the Perfil: each Pessoa
@@ -90,11 +92,10 @@ export const favoritedBy = (
     }
   })
 
-// "Amigos que viram" (#600, map #459): on a film's page, what the Pessoas she follows left public in the Diário
-// about the film. One entry per Pessoa, her latest in the Diário's order (the day she watched it, the ones she does
-// not remember last, then the order she wrote them), so a Revisão replaces the first watch. The average of their
-// Notas comes with 2 or more. It reads the derived tables (`follows`, `diary_entries`) and asks the visibility rule
-// about each entry, like the Feed (#598): a private entry, a closed Perfil and a Bloqueio keep it out.
+// "Amigos que viram" (#600, map #459; from the Histórico since #1744, map #1740): on a film's page, the latest watch of the
+// film in the Histórico of each Pessoa she follows, as the viewer may see it (`history`, which asks the visibility rule: a
+// "só eu" watch, a closed Perfil, a Bloqueio, a Histórico off the Perfil keep it out), so a Revisão replaces the first
+// watch. Newest first, the ones without a day last. The average of their Notas comes with 2 or more.
 
 export interface FriendsWatchedInput {
   /** The film's Catalog id (tt...). */
@@ -104,11 +105,14 @@ export interface FriendsWatchedInput {
 }
 
 export interface FriendEntry {
+  /** A former Diário entry's id (#1744), else the watch's Fato: what its page names. */
   readonly id: string
+  /** What a Curtida or a comment names. */
+  readonly target: string
   readonly watched: string | null
   readonly rating: number | null
   readonly rewatched: boolean
-  /** The Resenha whole; the screen shows its start. */
+  /** What she wrote, whole; the screen shows its start. */
   readonly writeup: string | null
   readonly spoiler: boolean
 }
@@ -133,59 +137,21 @@ interface Row {
   readonly entry: FriendEntry
 }
 
-const text = (value: unknown) => (typeof value === 'string' ? value : null)
+const DIARY = 'diary:'
 
-/** The Diário's order, newest first: the watched day, then the number of
- * the id (the order she wrote them). */
-const keyOf = (watched: string | null, id: string) => `${watched ?? ''} ${id.replace(/\d+$/, (n) => n.padStart(9, '0'))}`
-
-const toRow = (row: Record<string, unknown>): Row => {
-  const id = String(row['id'])
-  const watched = text(row['watched'])
-  const rating = row['rating']
-  return {
-    owner: String(row['person']),
-    key: keyOf(watched, id),
-    entry: {
-      id,
-      watched,
-      rating: typeof rating === 'number' ? rating : null,
-      rewatched: row['rewatched'] === 1,
-      writeup: text(row['writeup']),
-      spoiler: row['spoiler'] === 1,
-    },
-  }
-}
-
-/** The entries of the film by whom the viewer follows that the rule lets
- * through, the latest of each Pessoa, newest first. */
-const latestVisible = (db: Connection, rule: Visibility, viewer: string, film: string) =>
-  Effect.map(
-    db.all(
-      `SELECT d.id, d.person, d.watched, d.rating, d.rewatched, d.writeup,
-              d.spoiler, d.visibility
-         FROM diary_entries d
-         JOIN follows f ON f.followed = d.person AND f.follower = ?
-        WHERE d.film_id = ?`,
-      viewer,
-      film,
-    ),
-    (rows) => {
-      const seen = rows.filter((row) =>
-        rule.canSee({
-          owner: String(row['person']),
-          visibility: row['visibility'] === 'private' ? 'private' : 'public',
-          hidden: false,
-        }),
-      )
-      const latest = new Map<string, Row>()
-      for (const row of seen.map(toRow)) {
-        const kept = latest.get(row.owner)
-        if (kept === undefined || kept.key < row.key) latest.set(row.owner, row)
-      }
-      return [...latest.values()].toSorted((a, b) => (a.key < b.key ? 1 : -1))
-    },
-  )
+const toRow = (owner: string, item: HistoryItem): Row => ({
+  owner,
+  key: `${item.day ?? ''} ${item.recorded} ${item.id}`,
+  entry: {
+    id: item.target.startsWith(DIARY) ? item.target.slice(DIARY.length) : item.id,
+    target: item.target,
+    watched: item.day,
+    rating: item.rating,
+    rewatched: item.rewatch,
+    writeup: item.text,
+    spoiler: item.spoiler,
+  },
+})
 
 /** The average of the Notas, one decimal, with 2 or more. */
 const averageOf = (rows: readonly Row[]): number | null => {
@@ -202,9 +168,14 @@ export const friendsWatched = (
   Effect.gen(function* () {
     const { film, viewer } = input
     if (viewer === null) return { film, friends: [], average: null }
-    const rule = yield* visibilityFor(viewer)
-    const sqlite = yield* Sqlite
-    const rows = yield* sqlite.read((db) => latestVisible(db, rule, viewer, film))
+    const followed = yield* (yield* Sqlite).read((db) => db.all('SELECT followed FROM follows WHERE follower = ?', viewer))
+    const rows: Row[] = []
+    for (const row of followed) {
+      const owner = String(row['followed'])
+      const latest = (yield* wholeHistory(owner, viewer)).find((item) => item.film === film)
+      if (latest !== undefined) rows.push(toRow(owner, latest))
+    }
+    rows.sort((a, b) => (a.key < b.key ? 1 : -1))
     const friends = yield* Effect.forEach(rows, (row) =>
       Effect.map(readPersonBySlug(row.owner), (person) => ({
         person: { handle: row.owner, name: person.name },
@@ -214,13 +185,13 @@ export const friendsWatched = (
     return { film, friends, average: averageOf(rows) }
   })
 
-// Resenhas (#1679, map #1676): the public entries of the Diário with a Resenha, from anyone whose Perfil the viewer
-// sees, a page at a time. Only what was written in filmes: an imported Letterboxd review is a Declarado and never
-// an entry, and an entry with no Resenha stays out. "Populares da semana" come first, by the Curtidas and
-// Comentários públicos the entry got in the last 7 days (Hoje and the 6 days before it), the newest first on a tie;
-// then every other entry, newest first. Each item goes through `visibilityFor`: a private entry, a closed Perfil, a
-// Bloqueio either way and an Oculto (the entry's or her Perfil's) keep it out, and a Curtida or a comment counts
-// only when the viewer sees whoever left it.
+// Resenhas (#1679, map #1676): the public watches given in the app with an "o que achou" (#1742; a former Diário entry's
+// Resenha among them, #1744), from anyone whose Perfil the viewer sees and whose Histórico is on her Perfil, a page at a
+// time. Only what was written in filmes: an imported Letterboxd review is a Declarado and never one, and a watch with
+// nothing written stays out. "Populares da semana" come first, by the Curtidas and Comentários públicos the entry got in the
+// last 7 days (Hoje and the 6 days before it), the newest first on a tie; then every other entry, newest first. Each item
+// goes through `visibilityFor`: a private entry, a closed Perfil, a Bloqueio either way and an Oculto (the entry's or her
+// Perfil's) keep it out, and a Curtida or a comment counts only when the viewer sees whoever left it.
 
 /** Items in a page when the request names no size. */
 export const PUBLIC_REVIEWS_PAGE_SIZE = 20
@@ -240,12 +211,33 @@ export interface PublicWriteupsInput {
   readonly limit?: number
 }
 
-/** An entry with a Resenha, as the Feed shows an entry of the Diário. */
+/** A watch with what she wrote of it. */
+export interface WriteupWatch {
+  /** The Diário entry's id for a former entry (#1744), else the watch's Fato: what its page names. */
+  readonly id: string
+  readonly film: string
+  /** The Catálogo's title, or the id of a film that left it. */
+  readonly title: string
+  readonly year: number | null
+  readonly kind: 'film' | 'show'
+  /** The day she watched it; `null`: "não lembro". */
+  readonly watched: string | null
+  /** 1 to 10. */
+  readonly rating: number | null
+  readonly rewatched: boolean
+  readonly writeup: string
+  /** What she wrote tells the story: the screen hides it until asked. */
+  readonly spoiler: boolean
+  /** What a Curtida or a comment names: `diary:<id>` or her `seen:` mark. */
+  readonly target: string
+}
+
+/** A watch with what she wrote, as the tab shows it. */
 export interface PublicWriteup {
-  /** The day it was written. */
+  /** The day it entered. */
   readonly at: string
   readonly person: FeedPerson
-  readonly entry: FeedDiaryEntry
+  readonly entry: WriteupWatch
   /** Among "Populares da semana". */
   readonly popular: boolean
   /** The Curtidas and comments the viewer sees, of all time. */
@@ -273,7 +265,7 @@ interface PublicWriteupsRow {
   readonly build: (person: FeedPerson) => PublicWriteup
 }
 
-const publicWriteupsText = (value: unknown) => (typeof value === 'string' ? value : null)
+const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
 /** The day `days` before `day`, both `YYYY-MM-DD`. */
 const daysBefore = (day: string, days: number) => {
@@ -285,12 +277,13 @@ const daysBefore = (day: string, days: number) => {
 /** Each digit `d` as `9 - d`: a string that sorts the other way. */
 const reversed = (digits: string) => digits.replace(/\d/g, (d) => String(9 - Number(d)))
 
-/** The order of the tab, one string per entry that sorts ascending: the
- * popular ones first, by more reactions, then every entry newest by the
- * day it was written and the number of its id (the order it was written). */
-const publicWriteupsKeyOf = (score: number, created: string, id: string) => {
-  const number = id.replace(/^.*-(\d+)$/, '$1').padStart(9, '0')
-  const newest = reversed(`${created.replaceAll('-', '')}${number}`)
+/** The order of the tab, one string per watch that sorts ascending: the popular ones first, by more reactions, then every
+ * watch newest by the day it was written, the day watched (none last) and the number of a Diário entry's id (the order it
+ * was written); the id ends a tie. */
+const keyOf = (score: number, created: string, watched: string | null, id: string) => {
+  const number = /-(\d+)$/.exec(id)?.[1]?.padStart(9, '0') ?? '000000000'
+  const day = (watched ?? '0000-00-00').replaceAll('-', '')
+  const newest = `${reversed(`${created.replaceAll('-', '')}${day}${number}`)} ${id}`
   return score > 0 ? `0 ${reversed(String(score).padStart(9, '0'))} ${newest}` : `1 ${newest}`
 }
 
@@ -304,14 +297,20 @@ const reactionsOf = (db: Connection, rule: Visibility) =>
         hidden: false,
         ...(target === undefined ? {} : { target }),
       })
-    const hearts = (yield* db.all(`SELECT target, person, since FROM hearts WHERE target LIKE 'diary:%'`))
+    const hearts = (yield* db.all(
+      `SELECT target, person, since FROM hearts
+        WHERE target LIKE 'diary:%' OR target LIKE 'seen:%'`,
+    ))
       .map((row) => ({
         target: String(row['target']),
         by: String(row['person']),
         on: String(row['since']),
       }))
       .filter((heart) => sees(heart.by))
-    const comments = (yield* db.all(`SELECT id, target, author, written FROM public_comments WHERE target LIKE 'diary:%'`))
+    const comments = (yield* db.all(
+      `SELECT id, target, author, written FROM public_comments
+        WHERE target LIKE 'diary:%' OR target LIKE 'seen:%'`,
+    ))
       .map((row) => ({
         target: String(row['target']),
         by: String(row['author']),
@@ -324,41 +323,56 @@ const reactionsOf = (db: Connection, rule: Visibility) =>
     return { hearts: byTarget(hearts), comments: byTarget(comments) }
   })
 
-/** Every entry with a Resenha the viewer may read, in the tab's order. */
-const visibleRows = (db: Connection, rule: Visibility, today: string) =>
+/** Her app watches' Fatos with something written and not "só eu". */
+const WRITTEN_SQL = `
+  WITH fatos AS (
+    SELECT fato_id, pessoa, filme_id, data, assistida, NULL AS nota
+      FROM ja_visto
+    UNION ALL
+    SELECT fato_id, pessoa, filme_id, data, assistida, nota FROM notas
+  )
+  SELECT x.fato_id, w.entry, x.pessoa AS person, x.filme_id AS film,
+         ${displayTitleSql('f')} AS title, f.ano AS year, f.kind,
+         x.assistida AS watched, x.nota AS rating, w.rewatched, w.writeup,
+         w.spoiler, x.data AS created
+    FROM watch_notes w JOIN fatos x ON x.fato_id = w.fato_id
+    LEFT JOIN filmes f ON f.id = x.filme_id
+   WHERE w.visibility = 'public' AND trim(coalesce(w.writeup, '')) <> ''`
+
+/** Every watch with a text the viewer may read, in the tab's order. `shown` says whose Histórico is on her Perfil. */
+const visibleRows = (db: Connection, rule: Visibility, today: string, shown: (owner: string) => boolean) =>
   Effect.gen(function* () {
     const since = daysBefore(today, POPULAR_DAYS - 1)
     const reactions = yield* reactionsOf(db, rule)
     const recent = (list: readonly Reaction[]) => list.filter((it) => it.on >= since && it.on <= today).length
-    const entries = yield* db.all(
-      `SELECT d.id, d.person, d.film_id AS film, ${displayTitleSql('f')} AS title, f.ano AS year,
-              d.watched, d.rating, d.rewatched, d.writeup, d.spoiler, d.created
-         FROM diary_entries d LEFT JOIN filmes f ON f.id = d.film_id
-        WHERE d.visibility = 'public' AND trim(coalesce(d.writeup, '')) <> ''`,
-    )
-    return entries
+    const targetOf = (row: Record<string, unknown>) => {
+      const entry = text(row['entry'])
+      return entry === null ? watchedTarget(String(row['person']), String(row['film'])) : `diary:${entry}`
+    }
+    return (yield* db.all(WRITTEN_SQL))
       .filter((row) => {
         const owner = String(row['person'])
         return (
           rule.isPublic(owner) &&
+          shown(owner) &&
           rule.canSee({
             owner,
             visibility: 'public',
             hidden: false,
-            target: `diary:${String(row['id'])}`,
+            target: targetOf(row),
           })
         )
       })
       .map((row): PublicWriteupsRow => {
-        const id = String(row['id'])
-        const target = `diary:${id}`
+        const id = text(row['entry']) ?? String(row['fato_id'])
+        const target = targetOf(row)
         const at = String(row['created'])
         const hearts = reactions.hearts.get(target) ?? []
         const comments = reactions.comments.get(target) ?? []
         const score = recent(hearts) + recent(comments)
         const rating = row['rating']
         return {
-          key: publicWriteupsKeyOf(score, at, id),
+          key: keyOf(score, at, text(row['watched']), id),
           owner: String(row['person']),
           build: (person) => ({
             at,
@@ -368,11 +382,13 @@ const visibleRows = (db: Connection, rule: Visibility, today: string) =>
               film: String(row['film']),
               title: String(row['title'] ?? row['film']),
               year: typeof row['year'] === 'number' ? row['year'] : null,
-              watched: publicWriteupsText(row['watched']),
-              rating: typeof rating === 'number' ? rating : null,
+              kind: row['kind'] === 'show' ? 'show' : 'film',
+              watched: text(row['watched']),
+              rating: typeof rating === 'number' ? Math.round(rating * 20) / 10 : null,
               rewatched: row['rewatched'] === 1,
-              writeup: publicWriteupsText(row['writeup']),
+              writeup: String(row['writeup']),
               spoiler: row['spoiler'] === 1,
+              target,
             },
             popular: score > 0,
             hearts: hearts.length,
@@ -403,7 +419,22 @@ export const publicWriteups = (
     const rule = yield* visibilityFor(input.viewer)
     const today = (yield* Run).today
     const sqlite = yield* Sqlite
-    const rows = yield* sqlite.read((db) => visibleRows(db, rule, today))
+    const owners = yield* sqlite.read((db) =>
+      db.all(
+        `SELECT DISTINCT person FROM watch_notes
+          WHERE visibility = 'public' AND trim(coalesce(writeup, '')) <> ''`,
+      ),
+    )
+    const shown = new Set<string>()
+    for (const row of owners) {
+      const owner = String(row['person'])
+      const person = yield* readPersonBySlug(owner).pipe(
+        Effect.map((p) => p.profile.showHistory),
+        Effect.orElseSucceed(() => false),
+      )
+      if (person) shown.add(owner)
+    }
+    const rows = yield* sqlite.read((db) => visibleRows(db, rule, today, (owner) => shown.has(owner)))
     const cursor = input.cursor
     const after = cursor === undefined ? rows : rows.filter((row) => row.key > cursor)
     const page = after.slice(0, limit)

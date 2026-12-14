@@ -49,8 +49,7 @@ const sectionName = (title: string): string | null => {
   return null
 }
 
-/** What the Cartaz's titles are: films, or Séries de TV in a show
- * Sessão (#804). */
+/** What the Cartaz's titles are: films, or Séries de TV in a show Sessão (#804). */
 export type TitleKind = 'film' | 'show'
 
 /** The kind of a Cartaz: films unless its model says `show`. */
@@ -86,8 +85,7 @@ const chosenTitle = (kind: TitleKind = 'film') => NOUN[kind].chosen
 export const BILLBOARD = {
   label: 'Cartaz',
   dropped: 'Saiu da prateleira:',
-  /** The one line a redone Cartaz opens with: "Refeito: 2 saíram, 2
-   * novos.", and the button that shows why each one left. */
+  /** The one line a redone Cartaz opens with: "Refeito: 2 saíram, 2 novos.", and the button that shows why each one left. */
   redone: (left: number, arrived: number) =>
     `Refeito: ${
       [left > 0 && plural(left, 'saiu', 'saíram'), arrived > 0 && plural(arrived, 'novo', 'novos')].filter(Boolean).join(', ') || 'mesma lista'
@@ -99,8 +97,7 @@ export const BILLBOARD = {
   /** The mark of an Evidência against the film (#272), and its key. */
   against: 'pesa contra',
   againstLegend: (kind: TitleKind = 'film') => `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
-  /** The Evidência every film of a section shares, said once under its
-   * title (#272), folded behind one line (#1589). */
+  /** The Evidência every film of a section shares, said once under its title (#272), folded behind one line (#1589). */
   shared: 'Fatos de cada um',
   sharedCount: (n: number) => `Fatos de cada um · ${n}`,
   /** The lines of a film's sheet by elo (#1591): "Elenco · 2". */
@@ -124,33 +121,27 @@ export const BILLBOARD = {
   sharedWithoutFact: (names: string, kind: TitleKind = 'film') => `${names}: sem fato sobre ${NOUN[kind].these}`,
   empty: (kind: TitleKind = 'film') => `${NOUN[kind].none} passou nas Restrições. Abra outra Sessão com menos limites.`,
   strength: { strong: 'forte', moderate: 'moderada', weak: 'fraca' },
-  /** Who an Evidência or a Nota prevista is about, in the Cartaz's names
-   * (#277): "Você e Iara", "Iara e você". */
+  /** Who an Evidência or a Nota prevista is about, in the Cartaz's names (#277): "Você e Iara", "Iara e você". */
   names: (people: readonly { label: string; owner: boolean }[]) =>
     joinList(people.map((p, i) => (p.owner && i > 0 ? p.label.toLowerCase() : p.label))),
 
-  /** After the Falta, when cards came in from outside the request
-   * (#1229). */
+  /** After the Falta, when cards came in from outside the request (#1229). */
   shortfallMarked: 'Cada um está marcado como fora do pedido.',
   card: {
     poster: (title: string) => `Capa de ${title}`,
     bet: 'aposta',
     betHint: 'Aposta: pouca Evidência, mas quem tem gosto parecido deu nota alta',
-    /** A film the Falta let in from outside the request (#1229): "Fora
-     * do pedido: de 1951". */
+    /** A film the Falta let in from outside the request (#1229): "Fora do pedido: de 1951". */
     outsideRequest: (why: string) => `Fora do pedido: ${why}`,
     imdb: (rating: string | null, votes: string) => (rating === null ? `IMDb · ${votes} votos` : `${rating} IMDb · ${votes} votos`),
     /** The link to the film's trailer on YouTube (#289). */
     trailer: 'trailer',
-    /** The Nota prevista line under "Por que" (#326): "previsto · Ana 8,3
-     * · Iara 7,1". */
+    /** The Nota prevista line under "Por que" (#326): "previsto · Ana 8,3 · Iara 7,1". */
     predicted: 'previsto',
-    /** The hint of a name in it, when the version kept how many taste
-     * neighbours back it. */
+    /** The hint of a name in it, when the version kept how many taste neighbours back it. */
     predictedHint: (raters: number) => `pela nota de ${plural(raters, 'pessoa', 'pessoas')} de gosto parecido`,
     predictedLabel: (name: string, hint: string) => `${name}: ${hint}`,
-    /** An Aposta no Presente has a Nota prevista for (#1349): said once,
-     * in place of the line of who has no Fato. */
+    /** An Aposta no Presente has a Nota prevista for (#1349): said once, in place of the line of who has no Fato. */
     betNone: 'Ninguém de gosto parecido viu ainda: é uma Aposta.',
     why: 'Por que cada um vai gostar',
     /** The same, with one Presente (#1405). */
@@ -163,13 +154,11 @@ export const BILLBOARD = {
     notesStars: (n: number) => `${n} de 5 estrelas`,
     /** Beside the stars given, so they never read as a Nota (#272). */
     notesStarsText: (n: number) => `${n} de 5`,
-    /** Once the Session takes marks, only her comments stay in this line:
-     * the stars are back in their controls (#272). */
+    /** Once the Session takes marks, only her comments stay in this line: the stars are back in their controls (#272). */
     notesComments: 'Você comentou',
     swapStamp: 'Trocar',
     seenStamp: 'Já vi',
-    /** Who marked Já vi, for a screen reader, when not every Presente did
-     * (#272): the stamp shows their initials. */
+    /** Who marked Já vi, for a screen reader, when not every Presente did (#272): the stamp shows their initials. */
     seenStampWho: (names: readonly string[]) => `Já vi: ${joinList(names)}`,
     /** A Já visto the engine knows, with no Já vi marked here (#272). */
     seenBeforeStamp: 'Visto antes',
@@ -177,18 +166,16 @@ export const BILLBOARD = {
   },
 
   section: {
-    /** The section's title cut to its elo (#1644), so it fits one display
-     * line: "Porque você e Iara gostam de Helena Prado" and "Dirigido por
-     * Helena Prado" are "Por Helena Prado" when every reason line goes
-     * through the director. Any other title stays as the engine says it. */
+    /** The section's title cut to its elo (#1644), so it fits one display line: "Porque você e Iara gostam de Helena Prado"
+     * and "Dirigido por Helena Prado" are "Por Helena Prado" when every reason line goes through the director. Any other
+     * title stays as the engine says it. */
     short: (title: string, link: LineLink | null) => {
       const name = link === null ? null : sectionName(title)
       if (link === null || name === null) return title
       return SHORT[link](name)
     },
-    /** A Motivo that comes back after another (#346): "Também porque
-     * você gostou de X", "Mais escolhas", never a title that ends in "de
-     * novo" (#966). */
+    /** A Motivo that comes back after another (#346): "Também porque você gostou de X", "Mais escolhas", never a title that
+     * ends in "de novo" (#966). */
     again: (title: string, kind: string) => (kind === 'other' ? 'Mais escolhas' : `Também ${title.charAt(0).toLowerCase()}${title.slice(1)}`),
   },
 
@@ -204,8 +191,7 @@ export const BILLBOARD = {
     thought: (who: string) => `o que ${who} achou (opcional)`,
     thoughtLabel: (who: string, n: number, kind: TitleKind = 'film') => `o que ${who} achou ${kind === 'show' ? 'da série' : 'do filme'} ${n}`,
     swap: 'Trocar',
-    /** Why the Trocar came on by itself (#326): "Trocar marcado: você já
-     * viu", "Trocar marcado: 2 estrelas". */
+    /** Why the Trocar came on by itself (#326): "Trocar marcado: você já viu", "Trocar marcado: 2 estrelas". */
     swapWhy: {
       seen: (who: readonly string[]) => `Trocar marcado: ${joinList(who)} ${who.length === 1 ? 'já viu' : 'já viram'}`,
       stars: (n: number) => `Trocar marcado: ${plural(n, 'estrela', 'estrelas')}`,
@@ -231,23 +217,19 @@ export const BILLBOARD = {
     /** The Painel chosen, in bold in the bar: "Painel: Desconhecido". */
     panelChosen: (steps: readonly string[]) => BILLBOARD_PANEL_CHOSEN(steps),
     send: 'Enviar',
-    /** After a mark, in each card, only while focused: the bar's Enviar
-     * without the rest of the list (#1091). */
+    /** After a mark, in each card, only while focused: the bar's Enviar without the rest of the list (#1091). */
     skipToSend: 'Ir para Enviar',
     sending: 'Enviando…',
     /** The status line while a reply that redoes the list runs: the old
      * list stays on screen until the new one comes (#1084). */
     redoing: 'Refazendo a lista…',
     nothing: 'Nada marcado ainda.',
-    /** The bar's left side before any mark: only what each card shows
-     * (#966; the stars are in its fold). */
+    /** The bar's left side before any mark: only what each card shows (#966; the stars are in its fold). */
     hint: 'Marque Já vi ou Trocar',
-    /** The acrescentar's words the reading did not take (#272): the
-     * Cartaz is not redone until the Dono decides. */
+    /** The acrescentar's words the reading did not take (#272): the Cartaz is not redone until the Dono decides. */
     unread: (words: readonly string[]) => `Não entendi ${quoted(words)}. Se enviar assim, fica só como anotação.`,
-    /** The acrescentar's list filters (#1073): it does not apply them, Editar
-     * o pedido does, filled with them (#1221). The words it did not take
-     * follow. Only what is true, and where to change it (#1352). */
+    /** The acrescentar's list filters (#1073): it does not apply them, Editar o pedido does, filled with them (#1221). The
+     * words it did not take follow. Only what is true, and where to change it (#1352). */
     unreadFilters: (filters: readonly string[], words: readonly string[] = []) =>
       [
         `${quoted(filters)} ${filters.length === 1 ? 'é um filtro' : 'são filtros'}: mude em Editar o pedido.`,
@@ -256,16 +238,14 @@ export const BILLBOARD = {
       ]
         .filter((part): part is string => typeof part === 'string')
         .join(' '),
-    /** The acrescentar's only unread part is an exclusion the app
-     * understood (#1411): the button applies it. */
+    /** The acrescentar's only unread part is an exclusion the app understood (#1411): the button applies it. */
     understoodFilters: (filters: readonly string[]) => `Entendi ${quoted(filters)}.`,
     applyExclusion: (names: readonly string[]) => `Tirar ${joinList(names)} e refazer`,
     editRequest: 'Editar o pedido',
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
-    /** What was marked, in a sentence: "2 trocados, 1 nunca mais e 1 já
-     * visto" (#1409), "2 filmes com estrelas": each part a number and its
-     * noun (#1449). Empty with nothing marked. */
+    /** What was marked, in a sentence: "2 trocados, 1 nunca mais e 1 já visto" (#1409), "2 filmes com estrelas": each part a
+     * number and its noun (#1449). Empty with nothing marked. */
     summary: (
       counts: {
         swap: number
@@ -349,10 +329,9 @@ type Redone = {
 /** Nothing changed: her reply made no new version (#1286). */
 const UNCHANGED: Redone = { left: 0, dropped: [], arrived: 0 }
 
-/** What changed since version `since` (the one she replied to); without
- * it, or when it is the version before, what this version changed. When
- * it is this very version ("Enviar assim", a comment that redid nothing),
- * nothing did: the Refeito of the last redo is not said again (#1286). */
+/** What changed since version `since` (the one she replied to); without it, or when it is the version before, what this
+ * version changed. When it is this very version ("Enviar assim", a comment that redid nothing), nothing did: the Refeito of
+ * the last redo is not said again (#1286). */
 export const redoneSince = (billboard: Billboard, since?: number): Redone => {
   if (since !== undefined && since >= billboard.version) return UNCHANGED
   const earlier = billboard.earlier ?? []
@@ -377,10 +356,9 @@ export const redoneSince = (billboard: Billboard, since?: number): Redone => {
   }
 }
 
-// The request on the Cartaz's shelf label: what the Dono asked for. The engine's reading (`request.parts`) also
-// carries the IMDb floor, which holds for every Recomendação (AGENTS.md, Nota mínima): it is no limit of this night,
-// so the label and the empty Cartaz leave it out (#277). A Nota mínima she asked is hers, and the label says it
-// (#1092).
+// The request on the Cartaz's shelf label: what the Dono asked for. The engine's reading (`request.parts`) also carries the
+// IMDb floor, which holds for every Recomendação (AGENTS.md, Nota mínima): it is no limit of this night, so the label and
+// the empty Cartaz leave it out (#277). A Nota mínima she asked is hers, and the label says it (#1092).
 
 /** A time as the engine writes it: "20min", "2h", "1h30". */
 const TIME = String.raw`\d+h(?:\d{2})?|\d+min`
@@ -388,8 +366,7 @@ const MOST = new RegExp(`^até (${TIME})$`, 'u')
 const LEAST = new RegExp(`^pelo menos (${TIME})$`, 'u')
 const BOTH = new RegExp(`^de (?:${TIME}) a (?:${TIME})$`, 'u')
 
-/** The duration limit ("até 20min", "pelo menos 1h30", "de 1h30 a 2h"),
- * not a year's ("até 1999"). */
+/** The duration limit ("até 20min", "pelo menos 1h30", "de 1h30 a 2h"), not a year's ("até 1999"). */
 const isDuration = (part: string) => MOST.test(part) || LEAST.test(part) || BOTH.test(part)
 
 /** The two ends of the duration said once (#1298): "até 2h" and "pelo
@@ -406,9 +383,8 @@ export const joinDurations = (parts: readonly string[]): string[] => {
 
 const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase()
 
-/** An acrescentar the label already says (#1352): its words are one of
- * the label's items ("leve"), or each time in it ("mais curto, até 1h40")
- * is in a duration item ("até 1h40"), so the label would say it twice. */
+/** An acrescentar the label already says (#1352): its words are one of the label's items ("leve"), or each time in it ("mais
+ * curto, até 1h40") is in a duration item ("até 1h40"), so the label would say it twice. */
 export const echoes = (words: string, items: readonly string[]): boolean => {
   if (items.map(fold).includes(fold(words))) return true
   const times = fold(words).match(new RegExp(TIME, 'gu')) ?? []
@@ -443,9 +419,8 @@ const FILLER = new Set([
   'ver',
 ])
 
-/** What she wrote, when the label already says all of it (#1407): each
- * word but the filler is a word of the label, or it echoes it. Then the
- * label says the night once, and her note does not repeat it. */
+/** What she wrote, when the label already says all of it (#1407): each word but the filler is a word of the label, or it
+ * echoes it. Then the label says the night once, and her note does not repeat it. */
 export const repeatsLabel = (words: string, items: readonly string[]): boolean => {
   if (echoes(words, items)) return true
   const label = new Set(fold(items.join(' ')).split(/[^\p{L}\p{N}]+/u))
@@ -455,18 +430,15 @@ export const repeatsLabel = (words: string, items: readonly string[]): boolean =
   return said.length > 0 && said.every((word) => label.has(word))
 }
 
-/** The parts of the request the Dono asked for, in order: all but the
- * floor (`floor`), the duration said once. */
+/** The parts of the request the Dono asked for, in order: all but the floor (`floor`), the duration said once. */
 export const askedParts = (request: { readonly parts: readonly string[]; readonly floor?: string }) =>
   joinDurations(request.parts.filter((part) => part !== request.floor))
 
 const IN_WORDS = ['', '', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez']
 
-/** The shelf label of a Session outside the Cartaz (Contar), the same as
- * the Cartaz's (#272): who, as the engine's `requestWho` says it ("Você",
- * "Iara", "Vocês quatro"), the duration, the Climas, the other
- * Restrições. `constraints` are the Session's labels, the duration
- * first. */
+/** The shelf label of a Session outside the Cartaz (Contar), the same as the Cartaz's (#272): who, as the engine's
+ * `requestWho` says it ("Você", "Iara", "Vocês quatro"), the duration, the Climas, the other Restrições. `constraints` are
+ * the Session's labels, the duration first. */
 export const sessionLabel = (s: {
   attendees: readonly { name: string; owner: boolean }[]
   moods: readonly string[]
@@ -494,8 +466,7 @@ export const SESSION_SHEET = {
 // The Link da Sessão's words: the Dono's share button on the Session's page and the Presente's pages (#180, #275).
 // The Presente has no login and may not know the app: no jargon on her side.
 
-/** "Bruno" when the link knows who opened the Session, else "quem te
- * mandou o link". */
+/** "Bruno" when the link knows who opened the Session, else "quem te mandou o link". */
 const who = (owner: string | null) => owner ?? 'quem te mandou o link'
 
 export const PARTICIPATION = {
@@ -519,8 +490,7 @@ export const PARTICIPATION = {
     closed: 'Essa Sessão já fechou',
     deleted: 'Esta Sessão foi excluída',
     deletedLead: 'O link deixou de aceitar votos e respostas.',
-    /** What the night ended with: the chosen film, when the Feedback
-     * named one. */
+    /** What the night ended with: the chosen film, when the Feedback named one. */
     closedLead: (chosen: string | null) =>
       chosen
         ? `Vocês viram ${chosen}. A votação acabou; na próxima, peça o link novo pra quem te mandou.`
@@ -532,8 +502,7 @@ export const PARTICIPATION = {
   /** The opener's way back, in place of "Não é você?" (#376). */
   toCartaz: 'Voltar ao Cartaz',
   films: 'Filmes da Sessão',
-  /** The count is the list shown; an Indicação (#506) adds to what the
-   * filmes picked, and says so (#939). */
+  /** The count is the list shown; an Indicação (#506) adds to what the filmes picked, and says so (#939). */
   lead: (n: number, nominated = 0) =>
     nominated > 0
       ? `Os ${n} filmes da noite: ${n - nominated === 1 ? '1 recomendado' : `${n - nominated} recomendados`} e ${nominated === 1 ? '1 indicado' : `${nominated} indicados`} por quem está na Sessão.`
@@ -545,8 +514,7 @@ export const PARTICIPATION = {
     n === 1 ? 'O filme de hoje. Toque em Votar e diga se quer ver.' : `Os ${n} filmes de hoje. Toque em Votar e diga quais você quer ver.`,
   empty: 'A Sessão ainda não tem filmes.',
   vote: 'Votar nos filmes',
-  /** Films that came in after her Votos: an extra she may skip, never a
-   * new to-do (#939). */
+  /** Films that came in after her Votos: an extra she may skip, never a new to-do (#939). */
   voteNew: (n: number) => (n === 1 ? 'Votar no que chegou' : `Votar nos ${n} que chegaram`),
   /** After her Votos, what she may still do, rows of one weight (#1355). */
   optional: 'Se quiser',
@@ -557,9 +525,8 @@ export const PARTICIPATION = {
       ? 'Perguntas rápidas sobre filmes que você já viu.'
       : `Perguntas rápidas sobre filmes que você já viu. ${owner ?? 'Quem abriu a Sessão'} decide se elas entram no seu gosto.`,
   mine: (vote: 'yes' | 'no') => (vote === 'yes' ? 'Você topou' : 'Você recusou'),
-  /** A film that came in after her Votos, on a list where she voted the
-   * rest: a quiet tag on its row (#1413); the "Se quiser" row to vote on
-   * it says the rest, once (#1457). */
+  /** A film that came in after her Votos, on a list where she voted the rest: a quiet tag on its row (#1413); the "Se
+   * quiser" row to vote on it says the rest, once (#1457). */
   arrived: 'novo',
   /** What her não and her "vi" took out, each said apart (#1288). */
   leftNo: (titles: readonly string[]) => `${titles.length === 1 ? 'Saiu' : 'Saíram'} da noite pelo seu não: ${titles.join(', ')}.`,
@@ -569,18 +536,15 @@ export const PARTICIPATION = {
   who,
 } as const
 
-/** "Chamar" on the Cartaz (#396, #1509): the Dono's words, the code's page
- * read by the room. */
+/** "Chamar" on the Cartaz (#396, #1509): the Dono's words, the code's page read by the room. */
 export const SESSION_QR = {
-  /** The head's one way in (#1509): it opens the QR, the code and
-   * Compartilhar. */
+  /** The head's one way in (#1509): it opens the QR, the code and Compartilhar. */
   call: 'Chamar',
   title: 'Entrem pelo celular',
   lead: 'Aponte a câmera para o código: cada um toca no seu nome e vota nos filmes.',
   image: 'QR code do link para os Presentes',
   close: 'Fechar',
-  /** Under the QR (#646): where to type the code, on a TV browser or a
-   * phone without a camera. */
+  /** Under the QR (#646): where to type the code, on a TV browser or a phone without a camera. */
   codeLead: (where: string) => `Sem câmera? Abra ${where} e digite o código:`,
   code: 'Código da Sessão',
 } as const
@@ -737,8 +701,7 @@ export const SESSIONS = {
     vote: 'Votar',
     /** Unfinished turns kept in this browser (#1530). */
     voteBack: 'Voltar à votação',
-    /** Before the Presentes' names in the head, for the screen reader
-     * (#1090). */
+    /** Before the Presentes' names in the head, for the screen reader (#1090). */
     attendeesLabel: 'Presentes:',
     notices: {
       aberta: 'Sessão aberta.',
@@ -752,9 +715,8 @@ export const SESSIONS = {
       reaberta: 'Match desfeito. Os Votos estão abertos de novo.',
       'ja-contada': 'Esta Sessão já foi contada. Mude em Corrigir o que contei.',
     } satisfies Record<SessionNotice, string>,
-    /** Right after Contar (#1358), the merge with a Como foi too: the
-     * film told, by its title, and that each Nota went in; null is "não
-     * vimos nada", a null title a film outside the Catálogo. */
+    /** Right after Contar (#1358), the merge with a Como foi too: the film told, by its title, and that each Nota went in;
+     * null is "não vimos nada", a null title a film outside the Catálogo. */
     toldNotice: (chosen: { title: string | null } | null, alone: boolean) =>
       chosen === null
         ? alone
@@ -777,8 +739,7 @@ export const SESSIONS = {
     } satisfies Record<ReplyRefusal, string>,
     addition: (text: string) => `Anotei “${text}” nesta Sessão. Para guardar um gosto,`,
     additionLink: 'vá à página da Pessoa.',
-    /** "Enviar assim" kept the acrescentar and redid nothing (#1293): only
-     * what happened. */
+    /** "Enviar assim" kept the acrescentar and redid nothing (#1293): only what happened. */
     additionNoted: (text: string) => `${sessionCopyQuoted(text)} ficou como anotação; a lista não mudou.`,
     /** The acrescentar as the Leitura do pedido read it (#200). */
     additionRead: (text: string) => `Você acrescentou “${text}”.`,
@@ -798,8 +759,7 @@ export const SESSIONS = {
     sentenceNothing: 'Não consegui tirar nada da sua frase para o pedido.',
     sentenceLeftOut: (words: readonly string[]) => `Deixei ${quoted(words)} de fora.`,
     closed: 'Fechada',
-    /** A told Session opens with what they saw (#272); plain words, no
-     * tape jargon (#1043). */
+    /** A told Session opens with what they saw (#272); plain words, no tape jargon (#1043). */
     returned: 'Sessão contada',
     returnedNothing: 'Não viram nada da prateleira.',
     /** The chosen film the Catálogo does not have (#1034). */
@@ -807,9 +767,7 @@ export const SESSIONS = {
     again: 'Pedir filme de novo com essa turma',
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
-    /** The film they saw, into her own Diário: telling a Session does not
-     * write one (#973). */
-    diary: 'Registrar no Diário',
+    diary: 'Dar a minha nota',
     /** The Cartaz's stars and comments on the film they saw (#272). */
     onCartaz: 'No Cartaz:',
     stars: (n: number) => `${n} de 5 ★`,
@@ -833,15 +791,13 @@ export const SESSIONS = {
     title: 'Nova Sessão',
     label: 'Nova Sessão',
     attendees: 'Quem vai assistir?',
-    /** Under the Presentes, before the links to the rating mode of
-     * those below the ruler's minimum (#571, #933). */
+    /** Under the Presentes, before the links to the rating mode of those below the ruler's minimum (#571, #933). */
     fewRatings: 'Poucas Notas, a lista acerta menos:',
     /** With more than one of them: the names follow, each a link. */
     fewRatingsMany: 'Poucas Notas, a lista acerta menos. Avaliar o que já viu:',
     /** The Dono herself, among those names. */
     ratingModeOwnShort: 'você',
-    /** Under the Presentes of Nova Sessão (#971): a Pessoa made right
-     * there, by name, and checked. */
+    /** Under the Presentes of Nova Sessão (#971): a Pessoa made right there, by name, and checked. */
     addPerson: {
       label: 'Vai ver com alguém?',
       hint: 'Escreva o nome.',
@@ -877,8 +833,7 @@ export const SESSIONS = {
     byNone: 'ninguém',
     moods: 'Clima',
     moodsLead: 'Puxa a lista para esse lado; não tira filme.',
-    /** The card's name (#1166): the Programas (#402), the Climas and the
-     * time, a group each. */
+    /** The card's name (#1166): the Programas (#402), the Climas and the time, a group each. */
     choices: 'Programa, Clima e tempo',
     choicesNoPrograms: 'Clima e tempo',
     presets: 'Programa',
@@ -896,8 +851,7 @@ export const SESSIONS = {
     read: 'Ler',
     /** The bar's who while only the Dono is checked (#272). */
     alone: 'Só você',
-    /** "Para vocês dois", "Para vocês três": the bar's who (#272), as a
-     * phrase, not a stray caption (#1298). */
+    /** "Para vocês dois", "Para vocês três": the bar's who (#272), as a phrase, not a stray caption (#1298). */
     together: (n: number) => `Para vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
     /** "Para Iara": one Presente who is not the Dono (#1298). */
     forOne: (name: string) => `Para ${name}`,
@@ -919,15 +873,13 @@ export const SESSIONS = {
       /** As the Cartaz's top says it (#500). */
       onlyOurs: 'só no que vocês têm',
       child: (age: string) => (age === '0' ? 'com criança' : `com criança de ${age} anos`),
-      /** The years, the language, the triggers and the votes, each as the
-       * Cartaz's label says it (#1103). */
+      /** The years, the language, the triggers and the votes, each as the Cartaz's label says it (#1103). */
       years: (since: number | null, until: number | null) =>
         until === null ? `de ${since} em diante` : since === null ? `até ${until}` : `entre ${since} e ${until}`,
       language: (code: string) => `idioma original: ${code}`,
       triggers: (themes: readonly string[]) => `sem ${themes.map((t) => `“${t}”`).join(', ')}`,
       minVotes: (votes: number) => `${votes.toLocaleString('pt-BR')}+ votos no IMDb`,
-      /** The filter sheet's values but the Climas, counted (#1040): a
-       * genre she included is a filter, not a limit. */
+      /** The filter sheet's values but the Climas, counted (#1040): a genre she included is a filter, not a limit. */
       filters: (n: number) => `+ ${n} ${n === 1 ? 'filtro' : 'filtros'}`,
     },
     reading: {
@@ -951,8 +903,7 @@ export const SESSIONS = {
     /** The Duração mínima (#540). */
     minDuration: 'Duração mínima',
     durationHint: 'em minutos',
-    /** Under the other maximum, which takes the time as the chips say it
-     * (#1424). */
+    /** Under the other maximum, which takes the time as the chips say it (#1424). */
     durationTyped: 'ex.: 1h40 ou 100 minutos',
     /** The chips' "no limit" (#1043). */
     /** The minutes field under the chips, for any other time. */
@@ -1027,9 +978,8 @@ export const SESSIONS = {
     seriesOrderDefault: 'padrão',
     submit: 'Recomendar',
     submitting: 'Abrindo…',
-    /** The open Session of today the Dono is in (#548), by the others'
-     * names and the hour it opened ("20h05"), so she knows which one
-     * (#1037). */
+    /** The open Session of today the Dono is in (#548), by the others' names and the hour it opened ("20h05"), so she knows
+     * which one (#1037). */
     today: (others: readonly string[], at: string | null) => {
       const when = at ? ` às ${at}` : ''
       return others.length > 0 ? `Você já abriu a Sessão de hoje com ${joinList(others)}${when}.` : `Você já abriu uma Sessão só sua hoje${when}.`
@@ -1084,8 +1034,7 @@ export const SESSION_EDIT = {
   words: 'O pedido',
   wordsHint: 'opcional. As palavras ficam guardadas com a Sessão.',
   submit: 'Salvar e refazer',
-  /** The save bar's line (#1166): what this edit puts in and takes out of
-   * the request, against the form as it came. */
+  /** The save bar's line (#1166): what this edit puts in and takes out of the request, against the form as it came. */
   changed: (added: readonly string[], removed: readonly string[]) =>
     added.length + removed.length === 0
       ? 'Nada mudou ainda.'
@@ -1111,15 +1060,13 @@ export const ANNOTATION = (words: string) => `anotação: “${words}”`
 
 // Hoje é este (#398): the words of tonight's film on the Cartaz and on the Link da Sessão.
 
-/** Who still owes her Votos: the Dono who looks (`you`) and the others
- * by name. */
+/** Who still owes her Votos: the Dono who looks (`you`) and the others by name. */
 export type Missing = {
   readonly you: boolean
   readonly others: readonly string[]
 }
 
-/** "Falta o seu Voto e os de Iara e Teo.", "Falta o Voto de Iara.",
- * "Faltam os Votos de Iara e Teo." (#966). */
+/** "Falta o seu Voto e os de Iara e Teo.", "Falta o Voto de Iara.", "Faltam os Votos de Iara e Teo." (#966). */
 const missingVotes = ({ you, others }: Missing) => {
   if (you) return others.length === 0 ? 'Falta o seu Voto.' : `Falta o seu Voto e ${others.length === 1 ? 'o' : 'os'} de ${joinList(others)}.`
   return others.length === 1 ? `Falta o Voto de ${joinList(others)}.` : `Faltam os Votos de ${joinList(others)}.`
@@ -1135,29 +1082,24 @@ export const TONIGHT = {
   /** The mark beside it, once confirmed (#1359). */
   confirmedMark: 'Confirmado',
   first: 'O que teve mais sins',
-  /** Why it comes first, each part its own sentence (#1649): "O que teve
-   * mais sins. Porque você gosta de Rui Tavares." */
+  /** Why it comes first, each part its own sentence (#1649): "O que teve mais sins. Porque você gosta de Rui Tavares." */
   why: (parts: readonly string[]) => parts.map((part) => (/[.!?]$/u.test(part) ? part : `${part}.`)).join(' '),
-  /** The Cartaz section title of one film, in the singular: "Ligados a
-   * X" is "Ligado a X" here (#1043). The Aposta's title, a bare word
-   * under the film, says what the bet is (#1298). */
+  /** The Cartaz section title of one film, in the singular: "Ligados a X" is "Ligado a X" here (#1043). The Aposta's title,
+   * a bare word under the film, says what the bet is (#1298). */
   reason: (title: string) =>
     title === 'Aposta'
       ? 'Uma aposta: quem tem gosto parecido deu nota alta'
       : title.replace(/^Ligados a /, 'Ligado a ').replace(/^Parecidos com /, 'Parecido com '),
-  /** Who has not sent her Votos yet, with the suggestion of the Votos so
-   * far shown. */
+  /** Who has not sent her Votos yet, with the suggestion of the Votos so far shown. */
   sofar: (missing: Missing) => `Com os Votos de agora. ${missingVotes(missing)}`,
   /** Who has not sent her Votos yet, before the Dono asks. */
   waiting: (missing: Missing) => missingVotes(missing),
   ask: 'Sugerir com os Votos de agora',
   confirm: 'Confirmar',
   confirming: 'Salvando…',
-  /** Whoever cannot confirm: the Dono who opened it, by name when the
-   * screen knows it (#1238). */
+  /** Whoever cannot confirm: the Dono who opened it, by name when the screen knows it (#1238). */
   ownerConfirms: (owner: string | null = null) => (owner ? `${owner} confirma o filme.` : 'Quem abriu a Sessão confirma.'),
-  /** On the link, a Dona who did not open the Session: she confirms on
-   * the Cartaz, logged in (#1238). */
+  /** On the link, a Dona who did not open the Session: she confirms on the Cartaz, logged in (#1238). */
   confirmOnCartaz: 'Confirmar no Cartaz',
   closed: 'Os Votos fecharam.',
   /** MCP Apps: the chat's message once a Dono confirmed on the Cartaz. */

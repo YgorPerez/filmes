@@ -40,7 +40,6 @@ import {
   block,
   castVotes,
   computePredictions,
-  diaryAdd,
   dismissFlag,
   flag,
   follow,
@@ -56,6 +55,7 @@ import { useFixture, type Fixture, doc, onSqlite, ROOT } from '../fixture.ts'
 import { writeFileSync, copyFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { watch } from '../social/watch.ts'
 import { zipOf } from '../imports/zip.ts'
 
 describe('accounts', () => {
@@ -692,7 +692,7 @@ describe('delete account', () => {
     expect(front.feedback.reactions.map((r: { person: string }) => r.person)).toEqual(['beto'])
   })
 
-  test.skipIf(!onSqlite)('her Diário, Listas, Seguir, Bloqueios and Denúncias go, and others’ stop naming her', async () => {
+  test.skipIf(!onSqlite)('her Histórico, Listas, Seguir, Bloqueios and Denúncias go, and others’ stop naming her', async () => {
     const fixture = useFixture()
     /** A Conta, logged in; an admin with `admin: true` in her file. */
     const user = async (sub: string, name: string, isAdmin = false) => {
@@ -707,7 +707,15 @@ describe('delete account', () => {
     const beto = await user('beto', 'Beto')
     const carla = await user('carla', 'Carla')
     const dani = await user('dani', 'Dani', true)
-    await fixture.ok(diaryAdd({ film: 'tt9000101', watched: null, writeup: 'Ana chorou' }), {}, ana)
+    await fixture.ok(
+      watch(ana.owner, {
+        film: 'tt9000101',
+        watched: null,
+        text: 'Ana chorou',
+      }),
+      {},
+      ana,
+    )
     const list = await fixture.ok(listCreate({ title: 'Da Ana', items: [{ film: 'tt9000102' }] }), {}, ana)
     await fixture.ok(follow({ handle: 'beto' }), {}, ana)
     await fixture.ok(follow({ handle: 'ana' }), {}, beto)
@@ -733,7 +741,6 @@ describe('delete account', () => {
     await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, ana)
 
     for (const path of [
-      'diary/ana',
       'lists/ana',
       'follows/ana.md',
       'blocks/ana.md',
@@ -755,7 +762,7 @@ describe('delete account', () => {
     expect(hidden).toContain('by: pessoa-excluida')
     expect((await fixture.ok(followers({ handle: 'beto', viewer: 'beto' }))).total).toBe(0)
     expect([
-      ...rows(fixture.database, 'SELECT * FROM diary_entries WHERE person = ?', 'ana'),
+      ...rows(fixture.database, 'SELECT * FROM watch_notes WHERE person = ?', 'ana'),
       ...rows(fixture.database, 'SELECT * FROM follows WHERE follower = ? OR followed = ?', 'ana', 'ana'),
       ...rows(fixture.database, 'SELECT * FROM film_lists WHERE owner = ?', 'ana'),
       ...rows(fixture.database, 'SELECT * FROM film_list_items WHERE list = ?', list.id),

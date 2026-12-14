@@ -59,7 +59,7 @@ const ACCOUNT_DELETION = {
   goesNow: 'Isto apaga agora, sem volta:',
   goes: [
     'sua conta e o login com o Google;',
-    'seu gosto: Notas, Já vistos, Vetos, Declarados, diário, listas, curtidas, comentários e quem você segue;',
+    'seu gosto: Notas, Já vistos, Vetos, Declarados, histórico, listas, curtidas, comentários e quem você segue;',
     'as Pessoas que só você cuida e as Sessões que só você vê;',
     'a conexão com o Trakt.',
   ],
@@ -220,11 +220,11 @@ const KINDS = ['seen', 'imports', 'stated', 'watchlist', 'vetoes', 'links', 'gro
 const sum = (counts: RestoreReport['added']) => KINDS.reduce((total, kind) => total + counts[kind], 0)
 
 /** What stays out of the package, one line per kind with why (#926). */
-const ignoredLines = ({ sessions, people, diary, lists, social, households, devices }: RestoreReport['ignored']) => {
+const ignoredLines = ({ sessions, people, lists, social, households, devices }: RestoreReport['ignored']) => {
   const { ignored } = MY_DATA_RESTORE
   return [
     sessions > 0 ? ignored.sessions(sessions) : null,
-    diary + lists > 0 ? ignored.mine(diary, lists) : null,
+    lists > 0 ? ignored.mine(lists) : null,
     people > 0 ? ignored.people(people) : null,
     social > 0 ? ignored.social(social) : null,
     households > 0 ? ignored.households(households) : null,

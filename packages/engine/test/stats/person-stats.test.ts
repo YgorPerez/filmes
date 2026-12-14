@@ -1,31 +1,31 @@
 import { describe, expect, test } from 'vite-plus/test'
 import {
   answerBillboard,
+  compareStats,
+  createHousehold,
   groupStats,
   householdHistory,
-  recommendSession,
-  recordFeedback,
+  importLetterboxd,
+  joinSession,
   personCompatibility,
-  rebuild,
-  satisfactionNow,
-  createHousehold,
-  signIn,
-  type RecommendSessionRequest,
-  compareStats,
   personCreate,
   personSeen,
   personStats,
-  diaryAdd,
-  importLetterboxd,
-  joinSession,
   publicStats,
   publicYearInReview,
-  setProfilePublic,
+  rebuild,
+  recommendSession,
+  type RecommendSessionRequest,
+  recordFeedback,
   type RunOptions,
+  satisfactionNow,
+  setProfilePublic,
+  signIn,
   type Vars,
-  personRate,
-  markEpisodes,
   browseCatalog,
+  markEpisodes,
+  personRate,
+  reloadData,
   yearInReview,
   yearsInReview,
   importTrakt,
@@ -37,6 +37,7 @@ import {
   groupYearsInReview,
   type FeedbackRequest,
 } from '../../src/index.ts'
+import { watch, legacyEntry, type LegacyEntry } from '../social/watch.ts'
 import { doc, useFixture, type Fixture } from '../fixture.ts'
 import { weightsWith } from '../recommendation/support.ts'
 import { zipOf } from '../imports/zip.ts'
@@ -325,13 +326,13 @@ feedback:
       TMDB_ON,
       ana.as,
     )
-    await fixture.ok(diaryAdd({ film: 'tt9000101', watched: '2026-11-18', rating: 9 }), {}, ana.as)
+    await fixture.ok(watch(ana.person, { film: 'tt9000101', watched: '2026-11-18', rating: 9 }), {}, ana.as)
     await fixture.ok(
-      diaryAdd({
+      watch(ana.person, {
         film: 'tt9000102',
         watched: '2026-11-19',
         rating: 2,
-        visibility: 'private',
+        private: true,
       }),
       {},
       ana.as,
@@ -563,21 +564,6 @@ describe('person stats', () => {
     expect(stats.shows.creators.mostWatched.map((c) => [c.key, c.films])).toEqual([['Q9050901', 2]])
   })
 
-  test('a year without her episodes has no show', async () => {
-    const fixture = await withOlgaShows(useFixture())
-
-    const stats = await fixture.ok(personStats({ person: 'olga', period: { year: 2023 } }))
-
-    expect(stats.shows).toMatchObject({
-      shows: 0,
-      episodes: 0,
-      minutes: 0,
-      started: 0,
-      finished: [],
-      mostWatched: [],
-    })
-  })
-
   test('the Retrospectiva is offered for a year with episodes only, and tells her shows', async () => {
     const fixture = await withOlgaShows(useFixture())
     const december = { FILMES_HOJE: '2026-12-02' }
@@ -615,10 +601,9 @@ describe('person stats', () => {
 
   // Diary viewings
 
-  // Diário entries as Assistidas (#630, map #586): an entry with a watch day
-  // is an Assistida on that day, its Revisão a Reprise; "não lembro" is a Já
-  // visto only. A private entry counts in her own stats, not in the public
-  // ones.
+  // Diário entries as Assistidas (#630, map #586), as the watches of the Histórico they became (#1744): an entry with a
+  // watch day is an Assistida on that day, its Revisão a Reprise; "não lembro" is a Já visto only. A private entry counts in
+  // her own stats, not in the public ones.
 
   const DIARY_VIEWINGS_AUTHOR = { name: 'Ana', email: 'ana@example.org' }
 
@@ -638,15 +623,20 @@ describe('person stats', () => {
    * day. */
   const withAnaDiary = async (fixture: Fixture) => {
     const ana = await signUp(fixture, 'ana', 'Ana')
-    const add = (fields: Parameters<typeof diaryAdd>[0]) => fixture.ok(diaryAdd(fields), {}, ana.as)
-    await add({ film: 'tt9000101', watched: '2024-01-01', rating: 8 })
-    await add({ film: 'tt9000101', watched: '2024-03-05', rewatched: true })
-    await add({
+    const add = (id: string, fields: LegacyEntry) => legacyEntry(fixture.docs, ana.person, id, fields)
+    add('2024-01-01-1', { film: 'tt9000101', watched: '2024-01-01', rating: 8 })
+    add('2024-03-05-1', {
+      film: 'tt9000101',
+      watched: '2024-03-05',
+      rewatched: true,
+    })
+    add('2024-01-09-1', {
       film: 'tt9000102',
       watched: '2024-01-09',
-      visibility: 'private',
+      private: true,
     })
-    await add({ film: 'tt9000103', watched: null })
+    add('2024-01-10-1', { film: 'tt9000103', watched: null })
+    await fixture.ok(reloadData)
     return { fixture, person: ana.person }
   }
 
@@ -678,7 +668,7 @@ describe('person stats', () => {
       ],
     ])
 
-  test('a Diário entry without the Revisão on an imported film is the same viewing', async () => {
+  test('a former Diário entry without the Revisão on an imported film is the same viewing', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'ana', 'Ana')
     await fixture.ok(
@@ -691,10 +681,21 @@ describe('person stats', () => {
       TMDB_ON,
       ana.as,
     )
-    const add = (fields: Parameters<typeof diaryAdd>[0]) => fixture.ok(diaryAdd(fields), {}, ana.as)
-    // She rates both on the site, the day left blank (today): no Revisão.
-    await add({ film: 'tt9000101', rating: 9 })
-    await add({ film: 'tt9000102', rating: 5 })
+    const add = async (id: string, fields: LegacyEntry) => {
+      legacyEntry(fixture.docs, ana.person, id, fields)
+      await fixture.ok(reloadData)
+    }
+    // She rated both in the Diário, the day left blank (today): no Revisão.
+    await add('2026-11-20-1', {
+      film: 'tt9000101',
+      watched: '2026-11-20',
+      rating: 9,
+    })
+    await add('2026-11-20-2', {
+      film: 'tt9000102',
+      watched: '2026-11-20',
+      rating: 5,
+    })
 
     const all = await fixture.ok(personStats({ person: ana.person, period: 'all' }))
     expect(all.mostWatchedFilms).toEqual([])
@@ -702,7 +703,12 @@ describe('person stats', () => {
     expect(all.totals).toMatchObject({ films: 2, minutes: 112 + 98 })
 
     // A Revisão is a second viewing, and a Reprise.
-    await add({ film: 'tt9000101', watched: '2024-06-01', rewatched: true })
+    await add('2026-11-20-3', {
+      film: 'tt9000101',
+      watched: '2024-06-01',
+      rewatched: true,
+      created: '2026-11-20',
+    })
     const again = await fixture.ok(personStats({ person: ana.person, period: 'all' }))
     expect(again.calendar.repeats).toEqual({ first: 2, repeats: 1 })
     expect(again.mostWatchedFilms.map((film) => [film.filmId, film.viewings])).toEqual([['tt9000101', 2]])

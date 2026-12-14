@@ -69,6 +69,27 @@ test('a Pessoa’s document names none of her words, and her statements become t
   expect(a.identities.leftovers(out.text)).toBe(0)
 })
 
+test('what she thought of a watch is a test text, on the line it was (#1744)', () => {
+  const a = anonymizer()
+  const out = doc(
+    a,
+    'people/zuleica.md',
+    [
+      '---',
+      'name: Zuleica Tavares',
+      '---',
+      '## Já vistos',
+      '- 2026-11-20 · diário · Cais (tt9000401) · nota 4 · visto em 2026-11-18 · spoiler · achou "Vi com a \\"Zu\\",\\nsegredo." · diário 2026-11-20-1',
+      '',
+    ].join('\n'),
+  )!
+  expect(out.text).not.toContain('segredo')
+  expect(out.text).toContain(
+    'spoiler · achou "Texto de teste 1." · diário 2026-11-20-1',
+  )
+  expect(a.identities.leftovers(out.text)).toBe(0)
+})
+
 test('a Diário entry’s body is one test text, an empty one stays, and the free keys go too', () => {
   const a = anonymizer()
   const entry = doc(

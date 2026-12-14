@@ -63,10 +63,8 @@ import {
   recordSeenBatch,
   filmCard,
   personRate,
-  personRatingOf,
   personRatingsOf,
   ratingQueue,
-  type CurrentRating,
   type FilmCard,
   type PersonRateResult,
   type RatingQueue,
@@ -160,9 +158,8 @@ import type { Owner } from './owners'
 import type { ChoiceSettingsCommand, LinkSagaInput, OwnerSagaCommand, RateCommand, RateModeCommand } from '#/content/form-fields'
 import type { MarkSeenCommand, ToggleWatchlistCommand } from '#/content/gallery'
 
-// The Chegou page (#1176, map #1173): what arrived on the Serviços of the Dono's Casas (`householdArrivals`), each
-// film with its poster. The engine reads only what the daily check recorded and shows only her own Casas. Server
-// only.
+// The Chegou page (#1176, map #1173): what arrived on the Serviços of the Dono's Casas (`householdArrivals`), each film with
+// its poster. The engine reads only what the daily check recorded and shows only her own Casas. Server only.
 
 /** An arrival with the poster of its film; none where TMDB has none. */
 export type ArrivalCard = ArrivalItem & { poster: string | null }
@@ -171,8 +168,7 @@ export type ArrivalsScreenPage = Omit<ArrivalsPage, 'items'> & {
   items: readonly ArrivalCard[]
 }
 
-/** A page of `owner`'s arrivals after `before`; null when the engine
- * cannot run. */
+/** A page of `owner`'s arrivals after `before`; null when the engine cannot run. */
 async function arrivalsPage(engine: Engine, owner: string, before?: string): Promise<ArrivalsScreenPage | null> {
   const page = await engine.run(householdArrivals(before === undefined ? {} : { before }), { owner })
   if (page.exitCode !== 0) {
@@ -194,13 +190,11 @@ async function arrivalsPage(engine: Engine, owner: string, before?: string): Pro
 /** The Chegou page for the app. */
 export const appArrivalsPage = (owner: string, before?: string) => arrivalsPage(appEngine(), owner, before)
 
-// The Catálogo search of the screens that take IDs (#128): the Pessoa's page, "Parecido com" in Nova Sessão and
-// "Outro filme" in Feedback. A plain GET (`?buscar=`), so it works before the JavaScript. Server only. The app's
-// search (`appCatalogSearch`) is in `people.ts`, whose module already has the engine: `engine.ts` is at fallow's
-// coupling limit.
+// The Catálogo search of the screens that take IDs (#128): the Pessoa's page, "Parecido com" in Nova Sessão and "Outro
+// filme" in Feedback. A plain GET (`?buscar=`), so it works before the JavaScript. Server only. The app's search
+// (`appCatalogSearch`) is in `people.ts`, whose module already has the engine: `engine.ts` is at fallow's coupling limit.
 
-/** Why there is no result list: the query is too short for the engine, or
- * the engine cannot run here. */
+/** Why there is no result list: the query is too short for the engine, or the engine cannot run here. */
 export type SearchRefusal = 'curta' | 'indisponivel'
 
 export type SearchAnswer = { readonly query: string; readonly found: CatalogSearch } | { readonly query: string; readonly refused: SearchRefusal }
@@ -217,19 +211,16 @@ function answerOf<A>(query: string, outcome: Outcome<A>): { query: string; found
 /** The kinds each scope searches; every kind when absent. */
 const KINDS = { films: ['film'], people: ['person'], all: undefined } as const
 
-/** Searches as the screen's scope asks: films only, people only (Com,
- * #650), or every kind. */
+/** Searches as the screen's scope asks: films only, people only (Com, #650), or every kind. */
 export const catalogSearch = async (run: Engine['run'], query: string, scope: CatalogScope): Promise<SearchAnswer> =>
   answerOf(query, await run(searchCatalog({ query, ...(KINDS[scope] && { kinds: KINDS[scope] }) })))
 
-/** The tag picker's search (#588): the tags and subgenres a request may
- * name. */
+/** The tag picker's search (#588): the tags and subgenres a request may name. */
 export type TagAnswer =
   | { readonly query: string; readonly found: ReadonlyArray<TagMatch> }
   | { readonly query: string; readonly refused: SearchRefusal }
 
-/** Searches the tag vocabulary (`searchTags`), as many as the picker
- * lists. */
+/** Searches the tag vocabulary (`searchTags`), as many as the picker lists. */
 const tagSearch = async (run: Engine['run'], query: string): Promise<TagAnswer> => {
   const answer = answerOf(query, await run(searchTags({ query, limit: 8 })))
   return 'found' in answer ? { query, found: answer.found.tags } : answer
@@ -266,8 +257,7 @@ export async function galleryServiceRow(engine: Engine, person: string): Promise
   return row.filter((s, i) => row.findIndex((r) => r.id === s.id) === i)
 }
 
-/** The filter's services with the row's: a logo's service has its name on
- * the sheet and on its chip too. */
+/** The filter's services with the row's: a logo's service has its name on the sheet and on its chip too. */
 const withRowServices = (services: ReadonlyArray<BrowseService>, row: ReadonlyArray<GalleryService>): BrowseService[] => [
   ...services,
   ...row.filter((service) => !services.some((s) => s.id === service.id)).map(({ id, name }) => ({ id, name })),
@@ -287,23 +277,18 @@ export interface GalleryFilm {
   readonly rating: string | null
   /** The TMDB poster, or null: the cover shows the title. */
   readonly poster: string | null
-  /** The JÁ VI stamp (#562): her Nota of 1 to 10, `seen` for a Já visto
-   * without one, or null for a film she has not seen. */
+  /** The JÁ VI stamp (#562): her Nota of 1 to 10, `seen` for a Já visto without one, or null for a film she has not seen. */
   readonly seen: SeenMark | null
-  /** The list it is on (#566): `filmes` for her Lista do filmes, the
-   * service's name for an imported one, or null. */
+  /** The list it is on (#566): `filmes` for her Lista do filmes, the service's name for an imported one, or null. */
   readonly watchlist: string | null
-  /** Under the Nota prevista order (#1702): her Nota prevista, 1 to 10,
-   * and how sure it is, 0 to 1. */
+  /** Under the Nota prevista order (#1702): her Nota prevista, 1 to 10, and how sure it is, 0 to 1. */
   readonly predicted?: { readonly value: number; readonly confidence: number }
 }
 
-/** The choices of the filters (#989): the engine's, and the tags the
- * sheet offers before a search. */
+/** The choices of the filters (#989): the engine's, and the tags the sheet offers before a search. */
 export type GalleryOptions = BrowseOptions & {
   readonly tags: ReadonlyArray<PopularTag>
-  /** The row of logos over the grid (#1177): the Casa's Serviços, or the
-   * most common of Brazil. */
+  /** The row of logos over the grid (#1177): the Casa's Serviços, or the most common of Brazil. */
   readonly serviceRow: ReadonlyArray<GalleryService>
 }
 
@@ -314,16 +299,14 @@ export interface GalleryPage {
   readonly total: number
   /** The cursor of the next page, or null on the last. */
   readonly next: string | null
-  /** Under a streaming service (#559): how many films the pages looked
-   * at so far, and whether this one stopped at the reach before it was
-   * full ("Procurar mais"). */
+  /** Under a streaming service (#559): how many films the pages looked at so far, and whether this one stopped at the reach
+   * before it was full ("Procurar mais"). */
   readonly streaming?: BrowseStreaming
   /** What the engine says about the filters (the streaming one off). */
   readonly warnings?: ReadonlyArray<string>
   /** The choices of the filters, on the first page only. */
   readonly options?: GalleryOptions
-  /** With a title search (#1478), on the first page: the people it finds,
-   * for the row over the covers. */
+  /** With a title search (#1478), on the first page: the people it finds, for the row over the covers. */
   readonly people?: ReadonlyArray<BrowsePerson>
   /** Under the Nota prevista order (#1703): her Notas previstas are being
    * computed for the first time, and the page is Mais votados. */
@@ -361,9 +344,8 @@ function galleryValueOf<A>(outcome: Outcome<A>): A | null {
   return null
 }
 
-/** The query with only the Climas of the vocabulary, included or
- * excluded: a link may name one outside it, which the engine would
- * refuse. */
+/** The query with only the Climas of the vocabulary, included or excluded: a link may name one outside it, which the engine
+ * would refuse. */
 function knownMoods(search: GallerySearch, options: Pick<BrowseOptions, 'moods'>): GallerySearch {
   const vocabulary = new Set(options.moods)
   const state = galleryListState(search)
@@ -386,10 +368,9 @@ async function firstPageOptions(engine: Engine, person: string, options: BrowseO
   }
 }
 
-/** The page of the Galeria `search` asks for after `cursor` (the first
- * without one), as the Pessoa `person` (who looks) sees it, "Já vi" and
- * "Na minha lista" about `subject` (whoever looks, but in the rating mode,
- * #569), or null when the engine cannot run here. */
+/** The page of the Galeria `search` asks for after `cursor` (the first without one), as the Pessoa `person` (who looks) sees
+ * it, "Já vi" and "Na minha lista" about `subject` (whoever looks, but in the rating mode, #569), or null when the engine
+ * cannot run here. */
 export async function galleryPage(
   engine: Engine,
   person: string,
@@ -398,8 +379,7 @@ export async function galleryPage(
 ): Promise<GalleryPage | null> {
   const owner = { owner: person }
   const read = (request: GallerySearch) => engine.run(browseCatalog({ ...browseRequestOf(request, subject), cursor }), owner).then(galleryValueOf)
-  // Only a Clima of the query needs the vocabulary before the page: with
-  // none, the two are read side by side (#1041).
+  // Only a Clima of the query needs the vocabulary before the page: with none, the two are read side by side (#1041).
   const moods = Object.keys(galleryListState(search).moods ?? {}).length > 0
   const reading = moods ? null : read(search)
   const options = galleryValueOf(await engine.run(browseOptions, owner))
@@ -438,10 +418,8 @@ export async function galleryPage(
   }
 }
 
-/** How many films pass the filters of `search` (#989), about `subject`
- * (whoever looks), for the filter sheet's button: the Galeria's `total`,
- * the streaming services left out (#988); null when the engine cannot
- * run here. */
+/** How many films pass the filters of `search` (#989), about `subject` (whoever looks), for the filter sheet's button: the
+ * Galeria's `total`, the streaming services left out (#988); null when the engine cannot run here. */
 async function galleryCount(engine: Engine, person: string, search: GallerySearch, subject: string = person): Promise<number | null> {
   const owner = { owner: person }
   const options = galleryValueOf(await engine.run(browseOptions, owner))
@@ -455,9 +433,8 @@ async function galleryCount(engine: Engine, person: string, search: GallerySearc
 /** What a poster says (#1695): her Já visto and the list it is on. */
 export type PosterMark = Pick<GalleryFilm, 'seen' | 'watchlist'>
 
-/** The mark of film `id`'s poster for `person`, as a page of the Galeria
- * stamps it, read after an action in the film's sheet or page changed it;
- * null when the engine cannot run here. */
+/** The mark of film `id`'s poster for `person`, as a page of the Galeria stamps it, read after an action in the film's sheet
+ * or page changed it; null when the engine cannot run here. */
 async function posterMark(engine: Engine, person: string, id: string): Promise<PosterMark | null> {
   const owner = { owner: person }
   const about = { person, films: [id] }
@@ -487,8 +464,7 @@ export async function appFilterItems(field: FilterItemField, query: string) {
 // Dono: a guest, a kid; another Dono rates for herself), the films that Pessoa has not seen, and Pronto, which writes
 // the Notas and the films seen without one to her file in one commit (`personRate`). Server only.
 
-/** The logged-in Dono who rates: her Pessoa, and her name and e-mail for
- * the commit. */
+/** The logged-in Dono who rates: her Pessoa, and her name and e-mail for the commit. */
 export type Viewer = {
   readonly person: string
   readonly name: string
@@ -506,11 +482,9 @@ export type RatingModeView =
       readonly needed: number
       /** She has an import (#1538). */
       readonly imported: boolean
-      /** She is no Dono and has no birth year: the page asks it, so the
-       * grid can start at her age (#1222). */
+      /** She is no Dono and has no birth year: the page asks it, so the grid can start at her age (#1222). */
       readonly askAge?: boolean
-      /** The page of the Galeria asked for; null when the engine cannot
-       * run here. */
+      /** The page of the Galeria asked for; null when the engine cannot run here. */
       readonly gallery: GalleryPage | null
     }
   | { readonly kind: 'refused'; readonly reason: 'dono' | 'pessoa' }
@@ -555,18 +529,16 @@ async function ratingModePage(engine: Engine, viewer: Viewer, search: RatingMode
   }
 }
 
-/** What Pronto saved, as the bar counted it before (#1420): the Notas
- * (a film given one and "Vi, sem nota" too keeps the Nota), and apart the
- * films seen without one. */
+/** What Pronto saved, as the bar counted it before (#1420): the Notas (a film given one and "Vi, sem nota" too keeps the
+ * Nota), and apart the films seen without one. */
 const writtenAnswer = (draft: { ratings: readonly { film: string }[]; seen: readonly string[] }): Pick<RatingModeSearch, 'feito' | 'vistos'> => {
   const rated = new Set(draft.ratings.map(({ film }) => film))
   const seen = new Set(draft.seen.filter((film) => !rated.has(film))).size
   return { feito: rated.size, ...(seen > 0 && { vistos: seen }) }
 }
 
-/** `POST /galeria/avaliar/enviar?<the page's query>`: writes the draft to
- * the Pessoa of `pessoa`, signed by the logged-in Dono, and goes back to
- * the page saying how many (`feito`, `vistos`) or why not (`erro`). */
+/** `POST /galeria/avaliar/enviar?<the page's query>`: writes the draft to the Pessoa of `pessoa`, signed by the logged-in
+ * Dono, and goes back to the page saying how many (`feito`, `vistos`) or why not (`erro`). */
 async function rateModeAction(request: RateModeCommand, owner: Viewer | null, engine: Engine, origin: string | undefined): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
@@ -600,10 +572,9 @@ export const serveRateMode = async (request: RateModeCommand) => {
   return rateModeAction(request, owner, appEngine(), origin)
 }
 
-// The Galeria's one-tap Já vi (#562, map #452): what the strip on a poster says, written to the logged-in Dono's own
-// file through the `pessoa` actions that exist (a Já visto with or without a Nota, `personSeen`; the Reveria's
-// Declarado, `personState`), and "Desfazer", which takes back the Fatos it has just written (`personRemove`). Server
-// only.
+// The Galeria's one-tap Já vi (#562, map #452): what the strip on a poster says, written to the logged-in Dono's own file
+// through the `pessoa` actions that exist (a Já visto with or without a Nota, `personSeen`; the Reveria's Declarado,
+// `personState`), and "Desfazer", which takes back the Fatos it has just written (`personRemove`). Server only.
 
 type Mark = Extract<SeenRequest, { kind: 'mark' }>
 
@@ -708,9 +679,8 @@ export const serveMarkSeen = async (request: MarkSeenCommand) => {
   return markSeenAction(request, owner, appEngine(), origin)
 }
 
-// The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu puts the film on the logged-in Dono's
-// Lista do filmes (`watchlistAdd`) or takes it off (`watchlistRemove`), and answers the list the film is on now.
-// Server only.
+// The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu puts the film on the logged-in Dono's Lista do
+// filmes (`watchlistAdd`) or takes it off (`watchlistRemove`), and answers the list the film is on now. Server only.
 
 function galleryWatchlistRefusalOf(outcome: { output: ErrorOutput }): WatchlistRefusal {
   const { code, reason } = outcome.output.error
@@ -816,8 +786,7 @@ async function withCovers(run: Engine['run'], tiles: ReadonlyArray<SeedTile>): P
   return tiles.map((tile) => gridTile(tile, posters[tile.id] ?? null))
 }
 
-/** The grid for the Presentes, the picked tiles first, without the covers
- * (`seedCovers`). */
+/** The grid for the Presentes, the picked tiles first, without the covers (`seedCovers`). */
 async function seedTiles(
   run: Engine['run'],
   request: {
@@ -861,8 +830,7 @@ async function seedExpansion(
 
 export type { Owner }
 
-/** A Pessoa in the list, with how much the filmes knows of her: her
- * Notas (null without a database) and her Vetos. */
+/** A Pessoa in the list, with how much the filmes knows of her: her Notas (null without a database) and her Vetos. */
 export type PersonEntry = {
   person: string
   name: string
@@ -877,9 +845,8 @@ export type PersonEntry = {
 /** A tag group a Veto or an open question can name. */
 export type TagGroupChoice = { key: string; label: string }
 
-/** What a Pessoa's page shows: `pessoa ver`, the tag groups for the Veto
- * form, and who is looking (her own page has no Relatos: what a Dono says
- * of herself is a Declarado). */
+/** What a Pessoa's page shows: `pessoa ver`, the tag groups for the Veto form, and who is looking (her own page has no
+ * Relatos: what a Dono says of herself is a Declarado). */
 export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
   tagGroups: TagGroupChoice[]
   /** The logged-in Dono, as a page may show her: no email. */
@@ -903,9 +870,8 @@ export type PersonPage = Omit<PersonView, 'imports' | 'warning'> & {
   /** She is no Dono and has fewer Notas than the ruler's minimum: the
    * Dono who looks may rate for her in the rating mode (#571). */
   ratingMode?: boolean
-  /** Her Notas on her scale and `[rating_percentile] min_ratings`: the
-   * one count and goal every screen says (#923); absent when the engine
-   * could not read them. */
+  /** Her Notas on her scale and `[rating_percentile] min_ratings`: the one count and goal every screen says (#923); absent
+   * when the engine could not read them. */
   progress?: { rated: number; needed: number }
 }
 
@@ -926,11 +892,9 @@ export interface People {
   keepers(person: string): Promise<Outcome<Keeper[]>>
   /** The e-mail in her file, for the admin's Acesso section. */
   email(person: string): Promise<Outcome<string | null>>
-  /** Runs the action on the Pessoa as the logged-in Dono, who signs the
-   * commit; says what happened. */
+  /** Runs the action on the Pessoa as the logged-in Dono, who signs the commit; says what happened. */
   act(person: string, action: PersonAction, owner: Owner): Promise<Outcome<PersonDone>>
-  /** Creates a Pessoa as the logged-in Dono, who signs the commit; gives
-   * her slug. */
+  /** Creates a Pessoa as the logged-in Dono, who signs the commit; gives her slug. */
   create(input: NewPersonForm, owner: Owner): Promise<Outcome<string>>
 }
 
@@ -950,8 +914,7 @@ const chain = async <A, B>(outcome: Promise<Outcome<A>>, next: (a: A) => Promise
 
 const newOrSame = (added: boolean): PersonNotice => (added ? 'gravado' : 'igual')
 
-/** The run options of `viewer`: a Dono with no Conta yet sees no other
- * Conta's Pessoa (#920). */
+/** The run options of `viewer`: a Dono with no Conta yet sees no other Conta's Pessoa (#920). */
 const asViewer = (viewer: string | undefined) => (viewer === undefined ? undefined : { owner: viewer })
 
 export function peopleFromEngine(engine: Engine): People {
@@ -1025,8 +988,19 @@ function writeFact(run: Engine['run'], by: By, action: FactWrite, owner: Owner):
         added,
       )
     case 'seen': {
-      const { film, rating, source } = action
-      return map(run(personSeen({ ...by, film, rating, source })), added)
+      const { film, rating, source, watched } = action
+      return map(
+        run(
+          personSeen({
+            ...by,
+            film,
+            rating,
+            source,
+            ...(watched !== undefined && { watched }),
+          }),
+        ),
+        added,
+      )
     }
     case 'veto': {
       const { text, target, group } = action
@@ -1049,8 +1023,7 @@ function skipQuestion(run: Engine['run'], by: By, action: Extract<PersonAction, 
   )
 }
 
-/** What else changes her file: a question skipped or answered, an item
- * taken out, her access, the Pessoa herself. */
+/** What else changes her file: a question skipped or answered, an item taken out, her access, the Pessoa herself. */
 function changeFile(run: Engine['run'], by: By, action: Exclude<PersonAction, FactWrite>): Promise<Outcome<PersonDone>> {
   switch (action.kind) {
     case 'skip':
@@ -1102,8 +1075,13 @@ const editInput = (action: Edit) => {
       return {
         kind: action.what,
         id: action.id,
-        rating: action.rating,
+        ...(action.rating !== undefined && { rating: action.rating }),
         ...(action.source !== undefined && { source: action.source }),
+        ...(action.watched !== undefined && { watched: action.watched }),
+        ...(action.rewatch !== undefined && { rewatch: action.rewatch }),
+        ...(action.text !== undefined && { text: action.text }),
+        ...(action.spoiler !== undefined && { spoiler: action.spoiler }),
+        ...(action.private !== undefined && { private: action.private }),
       }
     case 'veto':
       return {
@@ -1135,9 +1113,8 @@ const statement = (action: Extract<PersonAction, { kind: 'state' | 'report' }>) 
   source: action.source,
 })
 
-/** An answer to an open question becomes a Declarado (about her subject,
- * when it is a Catalog entity), and the question leaves her file. Two
- * writes: if the Declarado fails, the question stays. */
+/** An answer to an open question becomes a Declarado (about her subject, when it is a Catalog entity), and the question
+ * leaves her file. Two writes: if the Declarado fails, the question stays. */
 async function answer(
   run: Engine['run'],
   by: { person: string; author: Author },
@@ -1181,9 +1158,8 @@ export async function peopleList(people: People, viewer?: string): Promise<Perso
   return list.output
 }
 
-/** What `/pessoas/<slug>` shows to the logged-in Dono: her page,
- * `'unknown'` when no Pessoa has that slug, or null when the engine cannot
- * run here. */
+/** What `/pessoas/<slug>` shows to the logged-in Dono: her page, `'unknown'` when no Pessoa has that slug, or null when the
+ * engine cannot run here. */
 export async function personPage(person: string, people: People, owner: Owner): Promise<PersonPage | 'unknown' | null> {
   const view = await people.view(person)
   if (view.exitCode !== 0) {
@@ -1233,8 +1209,7 @@ export async function personPage(person: string, people: People, owner: Owner): 
   return access && { ...read, access }
 }
 
-/** Her keepers, for her own page; undefined when the engine cannot say
- * (the page does without). */
+/** Her keepers, for her own page; undefined when the engine cannot say (the page does without). */
 async function keepersOf(person: string, people: People): Promise<Keeper[] | undefined> {
   const keepers = await people.keepers(person)
   if (keepers.exitCode === 0) return keepers.output
@@ -1246,8 +1221,7 @@ async function keepersOf(person: string, people: People): Promise<Keeper[] | und
  * rating mode for her (#571). A Dono rates for herself, on Meu gosto. */
 const callsRatingMode = (progress: RatingProgress) => !progress.owner && progress.rated < progress.needed
 
-/** Her e-mail, for an admin's Acesso section; null when the engine
- * cannot run here. */
+/** Her e-mail, for an admin's Acesso section; null when the engine cannot run here. */
 async function accessOf(person: string, people: People): Promise<{ email: string | null } | null> {
   const email = await people.email(person)
   if (email.exitCode === 0) return { email: email.output }
@@ -1255,8 +1229,7 @@ async function accessOf(person: string, people: People): Promise<{ email: string
   return null
 }
 
-/** The page's reason for each of the engine's that an action can meet:
- * giving or taking access (#166). */
+/** The page's reason for each of the engine's that an action can meet: giving or taking access (#166). */
 const ACCESS_REFUSALS: Partial<Record<ErrorReason, PersonRefusal>> = {
   email_required: 'email',
   invalid_email: 'email',
@@ -1285,11 +1258,9 @@ function refusalOf(outcome: { output: ErrorOutput }): PersonRefusal {
   return failureOf(outcome)
 }
 
-/** `POST /pessoas/<slug>/acao`: runs the form's action as the logged-in
- * Dono, who signs the commit, and goes back to her page saying what
- * happened (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form
- * of this site (the `Origin`, as the logout checks): the page gate does not
- * cover this route. Giving or taking access is for an admin only. */
+/** `POST /pessoas/<slug>/acao`: runs the form's action as the logged-in Dono, who signs the commit, and goes back to her
+ * page saying what happened (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this site (the `Origin`, as
+ * the logout checks): the page gate does not cover this route. Giving or taking access is for an admin only. */
 export async function personAction(
   request: PersonActionCommand,
   person: string,
@@ -1319,8 +1290,7 @@ export async function personAction(
   }
   const done = outcome.output
   if (done === 'removida') return destination('/pessoas?feito=removida')
-  // Her birth year from Avaliar pela Galeria (#1222): back there, at her
-  // age's "Classificação até".
+  // Her birth year from Avaliar pela Galeria (#1222): back there, at her age's "Classificação até".
   if (form.back === 'avaliar') return destination(await ratingAt(people, person))
   return destination(typeof done === 'string' ? back({ feito: done }) : back({ feito: done.notice, item: done.item }))
 }
@@ -1332,9 +1302,8 @@ async function ratingAt(people: People, person: string): Promise<string> {
   return ratingModeFor(person, age ?? undefined)
 }
 
-/** Her page's address after a form (#273): the query says what happened
- * and in which ficha (`em`), and the fragment brings the page back to that
- * ficha, where the form was. */
+/** Her page's address after a form (#273): the query says what happened and in which ficha (`em`), and the fragment brings
+ * the page back to that ficha, where the form was. */
 const backTo =
   (path: string, form: PersonActionInput) =>
   (query: Record<string, string>): string => {
@@ -1390,8 +1359,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: taking an imported film off the Lista do filmes (#564).
   imported_watchlist: 'indisponivel',
   nomination_refused: 'indisponivel',
-  // A child's birth year on create (#1222); a Dono's never reaches the
-  // engine, the form drops it.
+  // A child's birth year on create (#1222); a Dono's never reaches the engine, the form drops it.
   owner_child: 'nascimento',
   birth_year: 'nascimento',
   // Not met on create: more than 4 Favoritos (#660).
@@ -1415,8 +1383,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Curtida or a Comentário público (#601).
   invalid_target: 'indisponivel',
   self_heart: 'indisponivel',
-  // Past the Conta's quota of Pessoas (#527); the others are not met on
-  // create.
+  // Past the Conta's quota of Pessoas (#527); the others are not met on create.
   people_quota: 'limite-pessoas',
   sessions_quota: 'indisponivel',
   imports_quota: 'indisponivel',
@@ -1434,8 +1401,7 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   not_offered: 'indisponivel',
 }
 
-/** Why the engine refused a new Pessoa, by its reason; without one, it
- * failed, and the log says how. */
+/** Why the engine refused a new Pessoa, by its reason; without one, it failed, and the log says how. */
 export function createRefusalOf(outcome: { output: ErrorOutput }): PersonCreateRefusal {
   const { reason } = outcome.output.error
   if (reason !== undefined) return CREATE_REFUSALS[reason]
@@ -1450,11 +1416,9 @@ function refusedCreate(refusal: PersonCreateRefusal, typed: TypedPerson): Result
   return destination(`/pessoas?${params.toString()}`)
 }
 
-/** `POST /pessoas/nova/enviar`: creates the Pessoa of the form as the
- * logged-in Dono, who signs the commit, and opens her page
- * (`?feito=criada`); refused, back to `/pessoas` with why and what was
- * typed. The engine syncs her into the database in the same write, so she
- * is a Presente at once. */
+/** `POST /pessoas/nova/enviar`: creates the Pessoa of the form as the logged-in Dono, who signs the commit, and opens her
+ * page (`?feito=criada`); refused, back to `/pessoas` with why and what was typed. The engine syncs her into the database in
+ * the same write, so she is a Presente at once. */
 async function personCreateAction(request: PersonCreateCommand, owner: Owner | null, people: People, origin: string | undefined): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
@@ -1467,9 +1431,8 @@ async function personCreateAction(request: PersonCreateCommand, owner: Owner | n
   return destination(`${personPath(outcome.output, false)}?feito=criada`)
 }
 
-/** The logged-in Dono as the commit's author: the engine's `authorOf` of her
- * file, which the login read with the engine's own reader (the email in
- * lower case). */
+/** The logged-in Dono as the commit's author: the engine's `authorOf` of her file, which the login read with the engine's
+ * own reader (the email in lower case). */
 export const ownerAuthor = (owner: Owner): Author => ({
   name: owner.name,
   email: owner.email,
@@ -1477,8 +1440,7 @@ export const ownerAuthor = (owner: Owner): Author => ({
 
 // --- the home's setup guide (#143) ------------------------------------------
 
-/** What the home's setup guide needs from the engine: where the Dono stands,
- * and keeping a step she skips in her file. */
+/** What the home's setup guide needs from the engine: where the Dono stands, and keeping a step she skips in her file. */
 export interface SetupGuideSource {
   guide(owner: Owner): Promise<Outcome<SetupGuide>>
   /** Keeps the step skipped in her file, in a commit she signs. */
@@ -1516,8 +1478,7 @@ export const appPeopleList = (owner: Owner) => peopleList(appPeople(), owner.per
 /** A Pessoa's page for the app, as the logged-in Dono sees it. */
 export const appPersonPage = (person: string, owner: Owner) => personPage(person, appPeople(), owner)
 
-/** The action route for the app: the logged-in Dono, the process's
- * engine. */
+/** The action route for the app: the logged-in Dono, the process's engine. */
 export const servePersonAction = async (request: PersonActionCommand, person: string) => {
   const { owner, origin } = await identity(request.http)
   return personAction(request, person, owner, appPeople(), origin)
@@ -1545,12 +1506,10 @@ export const appSeedCovers = (films: readonly string[]) => seedCovers(appEngine(
 /** The 3 tiles a picked tile opens (#499). */
 export const appSeedExpansion = (request: Parameters<typeof seedExpansion>[1]) => seedExpansion(appEngine().run, request)
 
-// Como o app escolhe on the web (#1000, map #985): the logged-in Pessoa's settings for the screen
-// (`choiceSettingsPage`) and the form's post (`choiceSettingsAction`), written by the engine through its DataStore,
-// signed by her. Server only.
+// Como o app escolhe on the web (#1000, map #985): the logged-in Pessoa's settings for the screen (`choiceSettingsPage`) and
+// the form's post (`choiceSettingsAction`), written by the engine through its DataStore, signed by her. Server only.
 
-/** Her settings, or those of `person`, a Pessoa she sees (#1300); null
- * when the engine cannot give them (logged). */
+/** Her settings, or those of `person`, a Pessoa she sees (#1300); null when the engine cannot give them (logged). */
 async function choiceSettingsPage(engine: Engine, owner: Owner, person: string = owner.person): Promise<ChoiceSettingsJson | null> {
   const read = await engine.run(choiceSettings({ person }), {
     owner: owner.person,
@@ -1560,10 +1519,8 @@ async function choiceSettingsPage(engine: Engine, owner: Owner, person: string =
   return null
 }
 
-/** `POST /meu-gosto/como-escolhe/enviar`: saves the form as her settings,
- * or takes them all back to the default (`acao=padrao`), and goes back to
- * the screen saying how it went. Only a Dono, and only a form of this
- * site. */
+/** `POST /meu-gosto/como-escolhe/enviar`: saves the form as her settings, or takes them all back to the default
+ * (`acao=padrao`), and goes back to the screen saying how it went. Only a Dono, and only a form of this site. */
 async function choiceSettingsAction(
   request: ChoiceSettingsCommand,
   owner: Owner | null,
@@ -1592,9 +1549,8 @@ async function choiceSettingsAction(
   return back({ refusal: failureOf(saved) })
 }
 
-/** Her solo top 10 now and with one elo at `weight`, before it is saved
- * (#544, #1300); null when the engine cannot answer (logged). Writes
- * nothing. */
+/** Her solo top 10 now and with one elo at `weight`, before it is saved (#544, #1300); null when the engine cannot answer
+ * (logged). Writes nothing. */
 async function linkWeightPreview(
   engine: Engine,
   owner: Owner,
@@ -1622,9 +1578,8 @@ export const serveChoiceSettings = async (request: ChoiceSettingsCommand) => {
 // Só o que temos on the forms (#500): the services a Session asks for, as Nova Sessão, the edit form and the Casa's
 // Padrões show them, named from TMDB's list of Brazil (#494). Server only.
 
-/** A streaming service as Só o que temos shows it (#500); `name` and
- * `logo` are null for one TMDB's list does not give now. `aliases` are
- * TMDB's other ids of the same service (#938). */
+/** A streaming service as Só o que temos shows it (#500); `name` and `logo` are null for one TMDB's list does not give now.
+ * `aliases` are TMDB's other ids of the same service (#938). */
 export type ServiceChoice = {
   id: number
   name: string | null
@@ -1632,9 +1587,8 @@ export type ServiceChoice = {
   aliases?: readonly number[]
 }
 
-/** What Só o que temos offers on a form (#500): the Casa's services, when
- * the Session is from a Casa that has some, or the services to pick from
- * for this Session only (`offered`, null when TMDB did not answer). */
+/** What Só o que temos offers on a form (#500): the Casa's services, when the Session is from a Casa that has some, or the
+ * services to pick from for this Session only (`offered`, null when TMDB did not answer). */
 export type OnlyOursChoice = {
   household: { name: string; services: ServiceChoice[] } | null
   offered: readonly ServiceChoice[] | null
@@ -1676,8 +1630,7 @@ async function sagaChoice(engine: Engine, saga: string, person: string): Promise
   return { id, label, films }
 }
 
-/** `sagaChoice` with each film's poster, for the sheet that shows the
- * saga's covers (#1513). */
+/** `sagaChoice` with each film's poster, for the sheet that shows the saga's covers (#1513). */
 export async function sagaSheetChoice(engine: Engine, saga: string, person: string): Promise<SagaChoice | null> {
   const choice = await sagaChoice(engine, saga, person)
   if (choice === null) return null
@@ -1692,8 +1645,7 @@ export async function sagaSheetChoice(engine: Engine, saga: string, person: stri
   }
 }
 
-/** The checked films (`filme`), each with its Nota (`nota-<id>`) when one
- * was chosen. */
+/** The checked films (`filme`), each with its Nota (`nota-<id>`) when one was chosen. */
 export function checkedSagaFilms(form: LinkSagaInput): SeenFilm[] {
   return form.films.map((film) => {
     const rating = form.ratings[`nota-${film}`]?.[0]
@@ -1758,8 +1710,7 @@ export async function serveOwnerSaga(request: OwnerSagaCommand) {
 /** Films the page gets: more than a sitting rates, fewer than a slow page. */
 const QUEUE_SIZE = 100
 
-/** The logged-in Dono who rates: her Pessoa, and her name and e-mail for
- * the commit (an `Owner`). */
+/** The logged-in Dono who rates: her Pessoa, and her name and e-mail for the commit (an `Owner`). */
 export type Rater = {
   readonly person: string
   readonly name: string
@@ -1775,8 +1726,6 @@ export interface Ratings {
   summary(person: string): Promise<Outcome<TasteSummary>>
   /** Her Nota of each of `films` that has one, 1 to 10 (#274). */
   ratingsOf(person: string, films: readonly string[]): Promise<Outcome<Readonly<Record<string, number>>>>
-  /** Her Nota in force of one film, with its Fonte (#923). */
-  ratingOf(person: string, film: string): Promise<Outcome<CurrentRating | null>>
   /** Writes the Notas to the Dono `owner`, who signs the commit. */
   rate(ratings: readonly GivenRating[], owner: Rater): Promise<Outcome<PersonRateResult>>
 }
@@ -1787,7 +1736,6 @@ export function ratingsFromEngine(engine: Engine): Ratings {
     card: (film, person) => engine.run(filmCard({ film }), { owner: person }),
     summary: (person) => engine.run(tasteSummary({ person }), { owner: person }),
     ratingsOf: (person, films) => engine.run(personRatingsOf({ person, films }), { owner: person }),
-    ratingOf: (person, film) => engine.run(personRatingOf({ person, film }), { owner: person }),
     rate: (ratings, owner) =>
       engine.run(
         personRate({
@@ -1822,8 +1770,7 @@ export async function filmCardOf(film: string, owner: Pick<Rater, 'person'>, rat
   return card.output
 }
 
-/** The logged-in Dono's taste in one look, or null when the engine cannot
- * run (logged: the ficha does without it). */
+/** The logged-in Dono's taste in one look, or null when the engine cannot run (logged: the ficha does without it). */
 export async function tasteSummaryOf(owner: Pick<Rater, 'person'>, ratings: Ratings): Promise<TasteSummary | null> {
   const summary = await ratings.summary(owner.person)
   if (summary.exitCode !== 0) {
@@ -1849,18 +1796,6 @@ export async function myRatingsOf(
   return found.output
 }
 
-/** The logged-in Dono's Nota in force of `film`, with its Fonte; null
- * without one, or when the engine cannot run (logged: the Diário's form
- * does without). */
-export async function myRatingOf(film: string, owner: Pick<Rater, 'person'>, ratings: Ratings): Promise<CurrentRating | null> {
-  const found = await ratings.ratingOf(owner.person, film)
-  if (found.exitCode !== 0) {
-    logEngineError(found)
-    return null
-  }
-  return found.output
-}
-
 function ratingsRefusalOf(outcome: { output: ErrorOutput }): RatingRefusal {
   const { code } = outcome.output.error
   if (code === 'unknown_target') return 'alvo'
@@ -1869,10 +1804,9 @@ function ratingsRefusalOf(outcome: { output: ErrorOutput }): RatingRefusal {
   return failureOf(outcome)
 }
 
-/** `POST /notas/enviar`: writes the form's Notas to the logged-in Dono, who
- * signs the commit, and goes back to the screen saying how many
- * (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this
- * site: the page gate does not cover this route. */
+/** `POST /notas/enviar`: writes the form's Notas to the logged-in Dono, who signs the commit, and goes back to the screen
+ * saying how many (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this site: the page gate does not cover
+ * this route. */
 export async function rateAction(request: RateCommand, owner: Rater | null, ratings: Ratings, origin: string | undefined): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster

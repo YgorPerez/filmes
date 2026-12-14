@@ -53,12 +53,10 @@ const SCALE_RATINGS = `SELECT filme_id, nota FROM notas_vigentes
   WHERE pessoa = ?1 AND tipo = 'nota' AND NOT par_a_par
     AND filme_id IN (SELECT value FROM json_each(?2))`
 
-/** The Fatos of her private Diário entries. */
-const PRIVATE_DIARY = `SELECT fato_id FROM diary_entries
-  WHERE visibility = 'private'`
+/** The Fatos of her "só eu" watches (#1742; a private Diário entry since #1744). */
+const PRIVATE_DIARY = `SELECT fato_id FROM private_facts`
 
-/** The same without her private Diário entries: the Nota in force among
- * the others, as `notas_vigentes` picks it. */
+/** The same without her "só eu" watches: the Nota in force among the others, as `notas_vigentes` picks it. */
 const PUBLIC_SCALE_RATINGS = `SELECT filme_id, nota FROM (
     SELECT filme_id, nota, tipo, par_a_par, row_number() OVER (
       PARTITION BY filme_id ORDER BY data DESC, fato_id) AS ordem
@@ -902,8 +900,7 @@ ORDER BY v.data, v.episodio_id
 
 /** Her Já vistos of a show; `?2` is 1 for the public set. */
 const SEEN_SHOWS = `SELECT DISTINCT filme_id FROM ja_vistos WHERE pessoa = ?1
-  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM diary_entries
-    WHERE visibility = 'private'))
+  AND NOT (?2 AND fato_id IN (SELECT fato_id FROM private_facts))
   AND ${IS_SHOW}`
 
 const showsOf = (set: FilmSet) => `

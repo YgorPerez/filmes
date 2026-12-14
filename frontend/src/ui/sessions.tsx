@@ -18,16 +18,7 @@ import { SessionCover, AddedNotes } from './session-frame'
 import { ConfirmForm, type Confirm, SessionTonight, type HeadPerson, SessionPeople, SessionAllYes } from './session-link'
 import { createPortal } from 'react-dom'
 import { isReplyRefusal, type ReplyRefusal, type SessionNotice } from '#/content/owner'
-import {
-  feedbackPath,
-  sessionPath,
-  SESSIONS_PATH,
-  PENDING_FEEDBACK_PATH,
-  sessionDeletePath,
-  DIARY_PATH,
-  groupStatsPath,
-  titlePath,
-} from '#/content/paths'
+import { feedbackPath, sessionPath, SESSIONS_PATH, PENDING_FEEDBACK_PATH, sessionDeletePath, groupStatsPath, titlePath } from '#/content/paths'
 import { sessionEditPath } from '#/content/session-request'
 import { ownerPredictionBreakdown } from '#/content/film-page'
 import type { CartazPage } from '#/platform/film-page'
@@ -52,12 +43,10 @@ import { openVoting, useVotingKept } from './vote-sides'
 import { FilmTitle } from './ds/film-cover'
 import { sessionNoteQuery } from './my-taste-queries'
 
-// The way in to an open Session from the Cartaz's head (#396, #1037): one
-// "Chamar" (#1509), in the Session's ⋯ since #1533, that opens the Link da Sessão as a QR code, full
-// screen, so the Presentes in the TV room join from their phones, with the
-// six-character code (#646) and Compartilhar for whoever is not in the
-// room. The code is drawn in the page (`session-qr-dialog.tsx`), from the
-// link alone, so nothing leaves it.
+// The way in to an open Session from the Cartaz's head (#396, #1037): one "Chamar" (#1509), in the Session's ⋯ since #1533,
+// that opens the Link da Sessão as a QR code, full screen, so the Presentes in the TV room join from their phones, with the
+// six-character code (#646) and Compartilhar for whoever is not in the room. The code is drawn in the page
+// (`session-qr-dialog.tsx`), from the link alone, so nothing leaves it.
 //
 // Before the JavaScript (#1090), the dialog cannot open: "Chamar" is a link to the Link da Sessão itself, to open or
 // long-press and copy.
@@ -67,9 +56,8 @@ const QrDialog = lazy(async () => ({
   default: (await import('./session-qr-dialog')).QrDialog,
 }))
 
-/** "Chamar" (#1509), a quiet link or, in the Session's ⋯, a row
- * (`className`, #1533). With the JavaScript it opens the dialog through
- * `onOpen`; before it, it is the Link da Sessão itself. */
+/** "Chamar" (#1509), a quiet link or, in the Session's ⋯, a row (`className`, #1533). With the JavaScript it opens the
+ * dialog through `onOpen`; before it, it is the Link da Sessão itself. */
 function CallTrigger({
   url,
   onOpen,
@@ -169,8 +157,7 @@ function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
   )
 }
 
-/** What happens to the Fatos the Sessão recorded, asked only when it has
- * some. */
+/** What happens to the Fatos the Sessão recorded, asked only when it has some. */
 function FactsChoice() {
   return (
     <fieldset className="flex flex-col gap-sm">
@@ -187,8 +174,7 @@ function FactsChoice() {
   )
 }
 
-/** Cancel, which only closes the dialog, and the delete itself; both off
- * while the post runs. */
+/** Cancel, which only closes the dialog, and the delete itself; both off while the post runs. */
 function DeleteActions({ busy, onCancel }: { busy: boolean; onCancel: () => void }) {
   return (
     <div className="flex flex-wrap justify-end gap-sm">
@@ -202,18 +188,15 @@ function DeleteActions({ busy, onCancel }: { busy: boolean; onCancel: () => void
   )
 }
 
-/** A draw as the page has it (`SurpriseState`): the films drawn before
- * and the drawn film, null once "Outro" drew them all. `drawing`: the
- * next draw is on its way (#1041): the sheet keeps the last one, or its
- * skeleton on the first. */
+/** A draw as the page has it (`SurpriseState`): the films drawn before and the drawn film, null once "Outro" drew them all.
+ * `drawing`: the next draw is on its way (#1041): the sheet keeps the last one, or its skeleton on the first. */
 export type Surprise = {
   after: readonly string[]
   draw: { film: string; title: string; left: number } | null
   drawing?: boolean
 }
 
-/** The first draw while it comes: the poster and the lines where they
- * will land. */
+/** The first draw while it comes: the poster and the lines where they will land. */
 function DrawingSkeleton() {
   return (
     <div className="grid grid-cols-[96px_1fr] items-start gap-md">
@@ -236,10 +219,8 @@ type SurpriseLook = { poster: string | null; reason: string | null }
  * address: the page draws in place, without reloading (#935). */
 function InPlace({ href, className, children }: { href: string; className: string; children: ReactNode }) {
   const router = useRouter({ warn: false })
-  // A tap while the page still hydrates is the browser's: the router
-  // listens to the address only once its effects ran, and a navigate
-  // before that changes the address and nothing else (the draw that never
-  // opened, #1041).
+  // A tap while the page still hydrates is the browser's: the router listens to the address only once its effects ran, and a
+  // navigate before that changes the address and nothing else (the draw that never opened, #1041).
   const hydrated = useHydrated()
   const go = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!router || !hydrated) return
@@ -259,13 +240,11 @@ type DrawnProps = {
   look: SurpriseLook | null
   confirm: Confirm
   heading: string
-  /** In the sheet, whose header row says "Surpresa" next to the X
-   * (#1423): no heading of its own. */
+  /** In the sheet, whose header row says "Surpresa" next to the X (#1423): no heading of its own. */
   inSheet: boolean
 }
 
-/** "Surpresa" over the draw on the page, before the JavaScript; in the
- * sheet, its header says it. */
+/** "Surpresa" over the draw on the page, before the JavaScript; in the sheet, its header says it. */
 function DrawnHeading({ id, hidden }: { id: string; hidden: boolean }) {
   if (hidden) return null
   return (
@@ -275,11 +254,9 @@ function DrawnHeading({ id, hidden }: { id: string; hidden: boolean }) {
   )
 }
 
-/** The draw itself: the poster, the title, its Motivo, how the draw
- * weighs, "Hoje é este" (Hoje é este's Confirmar) with "Outro" beside it
- * (#1457); once "Outro" drew them all, "Sortear de novo". On the page,
- * "Deixa pra lá" too; in the sheet, its X is that way out, with Esc, so
- * the two never stand side by side (#1457). */
+/** The draw itself: the poster, the title, its Motivo, how the draw weighs, "Hoje é este" (Hoje é este's Confirmar) with
+ * "Outro" beside it (#1457); once "Outro" drew them all, "Sortear de novo". On the page, "Deixa pra lá" too; in the sheet,
+ * its X is that way out, with Esc, so the two never stand side by side (#1457). */
 function Drawn({ page, surprise: { draw, after, drawing = false }, look, confirm, heading, inSheet }: DrawnProps) {
   const drop = inSheet ? null : (
     <InPlace href={page} className="underline">
@@ -329,8 +306,7 @@ function Drawn({ page, surprise: { draw, after, drawing = false }, look, confirm
   )
 }
 
-/** The drawn film: its poster, its title, its Motivo and how the draw
- * weighs; faded while "Outro" brings the next. */
+/** The drawn film: its poster, its title, its Motivo and how the draw weighs; faded while "Outro" brings the next. */
 function DrawnFilm({ draw, look, drawing }: { draw: NonNullable<Surprise['draw']>; look: SurpriseLook | null; drawing: boolean }) {
   return (
     <div
@@ -347,10 +323,9 @@ function DrawnFilm({ draw, look, drawing }: { draw: NonNullable<Surprise['draw']
   )
 }
 
-/** The drawn film in a sheet over the Cartaz once the JavaScript is in
- * (#935), the design system's (#1342), "Surpresa" in its header row next
- * to the X (#1423): Esc, Fechar, a tap outside and a drag down are "Deixa
- * pra lá", which the sheet no longer repeats as a link (#1457). */
+/** The drawn film in a sheet over the Cartaz once the JavaScript is in (#935), the design system's (#1342), "Surpresa" in
+ * its header row next to the X (#1423): Esc, Fechar, a tap outside and a drag down are "Deixa pra lá", which the sheet no
+ * longer repeats as a link (#1457). */
 function SurpriseSheet({ page, children }: { page: string; children: ReactNode }) {
   const router = useRouter({ warn: false })
   const dropped = useRef(false)
@@ -366,13 +341,10 @@ function SurpriseSheet({ page, children }: { page: string; children: ReactNode }
   )
 }
 
-/** Surpreenda-me (#652), for a Dono among the Presentes: the link that
- * draws a film from the Session's list; drawn, the film with its poster
- * and Motivo, "Hoje é este" (Hoje é este's Confirmar, posted with
- * `filme`), "Outro" (the address carries every film drawn so far, so none
- * repeats) and "Deixa pra lá", which records nothing. With the JavaScript
- * the draw opens in a sheet without reloading the page (#935); before
- * it, in place on the page. `page` is the Session's page. */
+/** Surpreenda-me (#652), for a Dono among the Presentes: the link that draws a film from the Session's list; drawn, the film
+ * with its poster and Motivo, "Hoje é este" (Hoje é este's Confirmar, posted with `filme`), "Outro" (the address carries
+ * every film drawn so far, so none repeats) and "Deixa pra lá", which records nothing. With the JavaScript the draw opens in
+ * a sheet without reloading the page (#935); before it, in place on the page. `page` is the Session's page. */
 function SessionSurprise({
   page,
   surprise,
@@ -414,8 +386,7 @@ function FeedbackLink({ session }: { session: string }) {
   )
 }
 
-/** What a closed Session ended with; the title in italic, so "50%"
- * reads as a film (#1427). */
+/** What a closed Session ended with; the title in italic, so "50%" reads as a film (#1427). */
 function outcome(s: SessionItem): ReactNode {
   const { list } = SESSIONS
   if (!s.chosen) return list.nothing
@@ -427,9 +398,8 @@ function outcome(s: SessionItem): ReactNode {
   )
 }
 
-/** An open Session's shelf by title (#272): what the night was, at a
- * glance; the first three, in italic as the Evidence sets a title (#1427),
- * and how many more. */
+/** An open Session's shelf by title (#272): what the night was, at a glance; the first three, in italic as the Evidence sets
+ * a title (#1427), and how many more. */
 function shelfOf(s: SessionItem): ReactNode {
   const titles = s.recommendation.map((film) => film.title)
   if (titles.length === 0) return SESSIONS.films(0)
@@ -446,26 +416,23 @@ function shelfOf(s: SessionItem): ReactNode {
   )
 }
 
-/** Who watched, as the row's caption: "Você" for the Dono looking, first
- * (#1427). */
+/** Who watched, as the row's caption: "Você" for the Dono looking, first (#1427). */
 const whoOf = (s: SessionItem, viewer: string | undefined) =>
   SESSIONS.list.who(
     s.attendees.some((a) => a.person === viewer),
     s.attendees.filter((a) => a.person !== viewer).map((a) => a.name),
   )
 
-/** What was asked, in one quiet line (#272): the Dono's words and what
- * she added later; the Climas and Restrições only when she typed no words,
- * as they say the same thing. */
+/** What was asked, in one quiet line (#272): the Dono's words and what she added later; the Climas and Restrições only when
+ * she typed no words, as they say the same thing. */
 const askedOf = (s: SessionItem) => {
   const said = [s.request, ...s.additions.map((a) => `+ ${a}`)].filter((text): text is string => Boolean(text))
   if (said.length > 0) return said.join(' ')
   return [...s.moods, ...s.constraints].join(', ')
 }
 
-/** Who watched, then "aberta", "para contar" from the day after its
- * current version, or "contada" (#272, #936); no version number, which is
- * the engine's. */
+/** Who watched, then "aberta", "para contar" from the day after its current version, or "contada" (#272, #936); no version
+ * number, which is the engine's. */
 function RowState({ session: s, viewer }: { session: SessionItem; viewer: string | undefined }) {
   const { list } = SESSIONS
   return (
@@ -519,8 +486,7 @@ function SessionRow({ session: s, viewer }: { session: SessionItem; viewer: stri
   )
 }
 
-/** No Session, or none to tell (#272): what a Session is and the way to
- * one, or what goes here once a film was seen. */
+/** No Session, or none to tell (#272): what a Session is and the way to one, or what goes here once a film was seen. */
 function EmptyList({ pendingOnly }: { pendingOnly: boolean }) {
   const { list } = SESSIONS
   return (
@@ -532,8 +498,7 @@ function EmptyList({ pendingOnly }: { pendingOnly: boolean }) {
   )
 }
 
-/** The open Sessions first, then the told ones, each the latest first
- * (#272). */
+/** The open Sessions first, then the told ones, each the latest first (#272). */
 const openFirst = (sessions: readonly SessionItem[]) => [...sessions.filter((s) => s.open), ...sessions.filter((s) => !s.open)]
 
 /** The history or the Sessions still waiting for Feedback. */
@@ -547,8 +512,7 @@ export function SessionList({
   pendingOnly?: boolean
   /** A Session was just deleted (#936). */
   deleted?: boolean
-  /** The Dono looking: the list links to the Estatísticas of her Sessions
-   * (#623). */
+  /** The Dono looking: the list links to the Estatísticas of her Sessions (#623). */
   viewer?: string
 }) {
   const { list } = SESSIONS
@@ -604,15 +568,12 @@ export function SessionList({
   )
 }
 
-/** `/sessoes/<id>`: the Session and its Cartaz (Já vi, Trocar, stars,
- * comments, acrescentar; Enviar posts to `/sessoes/<id>/responder`). `page`
- * is `'unknown'` when there is no Session by that id, null when the engine
- * cannot run on this server; `notice` and `refusal` are what the form or
- * the last reply said, and `words` the acrescentar's words the reading did
- * not take, `filters` the ones it read as a list filter (#1221) and
- * `excluded` what they take out, when they only exclude (#1411); `suggest`, that the Dono asked for Hoje é este from the Votos
- * so far (#398), and `surprise`, the film Surpreenda-me drew (#652). The
- * way back leads to Hoje, where the Sessões live (#991). */
+/** `/sessoes/<id>`: the Session and its Cartaz (Já vi, Trocar, stars, comments, acrescentar; Enviar posts to
+ * `/sessoes/<id>/responder`). `page` is `'unknown'` when there is no Session by that id, null when the engine cannot run on
+ * this server; `notice` and `refusal` are what the form or the last reply said, and `words` the acrescentar's words the
+ * reading did not take, `filters` the ones it read as a list filter (#1221) and `excluded` what they take out, when they
+ * only exclude (#1411); `suggest`, that the Dono asked for Hoje é este from the Votos so far (#398), and `surprise`, the
+ * film Surpreenda-me drew (#652). The way back leads to Hoje, where the Sessões live (#991). */
 export function SessionScreen({
   page,
   notice,
@@ -678,20 +639,16 @@ const isConfirmed = (billboard: CartazPage['billboard']) => billboard?.tonight?.
 /** One Presente: no Votos, no QR, and the words in the singular (#966). */
 const isSolo = (billboard: { attendees: readonly unknown[] }) => billboard.attendees.length === 1
 
-/** The Votos still matter: a group whose Hoje é este is not confirmed
- * (#966). */
+/** The Votos still matter: a group whose Hoje é este is not confirmed (#966). */
 const voting = (page: CartazPage) => page.session.attendees.length > 1 && !isConfirmed(page.billboard)
 
-/** What the head's ⋯ opens over the page: the menu itself, or a layer
- * one of its rows opened (#1533). The head keeps it, so the layer outlives
- * the menu that closed. */
+/** What the head's ⋯ opens over the page: the menu itself, or a layer one of its rows opened (#1533). The head keeps it, so
+ * the layer outlives the menu that closed. */
 type HeadLayer = 'menu' | 'call' | 'nominate' | null
 
-/** The page's head (#272): one row on top, the day, Votar (#376: the
- * group swipe, as her; "Voltar à votação" while turns are kept, #1530),
- * the screen's one primary (#1453), and the ⋯, which holds everything
- * else (#1533); under it, who was there, each name a link to her page
- * (#1090). */
+/** The page's head (#272): one row on top, the day, Votar (#376: the group swipe, as her; "Voltar à votação" while turns are
+ * kept, #1530), the screen's one primary (#1453), and the ⋯, which holds everything else (#1533); under it, who was there,
+ * each name a link to her page (#1090). */
 function SessionHead({ page, onNominated }: { page: CartazPage; onNominated: (reply: string) => void }) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
@@ -737,11 +694,9 @@ function SessionHead({ page, onNominated }: { page: CartazPage; onNominated: (re
   )
 }
 
-/** Votar (#1530): with the JavaScript, the same-phone turns over the
- * Cartaz, and "Voltar à votação" while this browser keeps unfinished
- * ones, which it reopens where they stopped; before it, her swipe on the
- * link. "Voltar à votação" is an outline, not the velvet (#1589): the
- * films are what the page leads with. */
+/** Votar (#1530): with the JavaScript, the same-phone turns over the Cartaz, and "Voltar à votação" while this browser keeps
+ * unfinished ones, which it reopens where they stopped; before it, her swipe on the link. "Voltar à votação" is an outline,
+ * not the velvet (#1589): the films are what the page leads with. */
 function VoteButton({ session, href }: { session: string; href: string }) {
   const kept = useVotingKept(session)
   return (
@@ -771,8 +726,7 @@ const headPeople = (page: CartazPage): HeadPerson[] =>
     }
   })
 
-/** Chamar opens the way in to an open Session (#1037, #1509) until Hoje
- * é este is confirmed (#966). */
+/** Chamar opens the way in to an open Session (#1037, #1509) until Hoje é este is confirmed (#966). */
 const invitable = (page: CartazPage) => Boolean(page.sessionLink) && page.session.open && page.billboard !== null && !isConfirmed(page.billboard)
 
 type MenuProps = {
@@ -784,10 +738,8 @@ type MenuProps = {
   onNominate: () => void
 }
 
-/** The head's ⋯ (#1509, #1533): everything the head no longer shows.
- * Too many rows for a menu, so with the JavaScript it is a sheet (the
- * drawer, `ds/sheet.tsx`); before it, a menu under the ⋯, whose rows are
- * links. */
+/** The head's ⋯ (#1509, #1533): everything the head no longer shows. Too many rows for a menu, so with the JavaScript it is
+ * a sheet (the drawer, `ds/sheet.tsx`); before it, a menu under the ⋯, whose rows are links. */
 function SessionMenu(props: MenuProps) {
   const hydrated = useHydrated()
   const face = <span aria-hidden="true">⋯</span>
@@ -825,8 +777,7 @@ function SessionMenu(props: MenuProps) {
   )
 }
 
-/** The ⋯'s rows: the actions, the key of the Forças and, last past a
- * rule in danger's red, Excluir (#934). */
+/** The ⋯'s rows: the actions, the key of the Forças and, last past a rule in danger's red, Excluir (#934). */
 function MenuRows(props: MenuProps) {
   const { page } = props
   return (
@@ -895,8 +846,7 @@ function SurpriseRow({ page, onClose }: { page: string; onClose: () => void }) {
   )
 }
 
-/** The Painel's steps off the default (#495), in the ⋯ since #1533:
- * "Painel: Até 1999", which Editar o pedido changes. */
+/** The Painel's steps off the default (#495), in the ⋯ since #1533: "Painel: Até 1999", which Editar o pedido changes. */
 function PanelRow({ billboard, edit }: { billboard: NonNullable<CartazPage['billboard']>; edit: string | null }) {
   const words = panelWords(billboard, billboard.panel)
   if (words.length === 0) return null
@@ -918,8 +868,7 @@ function PanelRow({ billboard, edit }: { billboard: NonNullable<CartazPage['bill
   )
 }
 
-/** "O que querem dizer os pontos" in the ⋯ menu (#1509): a row that
- * opens the key in place, under it. */
+/** "O que querem dizer os pontos" in the ⋯ menu (#1509): a row that opens the key in place, under it. */
 function LegendRow({ kind }: { kind: TitleKind }) {
   return (
     <details className="group/key">
@@ -934,8 +883,7 @@ function LegendRow({ kind }: { kind: TitleKind }) {
   )
 }
 
-/** Surpreenda-me draws for a Dono among the Presentes while the Votos
- * are open (#652). */
+/** Surpreenda-me draws for a Dono among the Presentes while the Votos are open (#652). */
 const drawable = (page: CartazPage) =>
   page.session.open &&
   page.billboard?.tonight !== undefined &&
@@ -943,12 +891,9 @@ const drawable = (page: CartazPage) =>
   !isConfirmed(page.billboard) &&
   page.billboard.attendees.some((person) => person.owner)
 
-/** The ⋯'s actions (#1533): Chamar (#1037), "Contar como foi" while
- * open; for a Dono who was there, "Editar Presentes" (#371) and, while
- * open, "Editar o pedido" (#548) with the Painel's line under it;
- * "Desfazer o filme de hoje" (#1511), "Indicar", Surpreenda-me (#652)
- * and "Estatísticas deste grupo" (#623). "Excluir" (#370) comes after the
- * key, last. */
+/** The ⋯'s actions (#1533): Chamar (#1037), "Contar como foi" while open; for a Dono who was there, "Editar Presentes"
+ * (#371) and, while open, "Editar o pedido" (#548) with the Painel's line under it; "Desfazer o filme de hoje" (#1511),
+ * "Indicar", Surpreenda-me (#652) and "Estatísticas deste grupo" (#623). "Excluir" (#370) comes after the key, last. */
 function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
   const s = page.session
   return (
@@ -1047,10 +992,8 @@ function NightRows({ page, onClose, onNominate }: Pick<MenuProps, 'page' | 'onCl
   )
 }
 
-/** What the acrescentar became, in plain sentences (#272): who came in,
- * what else went into the request, what stayed only as a note, and what
- * to say next time. `taste`: some words went unread, so the page says
- * where a gosto is kept. */
+/** What the acrescentar became, in plain sentences (#272): who came in, what else went into the request, what stayed only as
+ * a note, and what to say next time. `taste`: some words went unread, so the page says where a gosto is kept. */
 function readingText(addition: string, reading: PageReading, owner?: string): { text: string; taste: boolean } {
   const { session } = SESSIONS
   const isPerson = (label: string) => label.startsWith('Presente: ')
@@ -1075,8 +1018,7 @@ function readingText(addition: string, reading: PageReading, owner?: string): { 
   return { text, taste }
 }
 
-/** The acrescentar's line: as the reading read it, with the way to keep a
- * gosto only when some words went unread (#272). */
+/** The acrescentar's line: as the reading read it, with the way to keep a gosto only when some words went unread (#272). */
 function AdditionSaid({ addition, reading, owner }: { addition: string; reading: PageReading | undefined; owner: string | undefined }) {
   const { session } = SESSIONS
   const read = reading ? readingText(addition, reading, owner) : null
@@ -1095,8 +1037,7 @@ function AdditionSaid({ addition, reading, owner }: { addition: string; reading:
   )
 }
 
-/** The sentence Recomendar read on a new Session (#1071): what it put in
- * the request, and the words it left out. */
+/** The sentence Recomendar read on a new Session (#1071): what it put in the request, and the words it left out. */
 function SentenceSaid({ reading, owner }: { reading: PageReading; owner: string | undefined }) {
   const { session } = SESSIONS
   const text = [
@@ -1112,16 +1053,14 @@ function SentenceSaid({ reading, owner }: { reading: PageReading; owner: string 
   )
 }
 
-/** The page's warnings the Cartaz's strip does not say already (#550):
- * in plain words, each once (#1036). */
+/** The page's warnings the Cartaz's strip does not say already (#550): in plain words, each once (#1036). */
 function pageWarnings(page: CartazPage): string[] {
   const childMax = childLimitOf(page.billboard?.request)
   const strip = page.billboard?.open === true ? new Set(plainWarnings(page.billboard.warnings ?? [], childMax)) : new Set<string>()
   return plainWarnings(page.warnings, childMax).filter((w) => !strip.has(w))
 }
 
-/** The warnings of the last reply the page says, in plain words: a kept
- * film that left goes in the redo's notice (#1407). */
+/** The warnings of the last reply the page says, in plain words: a kept film that left goes in the redo's notice (#1407). */
 function replyWarnings(page: CartazPage) {
   const warnings = pageWarnings(page)
   return {
@@ -1130,16 +1069,14 @@ function replyWarnings(page: CartazPage) {
   }
 }
 
-/** One redo, one message (#1407): the page says the redo in one notice
- * (the kept films that left, and who and what the acrescentar brought
- * in) whenever it has either, and the Cartaz then shows no Refeito of
- * its own. "Enviar assim" redid nothing: its line is its own. */
+/** One redo, one message (#1407): the page says the redo in one notice (the kept films that left, and who and what the
+ * acrescentar brought in) whenever it has either, and the Cartaz then shows no Refeito of its own. "Enviar assim" redid
+ * nothing: its line is its own. */
 const saysRedo = (page: CartazPage, noted: boolean) => replyWarnings(page).left.length > 0 || (Boolean(page.addition) && !noted)
 
-/** What the last reply or the form left to say: the redo in one notice,
- * the other warnings, one per line in one notice (#1293), and the
- * acrescentar only noted. `noted`: "Enviar assim" redid nothing, and the
- * acrescentar's line is the one thing said (#1293). */
+/** What the last reply or the form left to say: the redo in one notice, the other warnings, one per line in one notice
+ * (#1293), and the acrescentar only noted. `noted`: "Enviar assim" redid nothing, and the acrescentar's line is the one
+ * thing said (#1293). */
 function Said({ page, noted, since }: { page: CartazPage; noted: boolean; since: number | undefined }) {
   const { left, rest } = replyWarnings(page)
   return (
@@ -1152,9 +1089,8 @@ function Said({ page, noted, since }: { page: CartazPage; noted: boolean; since:
   )
 }
 
-/** The Avisos as a list, each on its own line (#1293), with no heading:
- * each line says what it is about (#1332). One alone is a line, not a
- * one-item list (#1358). */
+/** The Avisos as a list, each on its own line (#1293), with no heading: each line says what it is about (#1332). One alone
+ * is a line, not a one-item list (#1358). */
 function PageWarnings({ warnings }: { warnings: readonly string[] }) {
   if (warnings.length === 1)
     return (
@@ -1173,13 +1109,10 @@ function PageWarnings({ warnings }: { warnings: readonly string[] }) {
   )
 }
 
-/** The redo in one notice (#1352, #1407): the kept films it took out,
- * under their heading, each as "Cais 3 · passa de 1h40" (the heading
- * says they left); what the acrescentar did, who came in first; and the
- * Refeito, how many left and came in, with why each left behind "por
- * quê" (`since`: the version her reply answered, #1092). Under it, the
- * earlier acrescentares fold behind "pedido anterior", not on the
- * Cartaz's label: once a redo used them, they are not said again. */
+/** The redo in one notice (#1352, #1407): the kept films it took out, under their heading, each as "Cais 3 · passa de 1h40"
+ * (the heading says they left); what the acrescentar did, who came in first; and the Refeito, how many left and came in,
+ * with why each left behind "por quê" (`since`: the version her reply answered, #1092). Under it, the earlier acrescentares
+ * fold behind "pedido anterior", not on the Cartaz's label: once a redo used them, they are not said again. */
 function RedoSaid({ page, left, since }: { page: CartazPage; left: readonly string[]; since: number | undefined }) {
   const owner = page.billboard?.attendees.find((p) => p.owner)?.name
   const earlier = (page.billboard?.request.additions ?? []).filter((words) => words !== page.addition)
@@ -1208,8 +1141,7 @@ function RedoSaid({ page, left, since }: { page: CartazPage; left: readonly stri
   )
 }
 
-/** The notices the page still says in words: the rest show on the
- * Cartaz itself (a new Session, a redo). */
+/** The notices the page still says in words: the rest show on the Cartaz itself (a new Session, a redo). */
 const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'anotada',
   // Right after Contar, the film told and each Nota in (#1358).
@@ -1222,9 +1154,8 @@ const SPOKEN_NOTICES: ReadonlySet<SessionNotice> = new Set<SessionNotice>([
   'ja-contada',
 ])
 
-/** A told Session opens with the tape given back (#272): the film they
- * saw and how each one took it, who the group weighs more next time, and
- * the same group again. */
+/** A told Session opens with the tape given back (#272): the film they saw and how each one took it, who the group weighs
+ * more next time, and the same group again. */
 function TapeReturned({ page }: { page: CartazPage }) {
   // The night's label and the Dono's note open it, as on Contar (#346).
   return (
@@ -1243,8 +1174,9 @@ function returnedFilm(page: CartazPage) {
   const show = page.billboard?.kind === 'show'
   const title = chosen.title ?? SESSIONS.session.outsideCatalog
   const filmPage = chosen.title == null ? undefined : titlePath(chosen.id, show ? 'show' : 'film')
-  // The Diário takes films. A show Session's episodes are told already.
-  const diary = show ? null : `${DIARY_PATH}?${new URLSearchParams({ filme: chosen.id })}#registrar`
+  // Her Nota with its day, on the film's page (the Diário went into the
+  // Histórico, #1744); a show Session's episodes are told already.
+  const diary = show ? null : `${titlePath(chosen.id, 'film')}#sua-nota`
   return { title, filmPage, diary }
 }
 
@@ -1300,8 +1232,7 @@ function Tape({ page }: TapeProps) {
 
 type Notes = NonNullable<NonNullable<CartazPage['billboard']>['films'][number]['notes']>
 
-/** What the Cartaz kept of the film they saw (#272): its stars and the
- * comments, in the clerk's hand. */
+/** What the Cartaz kept of the film they saw (#272): its stars and the comments, in the clerk's hand. */
 function CartazNotes({ notes }: { notes: Notes | undefined }) {
   const { session } = SESSIONS
   if (!notes || (notes.stars === null && notes.comments.length === 0)) return null
@@ -1320,8 +1251,7 @@ function CartazNotes({ notes }: { notes: Notes | undefined }) {
 
 type BillboardOf = NonNullable<CartazPage['billboard']>
 
-/** Told, the shelf folds without the film they saw: the tape above has
- * it. */
+/** Told, the shelf folds without the film they saw: the tape above has it. */
 function foldedShelf(billboard: BillboardOf): BillboardOf {
   const chosenId = billboard.films.find((film) => film.reactions)?.id
   return {
@@ -1374,8 +1304,7 @@ function useReplyPost(id: string, billboard: CartazPage['billboard'], queried: R
       return true
     }
     setRejection(null)
-    // The note the reply left (`?nota=`) is read beside the new Cartaz,
-    // not after it (#1041).
+    // The note the reply left (`?nota=`) is read beside the new Cartaz, not after it (#1041).
     const note = url.searchParams.get('nota')
     if (note) void queryClient?.prefetchQuery(sessionNoteQuery(note))
     const done = url.searchParams.get('feito')
@@ -1391,10 +1320,8 @@ function useReplyPost(id: string, billboard: CartazPage['billboard'], queried: R
   return { ...post, sentReplies, since, editing, setEditing, rejection }
 }
 
-/** The address's question about the acrescentar (a post sent before the
- * script, #272): kept in place with the text it read, and taken off the
- * address, so a reload does not ask it again nor apply its exclusion
- * (#1449). */
+/** The address's question about the acrescentar (a post sent before the script, #272): kept in place with the text it read,
+ * and taken off the address, so a reload does not ask it again nor apply its exclusion (#1449). */
 function useQueriedReading(queried: Rejection | null) {
   const [rejection, setRejection] = useState(() => queried)
   useEffect(() => {
@@ -1412,19 +1339,16 @@ function sentAddition(form: HTMLFormElement): string | undefined {
   return typeof sent === 'string' ? sent : undefined
 }
 
-/** The version her reply answered, "Refeito" counts from it (`?desde=`,
- * #1092). "Enviar assim" (`anotada`) made no version: it answered the
- * one on screen, so nothing is said redone, not the last redo again
- * (#1351). */
+/** The version her reply answered, "Refeito" counts from it (`?desde=`, #1092). "Enviar assim" (`anotada`) made no version:
+ * it answered the one on screen, so nothing is said redone, not the last redo again (#1351). */
 function repliedTo(done: SessionNotice, desde: string | null, billboard: { version: number } | null): number | undefined {
   if (done === 'anotada') return billboard?.version
   const answered = Number(desde)
   return Number.isSafeInteger(answered) && answered > 0 ? answered : undefined
 }
 
-/** The refusal the page says, the one in place over the query's, and the
- * words the reading did not take, or took as a list filter: those are
- * asked in the bar (`asking`), not alerted. */
+/** The refusal the page says, the one in place over the query's, and the words the reading did not take, or took as a list
+ * filter: those are asked in the bar (`asking`), not alerted. */
 function refusalOf(rejection: Rejection | null, refusal: ReplyRefusal | undefined, queried: Partial<Omit<Rejection, 'reason'>>) {
   const refused = rejection?.reason ?? refusal
   const unread = {
@@ -1437,8 +1361,7 @@ function refusalOf(rejection: Rejection | null, refusal: ReplyRefusal | undefine
   return { refused, unread, asking }
 }
 
-/** The refusal and the post that failed, scrolled into sight when they
- * come. */
+/** The refusal and the post that failed, scrolled into sight when they come. */
 function ReplyAlerts({
   refused,
   rejection,
@@ -1463,8 +1386,7 @@ function ReplyAlerts({
   )
 }
 
-/** A closed Session's shelf, folded under the tape; an open Session's
- * Cartaz as it is. */
+/** A closed Session's shelf, folded under the tape; an open Session's Cartaz as it is. */
 function ClosedShelf({ closed, chosen, shelf, children }: { closed: boolean; chosen: boolean; shelf: BillboardOf | null; children: ReactNode }) {
   if (!closed || shelf === null) return children
   const others = shelf.films.length
@@ -1480,13 +1402,10 @@ function ClosedShelf({ closed, chosen, shelf, children }: { closed: boolean; cho
   )
 }
 
-/** The words of the acrescentar the reading did not take, asked in the
- * bar until the Dono goes back to edit them; a list filter it read leads
- * to Editar o pedido, filled with it (#1221), when a Dono who looks may
- * edit it (`editable`: she is among the Presentes). An exclusion that is
- * all the bar asks about applies in one tap instead (#1411). The text it
- * read goes along: once the acrescentar differs, the bar is Enviar again,
- * as after Corrigir (#1449). */
+/** The words of the acrescentar the reading did not take, asked in the bar until the Dono goes back to edit them; a list
+ * filter it read leads to Editar o pedido, filled with it (#1221), when a Dono who looks may edit it (`editable`: she is
+ * among the Presentes). An exclusion that is all the bar asks about applies in one tap instead (#1411). The text it read
+ * goes along: once the acrescentar differs, the bar is Enviar again, as after Corrigir (#1449). */
 function unreadOf(
   { id, editable }: { id: string; editable: boolean },
   asking: boolean,
@@ -1526,9 +1445,8 @@ function SpokenNotice({ notice, page }: { notice: SessionNotice | undefined; pag
   return <Notice tone="ok">{SESSIONS.session.notices[notice]}</Notice>
 }
 
-/** Her Contar came after another Dono's (#1287): who told it, by the
- * head's label, and the way to change it; the plain line when the file
- * does not say who. */
+/** Her Contar came after another Dono's (#1287): who told it, by the head's label, and the way to change it; the plain line
+ * when the file does not say who. */
 function ToldFirst({ page }: { page: CartazPage }) {
   const { session } = SESSIONS
   const teller = headPeople(page).find((p) => p.slug === page.session.opener)
@@ -1538,8 +1456,7 @@ function ToldFirst({ page }: { page: CartazPage }) {
 type SessionBillboardProps = {
   id: string
   open: boolean
-  /** The page came back from Enviar: the Cartaz says what changed where
-   * it is seen (#934). */
+  /** The page came back from Enviar: the Cartaz says what changed where it is seen (#934). */
   justSent: boolean
   /** The version her reply answered (#1092). */
   since: number | undefined
@@ -1552,8 +1469,7 @@ type SessionBillboardProps = {
   unread: ReturnType<typeof unreadOf>
   /** The Votos' row, right under the list (#1359). */
   votes: ReactNode
-  /** The page said the redo in its notice: the Cartaz says no Refeito
-   * (#1407). */
+  /** The page said the redo in its notice: the Cartaz says no Refeito (#1407). */
   redoSaid: boolean
 }
 
@@ -1598,8 +1514,7 @@ type TonightProps = {
   }
 }
 
-/** Who still owes Votos (the Dono who looks apart, #966), whether a Dono
- * is among the Presentes, and her Confirmar. */
+/** Who still owes Votos (the Dono who looks apart, #966), whether a Dono is among the Presentes, and her Confirmar. */
 function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
   const attends = billboard.attendees.some((person) => person.owner)
   const waits = new Set(tonight.waiting)
@@ -1614,28 +1529,24 @@ function tonightOf({ id, billboard, tonight, suggest, post }: TonightProps) {
   return { attends, waiting, confirm, shown, voted }
 }
 
-/** The drawn film's poster and Motivo, as its card and section have them
- * (#935); null with nothing drawn. */
+/** The drawn film's poster and Motivo, as its card and section have them (#935); null with nothing drawn. */
 function surpriseLook(billboard: TonightProps['billboard'], { draw }: Surprise): SurpriseLook | null {
   if (draw === null) return null
   const section = billboard.sections.find((s) => s.films.includes(draw.film))
   return {
     poster: billboard.films.find((f) => f.id === draw.film)?.poster ?? null,
-    // The Aposta's section is titled just "Aposta": the draw says why it
-    // is one, as the Aposta's card does (#1457).
+    // The Aposta's section is titled just "Aposta": the draw says why it is one, as the Aposta's card does (#1457).
     reason: section === undefined || section.kind === 'other' ? null : section.kind === 'bet' ? BILLBOARD.card.betHint : section.title,
   }
 }
 
-/** What the Votos decided, over the Cartaz (#934: only when there is a
- * film to say): Todos toparam (#647), Hoje é este once shown (#398) and
- * the film Surpreenda-me drew (#652). */
+/** What the Votos decided, over the Cartaz (#934: only when there is a film to say): Todos toparam (#647), Hoje é este once
+ * shown (#398) and the film Surpreenda-me drew (#652). */
 function TonightTop(props: TonightProps) {
   const { id, billboard, tonight, surprise } = props
   const { waiting, confirm, shown } = tonightOf(props)
   const allYes = billboard.films.find((f) => f.id === tonight.allYes[0])
-  // Todos toparam the film Hoje é este suggests: one card, one Confirmar
-  // (#1036).
+  // Todos toparam the film Hoje é este suggests: one card, one Confirmar (#1036).
   const same = shown && !tonight.confirmed && allYes?.id === tonight.film
   return (
     <>
@@ -1660,9 +1571,8 @@ function TonightTop(props: TonightProps) {
   )
 }
 
-/** After the list, only "Faltam os Votos de …" (#1533): Sugerir and
- * Surpreenda-me left the page, the draw for the ⋯. A Sessão of one has no
- * Votos to wait for (#966). */
+/** After the list, only "Faltam os Votos de …" (#1533): Sugerir and Surpreenda-me left the page, the draw for the ⋯. A
+ * Sessão of one has no Votos to wait for (#966). */
 function TonightAfter(props: TonightProps) {
   const { id, billboard, tonight } = props
   const { waiting, confirm, shown, voted } = tonightOf(props)
@@ -1670,18 +1580,16 @@ function TonightAfter(props: TonightProps) {
   return <SessionTonight tonight={tonight} waiting={waiting} shown={false} confirm={confirm} ask={null} feedback={feedbackPath(id)} voted={voted} />
 }
 
-/** After the list, while the Session is open, the answers from the link
- * (#182); the Votos' row is under the films, in the Cartaz (#1359).
- * Counted, nothing waits (#966). */
+/** After the list, while the Session is open, the answers from the link (#182); the Votos' row is under the films, in the
+ * Cartaz (#1359). Counted, nothing waits (#966). */
 function LinkAnswers({ page, post }: { page: CartazPage; post: TonightProps['post'] }) {
   if (!page.session.open) return null
   return <PairwiseAnswers action={`${sessionPath(page.session.id)}/perguntas`} waiting={page.pairwise ?? []} post={post} />
 }
 
-/** Whether the Cartaz shows the version her own Enviar made (#934): the
- * one in when the send came back, or the page loaded with its notice. A
- * later version an unrelated action made (Quem já viu?, a Indicação, a
- * vote) is not hers, and says no Refeito (#1217). */
+/** Whether the Cartaz shows the version her own Enviar made (#934): the one in when the send came back, or the page loaded
+ * with its notice. A later version an unrelated action made (Quem já viu?, a Indicação, a vote) is not hers, and says no
+ * Refeito (#1217). */
 function useJustSent(sentReplies: number, notice: SessionNotice | undefined, version: number | undefined) {
   const send = sentReplies > 0 ? `reply-${sentReplies}` : notice === 'regerada' || notice === 'anotada' ? `notice-${notice}` : null
   const [made, setMade] = useState<{ send: string; version: number } | null>(null)

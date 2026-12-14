@@ -24,7 +24,6 @@ import { compareTuple, factId, pyReprStr } from '../compat/text.ts'
 import { CsvReader, loadImdbRatings } from '../imports/ratings.ts'
 import { loadPerson } from '../people/facts.ts'
 import { readPeople, loadFavorites } from '../people/people.ts'
-import { loadDiary } from '../social/diary.ts'
 import { loadFollows } from '../social/profile.ts'
 import { loadSessions } from '../sessions/facts.ts'
 import { loadEpisodes } from '../episodes/facts.ts'
@@ -321,13 +320,6 @@ const people: Step = {
         discard: true,
       }),
     ),
-}
-
-// `15_diario`: every Diário entry (#592), with its Fato. After the Pessoas, whose sync never touches a Diário Fato.
-
-const diary: Step = {
-  name: '15_diario',
-  load: loadDiary,
 }
 
 // Seguir (#597): every `follows/<slug>.md` of filmes-dados into `follows`.
@@ -638,7 +630,6 @@ const searchIndex: Step = {
 
 const STEPS: ReadonlyArray<Step> = [
   people,
-  diary,
   follows,
   realCatalog,
   modelTags,

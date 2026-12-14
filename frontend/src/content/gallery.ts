@@ -225,6 +225,12 @@ const filmActionInput = input({
   rating: 'nota',
   replaces: 'substitui',
   text: 'texto',
+  day: 'dia',
+  unknownDay: 'nao-lembro',
+  rewatch: 'revisto',
+  thought: 'achou',
+  spoiler: 'spoiler',
+  onlyMe: 'so-eu',
 })
 export type FilmActionInput = ReturnType<typeof filmActionInput.read>
 export type FilmActionCommand = Command<FilmActionInput>

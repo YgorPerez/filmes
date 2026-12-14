@@ -33,7 +33,7 @@ export const FILM_ACTIONS = {
   rateHint: 'Um toque no número grava a nota.',
   want: 'Quero ver',
   unwant: 'Tirar da minha lista',
-  logDiary: 'Registrar no diário',
+  logWatch: 'Registrar que vi',
   /** After a Nota (#1542): the sheet's name, and the field's under the
    * Nota. */
   why: 'Quer dizer por quê?',
@@ -86,6 +86,7 @@ export const FILM_ACTIONS = {
     vetado: 'Veto gravado: o filme não aparece mais nas suas Sessões.',
     'veto-removido': 'Veto tirado.',
     declarado: 'Gravado no seu gosto.',
+    vez: 'Salvo no seu Histórico.',
     'na-lista': 'Na sua lista para ver.',
     'fora-da-lista': 'Fora da sua lista para ver.',
     igual: 'Isso já estava salvo.',
@@ -631,10 +632,8 @@ export const STATS = {
     title: 'Filmes mais vistos',
     caption: 'Filmes vistos mais de uma vez, com quantas vezes',
   },
-  /** The rankings the page shows, in order: a section of `personStats`
-   * that is a ranking, or a part of one that groups them (the crew, the
-   * themes). What the engine returns and this list does not name is left
-   * out; so is a ranking without films. */
+  /** The rankings the page shows, in order: a section of `personStats` that is a ranking, or a part of one that groups them
+   * (the crew, the themes). What the engine returns and this list does not name is left out; so is a ranking without films. */
   rankings: [
     { section: 'genres', title: 'Gêneros' },
     { section: 'countries', title: 'Países' },

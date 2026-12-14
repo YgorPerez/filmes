@@ -29,6 +29,7 @@ import { DataStore, type Author } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
 import { readPeople, resolvePerson, savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
+import { applyTraktEdits } from '../people/trakt-edits.ts'
 import { TRAKT_ATTRIBUTION, type Attribution } from '../recommendation/attributions.ts'
 import type { Run } from '../runtime/Run.ts'
 import { isMapping, pyStrValue } from '../data/yaml.ts'
@@ -67,6 +68,8 @@ export interface TraktRow {
   readonly rating: number | null
   /** On the watchlist, not seen (#280). */
   readonly watchlist: boolean
+  /** A history row's id on Trakt, which removes that one play (#1745). */
+  readonly play?: bigint
 }
 
 // Python's `\d` is any decimal digit.
@@ -154,7 +157,14 @@ const rowsOf = (content: Buffer, file: string, field: DateField): TraktRow[] => 
     const at = item.get(field)
     const instant = typeof at === 'string' ? pyIsoInstantUtc(at) : null
     if (instant === null) throw invalid(`${where}: data inválida em ${field}`)
-    rows.push({ film, instant, rating, watchlist: field === 'listed_at' })
+    const play = item.get('id')
+    rows.push({
+      film,
+      instant,
+      rating,
+      watchlist: field === 'listed_at',
+      ...(field === 'watched_at' && typeof play === 'bigint' && { play }),
+    })
   })
   return rows
 }
@@ -571,6 +581,33 @@ const insertFact = (
   )
 }
 
+/** A play of her Trakt history (#1745): its film, its instant and its history id on Trakt, when the export gave one. */
+export interface TraktPlay {
+  readonly film: string
+  readonly instant: string
+  readonly play: bigint | null
+}
+
+/** Her Trakt plays (history rows, films and shows), by the fato_id of the Já visto each loads as. */
+export const traktPlays = (
+  db: Connection,
+  person: Person,
+): Effect.Effect<ReadonlyMap<string, TraktPlay>, EngineError | SqliteError, Environment | DataStore> =>
+  Effect.gen(function* () {
+    const rows = yield* personTraktRows(person)
+    const films = yield* resolveTraktRows(db, rows.films)
+    const shows = yield* resolveShowRows(db, rows.shows)
+    const plays = new Map<string, TraktPlay>()
+    for (const [row, [film]] of [...films.found, ...shows.found])
+      if (!row.watchlist && row.rating === null)
+        plays.set(factId(TRAKT_KIND, 'ja_visto', person.slug, film, row.instant), {
+          film,
+          instant: row.instant,
+          play: row.play ?? null,
+        })
+    return plays
+  })
+
 /** A film the Catalog could not resolve, as the report shows it. */
 export interface TraktUnresolved {
   readonly name: string | null
@@ -653,6 +690,7 @@ const loadPersonTrakt = (db: Connection, person: Person, rows: PersonTraktRows):
     for (const id of resolved.imdb) resolved.tmdb.delete(id)
     const shows = yield* resolveShowRows(db, rows.shows)
     for (const [row, [id]] of shows.found) yield* insertFact(db, person.slug, source, id, row)
+    yield* applyTraktEdits(db, person.slug, source, person.traktEdits ?? [])
     return {
       resolved: { imdb: resolved.imdb.size, tmdb: resolved.tmdb.size },
       unresolved,

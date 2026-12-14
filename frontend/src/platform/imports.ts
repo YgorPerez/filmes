@@ -96,7 +96,7 @@ import {
   TRAKT_DISCONNECT as DISCONNECT,
 } from '#/content/gallery-search'
 import { queueFrom } from '#/content/catalog-search'
-import { ownerAuthor, filmCardOf, myRatingsOf, rateAction, ratingQueuePage, ratingsFromEngine, myRatingOf, tasteSummaryOf } from './people'
+import { ownerAuthor, filmCardOf, myRatingsOf, rateAction, ratingQueuePage, ratingsFromEngine, tasteSummaryOf } from './people'
 import type { GuestJoinCommand } from '#/content/session-link'
 import { fromThisSite, serverEnv, requestAccount } from './server-env'
 import {
@@ -826,9 +826,6 @@ export const appFilmCard = (film: string, owner: { person: string }) => filmCard
 /** The logged-in Dono's Notas of some films, for the rating screen. */
 export const appRatingsOf = (films: readonly string[], owner: { person: string }) => myRatingsOf(films, owner, appRatings())
 
-/** The logged-in Dono's Nota of one film, with its Fonte (#923). */
-export const appRatingOf = (film: string, owner: { person: string }) => myRatingOf(film, owner, appRatings())
-
 /** Meu gosto's look at the logged-in Dono's taste. */
 export const appTasteSummary = (owner: { person: string }) => tasteSummaryOf(owner, appRatings())
 
@@ -999,10 +996,8 @@ async function importAsGuest(engine: Engine, session: string, guest: string, run
 const withFields = (page: string, fields: Record<string, string | number>) =>
   destination(`${page}&${new URLSearchParams(Object.entries(fields).map(([k, v]) => [k, String(v)]))}`)
 
-/** A checked guest's post, from the link or from Como foi (#1356): her
- * taste, back to `page` with what happened, or to `films` once it ran,
- * when given (the link, #1490); to `gone` when the engine no longer takes
- * her as the Session's guest. */
+/** A checked guest's post, from the link or from Como foi (#1356): her taste, back to `page` with what happened, or to
+ * `films` once it ran, when given (the link, #1490); to `gone` when the engine no longer takes her as the Session's guest. */
 async function importForGuest(
   request: Mutation,
   engine: Engine,

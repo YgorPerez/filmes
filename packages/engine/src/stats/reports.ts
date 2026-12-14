@@ -46,7 +46,7 @@ import { displayTitlesOf } from '../catalog/title.ts'
 import { readHousehold } from '../households/households.ts'
 import { contextLabels, contextOf, listSessions, type SessionSummary } from '../sessions/directory.ts'
 import { publicProfile } from '../social/profile.ts'
-import type { Viewer } from '../social/diary.ts'
+import type { Viewer } from '../social/visibility.ts'
 
 // The Estatísticas [stats] of a Pessoa (#610, map #586): plain counts and means over the films of a period,
 // computed on request from the rebuilt database. A picture for her page: nothing here is Evidence.
@@ -55,8 +55,7 @@ export interface PersonStatsRequest {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   readonly period: StatsPeriod
-  /** `public`: as anyone may see them, without her private Diário entries
-   * (#630). `self`, the default, counts them. */
+  /** `public`: as anyone may see them, without her "só eu" watches (#630). `self`, the default, counts them. */
   readonly audience?: StatsAudience
   /** A Lista's id (#631): the set is then its films she saw in the period. */
   readonly list?: string
@@ -914,11 +913,11 @@ export const yearInReview = (request: YearInReviewRequest) =>
     } satisfies YearInReview
   })
 
-// The Estatísticas and the Retrospectiva on her Perfil (#627, map #586): what anyone who may see her Perfil
-// (`/u/<handle>`) may see of them. Only her own sections as anyone may see them (her private Diário entries out)
-// and her story of the year; never a Session, a group, another Pessoa, a Relato, the Satisfação, the Aposta, her
-// watchlist (a Declarado, which the Perfil never shows) or the progress on Listas (#631), which reads private ones
-// and those of whom she follows. A Perfil she may not see answers `not_found`, as the Perfil does.
+// The Estatísticas and the Retrospectiva on her Perfil (#627, map #586): what anyone who may see her Perfil (`/u/<handle>`)
+// may see of them. Only her own sections as anyone may see them (her "só eu" watches out) and her story of the year; never a
+// Session, a group, another Pessoa, a Relato, the Satisfação, the Aposta, her watchlist (a Declarado, which the Perfil never
+// shows) or the progress on Listas (#631), which reads private ones and those of whom she follows. A Perfil she may not see
+// answers `not_found`, as the Perfil does.
 
 export interface PublicStatsInput {
   /** Her slug. */

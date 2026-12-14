@@ -13,7 +13,6 @@ import {
   removePublicComment,
   type PublicComment,
   forgetHearts,
-  watchedTargetParts,
 } from './comments.ts'
 import {
   FLAG_REASONS,
@@ -31,8 +30,9 @@ import {
   visibilityFor,
   type SocialItem,
   type Visibility,
-} from './diary.ts'
+} from './visibility.ts'
 import { DELETED_SLUG } from '../sessions/history.ts'
+import { historyTargetOwner } from './target-names.ts'
 
 // Moderação (#603, map #459, ADR 0012): Bloqueio, Denúncia and Oculto.
 //
@@ -72,11 +72,10 @@ const admin = Effect.gen(function* () {
 // --- targets -----------------------------------------------------------------
 
 /** The kinds of item a Denúncia or an Oculto may name. */
-const TARGET_KINDS: readonly string[] = ['profile', 'diary', 'list', 'comment', 'seen']
+const TARGET_KINDS: readonly string[] = ['profile', 'diary', 'list', 'comment', 'seen', 'imports']
 
-/** The item at `target`: a Perfil, found by the rule, or a Diário entry,
- * a Lista, a Comentário público or a watched mark (`socialTarget`). `invalid_target` for a
- * target of no known kind, `not_found` for none there. */
+/** The item at `target`: a Perfil, found by the rule, or a Diário entry, a Lista, a Comentário público, a watched mark or an
+ * import day (`socialTarget`). `invalid_target` for a target of no known kind, `not_found` for none there. */
 const findTarget = (rule: Visibility, target: string): Effect.Effect<SocialItem, EngineError | SqliteError, Services> =>
   Effect.gen(function* () {
     const match = /^([a-z]+):(.+)$/.exec(target)
@@ -349,7 +348,7 @@ export const profileHide = (input: ProfileHideInput): Effect.Effect<HideResult, 
 //                             `hearts/<slug>.md`, go with her documents)
 //   comments/<kind>/<id>/     her Comentários públicos go, and so do those
 //                             of others on her entries, Listas and watched
-//                             marks (`seen:<slug>.<film>`)
+//                             marks and import days (`seen:`, `imports:`)
 //   follows/<other>.md        the Seguir of others to her go
 //   blocks/<other>.md         the Bloqueios of others on her go
 //   moderation/flags/<id>.md  a Denúncia she made, or about something of
@@ -367,8 +366,8 @@ const BLOCKS_FOLDER = 'blocks'
 /** The slug of `<folder>/<slug>.md`. */
 const fileSlug = (folder: string, path: string) => path.slice(folder.length + 1, -'.md'.length)
 
-/** The target of a Diário entry or a Lista among her removed documents
- * (`diary/<slug>/<id>.md`, `lists/<slug>/<id>.md`). */
+/** The target of a Lista, or of a Diário entry not yet moved into her Histórico (#1744), among her removed documents
+ * (`lists/<slug>/<id>.md`, `diary/<slug>/<id>.md`). */
 const ITEM_PATH = /^(diary|lists)\/[^/]+\/([^/]+)\.md$/u
 
 const itemTarget = (path: string): string[] => {
@@ -379,7 +378,7 @@ const itemTarget = (path: string): string[] => {
 
 /** Whether the target goes: one of `items`, or a watched mark of hers. */
 const goneTarget = (target: string, slugs: ReadonlySet<string>, items: ReadonlySet<string>) =>
-  items.has(target) || slugs.has(watchedTargetParts(target)?.handle ?? '')
+  items.has(target) || slugs.has(historyTargetOwner(target) ?? '')
 
 /** Her Comentários públicos, and the others' on her items. */
 const goneComment = (said: PublicComment, slugs: ReadonlySet<string>, items: ReadonlySet<string>) =>
@@ -399,7 +398,17 @@ export const forgetSocial = (
     const removed: string[] = []
     // Every target that goes: her Perfil, her entries and Listas, then the
     // comments on them and hers.
-    const gone = new Set([...[...slugs].map((slug) => `profile:${slug}`), ...removedPaths.flatMap(itemTarget)])
+    const formerEntries = yield* db.all(
+      `SELECT 'diary:' || entry AS target FROM watch_notes
+        WHERE entry IS NOT NULL AND person IN (SELECT value FROM json_each(?))`,
+      JSON.stringify([...slugs]),
+    )
+    const gone = new Set([
+      ...[...slugs].map((slug) => `profile:${slug}`),
+      ...removedPaths.flatMap(itemTarget),
+      // Her watches that were Diário entries keep the entry's target.
+      ...formerEntries.map((row) => String(row['target'])),
+    ])
     yield* forgetHearts(db, (t) => goneTarget(t, slugs, gone), slugs)
     for (const said of yield* readPublicComments) {
       if (!goneComment(said, slugs, gone)) continue

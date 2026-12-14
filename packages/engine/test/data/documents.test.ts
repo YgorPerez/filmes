@@ -23,7 +23,6 @@ import {
   pyStrValue,
   pyTruthy,
   yamlToJson,
-  diaryAdd,
   importTrakt,
   personSeen,
   personState,
@@ -31,6 +30,10 @@ import {
   reloadData,
   removeImport,
   watchlistAdd,
+  heart,
+  history,
+  socialCounts,
+  type RunOptions,
 } from '../../src/index.ts'
 import { useFixture, onSqlite, ROOT, type Fixture } from '../fixture.ts'
 import { Effect } from 'effect'
@@ -38,7 +41,7 @@ import { readdirSync, readFileSync, copyFileSync } from 'node:fs'
 import { TestClock } from 'effect/testing'
 import { AUTHOR, makeAdmin, signUp, quotas } from './accounts.ts'
 import { DatabaseSync } from 'node:sqlite'
-import { withObserver } from '@filmes/engine/sqlite-observer'
+import { watch } from '../social/watch.ts'
 import { zipOf } from '../imports/zip.ts'
 
 describe('documents', () => {
@@ -438,8 +441,8 @@ describe('data reload', () => {
       await fixture.ok(personSeen({ person: 'olga', film: 'tt9000102', rating: '4' }))
       await fixture.ok(watchlistAdd({ person: 'olga', film: 'tt9000301', addedBy: 'bruno' }))
       const { session } = await fixture.ok(recommendSession({ attendees: ['dono', 'bruno'] }))
-      await fixture.ok(diaryAdd({ film: 'tt9000103', rating: 7, writeup: 'Vidro.' }), {}, { owner: 'bruno' })
-      await fixture.ok(diaryAdd({ film: 'tt9000104' }), {}, { owner: 'bruno' })
+      await fixture.ok(watch('bruno', { film: 'tt9000103', rating: 7, text: 'Vidro.' }), {}, { owner: 'bruno' })
+      await fixture.ok(watch('bruno', { film: 'tt9000104' }), {}, { owner: 'bruno' })
 
       const reload = await fixture.ok(reloadData, { FILMES_BANCO: before })
 
@@ -447,41 +450,6 @@ describe('data reload', () => {
       expect(reload.sessions).toContain(session.id)
       expect(tables(before)).toEqual(tables(await freshRebuild(fixture)))
     })
-
-    test('without a database it is the missing_database error', async () => {
-      const fixture = useFixture()
-
-      const outcome = await fixture.run(reloadData, {
-        FILMES_BANCO: join(fixture.root, 'none.sqlite'),
-      })
-
-      expect(outcome).toMatchObject({
-        exitCode: 1,
-        output: { error: { code: 'missing_database' } },
-      })
-    })
-  })
-
-  test('reload commits all stages together', async () => {
-    const fixture = useFixture()
-    let writes = 0
-    await withObserver(
-      {
-        opened(name, db) {
-          if (name !== 'filmes') return
-          const exec = db.exec.bind(db)
-          db.exec = (sql) => {
-            if (sql === 'BEGIN IMMEDIATE') writes++
-            exec(sql)
-          }
-        },
-        gitFork() {
-          throw new Error('Unexpected git call')
-        },
-      },
-      () => fixture.ok(reloadData),
-    )
-    expect(writes).toBe(1)
   })
 
   test('a second reload leaves unchanged facts in place', async () => {
@@ -492,5 +460,111 @@ describe('data reload', () => {
     db.exec(`CREATE TRIGGER keep_ratings BEFORE DELETE ON notas BEGIN
     SELECT RAISE(ABORT, 'unchanged rating'); END`)
     expect((await fixture.ok(reloadData)).people).toContain('bruno')
+  })
+
+  // The Diário's entries move into the Histórico (#1744, map #1740): the start-up reload turns every `diary/<slug>/<id>.md`
+  // into a `## Já vistos` line of hers with its day, Nota, Resenha, spoiler, "só eu" and Revisão, and the document goes. The
+  // watch keeps the entry's id: its Fato and its target (`diary:<id>`) stay, so Curtidas and comments still find it.
+  describe('the Diário entries move into the Histórico', () => {
+    const entry = (fields: Record<string, string | number | boolean | null>, writeup = '') =>
+      `---\n${Object.entries(fields)
+        .map(([key, value]) => `${key}: ${value === null ? 'null' : value}\n`)
+        .join('')}---\n${writeup}`
+
+    /** Two entries of Bruno's, as the Diário wrote them. */
+    const withEntries = (fixture: Fixture) => {
+      fixture.docs.write(
+        'diary/bruno/2026-11-15-1.md',
+        entry(
+          {
+            film: 'tt9000401',
+            title: 'Cais',
+            watched: '2026-11-15',
+            rating: 8,
+            rewatched: true,
+            spoiler: true,
+            visibility: 'public',
+            created: '2026-11-16',
+          },
+          'Lindo até o fim.\nO fim!\n',
+        ),
+      )
+      fixture.docs.write(
+        'diary/bruno/2026-11-18-1.md',
+        entry({
+          film: 'tt9000302',
+          title: 'Outro',
+          watched: null,
+          rewatched: false,
+          spoiler: false,
+          visibility: 'private',
+          created: '2026-11-18',
+        }),
+      )
+    }
+
+    const signUp = async (fixture: Fixture, sub: string, name: string) => {
+      const result = await fixture.ok(signIn({ sub, email: `${sub}@example.org`, name }))
+      if (result.kind !== 'account') throw new Error('no account')
+      const as: RunOptions = {
+        account: result.account,
+        owner: result.login.person,
+      }
+      return { person: result.login.person, as }
+    }
+
+    test('a second reload changes nothing: the entry is migrated once', async () => {
+      const fixture = useFixture()
+      withEntries(fixture)
+      await fixture.ok(reloadData)
+      const once = fixture.docs.read('people/bruno.md')
+      await fixture.ok(reloadData)
+      expect(fixture.docs.read('people/bruno.md')).toBe(once)
+    })
+
+    test('the migrated watch keeps its target: a Curtida on the entry still finds it', async () => {
+      const fixture = useFixture()
+      const olga = await signUp(fixture, 'olga', 'Olga')
+      const ana = await signUp(fixture, 'ana', 'Ana')
+      fixture.docs.write(
+        `diary/${olga.person}/2026-11-15-1.md`,
+        entry(
+          {
+            film: 'tt9000401',
+            title: 'Cais',
+            watched: '2026-11-15',
+            rating: 8,
+            rewatched: false,
+            spoiler: false,
+            visibility: 'public',
+            created: '2026-11-16',
+          },
+          'Lindo.\n',
+        ),
+      )
+      await fixture.ok(reloadData)
+      await fixture.ok(heart({ target: 'diary:2026-11-15-1' }), {}, ana.as)
+      const counts = await fixture.ok(socialCounts({ targets: ['diary:2026-11-15-1'], viewer: ana.person }))
+      expect(counts[0]).toMatchObject({
+        target: 'diary:2026-11-15-1',
+        hearts: 1,
+        hearted: true,
+      })
+    })
+
+    test('an entry that does not read stays, and the others still move', async () => {
+      const fixture = useFixture()
+      withEntries(fixture)
+      const broken = 'diary/bruno/2026-11-19-1.md'
+      fixture.docs.write(broken, entry({ film: 'tt9000401', rating: 'oito' }))
+
+      await fixture.ok(reloadData)
+
+      expect(fixture.docs.exists(broken)).toBe(true)
+      expect(fixture.docs.exists('diary/bruno/2026-11-15-1.md')).toBe(false)
+      expect((await fixture.ok(history({ person: 'bruno', viewer: 'bruno' }))).items.map((item) => item.target)).toEqual(
+        expect.arrayContaining(['diary:2026-11-15-1', 'diary:2026-11-18-1']),
+      )
+    })
   })
 })

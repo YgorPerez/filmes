@@ -3,9 +3,9 @@ import { compareTuple, pyRound, casefold, pyStrip, pySum } from '../compat/text.
 import { type Weights, engineError, type EngineError, Environment } from '../runtime/EngineError.ts'
 import { num, text } from '../sqlite/row.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import { MIN_TASTE_RATERS, makeEvidence, type Evidence, guessStrength, ratingPercentile } from '../evidence/ruler.ts'
 import { AccountAccess, ownerOf, Run, cachedRead } from '../runtime/Run.ts'
 import { createHash } from 'node:crypto'
-import { makeEvidence, type Evidence, guessStrength, ratingPercentile } from '../evidence/ruler.ts'
 import type { BetRecord } from '../sessions/votes.ts'
 import { NEUTRAL_UTILITY, type Round } from './preferences.ts'
 import { RECENT_SWAPS_TABLE, TASTE_NEIGHBORS_TABLE } from './signals/index.ts'
@@ -227,6 +227,9 @@ export const prepareSelection = (
 // is both, √(standard error² + residual²) (#1723). Before, a calibration whose slope fell to 0 gave every film the
 // same Nota prevista with no spread, and Explorar said "previsto 8,5 · 100%" on every card.
 //
+// One or two neighbours (#1793) say how far apart they are, which is no spread at all for one: below `MIN_TASTE_RATERS`, the
+// deviation is read as at least `prior_deviation`, so their prediction is never as sure as the same agreement among many.
+//
 // Both read the deviation and the residual rounded to 2 places, as the Session keeps them, so a Cartaz read from a
 // version says what the Recomendação said.
 
@@ -265,7 +268,8 @@ const erf = (x: number): number => {
 
 const standardError = ({ raters, deviation, residual = 0 }: ConfidenceInput, weights: ConfidenceWeights): number => {
   const { prior_raters, prior_deviation } = weights
-  const d = pyRound(deviation, 2)
+  const read = pyRound(deviation, 2)
+  const d = raters < MIN_TASTE_RATERS ? Math.max(read, prior_deviation) : read
   const r = pyRound(residual, 2)
   const variance = (raters * d * d + prior_raters * prior_deviation * prior_deviation) / (raters + prior_raters)
   return Math.sqrt(variance / raters + r * r)

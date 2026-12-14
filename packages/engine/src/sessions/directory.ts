@@ -37,7 +37,7 @@ import { sessionHousehold, type SessionHousehold } from '../households/household
 import type { Shortfall } from './shortfall.ts'
 import { readHouseholds } from '../households/Household.ts'
 import { followedBy } from '../social/profile.ts'
-import { claimedPeople } from '../social/diary.ts'
+import { claimedPeople } from '../social/visibility.ts'
 
 // The join code (#646): six characters an open Session keeps in its file (`join_code:`), typed on `/participar`
 // from a TV browser or a borrowed phone instead of the long link. Letters without look-alikes and digits (no I, L,

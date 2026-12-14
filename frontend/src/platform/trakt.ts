@@ -367,6 +367,10 @@ export function traktConnection(variables: NodeJS.ProcessEnv, directory: () => P
       const identity = await directory().bySlug(slug)
       return identity ? trakt.accessToken(identity, signal) : null
     },
+    async connected(slug) {
+      const identity = await directory().bySlug(slug)
+      return identity ? trakt.connected(identity) : false
+    },
   }
 }
 

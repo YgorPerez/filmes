@@ -1,20 +1,22 @@
-// Curtidas and comments (#602, map #459): Dona B writes a public Diário
-// entry; Dona A, another Conta, opens its page from B's Perfil, hearts it
+// Curtidas and comments (#602, map #459): Dona B marks a public watch
+// (a Diário entry before #1744); Dona A, another Conta, opens its page from B's Perfil, hearts it
 // and comments; a visitor with no login reads both, with the way in; B
 // removes A's comment on her entry. Then A comments on B's public Lista,
 // and B reports the comment from the Lista's page (#604's dialog). One
 // pair of Donas per test and project.
 
 import type { Browser, Page, TestInfo } from '@playwright/test'
-import { diaryAdd, diaryList, listCreate, listsOf } from '@filmes/engine'
+import { listCreate, listsOf } from '@filmes/engine'
 import {
   addOwner,
   engineRun,
   expect,
   loginAs,
   notice,
+  reactHydrated,
   snap,
   test,
+  writeWatch,
 } from './support'
 
 const donasOf = (project: string) =>
@@ -28,21 +30,9 @@ const donasOf = (project: string) =>
         b: { name: 'Úrsula', slug: 'ursula', email: 'ursula@example.org' },
       }
 
-/** Her public entry, once: a retry finds it there. */
-async function writeEntry(slug: string): Promise<string> {
-  const written = await engineRun((engine) =>
-    engine.run(diaryList({ handle: slug, viewer: slug })),
-  )
-  const first = written.entries[0]
-  if (first) return first.id
-  const entry = await engineRun((engine) =>
-    engine.run(
-      diaryAdd({ film: 'tt9000101', rating: 9, writeup: 'O farol no fim.' }),
-      { owner: slug },
-    ),
-  )
-  return entry.id
-}
+/** Her public watch, once: a retry finds it there. */
+const writeEntry = (slug: string) =>
+  writeWatch(slug, { film: 'tt9000101', rating: 9, text: 'O farol no fim.' })
 
 /** The Lista's pair, apart from the entry's: the two tests run at once,
  * and a Dona's first login makes her Conta. */
@@ -85,12 +75,15 @@ const contextLike = (browser: Browser, page: Page, info: TestInfo) =>
 
 /** She comments `text` on the page's item. */
 async function postComment(page: Page, text: string) {
-  await page.getByLabel('Seu comentário').fill(text)
+  const field = page.getByLabel('Seu comentário')
+  // The form is inert until React takes the page: a fill before that is lost.
+  await reactHydrated(field)
+  await field.fill(text)
   await page.getByRole('button', { name: 'Comentar' }).click()
   await expect(notice(page)).toContainText('Comentário publicado.')
 }
 
-test('one Conta hearts and comments on another’s Diário entry, which she removes', async ({
+test('one Conta hearts and comments on another’s watch, which she removes', async ({
   page,
   browser,
 }, info) => {
@@ -104,14 +97,13 @@ test('one Conta hearts and comments on another’s Diário entry, which she remo
   try {
     // B's first login makes her Conta, and so her Perfil.
     await loginAs(bPage, b.email)
-    const id = await writeEntry(b.slug)
-    const path = `/u/${b.slug}/diario/${id}`
-
+    await writeEntry(b.slug)
     await loginAs(page, a.email)
     await page.goto(`/u/${b.slug}`)
-    await page.getByRole('link', { name: 'O Farol de Areia' }).click()
-    await expect(page).toHaveURL(new RegExp(`${path}$`))
-    await expect(page.getByText('O farol no fim.')).toBeVisible()
+    await page.getByRole('link', { name: 'O Farol de Areia (2012)' }).click()
+    // The watch's own page (#1747).
+    await expect(page).toHaveURL(new RegExp(`/u/${b.slug}/historico/[^/?]+$`))
+    const path = new URL(page.url()).pathname
 
     const heart = page.getByRole('button', { name: /^Curtir · 0 curtidas/ })
     await heart.click()

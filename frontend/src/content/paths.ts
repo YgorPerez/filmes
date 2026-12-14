@@ -68,8 +68,7 @@ export function sessionLinkHome({ sessao, chave, presente }: SessionLinkSearch):
   return sessao && chave ? sessionLinkPath(sessao, chave, presente) : null
 }
 
-/** The pages under the link a name can lead to, keeping the page the
- * link asked for (#275). */
+/** The pages under the link a name can lead to, keeping the page the link asked for (#275). */
 const CHILDREN = new Set(['/participar/votar', '/participar/perguntas', '/participar/indicar'])
 
 /** The page the link asked for: one of its child pages, else the names. */
@@ -78,8 +77,7 @@ export function askedLinkPage(pathname: string): string {
   return CHILDREN.has(path) ? path : '/participar'
 }
 
-/** Where a name on the link's first screen leads: the page the link asked
- * for, as that Presente. */
+/** Where a name on the link's first screen leads: the page the link asked for, as that Presente. */
 export function pickedLinkPath(session: string, token: string, person: string, asked: string): string {
   return sessionLinkPath(session, token, person).replace('/participar?', `${asked}?`)
 }
@@ -93,33 +91,27 @@ export const sessionLinkHeaders = {
 // The group swipe's addresses on the Link da Sessão (#182): the deck page (`/participar/votar`), where its form posts
 // (`/participar/votos`), and what the post says back in the deck's query. Client-safe.
 
-/** `votado`: the Votos were recorded and the screen stayed as is;
- * `atualizada`: yes votes prompted a redo; `regerada`: a no prompted it;
- * `mais`: her round had no sim, and she is dealt more films (#1529). */
+/** `votado`: the Votos were recorded and the screen stayed as is; `atualizada`: yes votes prompted a redo; `regerada`: a no
+ * prompted it; `mais`: her round had no sim, and she is dealt more films (#1529). */
 const VOTE_NOTICES = ['votado', 'atualizada', 'regerada', 'mais', 'pedido'] as const
 export type VoteNotice = (typeof VOTE_NOTICES)[number]
 
 /** The films of the batch a deck with no sim brings at its end (#1586). */
 export const VOTE_BATCH_SIZE = 5
 
-/** `regerar`: the Votos were recorded, but the redo failed;
- * `indisponivel`: nothing was recorded; `falha`: nothing was recorded, and
- * waiting does not fix it (#258). */
+/** `regerar`: the Votos were recorded, but the redo failed; `indisponivel`: nothing was recorded; `falha`: nothing was
+ * recorded, and waiting does not fix it (#258). */
 const VOTE_REFUSALS = ['regerar', 'indisponivel', 'falha'] as const
 export type VoteRefusal = (typeof VOTE_REFUSALS)[number]
 
 /** A film id of the Catálogo, as the query may carry it. */
 const FILM_ID = /^[\w-]{1,40}$/u
 
-/** `mudar`: the deck over every film of the screen, to change her Votos
- * (#275). The router writes it back as `mudar=true` and reads that as
- * `true`, so both spellings hold, or the page loses it (pass 4 F1).
- * `fora`: the films her sim went to after they had left the screen, by
- * id, comma-separated (pass 4 F3).
- * `sim`, `nao`, `gostei`, `naogostei`, `nuncamais`: before the JavaScript,
- * each card's button asks for the deck again with her answers so far in
- * the form's own fields (#1038), and the deck opens on the next card; only
- * the last card posts them. */
+/** `mudar`: the deck over every film of the screen, to change her Votos (#275). The router writes it back as `mudar=true`
+ * and reads that as `true`, so both spellings hold, or the page loses it (pass 4 F1). `fora`: the films her sim went to
+ * after they had left the screen, by id, comma-separated (pass 4 F3). `sim`, `nao`, `gostei`, `naogostei`, `nuncamais`:
+ * before the JavaScript, each card's button asks for the deck again with her answers so far in the form's own fields
+ * (#1038), and the deck opens on the next card; only the last card posts them. */
 export const voteSearch = (search: Record<string, unknown>) => ({
   feito: within(VOTE_NOTICES)(search.feito) ? search.feito : undefined,
   erro: within(VOTE_REFUSALS)(search.erro) ? search.erro : undefined,
@@ -132,8 +124,7 @@ export const voteSearch = (search: Record<string, unknown>) => ({
   nuncamais: idsOf(search.nuncamais),
 })
 
-/** The film ids of a field the query may repeat, at most a hundred, or
- * undefined. */
+/** The film ids of a field the query may repeat, at most a hundred, or undefined. */
 function idsOf(value: unknown): string[] | undefined {
   const ids = (Array.isArray(value) ? value : [value])
     .filter((id) => typeof id === 'string' || typeof id === 'number')
@@ -153,8 +144,7 @@ function staleOf(value: unknown): string | undefined {
   return ids.length > 0 ? ids.join(',') : undefined
 }
 
-/** A page of the swipe, with the link's search and, after a post, what
- * happened. */
+/** A page of the swipe, with the link's search and, after a post, what happened. */
 export function votePath(
   page: 'votar' | 'votos',
   {
@@ -186,9 +176,8 @@ export function votePath(
   return `/participar/${page}?${query}`
 }
 
-/** The swipe of the link `sessionLink` as `person`: the Votar on the
- * Dono's own Cartaz (#376), or over every film once she voted (`revote`,
- * #1288). The link opens it as her only while she is the one logged in. */
+/** The swipe of the link `sessionLink` as `person`: the Votar on the Dono's own Cartaz (#376), or over every film once she
+ * voted (`revote`, #1288). The link opens it as her only while she is the one logged in. */
 export function ownVotePath(sessionLink: string, person: string, revote = false): string {
   const query = new URL(sessionLink).searchParams
   return votePath(
@@ -213,8 +202,7 @@ const JOIN_REFUSALS = [
   'nome',
   'longo',
   'existe',
-  // The name is a Presente's of this very Session (#1099): she taps it
-  // above; `quem` says whose.
+  // The name is a Presente's of this very Session (#1099): she taps it above; `quem` says whose.
   'presente',
   // The Session Dono's Conta keeps as many Pessoas as it may (#527).
   'limite',
@@ -239,16 +227,14 @@ const count = (value: unknown) => {
 
 const linkQuery = (session: string, token: string, person: string) => new URLSearchParams({ sessao: session, chave: token, presente: person })
 
-/** The forms of the fold of other sources (#1490): a file of another site
- * and the mapped CSV, so a refusal goes back under the form it belongs
- * to. */
+/** The forms of the fold of other sources (#1490): a file of another site and the mapped CSV, so a refusal goes back under
+ * the form it belongs to. */
 const IMPORT_FORMS = ['outro', 'csv'] as const
 export type GuestImportForm = (typeof IMPORT_FORMS)[number]
 const isImportForm = within(IMPORT_FORMS)
 
-/** Where the import page is and posts: `start`, the step right after "Não
- * estou na lista" (#1490), whose way out is Pular; `from`, the fold's form
- * that posted. */
+/** Where the import page is and posts: `start`, the step right after "Não estou na lista" (#1490), whose way out is Pular;
+ * `from`, the fold's form that posted. */
 type ImportPlace = { start?: boolean; from?: GuestImportForm }
 
 const importQuery = (session: string, token: string, person: string, { start = false, from }: ImportPlace) => {
@@ -267,8 +253,7 @@ export const guestImportPath = (session: string, token: string, person: string, 
 export const guestImportPostPath = (session: string, token: string, person: string, place: ImportPlace = {}): string =>
   `/participar/importar/enviar?${importQuery(session, token, person, place)}`
 
-/** Where the Sagas' "Pronto" posts on the link (#1490), the link in the
- * address as the import's. */
+/** Where the Sagas' "Pronto" posts on the link (#1490), the link in the address as the import's. */
 export const guestSagaPostPath = (session: string, token: string, person: string, place: ImportPlace = {}): string =>
   `/participar/sagas?${importQuery(session, token, person, { start: place.start })}`
 
@@ -278,17 +263,15 @@ const BROUGHT = ['novo', 'repetido', 'saga'] as const
 export type GuestBrought = (typeof BROUGHT)[number]
 const isBrought = within(BROUGHT)
 
-/** The film list's search of what she brought: `trouxe`, `notas` and
- * `filmes` (`vistos` is Quem já viu?'s). */
+/** The film list's search of what she brought: `trouxe`, `notas` and `filmes` (`vistos` is Quem já viu?'s). */
 export const guestBroughtSearch = (search: Record<string, unknown>) => ({
   trouxe: isBrought(search.trouxe) ? search.trouxe : undefined,
   notas: count(search.notas),
   filmes: count(search.filmes),
 })
 
-/** The import page's refusals the link never gives: she answers for
- * herself (no RSS consent), reads no RSS, removes no import, and the link
- * reads Trakt only by a profile name. */
+/** The import page's refusals the link never gives: she answers for herself (no RSS consent), reads no RSS, removes no
+ * import, and the link reads Trakt only by a profile name. */
 const NOT_ON_LINK = [
   'consentimento',
   'rss',
@@ -303,20 +286,17 @@ const NOT_ON_LINK = [
   'exportar',
 ] as const
 
-/** Why an import from the link did not run: the import page's refusals,
- * less those. */
+/** Why an import from the link did not run: the import page's refusals, less those. */
 export type GuestImportRefusal = Exclude<ImportRefusal, (typeof NOT_ON_LINK)[number]>
 
 const isGuestImportRefusal = (value: unknown): value is GuestImportRefusal => within(IMPORT_REFUSALS)(value) && !within(NOT_ON_LINK)(value)
 
-/** What an import from the link did: a new file or profile read, or a
- * file that had come in before. */
+/** What an import from the link did: a new file or profile read, or a file that had come in before. */
 const GUEST_IMPORT_NOTICES = ['novo', 'repetido'] as const
 export type GuestImportNotice = (typeof GUEST_IMPORT_NOTICES)[number]
 const isGuestImportNotice = within(GUEST_IMPORT_NOTICES)
 
-/** What the last post did, as an import page's search says it: on the
- * link's page and on Como foi's (#1356). */
+/** What the last post did, as an import page's search says it: on the link's page and on Como foi's (#1356). */
 export const guestImportResult = (search: Record<string, unknown>) => ({
   erro: isGuestImportRefusal(search.erro) ? search.erro : undefined,
   feito: isGuestImportNotice(search.feito) ? search.feito : undefined,
@@ -324,9 +304,8 @@ export const guestImportResult = (search: Record<string, unknown>) => ({
   vistos: count(search.vistos),
 })
 
-/** `inicio` as the address gives it: `1` from the server's redirect, and
- * `true` once the router wrote the validated search back to the address,
- * so validating it again keeps it (#1490). */
+/** `inicio` as the address gives it: `1` from the server's redirect, and `true` once the router wrote the validated search
+ * back to the address, so validating it again keeps it (#1490). */
 const isStart = (value: unknown) => value === true || value === 1 || value === '1' || value === 'true'
 
 /** The import page's search: the link's, and what the last post did. */
@@ -343,22 +322,19 @@ export const ACCOUNT_DELETION_PAGE = '/meu-gosto/excluir-conta'
 /** The login page's query after a deletion: it says the Conta is gone. */
 export const ACCOUNT_DELETED = 'conta=excluida'
 
-/** Why the page came back: the handle typed was not hers, or the server
- * cannot delete now. */
+/** Why the page came back: the handle typed was not hers, or the server cannot delete now. */
 const ERRORS = ['handle', 'indisponivel', 'falha'] as const
 export type AccountDeletionError = (typeof ERRORS)[number]
 export const isAccountDeletionError = (value: unknown): value is AccountDeletionError => (ERRORS as readonly unknown[]).includes(value)
 
-// Where Meu gosto and the Pessoas' screens live since the layout pass (#219, map #218): Meu gosto is the logged-in
-// Dono's own Pessoa page, with her Notas, import and queue under it; the export is a download from the Notas section
-// of any Pessoa's page (#222). The Sessões' are in `paths.ts`. The old paths (`/notas`, `/fila`, `/exportar`,
-// `/importar`, `/feedback`) redirect here (`moved.ts`). Shared by the pages and the server routes that answer a form.
-// Client-safe.
+// Where Meu gosto and the Pessoas' screens live since the layout pass (#219, map #218): Meu gosto is the logged-in Dono's
+// own Pessoa page, with her Notas, import and queue under it; the export is a download from the Notas section of any
+// Pessoa's page (#222). The Sessões' are in `paths.ts`. The old paths (`/notas`, `/fila`, `/exportar`, `/importar`,
+// `/feedback`) redirect here (`moved.ts`). Shared by the pages and the server routes that answer a form. Client-safe.
 
 const slug = (value: string) => encodeURIComponent(value)
 
-/** What the Estatísticas and the Retrospectiva count (#629): the films,
- * the Séries de TV, or both. */
+/** What the Estatísticas and the Retrospectiva count (#629): the films, the Séries de TV, or both. */
 export type StatsKind = 'films' | 'shows' | 'all'
 
 /** The address word of each kind; the films are the page without one. */
@@ -374,8 +350,7 @@ const query = (year: number | null, kind: StatsKind) => {
   return parts.length === 0 ? '' : `?${parts.join('&')}`
 }
 
-/** The example `/entrar` links to (#1178): a made-up night's Cartaz, open
- * to anyone (`routes/exemplo.tsx`). */
+/** The example `/entrar` links to (#1178): a made-up night's Cartaz, open to anyone (`routes/exemplo.tsx`). */
 export const EXAMPLE_PATH = '/exemplo'
 
 export const MY_TASTE = '/meu-gosto'
@@ -386,9 +361,8 @@ export const QUEUE_PATH = `${MY_TASTE}/fila`
  * browser without the script cannot take them streamed in. */
 export const SHELVES_NOW_PATH = '/?prateleiras=agora'
 
-/** The path whose tab the bar marks: another Pessoa's queue (`?de=`,
- * from her import page) is hers, under Pessoas, though its address is
- * Meu gosto's (#348). */
+/** The path whose tab the bar marks: another Pessoa's queue (`?de=`, from her import page) is hers, under Pessoas, though
+ * its address is Meu gosto's (#348). */
 export const tabPath = (pathname: string, search: { readonly de?: unknown }, viewer: string) =>
   pathname === QUEUE_PATH && typeof search.de === 'string' && search.de !== viewer ? '/pessoas' : pathname
 
@@ -398,12 +372,10 @@ export const personPath = (person: string, self: boolean) => (self ? MY_TASTE : 
 /** A Pessoa's import page, under her page. */
 export const importsPath = (person: string, self: boolean) => `${personPath(person, self)}/importar`
 
-/** Levar daqui (#1421): her files for other apps and the send to her
- * Trakt, apart from the import, under her page. */
+/** Levar daqui (#1421): her files for other apps and the send to her Trakt, apart from the import, under her page. */
 export const exportPath = (person: string, self: boolean) => `${personPath(person, self)}/levar`
 
-/** Her Estatísticas (#620), the Dono's own too; with a year, its tab
- * (#621). */
+/** Her Estatísticas (#620), the Dono's own too; with a year, its tab (#621). */
 export const statsPath = (person: string, year: number | null = null, kind: StatsKind = 'films') =>
   `/pessoas/${slug(person)}/estatisticas${query(year, kind)}`
 
@@ -411,12 +383,10 @@ export const statsPath = (person: string, year: number | null = null, kind: Stat
 export const yearInReviewPath = (person: string, year: number, kind: StatsKind = 'films') =>
   `/pessoas/${slug(person)}/retrospectiva/${year}${query(null, kind)}`
 
-/** `?como=` of her own Perfil in the follower's view (#1683, map #1676),
- * "Como os outros me veem". */
+/** `?como=` of her own Perfil in the follower's view (#1683, map #1676), "Como os outros me veem". */
 export const AS_FOLLOWER = 'seguidor'
 
-/** `/u/<handle>?como=seguidor`: her Perfil as one of her followers sees
- * it. */
+/** `/u/<handle>?como=seguidor`: her Perfil as one of her followers sees it. */
 export const followerViewPath = (handle: string) => `/u/${encodeURIComponent(handle)}?como=${AS_FOLLOWER}`
 
 /** Her Estatísticas on her Perfil (#627); with a year, its tab. */
@@ -427,8 +397,7 @@ export const publicStatsPath = (handle: string, year: number | null = null, kind
 export const publicYearInReviewPath = (handle: string, year: number, kind: StatsKind = 'films') =>
   `/u/${slug(handle)}/retrospectiva/${year}${query(null, kind)}`
 
-/** Her Retrospectiva's share image (#628): the link's preview (`og`) or a
- * phone's story. */
+/** Her Retrospectiva's share image (#628): the link's preview (`og`) or a phone's story. */
 export const publicYearInReviewImagePath = (handle: string, year: number, format: 'og' | 'story') =>
   `${publicYearInReviewPath(handle, year)}/imagem.png${format === 'story' ? '?formato=story' : ''}`
 
@@ -444,49 +413,38 @@ export const MY_DATA_ZIP = '/meus-dados.zip'
 /** The download of her Notas and Já vistos as the CSV Letterboxd imports. */
 export const letterboxdCsvPath = (person: string) => `/exportar/letterboxd.csv?pessoa=${slug(person)}`
 
-/** Her current Watchlist as the CSV Letterboxd's watchlist imports
- * (#1301). */
+/** Her current Watchlist as the CSV Letterboxd's watchlist imports (#1301). */
 export const letterboxdWatchlistCsvPath = (person: string) => `/exportar/letterboxd-watchlist.csv?pessoa=${slug(person)}`
 
 /** One of her Listas as the CSV Letterboxd's list import reads (#1301). */
 export const letterboxdListCsvPath = (list: string) => `/exportar/letterboxd-lista.csv?lista=${encodeURIComponent(list)}`
 
-/** The Estatísticas of a group of Pessoas (#623): the Sessions they were
- * all in. */
+/** The Estatísticas of a group of Pessoas (#623): the Sessions they were all in. */
 export const groupStatsPath = (people: ReadonlyArray<string>) => `/estatisticas/grupo?p=${people.map(slug).join(',')}`
 
-/** The Retrospectiva of a group's year (#625): the Sessions they were
- * all in. */
+/** The Retrospectiva of a group's year (#625): the Sessions they were all in. */
 export const groupYearInReviewPath = (people: ReadonlyArray<string>, year: number) =>
   `/estatisticas/retrospectiva/${year}?p=${people.map(slug).join(',')}`
 
 /** The Retrospectiva of a Casa's year (#625): its own Sessions. */
 export const householdYearInReviewPath = (household: string, year: number) => `/casas/${slug(household)}/retrospectiva/${year}`
 
-/** A title's page (#472, #529): a film's under `/filme`, a Série de TV's
- * under `/serie`. */
+/** A title's page (#472, #529): a film's under `/filme`, a Série de TV's under `/serie`. */
 export const titlePath = (id: string, kind: 'film' | 'show') => `/${kind === 'show' ? 'serie' : 'filme'}/${slug(id)}`
-/** Every public Lista a title is in (#1174); with a page after the
- * first. */
+/** Every public Lista a title is in (#1174); with a page after the first. */
 export const titleListsPath = (id: string, kind: 'film' | 'show', page = 1) => `${titlePath(id, kind)}/listas${page > 1 ? `?pagina=${page}` : ''}`
 /** `?pagina=` of that page: 1 and up, 1 for anything else. */
 export const listsPage = (value: unknown): number => {
   const page = Number(value)
   return Number.isInteger(page) && page >= 1 ? page : 1
 }
-/** Her Diário (#593): the entries, and the form that registers a film. */
-export const DIARY_PATH = '/diario'
-
-/** Where the Diário's forms post. */
-export const DIARY_SEND_PATH = `${DIARY_PATH}/enviar`
 
 // The Link de reivindicação's addresses and queries (#521): the keeper's page under the Pessoa's, the public page the
 // link opens, and the Google login that claims. Client-safe.
 
 export const CLAIM_PATH = '/reivindicar'
 
-/** Where a claim lands: Meu gosto, with `reivindicada=1`, which invites
- * her to bring her Letterboxd or Trakt (#1295). */
+/** Where a claim lands: Meu gosto, with `reivindicada=1`, which invites her to bring her Letterboxd or Trakt (#1295). */
 export const CLAIMED_HOME = `${MY_TASTE}?reivindicada=1`
 
 /** Meu gosto's search: whether she just claimed her Pessoa. */
@@ -533,9 +491,8 @@ export const claimKeeperSearch = (search: Record<string, unknown>) => ({
   chave: key(search.chave),
 })
 
-/** Why the login did not claim: the engine's reasons, in the page's
- * words. `notas`: her own Pessoa has Notas; `email`: another Pessoa has
- * the Google e-mail. */
+/** Why the login did not claim: the engine's reasons, in the page's words. `notas`: her own Pessoa has Notas; `email`:
+ * another Pessoa has the Google e-mail. */
 const CLAIM_REFUSALS = ['notas', 'email'] as const
 export type ClaimRefusal = (typeof CLAIM_REFUSALS)[number]
 
@@ -566,8 +523,7 @@ export const googleLoginPath = (back?: string) => (back ? `/auth/google?voltar=$
 /** Why `/entrar` shows a refusal: the `recusa` of its query, which the
  * server's `/auth/*` redirects write (`platform/auth.ts`). */
 const LOGIN_REFUSALS = [
-  // A Pessoa already has the Google e-mail and is not this account's: only
-  // a claim gives it to her (#497, #518).
+  // A Pessoa already has the Google e-mail and is not this account's: only a claim gives it to her (#497, #518).
   'reivindicar',
   // The attempt expired or was already used (old tab, another browser).
   'expirou',
@@ -618,8 +574,7 @@ export const quickReactionHome = (session: string, person: string, chave: string
 /** The answer "Não vi": she watched nothing, and nothing is written. */
 export const NOT_SEEN = 'nao-vi'
 
-/** Como foi's page to bring her Letterboxd or Trakt (#1356): a guest's,
- * after the night too, on the same key. */
+/** Como foi's page to bring her Letterboxd or Trakt (#1356): a guest's, after the night too, on the same key. */
 export const quickReactionTastePath = (session: string, person: string, chave: string) =>
   `${quickReactionPath(session, person)}/gosto?${new URLSearchParams({ chave })}`
 
@@ -658,15 +613,13 @@ export const ROW_MAX = 48
 export const ROW_PAGE = 12
 export const GRID_PAGE = 24
 
-// The Lançamentos page's address (#641): `/lancamentos`, sorted by date or, with `?ordem=nota`, by the Dono's Nota
-// prevista. The filters (#1543) live in it too, so a filtered page is a link: `genero` (TMDB genres, a comma list),
-// `onde` (`cinema` or TMDB provider ids, a comma list), `lista=sim`, `visto=sim|nao` and `prevista=6|7|8`.
-// Client-safe.
+// The Lançamentos page's address (#641): `/lancamentos`, sorted by date or, with `?ordem=nota`, by the Dono's Nota prevista.
+// The filters (#1543) live in it too, so a filtered page is a link: `genero` (TMDB genres, a comma list), `onde` (`cinema`
+// or TMDB provider ids, a comma list), `lista=sim`, `visto=sim|nao` and `prevista=6|7|8`. Client-safe.
 
 export const RELEASES_PATH = '/lancamentos'
 
-/** The minimum Nota prevista the filter offers (the engine's
- * `RELEASE_MIN_PREDICTED`). */
+/** The minimum Nota prevista the filter offers (the engine's `RELEASE_MIN_PREDICTED`). */
 export const RELEASE_MINIMUMS = [6, 7, 8] as const
 export type ReleaseMinimum = (typeof RELEASE_MINIMUMS)[number]
 
@@ -696,8 +649,7 @@ const text = (value: unknown) => (typeof value === 'string' || typeof value === 
 /** A list field as the address keeps it: undefined when empty. */
 const joined = (values: readonly string[]) => (values.length === 0 ? undefined : values.join(','))
 
-/** The page's query from the address; a value that is no filter's is
- * dropped, so a broken link opens the plain page. */
+/** The page's query from the address; a value that is no filter's is dropped, so a broken link opens the plain page. */
 export function releasesSearch(search: Record<string, unknown>): ReleasesSearch {
   const minimum = Number(search.prevista)
   const read: Record<string, unknown> = {
@@ -744,8 +696,7 @@ export const filmPath = (film: string) => `/filme/${encodeURIComponent(film)}`
 /** The id of the film page's Nota scale (#1280). */
 export const FILM_RATING_ID = 'sua-nota'
 
-/** A film's page, at its Nota scale: where a cover of Avaliar goes when
- * the page runs without the script (#1280). */
+/** A film's page, at its Nota scale: where a cover of Avaliar goes when the page runs without the script (#1280). */
 export const filmRatingPath = (film: string) => `${filmPath(film)}#${FILM_RATING_ID}`
 
 /** A film's page on TMDB, its credit when the Catálogo has no page. */
@@ -786,8 +737,7 @@ const SPOT_PARTS: Partial<Record<string, MyTastePart>> = {
   relatos: 'disse',
 }
 
-/** An item of O que você disse edited in place (`?editar=`, `?item=`): a
- * Veto, a Declarado or a Relato of her file. */
+/** An item of O que você disse edited in place (`?editar=`, `?item=`): a Veto, a Declarado or a Relato of her file. */
 const isSaidItem = (value: unknown) => typeof value === 'string' && /^(vetos|declarados|relatos):/.test(value)
 
 /** The tabs that went away, and where their links land: the Ajustes tab
@@ -812,8 +762,7 @@ const ANSWER_PARTS: ReadonlyArray<readonly [string, MyTastePart]> = [
   ['stremio', 'dados'],
 ]
 
-/** The part the query opens: `aba` when it names one, else the one the
- * last form posted from, else Gosto. */
+/** The part the query opens: `aba` when it names one, else the one the last form posted from, else Gosto. */
 export function myTasteTab(search: Record<string, unknown>): MyTastePart {
   const named = myTasteTabParam(search.aba)
   if (named) return named
@@ -831,14 +780,11 @@ const PART_PATHS: Readonly<Record<MyTastePart, string>> = {
   conta: ACCOUNT_PAGE,
 }
 
-/** A part's address: a tab of Meu gosto, or the page Dados or Conta. With
- * `at`, the ficha in it (`#conector`). */
+/** A part's address: a tab of Meu gosto, or the page Dados or Conta. With `at`, the ficha in it (`#conector`). */
 export const myTastePath = (part: MyTastePart, at?: string) => `${PART_PATHS[part]}${at ? `#${at}` : ''}`
 
-/** Where a Meu gosto address that opens Dados or Conta goes now (#1419):
- * the page, with the rest of its query (`?em=nome`, without `aba`); null
- * when it opens one of Meu gosto's tabs. `query` is the address's own,
- * as the browser sent it. */
+/** Where a Meu gosto address that opens Dados or Conta goes now (#1419): the page, with the rest of its query (`?em=nome`,
+ * without `aba`); null when it opens one of Meu gosto's tabs. `query` is the address's own, as the browser sent it. */
 export function movedPart(query: string): string | null {
   const params = new URLSearchParams(query)
   const part = myTasteTab(Object.fromEntries(params))

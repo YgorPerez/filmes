@@ -75,14 +75,6 @@ export default defineConfig({
                   test: /\/ui\/film-declared\.ts$/,
                   priority: 7,
                 },
-                // Explore needs the scale. Only the rating screens need
-                // drafts and their browser storage.
-                {
-                  name: 'rating',
-                  test: /\/ui\/rating-scale\.tsx$/,
-                  minSize: 0,
-                  priority: 7,
-                },
                 {
                   name: 'catalog-picker',
                   test: /\/ui\/(?:catalog-combobox|ds\/film-cover)\.tsx$/,
@@ -93,7 +85,7 @@ export default defineConfig({
                   test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$/,
                   priority: 7,
                 },
-                // The Feed uses the same carousel as the streamed shelves.
+                // Explore uses the same carousel as the streamed shelves.
                 // A row must never fetch the entire Friends screen.
                 {
                   name: 'carousel',
@@ -124,9 +116,11 @@ export default defineConfig({
                   includeDependenciesRecursively: true,
                 },
                 {
-                  // Friends needs the gallery filters and sheet before Explore.
+                  // Friends and Explore share the list controls. Keep filters
+                  // and the rating scale here so Explore only adds its grid
+                  // and the carousel, which the Histórico Feed no longer uses.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/(?:gallery-query\.ts|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

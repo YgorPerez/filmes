@@ -1,91 +1,13 @@
-import { createFileRoute, notFound } from '@tanstack/react-router'
-import { moderationSearch } from '#/content/person-action'
-import { PROFILE_HEADERS, readDiaryEntryPage } from '#/content/owner'
-import {
-  commentParam,
-  diaryEntryPath,
-  isReactionAnswer,
-} from '#/content/person-action'
-import { readReactions } from '#/content/household-collection'
-import { CommentModeration } from '#/ui/profile'
-import { DiaryEntryScreen, DiaryEntrySkeleton } from '#/ui/profile'
-import { ModerationNotice } from '#/ui/profile'
-import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { createFileRoute, redirect } from '@tanstack/react-router'
+import { historyWatchPath } from '#/content/person-action'
 
-// One entry of a Pessoa's Diário (#602, map #459), with its Curtidas and
-// comments: open to whoever sees her Perfil, outside `_owner` as the
-// Perfil is. An entry she cannot see (private, closed Perfil, a Bloqueio
-// either way, Oculto), of someone else or gone, is the 404. Never indexed.
-// Denunciar and an admin's Ocultar on a comment post to `/moderacao/acao`
-// (#604), which comes back here with `?moderacao=`.
+// An entry of the Diário moved into her Histórico (#1743, map #1740): the
+// old address opens it there, with its Curtidas and comments.
 export const Route = createFileRoute('/u/$handle/diario/$id')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    reacao: isReactionAnswer(search.reacao) ? search.reacao : undefined,
-    comentario: commentParam(search.comentario),
-    ...moderationSearch(search),
-  }),
-  loader: async ({ params }) => {
-    const [page, reactions] = await Promise.all([
-      readDiaryEntryPage({ data: { handle: params.handle, id: params.id } }),
-      readReactions({ data: { target: `diary:${params.id}` } }),
-    ])
-    if (page === 'unknown') throw notFound()
-    // The engine cannot run here: the page that failed to open.
-    if (page === null) throw new Error('diary entry unavailable')
-    // A private entry takes no Curtida nor comment.
-    return {
-      page,
-      reactions: page.entry.visibility === 'public' ? reactions : null,
-    }
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      href: historyWatchPath(params.handle, params.id),
+      statusCode: 301,
+    })
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
-  headers: () => PROFILE_HEADERS,
-  notFoundComponent: EntryNotFound,
-  pendingComponent: EntryPending,
-  component: EntryRoute,
 })
-
-/** The pt-BR 404, in the frame of whoever looks. */
-function EntryNotFound() {
-  return <PublicNotFound owner={Route.useRouteContext().owner} />
-}
-
-function EntryPending() {
-  return (
-    <PublicShell
-      owner={Route.useRouteContext().owner}
-      handle={Route.useParams().handle}
-    >
-      <DiaryEntrySkeleton />
-    </PublicShell>
-  )
-}
-
-function EntryRoute() {
-  const { owner } = Route.useRouteContext()
-  const { page, reactions } = Route.useLoaderData()
-  const search = Route.useSearch()
-  const back = diaryEntryPath(page.author.handle, page.entry.id)
-  return (
-    <PublicShell owner={owner} handle={page.author.handle}>
-      <DiaryEntryScreen
-        author={page.author}
-        entry={page.entry}
-        cover={page.cover}
-        linked={Boolean(owner)}
-        reactions={reactions}
-        answer={search.reacao}
-        editing={search.comentario}
-        notice={
-          <ModerationNotice
-            notice={search.moderacao}
-            refusal={search['moderacao-erro']}
-          />
-        }
-        moderation={(said) => (
-          <CommentModeration said={said} owner={owner} back={back} />
-        )}
-      />
-    </PublicShell>
-  )
-}

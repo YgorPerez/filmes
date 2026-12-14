@@ -11,7 +11,7 @@ export const FOLLOW = {
   youFollow: (name: string) => `Você segue ${name}.`,
   label: (name: string) => `Seguir ${name}`,
   notices: {
-    seguindo: (name: string) => `Você segue ${name}. As entradas públicas do Diário e as Listas públicas de ${name} aparecem no seu Feed.`,
+    seguindo: (name: string) => `Você segue ${name}. O que ${name} viu e as Listas públicas de ${name} aparecem no seu Feed.`,
     deixou: (name: string) => `Você deixou de seguir ${name}.`,
     falha: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
   },
@@ -33,7 +33,7 @@ export const FOLLOW_LIST = {
     followers: {
       title: 'Quem segue você',
       empty: 'Ninguém segue você ainda.',
-      emptyHint: 'Quem seguir seu Perfil aparece aqui. Um Diário público ajuda a ser encontrado.',
+      emptyHint: 'Quem seguir seu Perfil aparece aqui. Um Histórico à mostra no Perfil ajuda a ser encontrado.',
     },
     following: {
       title: 'Quem você segue',
@@ -55,16 +55,41 @@ export const FOLLOW_LIST = {
 
 export const FEED = {
   title: 'Feed',
-  lead: 'O que as pessoas que você segue deixam público no Diário e nas Listas.',
+  lead: 'O que as pessoas que você segue viram, de todo lugar, e as Listas delas.',
   empty: {
     title: 'Seu Feed está vazio',
-    body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. As entradas públicas do Diário e as Listas públicas de quem você segue aparecem aqui.',
+    body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O que quem você segue viu e as Listas públicas dela aparecem aqui.',
   },
   watched: (name: string) => `${name} viu`,
   rewatched: (name: string) => `${name} reviu`,
   /** The day she watched, after "viu" (#1108). */
   on: (date: string) => `em ${date}`,
   forgot: 'não lembra quando',
+  /** An import day (#1746): "Ana viu 3 filmes". */
+  watchedMany: (name: string, n: number) => `${name} viu ${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
+  /** Where an import day came from, after its day. */
+  via: (source: string) => `pelo ${source}`,
+  sources: {
+    letterboxd: 'Letterboxd',
+    trakt: 'Trakt',
+    imdb: 'IMDb',
+    simkl: 'Simkl',
+    tvtime: 'TV Time',
+    csv: 'CSV',
+    netflix: 'Netflix',
+  } as Readonly<Record<string, string>>,
+  otherSource: 'import',
+  /** The title of an import day: its first films. */
+  importTitle: (titles: readonly string[]) =>
+    titles.length <= 2 ? titles.join(' e ') : `${titles.slice(0, 2).join(', ')} e mais ${titles.length - 2}`,
+  seeFilms: (n: number) => `Ver os ${n.toLocaleString('pt-BR')} filmes`,
+  /** Who watched a Sessão's film with her (#1746): "com você, Caio e mais 2 pessoas". */
+  with: (names: readonly string[], you: boolean, others: number) => {
+    const all = [...(you ? ['você'] : []), ...names, ...(others > 0 ? [`mais ${others} ${others === 1 ? 'pessoa' : 'pessoas'}`] : [])]
+    if (all.length === 0) return null
+    const last = all.at(-1)!
+    return `com ${all.length === 1 ? last : `${all.slice(0, -1).join(', ')} e ${last}`}`
+  },
   newList: (name: string) => `${name} criou uma Lista`,
   changedList: (name: string) => `${name} mudou uma Lista`,
   rating: ratingText,
@@ -113,7 +138,7 @@ export const PROFILE = {
   memberSince: (date: string) => `No filmes desde ${date}`,
   counts: {
     label: 'Em números',
-    diary: (n: number) => count(n, 'no Diário', 'no Diário'),
+    history: (n: number) => count(n, 'no Histórico', 'no Histórico'),
     lists: (n: number) => count(n, 'Lista', 'Listas'),
     followers: (n: number) => count(n, 'seguidor', 'seguidores'),
     following: (n: number) => `${n.toLocaleString('pt-BR')} seguindo`,
@@ -123,7 +148,10 @@ export const PROFILE = {
   /** On her own Perfil (#1039): what it is, and where she fills it. */
   own: {
     lead: 'Assim os outros veem você.',
-    diary: { label: 'Seu Diário', hint: 'Registrar um filme que você viu' },
+    history: {
+      label: 'Seu Histórico',
+      hint: 'Cada filme que você viu, e o que achou',
+    },
     lists: { label: 'Suas Listas', hint: 'Criar e editar Listas de filmes' },
     /** The follower's view of it (#1683). */
     asFollower: {
@@ -137,35 +165,34 @@ export const PROFILE = {
     title: 'Favoritos',
     titled: (title: string, year: number | null) => (year === null ? title : `${title} (${year})`),
   },
-  /** No Lista and no Diário entry to show (#929). */
-  nothingYet: 'Nada público no Diário nem nas Listas ainda.',
-  diary: {
-    title: 'Diário',
+  /** No Lista and nothing in the Histórico to show (#929). */
+  nothingYet: 'Nada público no Histórico nem nas Listas ainda.',
+  /** A watch on its page (#602, #1743). */
+  watch: {
     forgotten: 'não lembra quando',
     rating: ratingText,
     ratingLabel: (n: number) => `nota ${ratingText(n)}`,
     rewatched: 'revisto',
-    /** Her private entry, on her own Perfil (#1044). */
+    /** Her "só eu" watch, on her own page (#1044). */
     onlyYou: 'só você',
     spoiler: SPOILER.show,
-    /** The next page of the Diário (#895). */
-    pages: {
-      more: 'Mais do Diário',
-      loading: 'Carregando…',
-      failed: 'Não deu para trazer mais do Diário.',
-      retry: 'Tentar de novo',
-    },
     reactions: (hearts: number, comments: number) => `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
   },
   entry: {
-    of: 'Diário de',
-    private: 'Entrada privada. Só você a vê, e ninguém curte nem comenta.',
+    of: 'Histórico de',
+    private: 'Só você vê esta vez, e ninguém curte nem comenta.',
+  },
+  /** An import day's page (#1747). */
+  importDay: {
+    private: 'Só você vê este dia: seu Histórico não aparece no Perfil, e ninguém curte nem comenta.',
+    /** The ones without a day, by the day they entered. */
+    entered: (date: string) => `sem dia, entraram em ${date}`,
   },
 } as const
 
 export const PROFILE_SWITCH = {
   title: 'Perfil público',
-  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
+  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Histórico e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
   on: 'Aberto',
   off: 'Fechado',
   switchLabel: 'Perfil público',
@@ -178,37 +205,15 @@ export const PROFILE_SWITCH = {
   },
 } as const
 
-// The words of what she watched outside the Diário (#1681, map #1676): the Feed's Sessão picks and "Também viram",
-// the Perfil's "Já viu" and Meu gosto's switch.
-
-const films = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`
+// The words of what she watched outside the Diário (#1681, map #1676): the
+// Feed's Sessão picks and the page of a film she watched.
 
 export const WATCHED = {
-  /** Under the Feed's timeline: what they watched without a day. */
-  alsoWatched: {
-    title: 'Também viram',
-    lead: 'O que as pessoas que você segue viram, sem data.',
-    /** Under her row, to her Perfil. */
-    more: (name: string, n: number) => `${name} viu mais ${films(n)}`,
-  },
   /** A Sessão's film on the Feed's timeline. */
   pick: {
     /** After "Ana viu": the night of the Sessão. */
     on: (date: string) => `numa Sessão em ${date}`,
     see: 'Curtir e comentar',
-  },
-  /** The Perfil's section. */
-  section: {
-    title: 'Já viu',
-    count: (n: number) => films(n),
-    /** On her own Perfil with the switch off. */
-    off: 'Você mostra só o Diário e as Listas. Mude em Perfil público.',
-    pages: {
-      more: 'Mais filmes',
-      loading: 'Carregando…',
-      failed: 'Não deu para trazer mais filmes.',
-      retry: 'Tentar de novo',
-    },
   },
   /** A film's facts under its poster: her Nota, or the year. */
   rating: ratingText,
@@ -223,15 +228,6 @@ export const WATCHED = {
       .join(' e '),
 } as const
 
-export const SHOW_WATCHED = {
-  label: 'Mostrar a quem me segue tudo que eu vi',
-  lead: 'Ligado, seu Perfil e o Feed de quem segue você mostram cada filme que você viu, com a sua nota: os imports, as notas, os filmes das Sessões. Desligado, só o Diário e as Listas.',
-  notices: {
-    mostra: 'Quem segue você vê tudo que você viu.',
-    esconde: 'Quem segue você vê só o Diário e as Listas.',
-  },
-} as const
-
 export const WRITEUPS = {
   tabs: {
     label: 'O que ver em Amigos',
@@ -243,7 +239,139 @@ export const WRITEUPS = {
   recent: 'Recentes',
   empty: {
     title: 'Nenhuma Resenha pública ainda',
-    body: 'Quando alguém com Perfil público escreve uma Resenha no Diário, ela aparece aqui. Escreva a sua no Diário e deixe a entrada pública.',
+    body: 'Quando alguém com Perfil público escreve o que achou de um filme, junto da nota, aparece aqui. Escreva o seu na página do filme, sem marcar “só eu”.',
   },
   end: 'Isso é tudo por enquanto.',
+} as const
+
+/** "Mostrar meu Histórico no Perfil" (#1743; the "Já viu" switch of #1681): off, no one else sees her Histórico, imports and
+ * Sessões included; the Perfil stays open with her Listas. */
+export const SHOW_HISTORY = {
+  label: 'Mostrar meu Histórico no Perfil',
+  lead: 'Ligado, seu Perfil e o Feed de quem segue você mostram cada filme que você viu, com a sua nota: as notas daqui, as Sessões e o que você importou (menos o que você marcar como "só eu"). Desligado, só você vê seu Histórico; o Perfil continua aberto, com as Listas.',
+  notices: {
+    mostra: 'Seu Histórico aparece no seu Perfil.',
+    esconde: 'Só você vê seu Histórico. O Perfil continua aberto.',
+  },
+} as const
+
+// The words of the watch under her Nota on the film page (#1742).
+
+export const FILM_WATCH = {
+  title: 'Quando você viu e o que achou',
+  day: 'Quando você viu',
+  dayHint: 'dd/mm/aaaa; em branco é hoje',
+  dayFormat: 'dd/mm/aaaa',
+  forgot: 'Não lembro',
+  rewatch: 'Já tinha visto antes',
+  text: 'O que achou',
+  textHint: 'opcional, até 20.000 letras',
+  spoiler: 'Tem spoiler',
+  onlyMe: 'Só eu',
+  onlyMeHint: 'Marcado, só você vê esta vez no seu Histórico; sem marcar, ela aparece no seu Perfil.',
+  save: 'Salvar',
+  saving: 'Salvando…',
+} as const
+
+// The words of the Histórico (#1743, map #1740): `/historico` and the Perfil's section.
+
+const watches = (n: number) => `${n.toLocaleString('pt-BR')} ${n === 1 ? 'vez' : 'vezes'}`
+
+/** Where each import comes from, by its source kind. */
+const IMPORTS: Readonly<Record<string, string>> = {
+  letterboxd: 'Letterboxd',
+  trakt: 'Trakt',
+  imdb: 'IMDb',
+  simkl: 'Simkl',
+  tvtime: 'TV Time',
+  csv: 'CSV',
+  netflix: 'Netflix',
+}
+
+export const WATCH_HISTORY = {
+  title: 'Histórico',
+  lead: 'Cada vez que você viu um filme, de onde quer que tenha vindo: as notas daqui, as Sessões e o que você importou.',
+  /** How to add one: a Nota on the film's page. */
+  register: 'Para registrar um filme, dê a nota na página dele.',
+  search: 'Buscar um filme',
+  count: watches,
+  empty: {
+    title: 'Nada no Histórico ainda',
+    body: 'Dê nota a um filme que você viu, ou traga seu histórico do Letterboxd ou do Trakt.',
+  },
+  /** The Perfil's section. */
+  section: {
+    title: 'Histórico',
+    /** On her own Perfil with the switch off. */
+    off: 'Só você vê seu Histórico. Mude em Perfil público.',
+  },
+  forgotten: 'não lembra quando',
+  on: (date: string) => date,
+  source: (kind: string) => {
+    if (kind === 'app') return 'no filmes'
+    if (kind === 'session') return 'numa Sessão'
+    const name = IMPORTS[kind]
+    return name === undefined ? 'de um import' : `pelo ${name}`
+  },
+  rating: ratingText,
+  ratingLabel: (n: number) => `nota ${ratingText(n)}`,
+  rewatch: 'revisto',
+  onlyYou: 'só você',
+  hidden: 'oculto',
+  spoiler: SPOILER.show,
+  /** An import's watch, on her own Histórico. */
+  readOnly: (kind: string) => {
+    const name = IMPORTS[kind]
+    return name === undefined ? 'Veio de um import: mude lá.' : `Veio do ${name}: mude lá.`
+  },
+  edit: {
+    open: 'Editar',
+    title: (film: string) => `Editar ${film}`,
+    day: FILM_WATCH.day,
+    dayHint: 'dd/mm/aaaa; em branco fica como está',
+    dayFormat: FILM_WATCH.dayFormat,
+    forgot: FILM_WATCH.forgot,
+    rating: 'Sua nota',
+    noRating: 'Sem nota',
+    rewatch: FILM_WATCH.rewatch,
+    text: FILM_WATCH.text,
+    textHint: FILM_WATCH.textHint,
+    spoiler: FILM_WATCH.spoiler,
+    onlyMe: FILM_WATCH.onlyMe,
+    onlyMeHint: 'Marcado, só você vê esta vez; sem marcar, ela aparece no seu Perfil.',
+    /** A Sessão's watch (map #1740). */
+    sessionHint: 'Marcado, só você vê esta Sessão no seu Histórico, e seu nome sai do "com quem" dos outros.',
+    /** A watch her connected Trakt gave (#1745). */
+    traktHint: 'O dia e a nota mudam também no seu Trakt.',
+    save: FILM_WATCH.save,
+    saving: FILM_WATCH.saving,
+  },
+  remove: {
+    open: 'Apagar',
+    confirm: 'Apagar esta vez do Histórico? A nota dela sai junto.',
+    confirmTrakt: 'Apagar esta vez do Histórico e do seu Trakt? A nota dela sai junto.',
+    button: 'Sim, apagar',
+    pending: 'Apagando…',
+  },
+  notices: {
+    editado: 'Pronto: mudou.',
+    apagado: 'Apagado do Histórico.',
+  },
+  /** The change stayed here but did not reach Trakt (#1745). */
+  warnings: {
+    trakt: 'A mudança ficou no filmes, mas não chegou ao Trakt. Ela continua valendo aqui.',
+    reconectar: 'A mudança ficou no filmes, mas o Trakt recusou a conexão. Reconecte o Trakt em Importar para voltar a enviar.',
+  },
+  refusals: {
+    pedido: 'Confira o dia: ele precisa existir e não pode ser depois de hoje.',
+    alvo: 'Essa vez não está mais no seu Histórico.',
+    indisponivel: 'Não deu para gravar agora. Tente de novo daqui a pouco.',
+    falha: 'Algo deu errado do nosso lado. Tente de novo mais tarde.',
+  },
+  pages: {
+    more: 'Mais do Histórico',
+    loading: 'Carregando…',
+    failed: 'Não deu para trazer mais do Histórico.',
+    retry: 'Tentar de novo',
+  },
 } as const

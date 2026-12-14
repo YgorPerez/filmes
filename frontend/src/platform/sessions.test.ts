@@ -1,3 +1,4 @@
+import { watch } from '../../../packages/engine/test/social/watch.ts'
 import { describe, expect, it, vi, afterEach, onTestFinished, test } from 'vite-plus/test'
 import { requestInput, phoneVotesInput, replyInput, feedbackActionInput, quickReactionInput } from '#/content/session-mutations'
 import { command } from '../../test/domain-command'
@@ -23,7 +24,6 @@ import {
   personView,
   readHouseholdList,
   comment,
-  diaryAdd,
   publicComments,
   signIn,
   type Engine,
@@ -2508,9 +2508,9 @@ describe('household-list', () => {
     const beto = await signUp(fixture, 'beto', 'Beto')
     const carla = await signUp(fixture, 'carla', 'Carla')
     const byAna = { account: ana.account, owner: 'ana' }
-    const entry = await fixture.ok(diaryAdd({ film: 'tt9000101', writeup: 'O farol.' }), {}, byAna)
-    const said = await fixture.ok(comment({ target: `diary:${entry.id}`, text: 'Chato demais.' }), {}, { account: beto.account, owner: 'beto' })
-    return { ana, beto, carla, back: `/u/ana/diario/${entry.id}`, said }
+    const entry = await fixture.ok(watch('ana', { film: 'tt9000101', text: 'O farol.' }), {}, byAna)
+    const said = await fixture.ok(comment({ target: entry.target, text: 'Chato demais.' }), {}, { account: beto.account, owner: 'beto' })
+    return { ana, beto, carla, back: '/u/ana/viu/tt9000101', said }
   }
 
   describe('an admin’s Ocultar of a Comentário público', () => {

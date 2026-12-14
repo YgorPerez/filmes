@@ -230,21 +230,20 @@ export const saveList = createServerFn({ method: 'POST' })
     return serveSave({ ...requestContext(), data })
   })
 
-const diaryInput = input({
+export const historyInput = input({
   action: 'acao',
-  day: 'data',
-  film: 'filme',
+  origin: 'origem',
   id: 'id',
+  day: 'dia',
   unknownDay: 'nao-lembro',
   rating: 'nota',
-  page: 'pagina',
-  review: 'resenha',
-  rewatched: 'revisao',
+  thought: 'achou',
+  rewatch: 'revisto',
   spoiler: 'spoiler',
-  visibility: 'visibilidade',
+  onlyMe: 'so-eu',
 })
-export type DiaryInput = ReturnType<typeof diaryInput.read>
-export type DiaryCommand = Command<DiaryInput>
+export type HistoryInput = ReturnType<typeof historyInput.read>
+export type HistoryCommand = Command<HistoryInput>
 
 export const moderationActionInput = input({
   action: 'acao',
@@ -262,9 +261,9 @@ const profileSwitchInput = input({ publicProfile: 'publico' })
 type ProfileSwitchInput = ReturnType<typeof profileSwitchInput.read>
 export type ProfileSwitchCommand = Command<ProfileSwitchInput>
 
-const showWatchedInput = input({ show: 'mostrar' })
-type ShowWatchedInput = ReturnType<typeof showWatchedInput.read>
-export type ShowWatchedCommand = Command<ShowWatchedInput>
+const showHistoryInput = input({ show: 'mostrar' })
+type ShowHistoryInput = ReturnType<typeof showHistoryInput.read>
+export type ShowHistoryCommand = Command<ShowHistoryInput>
 
 export const reactionsInput = input({
   action: 'acao',
@@ -280,13 +279,13 @@ const followInput = input({ action: 'acao' })
 type FollowInput = ReturnType<typeof followInput.read>
 export type FollowCommand = Command<FollowInput>
 
-const diaryMutation = createServerFn({ method: 'POST' })
-  .validator(diaryInput.decode)
+const historyMutation = createServerFn({ method: 'POST' })
+  .validator(historyInput.decode)
   .handler(async ({ data }) => {
-    const { serveDiary } = await import('#/platform/lists')
-    return serveDiary({ ...requestContext(), data })
+    const { serveHistory } = await import('#/platform/lists')
+    return serveHistory({ ...requestContext(), data })
   })
-export const diarySubmit = submit(diaryMutation, diaryInput.read)
+export const historySubmit = submit(historyMutation, historyInput.read)
 
 const moderationActionMutation = createServerFn({ method: 'POST' })
   .validator(moderationActionInput.decode)
@@ -304,13 +303,13 @@ const profileSwitchMutation = createServerFn({ method: 'POST' })
   })
 export const profileSwitchSubmit = submit(profileSwitchMutation, profileSwitchInput.read)
 
-const showWatchedMutation = createServerFn({ method: 'POST' })
-  .validator(showWatchedInput.decode)
+const showHistoryMutation = createServerFn({ method: 'POST' })
+  .validator(showHistoryInput.decode)
   .handler(async ({ data }) => {
-    const { serveShowWatched } = await import('#/platform/lists')
-    return serveShowWatched({ ...requestContext(), data })
+    const { serveShowHistory } = await import('#/platform/lists')
+    return serveShowHistory({ ...requestContext(), data })
   })
-export const showWatchedSubmit = submit(showWatchedMutation, showWatchedInput.read)
+export const showHistorySubmit = submit(showHistoryMutation, showHistoryInput.read)
 
 const reactionsMutation = createServerFn({ method: 'POST' })
   .validator(reactionsInput.decode)
