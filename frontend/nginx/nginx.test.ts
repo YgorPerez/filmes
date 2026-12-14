@@ -286,7 +286,7 @@ describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
     expect(adding.filter((l) => !altSvc(l.children))).toEqual([])
   })
 
-  test('Nginx serves hashed assets directly from disk with upstream fallback, and caches font faces as immutable', () => {
+  test('Nginx serves hashed assets directly from disk with upstream fallback', () => {
     const assets = at('/assets/index-abc123.js')
     expect(named(assets?.children, 'root').map((d) => d.args)).toEqual([
       [vpsPaths().public],
@@ -306,7 +306,9 @@ describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
     expect(named(fallback?.children, 'include').map((d) => d.args[0])).toEqual([
       '/etc/nginx/filmes/filmes-app.conf',
     ])
+  })
 
+  test('Nginx caches font faces as immutable', () => {
     const [cache] = named(top, 'proxy_cache_path')
     const zone = cache.args
       .find((a) => a.startsWith('keys_zone='))
