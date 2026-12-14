@@ -2,6 +2,7 @@
 
 import type { PublicYearInReview } from '@filmes/engine'
 import { ratingText } from './ds/nota'
+import { yearInReviewTitle } from './year-in-review-title'
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -29,8 +30,7 @@ export const YEAR_IN_REVIEW_CARD = {
     /** The file the phone saves or shares. */
     fileName: (handle: string, year: number) =>
       `retrospectiva-${year}-${handle}.png`,
-    title: (name: string, year: number) =>
-      `Retrospectiva de ${year} de ${name}`,
+    title: yearInReviewTitle,
     failed:
       'Não deu para compartilhar a imagem. Tente de novo ou baixe a imagem.',
   },

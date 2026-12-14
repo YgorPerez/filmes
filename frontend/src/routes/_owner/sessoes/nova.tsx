@@ -14,7 +14,7 @@ import {
   readStaleSessions,
 } from '#/content/sessions'
 import { NewSession } from '#/ui/new-session'
-import { isStepScreen } from '#/ui/request-step-lines'
+import { isStepScreen } from '#/content/request-steps'
 
 export const Route = createFileRoute('/_owner/sessoes/nova')({
   validateSearch: (search) => ({
