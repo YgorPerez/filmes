@@ -1,5 +1,5 @@
 import type { ProgramsInput } from '#/content/taste-inputs'
-import { requestInput, type RequestCommand } from './session-input'
+import type { RequestCommand } from './session-input'
 // A Dono's own Programas (#635, the engine's #634): "Salvar como Programa"
 // in Nova Sessão and in Editar o pedido posts the form with
 // `salvar-programa=sim` and the name in `programa-nome`; Meu gosto's
@@ -47,10 +47,7 @@ export const programsBack = (answer: ProgramAnswer) =>
 /** Whether a session form asks to save itself as a Programa: by its
  * button, or by Enter while the name field holds one (Enter elsewhere, with
  * no name, sends the form as always). */
-export function programSaveAsked(
-  input: FormData | RequestCommand['data'],
-): boolean {
-  const form = input instanceof FormData ? requestInput.read(input) : input
+export function programSaveAsked(form: RequestCommand['data']): boolean {
   return (
     form.saveProgram === 'sim' ||
     (form.key === 'enter' && Boolean(form.programName?.trim()))

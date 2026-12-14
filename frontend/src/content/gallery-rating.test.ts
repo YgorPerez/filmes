@@ -1,5 +1,6 @@
 // The rating mode's query and Pronto's form (#569), and the poster's Já vi
 // form (#562): what the page sends goes through, the rest is dropped.
+import { rateModeInput } from '#/content/taste-inputs'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   parseRatingMode,
@@ -38,10 +39,12 @@ describe('parseRatingMode', () => {
   it('reads the Notas and the films seen without one', () => {
     expect(
       parseRatingMode(
-        formOf([
-          ['nota.tt9000101', ' 8 '],
-          ['visto.tt9000102', ''],
-        ]),
+        rateModeInput.read(
+          formOf([
+            ['nota.tt9000101', ' 8 '],
+            ['visto.tt9000102', ''],
+          ]),
+        ),
       ),
     ).toEqual({
       ratings: [{ film: 'tt9000101', rating: 8 }],
@@ -50,12 +53,16 @@ describe('parseRatingMode', () => {
   })
 
   it('refuses a field the page never sends, a file, or nothing', () => {
-    expect(parseRatingMode(formOf([['outro', '8']]))).toBeNull()
     expect(
-      parseRatingMode(formOf([['nota.tt9000101', new Blob(['8'])]])),
+      parseRatingMode(rateModeInput.read(formOf([['outro', '8']]))),
     ).toBeNull()
-    expect(parseRatingMode(formOf([['nota.tt9000101', '11']]))).toBeNull()
-    expect(parseRatingMode(formOf([]))).toBeNull()
+    expect(() =>
+      rateModeInput.read(formOf([['nota.tt9000101', new Blob(['8'])]])),
+    ).toThrow('Expected text')
+    expect(
+      parseRatingMode(rateModeInput.read(formOf([['nota.tt9000101', '11']]))),
+    ).toBeNull()
+    expect(parseRatingMode(rateModeInput.read(formOf([])))).toBeNull()
   })
 })
 

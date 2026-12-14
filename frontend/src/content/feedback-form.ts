@@ -1,7 +1,4 @@
-import {
-  feedbackActionInput,
-  type FeedbackActionCommand,
-} from './billboard-input'
+import type { FeedbackActionCommand } from './billboard-input'
 // What the Feedback form posts (`POST /feedback/<sessao>/enviar`) and what
 // the form hears back in its query when refused:
 // `/sessoes/<sessao>/contar?erro=<refusal>`. Shared by the page and the server
@@ -184,11 +181,7 @@ function filmOf(form: FeedbackInput): Parsed<string | null> {
 
 /** The form's Feedback, or why the page refuses it. The engine checks the
  * rest again (the Presentes, the film in the Catalog). */
-export function parseFeedback(
-  input: FeedbackInput | FormData,
-): Parsed<FeedbackForm> {
-  const form =
-    input instanceof FormData ? feedbackActionInput.read(input) : input
+export function parseFeedback(form: FeedbackInput): Parsed<FeedbackForm> {
   const reactions: FeedbackReaction[] = []
   for (const person of peopleIn(form)) {
     const reaction = reactionOf(form, person)

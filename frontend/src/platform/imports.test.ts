@@ -244,7 +244,7 @@ describe('parseQueue', () => {
     [{ acao: 'reprocessar' }, { kind: 'reprocess' }],
     [{ acao: 'outra', id: 'x' }, null],
   ])('%o → %o', (fields, expected) => {
-    expect(parseQueue(form(fields))).toEqual(expected)
+    expect(parseQueue(queueActionInput.read(form(fields)))).toEqual(expected)
   })
 })
 

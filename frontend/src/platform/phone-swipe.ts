@@ -187,6 +187,34 @@ export async function phoneDeal(
   return { ...base, tonight: null, most: most ? asFilm(most) : null }
 }
 
+function ballotOf(form: PhoneVotesCommand['data']) {
+  return {
+    votes: [
+      ...form.yes.map((film) => ({
+        film,
+        vote: 'yes' as const,
+      })),
+      ...form.no.map((film) => ({
+        film,
+        vote: 'no' as const,
+      })),
+    ],
+    seen: [
+      ...form.like.map((film) => ({
+        film,
+        reaction: 'like' as const,
+      })),
+      ...form.dislike.map((film) => ({
+        film,
+        reaction: 'dislike' as const,
+      })),
+    ],
+    never: form.never,
+    rewatch: form.rewatch,
+    deck: form.deck,
+  }
+}
+
 /** `POST /sessoes/<id>/escolher`: one Presente's turn on the Dono's
  * phone. The form names her (`presente`) and carries her answers as the
  * link's deck does (`sim`, `nao`, `gostei`, `naogostei`, `nuncamais`,
@@ -235,29 +263,7 @@ export async function phoneVoteAction(
         session,
         person,
         version: link.version,
-        votes: [
-          ...form.yes.map((film) => ({
-            film,
-            vote: 'yes' as const,
-          })),
-          ...form.no.map((film) => ({
-            film,
-            vote: 'no' as const,
-          })),
-        ],
-        seen: [
-          ...form.like.map((film) => ({
-            film,
-            reaction: 'like' as const,
-          })),
-          ...form.dislike.map((film) => ({
-            film,
-            reaction: 'dislike' as const,
-          })),
-        ],
-        never: form.never,
-        rewatch: form.rewatch,
-        deck: form.deck,
+        ...ballotOf(form),
       }),
     )
     if (cast.exitCode !== 0) {

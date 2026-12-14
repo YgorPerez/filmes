@@ -1,7 +1,4 @@
-import { input } from './mutation-input'
-import type { requestContext } from './mutation-context'
-
-type Command<T> = ReturnType<typeof requestContext> & { data: T }
+import { input, type Command } from './mutation-input'
 
 export const queueActionInput = input({
   action: 'acao',

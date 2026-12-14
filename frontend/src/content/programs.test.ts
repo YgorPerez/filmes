@@ -1,3 +1,4 @@
+import { requestInput } from '#/content/session-input'
 import { programsInput } from '#/content/taste-inputs'
 // The Programas' forms (#635): what Meu gosto posts, when a session form
 // asks to save itself.
@@ -12,24 +13,32 @@ const form = (fields: [string, string][]) => {
 
 describe('programSaveAsked', () => {
   it('is its button, or Enter with a name typed', () => {
-    expect(programSaveAsked(form([['salvar-programa', 'sim']]))).toBe(true)
+    expect(
+      programSaveAsked(requestInput.read(form([['salvar-programa', 'sim']]))),
+    ).toBe(true)
     expect(
       programSaveAsked(
-        form([
-          ['tecla', 'enter'],
-          ['programa-nome', 'Sexta'],
-        ]),
+        requestInput.read(
+          form([
+            ['tecla', 'enter'],
+            ['programa-nome', 'Sexta'],
+          ]),
+        ),
       ),
     ).toBe(true)
     expect(
       programSaveAsked(
-        form([
-          ['tecla', 'enter'],
-          ['programa-nome', ' '],
-        ]),
+        requestInput.read(
+          form([
+            ['tecla', 'enter'],
+            ['programa-nome', ' '],
+          ]),
+        ),
       ),
     ).toBe(false)
-    expect(programSaveAsked(form([['programa-nome', 'Sexta']]))).toBe(false)
+    expect(
+      programSaveAsked(requestInput.read(form([['programa-nome', 'Sexta']]))),
+    ).toBe(false)
   })
 })
 

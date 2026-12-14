@@ -4,6 +4,7 @@
 // without leaving the page. The server's side is faked at its edges: the
 // Catálogo search (a server function) and `fetch`, answering `{ to }` as
 // `answerFetch` does.
+import { feedbackActionInput } from '#/content/billboard-input'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -248,12 +249,14 @@ it('takes the film “Usar” picks in place, keeping what was filled', async ()
   )
 
   expect(screen.getByText('Maré Baixa (2015)', { selector: 'p' })).toBeTruthy()
-  expect(parseFeedback(new FormData(form()))).toEqual({
-    ok: {
-      film: 'tt9000102',
-      reactions: [{ person: 'bruno', kind: 'rating', rating: '4' }],
+  expect(parseFeedback(feedbackActionInput.read(new FormData(form())))).toEqual(
+    {
+      ok: {
+        film: 'tt9000102',
+        reactions: [{ person: 'bruno', kind: 'rating', rating: '4' }],
+      },
     },
-  })
+  )
 
   // Typing another title lets the film go.
   await user.type(screen.getByRole('combobox'), 'x')
@@ -279,9 +282,11 @@ it('marks the film of the list that “Usar” picks', async () => {
       }) as HTMLInputElement
     ).checked,
   ).toBe(true)
-  expect(parseFeedback(new FormData(form()))).toEqual({
-    ok: { film: 'tt9000601', reactions: [] },
-  })
+  expect(parseFeedback(feedbackActionInput.read(new FormData(form())))).toEqual(
+    {
+      ok: { film: 'tt9000601', reactions: [] },
+    },
+  )
 })
 
 it('finds the film by its Brazilian title and takes it by that title', async () => {
@@ -299,7 +304,9 @@ it('finds the film by its Brazilian title and takes it by that title', async () 
   expect(
     screen.getByText('O Poderoso Chefão (1972)', { selector: 'p' }),
   ).toBeTruthy()
-  expect(parseFeedback(new FormData(form()))).toEqual({
-    ok: { film: 'tt0068646', reactions: [] },
-  })
+  expect(parseFeedback(feedbackActionInput.read(new FormData(form())))).toEqual(
+    {
+      ok: { film: 'tt0068646', reactions: [] },
+    },
+  )
 })

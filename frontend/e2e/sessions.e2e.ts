@@ -1027,6 +1027,7 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
     const field = participant.getByRole('textbox', {
       name: /Código da Sessão/u,
     })
+    await reactHydrated(field)
     await field.fill('ZZZZZZ')
     await participant.getByRole('button', { name: 'Entrar' }).click()
     await expect(field).toHaveAccessibleDescription(

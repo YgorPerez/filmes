@@ -1,4 +1,4 @@
-import { personCreateInput, type PersonCreateInput } from './people-inputs'
+import type { PersonCreateInput } from './people-inputs'
 // What the "Acrescentar Pessoa" form of `/pessoas` posts
 // (`POST /pessoas/nova/enviar`) and what the list hears back when it is
 // refused: `/pessoas?erro=<refusal>` with what the Dono typed, so one typo
@@ -115,10 +115,8 @@ export const typedOfQuery = (query: TypedQuery): TypedPerson => ({
  * who is not a Dono is left out: only a Dono has one, to log in; so is a
  * birth year typed for a Dono, who is no child. */
 export function parseNewPerson(
-  source: FormData | PersonCreateInput,
+  form: PersonCreateInput,
 ): NewPersonForm | 'nome' | 'email' | 'nascimento' {
-  const form =
-    source instanceof FormData ? personCreateInput.read(source) : source
   const typed = typedPerson(form)
   if (!typed.name) return 'nome'
   const aliases = (typed.aliases ?? '')

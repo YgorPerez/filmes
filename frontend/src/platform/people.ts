@@ -307,6 +307,24 @@ function writeFact(
   }
 }
 
+function skipQuestion(
+  run: Engine['run'],
+  by: By,
+  action: Extract<PersonAction, { kind: 'skip' }>,
+) {
+  return map(
+    run(
+      personSkip({
+        ...by,
+        text: action.text,
+        subject: action.subject,
+        group: action.subject !== undefined && isGroup(action.subject),
+      }),
+    ),
+    (r): PersonNotice => (r.dropped ? 'saiu' : 'pulada'),
+  )
+}
+
 /** What else changes her file: a question skipped or answered, an item
  * taken out, her access, the Pessoa herself. */
 function changeFile(
@@ -316,17 +334,7 @@ function changeFile(
 ): Promise<Outcome<PersonDone>> {
   switch (action.kind) {
     case 'skip':
-      return map(
-        run(
-          personSkip({
-            ...by,
-            text: action.text,
-            subject: action.subject,
-            group: action.subject !== undefined && isGroup(action.subject),
-          }),
-        ),
-        (r): PersonNotice => (r.dropped ? 'saiu' : 'pulada'),
-      )
+      return skipQuestion(run, by, action)
     case 'answer':
       return answer(run, by, action)
     case 'remove':

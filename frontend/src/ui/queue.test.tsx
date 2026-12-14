@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The resolution queue as the Dono works it: what each card says, and what
 // each form posts (`parseQueue`, the same reader the route uses).
+import { queueActionInput } from '#/content/imports-input'
 import {
   cleanup,
   fireEvent,
@@ -94,7 +95,7 @@ const posted = (form: HTMLElement, submitter?: HTMLElement) => {
   const data = new FormData(element)
   if (submitter instanceof HTMLButtonElement && submitter.name)
     data.set(submitter.name, submitter.value)
-  return parseQueue(data)
+  return parseQueue(queueActionInput.read(data))
 }
 
 describe('QueueScreen', () => {

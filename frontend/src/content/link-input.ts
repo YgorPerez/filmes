@@ -1,8 +1,5 @@
-import { input } from './mutation-input'
-import type { requestContext } from './mutation-context'
+import { input, type Command } from './mutation-input'
 import type { SessionLinkSearch } from './session-link-address'
-
-type Command<T> = ReturnType<typeof requestContext> & { data: T }
 
 export const joinCodeInput = input({ code: 'codigo' })
 export type JoinCodeCommand = Command<ReturnType<typeof joinCodeInput.read>>

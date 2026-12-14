@@ -1,3 +1,4 @@
+import { personActionInput } from '#/content/people-inputs'
 import { personActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
 import {
@@ -286,7 +287,9 @@ export function ActionForm({
       // browser bubble in English (#1275).
       noValidate
       onSubmit={(event) => {
-        const found = formProblem(new FormData(event.currentTarget))
+        const found = formProblem(
+          personActionInput.read(new FormData(event.currentTarget)),
+        )
         setProblem(found)
         if (found) event.preventDefault()
         else onSubmit(event)

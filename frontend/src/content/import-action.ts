@@ -1,4 +1,4 @@
-import { queueActionInput, type QueueActionCommand } from './imports-input'
+import type { QueueActionCommand } from './imports-input'
 import type { MutationFields } from '#/content/form-fields'
 // What the Imports pages can ask and what they hear back in their query.
 // A Pessoa's imports page posts to `/importar/<slug>/acao` (an upload, the
@@ -182,9 +182,8 @@ const IMPORT_PARSERS: ReadonlyMap<string, ImportParser> = new Map([
 ])
 
 export function parseQueue(
-  input: FormData | QueueActionCommand['data'],
+  form: QueueActionCommand['data'],
 ): QueueAction | null {
-  const form = input instanceof FormData ? queueActionInput.read(input) : input
   const action = form.action?.trim() || undefined
   if (action === 'reprocessar') return { kind: 'reprocess' }
   const id = form.id?.trim() || undefined

@@ -1,4 +1,4 @@
-import { personActionInput, type PersonActionInput } from './people-inputs'
+import type { PersonActionInput } from './people-inputs'
 // What a Pessoa's page can ask (`POST /pessoas/<slug>/acao`) and what it
 // hears back in its query: `?feito=<notice>` or `?erro=<refusal>`. Shared by
 // the page and the server (`platform/people.ts`), so nothing here imports
@@ -362,11 +362,7 @@ const PROBLEMS: Partial<
 /** The first field of the form that its action would refuse, or null: the
  * page marks it and keeps the post (`ActionForm`); the server refuses the
  * same form as `pedido`. */
-export function formProblem(
-  source: FormData | PersonActionInput,
-): FieldProblem | null {
-  const form =
-    source instanceof FormData ? personActionInput.read(source) : source
+export function formProblem(form: PersonActionInput): FieldProblem | null {
   const kind = oneOf(PERSON_ACTIONS, form.action?.trim() || undefined)
   if (!kind) return null
   return unpicked(form) ?? PROBLEMS[kind]?.(form) ?? null
@@ -390,11 +386,7 @@ const unpicked = (form: PersonActionInput): FieldProblem | null => {
 /** The form's action, or null when a field is missing or not one the page
  * offers. Whatever the engine itself checks (the target in the Catalog,
  * the text's words) it checks again. */
-export function parseAction(
-  source: FormData | PersonActionInput,
-): PersonAction | null {
-  const form =
-    source instanceof FormData ? personActionInput.read(source) : source
+export function parseAction(form: PersonActionInput): PersonAction | null {
   const kind = oneOf(PERSON_ACTIONS, form.action?.trim() || undefined)
   return kind ? READERS[kind](form) : null
 }
