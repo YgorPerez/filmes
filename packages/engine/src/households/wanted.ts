@@ -7,7 +7,7 @@
 
 import { Effect } from 'effect'
 import { displayTitleSql } from '../catalog/title.ts'
-import { WANTED } from '../recommendation/signals/watchlist.ts'
+import { WANTED } from '../recommendation/signals/lists.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
 import type { Household } from './Household.ts'

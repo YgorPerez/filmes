@@ -56,11 +56,13 @@ import type {
 } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/critics.ts'
 import { NOMINATION_SOURCE } from '../recommendation/nomination.ts'
-import { IN_COLLECTION } from '../recommendation/constraints/only-ours.ts'
-import { AWARDS_TABLE } from '../recommendation/signals/awards.ts'
+import { IN_COLLECTION } from '../recommendation/constraints/viewing.ts'
+import {
+  AWARDS_TABLE,
+  CURATED_LISTS_TABLE,
+} from '../recommendation/signals/acclaim.ts'
 import { canSeeSession } from '../people/visibility.ts'
-import { CURATED_LISTS_TABLE } from '../recommendation/signals/curated-lists.ts'
-import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/household-list.ts'
+import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/lists.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Owner } from '../runtime/Owner.ts'

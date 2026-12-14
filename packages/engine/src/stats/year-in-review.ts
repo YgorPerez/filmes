@@ -9,8 +9,7 @@ import { REPORT_LEVELS } from '../sessions/facts.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
-import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { Sqlite } from '../sqlite/Sqlite.ts'
+import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import { num } from '../sqlite/row.ts'
 import {
   asJson,
@@ -31,7 +30,7 @@ import {
   type StatsItem,
 } from './ranking.ts'
 import { calendar, type StatsCalendar } from './sections/calendar.ts'
-import { crew } from './sections/crew.ts'
+import { crew } from './sections/rankings.ts'
 import { shows, type StatsShows } from './sections/shows.ts'
 
 /** Every this-many Assistidas of the year is a milestone, as Letterboxd. */

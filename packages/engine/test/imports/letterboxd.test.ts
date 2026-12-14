@@ -1,11 +1,3 @@
-// The Letterboxd ZIP import (tickets #99, #100), the Vitest twin of
-// tests/test_letterboxd.py. Olga's ZIP comes from
-// tests/fixture/letterboxd/olga/ (CSVs in the real export's format);
-// Wikidata's P6127 is the fixture's `slugs_letterboxd` and TMDB answers from
-// tests/fixture/gravacoes/tmdb/. Where Python rebuilt the database, these
-// reload the Letterboxd Fatos (`reloadLetterboxd`, the loading step of a
-// rebuild); where Python changed the Catalog's CSV and rebuilt, these change
-// the `slugs_letterboxd` row.
 import {
   existsSync,
   mkdirSync,
@@ -15,7 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { Effect } from 'effect'
+import { Effect, Fiber } from 'effect'
 import { describe, expect, test } from 'vite-plus/test'
 import {
   confirmQueueItem,
@@ -34,13 +26,25 @@ import {
   type Run,
   type Vars,
   viewQueue,
+  fetchLetterboxdRss,
+  Fetch,
+  importLetterboxdRss,
+  reprocessLetterboxd,
+  viewQueueDetailed,
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
-import { RECORDINGS } from '../sources/support.ts'
+import {
+  RECORDINGS,
+  recordFailure,
+  recordingsCopy,
+} from '../sources/support.ts'
 import { zipOf } from './zip.ts'
+import { TestClock } from 'effect/testing'
 
 const OLGA = join(ROOT, 'tests/fixture/letterboxd/olga')
+
 const AUTHOR = { name: 'Dono', email: 'dono@example.org' }
+
 const TMDB_ON: Vars = {
   FILMES_TMDB_CHAVE: 'chave-de-teste',
   FILMES_GRAVACOES: RECORDINGS,
@@ -53,6 +57,19 @@ const olgaZip = () =>
       .sort()
       .map((name) => [name, readFileSync(join(OLGA, name))] as const),
   )
+
+const addOlga = (fixture: Fixture) => fixture.ok(personCreate({ name: 'Olga' }))
+
+// Letterboxd
+
+// The Letterboxd ZIP import (tickets #99, #100), the Vitest twin of
+// tests/test_letterboxd.py. Olga's ZIP comes from
+// tests/fixture/letterboxd/olga/ (CSVs in the real export's format);
+// Wikidata's P6127 is the fixture's `slugs_letterboxd` and TMDB answers from
+// tests/fixture/gravacoes/tmdb/. Where Python rebuilt the database, these
+// reload the Letterboxd Fatos (`reloadLetterboxd`, the loading step of a
+// rebuild); where Python changed the Catalog's CSV and rebuilt, these change
+// the `slugs_letterboxd` row.
 
 const importZip = (
   person: string,
@@ -69,8 +86,6 @@ const useOlga = () => {
   ) => fixture.ok(effect, { ...TMDB_ON, ...vars })
   return { fixture, ok }
 }
-
-const addOlga = (fixture: Fixture) => fixture.ok(personCreate({ name: 'Olga' }))
 
 const query = (fixture: Fixture, sql: string, ...params: (string | number)[]) =>
   fixture.ok(
@@ -163,7 +178,11 @@ describe('importLetterboxd', () => {
     const reopened = await ok(
       reopenQueueItem({ id: vento?.id ?? '', author: AUTHOR }),
     )
-    expect(reopened).toEqual({ id: vento?.id, name: 'Vento Norte', year: 2020 })
+    expect(reopened).toEqual({
+      id: vento?.id,
+      name: 'Vento Norte',
+      year: 2020,
+    })
     expect(new Set((await queue(fixture)).items.map((i) => i.name))).toEqual(
       new Set(['Filme Perdido', 'Vento Norte']),
     )
@@ -552,5 +571,721 @@ describe('importLetterboxd', () => {
     ])
     const [margens] = (await queue(fixture)).items
     expect(margens?.candidates).toHaveLength(2)
+  })
+})
+
+// Letterboxd rss
+
+// The Letterboxd RSS import (ticket #100), the Vitest twin of
+// tests/test_letterboxd_rss.py, plus the fetch over a fake `fetch` (no test
+// leaves the machine). Olga's recorded feed is
+// tests/fixture/gravacoes/letterboxd/rss-olga_farol.xml; the fixture's
+// LEIAME says what each entry exercises. Where Python rebuilt the database,
+// these reload the Letterboxd Fatos (`reloadLetterboxd`).
+
+const RSS = join(RECORDINGS, 'letterboxd/rss-olga_farol.xml')
+
+const SOURCE = 'RSS do Letterboxd de Olga'
+
+/** Creates Olga; the fixture's other Pessoas stay as they are. */
+
+const importRss = (fixture: Fixture, user = 'olga_farol', vars: Vars = {}) =>
+  fixture.ok(importLetterboxdRss({ person: 'olga', user, author: AUTHOR }), {
+    ...TMDB_ON,
+    ...vars,
+  })
+
+const letterboxdRssQuery = (fixture: Fixture, sql: string) =>
+  fixture.ok(
+    Effect.gen(function* () {
+      const rows = yield* (yield* Sqlite).read((db) => db.all(sql))
+      return rows.map((row) => Object.values(row))
+    }),
+  )
+
+const letterboxdRssRatings = (fixture: Fixture) =>
+  letterboxdRssQuery(
+    fixture,
+    "SELECT filme_id, nota, data, fonte FROM notas WHERE pessoa = 'olga' ORDER BY data",
+  )
+
+const letterboxdRssSeen = (fixture: Fixture) =>
+  letterboxdRssQuery(
+    fixture,
+    "SELECT filme_id, data, fonte FROM ja_visto WHERE pessoa = 'olga' ORDER BY data",
+  )
+
+const letterboxdRssImportZip = (fixture: Fixture) =>
+  fixture.ok(
+    importLetterboxd({
+      person: 'olga',
+      original: 'letterboxd-olga.zip',
+      content: olgaZip(),
+      author: AUTHOR,
+    }),
+    TMDB_ON,
+  )
+
+describe('importLetterboxdRss', () => {
+  test('the RSS becomes diary and Notas, and its copy stays in filmes-dados', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    const result = await importRss(fixture)
+
+    expect(fixture.docs.bytes(result.file)).toEqual(readFileSync(RSS))
+    const [record] = (await fixture.ok(personView('olga'))).imports
+    expect(record).toMatchObject({
+      kind: 'letterboxd-rss',
+      original: 'https://letterboxd.com/olga_farol/rss/',
+    })
+    expect(await letterboxdRssRatings(fixture)).toEqual([
+      ['tt9000101', 4.5, '2024-01-10', SOURCE],
+      ['tt9000102', 2, '2024-02-11', SOURCE],
+      ['tt9000101', 5, '2024-05-05', SOURCE], // the rewatch is a Nota too
+      ['tt9000302', 3.5, '2024-07-16', SOURCE],
+    ])
+    expect(await letterboxdRssSeen(fixture)).toHaveLength(5) // the list stays out
+  })
+
+  test("the RSS's TMDB id beats the slug", async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    await importRss(fixture)
+
+    // Maré Baixa (2014): the slug with -2015 would give tt9000102; the RSS's
+    // id 9002 is the 1980 namesake.
+    const facts = await letterboxdRssSeen(fixture)
+    expect(facts).toContainEqual(['tt9023002', '2024-03-01', SOURCE])
+    // Vento Norte: the title has two TMDB candidates, but id 9102 has a
+    // tconst.
+    expect(facts).toContainEqual(['tt9000302', '2024-07-16', SOURCE])
+    expect((await fixture.ok(viewQueue, TMDB_ON)).items).toEqual([])
+
+    rmSync(join(fixture.root, 'filmes-cache.sqlite'))
+    await fixture.ok(reloadLetterboxd)
+    expect(await letterboxdRssRatings(fixture)).toContainEqual([
+      'tt9000302',
+      3.5,
+      '2024-07-16',
+      SOURCE,
+    ])
+  })
+})
+
+describe('importLetterboxdRss', () => {
+  test('an entry without a diary date takes the day it was published, in its offset', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    await importRss(fixture)
+    // Vento Norte was published on 16/07/2024 at 21h (-03:00), already
+    // 17/07 in UTC.
+    expect(
+      await letterboxdRssQuery(
+        fixture,
+        "SELECT data FROM ja_visto WHERE pessoa = 'olga' AND filme_id = 'tt9000302'",
+      ),
+    ).toEqual([['2024-07-16']])
+  })
+
+  test('importing the RSS again, and the ZIP after it, repeat no Fato', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    const first = await importRss(fixture)
+    expect(first.newFacts).toEqual({
+      ratings: 4,
+      seen: 5,
+      stated: 0,
+      watchlist: 0,
+    })
+    const second = await importRss(fixture)
+    expect(second.newFile).toBe(false)
+    expect(Object.values(second.newFacts).every((n) => n === 0)).toBe(true)
+
+    const zip = await letterboxdRssImportZip(fixture)
+    // The ZIP repeats Farol (10/01), Maré Baixa (11/02) and Vento Norte
+    // (16/07): those Notas and Já vistos existed and take the ZIP's Fonte.
+    const notas = await letterboxdRssRatings(fixture)
+    expect(notas.filter((n) => n[2] === '2024-01-10')).toEqual([
+      ['tt9000101', 4.5, '2024-01-10', 'Letterboxd de Olga'],
+    ])
+    expect(notas.filter((n) => n[2] === '2024-07-16')).toEqual([
+      ['tt9000302', 3.5, '2024-07-16', 'Letterboxd de Olga'],
+    ])
+    expect(notas).toContainEqual(['tt9000101', 5, '2024-05-05', SOURCE]) // only the RSS has the rewatch
+    expect(zip.newFacts.ratings).toBe(2) // Rio Abaixo and Noite d'Estreia
+    const facts = await letterboxdRssSeen(fixture)
+    expect(
+      new Set(facts.map(([f, d]) => `${String(f)} ${String(d)}`)).size,
+    ).toBe(facts.length)
+  })
+})
+
+describe('importLetterboxdRss', () => {
+  test("the Dono's decision comes before the TMDB id", async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    await letterboxdRssImportZip(fixture)
+    const vento = (await fixture.ok(viewQueue, TMDB_ON)).items.find(
+      (i) => i.name === 'Vento Norte',
+    )
+    await fixture.ok(
+      discardQueueItem({
+        id: vento?.id ?? '',
+        reason: 'não lembro de ter visto',
+        author: AUTHOR,
+      }),
+    )
+
+    await importRss(fixture)
+    expect(
+      await letterboxdRssQuery(
+        fixture,
+        "SELECT count(*) FROM ja_visto WHERE pessoa = 'olga' AND filme_id = 'tt9000302'",
+      ),
+    ).toEqual([[0]])
+  })
+
+  test('a user with no RSS records nothing', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    const op = (user: string) =>
+      fixture.run(
+        importLetterboxdRss({ person: 'olga', user, author: AUTHOR }),
+        TMDB_ON,
+      )
+    expect(await op('ninguem_aqui')).toEqual({
+      exitCode: 1,
+      output: {
+        error: {
+          code: 'missing_rss',
+          message:
+            'o Letterboxd não tem o usuário ninguem_aqui (ou o perfil é privado)',
+        },
+      },
+    })
+    expect(await op('../olga')).toEqual({
+      exitCode: 2,
+      output: {
+        error: {
+          code: 'invalid_usage',
+          message: "usuário do Letterboxd inválido: '../olga'",
+        },
+      },
+    })
+    expect((await fixture.ok(personView('olga'))).imports).toEqual([])
+    expect(fixture.docs.exists('imports/olga')).toBe(false)
+  })
+})
+
+/** A `fetch` that answers with `answer` and keeps each call. */
+const fakeFetch = (answer: () => Promise<Response>) => {
+  const calls: { url: string; headers: unknown }[] = []
+  const fetch = (input: string | URL | Request, init?: RequestInit) => {
+    const url =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.href
+          : input.url
+    calls.push({ url, headers: init?.headers })
+    return answer()
+  }
+  return { fetch: fetch as typeof globalThis.fetch, calls }
+}
+
+const NETWORK: Vars = { FILMES_GRAVACOES: undefined }
+
+describe('fetchLetterboxdRss', () => {
+  const fetchWith = (fixture: Fixture, answer: () => Promise<Response>) => {
+    const net = fakeFetch(answer)
+    return {
+      net,
+      outcome: fixture.run(
+        Effect.provideService(
+          fetchLetterboxdRss('olga_farol'),
+          Fetch,
+          net.fetch,
+        ),
+        NETWORK,
+      ),
+    }
+  }
+
+  test("asks the user's feed and answers its bytes", async () => {
+    const fixture = useFixture()
+    const { net, outcome } = fetchWith(fixture, () =>
+      Promise.resolve(new Response(readFileSync(RSS))),
+    )
+    const result = await outcome
+    expect(result.exitCode).toBe(0)
+    expect(Buffer.from(result.output as Uint8Array)).toEqual(readFileSync(RSS))
+    expect(net.calls).toEqual([
+      {
+        url: 'https://letterboxd.com/olga_farol/rss/',
+        headers: { 'User-Agent': 'filmes' },
+      },
+    ])
+  })
+})
+
+describe('fetchLetterboxdRss', () => {
+  const fetchWith = (fixture: Fixture, answer: () => Promise<Response>) => {
+    const net = fakeFetch(answer)
+    return {
+      net,
+      outcome: fixture.run(
+        Effect.provideService(
+          fetchLetterboxdRss('olga_farol'),
+          Fetch,
+          net.fetch,
+        ),
+        NETWORK,
+      ),
+    }
+  }
+
+  test.each([
+    [
+      () => Promise.resolve(new Response('', { status: 404 })),
+      'missing_rss',
+      'o Letterboxd não tem o usuário olga_farol (ou o perfil é privado)',
+    ],
+    [
+      () => Promise.resolve(new Response('', { status: 503 })),
+      'source_unavailable',
+      'o Letterboxd respondeu HTTP 503 ao RSS de olga_farol',
+    ],
+    [
+      () =>
+        Promise.reject(
+          new TypeError('fetch failed', {
+            cause: new Error('getaddrinfo ENOTFOUND letterboxd.com'),
+          }),
+        ),
+      'source_unavailable',
+      'não deu para baixar o RSS de olga_farol: getaddrinfo ENOTFOUND letterboxd.com',
+    ],
+  ])('a failure is an error: %#', async (answer, code, message) => {
+    const fixture = useFixture()
+    expect(await fetchWith(fixture, answer).outcome).toEqual({
+      exitCode: 1,
+      output: { error: { code, message } },
+    })
+  })
+})
+
+describe('fetchLetterboxdRss', () => {
+  test('gives up after 20 seconds', async () => {
+    const fixture = useFixture()
+    const net = fakeFetch(() => new Promise<Response>(() => {}))
+    const error = await fixture.ok(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(
+          Effect.flip(
+            Effect.provideService(
+              fetchLetterboxdRss('olga_farol'),
+              Fetch,
+              net.fetch,
+            ),
+          ),
+        )
+        yield* TestClock.adjust('20 seconds')
+        return yield* Fiber.join(fiber)
+      }).pipe(Effect.provide(TestClock.layer())),
+      NETWORK,
+    )
+    expect(error.message).toBe(
+      'não deu para baixar o RSS de olga_farol: timed out',
+    )
+  })
+})
+
+// Letterboxd queue
+
+// The Letterboxd queue (ticket #100): the Vitest twin of
+// tests/test_fila_reprocessar.py, and the Dono's decisions (`fila
+// confirmar`, `fila descartar`) beyond what tests/test_letterboxd.py
+// exercises. Rio Abaixo resolves only by TMDB (the recordings); the
+// fixture's LEIAME says each film's path.
+
+const RIO = 'Rio Abaixo'
+const RIO_SEARCH = 'filme-rio-abaixo-2014-cb01025b85e0'
+const RECORDED: Vars = { FILMES_GRAVACOES: RECORDINGS }
+const LETTERBOXD_QUEUE_TMDB_ON: Vars = {
+  ...RECORDED,
+  FILMES_TMDB_CHAVE: 'chave-de-teste',
+}
+
+const letterboxdQueueImportZip = (
+  fixture: Fixture,
+  person: string,
+  content: Uint8Array,
+  vars: Vars,
+) =>
+  fixture.ok(
+    importLetterboxd({
+      person,
+      original: 'export.zip',
+      content,
+      author: AUTHOR,
+    }),
+    vars,
+  )
+
+/** Creates Olga; the fixture's other Pessoas stay as they are. */
+
+const queued = async (fixture: Fixture) =>
+  new Set((await fixture.ok(viewQueue, RECORDED)).items.map((i) => i.name))
+
+const ratedFilms = async (fixture: Fixture) =>
+  new Set(
+    (
+      await fixture.ok(
+        Effect.flatMap(Sqlite, (sqlite) =>
+          sqlite.read((db) =>
+            db.all("SELECT filme_id FROM notas WHERE pessoa = 'olga'"),
+          ),
+        ),
+      )
+    ).map((row) => row.filme_id),
+  )
+
+describe('viewQueue', () => {
+  test('a queued film says the Nota her file gave it, 1 to 10, and where from (#932)', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    await letterboxdQueueImportZip(fixture, 'olga', olgaZip(), RECORDED) // no TMDB key
+    const { items } = await fixture.ok(viewQueue, RECORDED)
+    expect(items.find((item) => item.name === RIO)?.ratings).toEqual([
+      { person: 'olga', rating: 8, source: 'Letterboxd' },
+    ])
+  })
+})
+
+describe('reprocessLetterboxd', () => {
+  test('resolves what TMDB was not asked in the import', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    await letterboxdQueueImportZip(fixture, 'olga', olgaZip(), RECORDED) // no TMDB key
+    expect(await queued(fixture)).toContain(RIO)
+
+    const result = await fixture.ok(
+      reprocessLetterboxd({ author: AUTHOR }),
+      LETTERBOXD_QUEUE_TMDB_ON,
+    )
+
+    expect(result.resolved.map((i) => i.name)).toContain(RIO)
+    expect(result.resolved.find((i) => i.name === RIO)).toMatchObject({
+      status: 'resolved',
+      resolvedBy: 'tmdb',
+      filmId: 'tt9000303',
+      people: ['olga'],
+    })
+    expect(await queued(fixture)).not.toContain(RIO)
+    expect(await ratedFilms(fixture)).toContain('tt9000303')
+    expect(result.attributions).toEqual([TMDB_ATTRIBUTION])
+  })
+
+  test("one Pessoa's reprocess does not ask for the others' queue", async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    await fixture.ok(personCreate({ name: 'Bia' }))
+    const bia = zipOf([
+      [
+        'watched.csv',
+        'Date,Name,Year,Letterboxd URI\n2024-06-15,Gambito,2020,https://boxd.it/9a6\n',
+      ],
+    ])
+    await letterboxdQueueImportZip(fixture, 'olga', olgaZip(), RECORDED)
+    await letterboxdQueueImportZip(fixture, 'bia', bia, RECORDED)
+
+    const result = await fixture.ok(
+      reprocessLetterboxd({ person: 'bia', author: AUTHOR }),
+      LETTERBOXD_QUEUE_TMDB_ON,
+    )
+
+    expect(result.people).toEqual(['bia'])
+    expect(result.discarded.map((i) => i.name)).toEqual(['Gambito']) // a TMDB miniseries
+    expect(await queued(fixture)).toContain(RIO)
+  })
+})
+
+describe('reprocessLetterboxd', () => {
+  test('a transient TMDB failure in the middle of the import is tried again', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    const recordings = recordingsCopy(fixture)
+    recordFailure(recordings, 'tmdb', RIO_SEARCH, {
+      motivo: 'Connection reset by peer',
+      vezes: 2,
+    })
+
+    const result = await letterboxdQueueImportZip(fixture, 'olga', olgaZip(), {
+      ...LETTERBOXD_QUEUE_TMDB_ON,
+      FILMES_GRAVACOES: recordings,
+    })
+
+    expect(result.warnings).toEqual([])
+    expect(await queued(fixture)).not.toContain(RIO)
+  })
+
+  test('TMDB out in the middle of the import leaves the queue to reprocess', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    const recordings = recordingsCopy(fixture)
+    recordFailure(recordings, 'tmdb', RIO_SEARCH, {
+      motivo: 'Connection reset by peer',
+    })
+    const vars = { ...LETTERBOXD_QUEUE_TMDB_ON, FILMES_GRAVACOES: recordings }
+
+    const result = await letterboxdQueueImportZip(
+      fixture,
+      'olga',
+      olgaZip(),
+      vars,
+    )
+
+    const [warning] = result.warnings
+    expect(result.warnings).toHaveLength(1)
+    expect(warning).toContain('Connection reset by peer')
+    expect(warning).toContain('Procurar de novo')
+    expect(await queued(fixture)).toContain(RIO)
+
+    rmSync(join(recordings, 'tmdb', `${RIO_SEARCH}.falha.json`))
+    const again = await fixture.ok(
+      reprocessLetterboxd({ person: 'olga', author: AUTHOR }),
+      vars,
+    )
+    expect(again.resolved.map((i) => i.name)).toContain(RIO)
+  })
+})
+
+describe('viewQueueDetailed', () => {
+  test('gives each candidate what tells it from its twin (#274)', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    await letterboxdQueueImportZip(
+      fixture,
+      'olga',
+      olgaZip(),
+      LETTERBOXD_QUEUE_TMDB_ON,
+    )
+
+    const view = await fixture.ok(viewQueueDetailed, LETTERBOXD_QUEUE_TMDB_ON)
+    const vento = view.items.find((item) => item.name === 'Vento Norte')
+    expect(vento?.candidates.map((c) => [c.tmdb, c.details])).toEqual([
+      [
+        9102,
+        {
+          directors: ['Helena Prado'],
+          runtime: 104,
+          countries: ['BR'],
+          language: 'pt',
+          overviewPt:
+            'Um faroleiro e a filha esperam o vento que traz o barco do irmão, que não volta há dez anos.',
+        },
+      ],
+      [
+        9103,
+        {
+          directors: ['Jonas Weber'],
+          runtime: 88,
+          countries: ['DE', 'DK'],
+          language: 'de',
+          overviewPt: null,
+        },
+      ],
+    ])
+    // Cached like any TMDB answer: the next view asks nothing.
+    const again = await fixture.ok(viewQueueDetailed, RECORDED)
+    expect(
+      again.items
+        .find((item) => item.name === 'Vento Norte')
+        ?.candidates.map((c) => c.details?.runtime),
+    ).toEqual([104, 88])
+  })
+})
+
+describe("the Dono's decisions", () => {
+  /** Olga's ZIP imported with TMDB on: Vento Norte and Filme Perdido wait. */
+  const imported = async (fixture: Fixture) => {
+    await addOlga(fixture)
+    await letterboxdQueueImportZip(
+      fixture,
+      'olga',
+      olgaZip(),
+      LETTERBOXD_QUEUE_TMDB_ON,
+    )
+    const { items } = await fixture.ok(viewQueue, RECORDED)
+    const id = (name: string) => items.find((i) => i.name === name)?.id ?? ''
+    return { fixture, vento: id('Vento Norte'), perdido: id('Filme Perdido') }
+  }
+
+  test('a decision is recorded with who and when, and the same again is not new', async () => {
+    const { fixture, perdido } = await imported(useFixture())
+    const discard = (reason: string) =>
+      fixture.ok(discardQueueItem({ id: perdido, reason, author: AUTHOR }))
+
+    expect(await discard('  não é filme ')).toEqual({
+      id: perdido,
+      name: 'Filme Perdido',
+      year: 2001,
+      date: '2026-11-20',
+      source: 'Dono',
+      kind: 'stated',
+      status: 'discarded',
+      discardReason: 'não é filme',
+      new: true,
+      attributions: [],
+    })
+    expect(fixture.docs.read('imports/letterboxd.md')).toContain(
+      'discard_reason: não é filme',
+    )
+    expect(await discard('não é filme')).toMatchObject({
+      status: 'discarded',
+      new: false,
+    })
+    expect(
+      await fixture.run(
+        discardQueueItem({ id: perdido, reason: 'outra', author: AUTHOR }),
+      ),
+    ).toEqual({
+      exitCode: 1,
+      output: {
+        error: {
+          code: 'item_not_queued',
+          message: `'${perdido}' não está na fila; consulte \`fila ver\``,
+        },
+      },
+    })
+  })
+})
+
+describe("the Dono's decisions", () => {
+  /** Olga's ZIP imported with TMDB on: Vento Norte and Filme Perdido wait. */
+  const imported = async (fixture: Fixture) => {
+    await addOlga(fixture)
+    await letterboxdQueueImportZip(
+      fixture,
+      'olga',
+      olgaZip(),
+      LETTERBOXD_QUEUE_TMDB_ON,
+    )
+    const { items } = await fixture.ok(viewQueue, RECORDED)
+    const id = (name: string) => items.find((i) => i.name === name)?.id ?? ''
+    return { fixture, vento: id('Vento Norte'), perdido: id('Filme Perdido') }
+  }
+
+  test('a confirmation by tconst, again, answers what was recorded', async () => {
+    const { fixture, vento } = await imported(useFixture())
+    const confirm = () =>
+      fixture.ok(
+        confirmQueueItem({ id: vento, film: 'tt9000302', author: AUTHOR }),
+      )
+    expect(await confirm()).toMatchObject({
+      status: 'confirmed',
+      film: 'tt9000302',
+      input: 'tt9000302',
+      new: true,
+    })
+    expect(await confirm()).toMatchObject({ film: 'tt9000302', new: false })
+  })
+
+  test('a TMDB link the Catalog does not know asks TMDB for the tconst', async () => {
+    const { fixture, vento } = await imported(useFixture())
+    const result = await fixture.ok(
+      confirmQueueItem({
+        id: vento,
+        film: 'https://www.themoviedb.org/movie/9102-vento-norte',
+        author: AUTHOR,
+      }),
+      LETTERBOXD_QUEUE_TMDB_ON,
+    )
+    expect(result).toMatchObject({
+      film: 'tt9000302',
+      attributions: [TMDB_ATTRIBUTION],
+    })
+  })
+
+  test('a TMDB link the Catalog knows needs no TMDB', async () => {
+    const { fixture, vento } = await imported(useFixture())
+    const result = await fixture.ok(
+      confirmQueueItem({
+        id: vento,
+        film: 'https://themoviedb.org/movie/9001/',
+        author: AUTHOR,
+      }),
+    )
+    expect(result).toMatchObject({ film: 'tt9000101', attributions: [] })
+  })
+})
+
+describe("the Dono's decisions", () => {
+  /** Olga's ZIP imported with TMDB on: Vento Norte and Filme Perdido wait. */
+  const imported = async (fixture: Fixture) => {
+    await addOlga(fixture)
+    await letterboxdQueueImportZip(
+      fixture,
+      'olga',
+      olgaZip(),
+      LETTERBOXD_QUEUE_TMDB_ON,
+    )
+    const { items } = await fixture.ok(viewQueue, RECORDED)
+    const id = (name: string) => items.find((i) => i.name === name)?.id ?? ''
+    return { fixture, vento: id('Vento Norte'), perdido: id('Filme Perdido') }
+  }
+
+  test('what cannot be decided is an error', async () => {
+    const { fixture, vento } = await imported(useFixture())
+    const error = async (
+      op: ReturnType<typeof confirmQueueItem | typeof discardQueueItem>,
+    ) => ((await fixture.run(op)).output as { error: unknown }).error
+    expect(
+      await error(
+        discardQueueItem({ id: vento, reason: '  ', author: AUTHOR }),
+      ),
+    ).toEqual({
+      code: 'invalid_usage',
+      message: 'informe a razão do descarte',
+    })
+    expect(
+      await error(
+        confirmQueueItem({ id: vento, film: 'Vento Norte', author: AUTHOR }),
+      ),
+    ).toEqual({
+      code: 'invalid_usage',
+      message: 'use um tconst (tt...) ou um link de filme do IMDb ou do TMDB',
+    })
+    expect(
+      await error(
+        confirmQueueItem({
+          id: vento,
+          film: 'https://www.themoviedb.org/movie/77',
+          author: AUTHOR,
+        }),
+      ),
+    ).toEqual({
+      code: 'film_without_imdb',
+      message:
+        'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); o que o Wikidata não resolveu fica na fila; Procurar de novo, no fim dela, pergunta ao TMDB outra vez. Use o tconst ou o link do IMDb para confirmar.',
+    })
+  })
+})
+
+describe("the Dono's decisions", () => {
+  test('an old database without the import tables is outdated', async () => {
+    const fixture = useFixture()
+    await addOlga(fixture)
+    await fixture.ok(
+      Effect.flatMap(Sqlite, (sqlite) =>
+        sqlite.write((db) => db.run('DROP TABLE itens_letterboxd')),
+      ),
+    )
+    expect(
+      await fixture.run(reprocessLetterboxd({ author: AUTHOR })),
+    ).toMatchObject({
+      exitCode: 1,
+      output: { error: { code: 'outdated_database' } },
+    })
   })
 })

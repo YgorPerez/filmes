@@ -1,14 +1,6 @@
-// The rest of the `pessoa` actions (ticket #88): `vetar`, the old Ajuste,
-// `pular`, `perguntas` and `remover`. The pytest twins are the `vetar` parts
-// of tests/test_pessoa.py, tests/test_perguntas_abertas.py,
-// tests/test_pessoa_remover.py (but the Feedback comment, which waits for
-// #96) and the file parts of tests/test_ajuste_e_corte.py and
-// tests/test_veto_por_tag_e_nota_imdb.py. What a Veto or an Ajuste does to a
-// Recomendação comes with the Recomendação's port; these check the rows it
-// reads, synced at once and equal to a reload's.
 import { join } from 'node:path'
 import { Effect } from 'effect'
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, test, onTestFinished } from 'vite-plus/test'
 import {
   parseYaml,
   choiceSettings,
@@ -27,8 +19,34 @@ import {
   type EngineServices,
   type Run,
   type YamlValue,
+  personCompatibility,
+  rebuild,
+  personRate,
+  fewRatings,
+  choiceSettingsSet,
+  makeEngine,
+  recommend,
+  recommendSession,
+  shelves,
+  type RecommendRequest,
+  type Shelves,
+  previewLinkWeight,
+  type LinkWeightPreview,
 } from '../../src/index.ts'
-import { doc, useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture, ROOT } from '../fixture.ts'
+import { appendFileSync, cpSync } from 'node:fs'
+import { weightsWith } from '../recommendation/support.ts'
+
+// Taste
+
+// The rest of the `pessoa` actions (ticket #88): `vetar`, the old Ajuste,
+// `pular`, `perguntas` and `remover`. The pytest twins are the `vetar` parts
+// of tests/test_pessoa.py, tests/test_perguntas_abertas.py,
+// tests/test_pessoa_remover.py (but the Feedback comment, which waits for
+// #96) and the file parts of tests/test_ajuste_e_corte.py and
+// tests/test_veto_por_tag_e_nota_imdb.py. What a Veto or an Ajuste does to a
+// Recomendação comes with the Recomendação's port; these check the rows it
+// reads, synced at once and equal to a reload's.
 
 // Terror (Q9001801) is the genre of Porão Escuro, A Casa do Fim and
 // Explosão Final.
@@ -124,7 +142,11 @@ describe('pessoa vetar', () => {
     )
 
     const again = await fixture.ok(
-      personVeto({ person: 'ana', text: 'terror nem pensar', target: TERROR }),
+      personVeto({
+        person: 'ana',
+        text: 'terror nem pensar',
+        target: TERROR,
+      }),
     )
 
     expect(again).toEqual({ ...first, new: false })
@@ -555,7 +577,11 @@ describe('pessoa remover', () => {
     const [wrong] = (await fixture.ok(personView('teo'))).stated
 
     const result = await fixture.ok(
-      personRemove({ person: 'teo', kind: 'stated', id: wrong?.factId ?? '' }),
+      personRemove({
+        person: 'teo',
+        kind: 'stated',
+        id: wrong?.factId ?? '',
+      }),
     )
 
     expect(result).toMatchObject({
@@ -698,7 +724,11 @@ describe('pessoa remover', () => {
     const fixture = useFixture()
     const seen = (
       await fixture.ok(
-        personSeen({ person: 'teo', film: PEQUENOS_MILAGRES, rating: '8/10' }),
+        personSeen({
+          person: 'teo',
+          film: PEQUENOS_MILAGRES,
+          rating: '8/10',
+        }),
       )
     ).seen
     const kept = (
@@ -769,7 +799,11 @@ describe('pessoa remover', () => {
     )
     await fixture.ok(personState({ person: 'teo', text: 'gosto de comédia' }))
     await fixture.ok(
-      personReport({ person: 'teo', text: 'gosta de comédia', target: COMEDY }),
+      personReport({
+        person: 'teo',
+        text: 'gosta de comédia',
+        target: COMEDY,
+      }),
     )
     await fixture.ok(personSeen({ person: 'teo', film: PEQUENOS_MILAGRES }))
     await fixture.ok(
@@ -822,5 +856,787 @@ describe('pessoa remover', () => {
         personRemove({ person: 'teo', kind: 'stated', id: 'feedback:1' }),
       ),
     ).toMatchObject({ exitCode: 1, code: 'unknown_session' })
+  })
+})
+
+// Compatibility
+
+// The Compatibilidade [compatibility] between Pessoas (#403): on her page,
+// how close each other Pessoa rates the films both rated, each Nota read on
+// its own Escala, and the films where they agree and diverge most.
+//
+// Every Pessoa of the fixture has fewer Notas than `[rating_percentile]
+// min_ratings`, so each Nota is read on the MovieLens population: 1 is
+// 0,04, 2 is 0,14, 3 is 0,41, 3,5 is 0,59, 4 is 0,77, 4,5 is 0,92 and 5 is
+// 0,98. Bruno shares 4 films with Quim and 2 with Iara (LEIAME.md).
+
+const MIN_SHARED = 'min_shared = 10\nfilms = 3'
+
+describe('the compatibility between Pessoas', () => {
+  test('with each Pessoa that shares enough films, closest first', async () => {
+    const fixture = useFixture()
+    const weights = weightsWith(
+      fixture,
+      MIN_SHARED,
+      'min_shared = 2\nfilms = 3',
+    )
+
+    const compatibility = await fixture.ok(
+      personCompatibility({ person: 'bruno' }),
+      weights,
+    )
+
+    expect(compatibility.minShared).toBe(2)
+    expect(compatibility.others.map((o) => [o.person, o.shared])).toEqual([
+      ['iara', 2],
+      ['quim', 4],
+    ])
+    const [iara, quim] = compatibility.others
+    // 1 − mean(|0,98 − 0,41|, |0,98 − 0,77|) = 0,61.
+    expect(iara?.agreement).toBeCloseTo(0.61)
+    // 1 − mean(0,06, 0,33, 0,88, 0,84).
+    expect(quim?.agreement).toBeCloseTo(0.4725)
+  })
+
+  test('the films where they agree and diverge most, never both', async () => {
+    const fixture = useFixture()
+    const weights = weightsWith(
+      fixture,
+      MIN_SHARED,
+      'min_shared = 2\nfilms = 3',
+    )
+
+    const { others } = await fixture.ok(
+      personCompatibility({ person: 'bruno' }),
+      weights,
+    )
+
+    const quim = others.find((o) => o.person === 'quim')
+    expect(quim?.name).toBe('Quim')
+    // Her Nota and his, 1 to 10, as the app shows them.
+    expect(quim?.agree).toEqual([
+      {
+        filmId: 'tt9000201',
+        title: 'Ponte Aérea',
+        year: 2016,
+        mine: 9,
+        theirs: 10,
+      },
+      {
+        filmId: 'tt9000102',
+        title: 'Maré Baixa',
+        year: 2015,
+        mine: 9,
+        theirs: 7,
+      },
+    ])
+    expect(quim?.diverge).toEqual([
+      {
+        filmId: 'tt9000501',
+        title: 'Barulho',
+        year: 2013,
+        mine: 2,
+        theirs: 9,
+      },
+      {
+        filmId: 'tt9000401',
+        title: 'Fronteira',
+        year: 2008,
+        mine: 10,
+        theirs: 4,
+      },
+    ])
+    const iara = others.find((o) => o.person === 'iara')
+    expect(iara?.agree.map((f) => f.filmId)).toEqual(['tt9000401'])
+    expect(iara?.diverge.map((f) => f.filmId)).toEqual(['tt9000101'])
+  })
+
+  test('between films as close, the one both liked more agrees first', async () => {
+    const fixture = useFixture()
+    // Iara gives Rio Abaixo (303) and Inverno em Lisboa (402) what Bruno gave:
+    // 3,5 (0,59) and 4 (0,77). Both are 0 apart; 402 is higher.
+    const catalog = join(fixture.root, 'catalogo')
+    cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+    appendFileSync(
+      join(catalog, 'notas.csv'),
+      [
+        'iara,tt9000303,3.5,2025-09-01,Letterboxd da Iara',
+        'iara,tt9000402,4.0,2025-09-02,Letterboxd da Iara',
+      ].join('\n') + '\n',
+    )
+    const vars = {
+      FILMES_CATALOGO: catalog,
+      ...weightsWith(fixture, MIN_SHARED, 'min_shared = 2\nfilms = 3'),
+    }
+    await fixture.ok(rebuild, vars)
+
+    const { others } = await fixture.ok(
+      personCompatibility({ person: 'bruno' }),
+      vars,
+    )
+
+    const iara = others.find((o) => o.person === 'iara')
+    expect(iara?.shared).toBe(4)
+    expect(iara?.agree.map((f) => f.filmId)).toEqual(['tt9000402', 'tt9000303'])
+    expect(iara?.diverge.map((f) => f.filmId)).toEqual([
+      'tt9000101',
+      'tt9000401',
+    ])
+  })
+
+  test('below the minimum of shared films, no one', async () => {
+    const fixture = useFixture()
+
+    const compatibility = await fixture.ok(
+      personCompatibility({ person: 'bruno' }),
+    )
+
+    expect(compatibility).toEqual({
+      person: 'bruno',
+      minShared: 10,
+      others: [],
+    })
+  })
+
+  test('a name of no one fails', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(
+      personCompatibility({ person: 'ninguém' }),
+    )
+
+    expect(outcome.output).toMatchObject({
+      error: { code: 'unknown_person' },
+    })
+  })
+})
+
+// Taste analysis
+
+// The taste analysis on the Pessoa page (#404): the genres, directors,
+// actors and decades she rates above her own median, each with the films
+// and Notas behind it.
+
+/** Her own Escala from `minRatings` Notas on. */
+const scaleFrom = (fixture: Fixture, minRatings: number) =>
+  weightsWith(fixture, 'min_ratings = 20', `min_ratings = ${minRatings}`)
+
+const analysisOf = async (
+  fixture: Fixture,
+  person: string,
+  minRatings: number,
+) =>
+  (
+    await fixture.ok(
+      personView(person, { tasteAnalysis: true }),
+      scaleFrom(fixture, minRatings),
+    )
+  ).tasteAnalysis
+
+describe('the taste analysis', () => {
+  test('names the directors and genres above her median, with the films behind each', async () => {
+    const fixture = useFixture()
+
+    const analysis = await analysisOf(fixture, 'bruno', 11)
+
+    // Bruno's 11 Notas: 1, 2, 3,5, 4, 4, 4, 4, 4,5, 4,5, 5, 5. Median 4.
+    expect(analysis?.ratings).toBe(11)
+    expect(analysis?.median).toBe(4)
+    // Helena Prado: 5, 4,5 and 4, 0,3 above the median once two films of
+    // her median are added to hers. Rui Tavares: 5 and 4 (0,25). Otávio
+    // Lins: 4,5 and 4 (0,125). Marta Quintal (4 and 3,5) and Caio Brandão
+    // (1 and 2) fall below.
+    expect(analysis?.directors).toEqual([
+      {
+        key: 'Q9000001',
+        label: 'Helena Prado',
+        mean: 4.5,
+        count: 3,
+        films: [
+          {
+            filmId: 'tt9000101',
+            title: 'O Farol de Areia',
+            year: 2012,
+            rating: 5,
+          },
+          {
+            filmId: 'tt9000102',
+            title: 'Maré Baixa',
+            year: 2015,
+            rating: 4.5,
+          },
+          {
+            filmId: 'tt9000103',
+            title: 'Cidade de Vidro',
+            year: 2018,
+            rating: 4,
+          },
+        ],
+      },
+      {
+        key: 'Q9000004',
+        label: 'Rui Tavares',
+        mean: 4.5,
+        count: 2,
+        films: [
+          { filmId: 'tt9000401', title: 'Fronteira', year: 2008, rating: 5 },
+          {
+            filmId: 'tt9000402',
+            title: 'Inverno em Lisboa',
+            year: 2011,
+            rating: 4,
+          },
+        ],
+      },
+      {
+        key: 'Q9000002',
+        label: 'Otávio Lins',
+        mean: 4.25,
+        count: 2,
+        films: [
+          {
+            filmId: 'tt9000201',
+            title: 'Ponte Aérea',
+            year: 2016,
+            rating: 4.5,
+          },
+          {
+            filmId: 'tt9000202',
+            title: 'O Último Bonde',
+            year: 2019,
+            rating: 4,
+          },
+        ],
+      },
+    ])
+    // The IMDb genre, in Portuguese. Crime and Romance have one film each:
+    // one film says nothing of a genre.
+    expect(analysis?.genres.map((g) => [g.label, g.mean, g.count])).toEqual([
+      ['Drama', 4.5, 3],
+    ])
+    // Rita Lobo is in one film of his; the 2010s average 3,83.
+    expect(analysis?.actors).toEqual([])
+    expect(analysis?.decades).toEqual([])
+  })
+
+  test('names the decades she rates above her median', async () => {
+    const fixture = useFixture()
+
+    const analysis = await analysisOf(fixture, 'quim', 4)
+
+    // Quim: 5, 4,5 and 3,5 in the 2010s, 2 in 2008. Median 4.
+    expect(analysis?.decades).toEqual([
+      {
+        key: '2010',
+        label: '2010',
+        mean: 13 / 3,
+        count: 3,
+        films: [
+          {
+            filmId: 'tt9000201',
+            title: 'Ponte Aérea',
+            year: 2016,
+            rating: 5,
+          },
+          { filmId: 'tt9000501', title: 'Barulho', year: 2013, rating: 4.5 },
+          {
+            filmId: 'tt9000102',
+            title: 'Maré Baixa',
+            year: 2015,
+            rating: 3.5,
+          },
+        ],
+      },
+    ])
+  })
+
+  test('an actor counts in her first three credits, or in a film without credits', async () => {
+    const fixture = useFixture()
+    // Rita Lobo is the second credit of Voo Noturno and outside the first
+    // three of Escala em Lisboa; Ponte Aérea has no credits loaded.
+    await fixture.ok(
+      personRate({
+        person: 'bruno',
+        ratings: [
+          { film: 'tt9001902', rating: 10 },
+          { film: 'tt9003501', rating: 10 },
+        ],
+      }),
+    )
+
+    const analysis = await analysisOf(fixture, 'bruno', 13)
+
+    expect(analysis?.actors).toEqual([
+      {
+        key: 'Q9001902',
+        label: 'Rita Lobo',
+        mean: 4.75,
+        count: 2,
+        films: [
+          {
+            filmId: 'tt9001902',
+            title: 'Voo Noturno',
+            year: 2021,
+            rating: 5,
+          },
+          {
+            filmId: 'tt9000201',
+            title: 'Ponte Aérea',
+            year: 2016,
+            rating: 4.5,
+          },
+        ],
+      },
+    ])
+  })
+
+  test('is absent below the Notas of her own Escala, and unless asked', async () => {
+    const fixture = useFixture()
+
+    // Bruno has 11 Notas, below the 20 of `[rating_percentile]`.
+    const view = await fixture.ok(personView('bruno', { tasteAnalysis: true }))
+    const unasked = await fixture.ok(
+      personView('bruno'),
+      scaleFrom(fixture, 11),
+    )
+
+    expect(view.tasteAnalysis).toBeUndefined()
+    expect(unasked.tasteAnalysis).toBeUndefined()
+  })
+})
+
+// Few ratings
+
+// Few Notas (#654): whether a Pessoa still has fewer Notas of her own than
+// `[rating_percentile] min_ratings`, the count her Escala reads. The home
+// leaves her Prateleiras out then. Every fixture Pessoa has fewer than the
+// 20 of `config/weights.toml`; Bruno has 11.
+
+test('Bruno, with 11 Notas, has few under the minimum of 20', async () => {
+  const fixture = useFixture()
+
+  expect(await fixture.ok(fewRatings({ person: 'bruno' }))).toBe(true)
+})
+
+test('with a minimum of 11, Bruno no longer has few', async () => {
+  const fixture = useFixture()
+  const minimum = weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 11')
+
+  expect(await fixture.ok(fewRatings({ person: 'bruno' }), minimum)).toBe(false)
+  expect(
+    await fixture.ok(fewRatings({ person: 'dono' }), minimum, {
+      owner: 'bruno',
+    }),
+  ).toBe(false)
+})
+
+test('a Pessoa the engine does not know is refused', async () => {
+  const outcome = await useFixture().run(fewRatings({ person: 'ninguem' }))
+
+  expect(outcome.exitCode).not.toBe(0)
+})
+
+// Choice settings
+
+// Como o app escolhe (#1000, map #985): each Pessoa sets the Candidate
+// minimums (films and series), the weight of each elo and the bonuses for
+// herself; today's config is the default. In a group the minimums take the
+// strictest Presente and the bonuses the mean, each Presente's elo weights
+// weigh only her own Evidências (#1300), and the Session records what it
+// used.
+
+const DEFAULTS = {
+  film: { min_rating: 7, min_votes: 1000 },
+  show: { min_rating: 7, min_votes: 1000 },
+  links: {
+    director: 1,
+    writer: 0.8,
+    cast: 0.5,
+    cinematography: 0.5,
+    producer: 0.5,
+    series: 1,
+    creator: 1,
+    genre: 0.3,
+  },
+  bonuses: {
+    imdb_rating: 0.3,
+    awards: 0.1,
+    curated_lists: 0.1,
+    critics: 0.1,
+    era: 0.2,
+  },
+}
+
+/** The frontmatter of a document, as JSON. */
+const front = (fixture: Fixture, path: string): Record<string, unknown> => {
+  const text = fixture.docs.read(path)
+  return yamlToJson(
+    parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+  ) as Record<string, unknown>
+}
+
+const ranked = async (fixture: Fixture, request: RecommendRequest) =>
+  JSON.parse(JSON.stringify(await fixture.ok(recommend(request)))) as {
+    settings?: unknown
+    films: ReadonlyArray<{
+      id: string
+      evidence: Record<
+        string,
+        ReadonlyArray<{ text: string; contribution: number }>
+      >
+    }>
+  }
+
+/** The contribution of Iara's Evidence that says `text`, on any film. */
+const contributionOf = (
+  films: Awaited<ReturnType<typeof ranked>>['films'],
+  text: string,
+) =>
+  films
+    .flatMap((film) => film.evidence['iara'] ?? [])
+    .find((e) => e.text.includes(text))?.contribution
+
+/** The IMDb votes of each film in the fixture's Catálogo. */
+const VOTES: Readonly<Record<string, number>> = {
+  tt9000102: 32000,
+  tt9000103: 61000,
+  tt9000104: 28000,
+  tt9000402: 30000,
+  tt9000403: 20000,
+  tt9001004: 12000,
+  tt9001005: 16000,
+  tt9001108: 30000,
+  tt9001107: 10020,
+  tt9001903: 8000,
+}
+
+describe('Como o app escolhe', () => {
+  test('a Pessoa without settings has today’s config, and nothing in her file', async () => {
+    const fixture = useFixture()
+
+    const read = await fixture.ok(choiceSettings({ person: 'iara' }))
+
+    expect(read).toEqual({
+      person: 'iara',
+      name: 'Iara',
+      values: DEFAULTS,
+      defaults: DEFAULTS,
+      settings: {},
+    })
+    expect(front(fixture, 'people/iara.md')).not.toHaveProperty('settings')
+  })
+
+  test('saving keeps only the values off the default; "Voltar ao padrão" takes them out', async () => {
+    const fixture = useFixture()
+
+    const saved = await fixture.ok(
+      choiceSettingsSet({
+        person: 'iara',
+        settings: {
+          film: { min_rating: 7, min_votes: 25000 },
+          links: { director: 2, writer: 0.8 },
+          bonuses: { awards: 0 },
+        },
+      }),
+    )
+
+    const kept = {
+      film: { min_votes: 25000 },
+      links: { director: 2 },
+      bonuses: { awards: 0 },
+    }
+    expect(saved.new).toBe(true)
+    expect(saved.settings).toEqual(kept)
+    expect(saved.values.film).toEqual({ min_rating: 7, min_votes: 25000 })
+    expect(saved.values.links['director']).toBe(2)
+    expect(front(fixture, 'people/iara.md')['settings']).toEqual(kept)
+    expect(
+      (await fixture.ok(choiceSettings({ person: 'iara' }))).settings,
+    ).toEqual(kept)
+
+    const again = await fixture.ok(
+      choiceSettingsSet({ person: 'iara', settings: kept }),
+    )
+    const reset = await fixture.ok(
+      choiceSettingsSet({ person: 'iara', settings: {} }),
+    )
+
+    expect(again.new).toBe(false)
+    expect(reset).toMatchObject({ new: true, settings: {}, values: DEFAULTS })
+    expect(front(fixture, 'people/iara.md')).not.toHaveProperty('settings')
+  })
+
+  test.each([
+    [{ film: { min_rating: 11 } }, 'nota mínima de filmes fora de 1 a 9.5: 11'],
+    [
+      { show: { min_votes: 2500.5 } },
+      'votos mínimos de séries precisam ser inteiros: 2500.5',
+    ],
+    [{ links: { music: 1 } }, 'links.music: use director, writer'],
+    [{ bonuses: { awards: -1 } }, 'bonuses.awards fora de 0 a 5: -1'],
+    [{ era: { weight: 1 } }, 'era: use film, show, links ou bonuses'],
+    [{ film: { min_votes: '5000' } }, 'film.min_votes precisa ser um número'],
+    [{ film: 5 }, 'film precisa ser um objeto'],
+    [{ film: { max: 1 } }, 'film.max: use min_rating ou min_votes'],
+    [[1], 'as configurações precisam ser um objeto'],
+  ])('%j is refused and her file stays', async (settings, message) => {
+    const fixture = useFixture()
+    await fixture.ok(
+      choiceSettingsSet({ person: 'iara', settings: { links: { cast: 1 } } }),
+    )
+
+    const refused = await fixture.run(
+      choiceSettingsSet({ person: 'iara', settings }),
+    )
+
+    expect(refused.output).toMatchObject({
+      error: {
+        code: 'invalid_usage',
+        message: expect.stringContaining(message),
+      },
+    })
+    expect(front(fixture, 'people/iara.md')['settings']).toEqual({
+      links: { cast: 1 },
+    })
+  })
+
+  test('a file with settings out of their bounds is invalid data', async () => {
+    const fixture = useFixture()
+    const text = fixture.docs.read('people/iara.md')
+    fixture.docs.write(
+      'people/iara.md',
+      text.replace('---\n', '---\nsettings:\n  film:\n    min_rating: 20\n'),
+    )
+
+    const read = await fixture.run(choiceSettings({ person: 'iara' }))
+
+    expect(read.output).toMatchObject({
+      error: {
+        code: 'invalid_data',
+        message: expect.stringContaining('settings: nota mínima de filmes'),
+      },
+    })
+  })
+
+  test('her minimum votes leave out the films below it, and the list says what it used', async () => {
+    const fixture = useFixture()
+    const before = await ranked(fixture, { attendees: ['iara'], count: 10 })
+    await fixture.ok(
+      choiceSettingsSet({
+        person: 'iara',
+        settings: { film: { min_votes: 25000 } },
+      }),
+    )
+
+    const after = await ranked(fixture, { attendees: ['iara'], count: 10 })
+
+    expect(before.settings).toBeUndefined()
+    expect(before.films.some((f) => (VOTES[f.id] ?? 0) < 25000)).toBe(true)
+    expect(after.settings).toEqual({ film: { min_votes: 25000 } })
+    expect(after.films.length).toBeGreaterThan(0)
+    for (const film of after.films)
+      expect(VOTES[film.id] ?? Infinity).toBeGreaterThanOrEqual(25000)
+  })
+
+  test('the series minimums count only on a list of series', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      choiceSettingsSet({
+        person: 'iara',
+        settings: { show: { min_votes: 20000 } },
+      }),
+    )
+
+    const shows = await fixture.ok(
+      recommend({ attendees: ['iara'], count: 5, kind: 'show' }),
+    )
+    const films = await ranked(fixture, { attendees: ['iara'], count: 10 })
+
+    // Vila Serena has 52.000 votes; O Vale Calado 18.000, Estação Norte 9.000.
+    expect(shows.films.map((f) => f.id)).toEqual(['tt9050701'])
+    expect(films.films.some((f) => (VOTES[f.id] ?? 0) < 20000)).toBe(true)
+  })
+
+  test('the weight of an elo multiplies her Evidence through it', async () => {
+    const fixture = useFixture()
+    const text = 'também de Rui Tavares'
+    const before = await ranked(fixture, { attendees: ['iara'], count: 10 })
+    await fixture.ok(
+      choiceSettingsSet({
+        person: 'iara',
+        settings: { links: { director: 2 } },
+      }),
+    )
+
+    const after = await ranked(fixture, { attendees: ['iara'], count: 10 })
+
+    expect(contributionOf(before.films, text)).toBe(0.5064)
+    expect(contributionOf(after.films, text)).toBe(1.0127)
+  })
+
+  test('in a group, the strictest minimum, the mean bonus and her own elo weight, recorded in the Session', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      choiceSettingsSet({
+        person: 'iara',
+        settings: { film: { min_votes: 25000 }, links: { director: 2 } },
+      }),
+    )
+    await fixture.ok(
+      choiceSettingsSet({
+        person: 'teo',
+        settings: { film: { min_votes: 15000 }, bonuses: { era: 0 } },
+      }),
+    )
+
+    const group = await ranked(fixture, {
+      attendees: ['iara', 'teo'],
+      count: 10,
+    })
+    const session = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'], count: 5 }),
+    )
+    const context = front(fixture, `sessions/${session.session.id}.md`)[
+      'context'
+    ] as Record<string, unknown>
+
+    const merged = {
+      film: { min_votes: 25000 },
+      links: { iara: { director: 2 } },
+      bonuses: { era: 0.1 },
+    }
+    expect(group.settings).toEqual(merged)
+    for (const film of group.films)
+      expect(VOTES[film.id] ?? Infinity).toBeGreaterThanOrEqual(25000)
+    // Her elo weight is hers alone: not averaged with Teo's default.
+    expect(contributionOf(group.films, 'também de Rui Tavares')).toBe(1.0127)
+    // The Dono set nothing: the minimum is Iara's, the weight hers.
+    expect(context['settings']).toEqual({
+      film: { min_votes: 25000 },
+      links: { iara: { director: 2 } },
+    })
+  })
+
+  test('a Session of Presentes at the default records nothing', async () => {
+    const fixture = useFixture()
+
+    const session = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'], count: 5 }),
+    )
+
+    expect(session.settings).toBeUndefined()
+    expect(
+      front(fixture, `sessions/${session.session.id}.md`)['context'],
+    ).not.toHaveProperty('settings')
+  })
+
+  test('her Prateleiras, kept by the day, follow a change on the same day', async () => {
+    const fixture = useFixture()
+    // One engine for the three calls: the Prateleiras live in its memory.
+    const engine = makeEngine(fixture.vars)
+    onTestFinished(() => engine.dispose())
+    const ids = (s: Shelves) =>
+      s.shelves.flatMap((shelf) => shelf.films.map((f) => f.id))
+
+    const shelvesNow = async () => {
+      const outcome = await engine.run(shelves({ person: 'iara' }))
+      if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
+      return outcome.output
+    }
+
+    const before = await shelvesNow()
+    const saved = await engine.run(
+      choiceSettingsSet({
+        person: 'iara',
+        settings: { film: { min_votes: 25000 } },
+      }),
+    )
+    const after = await shelvesNow()
+
+    expect(saved.exitCode).toBe(0)
+    expect(ids(before).some((id) => (VOTES[id] ?? 0) < 25000)).toBe(true)
+    expect(ids(after).length).toBeGreaterThan(0)
+    for (const id of ids(after))
+      expect(VOTES[id] ?? Infinity).toBeGreaterThanOrEqual(25000)
+  })
+})
+
+// Link weight preview
+
+// The preview of an elo weight (#544, #1300): the Pessoa's solo top list
+// now and with the new weight, the films that enter or leave marked, and
+// nothing written.
+//
+// In the fixture (see its LEIAME), Voo Noturno reaches Bruno only through
+// Rita Lobo in the cast; it is 13th in her solo list, and without the cast
+// it falls behind the films nobody has a Fact on.
+
+const titles = (films: LinkWeightPreview['now']) => films.map((f) => f.title)
+
+describe('previewing an elo weight', () => {
+  test('cast at Não conta drops a film carried only by a cast link', async () => {
+    const fixture = useFixture()
+    const preview = await fixture.ok(
+      previewLinkWeight({
+        person: 'bruno',
+        link: 'cast',
+        weight: 0,
+        count: 13,
+      }),
+    )
+
+    expect(preview).toMatchObject({
+      person: 'bruno',
+      link: 'cast',
+      from: 0.5,
+      weight: 0,
+    })
+    expect(titles(preview.now)).toContain('Voo Noturno')
+    expect(titles(preview.after)).not.toContain('Voo Noturno')
+    expect(preview.now.find((f) => f.title === 'Voo Noturno')?.change).toBe(
+      'out',
+    )
+    expect(preview.after.filter((f) => f.change === 'in')).toHaveLength(
+      preview.now.filter((f) => f.change === 'out').length,
+    )
+  })
+
+  test('writes nothing: her weight stays as it was', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0 }),
+    )
+
+    expect(
+      (await fixture.ok(choiceSettings({ person: 'bruno' }))).settings,
+    ).toEqual({})
+  })
+
+  test('a solo top 10 by default', async () => {
+    const preview = await useFixture().ok(
+      previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0.75 }),
+    )
+
+    expect(preview.now).toHaveLength(10)
+    expect(preview.after).toHaveLength(10)
+  })
+
+  test('the weight she already has changes nothing', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      choiceSettingsSet({
+        person: 'bruno',
+        settings: { links: { cast: 0.25 } },
+      }),
+    )
+    const preview = await fixture.ok(
+      previewLinkWeight({ person: 'bruno', link: 'cast', weight: 0.25 }),
+    )
+
+    expect(preview.from).toBe(0.25)
+    expect(titles(preview.after)).toEqual(titles(preview.now))
+    expect(
+      [...preview.now, ...preview.after].every((f) => f.change === null),
+    ).toBe(true)
   })
 })

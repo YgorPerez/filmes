@@ -23,15 +23,15 @@ Vocabulário em `GLOSSARY.md`, em português, com o nome em código de cada term
 packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela nem de HTTP
   src/runtime/             Environment, Today, Run, EngineError e makeEngine (a borda que o app e o MCP chamam)
   src/sqlite/              o serviço Sqlite (leitura, escrita com BEGIN IMMEDIATE) e as funções SQL
-  src/rebuild/             `rebuild`: schema/NN_area.sql, steps/<etapa>.ts (listados em steps/index.ts) e schema/compact/, que roda depois das etapas
-  src/recommendation/      Candidatos, utilidade, ordem; signals/<caminho>.ts, constraints/<nome>.ts, panel/<régua>.ts
+  src/rebuild/             `rebuild`: schema/NN_area.sql, steps/<domínio>.ts (listados em steps/index.ts) e schema/compact/, que roda depois das etapas
+  src/recommendation/      Candidatos, utilidade, ordem; signals/<domínio>.ts, constraints/<domínio>.ts, panel/<régua>.ts
   src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
   src/compat/              formatação, datas e valores tipados que preservam o fato_id e a ordem
   src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
-  src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<campo>.ts, vocabulário em config/request_reading.toml
+  src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<domínio>.ts, vocabulário em config/request_reading.toml
   src/stremio/             o add-on pessoal do Stremio: o link (só o hash do token), as Aberturas e as Perguntas do Stremio, os catálogos
   src/data/                o `DataStore`, a costura de todo dado de usuário (a pasta filmes-dados ou `users.sqlite`, ADR 0010), e as migrações de `users.sqlite` em users-schema/
-  src/stats/               Estatísticas: o período dá o conjunto de filmes (film-set.ts), cada seção é sections/<seção>.ts, listada em sections/index.ts; group/ dá as do grupo (#612)
+  src/stats/               Estatísticas: o período dá o conjunto de filmes (film-set.ts), seções em sections/<domínio>.ts, listada em sections/index.ts; group/ dá as do grupo (#612)
   src/<área>/              o resto: people, episodes (o histórico de Episódios vistos e o Progresso), households, sessions, billboard, catalog, sources, imports, export, evaluation, verify, consult, social (o Perfil e a regra de Visibilidade)
   test/                    Vitest pela costura de test/fixture.ts; o global-setup monta a fixture com o `rebuild` do motor
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<nome>.ts, um por arquivo, listados em tools/index.ts
@@ -48,7 +48,7 @@ tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por
 scripts/                   gancho de push (verify-push.ts, affected.ts, install-hooks.ts)
 ```
 
-Cada ponto de extensão é um arquivo novo numa pasta (ferramenta MCP, etapa de carga, sinal, Restrição, régua do Painel, leitor da Leitura do pedido), listado no `index.ts` dela. Isso evita conflito entre tickets paralelos.
+Etapas de carga, sinais, Restrições, leitores e seções de Estatísticas ficam agrupados por domínio e listados no `index.ts` da pasta. Preserve a ordem de execução ao incluir um item. Ferramentas MCP e réguas do Painel continuam com um arquivo por item.
 
 ## Padrões de código
 

@@ -1,6 +1,3 @@
-// Leitura do pedido (#198): a sentence read into the fields of a
-// recommendation request, on the fixture's Pessoas and Catálogo, with no
-// network and nothing written.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Effect } from 'effect'
@@ -10,9 +7,16 @@ import {
   readRequest,
   Sqlite,
   withAddition,
+  createHousehold,
 } from '../../src/index.ts'
 import { suiteFixture, useFixture, type Fixture } from '../fixture.ts'
 import { titledCatalog } from '../titled-catalog.ts'
+
+// Request reading
+
+// Leitura do pedido (#198): a sentence read into the fields of a
+// recommendation request, on the fixture's Pessoas and Catálogo, with no
+// network and nothing written.
 
 const readingFixture = suiteFixture((fixture) => fixture)
 
@@ -191,7 +195,9 @@ describe('each kind of field alone', () => {
     ['bem avaliado', 8],
     ['filmes bem avaliados', 8],
   ])('Nota mínima: "%s" is %d', async (text, rating) => {
-    expect(await fields(readingFixture(), text)).toEqual({ minRating: rating })
+    expect(await fields(readingFixture(), text)).toEqual({
+      minRating: rating,
+    })
   })
 
   test('a Nota mínima reads as its Restrição, and one off the steps is not read', async () => {
@@ -323,7 +329,7 @@ describe('each kind of field alone', () => {
   )
 })
 
-describe('each kind of field alone', () => {
+describe('request filters', () => {
   test('nada lento and nada triste', async () => {
     const reading = await read(readingFixture(), 'nada lento, nada triste')
 
@@ -355,7 +361,9 @@ describe('each kind of field alone', () => {
     expect(reading.request).toEqual({ watchlistOnly: true })
     expect(reading.understood.map((i) => i.label)).toEqual(['só das listas'])
   })
+})
 
+describe('request count and attendee', () => {
   test.each([
     ['5 filmes', 5],
     ['só 3', 3],
@@ -1207,4 +1215,57 @@ describe('the Acrescentar', () => {
       noSlow: true,
     })
   })
+})
+
+// Household
+
+// Leitura do pedido of a Casa (#489): its name, or "lá em casa" for the
+// Dono's one Casa.
+
+const householdRead = (fixture: Fixture, text: string, owner = 'bruno') =>
+  fixture.ok(readRequest({ text }), {}, { owner })
+
+test("a Casa's name reads as the Casa, the longest name winning over a Pessoa's", async () => {
+  const reading = await householdRead(useFixture(), 'comédia na Casa do Bruno')
+  expect(reading.request).toMatchObject({ household: 'casa-do-bruno' })
+  expect(reading.request.attendees).toBeUndefined()
+  expect(reading.understood).toContainEqual(
+    expect.objectContaining({
+      field: 'household',
+      words: 'Casa do Bruno',
+      label: 'Casa: Casa do Bruno',
+    }),
+  )
+})
+
+test('"lá em casa" is the Dono\'s one Casa; with several, each to pick', async () => {
+  const fixture = useFixture()
+  expect(
+    (await householdRead(fixture, 'algo leve lá em casa')).request,
+  ).toMatchObject({
+    household: 'casa-do-bruno',
+  })
+  await fixture.ok(createHousehold({ name: 'Sítio' }), undefined, {
+    owner: 'bruno',
+  })
+  const reading = await householdRead(fixture, 'algo leve lá em casa')
+  expect(reading.request.household).toBeUndefined()
+  expect(reading.ambiguities).toEqual([
+    {
+      field: 'household',
+      words: 'lá em casa',
+      candidates: [
+        { id: 'casa-do-bruno', label: 'Casa do Bruno' },
+        { id: 'sitio', label: 'Sítio' },
+      ],
+    },
+  ])
+})
+
+test('a Casa the Dono is not in does not read', async () => {
+  const reading = await householdRead(useFixture(), 'na Casa do Bruno', 'vera')
+  expect(reading.request.household).toBeUndefined()
+  expect(
+    (await householdRead(useFixture(), 'lá em casa', 'vera')).request.household,
+  ).toBeUndefined()
 })

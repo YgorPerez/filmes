@@ -2,7 +2,7 @@
 // backs (`recomendacao/sinais/clima.py`). Each Clima of the vocabulary has
 // MovieLens tags and genres; a Candidate gets, per Clima, the strongest
 // Evidence among them (`tags.ts`). A Clima of popularity has neither: its
-// line comes from the film's IMDb votes (`popularity.ts`, #387). The
+// line comes from the film's IMDb votes (`mood-lines.ts`, #387). The
 // Evidence has no Pessoa: it adds to the Regra's score, never to anyone's
 // utility. The weight is `[mood]`, and `[popularity]` for the votes. A Tag
 // do modelo (#390) pulls too, with no line. A tag backs the Clima only if it
@@ -48,4 +48,22 @@ export const mood: Signal = {
       (lines) => lines.flat(),
     )
   },
+}
+
+// The Painel's film lines (#481): each slider's, at the number of its
+// step, in the panel's order (`panel/index.ts`). Born after the port, so it
+// runs last.
+
+export const panel: Signal = {
+  module: 'panel',
+  requested: true,
+  forFilm: (round) =>
+    Effect.map(
+      Effect.forEach(SLIDERS, (slider) =>
+        slider.forFilm === undefined
+          ? Effect.succeed([])
+          : slider.forFilm(round, round.panel.get(slider.name) ?? 0),
+      ),
+      (lines) => lines.flat(),
+    ),
 }

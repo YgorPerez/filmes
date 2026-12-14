@@ -15,7 +15,7 @@
 
 import { Effect, Schema } from 'effect'
 import { listFiltersLabel } from '../../catalog/list-filters.ts'
-import { onlyTagLabel } from '../../recommendation/constraints/only-tag.ts'
+import { onlyTagLabel } from '../../recommendation/constraints/tags.ts'
 import { tagPhrases } from '../../recommendation/tag-vocabulary.ts'
 import { engineError } from '../../runtime/EngineError.ts'
 import { Sqlite } from '../../sqlite/Sqlite.ts'
@@ -27,8 +27,15 @@ import {
   type Reader,
 } from '../reader.ts'
 import { phraseOf, type Phrase, type Words } from '../words.ts'
-import { MoodSynonyms, moodAfter, moodTable } from './moods.ts'
-import { headStart, headsOf, hedged, type Heads } from './only-moods.ts'
+import {
+  MoodSynonyms,
+  moodAfter,
+  moodTable,
+  headStart,
+  headsOf,
+  hedged,
+  type Heads,
+} from './moods.ts'
 
 /** Each IMDb genre (as `generos_imdb` names it) and its phrases. */
 const ImdbGenres = Schema.Record(Schema.String, Schema.Array(Schema.String))

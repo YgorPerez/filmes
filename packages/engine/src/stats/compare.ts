@@ -24,9 +24,8 @@ import type { Weights } from '../runtime/Weights.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { filmSet, NOT_SHOW } from './film-set.ts'
 import type { StatsRanking } from './ranking.ts'
-import { directors } from './sections/crew.ts'
-import { decades, type StatsDecade } from './sections/decades.ts'
-import { genres } from './sections/genres.ts'
+import { directors, genres } from './sections/rankings.ts'
+import { decades, type StatsDecade } from './sections/viewings.ts'
 import { ratings, type StatsRatings } from './sections/ratings.ts'
 
 export interface CompareStatsRequest {

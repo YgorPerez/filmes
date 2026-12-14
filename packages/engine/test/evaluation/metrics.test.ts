@@ -1,17 +1,29 @@
-// The metrics `evaluate` gained in #171: Força calibration, the predicted
-// rating's error, the top 5's similarity, and satisfaction and disagreement.
 import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, test, onTestFinished } from 'vite-plus/test'
 import {
   evaluate,
   rebuild,
   recommendSession,
   recordFeedback,
   type Evaluation,
+  answerBillboard,
+  replaySessions,
+  browseCatalog,
+  checkDatabase,
+  makeAdminJobs,
+  makeEngine,
+  type EvaluationProgress,
+  progressTo,
 } from '../../src/index.ts'
 import { ROOT, useFixture, type Fixture } from '../fixture.ts'
-import { weightsWith } from '../recommendation/support.ts'
+import { weightsWith, tasteWeights } from '../recommendation/support.ts'
+import { DatabaseSync } from 'node:sqlite'
+
+// Metrics
+
+// The metrics `evaluate` gained in #171: Força calibration, the predicted
+// rating's error, the top 5's similarity, and satisfaction and disagreement.
 
 const evaluated = async (
   fixture: Fixture,
@@ -266,5 +278,254 @@ describe('evaluate: satisfaction and disagreement', () => {
       disagreement: null,
     })
     expect(readReport(result)).toContain('- Satisfação mínima: —')
+  })
+})
+
+// Replay sessions
+
+// `evaluate --replay-sessions` (#553): each Session's first request, rerun
+// with today's engine on the Facts known before that Session's date.
+
+/** Every Session file, by name, as the data folder has it. */
+const sessionFiles = (fixture: Fixture) =>
+  Object.fromEntries(
+    fixture.docs
+      .list('sessions')
+      .map((path) => [path.slice('sessions/'.length), fixture.docs.read(path)]),
+  )
+
+/** The fixture's Catálogo with an old drama by Helena Prado, whom Bruno
+ * rates high. */
+const withOldFilm = async (fixture: Fixture) => {
+  const catalog = join(fixture.root, 'catalogo')
+  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  appendFileSync(
+    join(catalog, 'filmes.csv'),
+    'tt9055301,O Velho Cais,1962,110,900000,8.5,film,\n',
+  )
+  appendFileSync(
+    join(catalog, 'arestas.csv'),
+    'tt9055301,diretor,Q9000001,Wikidata,2026-11-20\n',
+  )
+  appendFileSync(join(catalog, 'generos_imdb.csv'), 'tt9055301,1,Drama\n')
+  const vars = { FILMES_CATALOGO: catalog }
+  await fixture.ok(rebuild, vars)
+  return vars
+}
+
+describe('evaluate --replay-sessions (#553)', () => {
+  test('reruns each first request at its date and counts what the Session refused', async () => {
+    const fixture = useFixture()
+    const catalog = await withOldFilm(fixture)
+    const on21 = { ...catalog, FILMES_HOJE: '2026-11-21' }
+    const on22 = { ...catalog, FILMES_HOJE: '2026-11-22' }
+    // Bruno's Session of the 20th: on the Cartaz he swaps the first film
+    // and says he saw the second (a Já visto of the 20th).
+    const bruno = await fixture.ok(
+      recommendSession({ attendees: ['bruno'], count: 5 }),
+      catalog,
+    )
+    const [swapped, seen] = bruno.films
+    await fixture.ok(
+      answerBillboard({
+        session: bruno.session.id,
+        text: [
+          `#cartaz ${bruno.session.id} v1`,
+          `1 ${swapped!.id} · trocar`,
+          `2 ${seen!.id} · já vi: bruno=7`,
+          '',
+        ].join('\n'),
+      }),
+      catalog,
+    )
+    // Iara's Session of the 21st, with nothing marked.
+    const iara = await fixture.ok(
+      recommendSession({ attendees: ['iara'], count: 5 }),
+      on21,
+    )
+    const before = sessionFiles(fixture)
+
+    const replay = await fixture.ok(replaySessions, on22)
+
+    expect(sessionFiles(fixture)).toEqual(before)
+    expect(replay.date).toBe('2026-11-22')
+    expect(replay.sessions.map((s) => [s.session, s.date])).toEqual([
+      [bruno.session.id, '2026-11-20'],
+      [iara.session.id, '2026-11-21'],
+    ])
+    // The Já visto Bruno gave on the 20th is not known on the 20th: the
+    // replay gives the list the Session showed.
+    for (const [replayed, opened] of [
+      [replay.sessions[0]!, bruno],
+      [replay.sessions[1]!, iara],
+    ] as const)
+      expect(replayed.top5.map((film) => film.id)).toEqual(
+        opened.films.slice(0, 5).map((film) => film.id),
+      )
+    expect(replay.sessions.map((s) => s.refusedTop5)).toEqual([2, 0])
+    expect([...replay.sessions[0]!.refused].sort()).toEqual(
+      [swapped!.id, seen!.id].sort(),
+    )
+
+    // Bruno's top: O Velho Cais (1962, 900.000 votes) and four films of
+    // 2016 to 2022 with 9.000 to 28.000 votes (Sal e Ferrugem left the top
+    // 5 with the decay, #997).
+    expect(replay.sessions[0]).toMatchObject({
+      meanVotesTop5: 195_600,
+      before1970Top5: 0.2,
+    })
+    expect(replay.sessions[1]).toMatchObject({
+      meanVotesTop5: 17_200,
+      before1970Top5: 0,
+    })
+    expect(replay.summary).toEqual({
+      sessions: 2,
+      refusedTop5: 1,
+      meanVotesTop5: 106_400,
+      before1970Top5: 0.1,
+    })
+  })
+
+  test('without Sessions, the summary has nothing to average', async () => {
+    const fixture = useFixture()
+    expect(await fixture.ok(replaySessions)).toEqual({
+      date: '2026-11-20',
+      sessions: [],
+      summary: {
+        sessions: 0,
+        refusedTop5: null,
+        meanVotesTop5: null,
+        before1970Top5: null,
+      },
+    })
+  })
+})
+
+// Admin jobs
+
+// The heavy admin reads in a worker thread (#1032): while `evaluate` or the
+// replay of the Sessions runs, the engine of the process keeps answering.
+
+const useJobs = () => {
+  const fixture = useFixture()
+  const vars = {
+    ...fixture.vars,
+    FILMES_AVALIACOES: join(fixture.root, 'avaliacoes'),
+  }
+  const jobs = makeAdminJobs(vars)
+  const engine = makeEngine(vars)
+  onTestFinished(async () => {
+    await jobs.dispose()
+    await engine.dispose()
+  })
+  return { jobs, engine }
+}
+
+describe('admin jobs in a worker (#1032)', () => {
+  test('a cheap request answers while evaluate runs', async () => {
+    const { jobs, engine } = useJobs()
+    let finished = false
+    const { promise: started, resolve: start } =
+      Promise.withResolvers<EvaluationProgress>()
+    const run = jobs.evaluate(false, start)
+    void run.then(() => {
+      finished = true
+    })
+    // The worker has begun measuring: the first progress event is 0%.
+    expect((await started).progress).toBe(0)
+    const cheap = await engine.run(checkDatabase)
+    expect(cheap.exitCode).toBe(0)
+    expect(finished).toBe(false)
+    const outcome = await run
+    if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
+    expect(outcome.output.offline.people.heldOut4Plus).toBe(5)
+  })
+
+  test('a second request joins the running job', async () => {
+    const { jobs } = useJobs()
+    const heard: number[] = []
+    const first = jobs.evaluate(false)
+    const second = jobs.evaluate(false, ({ progress }) => heard.push(progress))
+    expect(second).toBe(first)
+    expect((await second).exitCode).toBe(0)
+    expect(heard.at(-1)).toBe(100)
+  })
+})
+
+describe('admin jobs in a worker (#1032)', () => {
+  test('the replay of the Sessions runs in the worker too', async () => {
+    const { jobs } = useJobs()
+    const replay = jobs.replaySessions()
+    expect(jobs.replaySessions()).toBe(replay)
+    const outcome = await replay
+    if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
+    expect(outcome.output.summary.sessions).toBe(outcome.output.sessions.length)
+  })
+
+  test("a Pessoa's Notas previstas are computed and stored in the worker (#1703)", async () => {
+    const fixture = useFixture()
+    const vars = { ...fixture.vars, ...tasteWeights(fixture, 3, 5) }
+    const jobs = makeAdminJobs(vars)
+    const asked: string[] = []
+    const engine = makeEngine(vars, { predictions: (p) => asked.push(p) })
+    onTestFinished(async () => {
+      await jobs.dispose()
+      await engine.dispose()
+    })
+
+    const run = jobs.predictions('bruno')
+    expect(jobs.predictions('bruno')).toBe(run)
+    const outcome = await run
+    if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
+    const page = await engine.run(
+      browseCatalog({ sort: 'predicted', person: 'bruno' }),
+    )
+    if (page.exitCode !== 0) throw new Error(JSON.stringify(page))
+
+    expect(outcome.output.person).toBe('bruno')
+    expect(outcome.output.films).toBeGreaterThan(0)
+    expect(page.output.predicted).toEqual({ computing: false })
+    expect(page.output.films[0]?.predicted).toBeGreaterThan(0)
+    expect(asked).toEqual([])
+  })
+})
+
+// Writes meanwhile
+
+// `evaluate` reads the live database in one transaction for its whole run
+// (minutes on the whole MovieLens). The database is in WAL mode (#125), so a
+// write meanwhile (a Feedback, an import, a Pessoa) never waits on it.
+
+describe('evaluate on the live database', () => {
+  test('takes writes while it measures', async () => {
+    const fixture = useFixture()
+    // A write that waits for no lock: it fails at once if `evaluate`
+    // blocked writers.
+    const live = new DatabaseSync(fixture.database, { timeout: 0 })
+    live.exec('CREATE TABLE written_meanwhile (at REAL)')
+    const seen: number[] = []
+    try {
+      const result = await fixture.ok(
+        evaluate({
+          onProgress: progressTo(({ progress }) => {
+            seen.push(progress)
+            live.exec('BEGIN IMMEDIATE')
+            live
+              .prepare('INSERT INTO written_meanwhile VALUES (?)')
+              .run(progress)
+            live.exec('COMMIT')
+          }),
+        }),
+        { FILMES_AVALIACOES: join(fixture.root, 'avaliacoes') },
+      )
+
+      expect(result.offline.people.heldOut4Plus).toBe(5)
+      expect(
+        live.prepare('SELECT count(*) AS n FROM written_meanwhile').get(),
+      ).toEqual({ n: seen.length })
+      expect([seen[0], seen.at(-1)]).toEqual([0, 100])
+    } finally {
+      live.close()
+    }
   })
 })
