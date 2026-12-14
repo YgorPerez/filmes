@@ -1,3 +1,5 @@
+import { AppLink } from './ds/button'
+import { householdCreateSubmit } from '#/content/household-mutations'
 import { useId } from 'react'
 import {
   NEW_HOUSEHOLD_PATH,
@@ -12,7 +14,7 @@ import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
 import { Screen } from './ds/screen'
 import { YOU_BACK } from './tab-landings.copy'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { RowArrow } from './ds/row-arrow'
 import { Alert, PlainNotice } from './ds/status'
 import { BusyLabel } from './ds/busy-label'
@@ -25,7 +27,7 @@ import { BusyLabel } from './ds/busy-label'
 function HouseholdRow({ entry }: { entry: HouseholdEntry }) {
   return (
     <li>
-      <a
+      <AppLink
         href={householdPath(entry.household)}
         className="flex min-h-[52px] items-stretch overflow-hidden rounded-nav-row border border-rule bg-surface text-ink no-underline hover:bg-surface-2"
       >
@@ -38,7 +40,7 @@ function HouseholdRow({ entry }: { entry: HouseholdEntry }) {
         <span className="flex items-center px-xl">
           <RowArrow />
         </span>
-      </a>
+      </AppLink>
     </li>
   )
 }
@@ -74,12 +76,12 @@ export function HouseholdList({
               ))}
             </ul>
           )}
-          <a
+          <AppLink
             href={NEW_HOUSEHOLD_PATH}
             className={buttonClass({ className: 'self-start' })}
           >
             {HOUSEHOLDS.create}
-          </a>
+          </AppLink>
         </>
       )}
     </Screen>
@@ -181,7 +183,8 @@ export function NewHousehold({
       {people === null ? (
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       ) : (
-        <PostForm
+        <ValidatedForm
+          submit={householdCreateSubmit}
           action={NEW_HOUSEHOLD_POST}
           label={copy.title}
           className="flex flex-col gap-xl"
@@ -206,7 +209,7 @@ export function NewHousehold({
               </button>
             </>
           )}
-        </PostForm>
+        </ValidatedForm>
       )}
     </Screen>
   )

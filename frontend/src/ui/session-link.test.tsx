@@ -299,8 +299,7 @@ it('the Dono who opened the Session confirms Todos toparam from the link (#647)'
     name: 'Todos toparam Noite de Estreia',
   })
   expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara-quim/hoje')
-  const film = form.querySelector('input[name=filme]') as HTMLInputElement
-  expect(film.value).toBe('tt9000701')
+  expect(new FormData(form as HTMLFormElement).get('filme')).toBe('tt9000701')
 })
 
 it('says Todos toparam and Hoje é este in one card when they name the same film (#1036)', () => {

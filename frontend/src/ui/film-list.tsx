@@ -1,6 +1,9 @@
+import { AppLink } from './ds/button'
+import { cloneList } from '#/content/list-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { FilmListJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
-import { LIST_ACTIONS, listEditorPath } from '#/content/list-form'
+import { listEditorPath } from '#/content/list-form'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import { Icon } from './ds/icons'
@@ -78,7 +81,7 @@ export function FilmListScreen({
                   />
                 ) : (
                   // The title below is the link a screen reader hears.
-                  <a
+                  <AppLink
                     href={filmPath(item.film)}
                     tabIndex={-1}
                     aria-hidden="true"
@@ -90,7 +93,7 @@ export function FilmListScreen({
                       sizes="(min-width: 720px) 160px, (min-width: 560px) 22vw, 31vw"
                       priority={index === 0}
                     />
-                  </a>
+                  </AppLink>
                 )}
                 {list.ranked && (
                   <span
@@ -110,12 +113,12 @@ export function FilmListScreen({
                 {viewer === 'visitor' ? (
                   filmYear(item)
                 ) : (
-                  <a
+                  <AppLink
                     href={filmPath(item.film)}
                     className="tap-target text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
                   >
                     {filmYear(item)}
-                  </a>
+                  </AppLink>
                 )}
               </h2>
               {item.note !== null && (
@@ -159,7 +162,7 @@ function ListActions({
 }) {
   if (viewer === 'owner')
     return (
-      <a
+      <AppLink
         href={listEditorPath(id)}
         className={buttonClass({
           variant: 'secondary',
@@ -167,21 +170,19 @@ function ListActions({
         })}
       >
         {FILM_LIST.edit}
-      </a>
+      </AppLink>
     )
   if (viewer === 'visitor') return null
   return (
-    <form
-      method="post"
-      action={LIST_ACTIONS.clone}
+    <MutationForm
+      submit={() => cloneList({ data: { id } })}
       className="flex flex-col items-start gap-1.5 font-ui"
     >
-      <input type="hidden" name="id" value={id} />
       <button type="submit" className={buttonClass({ variant: 'secondary' })}>
         {FILM_LIST.clone}
       </button>
       <span className="text-caption text-fg-2">{FILM_LIST.cloneLead}</span>
-    </form>
+    </MutationForm>
   )
 }
 

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { QueryClientContext, useQuery } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import {
@@ -66,12 +67,12 @@ export function FilmViewSheet({
       size="tall"
       title={FILM_PAGE.sheetTitle[shown]}
       action={
-        <a
+        <AppLink
           href={titlePath(id, shown)}
           className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
         >
           {FILM_PAGE.openPage}
-        </a>
+        </AppLink>
       }
     >
       <div ref={nameClicks(() => ({ film: id }))}>

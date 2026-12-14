@@ -35,6 +35,7 @@ export function CommentModeration({
       <FlagDialog target={target} subject={subject} back={back} />
       {owner.admin && !said.hidden && (
         <ModerationDialog
+          values={{ acao: 'ocultar-item', alvo: target }}
           open={hide.open}
           title={hide.title(subject)}
           lead={hide.lead}
@@ -43,8 +44,6 @@ export function CommentModeration({
           sending={hide.sending}
           danger
         >
-          <input type="hidden" name="acao" value="ocultar-item" />
-          <input type="hidden" name="alvo" value={target} />
           <Choices
             legend={hide.reason}
             name="motivo"

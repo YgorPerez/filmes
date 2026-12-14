@@ -1,3 +1,5 @@
+import { rateInput } from '#/content/taste-inputs'
+import { command, submitted } from '../../test/domain-command'
 // The rating screen (#144) on the real engine fixture: the Fila de Notas the
 // page shows, and "Pronto", which writes the draft's Notas in one go.
 import { makeEngine } from '@filmes/engine'
@@ -22,11 +24,9 @@ const TEO: Rater = { person: 'teo', name: 'Teo', email: 'teo@example.org' }
 const ORIGIN = 'http://localhost'
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/notas/enviar`, {
-    method: 'POST',
-    body,
+  const body = new URLSearchParams(fields)
+  return command(rateInput, {
+    fields: body,
     headers: { origin },
   })
 }
@@ -162,8 +162,8 @@ describe('Pronto', () => {
       ),
     )
 
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/meu-gosto/notas?feito=2')
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe('/meu-gosto/notas?feito=2')
     const file = readFileSync(join(fixture.data, 'people', 'teo.md'), 'utf8')
     expect(file).toContain('Pequenos Milagres')
     expect(file).toContain('Deserto Branco')
@@ -187,8 +187,8 @@ describe('Pronto', () => {
       ),
     )
 
-    expect(unknown.headers.get('Location')).toBe('/meu-gosto/notas?erro=alvo')
-    expect(nobody.headers.get('Location')).toBe('/entrar')
+    expect(unknown.to).toBe('/meu-gosto/notas?erro=alvo')
+    expect(nobody.to).toBe('/entrar')
     expect(elsewhere.status).toBe(403)
   })
 
@@ -199,16 +199,16 @@ describe('Pronto', () => {
       rateAction(post({}), TEO, r, ORIGIN),
     )
 
-    expect(empty.headers.get('Location')).toBe('/meu-gosto/notas?erro=pedido')
+    expect(empty.to).toBe('/meu-gosto/notas?erro=pedido')
   })
 })
 
 describe('the form of Pronto', () => {
   it('reads one Nota of 1 to 10 per film', () => {
-    const form = new FormData()
+    const form = new URLSearchParams()
     form.set('nota.tt9000601', '8')
     form.set('nota.tt9000701', ' 10 ')
-    expect(parseRatings(form)).toEqual([
+    expect(parseRatings(submitted(rateInput, form))).toEqual([
       { film: 'tt9000601', rating: 8 },
       { film: 'tt9000701', rating: 10 },
     ])
@@ -216,9 +216,8 @@ describe('the form of Pronto', () => {
 
   it('refuses none, a Nota off the scale, and a field that is not a film', () => {
     const of = (fields: Record<string, string>) => {
-      const form = new FormData()
-      for (const [name, value] of Object.entries(fields)) form.set(name, value)
-      return parseRatings(form)
+      const form = new URLSearchParams(fields)
+      return parseRatings(submitted(rateInput, form))
     }
     expect(of({})).toBeNull()
     expect(of({ 'nota.tt9000601': '11' })).toBeNull()

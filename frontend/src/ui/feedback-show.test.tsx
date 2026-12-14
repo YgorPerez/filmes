@@ -2,6 +2,7 @@
 // The Contar of a Sessão of séries (#523): it asks up to which episode
 // they watched, starting at the one the night starts at, and says série
 // and episódio where it says film.
+import { feedbackActionInput } from '#/content/billboard-input'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
@@ -57,10 +58,12 @@ const PAGE: FeedbackPage = {
 
 const posted = () =>
   parseFeedback(
-    new FormData(
-      screen.getByRole('form', {
-        name: FEEDBACK.form.label,
-      }) as HTMLFormElement,
+    feedbackActionInput.read(
+      new FormData(
+        screen.getByRole('form', {
+          name: FEEDBACK.form.label,
+        }) as HTMLFormElement,
+      ),
     ),
   )
 

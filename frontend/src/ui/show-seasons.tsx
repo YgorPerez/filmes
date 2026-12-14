@@ -1,10 +1,11 @@
+import { showActionSubmit } from '#/content/catalog-mutations'
 import type { FilmPage, PageEpisode, ShowPageProgress } from '@filmes/engine'
 import type { ShowDone } from '#/content/show-progress'
 import { SEASONS_ANCHOR, SHOW_MARK_PATH } from '#/content/show-progress'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { PostForm } from './post-form'
-import { ShowDoneStatus, ShowFormFields } from './show-progress'
+import { ValidatedForm } from './post-form'
+import { ShowDoneStatus } from './show-progress'
 import { personTarget } from './show-form-target'
 import { SHOW_SEASONS } from './show-seasons.copy'
 import { BusyLabel } from './ds/busy-label'
@@ -58,17 +59,18 @@ function MarkUpTo({
   inMenu?: boolean
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={showActionSubmit}
+      values={{
+        ...personTarget(person, 'titulo').fields,
+        serie: page.id,
+        ate: episode.episode,
+      }}
       action={SHOW_MARK_PATH}
       className={inMenu ? undefined : 'shrink-0'}
     >
       {(busy) => (
         <>
-          <ShowFormFields
-            target={personTarget(person, 'titulo')}
-            show={page.id}
-          />
-          <input type="hidden" name="ate" value={episode.episode} />
           <button
             type="submit"
             disabled={busy}
@@ -83,7 +85,7 @@ function MarkUpTo({
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

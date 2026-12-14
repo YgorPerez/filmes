@@ -1,3 +1,5 @@
+import { guestImportSubmit } from '#/content/imports-mutations'
+import { importActionSubmit } from '#/content/imports-mutations'
 import { useId, useState } from 'react'
 import type { PreviewRow } from '@filmes/engine'
 import {
@@ -17,7 +19,7 @@ import { FieldLabel } from './ds/field-label'
 import { FilePicker } from './ds/file-picker'
 import { FilmTitle } from './ds/film-title'
 import { Option } from './ds/option'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { StatTile } from './ds/stat-tile'
 import { Alert, Section, Submit } from './person-parts'
 import { Button } from './ds/button'
@@ -142,7 +144,9 @@ export function CsvMapper({
   const film = state.columns.imdb !== '' || state.columns.title !== ''
   return (
     <Section id="outro-csv" title={COPY.title} lead={COPY.lead} plain={plain}>
-      <PostForm
+      <ValidatedForm
+        submit={action ? guestImportSubmit : importActionSubmit}
+        values={{ acao: 'csv' }}
         action={target}
         upload
         label={COPY.title}
@@ -150,7 +154,6 @@ export function CsvMapper({
       >
         {(busy) => (
           <>
-            <input type="hidden" name="acao" value="csv" />
             <FilePicker
               name="arquivo"
               label={COPY.file}
@@ -193,7 +196,7 @@ export function CsvMapper({
             )}
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </Section>
   )
 }

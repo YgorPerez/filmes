@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type {
   CastMember,
   DetailEntity,
@@ -74,12 +75,12 @@ function People({ list }: { list: ReadonlyArray<DetailEntity> }) {
     <span key={person.id || person.name}>
       <span className={person.id ? 'whitespace-nowrap' : undefined}>
         {person.id ? (
-          <a
+          <AppLink
             href={personHref(person.id)}
             className={`${PERSON_LINK} whitespace-normal`}
           >
             {person.name}
-          </a>
+          </AppLink>
         ) : (
           person.name
         )}
@@ -189,12 +190,12 @@ function CastItem({ member }: { member: CastMember }) {
     <CarouselItem className="w-22">
       <div className="flex flex-col items-center gap-2xs text-center">
         {member.id ? (
-          <a
+          <AppLink
             href={personHref(member.id)}
             className="flex flex-col items-center gap-2xs rounded-cover hover:underline"
           >
             {body}
-          </a>
+          </AppLink>
         ) : (
           body
         )}

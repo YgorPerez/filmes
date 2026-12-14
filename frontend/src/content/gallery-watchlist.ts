@@ -1,3 +1,4 @@
+import type { ToggleWatchlistInput } from '#/content/catalog-inputs'
 // The Galeria's "Quero ver" (#566, map #452): the toggle in a poster's menu
 // posts to `GALLERY_WATCHLIST` the film (`filme`) and whether it goes on
 // her Lista do filmes (`lista`: `sim` or `nao`), and gets JSON back
@@ -27,9 +28,11 @@ export type WatchlistAnswer =
   | { readonly error: WatchlistRefusal }
 
 /** The toggle's form, or null for one the page never sends. */
-export function parseWatchlist(form: FormData): WatchlistRequest | null {
-  const film = form.get('filme')
-  const on = form.get('lista')
+export function parseWatchlist(
+  form: ToggleWatchlistInput,
+): WatchlistRequest | null {
+  const film = form.film
+  const on = form.on
   if (typeof film !== 'string' || !/^tt\d+$/.test(film)) return null
   if (on !== 'sim' && on !== 'nao') return null
   return { film, on: on === 'sim' }

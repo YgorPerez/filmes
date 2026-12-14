@@ -242,6 +242,7 @@ function sagaAnswer(
 /** The opened saga in its sheet, with the marks it keeps. */
 function OpenedSaga({
   saga,
+  guest,
   action,
   name,
   stayOnPage,
@@ -250,6 +251,7 @@ function OpenedSaga({
   onPending,
 }: {
   saga: SagaChoice
+  guest?: boolean
   action: string
   name?: string
   stayOnPage: boolean
@@ -268,6 +270,7 @@ function OpenedSaga({
     <PostAnswers onAnswer={answer}>
       <SagaSheet
         saga={saga}
+        guest={guest}
         action={action}
         name={name}
         onClose={onClose}
@@ -283,6 +286,7 @@ type SagaPickerProps = {
   loading?: boolean
   readers: SagaReaders
   /** Where "Pronto" posts. */
+  guest?: boolean
   action: string
   name?: string
   stayOnPage?: boolean
@@ -298,6 +302,7 @@ export function SagaPicker({
   sagas,
   loading = false,
   readers,
+  guest,
   action,
   name,
   stayOnPage = false,
@@ -325,6 +330,7 @@ export function SagaPicker({
         <OpenedSaga
           key={chosen.chosen.id}
           saga={chosen.chosen}
+          guest={guest}
           action={action}
           name={name}
           stayOnPage={stayOnPage}

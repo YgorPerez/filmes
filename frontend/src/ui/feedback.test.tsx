@@ -2,6 +2,7 @@
 // The Feedback form as the Dono fills it, one test per kind of reaction:
 // what it posts is what the server reads (`parseFeedback`, the same reader
 // the route uses).
+import { feedbackActionInput } from '#/content/billboard-input'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
@@ -62,7 +63,7 @@ const posted = (form: HTMLElement) => {
   expect(new URL(element.action).pathname).toBe(
     '/feedback/2026-11-20-iara-quim/enviar',
   )
-  return parseFeedback(new FormData(element))
+  return parseFeedback(feedbackActionInput.read(new FormData(element)))
 }
 
 /** Her Nota on the 1 to 10 (#272). */
@@ -274,7 +275,7 @@ describe('parseFeedback correcting (#344)', () => {
     const form = (fields: Record<string, string>) => {
       const data = new FormData()
       for (const [name, value] of Object.entries(fields)) data.set(name, value)
-      return parseFeedback(data)
+      return parseFeedback(feedbackActionInput.read(data))
     }
     expect(form({ filme: 'nada', corrigir: 'sim' })).toEqual({
       ok: { film: null, reactions: [], correct: true },
@@ -289,7 +290,7 @@ describe('parseFeedback', () => {
   const form = (fields: Record<string, string>) => {
     const data = new FormData()
     for (const [name, value] of Object.entries(fields)) data.set(name, value)
-    return parseFeedback(data)
+    return parseFeedback(feedbackActionInput.read(data))
   }
 
   it.each<Record<string, string>>([

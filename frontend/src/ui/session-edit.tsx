@@ -1,3 +1,5 @@
+import { sessionEditSubmit } from '#/content/session-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   sessionEditBack,
   sessionEditPath,
@@ -9,7 +11,7 @@ import { useCallback, useState, type FormEvent, type ReactNode } from 'react'
 import { usePanel } from './dj-panel'
 import { chipMoods } from './dj-panel-moods'
 import { SessionFrame } from './session-frame'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import {
   ACTION_BAR,
   STEP_FORM,
@@ -192,9 +194,11 @@ function SessionEditForm({
   const { redoing, onSubmit } = useRedoing()
   const { data, start, listen, read } = useFormData()
   return (
-    <form
+    <MutationForm
+      submit={sessionEditSubmit}
+      values={{ passo: flow.screen, 'presentes-campo': 'sim' }}
       ref={start}
-      method="post"
+
       action={`${path}/enviar`}
       aria-label={SESSION_EDIT.label}
       className={STEP_FORM}
@@ -210,9 +214,9 @@ function SessionEditForm({
       {refusal && <Alert>{SESSION_EDIT.refusals[refusal]}</Alert>}
       {/* The step she posts from: "Salvar como Programa" comes back to it
           (#1504). */}
-      <input type="hidden" name="passo" value={flow.screen} />
+
       {/* The Presentes too (#548): a field with nobody checked is refused. */}
-      <input type="hidden" name="presentes-campo" value="sim" />
+
       <EditFields
         page={childShown(page)}
         refusal={refusal}
@@ -222,7 +226,7 @@ function SessionEditForm({
         redoing={redoing}
         flow={flow}
       />
-    </form>
+    </MutationForm>
   )
 }
 

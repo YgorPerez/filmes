@@ -19,7 +19,7 @@ export const refusalOn =
   }
 
 /** `refused`: the refusal to show, from the page's URL first, then from
- * the last answer. `onAnswer` is `useFetchForm`'s: true when `to` is a
+ * the last answer. `onAnswer` is `useMutationSubmit`'s: true when `to` is a
  * refusal (`readRefusal` gives it, `refusalOn` makes one), which then
  * shows here and in no new page; anything else clears it. `alert` goes on
  * the alert's box; `refusals`, how many came back by `fetch`. */

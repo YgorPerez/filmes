@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { CurrentRating, FilmCard } from '@filmes/engine'
 import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
 import { DIARY_PATH, MY_TASTE } from '#/content/paths'
@@ -92,9 +93,9 @@ export function DiaryScreen({
           >
             <p className="text-meta text-ink-2">
               {DIARY.imported.before}
-              <a href={MY_TASTE} className="underline underline-offset-3">
+              <AppLink href={MY_TASTE} className="underline underline-offset-3">
                 {DIARY.imported.link}
-              </a>
+              </AppLink>
               {DIARY.imported.after}
             </p>
             <DiaryList
@@ -129,12 +130,12 @@ function Register({
         lead={DIARY.registerLead}
       >
         <DiaryEntryForm film={{ id: film.id, title }} current={current} />
-        <a
+        <AppLink
           href={DIARY_PATH}
           className="inline-flex min-h-11 items-center self-start text-link text-ink-2 underline underline-offset-3"
         >
           {DIARY.otherFilm}
-        </a>
+        </AppLink>
       </Section>
     </div>
   )

@@ -1,3 +1,5 @@
+import { linkSagaSubmit } from '#/content/taste-mutations'
+import { ownerSagaSubmit } from '#/content/taste-mutations'
 import { useState } from 'react'
 import type { SagaChoice, SagaFilmRow } from '#/content/sagas'
 import { Button } from './ds/button'
@@ -5,7 +7,7 @@ import { CHOSEN_PRESSED } from './ds/chosen'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Sheet } from './ds/sheet'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { Alert } from './ds/status'
 import { BusyLabel } from './ds/busy-label'
 import { RatingScale } from './rating-scale'
@@ -259,28 +261,6 @@ function RateStep({
   )
 }
 
-/** The fields Gravar posts: the saga, each marked film and its Nota. */
-function Fields({ saga, marks }: { saga: SagaChoice; marks: Marks }) {
-  return (
-    <>
-      <input type="hidden" name="saga" value={saga.id} />
-      {marks.marked.map((film) => (
-        <input key={film.id} type="hidden" name="filme" value={film.id} />
-      ))}
-      {marks.marked.map((film) =>
-        marks.ratings[film.id] === undefined ? null : (
-          <input
-            key={`nota-${film.id}`}
-            type="hidden"
-            name={`nota-${film.id}`}
-            value={marks.ratings[film.id]}
-          />
-        ),
-      )}
-    </>
-  )
-}
-
 /** The sheet's foot: "Próximo" on step 1; "Gravar" (or "Gravar sem
  * notas") and the way back on step 2. */
 function Foot({
@@ -327,6 +307,7 @@ type SagaSheetProps = {
   saga: SagaChoice
   onClose: () => void
   /** Where Gravar posts. */
+  guest?: boolean
   action: string
   /** Whose taste, when it is not hers. */
   name?: string
@@ -338,6 +319,7 @@ type SagaSheetProps = {
 export function SagaSheet({
   saga,
   onClose,
+  guest,
   action,
   name,
   saveFailed,
@@ -347,7 +329,18 @@ export function SagaSheet({
   const [at, setAt] = useState(0)
   const ended = step === 2 && at >= marks.marked.length
   return (
-    <PostForm action={action} label={saga.label}>
+    <ValidatedForm
+      submit={guest ? linkSagaSubmit : ownerSagaSubmit}
+      values={{
+        saga: saga.id,
+        filme: marks.marked.map((f) => f.id),
+        ...Object.fromEntries(
+          marks.marked.map((f) => [`nota-${f.id}`, marks.ratings[f.id]]),
+        ),
+      }}
+      action={action}
+      label={saga.label}
+    >
       {(busy) => (
         <Sheet
           open
@@ -369,7 +362,6 @@ export function SagaSheet({
             />
           }
         >
-          <Fields saga={saga} marks={marks} />
           {step === 1 ? (
             <SeenStep saga={saga} marks={marks} name={name} />
           ) : (
@@ -392,6 +384,6 @@ export function SagaSheet({
           )}
         </Sheet>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { StaleSession } from '@filmes/engine'
 import { PENDING_FEEDBACK_PATH, feedbackPath } from '#/content/session-paths'
 import { STALE_SESSIONS } from './stale-sessions.copy'
@@ -27,12 +28,12 @@ export function StaleLine({
       {one
         ? title(first.tonight?.title ?? null, first.date, today)
         : line.count(sessions.length)}{' '}
-      <a
+      <AppLink
         href={one ? feedbackPath(first.id) : PENDING_FEEDBACK_PATH}
         className={LINK}
       >
         {one ? line.tell : line.all}
-      </a>
+      </AppLink>
     </p>
   )
 }

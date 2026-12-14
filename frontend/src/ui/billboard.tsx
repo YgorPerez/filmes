@@ -1,3 +1,5 @@
+import { replySubmit } from '#/content/billboard-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type {
   Billboard as BillboardModel,
   BillboardLine,
@@ -318,14 +320,14 @@ function ReplyForm({
   children: ReactNode
 }) {
   return (
-    <form
-      method="post"
+    <MutationForm
+      submit={replySubmit}
+      values={{ texto: text, acrescentar: addition }}
+
       action={action}
       onSubmit={onSubmit}
       aria-label={BILLBOARD.label}
     >
-      <input type="hidden" name="texto" value={text} />
-      <input type="hidden" name="acrescentar" value={addition} />
       {busy === undefined ? (
         children
       ) : (
@@ -333,7 +335,7 @@ function ReplyForm({
           {children}
         </fieldset>
       )}
-    </form>
+    </MutationForm>
   )
 }
 

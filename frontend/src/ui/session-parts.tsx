@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
 import { InlineIcon as Icon } from './ds/icons'
@@ -66,13 +67,13 @@ export function NewSessionLink({
   quiet?: boolean
 }) {
   return (
-    <a
+    <AppLink
       href="/sessoes/nova"
       className={buttonVariants({ variant: quiet ? 'option' : 'primary' })}
     >
       <Icon name="plus" className="size-[18px]" />
       {children}
-    </a>
+    </AppLink>
   )
 }
 

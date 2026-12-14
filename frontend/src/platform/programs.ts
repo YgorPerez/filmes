@@ -1,3 +1,13 @@
+import type { ProgramsInput, ProgramsCommand } from '#/content/taste-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  rejected,
+  failureOf,
+} from './form-post'
 // A Dono's own Programas on the web (#635, the engine's #634): saved from
 // the session forms ("Salvar como Programa": `saveProgramFrom`, which
 // `sessions.ts` calls), listed on Meu gosto with the fixed ones, edited or
@@ -18,8 +28,6 @@ import {
   type Outcome,
   type PresetFields,
 } from '@filmes/engine'
-import { field } from '#/content/form-fields'
-import { parseHouseholdDefaults } from '#/content/household-defaults'
 import {
   parseProgramAction,
   programsBack,
@@ -31,10 +39,10 @@ import type { SessionRequestEditForm } from '#/content/session-request'
 import { appEngine, logEngineError } from './engine'
 import {
   defaultsChoices,
+  parseHouseholdDefaults,
   householdDefaultsFromEngine,
   type DefaultsChoices,
 } from './household-defaults'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { ownerAuthor } from './people'
 
@@ -133,14 +141,14 @@ function programRefusalOf(outcome: { output: ErrorOutput }): ProgramAnswer {
  * the name in `programa-nome`: what the engine answered, as the form's
  * refusal, or null once saved. */
 export async function saveProgramFrom(
-  form: FormData,
+  name: string,
   fields: SessionRequestEditForm,
   owner: Owner,
   programs: Programs,
 ): Promise<ProgramAnswer | null> {
   const saved = await programs.save(
     {
-      name: field(form, 'programa-nome') ?? '',
+      name,
       fields: presetFieldsOf(fields),
     },
     owner,
@@ -154,7 +162,7 @@ export async function saveProgramFrom(
  * false`, which only a session form saves). */
 async function edit(
   action: Extract<ProgramAction, { kind: 'edit' }>,
-  form: FormData,
+  form: ProgramsInput,
   owner: Owner,
   programs: Programs,
 ): Promise<ProgramAnswer> {
@@ -179,7 +187,7 @@ async function edit(
 
 async function answerOf(
   action: ProgramAction,
-  form: FormData,
+  form: ProgramsInput,
   owner: Owner,
   programs: Programs,
 ): Promise<ProgramAnswer> {
@@ -196,17 +204,19 @@ async function answerOf(
  * goes back to Meu gosto saying how it went (`?programa=`). Only a Dono,
  * and only a form of this site. */
 export async function programsAction(
-  request: Request,
+  request: ProgramsCommand,
   owner: Owner | null,
   programs: Programs,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.data
   const action = parseProgramAction(form)
-  if (action === null) return new Response('Pedido inválido', { status: 400 })
-  return seeOther(programsBack(await answerOf(action, form, poster, programs)))
+  if (action === null) return rejected('Pedido inválido', 400)
+  return destination(
+    programsBack(await answerOf(action, form, poster, programs)),
+  )
 }
 
 /** Meu gosto's "Programas": the ones she sees, whether she changed a
@@ -254,7 +264,7 @@ export const appMyPrograms = (viewer: string) => {
 }
 
 /** Meu gosto's Programas route for the app. */
-export const servePrograms = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const servePrograms = async (request: ProgramsCommand) => {
+  const { owner, origin } = await identity(request.http)
   return programsAction(request, owner, appPrograms(), origin)
 }

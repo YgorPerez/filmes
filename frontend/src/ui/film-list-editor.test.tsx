@@ -59,13 +59,23 @@ const LIST: FilmListJson = {
   ],
 }
 
-/** The films the form posts, in order, with their notes. */
+const { save } = vi.hoisted(() => ({
+  save: vi.fn<
+    (args: {
+      data: import('#/content/list-mutations').ListEdit
+    }) => Promise<object>
+  >(),
+}))
+vi.mock('#/content/list-mutations', async (original) => ({
+  ...(await original<typeof import('#/content/list-mutations')>()),
+  saveList: save,
+}))
+
 const posted = (container: HTMLElement) => {
-  const form = container.querySelector<HTMLFormElement>(
-    'form[action="/lista/salvar"]',
-  )!
-  const data = new FormData(form)
-  return data.getAll('filme').map((film, i) => [film, data.getAll('nota')[i]])
+  save.mockReturnValueOnce(new Promise(() => {}))
+  fireEvent.submit(container.querySelector('form')!)
+  const { data } = save.mock.lastCall![0]
+  return data.items.map(({ film, note }) => [film, note])
 }
 
 it('takes a film out, edits a note and numbers only a numbered Lista', async () => {
@@ -99,9 +109,7 @@ it('takes a film out, edits a note and numbers only a numbered Lista', async () 
     ['tt9000101', 'O mar.'],
     ['tt9000103', 'Festa.'],
   ])
-  const form = new FormData(
-    container.querySelector<HTMLFormElement>('form[action="/lista/salvar"]')!,
-  )
+  const form = new FormData(container.querySelector<HTMLFormElement>('form')!)
   expect([form.get('numerada'), form.get('visibilidade')]).toEqual([
     null,
     'publica',
@@ -222,7 +230,7 @@ it('says a refusal, and deletes in a second step', () => {
     name: 'Excluir de vez',
     hidden: true,
   })
-  expect(remove.closest('form')?.getAttribute('action')).toBe('/lista/excluir')
+  expect(remove.closest('form')?.querySelector('[name=titulo]')).toBeNull()
   expect(
     screen
       .getByRole('link', { name: 'Ver como os outros veem' })
@@ -261,9 +269,7 @@ it('asks before leaving with changes not saved, but not for a search nor Salvar 
   expect(leave()).toBe(true)
   expect(onUnsaved).toHaveBeenLastCalledWith(true)
 
-  const form = container.querySelector<HTMLFormElement>(
-    'form[action="/lista/salvar"]',
-  )!
+  const form = container.querySelector<HTMLFormElement>('form')!
   form.addEventListener('submit', (event) => event.preventDefault())
   fireEvent.submit(form)
   expect(leave()).toBe(false)

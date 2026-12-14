@@ -30,15 +30,12 @@ import {
   type WatchProviders,
   type YamlMapping,
 } from '@filmes/engine'
-import { field } from '#/content/form-fields'
 import {
   sessionLinkPath,
-  sessionLinkSearch,
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { openAuthDatabase } from './auth-database'
 import { linkWanted, type WantedList } from './household-list-wanted'
-import { fromThisSite } from './same-site'
 import { attendeeSlugs } from './session-fields'
 
 /** A Presente as the link shows her: her colour and initial are the
@@ -552,22 +549,7 @@ const shelfOf = (front: YamlMapping): string[] => requestLabelParts(front, null)
  * not said to the child herself, who reads the link (#1222). */
 const CHILD_PART = /^(com criança|sem limite de idade)/u
 
-/** Revalidate the capability and current Presentes before returning any data.
- * The anonymous view receives an explicit projection of the Session.
- * `viewer` is the logged-in Dono's Pessoa, or null: the opener is chosen
- * only when she is the one logged in (her Cartaz's Votar, #376), so the
- * link alone never votes as her. */
-export async function resolveSessionLink(
-  search: SessionLinkSearch,
-  engine: Engine,
-  database: string,
-  viewer: string | null,
-): Promise<SessionLinkView | null> {
-  const sessao = signedSession(search, database)
-  if (sessao === null) return null
-  const { presente } = search
-  const front = await openSession(engine, sessao)
-  if (!front) return null
+async function linkAttendees(front: YamlMapping, engine: Engine) {
   const [people, ages] = await Promise.all([
     engine.run(readPeople),
     engine.run(childAges),
@@ -592,6 +574,28 @@ export async function resolveSessionLink(
     ...(guests.has(slug) && { guest: true }),
     ...(children.has(slug) && { child: true as const }),
   }))
+  return { owner, names, attendees }
+}
+
+/** Revalidate the capability and current Presentes before returning any data.
+ * The anonymous view receives an explicit projection of the Session.
+ * `viewer` is the logged-in Dono's Pessoa, or null: the opener is chosen
+ * only when she is the one logged in (her Cartaz's Votar, #376), so the
+ * link alone never votes as her. */
+export async function resolveSessionLink(
+  search: SessionLinkSearch,
+  engine: Engine,
+  database: string,
+  viewer: string | null,
+): Promise<SessionLinkView | null> {
+  const sessao = signedSession(search, database)
+  if (sessao === null) return null
+  const { presente } = search
+  const front = await openSession(engine, sessao)
+  if (!front) return null
+  const group = await linkAttendees(front, engine)
+  if (!group) return null
+  const { owner, names, attendees } = group
   const selected =
     attendees.find(
       (p) => p.person === presente && (!p.owner || p.person === viewer),
@@ -625,22 +629,4 @@ export async function resolveSessionLink(
         }
       : { films: [], left: { no: [], seen: [] }, questions: 0 }),
   }
-}
-
-/** A form posted from the link with its Presente: 403 from another site,
- * else the form and the link's address it names (still unchecked; the
- * caller revalidates it with `resolveSessionLink`). */
-export async function linkPost(
-  request: Request,
-  origin: string | undefined,
-): Promise<Response | { form: FormData; search: SessionLinkSearch }> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const form = await request.formData()
-  const search = sessionLinkSearch({
-    sessao: field(form, 'sessao'),
-    chave: field(form, 'chave'),
-    presente: field(form, 'presente'),
-  })
-  return { form, search }
 }

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { SeenSaid } from '#/content/gallery-seen'
 import type { GalleryFilm } from '#/platform/gallery'
 import { GALLERY } from './gallery.copy'
@@ -9,7 +10,7 @@ import { Poster } from './ds/poster'
 import { PredictedFact } from './ds/poster-card'
 import { closeOnOutside } from './ds/dismiss'
 import { RatingStrip } from './rating-strip'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import { useRef, useState } from 'react'
 import { useFilmLinkClick } from './film-view-sheet'
 
@@ -203,9 +204,9 @@ function Actions({ film, n, list, nominate }: ActionsProps) {
               }
             />
           )}
-          <a href={filmPath(film.id)} className={MENU_ROW}>
+          <AppLink href={filmPath(film.id)} className={MENU_ROW}>
             {GALLERY.openFilm}
-          </a>
+          </AppLink>
         </div>
       )}
     </details>
@@ -322,7 +323,7 @@ export function GalleryPoster({
       id={anchor}
       className="flex h-full min-w-0 flex-col font-ui text-fg min-[560px]:relative"
     >
-      <a
+      <AppLink
         href={filmPath(film.id)}
         onClick={onOpen}
         aria-label={GALLERY.poster(film.title, film.year)}
@@ -359,7 +360,7 @@ export function GalleryPoster({
             />
           </span>
         )}
-      </a>
+      </AppLink>
       <Row
         film={film}
         n={n}

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
 import { followerViewPath } from '#/content/paths'
@@ -153,9 +154,12 @@ function PlacesRow({
       <ul className="-ml-2 flex flex-wrap gap-x-2">
         {items.map((item) => (
           <li key={item.href}>
-            <a href={item.href} className={buttonClass({ variant: 'quiet' })}>
+            <AppLink
+              href={item.href}
+              className={buttonClass({ variant: 'quiet' })}
+            >
               {item.label}
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>

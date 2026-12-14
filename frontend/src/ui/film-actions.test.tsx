@@ -41,10 +41,7 @@ describe('FilmLead', () => {
     render(<FilmScreen page={FILM_PAGE_UNSEEN} />)
     const want = leadButton()
     expect(want.textContent).toBe(FILM_ACTIONS.want)
-    expect(
-      want.closest('form')?.querySelector<HTMLInputElement>('[name=acao]')
-        ?.value,
-    ).toBe('quero-ver')
+    expect(new FormData(want.closest('form')!).get('acao')).toBe('quero-ver')
     expect(
       you().getByRole('link', { name: FILM_ACTIONS.logDiary }),
     ).toHaveProperty('href', expect.stringContaining('/diario?filme='))
@@ -98,10 +95,9 @@ describe('FilmActions', () => {
     ).toHaveLength(1)
     expect(leadButton().textContent).toBe(FILM_ACTIONS.similar.film)
     const off = part.getByRole('button', { name: FILM_ACTIONS.unwant })
-    expect(
-      off.closest('form')?.querySelector<HTMLInputElement>('[name=acao]')
-        ?.value,
-    ).toBe('tirar-da-lista')
+    expect(new FormData(off.closest('form')!).get('acao')).toBe(
+      'tirar-da-lista',
+    )
   })
 
   it('says seen with a Nota only: no Vi sem nota, no reveria, no Nunca mais (#1542)', () => {
@@ -146,10 +142,7 @@ describe('FilmActions, second part', () => {
       name: FILM_ACTIONS.veto,
       hidden: true,
     })
-    expect(
-      veto.closest('form')?.querySelector<HTMLInputElement>('[name=acao]')
-        ?.value,
-    ).toBe('vetar')
+    expect(new FormData(veto.closest('form')!).get('acao')).toBe('vetar')
     expect(
       screen.getAllByRole('button', { name: FILM_ACTIONS.veto, hidden: true }),
     ).toHaveLength(1)

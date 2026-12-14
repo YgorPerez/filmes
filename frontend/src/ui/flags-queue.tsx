@@ -1,3 +1,5 @@
+import { AppLink } from './ds/button'
+import { moderationActionSubmit } from '#/content/social-mutations'
 import type { FlagView } from '@filmes/engine'
 import {
   FLAG_REASON_LABELS,
@@ -6,7 +8,7 @@ import {
 } from '#/content/moderation-form'
 import { shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { Alert, Section } from './person-parts'
 import { MODERATION, targetLabel } from './moderation.copy'
 import { BusyLabel } from './ds/busy-label'
@@ -31,12 +33,13 @@ const isProfile = (flag: FlagView) => flag.target.startsWith('profile:')
 /** One answer to the Denúncia, its own form. */
 function AnswerPost({ flag, answer }: { flag: FlagView; answer: Answer }) {
   return (
-    <PostForm action={MODERATION_ACTION}>
+    <ValidatedForm
+      submit={moderationActionSubmit}
+      values={{ acao: answer, denuncia: flag.id, voltar: '/operacoes' }}
+      action={MODERATION_ACTION}
+    >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value={answer} />
-          <input type="hidden" name="denuncia" value={flag.id} />
-          <input type="hidden" name="voltar" value="/operacoes" />
           <button
             type="submit"
             className={buttonClass({
@@ -52,7 +55,7 @@ function AnswerPost({ flag, answer }: { flag: FlagView; answer: Answer }) {
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -66,9 +69,12 @@ function FlagItem({ flag }: { flag: FlagView }) {
     >
       <div className="flex flex-wrap items-baseline justify-between gap-sm">
         {isProfile(flag) ? (
-          <a href={profilePath(flag.owner)} className="font-semibold underline">
+          <AppLink
+            href={profilePath(flag.owner)}
+            className="font-semibold underline"
+          >
             {label}
-          </a>
+          </AppLink>
         ) : (
           <span className="font-semibold">{label}</span>
         )}

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
@@ -76,12 +77,12 @@ function PushStrip({ status }: { status: PushStatus }) {
         <Icon name="alert" size={20} className="mt-px shrink-0" />
         <span>
           {SHELL.pushBanner(status.pending, status.failures)}{' '}
-          <a
+          <AppLink
             href="/operacoes#envio"
             className="font-semibold text-brand-ink underline underline-offset-3"
           >
             {SHELL.pushBannerLink}
-          </a>
+          </AppLink>
         </span>
       </p>
     </div>

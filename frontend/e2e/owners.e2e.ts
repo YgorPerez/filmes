@@ -24,6 +24,8 @@ import {
   addOwner,
   addPerson,
   callPresente,
+  pastPhoneSwipe,
+  phoneSwipe,
   engineRun,
   expect,
   expectSignedInAs,
@@ -73,7 +75,11 @@ async function openSessionWithLara(page: Page, dono: Dono) {
   await callPresente(page, 'Lara')
   await toStep(page, 'grupo')
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  await recommendNew(page)
+  // The Dono is a Presente here. React commits the dialog after the
+  // session marker has been consumed, so wait for the actual deck.
+  await recommendNew(page, { swipe: true })
+  await expect(phoneSwipe(page)).toBeVisible()
+  await pastPhoneSwipe(page)
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-lara[^/]*\?feito=aberta$/)
   return decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
@@ -238,26 +244,6 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
 // The first visit's step is "Traga o seu gosto" (#1512, #1560).
 const SKIP_TASTE = 'Pular: Traga o seu gosto'
 
-test.describe('without JavaScript', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('the setup guide accepts a plain skip POST', async ({ page }, info) => {
-    // A new account: the guide only shows before her first Sessão (#972).
-    const email = `semjs-${info.project.name}@example.org`
-    await addOwner(`Sem JS ${info.project.name}`, email)
-    await loginAs(page, email)
-    const guide = section(page, 'Para começar')
-    const posted = page.waitForResponse((response) =>
-      response.url().endsWith('/inicio/pular'),
-    )
-    await guide.getByRole('button', { name: SKIP_TASTE }).click()
-    expect((await posted).status()).toBe(303)
-    // With no Nota, the connector waits (#1109): nothing is left to guide.
-    await expect(guide).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
-  })
-})
-
 test('a new Dono sees the setup guide, and a skipped step stays skipped', async ({
   page,
 }, info) => {
@@ -281,18 +267,12 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
     root.dataset.setupGuide = 'open'
   })
   const { promise, resolve } = Promise.withResolvers<void>()
-  await page.route(
-    '**/inicio/pular',
-    async (route) => {
-      if (route.request().isNavigationRequest()) return route.continue()
-      await promise
-      await route.continue()
-    },
-    { times: 1 },
-  )
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await promise
+    await route.continue()
+  })
   const skip = guide.getByRole('button', { name: SKIP_TASTE })
-  // Before hydration the click posts the form itself, a page load with no
-  // "Pulando…" (#1346).
   await reactHydrated(skip)
   try {
     await skip.click()
@@ -352,6 +332,7 @@ test('the admin gives a Pessoa access and takes it away', async ({
   const access = section(page, 'Acesso')
   await expect(access).toContainText('Sem acesso.')
   await snap(page, info, 'access-none')
+  await reactHydrated(access.getByLabel('E-mail do Google'))
   await access.getByLabel('E-mail do Google').fill('odete@example.org')
   await access.getByRole('button', { name: 'Dar acesso' }).click()
   await expect(notice(page)).toContainText('Acesso dado')

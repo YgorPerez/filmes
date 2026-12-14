@@ -1,3 +1,8 @@
+import {
+  phoneVotesMutation,
+  tonightMutation,
+} from '#/content/billboard-mutations'
+
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { createFileRoute, notFound, useRouter } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useState } from 'react'
@@ -20,8 +25,7 @@ import { SessionScreen } from '#/ui/sessions'
 import { sessionNoteQuery, surpriseQuery } from '#/ui/session-queries'
 import type { Surprise } from '#/ui/session-surprise'
 import { pendingShape } from '#/ui/page-pending'
-import { phoneVotesPath, readPhoneDeal } from '#/content/phone-swipe'
-import { sessionPath } from '#/content/session-paths'
+import { readPhoneDeal } from '#/content/phone-swipe'
 import {
   forgetPhoneAsk,
   onOpenVoting,
@@ -61,7 +65,7 @@ export const Route = createFileRoute('/_owner/sessoes/$sessao/')({
   // note, or a draw, changes only them, and the Cartaz stays on screen
   // while the screen reads them (`session-queries.ts`, #1041).
   loaderDeps: ({ search }) => ({ editar: search.editar }),
-  // A post loads the page again itself, once (`useFetchForm`). A Sessão
+  // A post loads the page again itself, once (`useMutationSubmit`). A Sessão
   // that does not exist is the 404 (status and page), not a page that
   // says so.
   loader: async ({ params, deps, location, context: { queryClient } }) => {
@@ -197,47 +201,17 @@ function SessionRoute() {
   )
 }
 
-/** One turn's answers to `/sessoes/<id>/escolher`, as the link's deck
- * posts them; false when they were not kept. */
+/** A hand-off can leave the page before the turn finishes. */
 async function sendTurn(session: string, post: PhonePost): Promise<boolean> {
-  const form = new FormData()
-  form.set('presente', post.person)
-  const fields = [
-    ['deck', post.deck],
-    ['sim', post.yes],
-    ['nao', post.no],
-    ['gostei', post.like],
-    ['naogostei', post.dislike],
-    ['nuncamais', post.never],
-    ['reveria', post.rewatch],
-  ] as const
-  for (const [name, films] of fields)
-    for (const film of films) form.append(name, film)
-  // A não's Desfazer and the Nada agradou? (#1586).
-  if (post.undo) form.set('desfazer', post.undo)
-  for (const mood of post.moods ?? []) form.append('pedir-clima', mood)
-  if (post.request) form.set('pedido', post.request)
-  // The hand-off does not wait for it (#1584): a reload or a link away
-  // must not drop it.
-  const sent = await fetch(phoneVotesPath(session), {
-    method: 'POST',
-    body: form,
-    keepalive: true,
+  const sent = await phoneVotesMutation({
+    data: { session, input: { ...post, moods: post.moods ?? [] } },
+    fetch: (input, init) => fetch(input, { ...init, keepalive: true }),
   }).catch(() => null)
-  return sent?.ok ?? false
+  return sent !== null && 'status' in sent && sent.status === 204
 }
 
-/** The phone's match as tonight's film (#1511), as the Cartaz's Hoje é
- * este posts it; the redirect back to the Cartaz is not followed. */
-const confirmMatch = (session: string, film: string) => {
-  const form = new FormData()
-  form.set('filme', film)
-  return fetch(`${sessionPath(session)}/hoje`, {
-    method: 'POST',
-    body: form,
-    redirect: 'manual',
-  })
-}
+const confirmMatch = (session: string, film: string) =>
+  tonightMutation({ data: { session, input: { film } } })
 
 /** The same-phone swipe over the Cartaz (#1482, #1530): right after Nova
  * Sessão opened it (`phoneAsked`), and whenever the Session's Votar asks

@@ -45,6 +45,7 @@ function GuestSagas({ link, action }: { link: Link; action: string }) {
   })
   return (
     <SagaPicker
+      guest
       sagas={best.data ?? null}
       loading={best.isPending}
       readers={sagaReaders(link)}

@@ -1,3 +1,5 @@
+import { AppLink } from './ds/button'
+import { controlValues } from './control-values'
 import type { EntityMatch, FilmMatch, FilmRef, ShowMatch } from '@filmes/engine'
 import { titlePath } from '#/content/paths'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -5,7 +7,7 @@ import { searchFieldOf } from '#/content/person-action'
 import { CATALOG_SEARCH } from './catalog-search.copy'
 import { PERSON } from './person.copy'
 import { FIELD } from './ds/field-class'
-import { useGetForm, useHydrated } from './fetch-form'
+import { useGetForm, useHydrated } from './mutation-submit'
 import { ShadcnButton as Button } from './shadcn/button'
 import {
   searchCatalog,
@@ -50,13 +52,13 @@ function LinkButton({
   children: ReactNode
 }) {
   return (
-    <a
+    <AppLink
       href={href}
       aria-label={label}
       className={formButtonClass({ variant, className: 'self-start' })}
     >
       {children}
-    </a>
+    </AppLink>
   )
 }
 
@@ -166,9 +168,12 @@ function ShowItem({ show }: { show: ShowMatch }) {
     show.year === null ? '' : ` (${show.year}–${show.endYear ?? ''})`
   return (
     <Item>
-      <a href={titlePath(show.id, 'show')} className="font-semibold underline">
+      <AppLink
+        href={titlePath(show.id, 'show')}
+        className="font-semibold underline"
+      >
         {`${show.title}${years}`}
-      </a>
+      </AppLink>
       <Meta parts={[seasons(show.seasons), votes(show.votes)]} />
     </Item>
   )
@@ -425,7 +430,10 @@ export function TargetField({
   // back, so a tap on a pill never loses the target for good.
   const before = useRef<Target | null>(null)
   return (
-    <div className={`flex flex-col ${live ? 'gap-lg' : 'gap-xl'}`}>
+    <div
+      ref={live ? controlValues({ [name]: picked?.id ?? '' }) : undefined}
+      className={`flex flex-col ${live ? 'gap-lg' : 'gap-xl'}`}
+    >
       {live ? (
         <TargetSearch
           name={name}
@@ -512,7 +520,6 @@ function TargetSearch({
   const { lines, hear } = useDescribed(describe)
   return (
     <>
-      <input type="hidden" name={name} value={picked?.id ?? ''} />
       {picked ? (
         <TargetChip
           label={label}
@@ -618,20 +625,6 @@ function TargetChip({
   )
 }
 
-/** The page's other query values, as hidden fields. */
-function Kept({
-  values,
-}: {
-  values: Readonly<Record<string, string | undefined>>
-}) {
-  return Object.entries(values).map(
-    ([name, value]) =>
-      value !== undefined && (
-        <input key={name} type="hidden" name={name} value={value} />
-      ),
-  )
-}
-
 type CatalogSearchProps = Pick & {
   action: string
   scope: CatalogScope
@@ -723,10 +716,10 @@ function PlainCatalogSearch({
         action={action}
         role="search"
         aria-label={title}
+        ref={controlValues(keep)}
         onSubmit={onSubmit}
         className="flex flex-wrap items-end gap-sm"
       >
-        <Kept values={keep} />
         <label className="flex min-w-0 flex-1 basis-[220px] flex-col gap-xs">
           <span className="font-display text-field-label">
             {label}{' '}
@@ -802,11 +795,14 @@ function LiveLookup({
   const [typed, setTyped] = useState(value ?? initial?.query ?? '')
   const [chosen, setChosen] = useState<string | null>(null)
   return (
-    <section aria-label={CATALOG_SEARCH.title} className="flex flex-col gap-lg">
-      {fill && <input type="hidden" name={name} value={chosen ?? typed} />}
-      {/* What the field holds is searched already: Enter elsewhere sends
-          the form, not a search (`searchAsked`). */}
-      <input type="hidden" name="buscado" value={typed.trim()} />
+    <section
+      ref={controlValues({
+        [name]: fill ? (chosen ?? typed) : undefined,
+        buscado: typed.trim(),
+      })}
+      aria-label={CATALOG_SEARCH.title}
+      className="flex flex-col gap-lg"
+    >
       <CatalogCombobox
         label={label}
         name={fill ? undefined : name}
@@ -859,7 +855,7 @@ function PlainLookup({
           {CATALOG_SEARCH.submit}
         </Submit>
       </div>
-      <input type="hidden" name="buscado" value={typed.trim()} />
+
       {answer && <CatalogResults answer={answer} pick={pick} pickAs={pickAs} />}
     </section>
   )
@@ -943,22 +939,13 @@ export function ChosenFilms({
   shown?: boolean
 }) {
   useFilmLabels(films, onLabel)
-  if (!shown)
-    return (
-      <input
-        type="hidden"
-        name={name}
-        value={films.map((film) => film.id).join(',')}
-      />
-    )
+  const collect = controlValues({
+    [name]: films.map((film) => film.id).join(','),
+  })
+  if (!shown) return <span ref={collect} className="contents" />
   return (
-    <div className="flex flex-col gap-xs">
+    <div ref={collect} className="flex flex-col gap-xs">
       <span className="font-display text-field-label">{label}</span>
-      <input
-        type="hidden"
-        name={name}
-        value={films.map((film) => film.id).join(',')}
-      />
       {films.length === 0 ? (
         <p className="text-meta text-ink-2">{empty}</p>
       ) : (

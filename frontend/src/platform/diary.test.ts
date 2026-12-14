@@ -1,3 +1,5 @@
+import { diaryInput } from '#/content/social-inputs'
+import { command, submitted } from '../../test/domain-command'
 // The Diário page (#593) on the real engine fixture: her entries, newest
 // first, and the one form route that registers, edits and removes an entry.
 import { makeEngine } from '@filmes/engine'
@@ -17,15 +19,13 @@ const TEO: Rater = { person: 'teo', name: 'Teo', email: 'teo@example.org' }
 const ORIGIN = 'http://localhost'
 
 const form = (fields: Record<string, string>) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return body
+  const body = new URLSearchParams(fields)
+  return submitted(diaryInput, body)
 }
 
 const post = (fields: Record<string, string>, origin = ORIGIN) =>
-  new Request(`${ORIGIN}/diario/enviar`, {
-    method: 'POST',
-    body: form(fields),
+  command(diaryInput, {
+    fields: new URLSearchParams(fields),
     headers: { origin },
   })
 
@@ -41,7 +41,7 @@ const withDiaries = async <A>(
   }
 }
 
-const location = (response: Response) => response.headers.get('Location')
+const location = (response: import('./form-post').Result) => response.to
 
 // reading the Diário form:
 it('reads a new entry with every field', () => {
@@ -180,7 +180,7 @@ it('registers, edits and removes her entry, and says so', async () => {
       diaries,
       ORIGIN,
     )
-    expect(added.status).toBe(303)
+    expect(added.to).toBeDefined()
     expect(location(added)).toBe('/diario?feito=registrado')
     const [entry] = (await myDiaryPage(TEO, diaries, 1))?.entries ?? []
     expect(entry).toMatchObject({ rating: 9, writeup: 'O farol no fim.' })

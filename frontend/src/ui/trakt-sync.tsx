@@ -1,10 +1,12 @@
+import { AppLink } from './ds/button'
+import { importActionSubmit } from '#/content/imports-mutations'
 import type { ReactNode } from 'react'
 import { TRAKT_PATH } from '#/content/trakt-form'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
 import { FoldRow } from './ds/fold-row'
 import { buttonClass } from './ds/button-class'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { RowArrow } from './ds/row-arrow'
 import { Alert, Section, Submit } from './person-parts'
 import { TRAKT_SYNC as COPY } from './trakt-sync.copy'
@@ -86,7 +88,7 @@ export function TraktSync({
         />
       )}
       {own && (
-        <a
+        <AppLink
           href={TRAKT_PATH}
           className={buttonClass({
             // The Letterboxd upload is the page's one orange button.
@@ -96,7 +98,7 @@ export function TraktSync({
         >
           {mine ? COPY.manage : COPY.connectLink}
           <RowArrow />
-        </a>
+        </AppLink>
       )}
       {!mine && (
         <ProfileWay action={action} name={name} own={own} user={link.user} />
@@ -177,16 +179,20 @@ function SyncForm({
   name?: string
 }) {
   return (
-    <PostForm action={action} label={name}>
+    <ValidatedForm
+      submit={importActionSubmit}
+      values={{ acao: 'trakt' }}
+      action={action}
+      label={name}
+    >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="trakt" />
           <Submit disabled={busy}>
             <BusyLabel busy={busy} label={label} pending={COPY.busy} />
           </Submit>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -201,14 +207,15 @@ function UserForm({
   own: boolean
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={importActionSubmit}
+      values={{ acao: 'trakt' }}
       action={action}
       label={COPY.readLabel}
       className="flex flex-col gap-xl"
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="trakt" />
           <FieldLabel label={COPY.user} hint={COPY.userHint}>
             <input
               type="text"
@@ -237,6 +244,6 @@ function UserForm({
           </Submit>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }

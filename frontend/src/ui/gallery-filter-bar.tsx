@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
   GALLERY_AGE_RATINGS,
@@ -20,7 +21,7 @@ import {
   type ListState,
 } from '#/content/list-filter-params'
 import type { GalleryView } from '#/platform/gallery'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { cx } from './ds/cx'
 import { buttonClass } from './ds/button-class'
 import { Select } from './ds/field'
@@ -35,7 +36,7 @@ import {
   GallerySortMenu,
   type HrefOf,
 } from './gallery-quick-filters'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import { LIST_FILTERS } from './list-filters.copy'
 import { listGroups } from './list-filter-groups'
 import { SeenAndRating } from './seen-and-rating'
@@ -244,22 +245,12 @@ function Extras({
       />
       <div className="flex flex-wrap gap-2">
         {marks.marks && toggle('lista', GALLERY.watchlist)}
-        {marks.shelves && !set
-          ? search.maior_nota === 'sim' && (
-              <input type="hidden" name="maior_nota" value="sim" />
-            )
-          : toggle('maior_nota', GALLERY.topRated(marks.topRated))}
+        {(!marks.shelves || set) &&
+          toggle('maior_nota', GALLERY.topRated(marks.topRated))}
       </div>
     </>
   )
 }
-
-/** The fields the form carries as they are (the kind, the rating mode's
- * `pessoa`). */
-const Kept = ({ keep }: { keep: Readonly<Record<string, string>> }) =>
-  Object.entries(keep).map(([name, value]) => (
-    <input key={name} type="hidden" name={name} value={value} />
-  ))
 
 /** The filters before the script: a disclosure with the GET form. */
 function PlainFilters({
@@ -295,14 +286,15 @@ function PlainFilters({
       <form
         role="search"
         aria-label={GALLERY.filters}
+        ref={controlValues({
+          ...keep,
+          lista_id: search.lista_id,
+          maior_nota: marks.shelves ? search.maior_nota : undefined,
+        })}
         method="get"
         action={path}
         className="mt-3 flex flex-col gap-4 rounded-md border border-line bg-raised p-4"
       >
-        <Kept keep={keep} />
-        {search.lista_id && (
-          <input type="hidden" name="lista_id" value={search.lista_id} />
-        )}
         <Extras search={search} marks={marks} />
         <GalleryOfferFilters search={search} services={marks.marks} />
         <FilterFields
@@ -315,9 +307,12 @@ function PlainFilters({
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit">{GALLERY.apply}</Button>
           {on > 0 && (
-            <a href={cleared} className={buttonClass({ variant: 'quiet' })}>
+            <AppLink
+              href={cleared}
+              className={buttonClass({ variant: 'quiet' })}
+            >
               {GALLERY.clear}
-            </a>
+            </AppLink>
           )}
         </div>
       </form>

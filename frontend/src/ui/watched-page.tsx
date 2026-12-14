@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { PublicCommentJson, WatchedMarkPage } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import { watchedPath, type ReactionAnswer } from '#/content/reaction-form'
@@ -119,6 +120,7 @@ function MarkModeration({
       <FlagDialog target={mark.target} subject={subject} back={back} />
       {viewer.admin && !mark.hidden && (
         <ModerationDialog
+          values={{ acao: 'ocultar-item', alvo: mark.target }}
           open={hide.open}
           title={hide.title(subject)}
           lead={hide.lead}
@@ -127,8 +129,6 @@ function MarkModeration({
           sending={hide.sending}
           danger
         >
-          <input type="hidden" name="acao" value="ocultar-item" />
-          <input type="hidden" name="alvo" value={mark.target} />
           <Choices
             legend={hide.reason}
             name="motivo"
@@ -151,12 +151,12 @@ function FilmTitle({
 }) {
   if (!linked) return mark.title
   return (
-    <a
+    <AppLink
       href={filmPath(mark.film)}
       className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
     >
       {mark.title}
-    </a>
+    </AppLink>
   )
 }
 
@@ -182,14 +182,14 @@ function FilmCover({
     )
   return (
     // The title above is the link a screen reader hears.
-    <a
+    <AppLink
       href={filmPath(mark.film)}
       tabIndex={-1}
       aria-hidden="true"
       className="block w-28 min-[560px]:w-40"
     >
       <Poster src={cover} title={mark.title} sizes="160px" priority />
-    </a>
+    </AppLink>
   )
 }
 

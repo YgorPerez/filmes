@@ -1,9 +1,10 @@
+import { setupSkipInput } from '#/content/people-inputs'
+import { command } from '../../test/domain-command'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Outcome, SetupGuide } from '@filmes/engine'
 import { describe, expect, it } from 'vite-plus/test'
-import { Route as Skip } from '#/routes/inicio/pular'
 import { openAuthDatabase } from './auth-database'
 import {
   hasConnector,
@@ -257,11 +258,9 @@ const post = (
   fields: Record<string, string>,
   origin: string | null = ORIGIN,
 ) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request('http://localhost/inicio/pular', {
-    method: 'POST',
-    body,
+  const body = new URLSearchParams(fields)
+  return command(setupSkipInput, {
+    fields: body,
     headers: origin === null ? {} : { origin },
   })
 }
@@ -275,8 +274,8 @@ describe('setupSkipAction', () => {
       source,
       ORIGIN,
     )
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/')
+    expect(response.to).toBeDefined()
+    expect(response.to).toBe('/')
     expect(skipped).toEqual(['connector'])
   })
 
@@ -288,7 +287,7 @@ describe('setupSkipAction', () => {
       source,
       ORIGIN,
     )
-    expect(login.headers.get('Location')).toBe('/entrar')
+    expect(login.to).toBe('/entrar')
     const foreign = await setupSkipAction(
       post({ passo: 'import' }, 'https://elsewhere.example'),
       BRUNO,
@@ -307,7 +306,7 @@ describe('setupSkipAction', () => {
       source,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe('/')
+    expect(response.to).toBe('/')
     expect(skipped).toEqual([])
   })
 
@@ -320,17 +319,6 @@ describe('setupSkipAction', () => {
       failing,
       ORIGIN,
     )
-    expect(response.headers.get('Location')).toBe('/')
-  })
-})
-
-describe('the skip route', () => {
-  it('sends a form with no Dono session to the login', async () => {
-    const handlers = Skip.options.server?.handlers as {
-      POST: (ctx: { request: Request }) => Promise<Response>
-    }
-    const response = await handlers.POST({ request: post({ passo: 'import' }) })
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/entrar')
+    expect(response.to).toBe('/')
   })
 })

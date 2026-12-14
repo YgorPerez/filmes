@@ -8,6 +8,7 @@ import { type Page } from '@playwright/test'
 import {
   addOwner,
   expect,
+  reactHydrated,
   loginAs,
   notice,
   openVia,
@@ -42,12 +43,14 @@ test('registers a film with a Nota and a Resenha, edits it, removes it', async (
   const form = page.getByRole('form', {
     name: 'Registrar O Farol de Areia (2012)',
   })
+  await reactHydrated(form.getByLabel('Quando você viu'))
   // The day as Brazilians write it (#923).
   await form.getByLabel('Quando você viu').fill('18/11/2026')
   await form.getByRole('radio', { name: 'Nota 9', exact: true }).check()
   await form
     .getByRole('textbox', { name: /^Resenha/ })
     .fill('A última meia hora, no farol.')
+  await expect(form.getByLabel('Quando você viu')).toHaveValue('18/11/2026')
   await snap(page, info, 'diario-registrar')
   await form.getByRole('button', { name: 'Registrar' }).click()
 

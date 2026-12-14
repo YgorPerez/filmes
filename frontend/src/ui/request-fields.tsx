@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import type { PanelSlider } from '@filmes/engine'
@@ -13,7 +14,7 @@ import {
 import { SliderRow } from './dj-panel-parts'
 import { Select } from './ds/field'
 import { CHOICE_PILL } from './ds/choice-pill'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import { FoldRow } from './ds/fold-row'
 import { InlineIcon as Icon } from './ds/icons'
 import { MarkText, Option } from './ds/option'
@@ -114,18 +115,15 @@ function TimeChips({
  * posts its minutes, and says so to the form's listeners. */
 function useMinutes(maxDuration: Parameters<typeof inputValue>[0]) {
   const field = useRef<HTMLInputElement>(null)
-  const posted = useRef<HTMLInputElement>(null)
+
   const [minutes, setMinutes] = useState(() => inputValue(maxDuration) ?? '')
   const typed = () => {
     const text = field.current?.value ?? ''
     const said = minutesOf(text)
     const next = said === null ? text.trim() : String(said)
     setMinutes(next)
-    if (posted.current && posted.current.value !== next) {
-      fill(posted.current, next)
-    }
   }
-  return { field, posted, minutes, typed }
+  return { field, minutes, typed }
 }
 
 /** The field of "outra": minutes before the JavaScript, then the time
@@ -136,7 +134,7 @@ function OtherDuration({
   maxDuration,
   minutes,
   fieldRef,
-  postedRef,
+
   onTyped,
 }: {
   live: boolean
@@ -144,21 +142,25 @@ function OtherDuration({
   maxDuration: Parameters<typeof inputValue>[0]
   minutes: string
   fieldRef: RefObject<HTMLInputElement | null>
-  postedRef: RefObject<HTMLInputElement | null>
+
   onTyped: () => void
 }) {
   const { form } = SESSIONS
   return (
     <>
-      {live && (
-        <input
-          ref={postedRef}
-          type="hidden"
-          name="duracao"
-          defaultValue={minutes}
-        />
-      )}
-      <div hidden={!shown} className={grid}>
+      <div
+        ref={
+          live
+            ? (node) =>
+                controlValues(() => {
+                  const text = node?.querySelector('input')?.value ?? ''
+                  return { duracao: minutesOf(text) ?? text.trim() }
+                })(node)
+            : undefined
+        }
+        hidden={!shown}
+        className={grid}
+      >
         <ActionTextField
           key={live ? 'time' : 'minutes'}
           name="duracao"
@@ -190,7 +192,7 @@ export function Duration({
   labelledBy?: string
 }) {
   const { form } = SESSIONS
-  const { field, posted, minutes, typed } = useMinutes(maxDuration)
+  const { field, minutes, typed } = useMinutes(maxDuration)
   const [other, setOther] = useState(
     () =>
       minutes !== '' &&
@@ -239,7 +241,7 @@ export function Duration({
         maxDuration={maxDuration}
         minutes={minutes}
         fieldRef={field}
-        postedRef={posted}
+
         onTyped={typed}
       />
     </div>
@@ -316,10 +318,11 @@ export function Popularity({ asked }: { asked: Asked }) {
 export function ListCount({ asked }: { asked: Asked }) {
   const { form } = SESSIONS
   return (
-    <div id={ADJUST_IDS.constraints} className={grid}>
-      {asked.language && (
-        <input type="hidden" name="idioma" value={asked.language} />
-      )}
+    <div
+      ref={controlValues({ idioma: asked.language })}
+      id={ADJUST_IDS.constraints}
+      className={grid}
+    >
       <ActionTextField
         name="quantos"
         type="number"
@@ -468,7 +471,17 @@ export function PanelSliders({
   const era = sliders.find((slider) => slider.name === PANEL_LEFT_OUT)
   const kept = era ? steps[era.name] : undefined
   return (
-    <>
+    <div
+      className="contents"
+      ref={
+        era && kept !== undefined && kept !== era.defaultStep
+          ? controlValues({
+              [panelField(era.name)]: kept,
+              [panelDefaultField(era.name)]: era.defaultStep,
+            })
+          : undefined
+      }
+    >
       {sliders
         .filter((slider) => slider.name !== PANEL_LEFT_OUT)
         .map((slider) => (
@@ -479,17 +492,7 @@ export function PanelSliders({
             onStep={onStep}
           />
         ))}
-      {era && kept !== undefined && kept !== era.defaultStep && (
-        <>
-          <input type="hidden" name={panelField(era.name)} value={kept} />
-          <input
-            type="hidden"
-            name={panelDefaultField(era.name)}
-            value={era.defaultStep}
-          />
-        </>
-      )}
-    </>
+    </div>
   )
 }
 

@@ -1,3 +1,5 @@
+import { nominateFromGalleryInput } from '#/content/catalog-inputs'
+import { command } from '../../test/domain-command'
 // The Galeria's Indicação (#567) on the real engine fixture: the poster's
 // menu lists the open Sessions where the logged-in Dono is a Presente, and
 // nominating a film from it answers whether it entered, was already on the
@@ -49,19 +51,18 @@ async function openSession(fixture: Fixture) {
 }
 
 const nominate = (engine: Engine, session: string, film: string) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   body.append('sessao', session)
   body.append('filme', film)
   return nominateFromGalleryAction(
-    new Request(`${ORIGIN}/galeria/indicar`, {
-      method: 'POST',
-      body,
+    command(nominateFromGalleryInput, {
+      fields: body,
       headers: { origin: ORIGIN },
     }),
     BRUNO,
     engine,
     ORIGIN,
-  ).then((answer) => answer.json())
+  ).then((answer) => answer.value)
 }
 
 async function withEngine<A>(

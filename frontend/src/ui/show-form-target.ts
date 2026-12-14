@@ -7,6 +7,7 @@ import { SHOW_PROGRESS } from './show-progress.copy'
 /** Where a list's forms post, and the hidden fields that say whose list
  * it is: hers (`personTarget`) or a Casa's. */
 export type ShowFormTarget = {
+  household?: string
   action: string
   fields: Readonly<Record<string, string>>
   /** The button that marks the next episode: "Vi", or "Vimos". */

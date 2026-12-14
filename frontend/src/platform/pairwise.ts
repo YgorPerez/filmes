@@ -1,3 +1,15 @@
+import type { PairwiseDecisionCommand } from '#/content/billboard-input'
+import type {
+  GroupPickCommand,
+  PairwiseAnswerCommand,
+} from '#/content/link-input'
+import {
+  type Result,
+  authorize,
+  isResult,
+  destination,
+  rejected,
+} from './form-post'
 // The Perguntas par a par [pairwise questions] on the web (#181). A
 // Presente, through the Link da Sessão, answers "qual dos dois você gostou
 // mais?" one pair at a time (`/participar/perguntas`, posting to
@@ -36,7 +48,6 @@ import {
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { appLinkEngine, logEngineError } from './engine'
-import { formPoster, seeOther } from './form-post'
 import { cardsById, resolveSessionLink } from './session-link'
 import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
@@ -110,45 +121,37 @@ const pickGroups = (
   })),
 })
 
-const field = (form: FormData, name: string) => {
-  const value = form.get(name)
-  return typeof value === 'string' ? value : undefined
-}
-
 /** A Presente's answer posted through the link: the form, the Session,
- * the Presente and the page to go back to; or the Response when it cannot
+ * the Presente and the page to go back to; or the Result when it cannot
  * be taken (403 from elsewhere, `/participar` when the link no longer
  * opens). The Session and the Presente come from the link, never from the
  * form. */
 async function linkAnswer(
-  request: Request,
+  request: PairwiseAnswerCommand | GroupPickCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<
-  Response | { form: FormData; session: string; person: string; back: string }
-> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const form = await request.formData()
+): Promise<Result | { session: string; person: string; back: string }> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const form = request.data
   const search = sessionLinkSearch({
-    sessao: field(form, 'sessao'),
-    chave: field(form, 'chave'),
-    presente: field(form, 'presente'),
+    sessao: form.session,
+    chave: form.token,
+    presente: form.person,
   })
   const link = await resolveSessionLink(search, engine, database, null)
-  if (!link?.selected || !search.chave) return seeOther('/participar')
+  if (!link?.selected || !search.chave) return destination('/participar')
   const person = link.selected.person
   const back = pairwisePath(link.session, search.chave, person)
-  return { form, session: link.session, person, back }
+  return { session: link.session, person, back }
 }
 
 /** Back to the page once the engine kept the answer; with `erro=1` when
  * it did not (logged unless the answer was refused). */
-function answered(done: Outcome<unknown>, back: string, kept = ''): Response {
-  if (done.exitCode === 0) return seeOther(`${back}${kept}`)
+function answered(done: Outcome<unknown>, back: string, kept = ''): Result {
+  if (done.exitCode === 0) return destination(`${back}${kept}`)
   if (done.output.error.code !== 'invalid_usage') logEngineError(done)
-  return seeOther(`${back}&erro=1`)
+  return destination(`${back}&erro=1`)
 }
 
 /** `POST /participar/perguntas/enviar`: keeps one answer and goes back to
@@ -156,17 +159,18 @@ function answered(done: Outcome<unknown>, back: string, kept = ''): Response {
  * link that no longer opens goes to `/participar`, which says so. Only a
  * form of this site. */
 export async function pairwiseAnswerAction(
-  request: Request,
+  request: PairwiseAnswerCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<Response> {
+): Promise<Result> {
   const post = await linkAnswer(request, engine, database, origin)
-  if (post instanceof Response) return post
-  const { form, session, person, back } = post
-  const [a, b] = [field(form, 'a'), field(form, 'b')]
-  const choice = field(form, 'escolha') || null
-  if (!a || !b) return seeOther(`${back}&erro=1`)
+  if (isResult(post)) return post
+  const { session, person, back } = post
+  const form = request.data
+  const [a, b] = [form.first, form.second]
+  const choice = form.choice || null
+  if (!a || !b) return destination(`${back}&erro=1`)
   return answered(
     await engine.run(
       answerPairwise({ session, person, films: [a, b], choice }),
@@ -182,19 +186,18 @@ export async function pairwiseAnswerAction(
  * A link that no longer opens goes to `/participar`. Only a form of this
  * site. */
 export async function groupPickAction(
-  request: Request,
+  request: GroupPickCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<Response> {
+): Promise<Result> {
   const post = await linkAnswer(request, engine, database, origin)
-  if (post instanceof Response) return post
-  const { form, session, person, back } = post
-  const none = field(form, 'acao') === 'nenhum'
-  const groups = none
-    ? []
-    : form.getAll('grupo').filter((g): g is string => typeof g === 'string')
-  if (!none && groups.length === 0) return seeOther(`${back}&erro=1`)
+  if (isResult(post)) return post
+  const { session, person, back } = post
+  const form = request.data
+  const none = form.action === 'nenhum'
+  const groups = none ? [] : form.groups
+  if (!none && groups.length === 0) return destination(`${back}&erro=1`)
   // Kept groups say so on the pairs (#1099); "Nenhum" kept nothing.
   return answered(
     await engine.run(answerGroupPick({ session, person, groups })),
@@ -221,35 +224,35 @@ const DECISIONS = { gravar: true, descartar: false } as const
  * discards a Presente's waiting answers; back to the Session's page with
  * what happened. Only a Dono, and only a form of this site. */
 export async function pairwiseDecisionAction(
-  request: Request,
+  request: PairwiseDecisionCommand,
   owner: { readonly person: string } | null,
   session: string,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const page = `/sessoes/${encodeURIComponent(session)}`
-  const form = await request.formData()
-  const person = field(form, 'presente')
-  const decision = field(form, 'decisao')
+  const form = request.data
+  const person = form.person
+  const decision = form.decision
   if (!person || (decision !== 'gravar' && decision !== 'descartar'))
-    return seeOther(`${page}?erro=indisponivel`)
+    return destination(`${page}?erro=indisponivel`)
   const record = DECISIONS[decision]
   const done = await engine.run(decidePairwise({ session, person, record }), {
     owner: poster.person,
   })
   if (done.exitCode !== 0) {
     logEngineError(done)
-    return seeOther(`${page}?erro=indisponivel`)
+    return destination(`${page}?erro=indisponivel`)
   }
-  return seeOther(
+  return destination(
     `${page}?feito=${record ? 'perguntas-gravadas' : 'perguntas-descartadas'}`,
   )
 }
 
 /** The route of a Presente's group pick (#415), for the app. */
-export const serveGroupPick = (request: Request) => {
+export const serveGroupPick = (request: GroupPickCommand) => {
   const { AUTH_DATABASE_PATH, APP_ORIGIN } = serverEnv()
   return groupPickAction(
     request,

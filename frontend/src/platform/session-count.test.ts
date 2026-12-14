@@ -1,3 +1,5 @@
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 // `POST /sessoes/nova/contar` (#1634): the form counted as the Dono, JSON
 // back, nothing written; another site's form or no Dono is refused.
 import type { Outcome } from '@filmes/engine'
@@ -14,11 +16,10 @@ const BRUNO = {
 }
 
 const post = (fields: [string, string][], origin = ORIGIN) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}/sessoes/nova/contar`, {
-    method: 'POST',
-    body,
+  return command(requestInput, {
+    fields: body,
     headers: { origin },
   })
 }
@@ -45,7 +46,7 @@ describe('sessionCountAction', () => {
       { candidates: true, maxDuration: 100, include: { genres: ['Drama'] } },
       'bruno',
     )
-    expect(await response.json()).toEqual({
+    expect(response.value).toEqual({
       total: 42,
       uncounted: [],
       narrowing: ['tempo', 'genero'],
@@ -66,7 +67,7 @@ describe('sessionCountAction', () => {
       { candidates: true, include: { genres: ['Drama'] } },
       'bruno',
     )
-    expect(((await response.json()) as RequestCount).total).toBe(7)
+    expect((response.value as RequestCount).total).toBe(7)
   })
 
   it('answers no total when the engine refuses', async () => {
@@ -82,7 +83,7 @@ describe('sessionCountAction', () => {
       ORIGIN,
     )
 
-    expect(((await response.json()) as RequestCount).total).toBeNull()
+    expect((response.value as RequestCount).total).toBeNull()
   })
 
   it('refuses another site’s form, and sends no Dono to the login', async () => {
@@ -96,8 +97,8 @@ describe('sessionCountAction', () => {
     )
     const nobody = await sessionCountAction(post([]), null, count, ORIGIN)
 
-    expect(foreign.status).toBe(403)
-    expect(nobody.headers.get('Location')).toBe('/entrar')
+    expect(foreign).toMatchObject({ status: 403 })
+    expect(nobody).toMatchObject({ to: '/entrar' })
     expect(count).not.toHaveBeenCalled()
   })
 })

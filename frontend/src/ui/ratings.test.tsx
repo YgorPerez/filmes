@@ -126,11 +126,9 @@ afterEach(() => {
 const card = () => within(screen.getByRole('article'))
 const sent = () =>
   Object.fromEntries(
-    [
-      ...document.querySelectorAll<HTMLInputElement>(
-        'form[action="/notas/enviar"] input[type="hidden"]',
-      ),
-    ].map((input) => [input.name, input.value]),
+    new FormData(
+      document.querySelector<HTMLFormElement>('form[action="/notas/enviar"]')!,
+    ),
   )
 
 describe('the rating screen', () => {

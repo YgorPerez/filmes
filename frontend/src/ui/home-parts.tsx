@@ -1,3 +1,5 @@
+import { AppLink } from './ds/button'
+import { setupSkipSubmit } from '#/content/people-mutations'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
 import { importsPath } from '#/content/paths'
@@ -9,8 +11,8 @@ import { HOME } from './home.copy'
 import { BringTasteSources } from './bring-taste'
 import { BRING_TASTE } from './bring-taste.copy'
 import { CHOSEN } from './billboard-chosen.copy'
-import { PostForm } from './post-form'
-import { useHydrated } from './fetch-form'
+import { ValidatedForm } from './post-form'
+import { useHydrated } from './mutation-submit'
 import {
   guideSteps,
   homeSteps,
@@ -46,7 +48,7 @@ export function Ask({ another = false }: { another?: boolean }) {
         {ask.title}
       </h1>
       <p className="text-body-m text-pretty text-fg-2">{ask.lead}</p>
-      <a
+      <AppLink
         href={NEW_SESSION}
         className={buttonClass({
           variant: another ? 'secondary' : 'primary',
@@ -56,7 +58,7 @@ export function Ask({ another = false }: { another?: boolean }) {
       >
         <DsIcon name="plus" size={20} />
         {another ? HOME.requestAnother : HOME.request}
-      </a>
+      </AppLink>
     </section>
   )
 }
@@ -133,12 +135,12 @@ export function TonightSession({
           ))}
         </ol>
       )}
-      <a
+      <AppLink
         href={sessionPath(s.id)}
         className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
       >
         {latest.back}
-      </a>
+      </AppLink>
     </section>
   )
 }
@@ -196,7 +198,7 @@ function SessionFilm({
 }) {
   return (
     <li className="not-first:border-t not-first:border-line">
-      <a
+      <AppLink
         href={`${sessionPath(session)}#filme-${film.id}`}
         className="flex min-h-14 items-center gap-3 px-3 py-1.5 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
       >
@@ -208,7 +210,7 @@ function SessionFilm({
           {film.title}
         </span>
         <DsIcon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
-      </a>
+      </AppLink>
     </li>
   )
 }
@@ -257,7 +259,7 @@ export function Latest({
   const tonight = today !== null && s.date === today
   return (
     <section aria-labelledby="ultima-sessao" className="flex flex-col gap-3">
-      <a
+      <AppLink
         href={sessionPath(s.id)}
         className="flex min-h-11 flex-col justify-center rounded-sm text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
       >
@@ -267,7 +269,7 @@ export function Latest({
         <span className="text-caption text-fg-2">
           {latest.when(s.date, today, who)}
         </span>
-      </a>
+      </AppLink>
       {s.request && (
         <p className="text-body-m text-pretty text-fg-2">{s.request}</p>
       )}
@@ -334,7 +336,7 @@ function ToldSession({
       ) : (
         <p className="text-body-m text-fg-2">{latest.nothing}</p>
       )}
-      <a
+      <AppLink
         href={sessionPath(s.id)}
         className={buttonClass({
           variant: 'secondary',
@@ -342,7 +344,7 @@ function ToldSession({
         })}
       >
         {latest.see}
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -391,7 +393,7 @@ function LatestNext({
   const { latest } = HOME
   if (tonight)
     return (
-      <a
+      <AppLink
         href={sessionPath(s.id)}
         className={buttonClass({
           variant: 'secondary',
@@ -399,18 +401,18 @@ function LatestNext({
         })}
       >
         {latest.back}
-      </a>
+      </AppLink>
     )
   return (
     <div className="flex flex-col items-start gap-2 rounded-md border border-line bg-raised p-4">
       <p className="text-title-s">{latest.open}</p>
       <p className="text-body-m text-pretty text-fg-2">{latest.openText}</p>
-      <a
+      <AppLink
         href={feedbackPath(s.id)}
         className={buttonClass({ variant: 'secondary', className: 'mt-1' })}
       >
         {latest.feedback}
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -425,7 +427,7 @@ function LatestAgain({
 }) {
   const { latest } = HOME
   return (
-    <a
+    <AppLink
       href={repeatPath(s.id)}
       className="flex min-h-11 items-center gap-2 rounded-sm text-body-m text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
     >
@@ -436,7 +438,7 @@ function LatestAgain({
         </span>
       </span>
       <DsIcon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
-    </a>
+    </AppLink>
   )
 }
 
@@ -467,10 +469,13 @@ function Mark({ state, n }: { state: StepState; n: number }) {
 function Skip({ step, name }: { step: GuideStep['step']; name: string }) {
   const { guide } = HOME
   return (
-    <PostForm action="/inicio/pular">
+    <ValidatedForm
+      submit={setupSkipSubmit}
+      values={{ passo: step }}
+      action="/inicio/pular"
+    >
       {(skipping) => (
         <>
-          <input type="hidden" name="passo" value={step} />
           <button
             type="submit"
             aria-label={skipping ? undefined : guide.skipLabel(name)}
@@ -485,7 +490,7 @@ function Skip({ step, name }: { step: GuideStep['step']; name: string }) {
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -648,7 +653,7 @@ function RateLink({
 }) {
   const { taste } = HOME.guide.steps
   return (
-    <a
+    <AppLink
       href={RATING_MODE_PATH}
       className={
         lead
@@ -657,7 +662,7 @@ function RateLink({
       }
     >
       {fewRatings ? taste.ratingMode : taste.rate}
-    </a>
+    </AppLink>
   )
 }
 
@@ -674,12 +679,12 @@ function TasteActions({
   return (
     <>
       <RateLink fewRatings={fewRatings} />
-      <a
+      <AppLink
         href={importsPath(person, true)}
         className={buttonVariants({ variant: 'option' })}
       >
         {taste.import}
-      </a>
+      </AppLink>
     </>
   )
 }

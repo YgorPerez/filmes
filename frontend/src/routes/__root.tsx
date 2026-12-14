@@ -15,7 +15,6 @@ import css from '../styles.css?url'
 import icon from '#/ui/favicon.svg?url'
 import { ownerQuery } from '#/content/owner'
 import { NotFound } from '#/ui/lost'
-import { useClientLinks } from '#/ui/client-links'
 import { useTrackCameFrom } from '#/ui/came-from'
 import { useServiceWorker } from '#/ui/service-worker'
 import { OutsideShell } from '#/ui/outside-shell'
@@ -98,7 +97,6 @@ function Root() {
   const { pathname } = useLocation()
   const staticLogin = import.meta.env.SSR && pathname === '/entrar'
   useServiceWorker()
-  useClientLinks()
   useTrackCameFrom()
   return (
     <html lang="pt-BR">

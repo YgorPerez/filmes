@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { BillboardFilm, BillboardPerson } from '@filmes/engine'
 import {
   useEffect,
@@ -409,9 +410,9 @@ function FactsButton({
   })
   if (!scripted)
     return (
-      <a href={titlePath(film.id, kind)} className={className}>
+      <AppLink href={titlePath(film.id, kind)} className={className}>
         {SESSION_SHEET.people}
-      </a>
+      </AppLink>
     )
   return (
     <button

@@ -13,6 +13,7 @@ import { SHOW_PROGRESS } from './show-progress.copy'
 
 /** Where the Casa's forms post. */
 const householdTarget = (household: string): ShowFormTarget => ({
+  household,
   action: householdShowsPath(household),
   fields: {},
   seen: SHOW_PROGRESS.seenTogether,

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useEffect, useRef, useState } from 'react'
 import type {
   EvaluationJob,
@@ -69,12 +70,12 @@ function Running({
       />
       <div className="flex flex-wrap items-center justify-between gap-sm text-meta text-ink-2">
         <p>{COPY.startedBy(job.by, job.startedAt, job.grid)}</p>
-        <a
+        <AppLink
           href="/operacoes#avaliar"
           className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
         >
           {COPY.refresh}
-        </a>
+        </AppLink>
       </div>
     </div>
   )

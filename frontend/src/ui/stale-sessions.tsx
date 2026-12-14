@@ -1,9 +1,11 @@
+import { AppLink } from './ds/button'
+import { sessionDeletionSubmit } from '#/content/session-mutations'
 import type { StaleSession } from '@filmes/engine'
 import { feedbackPath, sessionPath } from '#/content/session-paths'
 import { buttonVariants } from './session-actions'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { STALE_SESSIONS } from './stale-sessions.copy'
 import { BusyLabel } from './ds/busy-label'
 
@@ -31,17 +33,19 @@ function StaleCard({
       </h2>
       <p className="text-body-m text-pretty text-fg-2">{copy.text}</p>
       <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
-        <a
+        <AppLink
           href={feedbackPath(s.id)}
           className={buttonVariants({ variant: 'option' })}
         >
           {copy.feedback}
-        </a>
-        <PostForm action={`${sessionPath(s.id)}/excluir`}>
+        </AppLink>
+        <ValidatedForm
+          submit={sessionDeletionSubmit}
+          values={{ modo: 'keep_taste', voltar: back }}
+          action={`${sessionPath(s.id)}/excluir`}
+        >
           {(busy) => (
             <>
-              <input type="hidden" name="modo" value="keep_taste" />
-              <input type="hidden" name="voltar" value={back} />
               {/* It deletes the Sessão: the danger outline and the bin, and
                   the words say so (#1366). */}
               <button
@@ -58,7 +62,7 @@ function StaleCard({
               </button>
             </>
           )}
-        </PostForm>
+        </ValidatedForm>
       </div>
     </article>
   )

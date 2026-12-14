@@ -1,3 +1,4 @@
+import { AppLink } from '#/ui/ds/button'
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { followNotice, readFollowState } from '#/content/follows'
 import { asFollowerSearch, PROFILE_HEADERS } from '#/content/profile'
@@ -238,12 +239,12 @@ function Watched({
       more={list}
       {...(off && {
         note: (
-          <a
+          <AppLink
             href={myTastePath('conta', 'perfil')}
             className="underline underline-offset-3"
           >
             {WATCHED.section.off}
-          </a>
+          </AppLink>
         ),
       })}
     />

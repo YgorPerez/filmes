@@ -1,3 +1,5 @@
+import type { Submit } from './mutation-submit'
+import { controlValues } from './control-values'
 import { useState, type ReactNode } from 'react'
 import type { HouseholdDefaults } from '#/content/household-defaults'
 import { MAX_CHILD_AGE, MOOD_SEAT } from '#/content/session-request'
@@ -10,9 +12,9 @@ import { FilterFields } from './ds/filter-fields'
 import { FILTER_SHEET } from './ds/filter-sheet.copy'
 import { cycle, type FilterState } from './ds/filter-state'
 import { TriChip } from './ds/tri-chip'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import { Option } from './ds/option'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { SelectField, ActionTextField } from './person-parts'
 import { ONLY_OURS } from './only-ours.copy'
 import { movedSteps } from './preset-summary'
@@ -133,9 +135,11 @@ function MoodChip({
   onCycle: () => void
 }) {
   return (
-    <span className="contents">
+    <span
+      className="contents"
+      ref={on ? controlValues({ [moodField(mood, on)]: mood }) : undefined}
+    >
       <TriChip label={mood} state={on ?? 'none'} onCycle={onCycle} />
-      {on && <input type="hidden" name={moodField(mood, on)} value={mood} />}
     </span>
   )
 }
@@ -260,7 +264,9 @@ function PanelGroup({
 /** The form: `defaults` marked, posted to `action`. `children` go first
  * (a name, hidden fields); `submit` is the button's words, idle and busy. */
 export function PresetFieldsForm({
+  values,
   id,
+  mutation,
   action,
   label,
   defaults,
@@ -270,6 +276,8 @@ export function PresetFieldsForm({
   children,
 }: {
   id: string
+  values?: Record<string, string>
+  mutation: Submit
   action: string
   label: string
   defaults: HouseholdDefaults
@@ -280,7 +288,13 @@ export function PresetFieldsForm({
   children?: ReactNode
 }) {
   return (
-    <PostForm action={action} label={label} className="flex flex-col gap-xl">
+    <ValidatedForm
+      submit={mutation}
+      values={values}
+      action={action}
+      label={label}
+      className="flex flex-col gap-xl"
+    >
       {(busy) => (
         <>
           {children}
@@ -305,6 +319,6 @@ export function PresetFieldsForm({
           </button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }

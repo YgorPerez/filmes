@@ -27,9 +27,7 @@ it('asks the groups first, as a plain form with the link and a checkbox per grou
   )
   const form = screen.getByRole('form', { name: GROUP_PICK.title })
   expect(form.getAttribute('action')).toBe('/participar/perguntas/grupos')
-  expect(
-    form.querySelector<HTMLInputElement>('input[name="chave"]')?.value,
-  ).toBe(LINK.token)
+  expect(new FormData(form as HTMLFormElement).get('chave')).toBe(LINK.token)
   const tides = within(form).getByRole('checkbox', { name: /Faróis e marés/u })
   expect(tides.getAttribute('name')).toBe('grupo')
   expect(tides.getAttribute('value')).toBe('tides')

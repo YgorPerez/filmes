@@ -36,10 +36,10 @@ describe('HouseholdServicesSection', () => {
     const form = screen.getByRole('form', { name: 'Serviços' })
     expect(form.getAttribute('action')).toBe('/casas/casa-do-bruno/acao')
     expect(posted()).toEqual([
-      ['acao', 'servicos'],
       ['servico', '8'],
       ['servico', '307'],
       ['servico', '227'],
+      ['acao', 'servicos'],
     ])
     expect(screen.getByText('dados: JustWatch')).toBeTruthy()
   })
@@ -77,8 +77,8 @@ describe('HouseholdServicesSection, one name per service (#938)', () => {
     expect(apple).toHaveLength(1)
     expect((apple[0] as HTMLInputElement).checked).toBe(true)
     expect(posted()).toEqual([
-      ['acao', 'servicos'],
       ['servico', '2'],
+      ['acao', 'servicos'],
     ])
   })
 
@@ -138,17 +138,17 @@ describe('HouseholdServicesSection (2)', () => {
       'Telecine Play',
     ])
     expect(posted()).toEqual([
-      ['acao', 'servicos'],
       ['servico', '1899'],
       ['servico', '227'],
+      ['acao', 'servicos'],
     ])
     fireEvent.click(screen.getByRole('checkbox', { name: 'Telecine Play' }))
     expect(
       screen.getByRole('checkbox', { name: 'Telecine Play' }),
     ).toHaveProperty('checked', false)
     expect(posted()).toEqual([
-      ['acao', 'servicos'],
       ['servico', '1899'],
+      ['acao', 'servicos'],
     ])
   })
 
@@ -180,9 +180,9 @@ describe('HouseholdServicesSection (2)', () => {
       // One more mark re-renders every box from the state.
       fireEvent.click(box('Amazon Prime Video'))
       expect(posted()).toEqual([
-        ['acao', 'servicos'],
         ['servico', '119'],
         ['servico', '1899'],
+        ['acao', 'servicos'],
       ])
       expect(
         within(container).getByRole<HTMLInputElement>('searchbox').disabled,

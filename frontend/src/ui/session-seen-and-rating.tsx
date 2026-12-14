@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { useState } from 'react'
 import {
   MAX_CHILD_AGE,
@@ -56,8 +57,10 @@ export function SessionSeenAndRating({
   )
   const { form } = SESSIONS
   return (
-    <>
-      {seen && <input type="hidden" name={UNSEEN_SHOWN} value="sim" />}
+    <div
+      className="contents"
+      ref={seen ? controlValues({ [UNSEEN_SHOWN]: 'sim' }) : undefined}
+    >
       <SeenAndRating
         seen={
           seen
@@ -87,6 +90,6 @@ export function SessionSeenAndRating({
           ) : null
         }
       />
-    </>
+    </div>
   )
 }

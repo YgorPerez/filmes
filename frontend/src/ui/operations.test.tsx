@@ -12,7 +12,8 @@ import {
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { OPERATIONS_REFUSALS, parseOperation } from '#/content/operations-form'
+import { operationOf } from '#/content/operations-mutations'
+import { OPERATIONS_REFUSALS } from '#/content/operations-search'
 import type {
   ConsultAnswer,
   EvaluationJob,
@@ -620,7 +621,7 @@ describe('the push', () => {
     const form = within(area)
       .getByRole('button', { name: 'Tentar enviar agora' })
       .closest('form')!
-    expect(parseOperation(new FormData(form))).toEqual({ kind: 'push' })
+    expect(operationOf(new FormData(form))).toEqual({ kind: 'push' })
   })
 
   it('shows a failed retry in the queue, even after a single failure', () => {

@@ -1,3 +1,12 @@
+import type { ReactionsCommand } from '#/content/social-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // Curtidas and Comentários públicos (#602, map #459): what a page shows of
 // an item (`socialCounts`, `publicComments`, whose the item is) and the one
 // form route that hearts, comments, edits and removes, as the logged-in
@@ -26,7 +35,6 @@ import {
   type ReactionPost,
 } from '#/content/reaction-form'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
 /** What the page shows under an item: its Curtidas and comments as the
@@ -132,24 +140,24 @@ const anchorOf = (post: ReactionPost) =>
  * did or why not (`?reacao=`). A refused edit keeps its form open. Only a
  * form of this site, and nobody logged in goes to the login. */
 export async function reactionAction(
-  request: Request,
+  request: ReactionsCommand,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const post = parseReactionForm(await request.formData())
-  if (post === null) return seeOther('/')
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const post = parseReactionForm(request.data)
+  if (post === null) return destination('/')
   const outcome = await run(engine, post, poster)
   const at = anchorOf(post)
   if (outcome.exitCode !== 0) {
     const answer = refusalOf(outcome)
     const editing =
       post.kind === 'edit' && answer !== 'alvo' ? post.id : undefined
-    return seeOther(reactionsHref(post.back, { answer, editing, at }))
+    return destination(reactionsHref(post.back, { answer, editing, at }))
   }
-  return seeOther(reactionsHref(post.back, { answer: DONE[post.kind], at }))
+  return destination(reactionsHref(post.back, { answer: DONE[post.kind], at }))
 }
 
 /** The item's Curtidas and comments for the app. */
@@ -157,7 +165,7 @@ export const appReactions = (target: string, viewer: string | null) =>
   reactionsOf(appEngine(), target, viewer)
 
 /** The form route for the app: the logged-in Pessoa, the process's engine. */
-export const serveReactions = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveReactions = async (request: ReactionsCommand) => {
+  const { owner, origin } = await identity(request.http)
   return reactionAction(request, owner, appEngine(), origin)
 }

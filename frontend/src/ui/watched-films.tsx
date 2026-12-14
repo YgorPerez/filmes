@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { watchedPath } from '#/content/reaction-form'
 import type { WatchedCard, WatchedRow } from '#/platform/feed'
@@ -75,7 +76,7 @@ export function AlsoWatched({ rows }: { rows: readonly WatchedRow[] }) {
             ))}
           </ShelfRow>
           {row.total > row.films.length && (
-            <a
+            <AppLink
               href={`/u/${encodeURIComponent(row.person.handle)}#ja-viu`}
               className="tap-target self-start text-body-m text-fg underline underline-offset-3"
             >
@@ -83,7 +84,7 @@ export function AlsoWatched({ rows }: { rows: readonly WatchedRow[] }) {
                 row.person.name,
                 row.total - row.films.length,
               )}
-            </a>
+            </AppLink>
           )}
         </div>
       ))}

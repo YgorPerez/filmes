@@ -1,3 +1,6 @@
+import { requestInput } from '#/content/session-input'
+import { programsInput } from '#/content/taste-inputs'
+import { command } from '../../test/domain-command'
 // A Dono's own Programas on the web (#635): saved from Nova Sessão and from
 // Editar o pedido, listed on the form after the fixed ones, edited and
 // taken out on Meu gosto, the fixed ones too (#1154). The real engine over
@@ -47,12 +50,18 @@ const useFixtureWithPresets = () => {
   return fixture
 }
 
+const sessionPost = (fields: [string, string][]) =>
+  command(requestInput, {
+    fields: new URLSearchParams(fields),
+    headers: { origin: ORIGIN },
+  })
+
 const post = (path: string, fields: [string, string][]) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}${path}`, {
-    method: 'POST',
-    body,
+  return command(programsInput, {
+    search: new URL(path, ORIGIN).searchParams,
+    fields: body,
     headers: { origin: ORIGIN },
   })
 }
@@ -88,14 +97,14 @@ async function saveFromNewSession(
     const notes = new Notes()
     const sessions = sessionsFromEngine(engine, 'bruno')
     const response = await sessionRequestAction(
-      post('/sessoes/nova/enviar', fields),
+      sessionPost(fields),
       BRUNO,
       sessions,
       notes,
       ORIGIN,
       programsFromEngine(engine),
     )
-    const location = response.headers.get('Location') ?? ''
+    const location = response.to ?? ''
     const token = new URL(location, ORIGIN).searchParams.get('nota')
     const options = await requestOptions(sessions)
     return {
@@ -187,7 +196,7 @@ it('saves it and goes back to the edit form with what was typed', async () => {
   const notes = new Notes()
   const location = await withEngine(fixture, async (engine) => {
     const response = await sessionEditAction(
-      post(`/sessoes/${session.id}/pedido/enviar`, [
+      sessionPost([
         ['climas', 'tenso'],
         ['sem-lento', 'sim'],
         ['programa-nome', 'Tensão'],
@@ -200,7 +209,7 @@ it('saves it and goes back to the edit form with what was typed', async () => {
       ORIGIN,
       programsFromEngine(engine),
     )
-    return response.headers.get('Location') ?? ''
+    return response.to ?? ''
   })
   expect(location).toMatch(
     new RegExp(`^/sessoes/${session.id}/pedido\\?programa=salvo&nota=`),
@@ -219,7 +228,7 @@ const act = (programs: Programs, fields: [string, string][]) =>
     BRUNO,
     programs,
     ORIGIN,
-  ).then((response) => response.headers.get('Location'))
+  ).then((response) => response.to)
 
 // programsAction, on Meu gosto:
 it('edits in place what one marks and its name, and takes one out', async () => {
@@ -447,6 +456,6 @@ it('refuses a form it does not send, and another site’s', async () => {
         programs,
         ORIGIN,
       )
-    ).headers.get('Location'),
+    ).to,
   ).toBe('/entrar')
 })

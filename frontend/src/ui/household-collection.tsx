@@ -1,3 +1,4 @@
+import { householdCollectionSubmit } from '#/content/household-mutations'
 import {
   householdCollectionPath,
   type CollectionNotice,
@@ -9,7 +10,7 @@ import { buttonClass } from './ds/button-class'
 import { RemoveFold } from './remove-fold'
 import { FoldSection } from './ds/fold-section'
 import { Option } from './ds/option'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/status'
 import { TargetField } from './film-lookup'
 import { BusyLabel } from './ds/busy-label'
@@ -41,14 +42,14 @@ function FilmRow({
         </span>
       </span>
       <RemoveFold label={COLLECTION.remove} what={title}>
-        <PostForm
+        <ValidatedForm
+          submit={householdCollectionSubmit}
+          values={{ acao: 'tirar', filme: film.film }}
           action={householdCollectionPath(household)}
           label={COLLECTION.removeLabel(film.title)}
         >
           {(busy) => (
             <>
-              <input type="hidden" name="acao" value="tirar" />
-              <input type="hidden" name="filme" value={film.film} />
               <button
                 type="submit"
                 disabled={busy}
@@ -63,7 +64,7 @@ function FilmRow({
               </button>
             </>
           )}
-        </PostForm>
+        </ValidatedForm>
       </RemoveFold>
     </li>
   )
@@ -72,14 +73,15 @@ function FilmRow({
 /** The Catálogo search and the format: one more film. */
 function AddForm({ household }: { household: string }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={householdCollectionSubmit}
+      values={{ acao: 'por' }}
       action={householdCollectionPath(household)}
       label={COLLECTION.addLabel}
       className="flex flex-col gap-lg border-t border-rule pt-lg"
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="por" />
           <TargetField name="filme" label={COLLECTION.film} scope="films" />
           {/* The format and the button on one row (#1461): they wrap
               only where the row is too narrow for both. */}
@@ -116,7 +118,7 @@ function AddForm({ household }: { household: string }) {
           </div>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

@@ -1,7 +1,11 @@
+import { AppLink } from './ds/button'
+import { profileSwitchSubmit } from '#/content/social-mutations'
+import { showWatchedSubmit } from '#/content/social-mutations'
+import { MutationForm } from '#/ui/post-form'
 import { MY_LISTS } from '#/content/list-form'
 import type { ProfileNotice } from '#/content/profile'
 import { buttonClass } from './ds/button-class'
-import { useFetchForm } from './fetch-form'
+import { useMutationSubmit } from './mutation-submit'
 import { Alert, PlainNotice, PostFailed } from './ds/status'
 import { Panel } from './ds/panel'
 import { PROFILE_SWITCH } from './profile.copy'
@@ -30,8 +34,8 @@ export function ProfileSwitch({
   notice?: ProfileNotice
 }) {
   const text = PROFILE_SWITCH
-  const publicForm = useFetchForm()
-  const watchedForm = useFetchForm()
+  const publicForm = useMutationSubmit()
+  const watchedForm = useMutationSubmit()
   // While the post runs, the switch already shows where it goes.
   const shown = publicForm.busy === null ? open : !open
   return (
@@ -66,12 +70,15 @@ export function ProfileSwitch({
         <p className="text-body-m text-fg-2">{SHOW_WATCHED.lead}</p>
       </div>
       <div className="flex flex-wrap items-center gap-md">
-        <a href={`/u/${handle}`} className={buttonClass({ variant: 'quiet' })}>
+        <AppLink
+          href={`/u/${handle}`}
+          className={buttonClass({ variant: 'quiet' })}
+        >
           {text.see}
-        </a>
-        <a href={MY_LISTS} className={buttonClass({ variant: 'quiet' })}>
+        </AppLink>
+        <AppLink href={MY_LISTS} className={buttonClass({ variant: 'quiet' })}>
           {text.lists}
-        </a>
+        </AppLink>
       </div>
     </Panel>
   )
@@ -89,14 +96,19 @@ function SwitchForm({
   action: string
   name: string
   on: boolean
-  form: ReturnType<typeof useFetchForm>
+  form: ReturnType<typeof useMutationSubmit>
   label: string
 }) {
   const shown = form.busy === null ? on : !on
   return (
-    <form method="post" action={action} onSubmit={form.onSubmit}>
+    <MutationForm
+      submit={name === 'publico' ? profileSwitchSubmit : showWatchedSubmit}
+      values={{ [name]: on ? 'nao' : 'sim' }}
+      action={action}
+      onSubmit={form.onSubmit}
+    >
       <PostFailed failed={form.failed} />
-      <input type="hidden" name={name} value={on ? 'nao' : 'sim'} />
+
       <button
         type="submit"
         role="switch"
@@ -117,6 +129,6 @@ function SwitchForm({
         </span>
         {label}
       </button>
-    </form>
+    </MutationForm>
   )
 }

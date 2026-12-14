@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { Fragment } from 'react'
 import { personPath } from '#/content/paths'
 import { Avatars } from './session-parts'
@@ -40,9 +41,12 @@ export function SessionPeople({
           <Fragment key={person.slug}>
             {separator(index, people.length)}
             {opens(person) ? (
-              <a href={personPath(person.slug, person.self)} className={LINK}>
+              <AppLink
+                href={personPath(person.slug, person.self)}
+                className={LINK}
+              >
                 {spokenLabel(person, index)}
-              </a>
+              </AppLink>
             ) : (
               <span className="text-fg">{spokenLabel(person, index)}</span>
             )}

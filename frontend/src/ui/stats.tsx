@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { filmPath } from '#/content/releases-address'
 import type { ComponentProps, ReactNode } from 'react'
 import type { PersonStats, StatsRanking } from '@filmes/engine'
@@ -123,9 +124,9 @@ function Empty({
   return (
     <div className="flex flex-col items-start gap-md">
       <p className="text-ink-2">{STATS.empty(own, name)}</p>
-      <a href={importsPath(slug, own)} className={buttonClass()}>
+      <AppLink href={importsPath(slug, own)} className={buttonClass()}>
         {STATS.importLink}
-      </a>
+      </AppLink>
     </div>
   )
 }

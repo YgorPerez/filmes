@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 // Quem já viu? by saga (#1491): 2 or more of a Presente's films of one Saga
 // are one cover in her grid, "Saga Trilogia do Cais: 4 filmes"; marked, the
 // whole saga opens under the grid as a checked list, to uncheck what she
@@ -94,12 +95,12 @@ export function SagaTile({
         </span>
       </label>
       {marks.marked.has(saga.id) && (
-        <a
+        <AppLink
           href={`#${sagaAnchor(person, saga.id)}`}
           className="inline-flex min-h-touch items-center px-2xs text-caption font-bold text-fg underline underline-offset-2"
         >
           {SEEN_CHECK.sagaTile(marks.checked(saga), unseen(saga).length)}
-        </a>
+        </AppLink>
       )}
     </li>
   )

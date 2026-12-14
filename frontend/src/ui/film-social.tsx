@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { FavoritedBy, ListWithFilm } from '@filmes/engine'
 import { useId } from 'react'
 import { publicListPath } from '#/content/list-form'
@@ -35,12 +36,12 @@ export function FilmSocial({
             lists={lists.lists}
           />
           {lists.more && (
-            <a
+            <AppLink
               href={titleListsPath(lists.film, kind)}
               className="inline-flex min-h-11 items-center self-start text-control-s text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
               {FILM_SOCIAL.lists.all(lists.total)}
-            </a>
+            </AppLink>
           )}
         </section>
       )}
@@ -148,12 +149,12 @@ function People({
     <ul aria-label={label} className="flex flex-wrap gap-2">
       {people.map((person) => (
         <li key={person.handle}>
-          <a
+          <AppLink
             href={`/u/${person.handle}`}
             className="inline-flex min-h-11 items-center rounded-full border border-line bg-raised px-4 text-control-s text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
           >
             {person.name}
-          </a>
+          </AppLink>
         </li>
       ))}
     </ul>

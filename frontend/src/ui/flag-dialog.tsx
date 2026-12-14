@@ -1,11 +1,12 @@
+import { moderationActionSubmit } from '#/content/social-mutations'
 import { useState, type ReactNode } from 'react'
 import { MODERATION_ACTION } from '#/content/moderation-form'
 import { Button } from './ds/button'
 import { Choices, TextArea } from './ds/field'
 import type { IconName } from './ds/icons'
 import { Sheet } from './ds/sheet'
-import { useHydrated } from './fetch-form'
-import { PostAnswers, PostForm } from './post-form'
+import { useHydrated } from './mutation-submit'
+import { PostAnswers, ValidatedForm } from './post-form'
 import { REASON_OPTIONS } from './flag-reasons'
 import { MODERATION } from './moderation.copy'
 import { BusyLabel } from './ds/busy-label'
@@ -18,6 +19,7 @@ import { BusyLabel } from './ds/busy-label'
 // and a tap on the dimmed room close too.
 
 type ModerationDialogProps = {
+  values?: Record<string, string | undefined>
   /** The button that opens it. */
   open: string
   icon?: IconName
@@ -28,13 +30,14 @@ type ModerationDialogProps = {
   sending: string
   /** A Bloqueio: the submit asks for care. */
   danger?: boolean
-  children: ReactNode
+  children?: ReactNode
 }
 
 /** A quiet button in the neutral ink that raises a sheet with a form posted to
  * `/moderacao/acao`, which goes back to `back`: the lead, the fields,
  * the form's own submit and Cancelar. */
 export function ModerationDialog({
+  values,
   open,
   icon,
   title,
@@ -67,10 +70,14 @@ export function ModerationDialog({
         {/* The page stays (a Perfil, an entry): once it has the answer,
             the sheet closes over it. */}
         <PostAnswers onAnswer={() => close}>
-          <PostForm action={MODERATION_ACTION} className="flex flex-col gap-5">
+          <ValidatedForm
+            submit={moderationActionSubmit}
+            values={{ ...values, voltar: back }}
+            action={MODERATION_ACTION}
+            className="flex flex-col gap-5"
+          >
             {(busy) => (
               <>
-                <input type="hidden" name="voltar" value={back} />
                 {children}
                 <DialogActions
                   busy={busy}
@@ -81,7 +88,7 @@ export function ModerationDialog({
                 />
               </>
             )}
-          </PostForm>
+          </ValidatedForm>
         </PostAnswers>
       </Sheet>
     </>
@@ -134,6 +141,7 @@ export function FlagDialog({
   const [reason, setReason] = useState<string>()
   return (
     <ModerationDialog
+      values={{ acao: 'denunciar', alvo: target }}
       open={flag.open}
       icon="flag"
       title={flag.title(subject)}
@@ -142,8 +150,6 @@ export function FlagDialog({
       submit={flag.send}
       sending={flag.sending}
     >
-      <input type="hidden" name="acao" value="denunciar" />
-      <input type="hidden" name="alvo" value={target} />
       <Choices
         legend={flag.reason}
         name="motivo"

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { BillboardPerson } from '@filmes/engine'
 import {
   QueryClient,
@@ -153,14 +154,14 @@ export function SessionFilmSheetView({
       bridge
       title={FILM_PAGE.sheetTitle[shown]}
       action={
-        <a
+        <AppLink
           href={titlePath(id, shown)}
           // From a vote, the card comes back with Back (#1585).
           onClick={vote ? keepOnOpen(kept) : undefined}
           className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
         >
           {FILM_PAGE.openPage}
-        </a>
+        </AppLink>
       }
     >
       <div className="flex flex-col gap-8 pb-lg" ref={nameClicks(kept)}>

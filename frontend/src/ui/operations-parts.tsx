@@ -1,5 +1,6 @@
+import { operationsActionSubmit } from '#/content/operations-mutations'
 import type { ReactNode } from 'react'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { OPERATIONS } from './operations.copy'
 import { Alert, Disclosure, Section, Submit } from './person-parts'
 
@@ -35,10 +36,14 @@ export function ActionPost({
     enviar: [push.retry, push.sending],
   }[action]
   return (
-    <PostForm action="/operacoes/acao" className={className}>
+    <ValidatedForm
+      submit={operationsActionSubmit}
+      values={{ acao: action }}
+      action="/operacoes/acao"
+      className={className}
+    >
       {(sending) => (
         <>
-          <input type="hidden" name="acao" value={action} />
           {children}
           <Submit
             variant={primary ? 'primary' : 'option'}
@@ -49,7 +54,7 @@ export function ActionPost({
           </Submit>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 

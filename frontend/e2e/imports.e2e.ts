@@ -523,35 +523,7 @@ test('the Dono imports a Netflix viewing history', async ({ page }, info) => {
   })
 })
 
-test('the RSS needs her consent, a Dono and this site', async ({
-  page,
-  baseURL,
-}, info) => {
-  test.skip(info.project.name !== 'desktop', 'a request is the same anywhere')
-  const anonymous = await page.request.post('/importar/teo/acao', {
-    form: { acao: 'rss', usuario: 'olga_farol', consentimento: 'sim' },
-    maxRedirects: 0,
-  })
-  expect(anonymous.status()).toBe(303)
-  expect(anonymous.headers()['location']).toBe('/entrar')
-
-  await loginAsBruno(page)
-  const noConsent = await page.request.post('/importar/teo/acao', {
-    form: { acao: 'rss', usuario: 'olga_farol' },
-    headers: { Origin: baseURL ?? '' },
-    maxRedirects: 0,
-  })
-  expect(noConsent.headers()['location']).toBe(
-    '/pessoas/teo/importar?erro=consentimento',
-  )
-  const elsewhere = await page.request.post('/fila/acao', {
-    form: { acao: 'reprocessar' },
-    headers: { Origin: 'https://elsewhere.example' },
-    maxRedirects: 0,
-  })
-  expect(elsewhere.status()).toBe(403)
-})
-
+// The mutation tests cover anonymous access, consent and foreign origins.
 test('the Dono’s own page asks no consent for her profile', async ({
   page,
 }) => {
@@ -638,21 +610,11 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   ])
 })
 
-// Before the JavaScript (#240), the forms are the plain POST they always
-// were: the upload goes multipart and the page comes back with what the
-// server said.
-test.describe('with the JavaScript off', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('the upload is a plain POST that comes back with the refusal', async ({
-    page,
-  }) => {
+test.describe('upload validation', () => {
+  test('an invalid zip shows the refusal in place', async ({ page }) => {
     await loginAsBruno(page)
     await page.goto('/meu-gosto/importar')
     await upload(page, 'outro.zip', zipOf([['notas.csv', 'Nome,Nota\n']]))
-    await expect(page).toHaveURL(
-      /\/meu-gosto\/importar\?erro=origem&de=letterboxd$/,
-    )
     await expect(page.getByRole('alert')).toContainText(
       'Esse arquivo não é do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
     )

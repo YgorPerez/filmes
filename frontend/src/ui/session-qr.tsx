@@ -1,5 +1,6 @@
+import { AppLink } from './ds/button'
 import { lazy, Suspense } from 'react'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import { InlineIcon as Icon } from './ds/icons'
 import { buttonVariants } from './session-actions'
 import { SESSION_QR } from './session-link.copy'
@@ -40,9 +41,9 @@ export function CallTrigger({
   )
   if (!hydrated)
     return (
-      <a href={url} className={className}>
+      <AppLink href={url} className={className}>
         {label}
-      </a>
+      </AppLink>
     )
   return (
     <button

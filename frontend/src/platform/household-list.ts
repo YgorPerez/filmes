@@ -1,3 +1,11 @@
+import type { HouseholdListCommand } from '#/content/household-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+} from './form-post'
 // The Lista da Casa (#502) in the app: its section on the Casa's page; the "Queremos ver" of each Cartaz
 // card; and the posts that put a film on it or take it off. A Dono posts
 // as herself; a Presente posts from the Link da Sessão
@@ -20,7 +28,6 @@ import {
   type HouseholdListForm,
 } from '#/content/household-list-form'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, formPoster, seeOther } from './form-post'
 import type { WantedList } from './household-list-wanted'
 import { WANTED_COPY } from '#/ui/household-list.copy'
 import { shortDate } from '#/ui/dates'
@@ -139,27 +146,31 @@ export const changeList = (
  * which says so (`?lista=falha`, or `filme` with no film picked). A Casa she cannot
  * see goes to the list of Casas, as its other forms. */
 export async function householdListAction(
-  request: Request,
+  request: HouseholdListCommand,
   household: string,
   owner: Owner | null,
   engine: Engine,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const page = householdPath(household)
-  const posted = await request.formData()
+  const posted = request.data
   const form = parseHouseholdListForm(posted)
   if (form === null)
-    return seeOther(`${page}?lista=${noFilmPicked(posted) ? 'filme' : 'falha'}`)
+    return destination(
+      `${page}?lista=${noFilmPicked(posted) ? 'filme' : 'falha'}`,
+    )
   const done = await changeList(engine, household, form, poster.person)
   if (done.exitCode !== 0) {
     if (done.output.error.code === 'unknown_household')
-      return seeOther(`${HOUSEHOLDS_PATH}?erro=casa`)
+      return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
     logEngineError(done)
-    return seeOther(`${page}?lista=falha`)
+    return destination(`${page}?lista=falha`)
   }
-  return seeOther(form.back ?? `${page}?lista=${form.add ? 'posto' : 'tirado'}`)
+  return destination(
+    form.back ?? `${page}?lista=${form.add ? 'posto' : 'tirado'}`,
+  )
 }
 
 // --- the app's ---------------------------------------------------------------
@@ -177,9 +188,9 @@ export const appCartazWanted = (owner: Owner, household: string | null) =>
   cartazWanted(appEngine(), owner, household)
 
 export const serveHouseholdList = async (
-  request: Request,
+  request: HouseholdListCommand,
   household: string,
 ) => {
-  const { owner, origin } = await appPoster(request)
+  const { owner, origin } = await identity(request.http)
   return householdListAction(request, household, owner, appEngine(), origin)
 }

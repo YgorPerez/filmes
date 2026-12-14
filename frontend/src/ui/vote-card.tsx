@@ -9,7 +9,7 @@ import { VOTES } from './session-votes.copy'
 import { GROW, type useSwipe, type Vote } from './vote-swipe'
 import { SwipeStamp } from './vote-cue'
 import { FilmTitle } from './ds/film-title'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 
 // One film's card on the swipe's deck (#420, the Dono's choice of
 // 2026-11-28: Tinder's card): the whole poster at the deck's width, with

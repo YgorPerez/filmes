@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { GroupChosenFilm, GroupStats } from '@filmes/engine'
 import { groupYearInReviewPath } from '#/content/paths'
 import { sessionPath } from '#/content/session-paths'
@@ -219,12 +220,12 @@ export function Chosen({
                 sizes="40px"
               />
               <div className="flex min-w-0 flex-col gap-2xs">
-                <a
+                <AppLink
                   href={sessionPath(c.session)}
                   className="font-medium text-ink text-pretty"
                 >
                   {c.title ?? copy.untitled}
-                </a>
+                </AppLink>
                 <span className="text-meta text-ink-2">
                   {[
                     shortDate(c.date),
@@ -401,13 +402,13 @@ export function ReviewYears({
       <ul className="flex flex-wrap gap-x-md gap-y-xs">
         {years.map((year) => (
           <li key={year}>
-            <a
+            <AppLink
               href={pathOf(year)}
               className="inline-flex min-h-11 items-center gap-1 text-control-s text-brand-ink underline-offset-4 hover:underline"
             >
               {copy.year(year)}
               <Icon name="chevronRight" size={18} className="shrink-0" />
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>

@@ -1,3 +1,4 @@
+import type { RateInput } from '#/content/taste-inputs'
 // What the rating screen's "Pronto" posts (`POST /notas/enviar`) and what it
 // hears back in its query: `?feito=<how many>` or `?erro=<refusal>`. Shared
 // by the page and the server (`platform/ratings.ts`), so nothing here
@@ -16,13 +17,15 @@ const RATING = /^(?:[1-9]|10)$/
 
 /** One Nota per film, or null when there is none, or a field holds what the
  * screen never sends. */
-export function parseRatings(form: FormData): GivenRating[] | null {
+export function parseRatings(form: RateInput): GivenRating[] | null {
   const ratings: GivenRating[] = []
-  for (const [name, value] of form) {
-    const film = FIELD.exec(name)?.[1]
-    const rating = typeof value === 'string' ? value.trim() : ''
-    if (film === undefined || !RATING.test(rating)) return null
-    ratings.push({ film, rating: Number(rating) })
+  for (const [name, values] of Object.entries(form.ratings)) {
+    for (const value of values) {
+      const film = FIELD.exec(name)?.[1]
+      const rating = value.trim()
+      if (film === undefined || !RATING.test(rating)) return null
+      ratings.push({ film, rating: Number(rating) })
+    }
   }
   return ratings.length === 0 ? null : ratings
 }

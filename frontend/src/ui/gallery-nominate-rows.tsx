@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import {
   newSessionLike,
   type NominationSession,
@@ -32,9 +33,9 @@ export function NominateRows({
 }) {
   if (sessions.length === 0)
     return (
-      <a href={newSessionLike(film.id)} className={MENU_ROW}>
+      <AppLink href={newSessionLike(film.id)} className={MENU_ROW}>
         {GALLERY.newSessionLike}
-      </a>
+      </AppLink>
     )
   if (!onNominate) return null
   return (

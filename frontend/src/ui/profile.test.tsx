@@ -94,7 +94,7 @@ describe('ProfileSwitch', () => {
   it('posts the opposite of what it shows', () => {
     const { container, rerender } = render(<ProfileSwitch handle="ana" open />)
     const value = () =>
-      container.querySelector<HTMLInputElement>('input[name=publico]')?.value
+      new FormData(container.querySelector('form')!).get('publico')
     expect(value()).toBe('nao')
     rerender(<ProfileSwitch handle="ana" open={false} notice="aberto" />)
     expect(value()).toBe('sim')

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { QueryClientContext } from '@tanstack/react-query'
 import { useContext } from 'react'
 import type {
@@ -135,9 +136,9 @@ export function UnknownFilm() {
         title={unknown.title}
         titleAs="h1"
         action={
-          <a href="/" className={buttonClass()}>
+          <AppLink href="/" className={buttonClass()}>
             {unknown.home}
-          </a>
+          </AppLink>
         }
       >
         {unknown.lead}

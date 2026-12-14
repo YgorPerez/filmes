@@ -1,3 +1,5 @@
+import { AppLink } from './ds/button'
+import { householdActionSubmit } from '#/content/household-mutations'
 import type { StreamingService } from '@filmes/engine'
 import { useRef, useState, type RefObject } from 'react'
 import { ARRIVALS_PATH } from '#/content/arrivals'
@@ -8,9 +10,9 @@ import { buttonClass } from './ds/button-class'
 import { FIELD } from './ds/field-class'
 import { FieldLabel } from './ds/field-label'
 import { FoldSection } from './ds/fold-section'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import { useMarkedAtHydration } from './marked-at-hydration'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { asHeld } from './service-ids'
 import { ServiceLogo } from './service-logo'
 import { BusyLabel } from './ds/busy-label'
@@ -211,14 +213,15 @@ export function HouseholdServicesSection({
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
         {SERVICES.lead}
       </p>
-      <PostForm
+      <ValidatedForm
+        submit={householdActionSubmit}
+        values={{ acao: 'servicos' }}
         action={householdActionPath(household)}
         label={SERVICES.title}
         className="flex flex-col gap-lg"
       >
         {(busy) => (
           <>
-            <input type="hidden" name="acao" value="servicos" />
             {offered === null && (
               <p className="text-meta text-ink-2">
                 {SERVICES.offline}
@@ -250,14 +253,14 @@ export function HouseholdServicesSection({
             <ServicesSubmit busy={busy} listed={offered !== null} />
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
       {services.chosen.length > 0 && (
-        <a
+        <AppLink
           href={ARRIVALS_PATH}
           className="flex min-h-touch items-center self-start text-meta text-ink underline underline-offset-3"
         >
           {SERVICES.arrivals}
-        </a>
+        </AppLink>
       )}
     </FoldSection>
   )

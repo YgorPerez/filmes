@@ -1,8 +1,9 @@
+import { AppLink } from './ds/button'
 import { signInPath } from '#/content/login-back'
 import { buttonClass } from './ds/button-class'
 import { FILM_PAGE } from './film-page.copy'
 import { SECTION_IDS, type FilmSection } from './film-sections'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import { ShareButton } from './share-button'
 
 // What the film's page has that the Galeria's sheet does not (#1175):
@@ -52,9 +53,9 @@ export function FilmShortcuts({
           <ul className="-ml-2 flex flex-wrap">
             {sections.map((section) => (
               <li key={section}>
-                <a href={`#${SECTION_IDS[section]}`} className={SHORTCUT}>
+                <AppLink href={`#${SECTION_IDS[section]}`} className={SHORTCUT}>
                   {FILM_PAGE.sections[section]}
-                </a>
+                </AppLink>
               </li>
             ))}
           </ul>
@@ -96,13 +97,16 @@ export function FilmSignIn({
       <p className="max-w-[60ch] text-body-m text-pretty">
         {signIn.lead[kind]}
       </p>
-      <a href={href} className={buttonClass({ className: 'sm:self-start' })}>
+      <AppLink
+        href={href}
+        className={buttonClass({ className: 'sm:self-start' })}
+      >
         {signIn.enter}
-      </a>
+      </AppLink>
       <ul className="grid gap-2 min-[560px]:grid-cols-3">
         {signIn.actions.map((action) => (
           <li key={action.label}>
-            <a
+            <AppLink
               href={href}
               className="flex h-full min-h-11 flex-col gap-0.5 rounded-md border border-line bg-canvas px-3 py-2.5 text-fg no-underline hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
@@ -110,7 +114,7 @@ export function FilmSignIn({
               <span className="text-caption text-pretty text-fg-2">
                 {action.does[kind]}
               </span>
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>

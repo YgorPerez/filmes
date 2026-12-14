@@ -1,3 +1,5 @@
+import { moderationActionInput } from '#/content/social-inputs'
+import { command } from '../../test/domain-command'
 // Moderação on the app (#604, map #459), on the real engine fixture: the
 // forms of `/moderacao/acao` (Denunciar, Bloquear, Desbloquear and the
 // admins' Ocultar, Manter and Ocultar perfil), the admins' queue, her
@@ -20,18 +22,16 @@ import {
   flagsQueuePage,
   moderationAction,
   moderationFromEngine,
-  profilePage,
+  moderatedProfilePage,
   type Moderator,
 } from './moderation'
 
 const ORIGIN = 'http://localhost'
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/moderacao/acao`, {
-    method: 'POST',
-    body,
+  const body = new URLSearchParams(fields)
+  return command(moderationActionInput, {
+    fields: body,
     headers: { origin },
   })
 }
@@ -87,7 +87,7 @@ const act = (
     moderationAction(post(fields, origin), user.owner, m, ORIGIN),
   )
 
-const location = (response: Response) => response.headers.get('Location')
+const location = (response: import('./form-post').Result) => response.to
 
 // Denunciar and the admins’ queue:
 it('a Denúncia goes to the queue with the names; Ocultar hides the Perfil, which she then sees with the notice', async () => {
@@ -126,13 +126,15 @@ it('a Denúncia goes to the queue with the names; Ocultar hides the Perfil, whic
   expect(await as(fixture, dora, (m) => flagsQueuePage(m))).toEqual([])
   // Ana no longer sees it; Beto does, with the notice; the admin too.
   expect(
-    await as(fixture, ana, (m) => profilePage(m, 'beto', 'ana')),
+    await as(fixture, ana, (m) => moderatedProfilePage(m, 'beto', 'ana')),
   ).toBeNull()
   expect(
-    (await as(fixture, beto, (m) => profilePage(m, 'beto', 'beto')))?.hidden,
+    (await as(fixture, beto, (m) => moderatedProfilePage(m, 'beto', 'beto')))
+      ?.hidden,
   ).toEqual({ on: '2026-11-20', reason: 'Assédio' })
   expect(
-    (await as(fixture, dora, (m) => profilePage(m, 'beto', 'dora')))?.name,
+    (await as(fixture, dora, (m) => moderatedProfilePage(m, 'beto', 'dora')))
+      ?.name,
   ).toBe('Beto')
 })
 
@@ -164,10 +166,11 @@ it('Manter closes the Denúncia and leaves the Perfil; Ocultar perfil hides it',
   expect(location(gone)).toBe('/operacoes?moderacao=perfil-ocultado')
   expect(await as(fixture, dora, (m) => flagsQueuePage(m))).toEqual([])
   expect(
-    (await as(fixture, ana, (m) => profilePage(m, 'beto', 'ana')))?.name,
+    (await as(fixture, ana, (m) => moderatedProfilePage(m, 'beto', 'ana')))
+      ?.name,
   ).toBe('Beto')
   expect(
-    await as(fixture, ana, (m) => profilePage(m, 'carla', 'ana')),
+    await as(fixture, ana, (m) => moderatedProfilePage(m, 'carla', 'ana')),
   ).toBeNull()
   // Deciding twice: the Denúncia is gone from the queue.
   expect(
@@ -316,7 +319,7 @@ it('blocks a Perfil, lists her in Bloqueados, and Desbloquear lets them see each
     { handle: 'beto', name: 'Beto', since: '2026-11-20' },
   ])
   expect(
-    await as(fixture, ana, (m) => profilePage(m, 'beto', 'ana')),
+    await as(fixture, ana, (m) => moderatedProfilePage(m, 'beto', 'ana')),
   ).toBeNull()
 
   const unblocked = await act(fixture, ana, {
@@ -327,7 +330,8 @@ it('blocks a Perfil, lists her in Bloqueados, and Desbloquear lets them see each
   expect(location(unblocked)).toBe('/amigos/bloqueados?moderacao=desbloqueado')
   expect(await as(fixture, ana, (m) => blockedPage(m))).toEqual([])
   expect(
-    (await as(fixture, ana, (m) => profilePage(m, 'beto', 'ana')))?.name,
+    (await as(fixture, ana, (m) => moderatedProfilePage(m, 'beto', 'ana')))
+      ?.name,
   ).toBe('Beto')
 })
 
@@ -360,7 +364,7 @@ it('gives null for the reads when the engine cannot run', async () => {
     const ana = await signUp(fixture, 'ana', 'Ana')
     expect(await as(broken, ana, (m) => blockedPage(m))).toBeNull()
     expect(
-      await as(broken, ana, (m) => profilePage(m, 'ana', 'ana')),
+      await as(broken, ana, (m) => moderatedProfilePage(m, 'ana', 'ana')),
     ).toBeNull()
     const failed = await as(broken, ana, (m) =>
       moderationAction(

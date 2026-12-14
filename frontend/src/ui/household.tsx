@@ -1,3 +1,4 @@
+import { householdActionSubmit } from '#/content/household-mutations'
 import { useId, type ComponentProps, type ReactNode } from 'react'
 import { personColors } from '@filmes/engine/person-colors'
 import {
@@ -26,7 +27,7 @@ import { FieldLabel } from './ds/field-label'
 import { FoldRow } from './ds/fold-row'
 import { OwnerTag } from './owner-tag'
 import { Avatar } from './ds/avatar'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/status'
 import { BusyLabel } from './ds/busy-label'
 
@@ -46,12 +47,14 @@ const option = buttonClass({ variant: 'secondary', className: 'self-start' })
 
 /** A form of the page, with its `acao`: `children` see whether it posts. */
 function ActionForm({
+  values,
   slug,
   action,
   label,
   className,
   children,
 }: {
+  values?: Record<string, string | undefined>
   slug: string
   action: 'renomear' | 'por' | 'tirar' | 'excluir'
   label: string
@@ -59,18 +62,15 @@ function ActionForm({
   children: (busy: boolean) => ReactNode
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={householdActionSubmit}
+      values={{ ...values, acao: action }}
       action={householdActionPath(slug)}
       label={label}
       className={className}
     >
-      {(busy) => (
-        <>
-          <input type="hidden" name="acao" value={action} />
-          {children(busy)}
-        </>
-      )}
-    </PostForm>
+      {(busy) => <>{children(busy)}</>}
+    </ValidatedForm>
   )
 }
 
@@ -136,13 +136,13 @@ function MemberRow({
       {!last && !self && (
         <RemoveFold label={page.remove} what={member.name}>
           <ActionForm
+            values={{ pessoa: member.person }}
             slug={slug}
             action="tirar"
             label={page.removeLabel(member.name)}
           >
             {(busy) => (
               <>
-                <input type="hidden" name="pessoa" value={member.person} />
                 <button
                   type="submit"
                   disabled={busy}
@@ -179,6 +179,7 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
         {page.leave}
       </summary>
       <ActionForm
+        values={{ pessoa: member.person }}
         slug={slug}
         action="tirar"
         label={page.leave}
@@ -187,7 +188,7 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
         {(busy) => (
           <>
             <p className="text-meta text-pretty text-ink-2">{page.leaveLead}</p>
-            <input type="hidden" name="pessoa" value={member.person} />
+
             <button
               type="submit"
               disabled={busy}

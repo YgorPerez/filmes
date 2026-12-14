@@ -1,3 +1,4 @@
+import { AppLink } from './button'
 // A film's name, the same on every screen (#471): the title the engine chose
 // (the Brazilian one first, #470) and, under it in smaller type, the
 // original when the engine gives one. The original stays out of the
@@ -73,14 +74,14 @@ export function FilmTitle({
       >
         {before}
         {href ? (
-          <a
+          <AppLink
             href={href}
             onClick={onClick}
             className="underline"
             {...(newTab && { target: '_blank', rel: 'noreferrer' })}
           >
             {name}
-          </a>
+          </AppLink>
         ) : (
           name
         )}

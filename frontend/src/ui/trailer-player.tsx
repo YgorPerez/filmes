@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useState } from 'react'
 import { formButtonClass } from './ds/button-class'
 import { InlineIcon as Icon } from './ds/icons'
@@ -32,14 +33,14 @@ function youtubeId(trailer: string): string | null {
 
 function YoutubeLink({ trailer }: { trailer: string }) {
   return (
-    <a
+    <AppLink
       href={trailer}
       target="_blank"
       rel="noopener noreferrer"
       className={formButtonClass({ variant: 'link' })}
     >
       {TRAILER.youtube}
-    </a>
+    </AppLink>
   )
 }
 

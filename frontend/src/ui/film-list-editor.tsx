@@ -1,3 +1,5 @@
+import { removeList, saveList, editOf } from '#/content/list-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { FilmListJson } from '@filmes/engine'
 import {
   useEffect,
@@ -9,7 +11,6 @@ import {
 } from 'react'
 import {
   dropped,
-  LIST_ACTIONS,
   MY_LISTS,
   moved,
   publicListPath,
@@ -18,7 +19,7 @@ import {
   type ListRefusal,
 } from '#/content/list-form'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import { TextArea, TextField } from './ds/field'
 import { Notice } from './ds/notice'
 import { Panel } from './ds/panel'
@@ -27,7 +28,7 @@ import { InlineIcon as Icon, Icon as DsIcon } from './ds/icons'
 import { useBeforeUnload } from './leave-guard'
 import { Option, OptionHint } from './ds/option'
 import { Screen } from './ds/screen'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import { FILM_LIST, LIST_EDITOR, MY_LISTS_COPY } from './film-list.copy'
@@ -35,24 +36,19 @@ import { SessionFilmLookup } from './film-lookup'
 
 // Her Lista's editor (#596, map #459), at `/listas/<id>`: the title, the
 // description, numbered or not, public or private, and the films in her
-// order, each with her note. The whole Lista is one plain form that
-// `/lista/salvar` saves as it stands (`listEdit`).
-//
+// order, each with her note.
 // With the JavaScript, the order changes in place: a film is dragged by its
 // handle with a finger or the mouse (pointer events: touch never fires the
 // HTML5 drag and drop, #925), or
 // moved by its arrows, which the keyboard reaches and which keep the focus
 // on the film moved; "Tirar" takes it out, and the Catálogo search puts a
 // film at the end; a line read aloud says each change, and nothing is
-// saved until "Salvar". Before the JavaScript, each arrow and "Tirar" is a
-// submit of the whole form, which the server saves with the move, and the
-// search's button sends the form too, coming back with the results.
+// saved until "Salvar".
 //
 // A Lista holds up to 500 films, so with the JavaScript only the rows near
 // the screen are on the page (#896, map #887). Nothing the form sends lives
-// in a row: the films and the notes are in the state, and the form posts
-// them from hidden fields, so a note typed in a row scrolled away is kept
-// and saved. A drag near the top or the bottom of the window scrolls it,
+// in a row: the mutation takes each film and its note from editor state,
+// including rows that have scrolled out of view. A drag near the top or the bottom of the window scrolls it,
 // and the rows that come into view take the drop. While there are changes
 // not saved, Salvar and the warning stay at the bottom of the screen
 // (#925), so a long Lista is not left unsaved.
@@ -282,12 +278,12 @@ function Editor({
       title={text.title}
       back={{ href: MY_LISTS, label: text.back }}
       actions={
-        <a
+        <AppLink
           href={publicListPath(list.owner, list.id)}
           className={buttonClass({ variant: 'secondary' })}
         >
           {text.see}
-        </a>
+        </AppLink>
       }
     >
       {refusal ? (
@@ -295,9 +291,8 @@ function Editor({
       ) : (
         done && <Notice tone="ok">{MY_LISTS_COPY.done[done]}</Notice>
       )}
-      <form
-        method="post"
-        action={LIST_ACTIONS.save}
+      <MutationForm
+        submit={(_, form) => saveList({ data: editOf(list.id, items, form) })}
         className="flex flex-col gap-6"
         onSubmit={() => {
           sent.current = true
@@ -319,7 +314,7 @@ function Editor({
         <button type="submit" name="tecla" value="enter" hidden>
           {text.save}
         </button>
-        <input type="hidden" name="id" value={list.id} />
+
         <Panel id="sobre-titulo" title={text.about}>
           <Details list={list} ranked={ranked} onRanked={setRanked} />
         </Panel>
@@ -378,22 +373,14 @@ function Editor({
                 )}
               />
             )}
-            {/* What the form saves, from the state: a row off the page has
-              no fields. Before the JavaScript, each row has its own. */}
-            {live &&
-              items.map((item) => (
-                <span key={item.film} hidden>
-                  <input type="hidden" name="filme" value={item.film} />
-                  <input type="hidden" name="nota" value={item.note} />
-                </span>
-              ))}
+
             <p aria-live="polite" className="sr-only">
               {said}
             </p>
           </Panel>
         </div>
         <SaveBar dirty={dirty} />
-      </form>
+      </MutationForm>
       <details className="flex flex-col gap-3 border-t border-line pt-6 font-ui">
         {/* Deletes the Lista: the danger outline and its bin, never a
             neutral link (#1366). */}
@@ -407,9 +394,8 @@ function Editor({
           <DsIcon name="trash" size={20} />
           {text.remove.summary}
         </summary>
-        <form
-          method="post"
-          action={LIST_ACTIONS.remove}
+        <MutationForm
+          submit={() => removeList({ data: { id: list.id } })}
           onSubmit={() => {
             sent.current = true
             onUnsaved?.(false)
@@ -417,11 +403,11 @@ function Editor({
           className="flex flex-col items-start gap-3 pt-3"
         >
           <p className="text-body-m text-fg-2">{text.remove.lead}</p>
-          <input type="hidden" name="id" value={list.id} />
+
           <Button type="submit" variant="danger" icon="trash">
             {text.remove.confirm}
           </Button>
-        </form>
+        </MutationForm>
       </details>
     </Screen>
   )
@@ -559,14 +545,6 @@ function Row({
     if (noting) noteBox.current?.querySelector('textarea')?.focus()
   }, [noting])
   const folded = live && !noting && item.note === ''
-  /** In place with the JavaScript; a submit of the form before it. */
-  const inPlace = (act: () => void) =>
-    live
-      ? (e: { preventDefault: () => void }) => {
-          e.preventDefault()
-          act()
-        }
-      : undefined
   const grab = (e: PointerEvent) => {
     // The main button of a mouse; a finger or a pen always.
     if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -578,7 +556,6 @@ function Row({
       data-list-index={index}
       className={`flex flex-col gap-2 border-t border-line py-4 first:border-t-0 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:py-2 ${dragging ? 'bg-sunken' : ''}`}
     >
-      {!live && <input type="hidden" name="filme" value={item.film} />}
       <div className="flex items-start gap-2 sm:min-w-0 sm:flex-1 sm:items-center">
         {live && (
           <span
@@ -623,7 +600,7 @@ function Row({
             label={films.note(name)}
             hideLabel
             hint={films.noteHint}
-            name={live ? undefined : 'nota'}
+
             rows={2}
             value={item.note}
             onChange={(e) => onNote(e.target.value)}
@@ -632,36 +609,30 @@ function Row({
       )}
       <div className="flex flex-wrap gap-2 sm:shrink-0">
         <button
-          type="submit"
+          type="button"
           id={buttonId(item.film, 'up')}
-          name="mover"
-          value={`${index}:cima`}
           disabled={index === 0}
           aria-label={films.up(name)}
-          onClick={inPlace(() => onMove(-1))}
+          onClick={() => onMove(-1)}
           className={ARROW}
         >
           <span aria-hidden="true">↑</span>
         </button>
         <button
-          type="submit"
+          type="button"
           id={buttonId(item.film, 'down')}
-          name="mover"
-          value={`${index}:baixo`}
           disabled={index === count - 1}
           aria-label={films.down(name)}
-          onClick={inPlace(() => onMove(1))}
+          onClick={() => onMove(1)}
           className={ARROW}
         >
           <span aria-hidden="true">↓</span>
         </button>
         <button
-          type="submit"
+          type="button"
           id={buttonId(item.film, 'remove')}
-          name="tirar"
-          value={index}
           aria-label={films.remove(name)}
-          onClick={inPlace(onRemove)}
+          onClick={onRemove}
           className={buttonClass({ variant: 'secondary' })}
         >
           {films.removeText}

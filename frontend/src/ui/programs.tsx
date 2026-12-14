@@ -1,3 +1,5 @@
+import { programsSubmit } from '#/content/taste-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { ReactNode } from 'react'
 import {
   PROGRAM_SAVE_REFUSALS,
@@ -9,9 +11,10 @@ import type { MyPrograms } from '#/platform/programs'
 import type { SessionPreset } from '#/platform/sessions'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './preset-summary'
-import { useFetchForm } from './fetch-form'
+import { formButtonClass } from './ds/button-class'
+import { useMutationSubmit } from './mutation-submit'
 import { InlineIcon as Icon } from './ds/icons'
-import { buttonClass, formButtonClass } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import { Panel } from './ds/panel'
 import {
   Alert,
@@ -89,25 +92,29 @@ export function SaveProgram({
 /** A form of Meu gosto's list: a plain POST, by `fetch` once the
  * JavaScript is in. */
 function ProgramForm({
+  values,
   label,
   className,
   children,
 }: {
   label: string
   className?: string
+  values: Record<string, string>
   children: (busy: boolean) => ReactNode
 }) {
-  const { onSubmit, busy } = useFetchForm()
+  const { onSubmit, busy } = useMutationSubmit()
   return (
-    <form
-      method="post"
+    <MutationForm
+      submit={programsSubmit}
+      values={values}
+
       action={PROGRAMS_ACTION}
       aria-label={label}
       onSubmit={onSubmit}
       className={className}
     >
       {children(busy !== null)}
-    </form>
+    </MutationForm>
   )
 }
 
@@ -137,6 +144,8 @@ function Edit({
       </summary>
       <div className="mt-sm rounded-field border border-rule p-xl">
         <PresetFieldsForm
+          mutation={programsSubmit}
+          values={{ acao: 'editar', anterior: program.name }}
           id={id}
           action={PROGRAMS_ACTION}
           label={list.editLabel(program.name)}
@@ -144,8 +153,6 @@ function Edit({
           choices={choices}
           submit={{ idle: list.editSubmit, busy: list.editSubmitting }}
         >
-          <input type="hidden" name="acao" value="editar" />
-          <input type="hidden" name="anterior" value={program.name} />
           <ActionTextField
             name="nome"
             label={list.name}
@@ -162,11 +169,13 @@ function Edit({
 function Remove({ name }: { name: string }) {
   const { list } = PROGRAMS
   return (
-    <ProgramForm label={list.removeLabel(name)} className="shrink-0">
+    <ProgramForm
+      values={{ acao: 'tirar', nome: name }}
+      label={list.removeLabel(name)}
+      className="shrink-0"
+    >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="tirar" />
-          <input type="hidden" name="nome" value={name} />
           {/* The danger outline (#1364): it takes the Programa away. */}
           <button
             type="submit"
@@ -196,11 +205,15 @@ function Answer({ answer }: { answer?: ProgramAnswer }) {
 function Restore() {
   const { list } = PROGRAMS
   return (
-    <ProgramForm label={list.restore} className="flex flex-col gap-sm">
+    <ProgramForm
+      values={{ acao: 'restaurar' }}
+      label={list.restore}
+      className="flex flex-col gap-sm"
+    >
       {(busy) => (
         <>
           <p className="text-meta text-ink-2">{list.restoreLead}</p>
-          <input type="hidden" name="acao" value="restaurar" />
+
           <Submit disabled={busy}>{list.restore}</Submit>
         </>
       )}

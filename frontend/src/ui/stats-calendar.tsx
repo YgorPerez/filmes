@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { StatsCalendar, StatsFilm } from '@filmes/engine'
 import { CalendarHeat } from './ds/calendar-heat'
 import { Columns, type ColumnItem } from './ds/columns'
@@ -98,12 +99,12 @@ function BarFilms({ bars }: { bars: readonly Bar[] }) {
           >
             <p className="text-meta-strong text-ink">{b.name}</p>
             <StatsTitles titles={b.titles} search={null} />
-            <a
+            <AppLink
               className="self-start py-2 text-control-s text-brand-ink"
               href="#calendario"
             >
               {STATS.calendar.closeBar}
-            </a>
+            </AppLink>
           </section>
         ))}
     </>

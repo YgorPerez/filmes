@@ -1,3 +1,4 @@
+import { AppLink } from './button'
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { Icon } from './icons'
@@ -72,13 +73,13 @@ export function Screen({
  * (Meu gosto, with her name and the tabs under it). */
 export function ScreenBackLink({ back }: { back: ScreenBack }) {
   return (
-    <a
+    <AppLink
       href={back.href}
       data-back=""
       className="-ml-3 inline-flex min-h-11 items-center gap-1 self-start rounded-sm pr-3 pl-1 text-control-s text-brand-ink no-underline focus-visible:outline-2 focus-visible:outline-brand-ink"
     >
       <Icon name="back" size={22} />
       {back.label}
-    </a>
+    </AppLink>
   )
 }

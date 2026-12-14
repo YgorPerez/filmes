@@ -1,3 +1,6 @@
+import { sessionCountSubmit } from '#/content/session-mutations'
+import { sessionEditCountSubmit } from '#/content/session-mutations'
+
 import { useEffect, useState } from 'react'
 import type { RequestCount } from '#/content/request-count'
 
@@ -28,18 +31,13 @@ export function countBodyOf(data: FormData): string {
 /** A failure reads as a count the engine could not give. */
 const FAILED: RequestCount = { total: null, uncounted: [], narrowing: [] }
 
-/** The server's answer as a count. */
-async function countOf(response: Response): Promise<RequestCount> {
-  return response.ok ? ((await response.json()) as RequestCount) : FAILED
-}
-
 /** The count of the form `data` while `on`, asked at `path` (Editar o
  * pedido's own, #1640): the last answer (null before the first) and
  * whether the form changed since. */
 export function useLiveCount(
   data: FormData | null,
   on: boolean,
-  path = COUNT_PATH,
+  path?: string,
 ) {
   const [answer, setAnswer] = useState<{
     key: string
@@ -50,12 +48,16 @@ export function useLiveCount(
     if (!on || key === null) return
     const stale = new AbortController()
     const timer = setTimeout(() => {
-      fetch(path, {
-        method: 'POST',
-        body: new URLSearchParams(key),
-        signal: stale.signal,
-      })
-        .then(countOf)
+      const fields = new FormData()
+      for (const [name, value] of new URLSearchParams(key))
+        fields.append(name, value)
+      const count = path ? sessionEditCountSubmit : sessionCountSubmit
+      count(path ?? COUNT_PATH, fields, { signal: stale.signal })
+        .then((result) =>
+          'value' in result && result.value && 'total' in result.value
+            ? result.value
+            : FAILED,
+        )
         .then(
           (count) => {
             if (!stale.signal.aborted) setAnswer({ key, count })

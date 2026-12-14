@@ -1,3 +1,4 @@
+import { controlValues } from './control-values'
 import { useEffect, useRef, useState } from 'react'
 import {
   GALLERY_PATH,
@@ -19,7 +20,7 @@ import { GALLERY } from './gallery.copy'
 const TYPE_DELAY = 300
 
 /** The query's fields but the title search, as the form's hidden inputs. */
-function hiddenFields(
+function queryFields(
   search: GallerySearch,
   hrefOf: (next: GallerySearch) => string,
 ): [string, string][] {
@@ -63,6 +64,7 @@ export function GalleryTitleSearch({
   }
   return (
     <form
+      ref={controlValues(queryFields(search, hrefOf))}
       role="search"
       method="get"
       action={hrefOf({}).split('?')[0] ?? GALLERY_PATH}
@@ -75,9 +77,6 @@ export function GalleryTitleSearch({
         })
       }
     >
-      {hiddenFields(search, hrefOf).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
       <div className="min-w-0 flex-1">
         <TextField
           type="search"

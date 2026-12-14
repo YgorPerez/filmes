@@ -17,12 +17,8 @@ it('posts her marks with the link, each with its Nota, asked once marked (#1542)
   render(<LinkSeenCheck person={TEO} link={LINK} />)
   const form = screen.getByRole('form', { name: SEEN_CHECK.legend('Teo') })
   expect(form.getAttribute('action')).toBe('/participar/vistos')
-  expect(
-    form.querySelector<HTMLInputElement>('input[name="chave"]')?.value,
-  ).toBe('k')
-  expect(
-    form.querySelector<HTMLInputElement>('input[name="presente"]')?.value,
-  ).toBe('teo')
+  expect(new FormData(form as HTMLFormElement).get('chave')).toBe('k')
+  expect(new FormData(form as HTMLFormElement).get('presente')).toBe('teo')
   // Folded under her line until she opens it.
   expect(form.closest('details')?.open).toBe(false)
   expect(screen.getByText(SEEN_CHECK.showOwn(5))).toBeTruthy()

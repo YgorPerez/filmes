@@ -1,9 +1,11 @@
+import { sessionPrepareSubmit } from '#/content/session-mutations'
+
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { useHydrated } from './fetch-form'
+import { useHydrated } from './mutation-submit'
 import { FoldRow } from './ds/fold-row'
 import { REQUEST_STEPS } from './request-steps.copy'
 import {
@@ -100,9 +102,7 @@ export function usePrepareOnSummary(screen: StepScreenId) {
     const form = document.getElementById('passo-resumo')?.closest('form')
     if (!form) return
     const controller = new AbortController()
-    fetch(PREPARE_PATH, {
-      method: 'POST',
-      body: new FormData(form),
+    sessionPrepareSubmit(PREPARE_PATH, new FormData(form), {
       signal: controller.signal,
     }).catch(() => undefined)
     return () => controller.abort()

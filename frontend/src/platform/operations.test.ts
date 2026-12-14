@@ -15,7 +15,7 @@ import {
 } from '@filmes/engine'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { parseOperation } from '#/content/operations-form'
+import { operation, operationOf } from '#/content/operations-mutations'
 import {
   CONSULT_ROWS,
   consultAnswer,
@@ -150,19 +150,14 @@ function pendingEvaluation() {
   }
 }
 
-const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [k, v] of Object.entries(fields)) body.set(k, v)
-  return new Request('http://localhost/operacoes/acao', {
-    method: 'POST',
-    headers: { origin },
-    body,
-  })
+const post = (action: ReturnType<typeof operation>, origin = ORIGIN) => {
+  const http = new Request('https://cinema.example', { headers: { origin } })
+  return { http, headers: http.headers, action }
 }
 
 const NOW = () => new Date('2026-11-20T15:00:00Z')
 
-describe('parseOperation', () => {
+describe('operationOf', () => {
   const form = (fields: Record<string, string>) => {
     const f = new FormData()
     for (const [k, v] of Object.entries(fields)) f.set(k, v)
@@ -170,17 +165,17 @@ describe('parseOperation', () => {
   }
 
   it('reads the evaluate and the push forms, and nothing else', () => {
-    expect(parseOperation(form({ acao: 'avaliar' }))).toEqual({
+    expect(operationOf(form({ acao: 'avaliar' }))).toEqual({
       kind: 'evaluate',
       grid: false,
     })
-    expect(parseOperation(form({ acao: 'avaliar', grade: 'sim' }))).toEqual({
+    expect(operationOf(form({ acao: 'avaliar', grade: 'sim' }))).toEqual({
       kind: 'evaluate',
       grid: true,
     })
-    expect(parseOperation(form({ acao: 'enviar' }))).toEqual({ kind: 'push' })
-    expect(parseOperation(form({ acao: 'apagar' }))).toBeUndefined()
-    expect(parseOperation(form({}))).toBeUndefined()
+    expect(operationOf(form({ acao: 'enviar' }))).toEqual({ kind: 'push' })
+    expect(operationOf(form({ acao: 'apagar' }))).toBeNull()
+    expect(operationOf(form({}))).toBeNull()
   })
 })
 
@@ -432,11 +427,11 @@ it('starts the replay by a post, shows it running, then how it ended', async () 
     },
   })
   const runs = runsOf(ops)
-  expect(location(await act(post({ acao: 'repetir' }), ADMIN, ops, runs))).toBe(
+  expect(location(await act(post({ kind: 'replay' }), ADMIN, ops, runs))).toBe(
     '/operacoes?feito=repetindo#repetir',
   )
   // A second post joins the running replay.
-  await act(post({ acao: 'repetir' }), ADMIN, ops, runs)
+  await act(post({ kind: 'replay' }), ADMIN, ops, runs)
   expect(asked).toBe(1)
   expect((await operationsPage(ops, runs, undefined)).replay).toMatchObject({
     state: 'running',
@@ -567,25 +562,25 @@ describe('the page, keeping and failing', () => {
 
 /** `operationsAction` as `owner`, on `ops` (a fake by default). */
 const act = (
-  request: Request,
+  request: ReturnType<typeof post>,
   owner: Operator | null,
   ops: Operations = fake(),
   runs = runsOf(ops),
 ) => operationsAction(request, owner, ops, runs, ORIGIN)
 
-const location = (response: Response) => response.headers.get('Location')
+const location = (response: import('./form-post').Result) => response.to
 
-describe('the form route', () => {
+describe('operations mutation', () => {
   it('takes only an admin Dono, from this site', async () => {
-    expect(location(await act(post({ acao: 'enviar' }), null))).toBe('/entrar')
+    expect(location(await act(post({ kind: 'push' }), null))).toBe('/entrar')
     expect(
-      (await act(post({ acao: 'enviar' }, 'https://outro.example'), ADMIN))
+      (await act(post({ kind: 'push' }, 'https://outro.example'), ADMIN))
         .status,
     ).toBe(403)
-    const refused = await act(post({ acao: 'enviar' }), DONO)
+    const refused = await act(post({ kind: 'push' }), DONO)
     expect(refused.status).toBe(403)
-    expect(await refused.text()).toBe('Só para admin')
-    expect(location(await act(post({ acao: 'x' }), ADMIN))).toBe(
+    expect(refused.message).toBe('Só para admin')
+    expect(location(await act(post(null), ADMIN))).toBe(
       '/operacoes?erro=pedido',
     )
   })
@@ -593,14 +588,14 @@ describe('the form route', () => {
   it('pushes now', async () => {
     const push = vi.fn<Operations['push']>(async () => ok(STATUS))
     expect(
-      location(await act(post({ acao: 'enviar' }), ADMIN, fake({ push }))),
+      location(await act(post({ kind: 'push' }), ADMIN, fake({ push }))),
     ).toBe('/operacoes?feito=enviado')
     expect(push).toHaveBeenCalledOnce()
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(
       location(
         await act(
-          post({ acao: 'enviar' }),
+          post({ kind: 'push' }),
           ADMIN,
           fake({ push: async () => failure('missing_data') }),
         ),
@@ -620,7 +615,7 @@ describe('the form route, evaluating', () => {
     const runs = runsOf(ops)
     expect(
       location(
-        await act(post({ acao: 'avaliar', grade: 'sim' }), ADMIN, ops, runs),
+        await act(post({ kind: 'evaluate', grid: true }), ADMIN, ops, runs),
       ),
     ).toBe('/operacoes?feito=avaliando#avaliar')
     expect(runs.evaluation.current).toMatchObject({
@@ -629,20 +624,22 @@ describe('the form route, evaluating', () => {
       grid: true,
     })
     expect(
-      location(await act(post({ acao: 'avaliar' }), ADMIN, ops, runs)),
+      location(
+        await act(post({ kind: 'evaluate', grid: false }), ADMIN, ops, runs),
+      ),
     ).toBe('/operacoes?erro=em-andamento')
     pending.finish(ok(EVALUATION))
   })
 
   it('refuses the evaluation without a folder for the reports', async () => {
-    expect(location(await act(post({ acao: 'avaliar' }), ADMIN))).toBe(
-      '/operacoes?erro=sem-pasta',
-    )
+    expect(
+      location(await act(post({ kind: 'evaluate', grid: false }), ADMIN)),
+    ).toBe('/operacoes?erro=sem-pasta')
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect(
       location(
         await act(
-          post({ acao: 'avaliar' }),
+          post({ kind: 'evaluate', grid: false }),
           ADMIN,
           fake({ evaluationsFolder: async () => failure('invalid_config') }),
         ),

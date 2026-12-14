@@ -1,3 +1,4 @@
+import { AppLink } from './button'
 import type { ReactNode } from 'react'
 import { Icon } from './icons'
 
@@ -15,9 +16,6 @@ export interface LinkListItem {
   hint?: string
   /** At the row's right, before the chevron (a count, "falhando"). */
   aside?: ReactNode
-  /** Its page is read as soon as the row is on the screen
-   * (`data-preload`, `client-links.ts`): the row most taps go to. */
-  preload?: boolean
 }
 
 export function LinkList({
@@ -60,9 +58,8 @@ export function LinkList({
  * people). The list around it draws the lines between rows. */
 export function LinkRow({ item }: { item: LinkListItem }) {
   return (
-    <a
+    <AppLink
       href={item.href}
-      data-preload={item.preload || undefined}
       className="flex min-h-14 items-center gap-3 px-4 py-2.5 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
     >
       <span className="min-w-0 flex-1">
@@ -77,6 +74,6 @@ export function LinkRow({ item }: { item: LinkListItem }) {
         <span className="shrink-0 text-caption text-fg-2">{item.aside}</span>
       )}
       <Icon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
-    </a>
+    </AppLink>
   )
 }

@@ -1,6 +1,7 @@
 // What a Pessoa's form would be refused for, which the page marks before
 // the post (#268), and the line under her Notas count (#1098). No DOM: the
 // server's own reader (`parseAction`) and the copy.
+import { personActionInput } from '#/content/people-inputs'
 import { describe, expect, it } from 'vite-plus/test'
 import { formProblem, parseAction } from '#/content/person-action'
 import { PERSON } from './person.copy'
@@ -9,7 +10,7 @@ const formOf = (fields: Record<string, string | undefined>) => {
   const data = new FormData()
   for (const [name, value] of Object.entries(fields))
     if (value !== undefined) data.set(name, value)
-  return data
+  return personActionInput.read(data)
 }
 
 describe('formProblem', () => {

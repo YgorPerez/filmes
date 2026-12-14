@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useState, type ReactNode } from 'react'
 import { buttonClass } from './ds/button-class'
 import { Icon, type IconName } from './ds/icons'
@@ -149,12 +150,12 @@ function CopyLink({ href }: { href: string }) {
 function OpenInBrowser({ path, href }: { path: StepsPath; href: string }) {
   if (path === 'in-app-android')
     return (
-      <a
+      <AppLink
         href={browserIntent(href)}
         className={buttonClass({ variant: 'primary', size: 'lg' })}
       >
         {COPY.openInBrowser}
-      </a>
+      </AppLink>
     )
   if (path === 'in-app-ios') return <CopyLink href={href} />
   return null

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { titlePath } from '#/content/paths'
 import { FoldRow } from './ds/fold-row'
 import { StatsTitles } from './stats-ranking'
@@ -125,12 +126,12 @@ export function ReviewSoon({
       <h2 className="text-title text-ink">{text.title}</h2>
       <p className="text-ink-2">{text.body}</p>
       {statsHref !== undefined && text.link !== undefined && (
-        <a
+        <AppLink
           href={statsHref}
           className={buttonClass({ variant: 'quiet', className: 'self-start' })}
         >
           {text.link} →
-        </a>
+        </AppLink>
       )}
     </section>
   )
@@ -316,12 +317,12 @@ function Viewed({
 }) {
   return (
     <FilmLine film={viewing} covers={covers}>
-      <a
+      <AppLink
         href={titlePath(viewing.filmId, 'film')}
         className="wrap-anywhere text-body text-ink underline"
       >
         {labelOf(viewing)}
-      </a>
+      </AppLink>
       <span className="text-meta text-ink-2 tabular-nums">
         {shortDate(viewing.date, year)}
       </span>
@@ -375,12 +376,12 @@ function Top({
               className="w-14"
             />
             <span className="flex min-w-0 flex-col gap-2xs">
-              <a
+              <AppLink
                 href={titlePath(film.filmId, 'film')}
                 className="wrap-anywhere text-body text-ink underline"
               >
                 {labelOf(film)}
-              </a>
+              </AppLink>
               {film.rating !== null && (
                 <span className="text-meta text-ink-2 tabular-nums">
                   {copy.rating(film.rating)}
@@ -482,12 +483,12 @@ function Sessions({
             film={{ filmId: choice.film, title: choice.title }}
             covers={covers}
           >
-            <a
+            <AppLink
               href={titlePath(choice.film, 'film')}
               className="wrap-anywhere text-body text-ink underline"
             >
               {choice.title ?? choice.film}
-            </a>
+            </AppLink>
             <span className="text-meta text-ink-2 tabular-nums">
               {choice.rating === null
                 ? copy.liked
@@ -524,7 +525,7 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
                   {i + 1}
                 </span>
                 <span className="flex min-w-0 flex-col gap-2xs">
-                  <a
+                  <AppLink
                     href={titlePath(show.showId, 'show')}
                     className="wrap-anywhere text-body text-ink underline"
                   >
@@ -533,7 +534,7 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
                       show.year,
                       show.endYear,
                     )}
-                  </a>
+                  </AppLink>
                   <span className="text-meta text-ink-2 tabular-nums">
                     {copy.episodes(show.episodes)}
                   </span>
@@ -551,12 +552,12 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
           <ul className="flex flex-col gap-2xs text-body text-ink">
             {shows.finished.map((show) => (
               <li key={show.showId}>
-                <a
+                <AppLink
                   href={titlePath(show.showId, 'show')}
                   className="wrap-anywhere underline"
                 >
                   {show.title ?? STATS.shows.outsideCatalog}
-                </a>
+                </AppLink>
                 <span className="text-meta text-ink-2 tabular-nums">
                   {' · '}
                   {shortDate(show.date, Number(show.date.slice(0, 4)))}

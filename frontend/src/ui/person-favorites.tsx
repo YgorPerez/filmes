@@ -90,13 +90,12 @@ function FavoritesEditor({ slug, favorites }: FavoritesEditorProps) {
         // A new list draws a new form: the film just saved leaves the
         // search, so it is not added twice (#1041).
         <ActionForm
+          values={{ filmes: films.join(','), adicionar: 'sim' }}
           key={films.join(',')}
           slug={slug}
           action="favoritos"
           label={FAVORITES.add}
         >
-          <input type="hidden" name="filmes" value={films.join(',')} />
-          <input type="hidden" name="adicionar" value="sim" />
           <TargetField name="filme" label={FAVORITES.film} scope="films" />
           <Submit variant="commit">{FAVORITES.save}</Submit>
         </ActionForm>
@@ -168,8 +167,13 @@ function Change({
   children: ReactNode
 }) {
   return (
-    <ActionForm slug={slug} action="favoritos" label={label} className="">
-      <input type="hidden" name="filmes" value={films.join(',')} />
+    <ActionForm
+      values={{ filmes: films.join(',') }}
+      slug={slug}
+      action="favoritos"
+      label={label}
+      className=""
+    >
       <Submit aria-label={label}>{children}</Submit>
     </ActionForm>
   )

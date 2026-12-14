@@ -1,3 +1,4 @@
+import { householdDefaultsSubmit } from '#/content/household-mutations'
 import type {
   HouseholdDefaults,
   HouseholdDefaultsRefusal,
@@ -55,6 +56,7 @@ export function HouseholdDefaultsSection({
       ) : (
         <FoldRow summary={copy.edit} open={refusal !== undefined}>
           <PresetFieldsForm
+            mutation={householdDefaultsSubmit}
             id="padroes"
             action={householdDefaultsPath(slug)}
             label={copy.edit}

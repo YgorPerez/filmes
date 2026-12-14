@@ -1,3 +1,5 @@
+import { nominateFromGallerySubmit } from '#/content/catalog-mutations'
+
 import { useState } from 'react'
 import {
   GALLERY_NOMINATE,
@@ -14,10 +16,8 @@ export type SendNominate = (form: FormData) => Promise<NominateAnswer>
 
 /** The app's: the form to `GALLERY_NOMINATE`, JSON back. */
 export const postNominate: SendNominate = (form) =>
-  fetch(GALLERY_NOMINATE, { method: 'POST', body: form })
-    .then((response) =>
-      response.ok ? (response.json() as Promise<NominateAnswer>) : null,
-    )
+  nominateFromGallerySubmit(GALLERY_NOMINATE, form)
+    .then((result) => ('value' in result ? result.value : null))
     .catch(() => null)
     .then((answer) => answer ?? { error: 'indisponivel' })
 

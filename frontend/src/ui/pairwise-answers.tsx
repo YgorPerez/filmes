@@ -1,3 +1,5 @@
+import { pairwiseDecisionSubmit } from '#/content/billboard-mutations'
+import { MutationForm } from '#/ui/post-form'
 import type { WaitingAnswers } from '@filmes/engine'
 import { buttonVariants } from './session-actions'
 import type { FormEventHandler } from 'react'
@@ -65,9 +67,11 @@ export function PairwiseAnswers({
       </h2>
       <p className="text-fg-2">{owner.lead}</p>
       {waiting.map((hers) => (
-        <form
+        <MutationForm
+          submit={pairwiseDecisionSubmit}
+          values={{ presente: hers.person }}
           key={hers.person}
-          method="post"
+
           action={action}
           onSubmit={post?.onSubmit}
           aria-label={hers.name}
@@ -75,7 +79,7 @@ export function PairwiseAnswers({
         >
           <h3 className="font-bold">{hers.name}</h3>
           <WaitingList waiting={hers} />
-          <input type="hidden" name="presente" value={hers.person} />
+
           <div className="flex flex-wrap gap-sm">
             <button
               type="submit"
@@ -96,7 +100,7 @@ export function PairwiseAnswers({
               {owner.discard}
             </button>
           </div>
-        </form>
+        </MutationForm>
       ))}
       {post?.busy === 'decisao' && <p role="status">{owner.sending}</p>}
     </section>

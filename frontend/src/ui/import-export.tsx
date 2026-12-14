@@ -1,3 +1,5 @@
+import { AppLink } from './ds/button'
+import { importActionSubmit } from '#/content/imports-mutations'
 import type { ReactNode } from 'react'
 import type { ImportRefusal } from '#/content/import-action'
 import {
@@ -15,7 +17,7 @@ import { PERSON_IMPORTS } from './imports.copy'
 import type { ImportDoneView, PersonImportsView } from './person-imports'
 import { IMPORT_EXPORT as COPY } from './import-export.copy'
 import { BusyLabel } from './ds/busy-label'
-import { PostForm } from './post-form'
+import { ValidatedForm } from './post-form'
 import { RowArrow } from './ds/row-arrow'
 import { Alert, Submit } from './person-parts'
 
@@ -79,7 +81,7 @@ function FileRow({
         {': '}
         <span className="text-ink-2">{what}</span>
       </p>
-      <a
+      <AppLink
         href={href}
         aria-label={label}
         className={buttonClass({
@@ -88,14 +90,19 @@ function FileRow({
         })}
       >
         {download}
-      </a>
+      </AppLink>
       <p className="text-meta text-ink-2">
         {stepHref === undefined ? (
           step
         ) : (
-          <a href={stepHref} target="_blank" rel="noreferrer" className={LINK}>
+          <AppLink
+            href={stepHref}
+            target="_blank"
+            rel="noreferrer"
+            className={LINK}
+          >
             {step}
-          </a>
+          </AppLink>
         )}
       </p>
     </li>
@@ -160,14 +167,15 @@ function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
   return (
     <ExportPart id="exportar-trakt" app="Trakt" lead={trakt.lead}>
       {connected ? (
-        <PostForm
+        <ValidatedForm
+          submit={importActionSubmit}
+          values={{ acao: 'trakt-enviar' }}
           action={`/importar/${encodeURIComponent(slug)}/acao?de=trakt`}
           label={trakt.submit}
           className="flex flex-col gap-md"
         >
           {(busy) => (
             <>
-              <input type="hidden" name="acao" value="trakt-enviar" />
               <Submit disabled={busy}>
                 <BusyLabel
                   busy={busy}
@@ -177,12 +185,12 @@ function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
               </Submit>
             </>
           )}
-        </PostForm>
+        </ValidatedForm>
       ) : (
         // The line and, next to it, the way to do what it asks (#1363).
         <div className="flex flex-col gap-md">
           <p className="text-evidence text-ink-2">{trakt.connect}</p>
-          <a
+          <AppLink
             href={TRAKT_PATH}
             aria-label={trakt.connectLabel}
             className={buttonClass({
@@ -192,7 +200,7 @@ function TraktSend({ slug, connected }: { slug: string; connected: boolean }) {
           >
             {trakt.connectLink}
             <RowArrow />
-          </a>
+          </AppLink>
         </div>
       )}
     </ExportPart>
@@ -204,7 +212,7 @@ function ImdbExport({ slug }: { slug: string }) {
   const { imdb } = COPY
   return (
     <ExportPart id="exportar-imdb" app={imdb.app} lead={imdb.lead}>
-      <a
+      <AppLink
         href={imdbCsvPath(slug)}
         className={buttonClass({
           variant: 'secondary',
@@ -212,7 +220,7 @@ function ImdbExport({ slug }: { slug: string }) {
         })}
       >
         {imdb.download}
-      </a>
+      </AppLink>
       <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-evidence">
         {imdb.steps.map((step) => (
           <li key={step}>{step}</li>

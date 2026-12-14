@@ -429,14 +429,10 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
 /** Types `sentence` in Nova Sessão and taps Recomendar without "Ler"
  * (#1071): the Session carries the Clima and the duration it asked, and
  * the Cartaz says what it read. */
-async function recommendFromSentence(
-  page: Page,
-  sentence: string,
-  javaScript = true,
-) {
+async function recommendFromSentence(page: Page, sentence: string) {
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
-  if (javaScript) await newSessionReady(page)
+  await newSessionReady(page)
   await page.getByLabel('Em uma frase', { exact: false }).fill(sentence)
   await ask(page)
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta/)
@@ -455,21 +451,6 @@ test('Recomendar reads the sentence “Ler” did not (#1071)', async ({
   test.skip(info.project.name !== 'desktop', 'one group per project')
   await recommendFromSentence(page, 'algo leve pra rir, até 1h40')
   await snap(page, info, 'sessoes-frase-sem-ler')
-})
-
-test.describe('with the JavaScript off', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('Recomendar reads the sentence, with no “Ler” to run (#1071)', async ({
-    page,
-  }, info) => {
-    test.skip(info.project.name !== 'desktop', 'one group per project')
-    await recommendFromSentence(
-      page,
-      'quero algo leve pra rir, até 1h40',
-      false,
-    )
-  })
 })
 
 test('the Dono saves the form as a Programa, taps it on a new form and manages it on Meu gosto (#635)', async ({
@@ -785,7 +766,12 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
     'parecidos com O Farol de Areia (2012) e ',
   )
   const similar = (
-    await page.locator('input[name="parecido"]').inputValue()
+    await page
+      .getByRole('form', { name: 'Nova Sessão' })
+      .evaluate((form: HTMLFormElement) => {
+        const value = new FormData(form).get('parecido')
+        return typeof value === 'string' ? value : ''
+      })
   ).split(',')
   expect(similar).toHaveLength(2)
   expect(similar[0]).toBe('tt9000101')
@@ -1041,6 +1027,7 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
     const field = participant.getByRole('textbox', {
       name: /Código da Sessão/u,
     })
+    await reactHydrated(field)
     await field.fill('ZZZZZZ')
     await participant.getByRole('button', { name: 'Entrar' }).click()
     await expect(field).toHaveAccessibleDescription(
@@ -1250,7 +1237,6 @@ async function answerTwoQuestions(participant: Page, info: TestInfo) {
 async function brunoRecordsAnswers(
   page: Page,
   info: TestInfo,
-  path: string,
   name: string,
   [chosen, other]: (string | undefined)[],
 ) {
@@ -1265,7 +1251,8 @@ async function brunoRecordsAnswers(
     document.documentElement.dataset.perguntas = 'original'
   })
   const post = Promise.withResolvers<void>()
-  await page.route(`**${path}/perguntas`, async (route) => {
+  await page.route('**/_serverFn/**', async (route) => {
+    if (!route.request().postData()?.includes('gravar')) return route.continue()
     await post.promise
     await route.continue()
   })
@@ -1295,8 +1282,8 @@ async function brunoRecordsAnswers(
   await snap(page, info, 'sessao-perguntas-gravadas')
 }
 
-/** A later answer can still be discarded through a plain POST. */
-async function discardWithoutJavaScript(
+/** A later answer can still be discarded in another tab. */
+async function discardFromAnotherPage(
   browser: Browser,
   page: Page,
   question: Locator,
@@ -1306,7 +1293,6 @@ async function discardWithoutJavaScript(
   await question.getByRole('button').first().click()
   await expect(question).toContainText('Pergunta 4 de 10')
   const plain = await browser.newContext({
-    javaScriptEnabled: false,
     storageState: await page.context().storageState(),
   })
   try {
@@ -1337,9 +1323,9 @@ test(
         participant,
         info,
       )
-      await brunoRecordsAnswers(page, info, path, name, [chosen, other])
+      await brunoRecordsAnswers(page, info, name, [chosen, other])
       if (info.project.name === 'desktop')
-        await discardWithoutJavaScript(browser, page, question, path, name)
+        await discardFromAnotherPage(browser, page, question, path, name)
     })
   },
 )
@@ -1353,7 +1339,7 @@ test(
  * hydrates is sent with no recap nor Ordem (#1054): the next tap waits
  * for the script's buttons. */
 async function firstYes(page: Page, total: number) {
-  const first = page.getByText(`Filme 1 de ${total}`)
+  const first = page.getByText(`Filme 1 de ${total}`, { exact: true })
   const yes = page.getByRole('button', { name: 'Sim', exact: true })
   await pastTutorial(page)
   await expect(first).toBeVisible()
@@ -1469,7 +1455,8 @@ async function sendVotesSwapping(
 ) {
   // Keep the POST pending long enough to check the sending state.
   const send = Promise.withResolvers<void>()
-  await participant.route('**/participar/votos?**', async (route) => {
+  await participant.route('**/_serverFn/**', async (route) => {
+    if (!route.request().postData()?.includes('versao')) return route.continue()
     await send.promise
     await route.continue()
   })
@@ -1499,7 +1486,9 @@ async function sendVotesSwapping(
   const newcomer = participant.getByRole('article')
   await expect(newcomer).toHaveCount(1)
   await expect(newcomer).not.toContainText(deckTitle(second) ?? '')
-  await expect(participant.getByText('Filme 1 de 1')).toBeVisible()
+  await expect(
+    participant.getByText('Filme 1 de 1', { exact: true }),
+  ).toBeVisible()
   await snap(participant, info, 'sessao-votos-enviados')
 }
 
@@ -1584,9 +1573,7 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
   })
 })
 
-// Without JavaScript (#1038): each button asks for the deck again on the
-// next card, and the last one posts every Voto, as the deck does with it.
-test('without JavaScript, a Presente votes card by card and her no swaps the film', async ({
+test('a Presente votes card by card and her no swaps the film', async ({
   page,
   browser,
 }, info) => {
@@ -1598,31 +1585,37 @@ test('without JavaScript, a Presente votes card by card and her no swaps the fil
       const yes = participant.getByRole('button', { name: 'Sim', exact: true })
       await expect(participant.getByText(name, { exact: true })).toBeVisible()
       await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+      await pastTutorial(participant)
 
       await expect(
         participant.getByRole('heading', { name: deckTitle(first) }),
       ).toBeVisible()
-      await expect(participant.getByText('Filme 1 de 3')).toBeVisible()
-      await snap(participant, info, 'sessao-votar-sem-js')
+      await expect(
+        participant.getByText('Filme 1 de 3', { exact: true }),
+      ).toBeVisible()
+      await snap(participant, info, 'sessao-votar-por-carta')
       await yes.click()
-      await expect(participant.getByText('Filme 2 de 3')).toBeVisible()
+      await expect(
+        participant.getByText('Filme 2 de 3', { exact: true }),
+      ).toBeVisible()
       await expect(
         participant.getByRole('heading', { name: deckTitle(second) }),
       ).toBeVisible()
       await participant
         .getByRole('button', { name: 'Não', exact: true })
         .click()
-      await expect(participant.getByText('Filme 3 de 3')).toBeVisible()
+      await expect(
+        participant.getByText('Filme 3 de 3', { exact: true }),
+      ).toBeVisible()
       await yes.click()
-
+      await participant.getByRole('button', { name: 'Enviar votos' }).click()
       await expect(notice(participant)).toHaveText(
-        'Pronto, seus votos contaram e a lista da noite foi refeita.',
+        'Pronto, seus votos contaram.',
       )
-      await snap(participant, info, 'sessao-votos-sem-js')
+      await snap(participant, info, 'sessao-votos-por-carta')
       await page.reload()
       await expectSwapped(page, [first, second, third])
     },
-    { javaScript: false },
   )
 })
 
@@ -2058,13 +2051,11 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
   })
   // From here on, "Outro" draws in place, without reloading the page.
   await page.evaluate(() => Object.assign(window, { beforeTheDraw: true }))
-  const firstFilm = await drawn
-    .locator('input[name=filme]')
-    .getAttribute('value')
+  const drawnTitle = drawn.locator('p.text-title-m')
+  const firstTitle = await drawnTitle.innerText()
   await drawn.getByRole('link', { name: 'Outro' }).click()
-  await expect(page).toHaveURL(new RegExp(`surpresa=${firstFilm}`, 'u'))
-  const second = drawn.locator('input[name=filme]')
-  await expect(second).not.toHaveValue(firstFilm!)
+  await expect(page).toHaveURL(/surpresa=tt\d+/u)
+  await expect(drawnTitle).not.toHaveText(firstTitle)
   expect(await page.evaluate(() => 'beforeTheDraw' in window)).toBe(true)
   const title = await drawn.locator('p.text-title-m').textContent()
   await snap(page, info, 'sessao-surpresa')
@@ -2079,9 +2070,9 @@ test('the Dono draws a film, draws another and confirms it as tonight’s', asyn
     .click()
   await expect(drawn).toBeVisible()
   // The draw is seeded, never by the clock: the same film again.
-  await expect(drawn.locator('input[name=filme]')).toHaveValue(firstFilm!)
+  await expect(drawnTitle).toHaveText(firstTitle)
   await drawn.getByRole('link', { name: 'Outro' }).click()
-  await expect(drawn.locator('input[name=filme]')).not.toHaveValue(firstFilm!)
+  await expect(drawnTitle).not.toHaveText(firstTitle)
 
   await drawn.getByRole('button', { name: 'Hoje é este' }).click()
   // The block itself, not another copy of the title on the page.

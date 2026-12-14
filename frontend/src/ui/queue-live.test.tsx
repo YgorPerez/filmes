@@ -105,7 +105,6 @@ it('confirms by fetch, and says so where the Dono is', async () => {
   expect(router.state.location.href).toBe('/meu-gosto/fila?feito=confirmado')
   expect(scrolled).toHaveBeenCalled()
   const [, init] = answered.mock.calls[0] ?? []
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect((init?.body as FormData | undefined)?.get('acao')).toBe('confirmar')
 })
 

@@ -1,3 +1,6 @@
+import { AppLink } from './ds/button'
+import { votesSubmit } from '#/content/link-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   useEffect,
   useEffectEvent,
@@ -15,7 +18,7 @@ import {
 } from '#/content/session-votes-address'
 import type { VoteDeck } from '#/platform/session-votes'
 import { buttonVariants } from './session-actions'
-import { useFetchForm, useHydrated } from './fetch-form'
+import { useMutationSubmit, useHydrated } from './mutation-submit'
 import { InlineIcon as Icon } from './ds/icons'
 import { Avatar } from './ds/avatar'
 import { Alert, PostFailed } from './ds/status'
@@ -232,7 +235,7 @@ function useArrowKeys(
 
 /** What the form posts: the version, the films of her round (`deck`,
  * for whether her turn is done, #1529), and her answers. */
-function DeckFields({
+function deckValues({
   version,
   films,
   votes,
@@ -246,29 +249,18 @@ function DeckFields({
   /** Her nãos the server already has (#1586): not sent again. */
   saved: ReadonlySet<string>
 }) {
-  return (
-    <>
-      <input type="hidden" name="versao" value={version} />
-      {films.map((f) => (
-        <input key={`deck-${f.id}`} type="hidden" name="deck" value={f.id} />
-      ))}
-      {votes.map((vote, i) =>
-        vote === 'no' && saved.has(films[i]?.id ?? '') ? null : (
-          <input
-            key={films[i]?.id}
-            type="hidden"
-            name={FIELD[vote]}
-            value={films[i]?.id}
-          />
-        ),
-      )}
-      {films
-        .filter((f, i) => rewatch.has(f.id) && !isSeen(votes[i]))
-        .map((f) => (
-          <input key={f.id} type="hidden" name="reveria" value={f.id} />
-        ))}
-    </>
-  )
+  const values: [string, string][] = [['versao', String(version)]]
+  for (const film of films) values.push(['deck', film.id])
+  votes.forEach((vote, i) => {
+    const id = films[i]?.id
+    if (!id || (vote === 'no' && saved.has(id))) return
+    values.push([FIELD[vote], id])
+  })
+  films.forEach((film, i) => {
+    if (rewatch.has(film.id) && !isSeen(votes[i]))
+      values.push(['reveria', film.id])
+  })
+  return values
 }
 
 /** The deck's films and her Votos on them: on Mudar votos, every film,
@@ -315,9 +307,6 @@ type CardStepProps = {
   /** What the last post did, said on the deck, which covers the page's
    * header (#1038). */
   status?: ReactNode
-  /** Before the JavaScript, the deck's address with her answers so far
-   * (#1038): each card's button asks for it again, on the next card. */
-  again: string | null
   /** The first-time tutorial (#1341). */
   tutorial: TutorialProp
 }
@@ -472,7 +461,6 @@ export function CardStep({
   rewatch,
   onRewatch,
   status,
-  again,
   tutorial,
   keep,
   ...top
@@ -526,10 +514,6 @@ export function CardStep({
           busy={toss.leaving}
           quitting={quitting}
           shown={guide !== null}
-          post={{
-            film: film.id,
-            again: top.place < top.total ? again : null,
-          }}
         />
       </DeckDialog>
       {sheet && (
@@ -597,11 +581,7 @@ function CardSheet({
   )
 }
 
-/** The round buttons, under the stage. Before the JavaScript (#1038), on
- * the last card each one posts her Votos with its own; on another, it
- * asks for the deck again (`again`) with her answers so far in the query,
- * and the deck opens on the next card: nothing is sent before the end,
- * as with the JavaScript. */
+/** The round buttons under the stage. */
 function DeckButtons({
   cast,
   cue,
@@ -609,7 +589,6 @@ function DeckButtons({
   busy,
   quitting,
   shown,
-  post,
 }: {
   cast: (vote: Vote) => void
   cue: Cue | null
@@ -618,15 +597,12 @@ function DeckButtons({
   quitting: boolean
   /** The tutorial shows them (#1341): they light up, and take no tap. */
   shown: boolean
-  post: Post
 }) {
-  const live = useHydrated()
   return (
     <div
       inert={shown}
       className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe"
     >
-      {!live && post.again && <AgainFields again={post.again} />}
       <VoteButtons
         labelled
         cast={cast}
@@ -634,7 +610,6 @@ function DeckButtons({
         held={held}
         busy={busy || quitting}
         dim={quitting}
-        post={post}
       />
     </div>
   )
@@ -875,14 +850,14 @@ function DeckExit({
       <Icon name="home" className="size-6" />
     </button>
   ) : (
-    <a
+    <AppLink
       href={href}
       onClick={inPlace(close)}
       aria-label={VOTES.leave}
       className={look}
     >
       <Icon name="home" className="size-6" />
-    </a>
+    </AppLink>
   )
 }
 
@@ -989,13 +964,13 @@ function DeckLeave({
           >
             {VOTES.leaveNo}
           </button>
-          <a
+          <AppLink
             href={href}
             onClick={inPlace(close)}
             className={buttonVariants({ variant: 'link' })}
           >
             {VOTES.leaveYes}
-          </a>
+          </AppLink>
         </div>
       </div>
     </div>
@@ -1022,9 +997,6 @@ type VoteCardsProps = {
   draft?: string | null
   /** What the last post did, said over the cards (`CardStep`). */
   status?: ReactNode
-  /** Before the JavaScript, the deck's address each card asks for again
-   * (#1038), and her answers so far, which it came with. */
-  again?: string | null
   answered?: ReadonlyMap<string, Vote>
   /** The first-time tutorial (#1341): whether the deck opens on it, and
    * what keeps that she finished or skipped it. */
@@ -1149,7 +1121,6 @@ export function VoteCards({
   voter = null,
   draft = null,
   status,
-  again = null,
   answered = NONE_ANSWERED,
   tutorial = NO_TUTORIAL,
   follow = null,
@@ -1174,9 +1145,17 @@ export function VoteCards({
   return (
     <>
       {header?.(step)}
-      <form
+      <MutationForm
+        submit={votesSubmit}
+        values={deckValues({
+          version: deck.version,
+          films,
+          votes,
+          rewatch: rewatch.films,
+          saved: now.saved,
+        })}
         ref={form}
-        method="post"
+
         action={action}
         onSubmit={(event) => {
           // Sent: the swipe is no longer in progress.
@@ -1186,13 +1165,6 @@ export function VoteCards({
         aria-busy={sending}
         className="flex flex-col gap-lg"
       >
-        <DeckFields
-          version={deck.version}
-          films={films}
-          votes={votes}
-          rewatch={rewatch.films}
-          saved={now.saved}
-        />
         {film ? (
           <DeckCard
             film={film}
@@ -1203,7 +1175,6 @@ export function VoteCards({
             voter={voter}
             rewatch={rewatch}
             status={status}
-            again={again}
             tutorial={tutorial}
           />
         ) : now.dealing ? (
@@ -1224,7 +1195,7 @@ export function VoteCards({
             />
           </>
         )}
-      </form>
+      </MutationForm>
     </>
   )
 }
@@ -1239,7 +1210,6 @@ function DeckCard({
   voter,
   rewatch,
   status,
-  again,
   tutorial,
 }: {
   film: Film
@@ -1250,7 +1220,6 @@ function DeckCard({
   voter: Voter | null
   rewatch: ReturnType<typeof useRewatch>
   status: ReactNode
-  again: string | null
   tutorial: TutorialProp
 }) {
   const { votes, heading, cast, back, said } = voting
@@ -1271,7 +1240,6 @@ function DeckCard({
       rewatch={rewatch.films.has(film.id)}
       onRewatch={(on) => rewatch.set(film.id, on)}
       status={status}
-      again={again}
       tutorial={tutorial}
     />
   )
@@ -1332,24 +1300,6 @@ const BUTTONS = [
 /** How much the button of the side grows at the line. */
 const BUTTON_GROW = 0.18
 
-/** The card a deck's button answers before the JavaScript, and, but on
- * the last card, the deck's address it asks for again. */
-type Post = { film: string; again: string | null }
-
-/** The query of the deck's address, as the form's own fields: a GET
- * form drops its action's query. */
-function AgainFields({ again }: { again: string }) {
-  const query = new URLSearchParams(again.split('?')[1] ?? '')
-  return [...query].map(([name, value]) => (
-    <input key={name} type="hidden" name={name} value={value} />
-  ))
-}
-
-/** The four round buttons, named by what they answer; in the sheet, where
- * no rule shows, with their word under them (`labelled`). Before the page
- * hydrates, the deck's post their Voto on the card (`post`, #1038) and the
- * sheet's wait disabled: a tap then would be lost; they wait while a card
- * flies too (`busy`). */
 function VoteButtons({
   cast,
   cue = null,
@@ -1357,7 +1307,6 @@ function VoteButtons({
   busy = false,
   dim = false,
   labelled = false,
-  post,
 }: {
   cast: (vote: Vote) => void
   /** The answer a card on the deck goes toward: its button lights up. */
@@ -1368,24 +1317,16 @@ function VoteButtons({
   /** Waiting for longer than a card's flight: they look off too. */
   dim?: boolean
   labelled?: boolean
-  post?: Post
 }) {
   const live = useHydrated()
-  const plain = !live && post !== undefined
   return (
     <div className="mx-auto flex w-full max-w-88 items-start justify-between gap-xs">
       {BUTTONS.map((button) => (
         <button
           key={button.vote}
-          type={plain ? 'submit' : 'button'}
-          {...(plain && { name: FIELD[button.vote], value: post.film })}
-          {...(plain &&
-            post.again && {
-              formMethod: 'get',
-              formAction: post.again.split('?')[0],
-            })}
-          disabled={!plain && (!live || busy)}
-          onClick={plain ? undefined : () => cast(button.vote)}
+          type="button"
+          disabled={!live || busy}
+          onClick={() => cast(button.vote)}
           aria-label={labelled ? undefined : button.label}
           className="flex w-16 cursor-pointer flex-col items-center gap-xs text-caption leading-tight text-fg disabled:cursor-default"
         >
@@ -1395,7 +1336,7 @@ function VoteButtons({
             side={SIDE[button.vote]}
             lit={sideOf(cue) === button.vote ? (cue?.near ?? 0) : 0}
             held={held}
-            off={!(live || plain) || dim}
+            off={!live || dim}
           />
           {labelled && <span className="text-center">{button.label}</span>}
         </button>
@@ -1874,7 +1815,7 @@ function useVotePost() {
     onSubmit,
     busy,
     failed: lost,
-  } = useFetchForm((to) => {
+  } = useMutationSubmit((to) => {
     const url = new URL(to, window.location.origin)
     const retry =
       url.pathname === '/participar/votar' &&
@@ -1919,7 +1860,7 @@ function screenTitle(
 function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
   if (!home) return null
   return (
-    <a
+    <AppLink
       href={home}
       className={buttonVariants(
         plain
@@ -1928,7 +1869,7 @@ function BackToList({ home, plain }: { home: string | null; plain: boolean }) {
       )}
     >
       {VOTES.list}
-    </a>
+    </AppLink>
   )
 }
 
@@ -2126,7 +2067,6 @@ export function VoteScreen({
               voter={voter}
               draft={draftOf(link, mudar)}
               status={status}
-              again={votePath('votar', link, mudar ? { mudar: true } : {})}
               answered={answeredOf(search)}
               tutorial={{
                 due: cards.tutorial === true && !tutorial.kept,

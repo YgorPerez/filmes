@@ -25,8 +25,10 @@ const WITH_REMOVED = {
 beforeEach(() => localStorage.clear())
 afterEach(cleanup)
 
-const sentText = () =>
-  (document.querySelector('input[name="texto"]') as HTMLInputElement).value
+const sentText = () => {
+  const text = new FormData(document.querySelector('form')!).get('texto')
+  return typeof text === 'string' ? text : ''
+}
 
 const bringBack = () =>
   screen.getByRole('button', { name: 'Trazer de volta Pequenos Milagres' })

@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { formButtonClass } from './ds/button-class'
 import { InlineIcon as Icon } from './ds/icons'
@@ -16,13 +17,13 @@ export function ImportsFrame({
     <main className="mx-auto flex max-w-[720px] flex-col gap-3xl px-2xl py-3xl">
       <header className="flex flex-wrap items-center justify-between gap-xl">
         {/* A way back, not a chip: the arrow and a link (#923). */}
-        <a
+        <AppLink
           href={backTo}
           className={formButtonClass({ variant: 'link', className: 'gap-xs' })}
         >
           <Icon name="arrow" className="size-[18px] rotate-180" />
           {back}
-        </a>
+        </AppLink>
       </header>
       {children}
     </main>

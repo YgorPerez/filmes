@@ -1,3 +1,5 @@
+import type { RequestCommand } from '#/content/session-input'
+import { authorize, identity, isResult } from './form-post'
 // `POST /sessoes/nova/contar` (#1634): Pedir filme's form, as it is now,
 // counted. The form is read as Recomendar reads it (`parseSessionRequest`,
 // or what of it holds while a field is refused) and the count is the
@@ -13,7 +15,6 @@ import {
 import { countRequestOf, type RequestCount } from '#/content/request-count'
 import { draftOf, parseSessionRequest } from '#/content/session-request'
 import { appEngine } from './engine'
-import { appPoster, formPoster } from './form-post'
 import type { Owner } from './owners'
 
 /** Runs the count for the Dono `owner`. */
@@ -22,31 +23,24 @@ export type CountRun = (
   owner: string,
 ) => Promise<Outcome<{ readonly total: number }>>
 
-/** The count as the answer: JSON, kept by no cache. */
-export const countJson = (count: RequestCount) =>
-  new Response(JSON.stringify(count), {
-    headers: {
-      'Content-Type': 'application/json',
-      'Cache-Control': 'private, no-store',
-    },
-  })
+export const countResult = (value: RequestCount) => ({ value })
 
 /** How many Candidatos the form `request` posts leaves, for the logged-in
  * Dono; `total` is null when the engine refuses or fails (a Clima it does
  * not know), and the line then says it could not count. */
 export async function sessionCountAction(
-  request: Request,
+  request: RequestCommand,
   owner: Owner | null,
   count: CountRun,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const form = await request.formData()
+) {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const form = request.data
   const parsed = parseSessionRequest(form)
   const asked = countRequestOf('ok' in parsed ? parsed.ok : draftOf(form))
   const counted = await count(asked.request, poster.person)
-  return countJson({
+  return countResult({
     total: counted.exitCode === 0 ? counted.output.total : null,
     uncounted: asked.uncounted,
     narrowing: asked.narrowing,
@@ -54,8 +48,8 @@ export async function sessionCountAction(
 }
 
 /** The count for the app: the logged-in Dono, the process's engine. */
-export const serveSessionCount = async (request: Request) => {
-  const { owner, origin } = await appPoster(request)
+export const serveSessionCount = async (request: RequestCommand) => {
+  const { owner, origin } = await identity(request.http)
   return sessionCountAction(
     request,
     owner,

@@ -1,3 +1,7 @@
+import type {
+  HouseholdCreateInput,
+  HouseholdActionInput,
+} from '#/content/household-inputs'
 // The Casa pages' forms (#487) and what they hear back in the query. The
 // new-Casa form posts to `POST /casas/nova/enviar`; a Casa page's forms to
 // `POST /casas/<slug>/acao` with `acao`. Both go back to a page with
@@ -9,7 +13,7 @@
 // one to put in or take out) and `servico` (checkboxes, the TMDB ids of the
 // Casa's Serviços, #494).
 
-import { all, field, oneOf, within } from './form-fields'
+import { oneOf, within } from './form-fields'
 
 export const HOUSEHOLDS_PATH = '/casas'
 export const NEW_HOUSEHOLD_PATH = `${HOUSEHOLDS_PATH}/nova`
@@ -93,31 +97,38 @@ export const isHouseholdsRefusal = (value: unknown): value is 'casa' =>
 
 /** The new Casa, or why not. */
 export function parseNewHousehold(
-  form: FormData,
+  form: HouseholdCreateInput,
 ): NewHouseholdForm | HouseholdRefusal {
-  const name = field(form, 'nome')
+  const name = form.name?.trim() || undefined
   if (name === undefined) return 'nome'
-  return { name, members: all(form, 'pessoas') }
+  return {
+    name,
+    members: [
+      ...new Set(form.members.map((value) => value.trim()).filter(Boolean)),
+    ],
+  }
 }
 
 /** The action of a Casa page's form, or why not. */
 export function parseHouseholdAction(
-  form: FormData,
+  form: HouseholdActionInput,
 ): HouseholdAction | HouseholdRefusal {
-  const action = oneOf(ACTIONS, field(form, 'acao'))
+  const action = oneOf(ACTIONS, form.action?.trim() || undefined)
   if (action === 'excluir') return { kind: 'delete' }
   if (action === 'renomear') {
-    const name = field(form, 'nome')
+    const name = form.name?.trim() || undefined
     return name === undefined ? 'nome' : { kind: 'rename', name }
   }
   if (action === 'servicos') {
-    const ids = all(form, 'servico').map(Number)
+    const ids = [
+      ...new Set(form.services.map((value) => value.trim()).filter(Boolean)),
+    ].map(Number)
     return ids.every((id) => Number.isSafeInteger(id) && id > 0)
       ? { kind: 'services', services: ids }
       : 'servico'
   }
   if (action === undefined) return 'acao'
-  const person = field(form, 'pessoa')
+  const person = form.person?.trim() || undefined
   if (person === undefined) return action === 'por' ? 'quem' : 'pessoa'
   return { kind: action === 'por' ? 'add' : 'remove', person }
 }

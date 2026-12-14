@@ -1,3 +1,5 @@
+import { rateModeSubmit } from '#/content/taste-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   useEffect,
   useRef,
@@ -29,7 +31,7 @@ import { GALLERY } from './gallery.copy'
 import { GALLERY_RATING } from './gallery-rating.copy'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
-import { Button } from './ds/button'
+import { AppLink, Button } from './ds/button'
 import { Select } from './ds/field'
 import { EmptyState } from './ds/empty-state'
 import { Notice } from './ds/notice'
@@ -202,7 +204,11 @@ function PlainRate({
       >
         <PosterFace film={film} open={false} />
       </summary>
-      <form method="post" action={action} className="mt-2 flex flex-col gap-2">
+      <MutationForm
+        submit={rateModeSubmit}
+        action={action}
+        className="mt-2 flex flex-col gap-2"
+      >
         <Select
           name={ratingField(film.id)}
           label={GALLERY_RATING.strip(film.title)}
@@ -215,7 +221,7 @@ function PlainRate({
         >
           {GALLERY_RATING.plain.save}
         </button>
-      </form>
+      </MutationForm>
     </details>
   )
 }
@@ -259,13 +265,13 @@ function Poster({
           {face}
         </button>
       ) : (
-        <a
+        <AppLink
           href={filmRatingPath(film.id)}
           aria-label={name}
           className={POSTER_TAP}
         >
           {face}
-        </a>
+        </AppLink>
       )}
     </div>
   )
@@ -489,13 +495,13 @@ function AgeAsk({ view }: { view: Page }) {
           {ageAsk.lead(view.name)}
         </p>
         <ActionForm
+          values={{ voltar: 'avaliar' }}
           slug={view.person}
           action="nascimento"
           label={PERSON_CHILD_AGE.title}
           busy={PERSON_CHILD_AGE.saving}
           className="flex flex-col gap-md"
         >
-          <input type="hidden" name="voltar" value="avaliar" />
           <ActionTextField
             name="ano"
             type="number"

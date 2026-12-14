@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { useEffect, useState } from 'react'
 import type { SessionsReplay } from '@filmes/engine'
 import type { ReplayAnswer, ReplayJob } from '#/platform/operations'
@@ -71,12 +72,12 @@ function Running({ job }: { job: Extract<ReplayJob, { state: 'running' }> }) {
       <p className="font-semibold">{COPY.running}</p>
       <div className="flex flex-wrap items-center justify-between gap-sm text-meta text-ink-2">
         <p>{COPY.startedBy(job.by, job.startedAt)}</p>
-        <a
+        <AppLink
           href="/operacoes#repetir"
           className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
         >
           {COPY.refresh}
-        </a>
+        </AppLink>
       </div>
     </div>
   )

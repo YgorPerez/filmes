@@ -1,3 +1,4 @@
+import { reactionsInput } from '#/content/social-inputs'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   commentParam,
@@ -11,7 +12,7 @@ import {
 const form = (fields: Record<string, string>) => {
   const body = new FormData()
   for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return body
+  return reactionsInput.read(body)
 }
 
 describe('the forms of Curtidas and comments', () => {
