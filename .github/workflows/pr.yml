@@ -96,7 +96,7 @@ jobs:
 
   # The app's half of `pnpm check` (`check:app`): format, lint and types
   # (`vp check`), the tests of the frontend, the MCP server and the root
-  # scripts with coverage, the frontend's fallow and React Doctor.
+  # scripts, the frontend's fallow and React Doctor.
   check-app:
     needs: plan
     runs-on: ubuntu-latest
@@ -166,7 +166,7 @@ jobs:
       # Format, lint and types (`vp check`), the folder and story rules, and
       # Vitest in the folders the plan picked, the engine's aside
       # (`check-engine`): `--changed` since the base, or every test when the
-      # plan says so. No coverage, fallow or React Doctor: those are the
+      # plan says so. No fallow or React Doctor: those are the
       # whole suite's.
       - name: Check the affected part
         if: needs.plan.outputs.mode == 'affected'
@@ -190,9 +190,9 @@ jobs:
             echo '::endgroup::'
           done
 
-  # The engine's half of `pnpm check` (`check:engine`): its tests with
-  # coverage, the test ceiling and fallow. On a PR into a `spec/*`, its
-  # Vitest alone, and only when the plan picked the engine.
+  # The engine's half of `pnpm check` (`check:engine`): its tests, the test
+  # ceiling and fallow. On a PR into a `spec/*`, its Vitest alone, and only
+  # when the plan picked the engine.
   check-engine:
     needs: plan
     if: needs.plan.outputs.mode == 'full' || contains(format(' {0} ', needs.plan.outputs.vitest), ' packages/engine ')

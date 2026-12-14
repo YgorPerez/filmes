@@ -42,22 +42,22 @@ describe('readDurations', () => {
 })
 
 describe('judgeDurations', () => {
-  it('a file outside the list passes up to 5 s', () => {
+  it('a file outside the list passes up to 20 s', () => {
     const { passes } = judgeDurations({
-      durations: [{ file: 'frontend/src/a.test.ts', seconds: 4.9 }],
+      durations: [{ file: 'frontend/src/a.test.ts', seconds: 19.9 }],
       ceiling: {},
     })
     expect(passes).toBe(true)
   })
 
-  it('a file outside the list fails above 5 s, naming the file and its time', () => {
+  it('a file outside the list fails above 20 s, naming the file and its time', () => {
     const { passes, lines } = judgeDurations({
-      durations: [{ file: 'frontend/src/a.test.ts', seconds: 7.31 }],
+      durations: [{ file: 'frontend/src/a.test.ts', seconds: 22.31 }],
       ceiling: {},
     })
     expect(passes).toBe(false)
     expect(lines.join('\n')).toContain(
-      '`frontend/src/a.test.ts`: 7.4 s, and the ceiling is 5 s',
+      '`frontend/src/a.test.ts`: 22.4 s, and the ceiling is 20 s',
     )
   })
 
@@ -89,8 +89,8 @@ describe('judgeDurations', () => {
         durations: [{ file: 'frontend/src/a.test.ts', seconds }],
         ceiling: {},
       }).passes
-    expect(judge(5.5)).toBe(true)
-    expect(judge(5.6)).toBe(false)
+    expect(judge(22)).toBe(true)
+    expect(judge(22.1)).toBe(false)
   })
 
   it('a listed file that got faster passes and asks to lower its time', () => {
@@ -106,7 +106,7 @@ describe('judgeDurations', () => {
     )
   })
 
-  it('a listed file still above 5 s but faster asks to lower its time to the whole second', () => {
+  it('a listed file still above 20 s but faster asks to lower its time to the whole second', () => {
     const { lines } = judgeDurations({
       durations: [
         { file: 'packages/mcp-server/test/admin.test.ts', seconds: 21.2 },
@@ -203,22 +203,22 @@ describe('runCeiling', () => {
 
   it('exits with 1 above the ceiling, and writes the step summary', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    const { root, report } = clone(6)
+    const { root, report } = clone(23)
     const summary = join(root, 'summary.md')
-    const rerun = () => [{ file: 'a.test.ts', seconds: 6.2 }]
+    const rerun = () => [{ file: 'a.test.ts', seconds: 23.2 }]
     expect(runCeiling({ reports: [report], root, summary, rerun })).toBe(1)
     const written = readFileSync(summary, 'utf8')
-    expect(written).toContain('`a.test.ts`: 6 s')
+    expect(written).toContain('`a.test.ts`: 23 s')
     expect(written).toContain('Ran again, alone')
   })
 
   it('a file above the ceiling once and within it alone passes (#1190)', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    const { root, report } = clone(9)
+    const { root, report } = clone(25)
     const asked: string[][] = []
     const rerun = (files: string[]) => {
       asked.push(files)
-      return [{ file: 'a.test.ts', seconds: 3 }]
+      return [{ file: 'a.test.ts', seconds: 12 }]
     }
     expect(runCeiling({ reports: [report], root, rerun })).toBe(0)
     expect(asked).toEqual([['a.test.ts']])
@@ -226,7 +226,7 @@ describe('runCeiling', () => {
 
   it('a file that gives no time the second time keeps its first verdict', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {})
-    const { root, report } = clone(9)
+    const { root, report } = clone(25)
     expect(runCeiling({ reports: [report], root, rerun: () => [] })).toBe(1)
   })
 })

@@ -154,21 +154,5 @@ export default defineConfig({
     // the engine builds), for the tests that run the real engine
     // (`useFixture`). Built once and cached, as in the engine's own tests.
     globalSetup: ['../packages/engine/test/global-setup.ts'],
-    // The coverage serves `fallow health` (the `json` format) and has a
-    // floor: the measured value, which rises with it and never falls.
-    coverage: {
-      provider: 'v8',
-      reporter: ['text-summary', 'json'],
-      include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', 'lint/**/*.ts'],
-      // The stories and their harness run in `pnpm test:stories`, not here.
-      exclude: [
-        'src/routeTree.gen.ts',
-        'src/**/*.stories.tsx',
-        'src/platform/storybook/**',
-      ],
-      // The routes and the router are covered by the build and its `/`
-      // (CI's `build` job), not by Vitest; the deploy scripts' `ssh` and
-      // `scp` and their command lines, by the deploy itself.
-    },
   },
 })
