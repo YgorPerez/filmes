@@ -61,6 +61,9 @@ export default defineConfig({
         },
       },
     ],
+    // The engine workers each run SQLite and a full Effect runtime. Leave
+    // CPU for each worker's I/O and garbage collection on shared runners.
+    maxWorkers: '50%',
     testTimeout: 30_000,
     // Only explicit assertions belong in the engine tests (#1748).
     update: 'none',

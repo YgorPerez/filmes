@@ -9,7 +9,7 @@ import {
   answerBillboard,
   type SessionRecommendation,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { useFixture, type Fixture, suiteFixture } from '../fixture.ts'
 import { engineRecommendation, film, titles, weightsWith } from './support.ts'
 
 // Group
@@ -20,6 +20,10 @@ import { engineRecommendation, film, titles, weightsWith } from './support.ts'
 
 const ask = (fixture: Fixture, request: RecommendRequest) =>
   engineRecommendation(fixture, request)
+
+const brunoAndIara = suiteFixture((fixture) =>
+  ask(fixture, { attendees: ['dono', 'iara'], count: 50 }),
+)
 
 const order = async (fixture: Fixture, request: RecommendRequest) =>
   titles(await ask(fixture, request))
@@ -70,10 +74,7 @@ describe('several Presentes', () => {
   })
 
   test('a Presente with no Fact on the film has an unknown utility and the "sem fato" line', async () => {
-    const f = film(
-      await ask(useFixture(), { attendees: ['dono', 'iara'], count: 50 }),
-      'Noite de Estreia',
-    )
+    const f = film(brunoAndIara(), 'Noite de Estreia')
 
     expect(f.utility['iara']).toBeNull()
     expect(f.evidence['iara']).toEqual([{ person: 'iara', ...WITHOUT_FACT }])
@@ -156,11 +157,7 @@ describe('the Regra de escolha', () => {
   // the same director). A Volta do Mar pleases both about equally.
   test('the default rule puts first the film where nobody is badly off', async () => {
     expect(
-      inOrder(
-        await order(useFixture(), { attendees: ['dono', 'iara'], count: 50 }),
-        'A Volta do Mar',
-        'As Horas Lentas',
-      ),
+      inOrder(titles(brunoAndIara()), 'A Volta do Mar', 'As Horas Lentas'),
     ).toBe(true)
   })
 })
@@ -179,10 +176,7 @@ describe('the Regra de escolha', () => {
 
   test("someone's rule orders by that Pessoa's taste only", async () => {
     const fixture = useFixture()
-    const byDefault = await order(fixture, {
-      attendees: ['dono', 'iara'],
-      count: 50,
-    })
+    const byDefault = titles(brunoAndIara())
     const byBruno = await ask(fixture, {
       attendees: ['dono', 'iara'],
       rule: 'by',

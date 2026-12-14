@@ -102,8 +102,10 @@ describe('the maximum duration', () => {
   })
 })
 
+const unrestricted = suiteFixture((fixture) => all(fixture))
+
 test('with no Restrição there is no film line', async () => {
-  const out = await all(useFixture())
+  const out = unrestricted()
 
   // Only the Série na ordem, on by default (#165), which writes no line.
   expect(out.constraints).toEqual({
@@ -182,7 +184,7 @@ test('"sem Já visto" removes the films some Presente has seen', async () => {
   const seen = new Set(rows.map(([title]) => title))
   // With the whole list, a seen film's place does not pull in a film from
   // outside the 50.
-  const withSeen = titles(await all(fixture, { count: 100 }))
+  const withSeen = titles(unrestricted())
   const out = await all(fixture, { count: 100, unseen: true })
 
   const seenShown = withSeen.filter((t) => seen.has(t))
@@ -369,7 +371,7 @@ describe('the minimum IMDb rating', () => {
 
   test('at the floor it removes nothing', async () => {
     const fixture = useFixture()
-    const before = titles(await all(fixture))
+    const before = titles(unrestricted())
 
     const out = await all(fixture, { minRating: 7 })
 
@@ -405,7 +407,7 @@ describe('the minimum IMDb rating', () => {
 describe('the minimum IMDb votes', () => {
   test('the film with fewer votes leaves', async () => {
     const fixture = useFixture()
-    expect(titles(await all(fixture))).toContain('Obra-Prima')
+    expect(titles(unrestricted())).toContain('Obra-Prima')
 
     const after = titles(await all(fixture, { minVotes: 20_000 }))
 
@@ -445,6 +447,10 @@ describe('the minimum IMDb votes', () => {
 // e Ferrugem 2023. The Cartaz's reading of the range is the label (the
 // Cartaz is ported apart).
 
+const inRange = suiteFixture((fixture) =>
+  all(fixture, { since: 2015, until: 2016 }),
+)
+
 test('since removes the films released before the year', async () => {
   const out = titles(await all(useFixture(), { since: 2016 }))
 
@@ -463,7 +469,7 @@ test('until removes the films released after the year', async () => {
 })
 
 test('since and until together ask for the range', async () => {
-  const out = await all(useFixture(), { since: 2015, until: 2016 })
+  const out = inRange()
 
   expect(out.films.length).toBeGreaterThan(0)
   for (const f of out.films) expect([2015, 2016]).toContain(f.year)
@@ -487,7 +493,7 @@ test('the answer repeats the range and how many films it removed', async () => {
 })
 
 test('a film in the range shows the year line', async () => {
-  const out = await all(useFixture(), { since: 2015, until: 2016 })
+  const out = inRange()
 
   const [line, ...rest] = film(out, 'Maré Baixa').filmLines.filter(
     (l) => !l.text.startsWith('para ver sozinho:'),

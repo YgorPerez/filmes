@@ -1,5 +1,15 @@
-import { expect, test } from 'vite-plus/test'
+import { appendFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { expect, test, describe, onTestFinished } from 'vite-plus/test'
 import {
+  openSessionOfToday,
+  confirmTonight,
+  personSeen,
+  prepareSession,
+  type Engine,
+  staleSessions,
+  type Outcome,
+  makeEngine,
   answerBillboard,
   answerPairwise,
   castVotes,
@@ -198,3 +208,302 @@ test.each(['erase', 'keep_taste'] as const)(
     expect((await facts()).rows).toEqual(mode === 'erase' ? [] : before.rows)
   },
 )
+
+// Today
+
+// Today's open Session (#548): a new Session offers to continue the one the
+// Dono already has open today instead.
+
+/** "dono" is Bruno in the fixture. */
+
+describe('openSessionOfToday', () => {
+  test('gives the latest open Session of today the Dono is in', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      recommendSession({ attendees: ['bruno', 'iara'], count: 3 }),
+      undefined,
+      AS_DONO,
+    )
+    const later = await fixture.ok(
+      recommendSession({ attendees: ['bruno', 'teo'], count: 3 }),
+      undefined,
+      AS_DONO,
+    )
+
+    const today = await fixture.ok(openSessionOfToday, undefined, AS_DONO)
+
+    expect(today).toEqual({
+      id: later.session.id,
+      attendees: ['bruno', 'teo'],
+      openedAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/u),
+    })
+  })
+
+  test('is null for a Dono who is not among the Presentes', async () => {
+    const fixture = useFixture()
+    await fixture.ok(
+      recommendSession({ attendees: ['bruno', 'iara'], count: 3 }),
+      undefined,
+      AS_DONO,
+    )
+
+    expect(
+      await fixture.ok(openSessionOfToday, undefined, { owner: 'vera' }),
+    ).toBeNull()
+  })
+
+  test('is null once the Session was told', async () => {
+    const fixture = useFixture()
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['bruno', 'iara'], count: 3 }),
+      undefined,
+      AS_DONO,
+    )
+    await fixture.ok(
+      recordFeedback({
+        session: opened.session.id,
+        film: opened.films[0]!.id,
+        ratings: ['bruno=4', 'iara=4'],
+      }),
+      undefined,
+      AS_DONO,
+    )
+
+    expect(await fixture.ok(openSessionOfToday, undefined, AS_DONO)).toBeNull()
+  })
+})
+
+// Prepare
+
+// Pedir filme's Resumo prepares the Recomendação (#1583): a dry run that
+// writes nothing, whose list the open of the same request on the same data
+// takes instead of computing another.
+
+/** One engine for the whole test, as the app keeps one. */
+const engineOf = (fixture: Fixture): Engine => {
+  const engine = makeEngine(fixture.vars)
+  onTestFinished(() => engine.dispose())
+  return engine
+}
+
+const valueOf = <A>(outcome: Outcome<A>): A => {
+  if (outcome.exitCode !== 0)
+    throw new Error(`expected success, got ${JSON.stringify(outcome)}`)
+  return outcome.output
+}
+
+const sessionsIn = (fixture: Fixture) =>
+  fixture.docs.list('sessions').filter((f) => f.endsWith('.md'))
+
+/** A Clima the config gains after the dry run: a list computed after it
+ * asks for the Clima; the prepared one, computed without it, does not. */
+const addMood = (fixture: Fixture) =>
+  appendFileSync(
+    join(fixture.config, 'moods.toml'),
+    '\n[novo]\npopularity = "known"\n',
+  )
+
+const request = {
+  attendees: ['dono', 'iara'],
+  request: 'algo leve',
+  moods: ['novo'],
+}
+
+const filmIds = (r: { films: ReadonlyArray<{ id: string }> }) =>
+  r.films.map((f) => f.id)
+
+describe('preparing the Recomendação of a new Session', () => {
+  test('writes no Session', async () => {
+    const fixture = useFixture()
+    const engine = engineOf(fixture)
+
+    valueOf(await engine.run(prepareSession(request), { owner: 'bruno' }))
+
+    expect(sessionsIn(fixture)).toEqual([])
+  })
+
+  test('the open of the same request takes the prepared list', async () => {
+    const fixture = useFixture()
+    const engine = engineOf(fixture)
+    valueOf(await engine.run(prepareSession(request), { owner: 'bruno' }))
+    addMood(fixture)
+
+    const opened = valueOf(
+      await engine.run(recommendSession(request), { owner: 'bruno' }),
+    )
+    const fresh = valueOf(
+      await engineOf(fixture).run(recommendSession(request), {
+        owner: 'bruno',
+      }),
+    )
+
+    // Computed before the Clima existed: not computed again.
+    expect(opened.moods).not.toContain('novo')
+    expect(fresh.moods).toContain('novo')
+    expect(sessionsIn(fixture)).toEqual(['sessions/2026-11-20-iara.md'])
+  })
+
+  test('the open gets the same list and Aposta as the dry run', async () => {
+    const fixture = useFixture()
+    const plain = valueOf(
+      await engineOf(fixture).run(recommendSession(request), {
+        owner: 'bruno',
+      }),
+    )
+    const other = useFixture()
+    const engine = engineOf(other)
+    valueOf(await engine.run(prepareSession(request), { owner: 'bruno' }))
+
+    const opened = valueOf(
+      await engine.run(recommendSession(request), { owner: 'bruno' }),
+    )
+
+    expect(filmIds(opened)).toEqual(filmIds(plain))
+    expect(opened.films.filter((f) => f.bet).map((f) => f.id)).toEqual(
+      plain.films.filter((f) => f.bet).map((f) => f.id),
+    )
+    expect(opened.session.id).toBe(plain.session.id)
+  })
+
+  test('an open that does not wait for the dry run joins it', async () => {
+    const fixture = useFixture()
+    const engine = engineOf(fixture)
+
+    const [prepared, opened] = await Promise.all([
+      engine.run(prepareSession(request), { owner: 'bruno' }),
+      engine.run(recommendSession(request), { owner: 'bruno' }),
+    ])
+
+    expect(valueOf(prepared).films).toBe(valueOf(opened).films.length)
+    expect(sessionsIn(fixture)).toEqual(['sessions/2026-11-20-iara.md'])
+  })
+
+  test('another request computes its own list', async () => {
+    const fixture = useFixture()
+    const engine = engineOf(fixture)
+    valueOf(await engine.run(prepareSession(request), { owner: 'bruno' }))
+    addMood(fixture)
+
+    const opened = valueOf(
+      await engine.run(
+        recommendSession({ ...request, request: 'algo leve hoje' }),
+        { owner: 'bruno' },
+      ),
+    )
+
+    expect(opened.moods).toContain('novo')
+  })
+
+  test('a write after the dry run computes the list again', async () => {
+    const fixture = useFixture()
+    const engine = engineOf(fixture)
+    const prepared = valueOf(
+      await engine.run(recommendSession(request), { owner: 'bruno' }),
+    )
+    const film = prepared.films[0]!.id
+    const other = useFixture()
+    const again = engineOf(other)
+    valueOf(await again.run(prepareSession(request), { owner: 'bruno' }))
+
+    valueOf(
+      await again.run(personSeen({ person: 'iara', film }), {
+        owner: 'bruno',
+      }),
+    )
+    const opened = valueOf(
+      await again.run(recommendSession(request), { owner: 'bruno' }),
+    )
+
+    expect(filmIds(opened)).not.toContain(film)
+  })
+
+  test('a Session already open is not prepared', async () => {
+    const fixture = useFixture()
+    const engine = engineOf(fixture)
+    const opened = valueOf(
+      await engine.run(recommendSession(request), { owner: 'bruno' }),
+    )
+
+    const outcome = await engine.run(
+      prepareSession({ ...request, session: opened.session.id }),
+      { owner: 'bruno' },
+    )
+
+    expect(outcome.exitCode).not.toBe(0)
+  })
+})
+
+// Stale
+
+// Como foi? (#546): an open Session of the logged-in Dono whose current
+// version is from before today is stale, and the home asks how it went.
+
+const YESTERDAY = { FILMES_HOJE: '2026-11-19' }
+
+const staleOpen = async (
+  fixture: Fixture,
+  attendees: string[],
+  vars?: Record<string, string>,
+) => (await fixture.ok(recommendSession({ attendees }), vars)).session.id
+
+const stale = (fixture: Fixture, owner?: string) =>
+  fixture.ok(staleSessions, undefined, owner === undefined ? {} : { owner })
+
+describe('staleSessions', () => {
+  test('lists her open Sessions whose last version is before today', async () => {
+    const fixture = useFixture()
+    const old = await staleOpen(fixture, ['dono', 'iara'], YESTERDAY)
+    await staleOpen(fixture, ['dono', 'teo'])
+
+    expect(await stale(fixture, 'bruno')).toEqual({
+      sessions: [
+        {
+          id: old,
+          date: '2026-11-19',
+          attendees: ['bruno', 'iara'],
+          tonight: null,
+        },
+      ],
+    })
+  })
+
+  test('a Session redone today is not stale', async () => {
+    const fixture = useFixture()
+    const id = await staleOpen(fixture, ['dono', 'iara'], YESTERDAY)
+    await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'], session: id }),
+    )
+
+    expect(await stale(fixture, 'bruno')).toEqual({ sessions: [] })
+  })
+
+  test('nor one with Feedback, nor one she was not in', async () => {
+    const fixture = useFixture()
+    const told = await staleOpen(fixture, ['dono', 'iara'], YESTERDAY)
+    await fixture.ok(recordFeedback({ session: told, film: null }), YESTERDAY)
+    await staleOpen(fixture, ['dono', 'teo'], YESTERDAY)
+
+    expect(await stale(fixture, 'vera')).toEqual({ sessions: [] })
+    expect(await stale(fixture)).toEqual({ sessions: [] })
+    expect((await stale(fixture, 'bruno')).sessions.map((s) => s.id)).toEqual([
+      '2026-11-19-teo',
+    ])
+  })
+
+  test('names the film confirmed for tonight', async () => {
+    const fixture = useFixture()
+    const out = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'] }),
+      YESTERDAY,
+    )
+    const film = out.films[0]!
+    await fixture.ok(
+      confirmTonight({ session: out.session.id, film: film.id }),
+      YESTERDAY,
+      { owner: 'bruno' },
+    )
+
+    const [session] = (await stale(fixture, 'bruno')).sessions
+    expect(session?.tonight).toEqual({ film: film.id, title: film.title })
+  })
+})

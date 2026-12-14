@@ -25,7 +25,7 @@ import {
   panelSliders,
   type RecommendRequest,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { useFixture, type Fixture, suiteFixture } from '../fixture.ts'
 import { RECORDINGS } from '../sources/support.ts'
 import {
   engineRecommendation,
@@ -57,15 +57,19 @@ const ask = (
 const askAll = (fixture: Fixture, vars = {}): Promise<Recommendation> =>
   engineRecommendation(fixture, { attendees: ['dono'], count: 100 }, vars)
 
+const defaultHeader = suiteFixture((fixture) => ask(fixture))
+const allHeaders = suiteFixture((fixture) => askAll(fixture))
+const recordedHeaders = suiteFixture((fixture) => askAll(fixture, TMDB))
+
 describe('IMDb links and genres', () => {
   test('each film has its IMDb link', async () => {
-    expect(film(await ask(useFixture()), 'As Horas Lentas').imdbUrl).toBe(
+    expect(film(defaultHeader(), 'As Horas Lentas').imdbUrl).toBe(
       'https://www.imdb.com/title/tt9000104/',
     )
   })
 
   test("the IMDb genres come in Portuguese, in the IMDb's order", async () => {
-    const out = await askAll(useFixture())
+    const out = allHeaders()
 
     expect(film(out, 'As Horas Lentas').genres).toEqual(['Drama', 'Mistério'])
     expect(film(out, 'Sal e Ferrugem').genres).toEqual([
@@ -76,7 +80,7 @@ describe('IMDb links and genres', () => {
   })
 
   test('a film with no IMDb genre has an empty list', async () => {
-    expect(film(await ask(useFixture()), 'Noite de Estreia').genres).toEqual([])
+    expect(film(defaultHeader(), 'Noite de Estreia').genres).toEqual([])
   })
 })
 
@@ -88,7 +92,7 @@ describe('TMDB posters', () => {
   })
 
   test('a film with no poster, or one the TMDB does not find, has none and no warning', async () => {
-    const out = await askAll(useFixture(), TMDB)
+    const out = recordedHeaders()
 
     expect(film(out, 'Sal & Ferrugem').poster).toBeNull() // found, no poster
     expect(film(out, 'Cidade de Vidro').poster).toBeNull() // not found
@@ -137,7 +141,7 @@ describe('the card header', () => {
   })
 
   test('the Portuguese title and a one-sentence synopsis come from the TMDB in pt-BR', async () => {
-    const out = await askAll(useFixture(), TMDB)
+    const out = recordedHeaders()
 
     const hours = film(out, 'As Horas Lentas')
     expect(hours.originalTitle).toBeNull()
@@ -154,7 +158,7 @@ describe('the card header', () => {
   })
 
   test('a film with no overview, or one the TMDB does not find, has the fields null', async () => {
-    const out = await askAll(useFixture(), TMDB)
+    const out = recordedHeaders()
 
     const opening = film(out, 'Noite de Estreia') // found, empty overview
     expect([opening.originalTitle, opening.synopsis]).toEqual([null, null])
@@ -199,7 +203,7 @@ describe('the card header', () => {
   })
 
   test('the IMDb rating and votes come from the database', async () => {
-    const out = await askAll(useFixture())
+    const out = allHeaders()
 
     const hours = film(out, 'As Horas Lentas')
     expect([hours.imdbRating, hours.imdbVotes]).toEqual([7.4, 28000])
@@ -249,6 +253,8 @@ const EVIDENCE_FIELDS = [
 const all = (fixture: Fixture, vars: Vars = {}) =>
   engineRecommendation(fixture, { attendees: ['dono'], count: 50 }, vars)
 
+const defaultEvidence = suiteFixture((fixture) => all(fixture))
+
 const ofKind = (f: RecommendedFilm, kind: string) =>
   (f.evidence['bruno'] ?? []).filter((e) => e.kind === kind)
 
@@ -263,8 +269,7 @@ const factIds = async (fixture: Fixture, sql: string): Promise<string[]> =>
 
 describe('recommend for the Dono alone', () => {
   test('the Dono alone gets five films with Evidence', async () => {
-    const fixture = useFixture()
-    const out = await engineRecommendation(fixture, { attendees: ['dono'] })
+    const out = defaultHeader()
 
     expect(out.attendees).toEqual(['bruno'])
     expect(out.films).toHaveLength(5)
@@ -280,7 +285,7 @@ describe('recommend for the Dono alone', () => {
   })
 
   test('three high Notas on the same director give strong Evidence', async () => {
-    const e = metadata(await all(useFixture()), 'As Horas Lentas')
+    const e = metadata(defaultEvidence(), 'As Horas Lentas')
 
     expect(e?.strength).toBe('strong')
     expect(e?.text).toContain('Helena Prado')
@@ -289,14 +294,14 @@ describe('recommend for the Dono alone', () => {
   })
 
   test('two high Notas give moderate, one gives weak', async () => {
-    const out = await all(useFixture())
+    const out = defaultEvidence()
 
     expect(metadata(out, 'Noite de Estreia')?.strength).toBe('moderate')
     expect(metadata(out, 'Vento Norte')?.strength).toBe('weak')
   })
 
   test('a recent seed Nota follows its value', async () => {
-    const f = film(await all(useFixture()), 'As Horas Lentas')
+    const f = film(defaultEvidence(), 'As Horas Lentas')
 
     expect(
       Object.fromEntries(ofKind(f, 'rating').map((e) => [e.text, e.strength])),
@@ -310,7 +315,7 @@ describe('recommend for the Dono alone', () => {
   })
 
   test('a seed Nota keeps its Força however old it is', async () => {
-    const f = film(await all(useFixture()), 'A Volta do Mar')
+    const f = film(defaultEvidence(), 'A Volta do Mar')
 
     expect(
       Object.fromEntries(ofKind(f, 'rating').map((e) => [e.date, e.strength])),
@@ -322,7 +327,7 @@ describe('recommend for the Dono alone', () => {
   test("a seed Nota's contribution halves with every half-life of age", async () => {
     // A half-life of 5 years: the 5 of 2019 is 2,871 days old (×0.3363),
     // the 4 of 2018 is 3,058 days old (×0.3133 of the moderate 0.6).
-    const f = film(await all(useFixture()), 'A Volta do Mar')
+    const f = film(defaultEvidence(), 'A Volta do Mar')
 
     expect(
       Object.fromEntries(
@@ -369,7 +374,7 @@ describe('recommend for the Dono alone', () => {
 
 describe('recommend for the Dono alone', () => {
   test('low Notas on the director weigh against', async () => {
-    const out = await all(useFixture())
+    const out = defaultEvidence()
     const f = film(out, 'Explosão Final')
 
     const against = ofKind(f, 'rating')
@@ -396,7 +401,7 @@ describe('recommend for the Dono alone', () => {
   })
 
   test('the film with stronger Evidence comes first', async () => {
-    const order = titles(await all(useFixture()))
+    const order = titles(defaultEvidence())
     const at = (title: string) => order.indexOf(title)
 
     expect(at('As Horas Lentas')).toBeLessThan(at('Noite de Estreia'))
@@ -406,7 +411,7 @@ describe('recommend for the Dono alone', () => {
   })
 
   test('a film with fewer votes than the minimum is no Candidate', async () => {
-    const out = titles(await all(useFixture()))
+    const out = titles(defaultEvidence())
 
     expect(out).not.toContain('Curta da Madrugada') // 600 votes, by Helena Prado
     expect(out).toContain('As Horas Lentas')
@@ -477,7 +482,7 @@ describe('recommend for the Dono alone', () => {
 describe('recommend for the Dono alone', () => {
   test('a film rated below 7 on the IMDb is never a Candidate', async () => {
     // Sombra Morna is by Helena Prado, Bruno's favourite, but has 6.5.
-    const out = titles(await all(useFixture()))
+    const out = titles(defaultEvidence())
 
     expect(out).not.toContain('Sombra Morna')
     expect(out).toContain('As Horas Lentas') // 7.4 passes

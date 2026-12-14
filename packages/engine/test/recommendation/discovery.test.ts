@@ -98,8 +98,9 @@ const seenBy = async (fixture: Fixture, person: string) => {
   )
 }
 
+const forBruno = suiteFixture((fixture) => shelvesOf(fixture, 'bruno'))
+
 describe('the shelves', () => {
-  const forBruno = suiteFixture((fixture) => shelvesOf(fixture, 'bruno'))
   test('Para você has up to 12 films, none of her Já vistos', async () => {
     const fixture = useFixture()
     const out = forBruno()
@@ -236,7 +237,7 @@ describe('the shelves', () => {
 
   test('a shelf skips the films the shelves above it show, and fills up from the next', async () => {
     const fixture = useFixture()
-    const out = await shelvesOf(fixture, 'bruno')
+    const out = forBruno()
     const leve = await fixture.ok(
       recommend({
         attendees: ['bruno'],
@@ -283,7 +284,7 @@ describe('the shelves', () => {
     const withVeto = await fixture.ok(
       recommend({ attendees: ['bruno'], count: 500, unseen: true }),
     )
-    const out = await shelvesOf(fixture, 'bruno')
+    const out = forBruno()
 
     const allowed = new Set(withVeto.films.map((f) => f.id))
     for (const s of out.shelves)
@@ -327,7 +328,7 @@ describe('the shelf pages (#1479)', () => {
 
   test("the first page is the home's row", async () => {
     const fixture = useFixture()
-    const out = await shelvesOf(fixture, 'bruno')
+    const out = forBruno()
 
     for (const row of out.shelves) {
       const first = await pageOf(fixture, row.slug)
@@ -356,7 +357,7 @@ describe('the shelf pages (#1479)', () => {
     expect(walked.length).toBeGreaterThan(12)
     expect(new Set(walked).size).toBe(walked.length)
     expect(walked).toEqual(plain.films.map((f) => f.id))
-    const out = await shelvesOf(fixture, 'bruno')
+    const out = forBruno()
     expect(shelf(out, 'for_you')?.total).toBe(walked.length)
   })
 
