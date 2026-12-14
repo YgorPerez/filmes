@@ -31,9 +31,9 @@ type Story = StoryObj<typeof meta>
 export const WithADay: Story = {
   play: async ({ canvasElement }) => {
     const part = within(canvasElement)
-    await expect(part.getByLabelText(new RegExp(FILM_WATCH.day))).toHaveValue(
-      '15/11/2026',
-    )
+    await expect(
+      part.getByRole('textbox', { name: new RegExp(`^${FILM_WATCH.day}`) }),
+    ).toHaveValue('15/11/2026')
     await expect(
       part.getByRole('checkbox', { name: FILM_WATCH.onlyMe }),
     ).not.toBeChecked()
@@ -64,8 +64,8 @@ export const Forgotten: Story = {
     await expect(
       part.getByRole('checkbox', { name: FILM_WATCH.rewatch }),
     ).toBeChecked()
-    await expect(part.getByLabelText(new RegExp(FILM_WATCH.day))).toHaveValue(
-      '',
-    )
+    await expect(
+      part.getByRole('textbox', { name: new RegExp(`^${FILM_WATCH.day}`) }),
+    ).toHaveValue('')
   },
 }
