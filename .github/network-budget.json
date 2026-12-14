@@ -4,30 +4,30 @@
     "cold:/entrar": {
       "requests": 4,
       "jsBytes": 0,
-      "cssBytes": 110637,
+      "cssBytes": 109475,
       "apiBytes": 0,
       "serverFns": 0
     },
     "cold:/": {
-      "requests": 23,
-      "jsBytes": 902848,
-      "cssBytes": 110637,
+      "requests": 10,
+      "jsBytes": 648042,
+      "cssBytes": 109475,
       "apiBytes": 0,
       "serverFns": 0
     },
     "nav:/amigos": {
-      "requests": 3,
-      "jsBytes": 0,
+      "requests": 4,
+      "jsBytes": 197452,
       "cssBytes": 0,
-      "apiBytes": 403,
-      "serverFns": 3
+      "apiBytes": 399,
+      "serverFns": 1
     },
     "nav:/explorar": {
-      "requests": 17,
-      "jsBytes": 119380,
+      "requests": 3,
+      "jsBytes": 118178,
       "cssBytes": 0,
-      "apiBytes": 14654,
-      "serverFns": 3
+      "apiBytes": 14639,
+      "serverFns": 1
     }
   }
 }

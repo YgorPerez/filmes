@@ -3,7 +3,7 @@ import { DIARY_PAGE_SIZE } from '#/content/diary-form'
 import { readMyDiary } from '#/content/diary'
 import { readFeedPage, readFeedWatched } from '#/content/feed'
 import { readWriteupsPage } from '#/content/public-writeups'
-import { readProfileSearch } from '#/content/profile-search'
+import { readFriendsLanding } from '#/content/profile-search'
 import { readFollowList } from '#/content/follows'
 import {
   readProfileDiary,
@@ -58,17 +58,32 @@ export const useFeedWatched = () => useQuery(feedWatchedQuery()).data ?? []
  * and "Também viram" into their queries and the people search for
  * `pessoa`. The engine that cannot run is the page that failed to open,
  * with nothing kept. */
-export async function loadFeed(queryClient: QueryClient, pessoa: string) {
-  const query = feedQuery()
-  const [feed, people] = await Promise.all([
-    queryClient.ensureInfiniteQueryData(query),
-    readProfileSearch({ data: { query: pessoa } }),
-    queryClient.ensureQueryData(feedWatchedQuery()),
-  ])
-  if (feed.pages[0] === null) {
-    queryClient.removeQueries({ queryKey: query.queryKey })
-    throw new Error('feed unavailable')
-  }
+export async function loadFeed(
+  client: QueryClient,
+  pessoa: string,
+  reviews = false,
+) {
+  const feedKey = feedQuery().queryKey
+  const watchedKey = feedWatchedQuery().queryKey
+  const writeupsKey = writeupsQuery().queryKey
+  const { people, feed, watched, writeups } = await readFriendsLanding({
+    data: {
+      query: pessoa,
+      feed: client.getQueryData(feedKey) === undefined,
+      watched: client.getQueryData(watchedKey) === undefined,
+      writeups: reviews && client.getQueryData(writeupsKey) === undefined,
+    },
+  })
+  if (feed === null) throw new Error('feed unavailable')
+  if (writeups === null) throw new Error('writeups unavailable')
+  if (feed !== undefined)
+    client.setQueryData(feedKey, { pages: [feed], pageParams: [undefined] })
+  if (watched !== undefined) client.setQueryData(watchedKey, watched)
+  if (writeups !== undefined)
+    client.setQueryData(writeupsKey, {
+      pages: [writeups],
+      pageParams: [undefined],
+    })
   return { people }
 }
 
@@ -90,17 +105,6 @@ const writeupsQuery = () =>
     (cursor) => readWriteupsPage({ data: { cursor } }),
     (page: WriteupsScreenPage) => page.next,
   )
-
-/** Amigos' Resenhas loader: the first page into the query. The engine that
- * cannot run is the page that failed to open, with nothing kept. */
-export async function loadWriteups(queryClient: QueryClient) {
-  const query = writeupsQuery()
-  const writeups = await queryClient.ensureInfiniteQueryData(query)
-  if (writeups.pages[0] === null) {
-    queryClient.removeQueries({ queryKey: query.queryKey })
-    throw new Error('writeups unavailable')
-  }
-}
 
 /** The Resenhas read so far, as one page, and the way to the next. */
 export function useWriteupsPages() {

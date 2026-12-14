@@ -1,14 +1,14 @@
 {
   "readme": "Bundle-size ceilings for frontend/.output/public/assets/ (scripts/bundle-budget.ts). Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
   "ceiling": {
-    "totalJsRaw": 2395679,
-    "totalJsGzip": 853498,
-    "totalCssRaw": 109787,
-    "totalCssGzip": 20426,
+    "totalJsRaw": 2389285,
+    "totalJsGzip": 831316,
+    "totalCssRaw": 109102,
+    "totalCssGzip": 20268,
     "entryJsRaw": 174822,
     "entryJsGzip": 52883,
     "largestJsRaw": 219082,
     "largestJsGzip": 67695,
-    "jsChunkCount": 148
+    "jsChunkCount": 140
   }
 }

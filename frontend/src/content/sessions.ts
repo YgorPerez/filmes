@@ -52,12 +52,22 @@ export function toldSession(
 
 /** What `/` shows (`homeData`): the setup guide, the latest Sessão and the
  * MCP address. A request with no Dono is refused, as above. */
-export const readHome = createServerFn({ method: 'GET' })
+export const readHomeLanding = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireOwner(context.owner)
-    const { appHome } = await import('#/platform/setup-guide')
-    return appHome(context.owner)
+    const [{ appHome }, { appStremioQuestions }, { appShows }] =
+      await Promise.all([
+        import('#/platform/setup-guide'),
+        import('#/platform/stremio'),
+        import('#/platform/show-progress'),
+      ])
+    const [home, stremio, shows] = await Promise.all([
+      appHome(context.owner),
+      appStremioQuestions(context.owner.person),
+      appShows(context.owner.person),
+    ])
+    return { home, stremio, shows }
   })
 
 /** Her open Sessões from before today, which Nova Sessão asks about

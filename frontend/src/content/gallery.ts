@@ -31,6 +31,30 @@ export const readGallery = createServerFn({ method: 'GET' })
     return appGallery(context.owner.person, data.search, data.cursor)
   })
 
+// The grid and its two menus share a request on entry. Filter changes
+// and later pages still read the grid alone.
+export const readExploreLanding = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) =>
+    gallerySearch((value ?? {}) as Record<string, unknown>),
+  )
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const viewer = context.owner.person
+    const [{ appGallery }, { appArrivalsPage }, { appNominationSessions }] =
+      await Promise.all([
+        import('#/platform/gallery'),
+        import('#/platform/arrivals'),
+        import('#/platform/gallery-nominate'),
+      ])
+    const [gallery, arrivals, sessions] = await Promise.all([
+      appGallery(viewer, data),
+      appArrivalsPage(viewer).catch(() => null),
+      appNominationSessions(viewer).catch(() => []),
+    ])
+    return { gallery, arrivals, sessions }
+  })
+
 /** What film `id`'s poster says now for the logged-in Dono (#1695): her
  * Já visto and the list it is on, after an action in its sheet or page. */
 export const readPosterMark = createServerFn({ method: 'GET' })

@@ -6,6 +6,7 @@ import {
   type ReactNode,
   useCallback,
   Suspense,
+  lazy,
   use,
 } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
@@ -26,7 +27,6 @@ import {
   hasNotas,
   isFirstVisit,
 } from './setup-steps'
-import { BringTasteSources } from './bring-taste'
 import { CHOSEN } from './billboard-lines'
 import { ValidatedForm } from './post-form'
 import { useHydrated } from './mutation-submit'
@@ -42,14 +42,51 @@ import type {
   ShelfPageView,
   ShelfView,
 } from '#/platform/shelves'
-import { PosterCard, PosterCardSkeleton } from './ds/poster-card'
-import { ShelfItem, ShelfRow, ShelfRowSkeleton } from './ds/shelf-row'
+import {
+  PosterCard,
+  PosterCardSkeleton,
+  ShelfRowSkeleton,
+} from './ds/poster-card'
 import type { ShowDone } from '#/content/show-progress'
 import type { ShowsView } from '#/platform/show-progress'
-import { InstallInvite } from './install-sheet'
-import { ShowProgress } from './show-progress'
-import { StaleSessions } from './stale-sessions'
-import { TodayMore } from './tab-landings'
+import { LinkList } from './ds/link-list'
+import { TAB_LANDINGS } from './navigation'
+import { useInstallPath } from './install-app'
+
+// Keep the no-script shelf synchronous on the server. In the browser
+// only a real row needs the carousel, never the skeleton or the rating goal.
+const { ShelfRow, ShelfItem } = import.meta.env.SSR
+  ? await import('./ds/shelf-row')
+  : {
+      ShelfRow: lazy(async () => ({
+        default: (await import('./ds/shelf-row')).ShelfRow,
+      })),
+      ShelfItem: lazy(async () => ({
+        default: (await import('./ds/shelf-row')).ShelfItem,
+      })),
+    }
+
+const InstallInvite = lazy(async () => ({
+  default: (await import('./install-sheet')).InstallInvite,
+}))
+
+const StaleSessions = import.meta.env.SSR
+  ? (await import('./stale-sessions')).StaleSessions
+  : lazy(async () => ({
+      default: (await import('./stale-sessions')).StaleSessions,
+    }))
+
+const ShowProgress = import.meta.env.SSR
+  ? (await import('./show-progress')).ShowProgress
+  : lazy(async () => ({
+      default: (await import('./show-progress')).ShowProgress,
+    }))
+
+const BringTasteSources = import.meta.env.SSR
+  ? (await import('./bring-taste')).BringTasteSources
+  : lazy(async () => ({
+      default: (await import('./bring-taste')).BringTasteSources,
+    }))
 
 // The home's parts in the Sala de cinema (DESIGN.md, #991): the question
 // and the screen's one velvet button, "Pedir filme"; the latest Sessão as
@@ -751,7 +788,9 @@ function StepContent({
 }) {
   return step.step === 'taste' && lead ? (
     <>
-      <BringTasteSources person={person} self orRate={BRING_TASTE.orRate} />
+      <Suspense fallback={null}>
+        <BringTasteSources person={person} self orRate={BRING_TASTE.orRate} />
+      </Suspense>
       <div className="flex flex-wrap items-center gap-xs">
         <RateLink fewRatings={fewRatings} lead />
         {skip && (
@@ -1314,6 +1353,15 @@ function HomeShelvesRows({
   )
 }
 
+function HomeStaleSessions({ home }: { home: HomeData }) {
+  if (home.stale.length === 0) return null
+  return (
+    <Suspense fallback={null}>
+      <StaleSessions sessions={home.stale} today={home.today} back="/" />
+    </Suspense>
+  )
+}
+
 /** Before her first Nota (#1109): only the guide, and what has content
  * under it (#1128). */
 function FirstVisit({
@@ -1331,7 +1379,7 @@ function FirstVisit({
 }) {
   return (
     <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
-      <StaleSessions sessions={home.stale} today={home.today} back="/" />
+      <HomeStaleSessions home={home} />
       <Guide
         setup={setup}
         person={home.person}
@@ -1402,8 +1450,11 @@ export function Home({
   toTell,
 }: HomeProps) {
   const setup = home.setup
-  const showRow = shows && (
-    <ShowProgress shows={shows} where="inicio" done={showDone} />
+  const install = useInstallPath()
+  const showRow = shows && (shows.watching.length > 0 || showDone) && (
+    <Suspense fallback={null}>
+      <ShowProgress shows={shows} where="inicio" done={showDone} />
+    </Suspense>
   )
   // A Dono with a Sessão is past the start: the guide is for a new account.
   if (setup !== null && home.latest === null && isFirstVisit(setup))
@@ -1421,7 +1472,7 @@ export function Home({
   return (
     <>
       <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
-        <StaleSessions sessions={home.stale} today={home.today} back="/" />
+        <HomeStaleSessions home={home} />
         {tonight && (
           <TonightSession
             session={tonight.session}
@@ -1442,9 +1493,37 @@ export function Home({
         {/* Tonight's card above already shows it (#1417). */}
         {!tonight && <LatestOrNone home={home} />}
         {showRow}
-        <InstallInvite />
+        {install !== 'none' && (
+          <Suspense fallback={null}>
+            <InstallInvite />
+          </Suspense>
+        )}
       </main>
       {toTell !== undefined && <TodayMore toTell={told ? toTell : null} />}
     </>
+  )
+}
+
+const { today } = TAB_LANDINGS
+/** The end of Hoje (the home): the Sessões no card there leads to. */
+function TodayMore({
+  toTell,
+}: {
+  /** The Sessões waiting for their Como foi; null leaves "Para contar"
+   * out, for a Dono with no Nota yet (#1109). */
+  toTell: string | null
+}) {
+  return (
+    <div className="bg-canvas font-ui">
+      <div className="mx-auto max-w-page px-4 py-6">
+        <LinkList
+          title={today.title}
+          items={[
+            { href: '/sessoes', ...today.sessions },
+            ...(toTell === null ? [] : [{ href: toTell, ...today.toTell }]),
+          ]}
+        />
+      </div>
+    </div>
   )
 }

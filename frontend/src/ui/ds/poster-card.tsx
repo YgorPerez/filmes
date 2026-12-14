@@ -124,3 +124,20 @@ export function PosterCardSkeleton({ className }: { className?: string }) {
     </div>
   )
 }
+
+/** A shelf while it loads: its title's bar and a row of card skeletons. */
+export function ShelfRowSkeleton() {
+  return (
+    <div aria-hidden="true" className="flex flex-col gap-3">
+      <Skeleton className="h-6 w-2/5" />
+      <div className="-mx-4 flex gap-3 overflow-hidden px-4">
+        {[0, 1, 2, 3].map((n) => (
+          <PosterCardSkeleton
+            key={n}
+            className="w-[7.25rem] shrink-0 min-[600px]:w-36"
+          />
+        ))}
+      </div>
+    </div>
+  )
+}

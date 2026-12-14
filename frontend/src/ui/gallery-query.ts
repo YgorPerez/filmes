@@ -92,9 +92,8 @@ export async function stampPoster(client: QueryClient, id: string) {
   )
 }
 
-/** The open Sessions she may nominate a film to (#506), read after the
- * grid is on the screen (#1041): only the poster's menu with the
- * JavaScript offers them, so the page never waits for them. */
+/** The open Sessions she may nominate a film to (#506). Explorar seeds
+ * this query on entry and the menu can refresh it independently. */
 export const nominationSessionsQuery = () =>
   queryOptions({
     queryKey: ['galeria', 'indicar'],

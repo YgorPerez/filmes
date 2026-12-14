@@ -1,8 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { PosterCard } from './poster-card'
+import { PosterCard, ShelfRowSkeleton } from './poster-card'
 import { SAMPLE_FILMS } from './sample-films'
-import { ShelfItem, ShelfRow, ShelfRowSkeleton } from './shelf-row'
+import { ShelfItem, ShelfRow } from './shelf-row'
 import { dark, light } from './theme-decorators'
 
 function Shelf() {

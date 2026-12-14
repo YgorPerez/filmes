@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { readShows } from '#/content/people'
-import { readHome } from '#/content/sessions'
+import { lazy, Suspense } from 'react'
+import { readHomeLanding } from '#/content/sessions'
 import {
   readShowDone,
   showSearch,
@@ -9,13 +9,22 @@ import {
 import { ROW_PAGE } from '#/content/shelf-address'
 import { readHomeShelves, readShelfPage } from '#/content/shelves'
 import { isStremioAnswer, type StremioAnswer } from '#/content/stremio'
-import { readStremioQuestions } from '#/content/stremio-page'
 import { nameSearch, readProblemParam } from '#/content/person-action'
 import { PENDING_FEEDBACK_PATH } from '#/content/session-paths'
 import { Home } from '#/ui/home'
-import { GuideName } from '#/ui/person-name'
-import { StremioReminder } from '#/ui/stremio'
 import { pendingShape } from '#/ui/page-pending'
+
+const GuideName = import.meta.env.SSR
+  ? (await import('#/ui/person-name')).GuideName
+  : lazy(async () => ({
+      default: (await import('#/ui/person-name')).GuideName,
+    }))
+
+const StremioReminder = import.meta.env.SSR
+  ? (await import('#/ui/stremio')).StremioReminder
+  : lazy(async () => ({
+      default: (await import('#/ui/stremio')).StremioReminder,
+    }))
 
 export const Route = createFileRoute('/_owner/')({
   // What a Pergunta do Stremio's answer did (#698), and what the last
@@ -37,15 +46,11 @@ export const Route = createFileRoute('/_owner/')({
   // the script never takes them streamed, so `?prateleiras=agora` (the
   // skeleton's <noscript> link) waits for them (#1280).
   loaderDeps: ({ search }) => ({ now: search.prateleiras === 'agora' }),
-  loader: async ({ context, deps }) => {
+  loader: async ({ deps }) => {
     const shelves = readHomeShelves()
     void shelves.catch(() => undefined)
-    const [home, stremio, shows] = await Promise.all([
-      readHome(),
-      readStremioQuestions(),
-      readShows({ data: context.owner.person }),
-    ])
-    return { home, stremio, shows, shelves: deps.now ? await shelves : shelves }
+    const landing = await readHomeLanding()
+    return { ...landing, shelves: deps.now ? await shelves : shelves }
   },
   component: HomePage,
   pendingComponent: pendingShape('home'),
@@ -60,13 +65,15 @@ function HomePage() {
   return (
     <Home
       name={
-        <GuideName
-          slug={owner.person}
-          name={owner.name}
-          notice={search.feito}
-          refusal={search.erro}
-          problem={readProblemParam(search.campo)}
-        />
+        <Suspense fallback={null}>
+          <GuideName
+            slug={owner.person}
+            name={owner.name}
+            notice={search.feito}
+            refusal={search.erro}
+            problem={readProblemParam(search.campo)}
+          />
+        </Suspense>
       }
       home={home}
       shelves={shelves}
@@ -74,11 +81,15 @@ function HomePage() {
       shows={shows}
       showDone={readShowDone(search)}
       reminder={
-        <StremioReminder
-          slug={home.person}
-          questions={stremio}
-          answer={search.stremio}
-        />
+        (stremio.list.length > 0 || search.stremio !== undefined) && (
+          <Suspense fallback={null}>
+            <StremioReminder
+              slug={home.person}
+              questions={stremio}
+              answer={search.stremio}
+            />
+          </Suspense>
+        )
       }
       toTell={PENDING_FEEDBACK_PATH}
     />

@@ -5,6 +5,8 @@
 // page. The server functions are faked: their own tests run the engine.
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { Route as Home } from '#/routes/_owner/index'
+import { Route as Friends } from '#/routes/_owner/amigos/index'
 import { Route as Feed } from '#/routes/_owner/feed'
 import { Route as Account } from '#/routes/_owner/meu-gosto/conta'
 import { Route as MyData } from '#/routes/_owner/meu-gosto/dados'
@@ -28,6 +30,18 @@ const fake = vi.hoisted(
     return Promise.resolve(value())
   },
 )
+
+vi.mock('#/content/sessions', async (original) => ({
+  ...(await original<object>()),
+  readHomeLanding: fake('landing', () => ({
+    home: { person: 'ana' },
+    stremio: { list: [] },
+    shows: null,
+  })),
+}))
+vi.mock('#/content/shelves', () => ({
+  readHomeShelves: fake('shelves', () => ({ shelves: [] })),
+}))
 
 vi.mock('#/content/people', async (original) => ({
   ...(await original<object>()),
@@ -82,7 +96,11 @@ vi.mock('#/content/catalog-search', async (original) => ({
 }))
 vi.mock('#/content/profile-search', async (original) => ({
   ...(await original<object>()),
-  readProfileSearch: fake('people', () => ({ query: '', results: [] })),
+  readFriendsLanding: fake('friends', () => ({
+    people: { query: '', results: [] },
+    feed: answers.feed,
+    watched: [],
+  })),
 }))
 vi.mock('#/content/feed', () => ({
   readFeedPage: fake('feed', () => answers.feed),
@@ -244,6 +262,19 @@ describe('Dar notas’s loader', () => {
   })
 })
 
+it('streams the shelves separately from the Home landing unless the no-script link asks for them', async () => {
+  const load = (now: boolean) => loaderOf(Home)({ deps: { now } })
+  const first = await load(false)
+  expect(calls.list).toEqual(['shelves', 'landing'])
+  expect(first).toMatchObject({
+    home: { person: 'ana' },
+    stremio: { list: [] },
+    shows: null,
+  })
+  expect(first.shelves).toBeInstanceOf(Promise)
+  expect((await load(true)).shelves).toEqual(await first.shelves)
+})
+
 describe('the Feed’s loader', () => {
   const load = (pessoa: string) =>
     loaderOf(Feed)({
@@ -254,7 +285,28 @@ describe('the Feed’s loader', () => {
   it('searches the Perfis beside the first page', async () => {
     answers.feed = { items: [], next: null }
     expect(await load('ana')).toEqual({ people: { query: '', results: [] } })
-    expect(calls.list).toContain('people {"data":{"query":"ana"}}')
+    expect(calls.list).toContain(
+      'friends {"data":{"query":"ana","feed":true,"watched":true,"writeups":false}}',
+    )
+  })
+
+  it('keeps the scrolled Feed when opening Resenhas in Amigos', async () => {
+    const queryClient = new QueryClient()
+    const feed = {
+      pages: [{ next: 'cursor' }, { next: null }],
+      pageParams: [undefined, 'cursor'],
+    }
+    queryClient.setQueryData(['feed'], feed)
+    queryClient.setQueryData(['feed', 'viram'], [])
+    answers.feed = undefined
+    await loaderOf(Friends)({
+      context: { queryClient },
+      deps: { pessoa: '', tab: 'resenhas' },
+    })
+    expect(calls.list).toEqual([
+      'friends {"data":{"query":"","feed":false,"watched":false,"writeups":true}}',
+    ])
+    expect(queryClient.getQueryData(['feed'])).toEqual(feed)
   })
 
   it('fails when the engine cannot read the Feed', async () => {

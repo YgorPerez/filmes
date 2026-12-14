@@ -50,6 +50,13 @@ const fake = vi.hoisted(
 )
 
 vi.mock('#/content/gallery', () => ({
+  readExploreLanding: fake('landing', () => [
+    {
+      gallery: pages.gallery.shift(),
+      arrivals: { withServices: 1 },
+      sessions: [{ id: 's1' }],
+    },
+  ]),
   readGallery: fake('gallery', () => pages.gallery),
   readRatingMode: fake('rating', () => pages.rating),
   readNominationSessions: () => Promise.resolve([{ id: 's1' }]),
@@ -289,25 +296,24 @@ test('each follow list’s loader is the 404 for an unknown Perfil and the error
   }
 })
 
-test('the Galeria’s loaders fill the first page and leave her open Sessions to the screen (#1041)', async () => {
+test('the Galeria’s landing fills the grid and both menus in one request', async () => {
   const queryClient = new QueryClient()
   pages.gallery.push({ films: [], total: 0, next: null, options: OPTIONS })
-  await (Gallery.options.loader as Loader)({
+  const landing = await (Gallery.options.loader as Loader)({
     deps: { genero: 'Drama' },
     context: { queryClient },
     cause: 'enter',
   })
-  // The Indicar menu's Sessions come after the grid: the page never
-  // waits for them.
-  expect(
-    queryClient.getQueryData(nominationSessionsQuery().queryKey),
-  ).toBeUndefined()
+  expect(landing).toEqual({ arrivals: true })
+  expect(queryClient.getQueryData(nominationSessionsQuery().queryKey)).toEqual([
+    { id: 's1' },
+  ])
   pages.rating.push({ kind: 'unavailable' })
   await (RatingMode.options.loader as Loader)({
     deps: { pessoa: 'teo' },
     context: { queryClient },
   })
-  expect(calls.map((c) => c.fn)).toEqual(['gallery', 'rating'])
+  expect(calls.map((c) => c.fn)).toEqual(['landing', 'rating'])
   expect(
     queryClient.getQueryData(galleryQuery({ genero: 'Drama' }).queryKey),
   ).toBeTruthy()

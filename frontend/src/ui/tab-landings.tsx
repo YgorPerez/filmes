@@ -1,11 +1,10 @@
 import { AppLink } from './ds/button'
-import type { ReactNode } from 'react'
+import { lazy, Suspense, type ReactNode } from 'react'
 import { BLOCKED_PATH } from '#/content/moderation-form'
 import { followerViewPath } from '#/content/paths'
 import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/my-taste-tabs'
 import { buttonClass } from './ds/button-class'
 import { LinkList } from './ds/link-list'
-import { InstallRow } from './install-sheet'
 import { CREDITS_PATH } from './site-footer'
 import { TAB_LANDINGS } from './navigation'
 
@@ -16,7 +15,11 @@ import { TAB_LANDINGS } from './navigation'
 // same list (`TodayMore`). Explorar is the Galeria's grid (#1478). Built from the design system's pieces; the
 // screens they lead to move in their own tickets (#991–#994).
 
-const { today, friends, you } = TAB_LANDINGS
+const InstallRow = lazy(async () => ({
+  default: (await import('./install-sheet')).InstallRow,
+}))
+
+const { friends, you } = TAB_LANDINGS
 
 /** A landing's column and room: the design system's canvas under it.
  * From 900px the wide column, with the lists two by two beside each other
@@ -60,29 +63,6 @@ function Landing({
         </div>
       </div>
     </main>
-  )
-}
-
-/** The end of Hoje (the home): the Sessões no card there leads to. */
-export function TodayMore({
-  toTell,
-}: {
-  /** The Sessões waiting for their Como foi; null leaves "Para contar"
-   * out, for a Dono with no Nota yet (#1109). */
-  toTell: string | null
-}) {
-  return (
-    <div className="bg-canvas font-ui">
-      <div className="mx-auto max-w-page px-4 py-6">
-        <LinkList
-          title={today.title}
-          items={[
-            { href: '/sessoes', ...today.sessions },
-            ...(toTell === null ? [] : [{ href: toTell, ...today.toTell }]),
-          ]}
-        />
-      </div>
-    </div>
   )
 }
 
@@ -227,7 +207,9 @@ export function YouLanding({
           title={you.settings}
           items={settingsLinks(admin, pushFailing)}
         >
-          <InstallRow />
+          <Suspense fallback={null}>
+            <InstallRow />
+          </Suspense>
         </LinkList>
         <Logout />
       </div>
