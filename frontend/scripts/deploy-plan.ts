@@ -355,6 +355,10 @@ rm -f ${sitesEnabled}/filmes-acme.conf`
   return { install, undo }
 }
 
+/** How many times the swap asks the new container, 2 s apart: the reload
+ * and the warm-up take about 100 s on the VPS (#1798). */
+const PROBE_TRIES = 120
+
 function startAndProbe(paths: VpsPaths) {
   const { container, ports, host } = APP
   return String.raw`LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
@@ -371,11 +375,13 @@ docker run -d --name "$NEW" --restart unless-stopped --init \
   -p "127.0.0.1:$PORT:3000" "${container}:sha-$SHA" >/dev/null
 # With a database, the probe is /saude, which opens it: code of another
 # schema than the database's says banco-desatualizado and is refused at once.
-# Before the first db:publish there is none, and / is enough.
+# It says aquecendo while the new app warms up, a minute or more of a held
+# event loop on the VPS's one vCPU (#1798): Nginx stays on the old one until
+# ok. Before the first db:publish there is none, and / is enough.
 PROBE=/saude
 [ -n "$DB" ] || PROBE=/
 UP=0
-for i in $(seq 1 30); do
+for i in $(seq 1 ${PROBE_TRIES}); do
   ANSWER=$(curl -s -H 'Host: ${host}' -H 'X-Forwarded-Proto: https' -w ' %{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || true)
   case "$ANSWER" in
     *' 200') UP=1; break ;;

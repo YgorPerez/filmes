@@ -34,6 +34,7 @@ import {
   peopleDirectory,
 } from './engine'
 import { setRequestAccount, withRequestScope } from './server-env'
+import { healthAnswer } from './operations'
 import { personActionInput, stremioFormInput } from '#/content/people-mutations'
 import { command, submitted } from '../../test/domain-command'
 import { execFileSync } from 'node:child_process'
@@ -216,6 +217,38 @@ describe('engine', () => {
         expect.stringMatching(/^engine: warm: missing_database: /),
         expect.stringMatching(/^engine: warm: missing_database: /),
       ])
+    })
+  })
+
+  describe('/saude while the engine warms up', () => {
+    const answer = async (vars: Vars, warmed: boolean) => {
+      const engine = makeEngine(vars)
+      try {
+        const response = await healthAnswer(engine, warmed)
+        return { status: response.status, word: await response.text() }
+      } finally {
+        await engine.dispose()
+      }
+    }
+
+    it('says aquecendo until the warm-up is over, so the swap keeps the old container', async () => {
+      const fixture = useFixture()
+      expect(await answer(fixture.vars, false)).toEqual({
+        status: 503,
+        word: 'aquecendo\n',
+      })
+      expect(await answer(fixture.vars, true)).toEqual({
+        status: 200,
+        word: 'ok\n',
+      })
+    })
+
+    it('still names a database it cannot serve from while warming up', async () => {
+      const fixture = useFixture()
+      const missing = join(fixture.root, 'none.sqlite')
+      expect(
+        await answer({ ...fixture.vars, FILMES_BANCO: missing }, false),
+      ).toEqual({ status: 503, word: 'sem-banco\n' })
     })
   })
 

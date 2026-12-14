@@ -65,7 +65,7 @@ import {
   releasesRequestOf,
   type ReleasesSearch,
 } from '#/content/paths'
-import { appEngine, logEngineError, appAdminJobs } from './engine'
+import { appEngine, engineWarmed, logEngineError, appAdminJobs } from './engine'
 import { quickReactionLink } from './imports'
 import { signedSessionLink } from './session-link'
 import {
@@ -1101,7 +1101,7 @@ export const serveOperationsAction = async (request: OperationRequest) => {
 // new container before Nginx moves over (`scripts/deploy-plan.ts`), so code whose schema does not match the live
 // database never goes live. It also reads the store (`storeAnswers`): an unreadable users.sqlite or filmes-dados is
 // `sem-dados`, so a container that cannot reach the user data never goes live either (#483), and `check-live.ts` asks
-// it from outside. Says one word, nothing about the server.
+// it from outside. While the engine warms up it is `aquecendo` (#1798). Says one word, nothing about the server.
 
 /** The word for each state; anything else the engine refused is `falha`. */
 const WORDS: Readonly<Record<string, string>> = {
@@ -1109,15 +1109,23 @@ const WORDS: Readonly<Record<string, string>> = {
   missing_database: 'sem-banco',
 }
 
-async function health(engine: Engine): Promise<Response> {
+/** The answer of `/saude` for an engine. A database that serves says
+ * `aquecendo` until `warmed` (`engineWarmed`, #1798): the swap waits for
+ * `ok`, and visitors stay on the old container meanwhile. */
+export async function healthAnswer(
+  engine: Engine,
+  warmed: boolean,
+): Promise<Response> {
   const outcome = await engine.run(checkDatabase)
   const store = outcome.exitCode === 0 ? await engine.run(storeAnswers) : null
   const word =
     outcome.exitCode !== 0
       ? (WORDS[outcome.output.error.code] ?? 'falha')
-      : store?.exitCode === 0
-        ? 'ok'
-        : 'sem-dados'
+      : store?.exitCode !== 0
+        ? 'sem-dados'
+        : warmed
+          ? 'ok'
+          : 'aquecendo'
   return new Response(`${word}\n`, {
     status: word === 'ok' ? 200 : 503,
     headers: {
@@ -1128,7 +1136,7 @@ async function health(engine: Engine): Promise<Response> {
 }
 
 /** `/saude` for the app: the process's engine. */
-export const serveHealth = () => health(appEngine())
+export const serveHealth = () => healthAnswer(appEngine(), engineWarmed())
 
 // What a form route has to tell the page it redirects to and does not fit the query: the Recomendação's warnings (a
 // missing key, "só N passaram nas Restrições"), the acrescentar the Dono wrote, and Nova Sessão as "Ler" filled it,

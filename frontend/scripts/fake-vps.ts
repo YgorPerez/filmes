@@ -106,7 +106,8 @@ esac
 
 /** The app's `curl` answers if some container is on the requested port:
  * the body, then the ` %{http_code}` the swap asks for. `/saude` says
- * `banco-desatualizado` with 503 when the test broke the schema. */
+ * `banco-desatualizado` with 503 when the test broke the schema, and
+ * `aquecendo` with 503 three times when the app warms up. */
 const CURL = String.raw`#!/usr/bin/env bash
 echo "curl $*" >> "$STATE/calls"
 URL="${'$'}{!#}"
@@ -116,6 +117,9 @@ for P in "$STATE"/c/*.port; do
   if [ -f "$P" ] && [ "$(cat "$P")" = "$PORT" ]; then
     if [ -f "$STATE/schema-does-not-match" ] && [ "${'$'}{URL##*/}" = saude ]; then
       printf 'banco-desatualizado\n 503'
+    elif [ -f "$STATE/app-warming" ] && [ "${'$'}{URL##*/}" = saude ] && [ "$(wc -l < "$STATE/app-warming")" -lt 3 ]; then
+      echo >> "$STATE/app-warming"
+      printf 'aquecendo\n 503'
     else
       printf 'ok\n 200'
     fi
@@ -200,6 +204,7 @@ type Fault =
   | 'app-does-not-answer'
   | 'nginx-refuses'
   | 'schema-does-not-match'
+  | 'app-warming'
   // The cutover's ops script (`NODE`).
   | 'import-short'
   | 'nightly-differs'
