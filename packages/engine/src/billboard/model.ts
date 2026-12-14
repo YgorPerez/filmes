@@ -87,8 +87,8 @@ import {
   WATCHLIST_PLURALS,
 } from '../recommendation/signals/lists.ts'
 import { CAUTIOUS_BET_REASON } from '../recommendation/bet.ts'
-import { showLine, showSeasons } from '../catalog/shows.ts'
-import { catalogFilm } from '../recommendation/candidates.ts'
+import { showLine, seasonsByShow } from '../catalog/shows.ts'
+import { catalogFilm, catalogFilms } from '../recommendation/candidates.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { askedConstraintLabel } from '../recommendation/constraints/index.ts'
 import { unseenOff } from '../recommendation/constraints/viewing.ts'
@@ -100,7 +100,11 @@ import {
   unseenText,
   type UnseenBefore,
 } from '../recommendation/constraints/exceptions.ts'
-import { filmHeader, firstSentence } from '../recommendation/header.ts'
+import {
+  filmHeader,
+  headerGenres,
+  firstSentence,
+} from '../recommendation/header.ts'
 import { readMoods } from '../recommendation/moods.ts'
 import {
   panelSliders,
@@ -943,14 +947,18 @@ const relayersOf = (films: ReadonlyArray<FilmInBody>) =>
     const sessions = yield* (yield* Sqlite).read((db) =>
       Effect.gen(function* () {
         const found = new Map<string, string>()
-        for (const [key, { person, source }] of pairs) {
-          const [row] = yield* db.all(
-            'SELECT sessao FROM reacoes WHERE pessoa = ? AND fonte = ? AND repassada = 1 ORDER BY sessao LIMIT 1',
-            person,
-            source,
+        const rows = yield* db.all(
+          `SELECT r.pessoa,r.fonte,min(r.sessao) AS sessao
+           FROM json_each(?) p JOIN reacoes r
+             ON r.pessoa=json_extract(p.value,'$.person') AND r.fonte=json_extract(p.value,'$.source')
+           WHERE r.repassada=1 GROUP BY r.pessoa,r.fonte`,
+          JSON.stringify([...pairs.values()]),
+        )
+        for (const row of rows)
+          found.set(
+            relayKey(String(row['pessoa']), String(row['fonte'])),
+            String(row['sessao']),
           )
-          if (row) found.set(key, String(row['sessao']))
-        }
         return found
       }),
     )
@@ -1450,6 +1458,9 @@ const filmCard = (
   db: Connection,
   input: {
     readonly id: string
+    readonly seasons: ReadonlyMap<string, number>
+    readonly catalog: Effect.Success<ReturnType<typeof catalogFilms>>
+    readonly genres: Effect.Success<ReturnType<typeof headerGenres>>
     readonly film: FilmInBody
     readonly listed: ReadonlyMap<string, YamlMapping>
     /** The Presentes whose Nota prevista and coverage it shows. */
@@ -1466,13 +1477,13 @@ const filmCard = (
 ) =>
   Effect.gen(function* () {
     const { id, film, listed, attendees, feedback } = input
-    const row = yield* catalogFilm(db, film.id)
+    const row = input.catalog.get(film.id)
     if (row === undefined)
       return yield* engineError(
         'invalid_data',
         `Sessão ${id}: ${film.id} não está no Catálogo`,
       )
-    const header = yield* filmHeader(db, row)
+    const header = yield* filmHeader(db, row, input.genres)
     const tmdb = yield* Tmdb
     const trailer = yield* tmdb.trailer(film.id)
     const synopsis = yield* tmdb.synopsis(film.id)
@@ -1513,7 +1524,7 @@ const filmCard = (
       votesText: votesText(header.imdbVotes),
       chips,
       ...(isShow && {
-        show: showLine(yield* showSeasons(db, row.id), row.runtimeMinutes),
+        show: showLine(input.seasons.get(row.id) ?? 0, row.runtimeMinutes),
       }),
       ...recordedLines(recorded),
       ...childRatingOfFilm(film),
@@ -1725,13 +1736,20 @@ export const billboardModel = (
         const shortfall = storedShortfall(
           yamlToJson(front.get('shortfall') ?? null),
         )
-        const words = yield* genreWords(
+        const ids = films.map((f) => f.id)
+        const words = yield* genreWords(db, ids)
+        const catalog = yield* catalogFilms(db, ids)
+        const genres = yield* headerGenres(db, ids)
+        const seasons = yield* seasonsByShow(
           db,
-          films.map((f) => f.id),
+          ids.filter((id) => catalog.get(id)?.kind === 'show'),
         )
         const cards: Card[] = []
         for (const film of films) {
           const made = yield* filmCard(db, {
+            seasons,
+            catalog,
+            genres,
             id,
             film: viewers === undefined ? film : visibleTo(film, visible),
             listed,

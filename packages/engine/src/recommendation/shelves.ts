@@ -24,24 +24,20 @@
 // per Pessoa and the films of today's Session, by `ShelfCache`; nothing is
 // written.
 
+import { withMarkdown } from '../data/DataStore.ts'
 import type { StoredSet } from '../catalog/PredictionStore.ts'
 import { freshPredictions } from '../catalog/stored-predictions.ts'
 import { Context, Effect, Layer } from 'effect'
 import { resolvePerson } from '../people/people.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
-import { Environment } from '../runtime/Environment.ts'
 import { Run } from '../runtime/Run.ts'
 import { searchKey } from '../catalog/search-key.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { listSessions, type SessionSummary } from '../sessions/open.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { text } from '../sqlite/row.ts'
-import { chooseCandidates } from './candidates.ts'
-import { readConstraints } from './constraints/index.ts'
-import type { ConstraintRequest } from './constraints/index.ts'
 import { resolveMoods } from './moods.ts'
-import { rank, type RankOptions, type RecommendedFilm } from './recommend.ts'
+import { shelfRanker, type RecommendedFilm } from './recommend.ts'
 
 /** The films a shelf keeps, and the first page the home opens on. */
 const SHELF_MAX = 100
@@ -201,55 +197,6 @@ const todaySessionFilms = (
   return open.tonight === null ? films : [open.tonight, ...films]
 }
 
-const WATCHLIST = 'SELECT DISTINCT filme_id FROM watchlist WHERE pessoa = ?'
-
-/** Her shelf's films in the Regra's order, without `skip` (the films the
- * page already shows), up to `count` (`SHELF_MAX` when not given). */
-const ranked = (
-  db: Connection,
-  person: string,
-  request: ConstraintRequest,
-  options: Partial<RankOptions> = {},
-  skip: ReadonlySet<string> = new Set(),
-): ShelvesEffect<ReadonlyArray<RecommendedFilm>> =>
-  Effect.gen(function* () {
-    const constraints = yield* readConstraints({ ...request, unseen: true })
-    const count = options.count ?? SHELF_MAX
-    const out = yield* rank(db, {
-      attendees: [person],
-      constraints,
-      ...options,
-      count: count + skip.size,
-    })
-    return out.films.filter((film) => !skip.has(film.id)).slice(0, count)
-  })
-
-/** Her watchlist's films among the Candidates. */
-const watchlistShelf = (
-  db: Connection,
-  person: string,
-  skip: ReadonlySet<string>,
-) =>
-  Effect.gen(function* () {
-    const { weights } = yield* Environment
-    const listed = new Set(
-      (yield* db.all(WATCHLIST, person)).map((row) => text(row, 'filme_id')),
-    )
-    if (listed.size === 0) return []
-    const films = new Map(
-      [...(yield* chooseCandidates(db, weights))].filter(([id]) =>
-        listed.has(id),
-      ),
-    )
-    return yield* ranked(
-      db,
-      person,
-      {},
-      { selection: { films, popular: [...films.keys()] } },
-      skip,
-    )
-  })
-
 const capitalized = (name: string) =>
   name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)
 
@@ -276,6 +223,7 @@ const shelvesIn = (
   stored: StoredSet | undefined,
 ): ShelvesEffect<ReadonlyArray<Shelf>> =>
   Effect.gen(function* () {
+    const ranked = yield* shelfRanker(db, person, moods, SHELF_MAX)
     const all: Shelf[] = []
     const add = (shelf: Omit<Shelf, 'slug' | 'total'>) => {
       all.push({
@@ -289,39 +237,24 @@ const shelvesIn = (
     add({
       key: 'for_you',
       title: 'Para você',
-      films: yield* ranked(db, person, {}),
+      films: yield* ranked('for_you', new Set()),
     })
     for (const mood of moods)
       add({
         key: 'mood',
         title: capitalized(mood),
         mood,
-        films: yield* ranked(
-          db,
-          person,
-          { onlyMoods: [mood] },
-          { moods: [mood] },
-          shown,
-        ),
+        films: yield* ranked('mood', shown, mood),
       })
     add({
       key: 'watchlist',
       title: 'Da sua lista',
-      films: yield* watchlistShelf(db, person, shown),
+      films: yield* ranked('watchlist', shown),
     })
     add({
       key: 'bet',
       title: 'Aposta',
-      films: yield* ranked(
-        db,
-        person,
-        {},
-        {
-          bestBets: true,
-          ...(stored !== undefined && { storedPredictions: stored.films }),
-        },
-        shown,
-      ),
+      films: yield* ranked('bet', shown, undefined, stored?.films),
     })
     return all.filter((shelf) => shelf.films.length > 0)
   })
@@ -346,19 +279,22 @@ const compute = (
 /** Her shelves with every film, from the cache when computed today with
  * the same films in today's Session. */
 const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
-  Effect.gen(function* () {
-    const { slug } = yield* resolvePerson(request.person)
-    const { today } = yield* Run
-    const { sessions } = yield* listSessions
-    const sessionFilms = todaySessionFilms(slug, sessions, today)
-    const key = sessionFilms.join(' ')
-    const cache = yield* ShelfCache
-    const cached = cache.get(slug, today, key)
-    if (cached !== undefined) return cached
-    const computed = yield* compute(slug, today, sessions, sessionFilms)
-    cache.set(computed, key)
-    return computed
-  })
+  withMarkdown(
+    ['sessions', 'people'],
+    Effect.gen(function* () {
+      const { slug } = yield* resolvePerson(request.person)
+      const { today } = yield* Run
+      const { sessions } = yield* listSessions
+      const sessionFilms = todaySessionFilms(slug, sessions, today)
+      const key = sessionFilms.join(' ')
+      const cache = yield* ShelfCache
+      const cached = cache.get(slug, today, key)
+      if (cached !== undefined) return cached
+      const computed = yield* compute(slug, today, sessions, sessionFilms)
+      cache.set(computed, key)
+      return computed
+    }),
+  )
 
 /** Each cached day's first pages, made once: the same shelves twice. */
 const firstPages = new WeakMap<FullShelves, Shelves>()

@@ -1,7 +1,6 @@
 // The sections of the Estatísticas (#610): each is a function of (her film
 // set). Related sections share a module and are registered below.
 
-import { Effect } from 'effect'
 import type { Connection } from '../../sqlite/Sqlite.ts'
 import type { FilmSet } from '../film-set.ts'
 import { calendar } from './calendar.ts'
@@ -27,27 +26,23 @@ export const filmSections = (
   tuning: RankingTuning,
   config: ProgressConfig,
   filmLists: ReadonlyArray<ListInView>,
-) =>
-  Effect.all({
-    totals: timedPart('totals', totals(db, set)),
-    ratings: timedPart('ratings', ratings(db, set)),
-    decades: timedPart('decades', decades(db, set, tuning)),
-    calendar: timedPart('calendar', calendar(db, set)),
-    genres: timedPart('genres', genres(db, set, tuning)),
-    countries: timedPart('countries', countries(db, set, tuning)),
-    languages: timedPart('languages', languages(db, set, tuning)),
-    crew: timedPart('crew', crew(db, set, tuning)),
-    mostWatchedFilms: timedPart(
-      'mostWatchedFilms',
-      mostWatchedFilms(db, set, tuning),
-    ),
-    crowd: timedPart('crowd', crowd(db, set, tuning)),
-    progress: timedPart(
-      'progress',
-      progress(db, set, tuning, config, filmLists),
-    ),
-    themes: timedPart('themes', themes(db, set, tuning)),
-  })
+) => ({
+  totals: timedPart('totals', totals(db, set)),
+  ratings: timedPart('ratings', ratings(db, set)),
+  decades: timedPart('decades', decades(db, set, tuning)),
+  calendar: timedPart('calendar', calendar(db, set)),
+  genres: timedPart('genres', genres(db, set, tuning)),
+  countries: timedPart('countries', countries(db, set, tuning)),
+  languages: timedPart('languages', languages(db, set, tuning)),
+  crew: timedPart('crew', crew(db, set, tuning)),
+  mostWatchedFilms: timedPart(
+    'mostWatchedFilms',
+    mostWatchedFilms(db, set, tuning),
+  ),
+  crowd: timedPart('crowd', crowd(db, set, tuning)),
+  progress: timedPart('progress', progress(db, set, tuning, config, filmLists)),
+  themes: timedPart('themes', themes(db, set, tuning)),
+})
 
 /** The section of her Séries de TV over the set, timed as a part. */
 export const showSection = (

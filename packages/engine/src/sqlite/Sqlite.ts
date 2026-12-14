@@ -279,7 +279,10 @@ const skipPast = (sql: string, from: number, end: string): number => {
  * which node:sqlite does not expose: the parser's numbering, from SQLite's
  * tokenizer. `?` takes the next number, `?NNN` the number NNN, and a name
  * (`:a`, `@a`, `$a`) the next number the first time it shows up. */
-function parameterCount(sql: string): number {
+function parameterCount(
+  sql: string,
+  positional?: (start: number, end: number, slot: number) => void,
+): number {
   let count = 0
   const names = new Set<string>()
   let i = 0
@@ -297,8 +300,9 @@ function parameterCount(sql: string): number {
     else if (c === '?') {
       let j = i + 1
       while (j < sql.length && /[0-9]/.test(sql[j] as string)) j++
-      count =
-        j > i + 1 ? Math.max(count, Number(sql.slice(i + 1, j))) : count + 1
+      const slot = j > i + 1 ? Number(sql.slice(i + 1, j)) : count + 1
+      positional?.(i, j, slot)
+      count = Math.max(count, slot)
       i = j
     } else if (c === ':' || c === '@' || c === '$' || c === '#') {
       let j = i + 1
@@ -319,6 +323,19 @@ function parameterCount(sql: string): number {
     } else i++
   }
   return count
+}
+
+/** Move a SELECT's positional parameters after the preceding SELECTs
+ * in a batch, preserving numbered references and skipping SQL literals. */
+export function offsetParameters(sql: string, offset: number) {
+  if (!offset) return sql
+  let prefix = ''
+  let from = 0
+  parameterCount(sql, (start, end, slot) => {
+    prefix += sql.slice(from, start) + '?' + String(slot + offset)
+    from = end
+  })
+  return prefix + sql.slice(from)
 }
 
 /** Opens a file with the functions of `functions.ts` (and the authorizer)

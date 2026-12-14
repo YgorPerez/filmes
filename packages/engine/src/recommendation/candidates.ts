@@ -151,6 +151,24 @@ const toCandidate = (row: typeof FilmRow.Type): Candidate => {
   }
 }
 
+export const catalogFilms = (db: Connection, ids: readonly string[]) =>
+  Effect.gen(function* () {
+    const rows = yield* Effect.orDie(
+      decodeFilms(
+        yield* db.all(
+          'SELECT * FROM filmes WHERE id IN (SELECT value FROM json_each(?))',
+          JSON.stringify(ids),
+        ),
+      ),
+    )
+    return new Map(
+      (yield* withEpisodeRuntimes(db, rows)).map((row) => [
+        row.id,
+        toCandidate(row),
+      ]),
+    )
+  })
+
 /** A film of the Catálogo by id, Candidate or not; undefined when it is
  * not there. */
 export const catalogFilm = (

@@ -2,6 +2,9 @@
 // means over the films of a period, computed on request from the rebuilt
 // database. A picture for her page: nothing here is Evidence.
 
+import { batchReads } from '../sqlite/batch.ts'
+import { TOP_RATED } from './progress/catalog.ts'
+import { withMarkdown } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import {
   AwardsToml,
@@ -22,7 +25,7 @@ import {
 import { listInView, listsInView, type ListInView } from './progress/lists.ts'
 import { cachedRead, type ResultCache } from '../runtime/ResultCache.ts'
 import type { Run } from '../runtime/Run.ts'
-import { timedPart } from '../runtime/Timing.ts'
+import { Timing, timedPart } from '../runtime/Timing.ts'
 import { filmSections, showSection } from './sections/index.ts'
 import { noShows, showsPresence } from './sections/shows.ts'
 
@@ -105,16 +108,37 @@ export const statsSections = (
       ),
       awards: yield* environment.readConfig('awards', AwardsToml),
     }
-    return yield* (yield* Sqlite).read((db) =>
+    return yield* (yield* Sqlite).read((connection) =>
       Effect.gen(function* () {
+        const db = batchReads(connection, TOP_RATED)
         const all =
           kind === 'shows'
             ? noFilms(slug, period, audience)
             : yield* timedPart('filmSet', filmSet(db, slug, period, audience))
         const set = list === null ? all : narrowTo(all, list)
-        const films = yield* filmSections(db, set, tuning, config, filmLists)
-        const shows =
-          kind === 'films' ? noShows(set) : yield* showSection(db, set, tuning)
+        const sections = filmSections(db, set, tuning, config, filmLists)
+        const report = yield* Timing
+        const times = new Map<string, number>()
+        const [films, shows] = yield* Effect.all(
+          [
+            Effect.all(sections, { concurrency: 'unbounded' }),
+            kind === 'films'
+              ? Effect.succeed(noShows(set))
+              : showSection(db, set, tuning),
+          ],
+          { concurrency: 'unbounded' },
+        ).pipe(
+          Effect.provideService(
+            Timing,
+            report && ((name, ms) => times.set(name, ms)),
+          ),
+        )
+        // Report in section order even when the reads finish together.
+        if (report)
+          for (const name of [...Object.keys(sections), 'shows']) {
+            const time = times.get(name)
+            if (time !== undefined) report(name, time)
+          }
         const presence =
           kind === 'films'
             ? yield* timedPart('showsPresence', showsPresence(db, set))
@@ -176,5 +200,8 @@ export const personStats = (
     'personStats',
     request,
     { perViewer: true, scope: { people: [request.person], sessions: true } },
-    computePersonStats(request),
+    withMarkdown(
+      ['people', 'lists', 'blocks', 'moderation'],
+      computePersonStats(request),
+    ),
   )

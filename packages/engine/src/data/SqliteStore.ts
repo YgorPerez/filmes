@@ -174,6 +174,21 @@ const makeSqliteStore = Effect.gen(function* () {
         return clean === '' ? users : clean
       }),
     ready: Effect.asVoid(usersPath),
+    markdown: (folders) =>
+      reading((db) => {
+        const ranges = folders.map(() => '(path > ? AND path < ?)').join(' OR ')
+        const rows = db
+          .prepare(
+            `SELECT path, body FROM documents WHERE (${ranges}) AND (path GLOB '*.md' OR path GLOB '*.deleted') ORDER BY path`,
+          )
+          .all(...folders.flatMap((folder) => [folder + '/', folder + '0']))
+        return new Map(
+          rows.map((row) => [
+            String(row['path']),
+            utf8.decode(row['body'] as Uint8Array),
+          ]),
+        )
+      }),
     readBytes,
     read: (path) =>
       Effect.map(readBytes(path), (bytes) =>

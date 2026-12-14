@@ -65,15 +65,6 @@ const storedOf = (front: YamlMapping): StoredConstraint[] => {
 const textOf = (count: number, label: string): string =>
   `${count} ${count === 1 ? 'tirado' : 'tirados'} por ${label}`
 
-const titleOf = (db: Connection, id: string) =>
-  Effect.map(
-    db.get(
-      `SELECT ${displayTitleSql('f')} AS titulo FROM filmes f WHERE f.id = ?`,
-      id,
-    ),
-    (row) => (row === undefined ? id : String(row['titulo'])),
-  )
-
 /** The strip of an open Session's current version, by Restrição in the
  * order they first come; empty when nothing was taken out. */
 export const removedStrip = (
@@ -87,16 +78,21 @@ export const removedStrip = (
   Effect.gen(function* () {
     const stored = storedOf(front)
     const removals = removalsOf(front)
-    const { labels } =
-      removals.length > 0
-        ? yield* tagLabels
-        : { labels: new Map<string, string>() }
+    if (!removals.length) return []
+    const { labels } = yield* tagLabels
+    const titles = new Map(
+      (yield* db.all(
+        `SELECT f.id, ${displayTitleSql('f')} AS titulo FROM filmes f
+       WHERE f.id IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(removals.map((item) => item.filmId)),
+      )).map((row) => [String(row['id']), String(row['titulo'])]),
+    )
     const groups = new Map<string, BillboardRemovedFilm[]>()
     for (const { filmId, constraint, tag } of removals) {
       const films = groups.get(constraint) ?? []
       films.push({
         id: filmId,
-        title: yield* titleOf(db, filmId),
+        title: titles.get(filmId) ?? filmId,
         tag: labels.get(tag.toLowerCase()) ?? null,
       })
       groups.set(constraint, films)

@@ -5,6 +5,21 @@ import { Effect } from 'effect'
 import { num, numOrNull } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 
+/** Season counts for a Cartaz of shows, excluding specials. */
+export const seasonsByShow = (db: Connection, ids: readonly string[]) =>
+  Effect.gen(function* () {
+    const counts = new Map<string, number>()
+    if (ids.length)
+      for (const row of yield* db.all(
+        `SELECT serie_id,count(DISTINCT temporada) AS n FROM episodios
+     WHERE serie_id IN (SELECT value FROM json_each(?)) AND temporada > 0
+     GROUP BY serie_id`,
+        JSON.stringify(ids),
+      ))
+        counts.set(String(row['serie_id']), num(row, 'n'))
+    return counts
+  })
+
 /** How many seasons show `id` has with episodes, the specials (season 0)
  * left out. */
 export const showSeasons = (

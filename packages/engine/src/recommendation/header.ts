@@ -80,15 +80,27 @@ export const firstSentence = (overview: string | null): string | null => {
   return overview
 }
 
+export const headerGenres = (db: Connection, ids: readonly string[]) =>
+  Effect.map(
+    db.all(
+      'SELECT filme_id, genero FROM generos_imdb WHERE filme_id IN (SELECT value FROM json_each(?)) ORDER BY filme_id, ordem',
+      JSON.stringify(ids),
+    ),
+    (rows) => Map.groupBy(rows, (row) => text(row, 'filme_id')),
+  )
+
 export const filmHeader = (
   db: Connection,
   film: Candidate,
+  loaded?: Effect.Success<ReturnType<typeof headerGenres>>,
 ): Effect.Effect<FilmHeader, EngineError | SqliteError, Tmdb | Run> =>
   Effect.gen(function* () {
-    const genres = yield* db.all(
-      'SELECT genero FROM generos_imdb WHERE filme_id = ? ORDER BY ordem',
-      film.id,
-    )
+    const genres = loaded
+      ? (loaded.get(film.id) ?? [])
+      : yield* db.all(
+          'SELECT genero FROM generos_imdb WHERE filme_id = ? ORDER BY ordem',
+          film.id,
+        )
     const card = yield* (yield* Tmdb).card(film.id)
     return {
       imdbUrl: `https://www.imdb.com/title/${film.id}/`,

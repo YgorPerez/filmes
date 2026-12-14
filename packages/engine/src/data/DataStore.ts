@@ -153,6 +153,10 @@ const committed = <A, E, R>(
 
 /** What `DataStore` gives; see the header. */
 export interface DataStoreShape {
+  /** A read-only snapshot of Markdown folders, when the store can batch them. */
+  readonly markdown?: (
+    folders: readonly string[],
+  ) => Effect.Effect<ReadonlyMap<string, string>, EngineError>
   /** The document's text, or null when there is none. */
   readonly read: (path: string) => Effect.Effect<string | null, EngineError>
   /** The document's bytes (an import file), or null when there is none. */
@@ -302,4 +306,29 @@ export const pushNow: Effect.Effect<PushStatus, never, DataStore> = Effect.gen(
 export const storeAnswers: Effect.Effect<number, EngineError, DataStore> =
   Effect.gen(function* () {
     return (yield* (yield* DataStore).list('people')).length
+  })
+
+/** Scope a batch to one read. Never retain a document after the request. */
+export const withMarkdown = <A, E, R>(
+  folders: readonly string[],
+  read: Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    if (!store.markdown) return yield* read
+    const files = yield* store.markdown(folders)
+    return yield* Effect.provideService(read, DataStore, {
+      ...store,
+      list: (folder) =>
+        folders.includes(folder)
+          ? Effect.succeed(
+              [...files.keys()].filter((path) => path.startsWith(folder + '/')),
+            )
+          : store.list(folder),
+      read: (path) =>
+        folders.some((folder) => path.startsWith(folder + '/')) &&
+        (path.endsWith('.md') || path.endsWith('.deleted'))
+          ? Effect.succeed(files.get(path) ?? null)
+          : store.read(path),
+    })
   })
