@@ -26,13 +26,12 @@
 // logs a value.
 
 import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
-import type { DatabaseSync } from 'node:sqlite'
 import {
   OAuthError,
   OAuthErrorCode,
   type AuthInfo,
 } from '@modelcontextprotocol/server'
-import { tokenHash as hash } from './auth-database'
+import { tokenHash as hash, type AuthDatabase } from './auth-database'
 import type { GoogleLogin } from './google-login'
 import type { SignIn } from '@filmes/engine'
 import type { AccountDirectory, Owner } from './owners'
@@ -53,7 +52,7 @@ export type OAuthServerOptions = {
   /** The site's address (`APP_ORIGIN`): the issuer. */
   origin: string
   google: GoogleLogin
-  database: () => DatabaseSync
+  database: () => AuthDatabase
   /** The web login's accounts (`owners.ts`): the login makes one, and the
    * gate asks for her own Pessoa on each use. */
   accounts: AccountDirectory
@@ -333,7 +332,7 @@ export class OAuthServer {
     }
   }
 
-  private db<A>(task: (db: DatabaseSync) => A): A {
+  private db<A>(task: (db: AuthDatabase) => A): A {
     const db = this.options.database()
     try {
       return task(db)
@@ -859,7 +858,7 @@ export class OAuthServer {
   }
 
   /** New access and refresh tokens for the grant, in one answer. */
-  private issue(db: DatabaseSync, grantId: string, scope: string) {
+  private issue(db: AuthDatabase, grantId: string, scope: string) {
     const access = random()
     const refresh = random()
     const now = this.options.now()
@@ -922,7 +921,7 @@ export class OAuthServer {
   }
 
   private rotate(
-    db: DatabaseSync,
+    db: AuthDatabase,
     token: string,
     account: string | null,
     clientId: string,
@@ -1020,7 +1019,7 @@ export class OAuthServer {
 }
 
 /** A grant from before accounts keeps the account its e-mail found. */
-const keepAccount = (db: DatabaseSync, grantId: string, account: string) =>
+const keepAccount = (db: AuthDatabase, grantId: string, account: string) =>
   db
     .prepare(
       'UPDATE oauth_grants SET account = ? WHERE grant_id = ? AND account IS NULL',

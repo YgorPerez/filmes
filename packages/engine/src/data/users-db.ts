@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
+import type { DatabasePool } from '../sqlite/pool.ts'
 import { observer } from '../sqlite/observer.ts'
 import { SqliteError } from '../sqlite/Sqlite.ts'
 import { USERS_MIGRATIONS } from './users-schema/index.ts'
@@ -60,27 +61,27 @@ export const sqliteError = (cause: unknown) =>
     cause,
   })
 
-export const openUsers = (path: string) =>
+export const openUsers = (pool: DatabasePool, path: string) =>
   Effect.try({
-    try: () => {
-      const db = new DatabaseSync(path, { timeout: BUSY_TIMEOUT_MS })
-      try {
-        observer?.opened('users', db)
-        // A deleted row's bytes are zeroed, not left in a free page (#606).
-        db.exec('PRAGMA secure_delete = ON')
-        migrate(db)
-      } catch (error) {
-        db.close()
-        throw error
-      }
-      return db
-    },
+    try: () =>
+      pool.take(path, (file) => {
+        const db = new DatabaseSync(file, { timeout: BUSY_TIMEOUT_MS })
+        try {
+          observer?.opened('users', db)
+          // A deleted row's bytes are zeroed, not left in a free page (#606).
+          db.exec(
+            'PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY; PRAGMA synchronous = NORMAL',
+          )
+          migrate(db)
+        } catch (error) {
+          db.close()
+          throw error
+        }
+        return db
+      }),
     catch: sqliteError,
   })
 
-/** Closes a connection, rolling back what a failed use left open. */
-export const closeUsers = (db: DatabaseSync) =>
-  Effect.sync(() => {
-    if (db.isTransaction) db.exec('ROLLBACK')
-    db.close()
-  })
+/** Return a lease only after rolling back any abandoned transaction. */
+export const releaseUsers = (pool: DatabasePool) => (db: DatabaseSync) =>
+  Effect.sync(() => pool.release(db))

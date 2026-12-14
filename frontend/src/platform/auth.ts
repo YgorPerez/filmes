@@ -145,23 +145,10 @@ export class Auth {
     const token = readCookie(request, this.sessionName)
     if (!token || !this.google) return null
     const sessionHash = hash(token)
-    const db = this.database()
-    let row: Record<string, unknown> | undefined
-    try {
-      row = db
-        .prepare(
-          'SELECT email, account FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
-        )
-        .get(sessionHash, this.now())
-    } finally {
-      db.close()
-    }
-    if (typeof row?.email !== 'string') return null
-    return {
-      email: row.email,
-      account: typeof row.account === 'string' ? row.account : null,
-      hash: sessionHash,
-    }
+    using db = this.database()
+    const row = db.session(sessionHash, this.now())
+    if (!row) return null
+    return { email: row.email, account: row.account, hash: sessionHash }
   }
 
   /** The Dono of this request: the session's account and its own Pessoa,

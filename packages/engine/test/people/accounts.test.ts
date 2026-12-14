@@ -4,11 +4,16 @@
 // the account to their Pessoa and keeps every Pessoa of the moment.
 
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
   accountAccess,
   accountLogin,
   grantAccess,
+  makeEngine,
+  personRename,
+  personCreate,
+  personDelete,
+  readVisiblePeople,
   readPeople,
   revokeAccess,
   signIn,
@@ -191,4 +196,41 @@ describe('the account of a login', () => {
     expect(again).toMatchObject({ account: nina.account, created: false })
     expect(fixture.docs.exists('people/nina.md')).toBe(true)
   })
+})
+
+test('a warm engine sees a rename and a revocation by another engine', async () => {
+  const fixture = useFixture()
+  const vera = await account(fixture, google('g-vera', 'vera@example.org'))
+  const engine = makeEngine(fixture.vars)
+  onTestFinished(() => engine.dispose())
+  const login = () => engine.run(accountLogin(vera.account))
+  expect(await login()).toMatchObject({ output: { name: 'Vera' } })
+  expect(await login()).toMatchObject({ output: { name: 'Vera' } })
+  await fixture.ok(personRename({ person: 'vera', name: 'Vera Luz' }))
+  expect(await login()).toMatchObject({ output: { name: 'Vera Luz' } })
+  await fixture.ok(revokeAccess({ person: 'vera' }), {}, { owner: 'bruno' })
+  expect(await login()).toEqual({ exitCode: 0, output: null })
+})
+
+test('a warm account gains a new keeper role and loses it before slug reuse', async () => {
+  const fixture = useFixture()
+  const nina = await account(fixture, google('g-nina', 'n@example.org', 'Nina'))
+  const as = { account: nina.account, owner: 'nina' }
+  const engine = makeEngine(fixture.vars)
+  onTestFinished(() => engine.dispose())
+  const sees = async () => {
+    const result = await engine.run(readVisiblePeople, as)
+    if (result.exitCode !== 0) throw new Error(result.output.error.message)
+    return result.output.map((person) => person.slug)
+  }
+  expect(await sees()).toEqual(['nina'])
+  expect((await engine.run(personCreate({ name: 'Teste' }), as)).exitCode).toBe(
+    0,
+  )
+  expect(await sees()).toEqual(['nina', 'teste'])
+  expect(
+    (await engine.run(personDelete({ person: 'teste' }), as)).exitCode,
+  ).toBe(0)
+  await fixture.ok(personCreate({ name: 'Teste' }))
+  expect(await sees()).toEqual(['nina'])
 })
