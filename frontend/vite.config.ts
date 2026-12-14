@@ -4,13 +4,31 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
 import { defineConfig, type PluginOption } from 'vite-plus'
+import { routePreloads } from './scripts/route-preloads'
 
 // Vitest only needs React: Start and nitro build the server, which no Vitest
 // test uses.
 const appPlugins = (): PluginOption[] => [
   // The Tailwind classes (`styles.css`, `ui/tokens.css`), before Start.
   tailwindcss(),
-  tanstackStart(),
+  // Import a route once, including its loader, pending UI and 404. Leaving
+  // any of those eager can pull the entire screen into the route tree.
+  tanstackStart({
+    router: {
+      codeSplittingOptions: {
+        defaultBehavior: [
+          [
+            'loader',
+            'pendingComponent',
+            'component',
+            'notFoundComponent',
+            'errorComponent',
+          ],
+        ],
+      },
+    },
+  }),
+  routePreloads(),
   nitro(),
   viteReact(),
   // The React Compiler memoizes every component and hook in the build.
@@ -21,6 +39,88 @@ const appPlugins = (): PluginOption[] => [
 ]
 
 export default defineConfig({
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            // Rolldown's codeSplitting replaces advancedChunks. Keep the Start
+            // client entry with the app: it imports the router instance.
+            codeSplitting: {
+              includeDependenciesRecursively: false,
+              minSize: 4096,
+              groups: [
+                {
+                  name: 'react',
+                  test: /node_modules\/(react|react-dom|scheduler)\//,
+                  priority: 30,
+                },
+                {
+                  name: 'tanstack',
+                  test: /node_modules\/(?:@tanstack\/(?:react-router|router-core|history|react-store|store|react-query|query-core)|seroval|seroval-plugins|cookie-es|use-sync-external-store)\//,
+                  tags: ['$initial'],
+                  priority: 20,
+                },
+                { name: 'startup', tags: ['$initial'], priority: 10 },
+                // These small server function references all depend only on
+                // the client entry. Avoid a separate request for each one.
+                {
+                  name: 'reads',
+                  test: /\/content\/(?:shelf-address|shelves|gallery|film-page|reactions|households|claim-link)\.ts$/,
+                  minSize: 0,
+                },
+                // Widely used by editors and detail screens, but not by Home.
+                {
+                  name: 'film-labels',
+                  test: /\/ui\/(?:film-declared|film-sections)\.ts$/,
+                  priority: 7,
+                },
+                {
+                  name: 'rating',
+                  test: /\/ui\/rating-(?:scale|draft)\.tsx?$/,
+                  priority: 7,
+                },
+                {
+                  name: 'catalog-picker',
+                  test: /\/ui\/(?:catalog-combobox|ds\/(?:film-cover|film-title|tape-case))\.tsx$/,
+                  priority: 7,
+                },
+                {
+                  name: 'imports',
+                  test: /\/ui\/(?:imports|import-status|ds\/file-picker)\.tsx?$/,
+                  priority: 7,
+                },
+                // Shared formatting and labels need no screen components.
+                // Keep them below the shared views in the dependency graph.
+                {
+                  name: 'labels',
+                  test: /\/ui\/(?:setup-steps|session-actions|social-labels|diary-text|ds\/nota)\.ts$/,
+                  minShareCount: 25,
+                  priority: 6,
+                },
+                // Group by fan-out alone. A size filter can strand a dependency
+                // in a chunk that imports this one, breaking initialization.
+                { name: 'shared', minShareCount: 25, priority: 5 },
+                // Home and Friends share the tab landing and feed dependencies.
+                // Keep profile editing and the diary out of this group.
+                {
+                  name: 'social',
+                  test: /\/(?:routes\/_owner\/amigos\/index\.tsx\?|ui\/shell\.tsx$)/,
+                  priority: 2,
+                  includeDependenciesRecursively: true,
+                },
+                {
+                  name: 'profiles',
+                  test: /\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/index)|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  includeDependenciesRecursively: true,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
   resolve: { tsconfigPaths: true },
   // resvg's WebAssembly goes into the share image's chunk as an asset
   // (`?inline`, `platform/year-in-review-image.ts`, #628): Vite only takes

@@ -11,9 +11,9 @@ import { Route as QuickReaction } from '#/routes/como-foi/$sessao/$pessoa/index'
 import { Route as Participate } from '#/routes/participar'
 import { Route as LinkFilms } from '#/routes/participar/index'
 import { Route as Vote } from '#/routes/participar/votar'
-import { JOIN_CODE } from '#/ui/join-code.copy'
-import { QUICK_REACTION } from '#/ui/quick-reaction.copy'
-import { PARTICIPATION } from '#/ui/session-link.copy'
+import { JOIN_CODE } from '#/ui/guest-import-refusals'
+import { QUICK_REACTION } from '#/ui/diary-text'
+import { PARTICIPATION } from '#/ui/session-names'
 
 const answers = vi.hoisted(() => ({
   link: { link: null, closed: null } as unknown,
@@ -176,7 +176,9 @@ describe('the link’s films page', () => {
     ])
     expect(await films('feito')).toEqual([])
   })
+})
 
+describe('shared film grid loading', () => {
   it('leaves the grid to the screen in the browser, so her films come first (#1059)', async () => {
     vi.stubGlobal('window', {})
     try {

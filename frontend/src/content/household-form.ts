@@ -1,3 +1,38 @@
+import type { HouseholdJson } from '@filmes/engine'
+import { mergeReadFields } from '@filmes/engine/merge-fields'
+import type { SessionRequestForm } from './session-request'
+import type {
+  HouseholdCreateInput,
+  HouseholdActionInput,
+  HouseholdListInput,
+} from '#/content/household-inputs'
+import { oneOf, within } from './form-fields'
+
+// What a Casa's chip does to Nova Sessão (#489): its members as the
+// Presentes, its Padrões on top of what the Dono had set (as a Programa),
+// the Casa kept. The server's `usar-casa` (with no JavaScript) and the
+// browser's tap (#1578) fill the form by this same rule.
+
+/** A Casa as the chip knows it. */
+type HouseholdFill = {
+  household: string
+  members: readonly string[]
+  defaults: HouseholdJson['defaults']
+}
+
+/** `draft` with the Casa's members as the Presentes, its defaults on top
+ * and the Casa kept. */
+export const fillFromHousehold = (
+  draft: Partial<SessionRequestForm>,
+  household: HouseholdFill,
+): Partial<SessionRequestForm> => ({
+  ...mergeReadFields(
+    { ...draft, attendees: [...household.members] },
+    household.defaults,
+  ),
+  household: household.household,
+})
+
 // The Casa pages' forms (#487) and what they hear back in the query. The
 // new-Casa form posts to `POST /casas/nova/enviar`; a Casa page's forms to
 // `POST /casas/<slug>/acao` with `acao`. Both go back to a page with
@@ -8,8 +43,6 @@
 // (checkboxes, the new Casa's members besides the Dono), `pessoa` (the
 // one to put in or take out) and `servico` (checkboxes, the TMDB ids of the
 // Casa's Serviços, #494).
-
-import { all, field, oneOf, within } from './form-fields'
 
 export const HOUSEHOLDS_PATH = '/casas'
 export const NEW_HOUSEHOLD_PATH = `${HOUSEHOLDS_PATH}/nova`
@@ -93,31 +126,38 @@ export const isHouseholdsRefusal = (value: unknown): value is 'casa' =>
 
 /** The new Casa, or why not. */
 export function parseNewHousehold(
-  form: FormData,
+  form: HouseholdCreateInput,
 ): NewHouseholdForm | HouseholdRefusal {
-  const name = field(form, 'nome')
+  const name = form.name?.trim() || undefined
   if (name === undefined) return 'nome'
-  return { name, members: all(form, 'pessoas') }
+  return {
+    name,
+    members: [
+      ...new Set(form.members.map((value) => value.trim()).filter(Boolean)),
+    ],
+  }
 }
 
 /** The action of a Casa page's form, or why not. */
 export function parseHouseholdAction(
-  form: FormData,
+  form: HouseholdActionInput,
 ): HouseholdAction | HouseholdRefusal {
-  const action = oneOf(ACTIONS, field(form, 'acao'))
+  const action = oneOf(ACTIONS, form.action?.trim() || undefined)
   if (action === 'excluir') return { kind: 'delete' }
   if (action === 'renomear') {
-    const name = field(form, 'nome')
+    const name = form.name?.trim() || undefined
     return name === undefined ? 'nome' : { kind: 'rename', name }
   }
   if (action === 'servicos') {
-    const ids = all(form, 'servico').map(Number)
+    const ids = [
+      ...new Set(form.services.map((value) => value.trim()).filter(Boolean)),
+    ].map(Number)
     return ids.every((id) => Number.isSafeInteger(id) && id > 0)
       ? { kind: 'services', services: ids }
       : 'servico'
   }
   if (action === undefined) return 'acao'
-  const person = field(form, 'pessoa')
+  const person = form.person?.trim() || undefined
   if (person === undefined) return action === 'por' ? 'quem' : 'pessoa'
   return { kind: action === 'por' ? 'add' : 'remove', person }
 }
@@ -127,3 +167,57 @@ export const householdSearch = (search: Record<string, unknown>) => ({
   feito: isHouseholdNotice(search.feito) ? search.feito : undefined,
   erro: isHouseholdRefusal(search.erro) ? search.erro : undefined,
 })
+
+// The Lista da Casa's forms (#502) and what they hear back. A Dono posts
+// to `POST /casas/<slug>/lista` from the Casa's page or a Cartaz card; a
+// Presente posts to `POST /participar/lista` from the Link da Sessão's film
+// sheet. Each form says `acao` (`por` or `tirar`) and `filme`, and the
+// Dono's may say `volta`, the page of this site to go back to (the Cartaz).
+// Shared by the pages and the server, so nothing here imports the engine.
+
+/** Where a Dono's forms post. */
+export const householdListPath = (slug: string) =>
+  `${householdPath(slug)}/lista`
+
+/** Where a Presente's form posts, from the Link da Sessão. */
+export const LINK_LIST_PATH = '/participar/lista'
+
+/** What the form asks. */
+export type HouseholdListForm = {
+  readonly add: boolean
+  readonly film: string
+  /** A page of this site to go back to; absent, the Casa's page. */
+  readonly back?: string
+}
+
+/** A path of this site, never another site's (`//x`, `/\x`). */
+const isLocalPath = (path: string | undefined): path is string =>
+  path !== undefined && /^\/(?![/\\])/.test(path)
+
+/** The form, or null when it is not one. */
+export function parseHouseholdListForm(
+  form: HouseholdListInput,
+): HouseholdListForm | null {
+  const action = oneOf(
+    ['por', 'tirar'] as const,
+    form.action?.trim() || undefined,
+  )
+  const film = form.film?.trim() || undefined
+  if (action === undefined || film === undefined || !/^tt\d+$/.test(film))
+    return null
+  const back = form.back?.trim() || undefined
+  return {
+    add: action === 'por',
+    film,
+    ...(isLocalPath(back) && { back }),
+  }
+}
+
+/** A Dono's "Pôr na lista" with no film picked from the search (#938). */
+export const noFilmPicked = (form: HouseholdListInput) =>
+  form.action?.trim() === 'por' && !form.film?.trim()
+
+/** What the Casa's page says after a list form (`?lista=`); `filme` is a
+ * "Pôr na lista" with no film picked. */
+export const LIST_NOTICES = ['posto', 'tirado', 'falha', 'filme'] as const
+export type HouseholdListNotice = (typeof LIST_NOTICES)[number]

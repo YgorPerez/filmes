@@ -60,17 +60,6 @@ async function target(
  * Pessoa's page (#1044: the line names them, without "Afinar:"). */
 const refine = (page: Page) => page.locator('#afinar > summary').click()
 
-/** Sends a Veto to an id the Catálogo does not have, which the server
- * refuses, and gives its form. Before the JavaScript, the target's field
- * takes the ID. */
-async function vetoOutsideCatalog(page: Page) {
-  const form = await addForm(page, 'Vetos', 'Acrescentar Veto')
-  await form.getByLabel('O Veto, como foi dito').fill('nunca')
-  await form.getByLabel(/^Diga o quê/).fill('Q1')
-  await form.getByRole('button', { name: 'Salvar' }).click()
-  return form
-}
-
 /** Her page, open, under her name. */
 async function expectPersonPage(page: Page, url: RegExp, name: string) {
   await expect(page).toHaveURL(url)
@@ -242,15 +231,6 @@ test('the Dono answers or skips an open question', async ({ page }, info) => {
   expect((await engineView('iara')).openQuestions).toEqual([])
 })
 
-test('a Pessoa’s form needs a Dono and this site', async ({ request }) => {
-  const response = await request.post('/pessoas/rosa/acao', {
-    form: { acao: 'vetar', texto: 'x', alvo: 'Q9001801' },
-    maxRedirects: 0,
-  })
-  expect(response.status()).toBe(303)
-  expect(response.headers()['location']).toBe('/entrar')
-})
-
 test('a Pessoa’s Estatísticas open from her page (#620)', async ({
   page,
 }, info) => {
@@ -402,28 +382,17 @@ test('the Dono adds a Dono, who logs in with her e-mail', async ({
   await expectSignedInAs(page, 'Farias')
 })
 
-test.describe('before the JavaScript', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('a Pessoa’s form and the create form are plain posts', async ({
+test.describe('account and statistics', () => {
+  test('a Pessoa mutation needs a current Dono after the page opens', async ({
     page,
   }) => {
     await loginAsBruno(page)
-    await page.goto('/pessoas/iara')
-    await vetoOutsideCatalog(page)
-    // Back to the Vetos, which say why (#273).
-    await expect(page).toHaveURL(/\/pessoas\/iara\?erro=alvo&em=vetos#vetos$/)
-    await expect(section(page, 'Vetos').getByRole('alert')).toContainText(
-      'não está no Catálogo',
-    )
-
-    const create = await createForm(page)
-    await create.getByLabel('Nome').fill('Iara')
-    await create.getByRole('button', { name: 'Acrescentar' }).click()
-    await expect(page).toHaveURL(/\/pessoas\?erro=existe/)
-    await expect(
-      page.getByRole('form', { name: 'Acrescentar Pessoa' }).getByLabel('Nome'),
-    ).toHaveValue('Iara')
+    const form = await createForm(page)
+    await reactHydrated(form)
+    await form.getByLabel('Nome').fill('Iara')
+    await page.context().clearCookies()
+    await form.getByRole('button', { name: 'Acrescentar' }).click()
+    await expect(page).toHaveURL(/\/entrar/)
   })
 
   test('a year of the Estatísticas is its own address (#621)', async ({

@@ -1,20 +1,7 @@
 // Where an Evidência, a Nota or a Declarado came from, in her words
 // (#1044): the person page's and the film page's (#1087) "Fonte".
 
-const SHORT_MONTHS = [
-  'jan',
-  'fev',
-  'mar',
-  'abr',
-  'mai',
-  'jun',
-  'jul',
-  'ago',
-  'set',
-  'out',
-  'nov',
-  'dez',
-] as const
+import { MONTHS } from './dates'
 
 const SESSION_SOURCE =
   /^(?:cartaz|Sessão|Feedback da Sessão) (\d{4})-(\d{2})-(\d{2})[^,]*/
@@ -26,7 +13,7 @@ export function sessionSourceText(source: string): string {
   return source.replace(
     SESSION_SOURCE,
     (_, _year: string, month: string, day: string) =>
-      `Sessão de ${Number(day)} ${SHORT_MONTHS[Number(month) - 1] ?? month}`,
+      `Sessão de ${Number(day)} ${MONTHS[Number(month) - 1] ?? month}`,
   )
 }
 

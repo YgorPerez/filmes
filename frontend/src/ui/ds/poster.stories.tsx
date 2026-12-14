@@ -31,6 +31,7 @@ export const WithImage: Story = {
   play: async ({ canvasElement }) => {
     const img = canvasElement.querySelector('img')
     await expect(img?.getAttribute('fetchpriority')).toBe('high')
+    await expect(img).not.toHaveAttribute('srcset')
   },
 }
 

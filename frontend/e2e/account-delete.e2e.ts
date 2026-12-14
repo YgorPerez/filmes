@@ -3,7 +3,7 @@
 // next login with the same Google starts a new, empty Conta. This file's
 // server keeps the Pessoas in users.sqlite (`playwright.config.ts`).
 
-import { expect, loginAs, snap, test } from './support'
+import { expect, loginAs, reactHydrated, snap, test } from './support'
 
 test('she deletes her account after typing her handle', async ({
   page,
@@ -25,10 +25,18 @@ test('she deletes her account after typing her handle', async ({
   const field = page.getByRole('textbox', {
     name: `Para confirmar, digite ${handle}`,
   })
-  await field.fill('outra-pessoa')
-  await page.getByRole('button', { name: 'Excluir minha conta' }).click()
-  await expect(page).toHaveURL(/erro=handle/)
-  await expect(field).toHaveAttribute('aria-invalid', 'true')
+  await reactHydrated(field)
+  for (const wrong of ['outra-pessoa', 'outra-vez']) {
+    await field.fill(wrong)
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }),
+    )
+    await page.getByRole('button', { name: 'Excluir minha conta' }).click()
+    await expect(page).toHaveURL(/erro=handle/)
+    await expect(field).toHaveAttribute('aria-invalid', 'true')
+    await expect(field).toHaveValue('')
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+  }
   await snap(page, info, 'account-deletion-wrong-handle')
 
   await field.fill(handle)

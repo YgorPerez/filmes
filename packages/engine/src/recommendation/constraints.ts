@@ -32,7 +32,7 @@
 // `makeConstraintSet` uses Python's module order (`CONSTRAINT_ORDER`) to
 // present film lines and to apply Restrições within each stage.
 //
-// Each Restrição lives in its own file under `constraints/`, which exports a
+// Each Restrição under `constraints/` exports a
 // `ConstraintModule`: how it reads the request (`read`, Python's `pedido`),
 // how a stored one reads (`label`, `rotulo`) and, optionally, how a refazer
 // carries it over (`inherit`, `herdar`). `constraints/index.ts` holds the

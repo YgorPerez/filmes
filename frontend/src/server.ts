@@ -1,5 +1,4 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-import { answerFetch } from '#/content/fetch-answer'
 import { handleAuthRequest } from '#/platform/auth'
 import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest } from '#/platform/fonts'
@@ -17,7 +16,9 @@ const ready = engineReady()
 
 // What the Galeria's live count reads, read once the engine is reloaded
 // (#1085), so the first count after a restart reads warm pages.
-void ready.then(() => warmEngine())
+void ready.then(() => {
+  setTimeout(() => void warmEngine(), 1000).unref()
+})
 
 // The daily Avisos (#584), once the engine is reloaded: every day at 12:00
 // in São Paulo, and now if today's run is missing.
@@ -29,9 +30,7 @@ void ready.then(() => startNotificationSender())
 // their `/.well-known/` metadata (`platform/mcp-endpoint.ts`), and the
 // fonts' `/fonts/*` (`platform/fonts.ts`) and the installable app's
 // manifest, icons, `/sw.js` and offline page (`platform/pwa.ts`), which
-// need no database. A form
-// the app posts by `fetch` (#235) gets its route's 303 as `{ to }`
-// (`content/fetch-answer.ts`), whichever route it posted to. Each request
+// need no database. Each request
 // runs in its own scope, where the login leaves the Conta it found
 // (`platform/request-scope.ts`, #516) and the engine its calls' times,
 // which go back as `Server-Timing` (`platform/server-timing.ts`, #888).
@@ -52,7 +51,7 @@ export default createServerEntry({
             (await handleAuthRequest(request)) ??
               (await handleTraktRequest(request)) ??
               (await handleMcpRequest(request)) ??
-              answerFetch(request, await handler.fetch(request, ...rest)),
+              (await handler.fetch(request, ...rest)),
             requestTimings(),
           ),
         `${request.method} ${loggedPath(request.url)}`,

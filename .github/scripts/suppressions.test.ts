@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { countInGrep, findDirective, judge, readDiff } from './suppressions.ts'
+import {
+  raisedQueryCeilings,
+  countInGrep,
+  findDirective,
+  judge,
+  readDiff,
+} from './suppressions.ts'
 
 // The directives are assembled in pieces: written whole, this file would be
 // read as a suppression by the auditor itself (and by Oxlint).
@@ -58,6 +64,14 @@ const diff = (file: string, ...lines: string[]) =>
   ].join('\n')
 
 describe('readDiff', () => {
+  it('flags a raised SQLite query ceiling', () => {
+    const file = '.github/query-budget.json'
+    const lines = ['-    "filmesQueries": 10,', '+    "filmesQueries": 11,']
+    expect(readDiff(diff(file, ...lines)).configuration.get(file)).toEqual(
+      lines,
+    )
+  })
+
   it('splits the new ones with and without a reason, with the line of each', () => {
     const read = readDiff(
       diff(
@@ -101,6 +115,7 @@ describe('readDiff', () => {
         ),
         diff('.github/suppression-ceiling.json', '+    "fallow-ignore": 1,'),
         diff('.github/test-ceiling.json', '+    "frontend/src/a.test.ts": 9,'),
+        diff('.github/code-budget.json', '+      "files": 1600,'),
       ].join('\n'),
     )
     expect([...read.configuration.keys()]).toEqual([
@@ -108,6 +123,7 @@ describe('readDiff', () => {
       'packages/rules/package.json',
       '.github/suppression-ceiling.json',
       '.github/test-ceiling.json',
+      '.github/code-budget.json',
     ])
   })
   it('a deleted auditor configuration is listed too', () => {
@@ -121,6 +137,72 @@ describe('readDiff', () => {
       ].join('\n'),
     )
     expect([...read.configuration.keys()]).toEqual(['frontend/.fallowrc.jsonc'])
+  })
+
+  it('flags ceiling increases in bundle-budget.json and network-budget.json', () => {
+    const read = readDiff(
+      [
+        diff(
+          '.github/bundle-budget.json',
+          '-    "totalJsRaw": 500000,',
+          '+    "totalJsRaw": 520000,',
+        ),
+        diff(
+          '.github/network-budget.json',
+          '-      "requests": 12,',
+          '+      "requests": 14,',
+        ),
+      ].join('\n'),
+    )
+    expect([...read.configuration.keys()]).toEqual([
+      '.github/bundle-budget.json',
+      '.github/network-budget.json',
+    ])
+    expect(read.configuration.get('.github/bundle-budget.json')).toEqual([
+      '-    "totalJsRaw": 500000,',
+      '+    "totalJsRaw": 520000,',
+    ])
+  })
+
+  it('does not flag tightening (lowering) or seeding budget ceilings', () => {
+    const read = readDiff(
+      [
+        diff(
+          '.github/bundle-budget.json',
+          '-    "totalJsRaw": 500000,',
+          '+    "totalJsRaw": 450000,',
+        ),
+        [
+          'diff --git a/.github/network-budget.json b/.github/network-budget.json',
+          '--- /dev/null',
+          '+++ b/.github/network-budget.json',
+          '@@ -0,0 +1,3 @@',
+          '+{',
+          '+  "requests": 12',
+          '+}',
+        ].join('\n'),
+      ].join('\n'),
+    )
+    expect([...read.configuration.keys()]).toEqual([])
+  })
+
+  it('flags deleting a budget file or removing a ceiling entry', () => {
+    const read = readDiff(
+      [
+        [
+          'diff --git a/.github/bundle-budget.json b/.github/bundle-budget.json',
+          '--- a/.github/bundle-budget.json',
+          '+++ /dev/null',
+          '@@ -1,1 +0,0 @@',
+          '-{ "totalJsRaw": 500000 }',
+        ].join('\n'),
+        diff('.github/network-budget.json', '-      "jsBytes": 100000,'),
+      ].join('\n'),
+    )
+    expect([...read.configuration.keys()]).toEqual([
+      '.github/bundle-budget.json',
+      '.github/network-budget.json',
+    ])
   })
 })
 
@@ -206,4 +288,13 @@ describe('judge', () => {
     expect(passes).toBe(true)
     expect(lines.join('\n')).toContain('lower in')
   })
+})
+
+it('names each raised ceiling even when other operations get cheaper', () => {
+  expect(
+    raisedQueryCeilings(
+      { home: { usersOpens: 9, filmesQueries: 10 }, feed: { usersOpens: 1 } },
+      { home: { usersOpens: 10, filmesQueries: 9 }, feed: { usersOpens: 0 } },
+    ),
+  ).toEqual(['home.usersOpens: 9 → 10'])
 })

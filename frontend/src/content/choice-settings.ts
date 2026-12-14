@@ -1,3 +1,4 @@
+import type { ChoiceSettingsInput } from '#/content/taste-inputs'
 // Como o app escolhe (#1000, map #985): a screen of Meu gosto where the
 // logged-in Pessoa sets, for herself, the Candidate minimums (films and
 // series), the weight of each elo and the bonuses. The elo weights took
@@ -8,7 +9,7 @@
 // the page and the server, so nothing here imports the engine.
 
 import type { Bonus, ChoiceSettings, ChoiceValues } from '@filmes/engine'
-import { field, within } from './form-fields'
+import { within } from './form-fields'
 import { MY_TASTE } from './paths'
 
 export const CHOICE_PATH = `${MY_TASTE}/como-escolhe`
@@ -56,10 +57,8 @@ export const CHOICE_LINKS = [
 export type ChoiceLink = (typeof CHOICE_LINKS)[number]
 
 /** The Pessoa the post is for, when not the poster herself. */
-export const choicePersonOf = (form: FormData) => {
-  const person = field(form, 'pessoa')
-  return person === undefined || person === '' ? undefined : person
-}
+export const choicePersonOf = (form: ChoiceSettingsInput) =>
+  form.person?.trim() || undefined
 
 /** The minimum IMDb ratings the screen offers, from 5 to 9. */
 export const RATING_STEPS = [5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9] as const
@@ -89,11 +88,11 @@ export const stepValue = (value: number) =>
  * has, by part; `defaults` gives the elos and bonuses to read. A field that
  * is not a number is left out (the default). */
 export const parseChoiceForm = (
-  form: FormData,
+  form: ChoiceSettingsInput,
   defaults: ChoiceValues,
 ): ChoiceSettings => {
   const number = (name: string) => {
-    const value = field(form, name)
+    const value = form.settings[name]?.[0]?.trim() || undefined
     if (value === undefined) return undefined
     const parsed = Number(value)
     return Number.isFinite(parsed) ? parsed : undefined
@@ -130,4 +129,5 @@ export const parseChoiceForm = (
 }
 
 /** Whether the post is "Voltar ao padrão". */
-export const isReset = (form: FormData) => field(form, 'acao') === 'padrao'
+export const isReset = (form: ChoiceSettingsInput) =>
+  form.action?.trim() === 'padrao'

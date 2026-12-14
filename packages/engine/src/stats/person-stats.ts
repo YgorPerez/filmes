@@ -3,8 +3,10 @@
 // database. A picture for her page: nothing here is Evidence.
 
 import { Effect } from 'effect'
-import { AwardsToml } from '../recommendation/signals/awards.ts'
-import { CuratedListsToml } from '../recommendation/signals/curated-lists.ts'
+import {
+  AwardsToml,
+  CuratedListsToml,
+} from '../recommendation/signals/acclaim.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { resolvePerson } from '../people/people.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
@@ -17,11 +19,7 @@ import {
   type StatsAudience,
   type StatsPeriod,
 } from './film-set.ts'
-import {
-  listInView,
-  listsInView,
-  type ListInView,
-} from './progress/film-lists.ts'
+import { listInView, listsInView, type ListInView } from './progress/lists.ts'
 import { cachedRead, type ResultCache } from '../runtime/ResultCache.ts'
 import type { Run } from '../runtime/Run.ts'
 import { timedPart } from '../runtime/Timing.ts'
@@ -177,6 +175,6 @@ export const personStats = (
   cachedRead(
     'personStats',
     request,
-    { perViewer: true },
+    { perViewer: true, scope: { people: [request.person], sessions: true } },
     computePersonStats(request),
   )

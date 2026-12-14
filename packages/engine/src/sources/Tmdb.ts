@@ -89,6 +89,7 @@ import { field, list, jsonText, truthy } from './json.ts'
 import {
   getJson,
   makeObtain,
+  ON_DEMAND_CONCURRENCY,
   type Obtain,
   type SourceProfile,
   type Transport,
@@ -632,6 +633,11 @@ export class Tmdb extends Context.Service<
     readonly searchDisabled: Effect.Effect<boolean, never, Run>
     /** Poster, Portuguese title and overview, from one pt-BR lookup. */
     readonly card: (tconst: string) => Effect.Effect<Card, SourceError, Run>
+    /** Batched `card` lookup: reads cached `/find/<id>` entries in one
+     * `SourceCache` query (or in-memory LRU) and only fetches misses. */
+    readonly cards: (
+      tconsts: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, Card>, SourceError, Run>
     /** The pt-BR title and the original one, from the card's lookup;
      * `null` with no answer or no title. */
     readonly titles: (
@@ -773,6 +779,32 @@ export class Tmdb extends Context.Service<
         },
         searchDisabled,
         card: (tconst) => Effect.map(find(tconst), cardOf),
+        cards: (tconsts) =>
+          Effect.gen(function* () {
+            const unique = [...new Set(tconsts)]
+            const out = new Map<string, Card>()
+            if (unique.length === 0) return out
+            const valid = unique.filter((id) => TCONST.test(id))
+            const { today } = yield* Run
+            const keys = valid.map((id) => `find-${id}-pt-BR`)
+            const cached = yield* cache.readMany(POSTERS.folder, keys, today)
+            const misses: string[] = []
+            for (const id of valid) {
+              const hit = cached.get(`find-${id}-pt-BR`)
+              if (hit !== undefined) out.set(id, cardOf(hit))
+              else misses.push(id)
+            }
+            if (misses.length > 0) {
+              const fetched = yield* Effect.forEach(
+                misses,
+                (id) =>
+                  Effect.map(find(id), (res) => [id, cardOf(res)] as const),
+                { concurrency: ON_DEMAND_CONCURRENCY },
+              )
+              for (const [id, card] of fetched) out.set(id, card)
+            }
+            return out
+          }),
         titles: (tconst) => Effect.map(find(tconst), titlesOf),
         trailer: (tconst) =>
           Effect.gen(function* () {

@@ -1,22 +1,24 @@
+import {
+  householdListSubmit,
+  linkListSubmit,
+} from '#/content/household-mutations'
+import { controlValues } from './control-values'
 import { useContext, useState, type MouseEvent, type ReactNode } from 'react'
-import {
-  householdListPath,
-  LINK_LIST_PATH,
-} from '#/content/household-list-form'
+import { householdListPath, LINK_LIST_PATH } from '#/content/household-form'
 import type { WantedList } from '#/platform/household-list-wanted'
-import { WANTED_COPY } from './household-list.copy'
 import {
+  WANTED_COPY,
   CardWanted,
   InReplyForm,
   SheetWanted,
   type ListLink,
 } from './household-list-wanted'
-import { buttonVariants } from './kit/button-variants'
-import { KitIcon as Icon } from './kit/icon'
-import { MarkText, PRESSED_PILL } from './kit/option'
-import { useFetchForm } from './kit/fetch-form'
-import { PostAnswers, PostForm } from './kit/post-form'
-import { PostFailed } from './kit/status'
+import { formButtonClass } from './ds/button-class'
+import { InlineIcon as Icon } from './ds/icons'
+import { MarkText, PRESSED_PILL } from './ds/option'
+import { useMutationSubmit } from './mutation-submit'
+import { PostAnswers, ValidatedForm } from './post-form'
+import { PostFailed } from './ds/status'
 
 // "Queremos ver" (#502): a pill per Casa that puts the film on its Lista da
 // Casa or takes it off, pressed while the film is on it. On a Cartaz card
@@ -72,17 +74,20 @@ function PillFields({
 }: PillProps & PillState) {
   return (
     <>
-      {Object.entries(pillValues(pill, on)).map(([name, value]) => (
-        <input key={name} type="hidden" form={form} name={name} value={value} />
-      ))}
       <button
+        ref={
+          form
+            ? (button) =>
+                controlValues(pillValues(pill, on))(button?.form ?? null)
+            : undefined
+        }
         type="submit"
         form={form}
         disabled={busy}
         aria-pressed={on}
         aria-label={WANTED_COPY.toggleLabel(pill.list.name, on)}
         onClick={onPress}
-        className={buttonVariants({
+        className={formButtonClass({
           variant: 'option',
           className: `gap-sm ${PRESSED_PILL}`,
         })}
@@ -107,12 +112,14 @@ function Pill(props: PillProps) {
   const [on, setOn] = useState(() => list.films.includes(film))
   return (
     <PostAnswers onAnswer={flipOn(on, setOn)}>
-      <PostForm
+      <ValidatedForm
+        submit={link ? linkListSubmit : householdListSubmit}
+        values={pillValues(props, on)}
         action={link ? LINK_LIST_PATH : householdListPath(list.household)}
         label={WANTED_COPY.toggleLabel(list.name, on)}
       >
         {(busy) => <PillFields {...props} on={on} busy={busy} />}
-      </PostForm>
+      </ValidatedForm>
     </PostAnswers>
   )
 }
@@ -122,7 +129,7 @@ function Pill(props: PillProps) {
 function ReplyPill(props: PillProps) {
   const { list, film } = props
   const [on, setOn] = useState(() => list.films.includes(film))
-  const { send, busy, failed } = useFetchForm(flipOn(on, setOn))
+  const { send, busy, failed } = useMutationSubmit(flipOn(on, setOn))
   return (
     <span className="contents">
       <PostFailed failed={failed} />
@@ -135,7 +142,7 @@ function ReplyPill(props: PillProps) {
           const form = event.currentTarget.form
           if (!form) return
           event.preventDefault()
-          send(form, event.currentTarget)
+          send(form, event.currentTarget, householdListSubmit)
         }}
       />
     </span>

@@ -6,12 +6,12 @@ import {
   TRAKT_PATH as PAGE,
   TRAKT_CONNECT as CONNECT,
   TRAKT_DISCONNECT as DISCONNECT,
-} from '#/content/trakt-form'
+} from '#/content/import-action'
 import { authFromEnvironment } from './auth'
 import { appEngine } from './engine'
 import { peopleDirectory } from './people-directory'
 import { serverEnv } from './server-env'
-import { seeOther } from './form-post'
+
 import { CALLBACK, Trakt, traktOptions } from './trakt'
 
 async function browserTrakt(request: Request) {
@@ -47,7 +47,10 @@ export async function handleTraktRequest(request: Request) {
   const browser = await browserTrakt(request)
   return browser
     ? browser.trakt.handle(request, browser.identity)
-    : seeOther(PAGE)
+    : new Response(null, {
+        status: 303,
+        headers: { Location: PAGE, 'Cache-Control': 'private, no-store' },
+      })
 }
 
 /** What a Pessoa's import page needs of Trakt (#269): whether the server

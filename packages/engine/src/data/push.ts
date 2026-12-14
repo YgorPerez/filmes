@@ -222,6 +222,9 @@ const statusWith = (
     } satisfies PushStatus
   })
 
+const alertStatusOf = (pushing: Pushing): Effect.Effect<PushStatus> =>
+  statusWith(pushing, NO_QUEUE, pushing.remote !== undefined)
+
 const queueStatus = (pushing: Pushing): Effect.Effect<PushStatus> =>
   Effect.gen(function* () {
     if (pushing.remote === undefined)
@@ -324,6 +327,8 @@ interface Pusher {
   readonly push: Effect.Effect<PushStatus>
   /** The queue as it is. */
   readonly status: Effect.Effect<PushStatus>
+  /** The in-memory failure state, with no git subprocesses. */
+  readonly alertStatus: Effect.Effect<PushStatus>
   /** Wakes the background push. */
   readonly kick: Effect.Effect<void>
 }
@@ -356,6 +361,7 @@ export const makePusher = (
       openRepo: pushing.openRepo,
       push,
       status: queueStatus(pushing),
+      alertStatus: alertStatusOf(pushing),
       kick,
     }
   })

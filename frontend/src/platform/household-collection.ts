@@ -1,3 +1,12 @@
+import type { HouseholdCollectionCommand } from '#/content/household-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // A Casa's Coleção (#656): the Casa page reads it as the logged-in Dono
 // (`householdCollection`), and its forms post to `/casas/<slug>/colecao`,
 // which puts a film in or takes it out and goes back to the Casa page with
@@ -20,7 +29,6 @@ import {
 } from '#/content/household-collection'
 import { HOUSEHOLDS_PATH, householdPath } from '#/content/household-form'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 
 /** A film of the Coleção as the page shows it. */
@@ -74,25 +82,25 @@ export async function collectionOf(
 
 /** `POST /casas/<slug>/colecao`. */
 export async function householdCollectionAction(
-  request: Request,
+  request: HouseholdCollectionCommand,
   household: string,
   owner: Owner | null,
   port: HouseholdCollectionPort,
   origin: string | undefined,
-): Promise<Response> {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
+): Promise<Result> {
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const back = (query: string) =>
-    seeOther(`${householdPath(household)}?${query}#colecao`)
+    destination(`${householdPath(household)}?${query}#colecao`)
   const refused = (why: CollectionRefusal) => back(`colecao-erro=${why}`)
-  const action = parseCollectionAction(await request.formData())
+  const action = parseCollectionAction(request.data)
   if (typeof action === 'string') return refused(action)
   const done = await port.act(household, action, poster)
   if (done.exitCode === 0)
     return back(`colecao=${action.kind === 'add' ? 'posto' : 'tirado'}`)
   const { code } = done.output.error
   if (code === 'unknown_household')
-    return seeOther(`${HOUSEHOLDS_PATH}?erro=casa`)
+    return destination(`${HOUSEHOLDS_PATH}?erro=casa`)
   if (code === 'unknown_target') return refused('catalogo')
   logEngineError(done)
   return refused(failureOf(done))
@@ -106,9 +114,9 @@ export const appHouseholdCollection = (household: string, owner: Owner) =>
   collectionOf(appPort(), household, owner)
 
 export const serveHouseholdCollection = async (
-  request: Request,
+  request: HouseholdCollectionCommand,
   household: string,
 ) => {
-  const { owner, origin } = await appPoster(request)
+  const { owner, origin } = await identity(request.http)
   return householdCollectionAction(request, household, owner, appPort(), origin)
 }

@@ -80,19 +80,17 @@ describe('the service worker', () => {
     expect(response?.headers.get('service-worker-allowed')).toBe('/')
   })
 
-  it('precaches the offline page and the shell under a versioned cache', async () => {
+  it('keeps only the offline fallback and push handlers, without precaching assets or fonts', async () => {
     const source = await get('/sw.js')!.text()
 
-    expect(source).toMatch(/const CACHE = 'filmes-[0-9a-f]{12}'/u)
-    expect(source).toContain('"/sem-conexao"')
-    expect(source).toContain('"/fonts/fonts.css"')
-    expect(source).toContain('"/icons/app-icon-192.png"')
-    // One path the cache cannot fetch fails the install, and the browser
-    // drops the worker.
-    const shell = JSON.parse(
-      /const SHELL = (\[.*\])/u.exec(source)![1]!,
-    ) as string[]
-    for (const path of shell) expect(path).toMatch(/^\/[^/]/u)
+    expect(source).toContain("const CACHE = 'filmes-offline'")
+    expect(source).toContain("'/sem-conexao'")
+    expect(source).not.toContain('SHELL')
+    expect(source).not.toContain("cache: 'reload'")
+    expect(source).not.toContain('cacheFirst')
+    expect(source).not.toContain('fonts.css')
+    expect(source).not.toContain('rubik')
+    expect(source).not.toContain('permanent-marker')
     expect(source).toContain("addEventListener('push'")
     expect(source).toContain("addEventListener('notificationclick'")
   })

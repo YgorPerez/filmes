@@ -6,9 +6,9 @@ import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { FilmCover } from './session-marks'
 import { LinkFilms, LinkHeader, LinkPicker } from './session-link'
 import { buttonVariants } from './session-actions'
-import { PARTICIPATION } from './session-link.copy'
+import { PARTICIPATION } from './session-names'
 import { PEOPLE, VIEW, VOTED } from './session-link.fixture'
-import { VOTES } from './session-votes.copy'
+import { VOTES } from './vote-sides'
 
 afterEach(cleanup)
 
@@ -299,8 +299,7 @@ it('the Dono who opened the Session confirms Todos toparam from the link (#647)'
     name: 'Todos toparam Noite de Estreia',
   })
   expect(form.getAttribute('action')).toBe('/sessoes/2026-11-20-iara-quim/hoje')
-  const film = form.querySelector('input[name=filme]') as HTMLInputElement
-  expect(film.value).toBe('tt9000701')
+  expect(new FormData(form as HTMLFormElement).get('filme')).toBe('tt9000701')
 })
 
 it('says Todos toparam and Hoje é este in one card when they name the same film (#1036)', () => {

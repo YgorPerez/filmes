@@ -5,7 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, test, vi } from 'vite-plus/test'
 import { QrDialog } from './session-qr-dialog'
-import { SESSION_QR } from './session-link.copy'
+import { SESSION_QR } from './session-names'
 
 afterEach(cleanup)
 

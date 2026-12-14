@@ -1,7 +1,6 @@
 // A kind of user data in "Baixar meus dados" (#605): the `DataStore` path
 // prefix its codec writes under, which of those documents are the Conta's,
-// and the line `LEIAME.txt` says about them. A new kind (another map's) is a
-// new file here, listed in `index.ts`; the export itself does not change.
+// and the line `LEIAME.txt` says about them. Register new kinds in `index.ts`.
 
 /** What the Conta can call hers. */
 export interface Mine {

@@ -16,10 +16,10 @@ import type { ListOptions } from '#/content/list-filter-params'
 import type { SeedLoaders } from '#/content/seed-grid'
 import type { ChosenFilm } from './film-lookup'
 import { SeedGrid, useSeedGrid } from './seed-grid'
-import { SEED_GRID, joined } from './seed-grid.copy'
+import { SEED_GRID, joined } from './request-limits'
 import { GRID_TILES, SEED_LISTS, fixtureLoaders } from './seed-grid.fixture'
-import { GALLERY } from './gallery.copy'
-import { LIST_FILTERS } from './list-filters.copy'
+import { GALLERY } from './gallery-marks'
+import { LIST_FILTERS } from './list-filter-groups'
 
 afterEach(cleanup)
 /** The fixture's calls, spied. */

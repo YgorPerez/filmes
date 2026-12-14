@@ -1,8 +1,9 @@
+import { followSubmit } from '#/content/social-mutations'
 import type { FollowNotice } from '#/content/follows'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
-import { PostForm } from './kit/post-form'
-import { FOLLOW } from './follow.copy'
+import { ValidatedForm } from './post-form'
+import { FOLLOW } from './social-labels'
 
 // The follow button of `/u/<handle>` (#599, map #459; on the design system
 // in #993), for a logged-in Pessoa on someone else's Perfil: "Seguir", the
@@ -34,18 +35,15 @@ export function FollowButton({
           <Notice tone="ok">{FOLLOW.notices[notice](name)}</Notice>
         )
       )}
-      <PostForm
+      <ValidatedForm
+        submit={followSubmit}
+        values={{ acao: following ? 'deixar' : 'seguir' }}
         action={`/u/${encodeURIComponent(handle)}/seguir`}
         label={FOLLOW.label(name)}
         className="flex flex-wrap items-center gap-x-3 gap-y-2"
       >
         {(busy) => (
           <>
-            <input
-              type="hidden"
-              name="acao"
-              value={following ? 'deixar' : 'seguir'}
-            />
             {following && notice !== 'seguindo' && (
               <p className="flex-1 text-body-m text-fg">
                 {FOLLOW.youFollow(name)}
@@ -64,7 +62,7 @@ export function FollowButton({
             </button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </div>
   )
 }

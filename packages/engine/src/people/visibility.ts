@@ -16,6 +16,7 @@ import {
   writeAccounts,
 } from '../data/accounts.ts'
 import { isSequence, type YamlMapping } from '../data/yaml.ts'
+import { connectionCache } from '../sqlite/pool.ts'
 import { AccountAccess, type Access } from '../runtime/AccountAccess.ts'
 import { Environment } from '../runtime/Environment.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
@@ -35,6 +36,8 @@ export const existingUsers = Effect.gen(function* () {
   return path !== null && (yield* Effect.sync(() => existsSync(path)))
 })
 
+const accessCache = connectionCache<Access>()
+
 /** The request's Acesso, read once per run: `null` (sees everything) with
  * no Conta, and before users.sqlite exists (no Conta yet). */
 export const accessFor = (
@@ -48,16 +51,23 @@ export const accessFor = (
       id === undefined ? null : { account: id, self: '', people: new Set() }
     if (!(yield* existingUsers)) return none
     return yield* readAccounts((db): Access | null => {
+      const { cache, version } = accessCache(db)
+      const key = id === undefined ? `owner:${owner}` : `account:${id}`
+      const hit = cache.get(key, version)
+      // seeSession and keepCreated extend the set only for this request.
+      if (hit) return { ...hit, people: new Set(hit.people) }
       const account =
         id === undefined
           ? accountByPerson(db, owner ?? '')
           : accountById(db, id)
       if (account === null) return none
-      return {
+      const access = {
         account: account.id,
         self: account.person,
         people: new Set(accessOf(db, account.id).map((a) => a.person)),
       }
+      cache.set(key, version, access)
+      return { ...access, people: new Set(access.people) }
     })
   })
 

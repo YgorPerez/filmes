@@ -5,8 +5,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import type { GallerySearch } from '#/content/gallery-search'
-import { GalleryFilterBar } from './gallery-filter-bar'
-import { GalleryOfferFilters } from './gallery-offer-filters'
+import { GalleryFilterBar, GalleryOfferFilters } from './gallery'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 
 vi.mock('#/content/gallery', () => ({

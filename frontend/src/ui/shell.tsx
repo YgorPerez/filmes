@@ -1,12 +1,11 @@
+import { AppLink } from './ds/button'
 import { useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
 import { NotFound } from './lost'
-import { OutsideShell } from './outside-shell'
-import { SHELL } from './shell.copy'
-import { SkipLink, SkipTarget } from './skip-link'
-import { TAB_HREFS, tabOf } from './tab-of'
+import { OutsideShell, SkipLink, SkipTarget } from './outside-shell'
+import { SHELL, TAB_HREFS, tabOf } from './tab-of'
 import { useCameFrom } from './came-from'
 
 // The app shell (#987, map #985): the design system's four tabs (Hoje,
@@ -76,12 +75,12 @@ function PushStrip({ status }: { status: PushStatus }) {
         <Icon name="alert" size={20} className="mt-px shrink-0" />
         <span>
           {SHELL.pushBanner(status.pending, status.failures)}{' '}
-          <a
+          <AppLink
             href="/operacoes#envio"
             className="font-semibold text-brand-ink underline underline-offset-3"
           >
             {SHELL.pushBannerLink}
-          </a>
+          </AppLink>
         </span>
       </p>
     </div>

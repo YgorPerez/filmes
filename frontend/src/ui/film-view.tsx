@@ -1,11 +1,27 @@
+import { AppLink } from './ds/button'
+import { signInPath } from '#/content/login-back'
+import { buttonClass } from './ds/button-class'
+import {
+  FILM_PAGE,
+  SECTION_IDS,
+  type FilmSection,
+  SECTION_SCROLL,
+  fichaOf,
+  sectionsOf,
+} from './film-sections'
+import { useHydrated } from './mutation-submit'
+import { ShareButton } from './share-button'
 import type {
+  WatchProviders,
   FilmPage,
   FilmPageViewer,
   FriendsWatched as FriendsWatchedData,
   RelatedFilm,
-  WatchProviders,
 } from '@filmes/engine'
-import { useId, type ReactNode } from 'react'
+import { useId, type ReactNode, useContext, useState } from 'react'
+import { dayAndMonth, shortDate } from './dates'
+import { ServiceLogo } from './watch-providers'
+import { WATCH, providerGroups, type ProviderGroup } from './service-ids'
 import type { FilmNotice, FilmRefusal } from '#/content/film-action'
 import { titlePath } from '#/content/paths'
 import type { ShowDone } from '#/content/show-progress'
@@ -14,24 +30,214 @@ import { FactsAgeRating } from './age-rating'
 import { EvidenceKey, EvidenceLine } from './ds/evidence-line'
 import { FilmHeader, FilmHeaderSkeleton } from './ds/film-header'
 import { Skeleton, SkeletonText } from './ds/skeleton'
-import { shortDate } from './dates'
 import { ownSourceText } from './source-text'
 import { EloGroups } from './billboard-evidence'
 import { declaredOf } from './film-declared'
 import { FilmActions, FilmActionStatus, FilmLinks } from './film-actions'
-import { FILM_PAGE } from './film-page.copy'
-import {
-  fichaOf,
-  sectionsOf,
-  SECTION_IDS,
-  SECTION_SCROLL,
-} from './film-sections'
-import { FilmSocial } from './film-social'
-import { FilmViewDetails } from './film-view-details'
-import { FilmShortcuts, FilmSignIn } from './film-view-open'
-import { FilmViewWatch } from './film-view-watch'
-import { FriendsWatched } from './friends-watched'
-import { ShowSeasons } from './show-seasons'
+import { FilmSocial, FriendsWatched } from './film-social'
+import { FilmViewDetails } from './film-details'
+import { ShowSeasons } from './show-progress'
+import { QueryClientContext, useQuery } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
+import { EmptyState } from './ds/empty-state'
+import { Sheet } from './ds/sheet'
+import { answerOf, filmViewQuery, type FilmViewData } from './film-view-query'
+import { stampPoster } from './gallery-query'
+import { PostAnswers } from './post-form'
+import { nameClicks } from './film-sheet-back'
+
+// What the film's page has that the Galeria's sheet does not (#1175):
+// under the title, the shortcuts to its sections and the share button;
+// and, for whoever opens it without a Conta, the way in where her own part
+// would be. All of it works without the JavaScript: the shortcuts are
+// anchors, the share button is then a field with the link, and each action
+// is a link to `/entrar`, which comes back to the page.
+
+const SHORTCUT =
+  'inline-flex min-h-11 items-center rounded-sm px-2 text-control-s text-brand-ink no-underline underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink'
+
+/** The link to select by hand, while there is no JavaScript to share or
+ * copy it. */
+function ShareField({ url }: { url: string }) {
+  return (
+    <label className="flex basis-full flex-col gap-1 text-caption text-fg-2">
+      {FILM_PAGE.shareField}
+      <input
+        readOnly
+        value={url}
+        className="min-h-11 w-full rounded-md border border-line-strong bg-raised px-3 text-body-m text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+      />
+    </label>
+  )
+}
+
+/** Under the title: a shortcut to each section the page has, and
+ * Compartilhar with the page's address (the system's sheet, or the copy
+ * where the browser has none). */
+function FilmShortcuts({
+  sections,
+  url,
+  title,
+}: {
+  sections: readonly FilmSection[]
+  /** The page's whole address. */
+  url: string
+  /** The film's title, which the share sheet says. */
+  title: string
+}) {
+  const hydrated = useHydrated()
+  return (
+    <div className="-mt-4 flex flex-wrap items-start gap-x-2 gap-y-1">
+      {sections.length > 0 && (
+        <nav aria-label={FILM_PAGE.shortcuts}>
+          <ul className="-ml-2 flex flex-wrap">
+            {sections.map((section) => (
+              <li key={section}>
+                <AppLink href={`#${SECTION_IDS[section]}`} className={SHORTCUT}>
+                  {FILM_PAGE.sections[section]}
+                </AppLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      {hydrated ? (
+        <div className="ml-auto">
+          <ShareButton
+            url={url}
+            title={title}
+            text={title}
+            className={buttonClass({ variant: 'secondary' })}
+          />
+        </div>
+      ) : (
+        <ShareField url={url} />
+      )}
+    </div>
+  )
+}
+
+/** Where her own part would be, for whoever has no Conta: Entrar, and
+ * each thing an account does with the film, saying what it does; every one
+ * leads to `/entrar` and back to this page (`back`, its path). */
+function FilmSignIn({ back, kind }: { back: string; kind: 'film' | 'show' }) {
+  const { signIn } = FILM_PAGE
+  const href = signInPath(back)
+  return (
+    <section
+      aria-label={kind === 'show' ? FILM_PAGE.youShow : FILM_PAGE.you}
+      className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-4"
+    >
+      <p className="max-w-[60ch] text-body-m text-pretty">
+        {signIn.lead[kind]}
+      </p>
+      <AppLink
+        href={href}
+        className={buttonClass({ className: 'sm:self-start' })}
+      >
+        {signIn.enter}
+      </AppLink>
+      <ul className="grid gap-2 min-[560px]:grid-cols-3">
+        {signIn.actions.map((action) => (
+          <li key={action.label}>
+            <AppLink
+              href={href}
+              className="flex h-full min-h-11 flex-col gap-0.5 rounded-md border border-line bg-canvas px-3 py-2.5 text-fg no-underline hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+            >
+              <span className="text-control-m">{action.label}</span>
+              <span className="text-caption text-pretty text-fg-2">
+                {action.does[kind]}
+              </span>
+            </AppLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+// "Onde assistir" on the film page (#990), in the design system: the
+// services that offer the film in Brazil (#482, TMDB's watch providers,
+// JustWatch's data), the kinds of offer side by side, each service by its logo
+// with its name under it, so nobody has to know a logo; the link out to
+// TMDB's watch page and "dados: JustWatch", which its terms ask for. TMDB
+// knows the film with no offer in Brazil: one line says so. Beside the
+// attribution, the day TMDB gave the offers (#1175), the cache's. No value
+// (TMDB off or does not know it): nothing.
+
+function FilmViewWatch({
+  providers,
+}: {
+  /** null or absent: TMDB did not answer or does not know the film. */
+  providers: WatchProviders | null | undefined
+}) {
+  const heading = useId()
+  if (providers == null) return null
+  const groups = providerGroups(providers)
+  return (
+    <section
+      id={SECTION_IDS.watch}
+      aria-labelledby={heading}
+      className={`flex flex-col gap-3 ${SECTION_SCROLL}`}
+    >
+      <h2 id={heading} className="text-title-m">
+        {WATCH.title}
+      </h2>
+      {groups.length === 0 ? (
+        <p className="text-body-m text-fg-2">{WATCH.none}</p>
+      ) : (
+        <div className="flex flex-wrap gap-x-6 gap-y-3">
+          {groups.map((group) => (
+            <Offers key={group.key} group={group} />
+          ))}
+        </div>
+      )}
+      <p className="flex flex-wrap items-center gap-x-3 text-caption text-fg-2">
+        {groups.length > 0 && providers.link !== null && (
+          <AppLink
+            href={providers.link}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center text-control-s text-brand-ink underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+          >
+            {WATCH.more}
+            <span className="sr-only"> {WATCH.newTab}</span>
+          </AppLink>
+        )}
+        <span>{WATCH.attribution}</span>
+        <span>{WATCH.checked(dayAndMonth(providers.checkedOn))}</span>
+      </p>
+    </section>
+  )
+}
+
+function Offers({ group }: { group: ProviderGroup }) {
+  const label = useId()
+  return (
+    <div className="flex flex-col gap-1.5">
+      <p id={label} className="text-caption text-fg-2">
+        {group.label}
+      </p>
+      <ul aria-labelledby={label} className="flex flex-wrap gap-3">
+        {group.offers.map((offer) => (
+          <li
+            key={offer.id}
+            className="flex w-16 shrink-0 flex-col items-center gap-1 text-center"
+          >
+            <ServiceLogo
+              name={offer.name}
+              logo={offer.logo}
+              className="size-12 rounded-md"
+            />
+            <span className="line-clamp-2 text-caption text-fg">
+              {offer.name}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
 
 // A film's (or a Série de TV's) whole page (#990), one component for
 // `/filme/<id>`, `/serie/<id>` and the Galeria's sheet. Mobile first, in
@@ -448,12 +654,12 @@ function RelatedFilms({
                   {label}
                 </span>
               ) : (
-                <a
+                <AppLink
                   href={titlePath(film.id, 'film')}
                   className="flex min-h-11 flex-1 items-center text-body-m text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
                 >
                   {label}
-                </a>
+                </AppLink>
               )}
             </li>
           )
@@ -515,5 +721,168 @@ export function FilmViewSkeleton() {
         <SkeletonText width="85%" className="text-body-m" />
       </div>
     </div>
+  )
+}
+
+// The Galeria's film sheet (#990): a tap on a poster opens the film's page
+// over the grid, the same `FilmView` as `/filme/<id>`, in the design
+// system's `tall` sheet (85% of a phone's screen; a panel on the right
+// from 900px, the grid in view; #1342). While it reads, the page's skeleton. Its actions post
+// as on the page, and an answer that comes back to the film's page stays
+// in the sheet: the sheet reads the film again and says what was done.
+// An answer that goes elsewhere (the Diário, a new Sessão) goes there.
+// The film's own page, read ahead when "Abrir página" came into view
+// (`client-links.ts`), is read again after each answer, so it opens with
+// what the sheet just did (#1039).
+// A name in it leads to `/nome/<QID>`, and Back opens the sheet again on
+// the same film (#1534, `film-sheet-back.ts`).
+// Without the JavaScript the poster is a link to the page.
+
+type After = Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
+
+type FilmSheetState =
+  | { status: 'loading' }
+  | { status: 'failed' }
+  | { status: 'ready'; data: FilmViewData }
+
+/** The sheet over the Galeria, as `state` has the film. */
+export function FilmViewSheet({
+  id,
+  kind = 'film',
+  open,
+  onClose,
+  state,
+  after = {},
+}: {
+  id: string
+  kind?: 'film' | 'show'
+  open: boolean
+  onClose: () => void
+  state: FilmSheetState
+  /** What the last action did. */
+  after?: After
+}) {
+  const page = state.status === 'ready' ? state.data.page : null
+  const shown = page !== null && page !== 'unknown' ? page.kind : kind
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      size="tall"
+      title={FILM_PAGE.sheetTitle[shown]}
+      action={
+        <AppLink
+          href={titlePath(id, shown)}
+          className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
+        >
+          {FILM_PAGE.openPage}
+        </AppLink>
+      }
+    >
+      <div ref={nameClicks(() => ({ film: id }))}>
+        <SheetContent state={state} after={after} />
+      </div>
+    </Sheet>
+  )
+}
+
+/** What the sheet holds: the film, the skeleton while it comes, or why
+ * there is none. */
+function SheetContent({
+  state,
+  after,
+}: {
+  state: FilmSheetState
+  after: After
+}) {
+  if (state.status === 'loading') return <FilmViewSkeleton />
+  const page = state.status === 'ready' ? state.data.page : null
+  if (page === null || page === 'unknown' || state.status !== 'ready')
+    return <NoFilm unknown={page === 'unknown'} />
+  return (
+    <FilmView
+      page={page}
+      friends={state.data.friends}
+      providers={state.data.providers}
+      social={state.data.social}
+      heading="h2"
+      {...after}
+    />
+  )
+}
+
+/** The film the Catálogo does not know, or that could not be read. */
+export function NoFilm({ unknown }: { unknown: boolean }) {
+  return (
+    <EmptyState
+      icon={unknown ? 'film' : 'alert'}
+      title={unknown ? FILM_PAGE.unknown.title : FILM_PAGE.unavailableTitle}
+    >
+      {unknown ? FILM_PAGE.unknown.lead : FILM_PAGE.unavailable}
+    </EmptyState>
+  )
+}
+
+/** The routes of a title's own page, whose read-ahead an action in the
+ * sheet makes old. */
+const TITLE_ROUTES: ReadonlySet<string> = new Set(['/filme/$id/', '/serie/$id'])
+
+/** What an action in a film's sheet does with its answer: one that comes
+ * back to the film stays in the sheet (`after`), which reads the film
+ * again, and so does the film's own page when it opens next; the poster
+ * under the sheet says what she just did (#1695). */
+export function useFilmAnswer(id: string) {
+  // Neither in a story or a test that renders the sheet alone.
+  const client = useContext(QueryClientContext)
+  // None in a story or a test that renders the sheet alone.
+  const router = useRouter({ warn: false }) as
+    | ReturnType<typeof useRouter>
+    | undefined
+  const [after, setAfter] = useState<After>({})
+  const onAnswer = (to: string) => {
+    const answer = answerOf(to, id)
+    if (answer === null) return false
+    setAfter(answer)
+    void client?.invalidateQueries({ queryKey: filmViewQuery(id).queryKey })
+    if (client) void stampPoster(client, id)
+    void router?.invalidate({
+      filter: (match) =>
+        TITLE_ROUTES.has(match.routeId) &&
+        (match.params as { id?: string }).id === id,
+    })
+    return true
+  }
+  return { after, onAnswer }
+}
+
+/** The sheet of film `id`, read by its query; an action's answer that
+ * comes back to the film stays here. */
+export function GalleryFilmSheet({
+  id,
+  kind,
+  onClose,
+}: {
+  id: string
+  kind?: 'film' | 'show'
+  onClose: () => void
+}) {
+  const query = useQuery(filmViewQuery(id))
+  const { after, onAnswer } = useFilmAnswer(id)
+  const state: FilmSheetState = query.isPending
+    ? { status: 'loading' }
+    : query.isError
+      ? { status: 'failed' }
+      : { status: 'ready', data: query.data }
+  return (
+    <PostAnswers onAnswer={onAnswer}>
+      <FilmViewSheet
+        id={id}
+        kind={kind}
+        open
+        onClose={onClose}
+        state={state}
+        after={after}
+      />
+    </PostAnswers>
   )
 }

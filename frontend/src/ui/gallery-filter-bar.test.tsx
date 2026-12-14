@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import type { GallerySearch } from '#/content/gallery-search'
 import { readGalleryCount } from '#/content/gallery'
-import { GalleryFilterBar } from './gallery-filter-bar'
+import { GalleryFilterBar } from './gallery'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 
 vi.mock('#/content/gallery', () => ({

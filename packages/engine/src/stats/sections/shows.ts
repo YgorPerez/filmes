@@ -16,7 +16,7 @@ import type { Connection, SqliteError } from '../../sqlite/Sqlite.ts'
 import { num, numOrNull, text } from '../../sqlite/row.ts'
 import { IS_SHOW, type FilmSet } from '../film-set.ts'
 import { ranking, type RankingTuning, type StatsRanking } from '../ranking.ts'
-import { genres } from './genres.ts'
+import { genres } from './rankings.ts'
 import { scaleRatingOf } from './ratings.ts'
 
 export interface StatsShow {

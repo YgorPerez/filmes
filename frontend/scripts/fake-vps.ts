@@ -369,6 +369,12 @@ export function fakeFrontend(version: string) {
   const frontend = mkdtempSync(join(tmpdir(), 'fake-frontend-'))
   mkdirSync(join(frontend, '.output', 'server'), { recursive: true })
   writeFileSync(join(frontend, '.output', 'server', 'index.mjs'), version)
+  mkdirSync(join(frontend, '.output', 'public', 'assets'), { recursive: true })
+  const assetTag = version.replace(/[^A-Za-z0-9_-]/g, '_')
+  writeFileSync(
+    join(frontend, '.output', 'public', 'assets', `index-${assetTag}.js`),
+    `// asset ${version}\n`,
+  )
   writeFileSync(join(frontend, 'Dockerfile'), 'FROM node:24-alpine\n')
   mkdirSync(join(frontend, 'nginx'))
   for (const [name] of HOST_CONFIG)

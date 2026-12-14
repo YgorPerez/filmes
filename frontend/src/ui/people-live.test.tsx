@@ -19,7 +19,7 @@ import {
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
 import { PeopleList } from './people'
-import { PEOPLE } from './people.copy'
+import { PEOPLE } from './people-labels'
 
 afterEach(() => {
   cleanup()
@@ -73,9 +73,7 @@ it('shows the refusal in place, keeping what was typed', async () => {
     name: new RegExp(`^${PEOPLE.create.name}`),
     description: PEOPLE.create.refusals.existe,
   })
-  expect(
-    new Headers(answered.mock.calls[0]?.[1]?.headers).get('x-filmes-fetch'),
-  ).toBe('1')
+  expect(answered).toHaveBeenCalledOnce()
   expect(new FormData(form).get('nome')).toBe('Iara')
   expect(router.state.location.href).toBe('/pessoas')
 })

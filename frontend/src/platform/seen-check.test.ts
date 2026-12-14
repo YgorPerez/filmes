@@ -1,3 +1,5 @@
+import { linkSeenCheckInput } from '#/content/taste-inputs'
+import { command } from '../../test/domain-command'
 import { join } from 'node:path'
 import {
   castVotes,
@@ -23,10 +25,10 @@ const post = (
   fields: ReadonlyArray<[string, string]>,
   headers: Record<string, string> = { origin: ORIGIN },
 ) =>
-  new Request(`${ORIGIN}${path}`, {
-    method: 'POST',
+  command(linkSeenCheckInput, {
+    search: new URL(path, ORIGIN).searchParams,
     headers,
-    body: new URLSearchParams([...fields]),
+    fields: new URLSearchParams([...fields]),
   })
 
 async function openSession(fixture: Fixture) {
@@ -116,7 +118,7 @@ test('on the Session link, Teo marks his own and only his own', async () => {
           ['chave', 'x'.repeat(43)],
           ...fields.slice(2),
         ])
-      ).headers.get('location'),
+      ).to,
     ).toBe('/participar')
     expect(
       (
@@ -125,12 +127,10 @@ test('on the Session link, Teo marks his own and only his own', async () => {
           ['nota-nope', '7'],
           ...fields.slice(0, 3),
         ])
-      ).headers.get('location'),
+      ).to,
     ).toBe(`${home}&vistos=erro`)
     // A film marked without its Nota is not recorded (#1542).
-    expect((await send(fields.slice(0, 4))).headers.get('location')).toBe(
-      `${home}&vistos=feito`,
-    )
+    expect((await send(fields.slice(0, 4))).to).toBe(`${home}&vistos=feito`)
     expect(
       (await linkSeenCheck(search('teo'), engine, database))!.films.map(
         (f) => f.id,
@@ -139,7 +139,7 @@ test('on the Session link, Teo marks his own and only his own', async () => {
 
     const done = await send(fields)
     // The marked film was on her list: one left it (#1226).
-    expect(done.headers.get('location')).toBe(`${home}&vistos=feito&saiu=1`)
+    expect(done.to).toBe(`${home}&vistos=feito&saiu=1`)
     const left = await linkSeenCheck(search('teo'), engine, database)
     expect(left!.films.map((f) => f.id)).not.toContain(shown[0])
   } finally {

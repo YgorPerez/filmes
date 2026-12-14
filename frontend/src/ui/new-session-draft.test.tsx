@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it } from 'vite-plus/test'
 import { NewSession } from './new-session'
 import { DRAFT, goTo, OPTIONS } from './new-session.fixture'
-import { REQUEST_STEPS } from './request-steps.copy'
+import { REQUEST_STEPS } from './request-step-events'
 
 afterEach(() => {
   cleanup()

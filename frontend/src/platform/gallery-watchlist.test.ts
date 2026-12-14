@@ -1,3 +1,5 @@
+import { toggleWatchlistInput } from '#/content/catalog-inputs'
+import { command } from '../../test/domain-command'
 // The Galeria's "Quero ver" (#566) on the real engine fixture: the toggle
 // in a poster's menu puts the film on the logged-in Dono's Lista do filmes
 // and takes it off, and a film only an import brought stays where it is.
@@ -26,11 +28,10 @@ const post = (
   fields: ReadonlyArray<[string, string]>,
   { origin = ORIGIN } = {},
 ) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}/galeria/quero-ver`, {
-    method: 'POST',
-    body,
+  return command(toggleWatchlistInput, {
+    fields: body,
     headers: { origin },
   })
 }
@@ -67,7 +68,7 @@ const toggle = (engine: Engine, film: string, on: 'sim' | 'nao') =>
     BRUNO,
     engine,
     ORIGIN,
-  ).then((answer) => answer.json())
+  ).then((answer) => answer.value)
 
 describe('toggleWatchlistAction', () => {
   it('puts the film on her Lista do filmes and takes it off', async () => {
@@ -123,14 +124,14 @@ describe('toggleWatchlistAction', () => {
         engine,
         ORIGIN,
       )
-      expect(foreign.status).toBe(403)
+      expect(foreign).toMatchObject({ status: 403 })
       const nobody = await toggleWatchlistAction(
         post(fields),
         null,
         engine,
         ORIGIN,
       )
-      expect(nobody.headers.get('location')).toBe('/entrar')
+      expect(nobody).toMatchObject({ to: '/entrar' })
       expect(await listOf(engine, FILM)).toBeNull()
     })
   })

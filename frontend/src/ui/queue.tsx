@@ -1,29 +1,31 @@
-import { FIELD } from './kit/field'
+import { queueActionSubmit } from '#/content/imports-mutations'
+import { FIELD } from './ds/field-class'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { QueueNotice, QueueRefusal } from '#/content/import-action'
 import { importsPath, MY_TASTE, QUEUE_PATH } from '#/content/paths'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { QueueEntry, QueuePage, QueueSuggestion } from '#/platform/imports'
-import { QUEUE } from './queue.copy'
-import { PostAnswers, PostForm } from './kit/post-form'
-import { usePostedFeedback } from './kit/posted-feedback'
+import { QUEUE } from './import-status'
+import { PostAnswers, ValidatedForm } from './post-form'
+import { usePostedFeedback, useHydrated } from './mutation-submit'
 import { Screen } from './ds/screen'
-import { KitIcon as Icon } from './kit/icon'
-import { PosterCover, TapeCase } from './kit/tape-case'
+import { InlineIcon as Icon } from './ds/icons'
+import { PosterCover, TapeCase } from './ds/tape-case'
 import { Alert, Submit, ActionTextField } from './person-parts'
 import { Notice } from './ds/notice'
-import { Breakable } from './kit/breakable'
+import { Breakable } from './ds/breakable'
 import { Button } from './ds/button'
 import type { FilmMatch } from '@filmes/engine'
-import { CatalogCombobox } from './catalog-combobox'
-import { filmOptions } from './search-items'
-import { useHydrated } from './kit/fetch-form'
-import { searchFilms } from './kit/film-search'
-import { useSearchCovers } from './kit/search-covers'
-import { FilmTitle } from './kit/film-title'
-import { filmItem, foundTitle } from './search-items'
-import { SearchResultRow } from './search-result-row'
-import { BusyLabel } from './kit/busy-label'
+import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
+import {
+  filmOptions,
+  useSearchCovers,
+  filmItem,
+  foundTitle,
+} from './search-items'
+import { searchFilms } from './film-search'
+import { FilmTitle } from './ds/film-title'
+import { BusyLabel } from './ds/busy-label'
 
 /** What the last decision did, and on which film (`item`, to take it
  * back, and its `title`). */
@@ -42,23 +44,17 @@ export type QueueSearchView = { item: string; answer: SearchAnswer }
  * page so it comes back to the same back pill (#274). */
 const FromContext = createContext<string | undefined>(undefined)
 
-/** `de`, as a hidden field, when some import sent her here. */
-function FromField() {
-  const from = useContext(FromContext)
-  return from === undefined ? null : (
-    <input type="hidden" name="de" value={from} />
-  )
-}
-
 /** A form of the queue: a POST to `/fila/acao`, by `fetch` once the
  * JavaScript is in (#240). `children` see whether its post is running. */
 function QueueForm({
+  values,
   action,
   id,
   label,
   className = 'flex flex-col gap-xl',
   children,
 }: {
+  values?: Record<string, string | undefined>
   action: 'confirmar' | 'descartar' | 'reprocessar' | 'reabrir'
   id?: string
   label?: string
@@ -66,16 +62,15 @@ function QueueForm({
   children: (busy: boolean) => ReactNode
 }) {
   return (
-    <PostForm action="/fila/acao" label={label} className={className}>
-      {(busy) => (
-        <>
-          <input type="hidden" name="acao" value={action} />
-          {id !== undefined && <input type="hidden" name="id" value={id} />}
-          <FromField />
-          {children(busy)}
-        </>
-      )}
-    </PostForm>
+    <ValidatedForm
+      submit={queueActionSubmit}
+      values={{ ...values, acao: action, id, de: useContext(FromContext) }}
+      action="/fila/acao"
+      label={label}
+      className={className}
+    >
+      {(busy) => <>{children(busy)}</>}
+    </ValidatedForm>
   )
 }
 
@@ -449,10 +444,14 @@ function Suggestion({
             <p className="text-meta text-ink-2">{QUEUE.noOverview}</p>
           )
         )}
-        <QueueForm action="confirmar" id={id} className="mt-xs self-start">
+        <QueueForm
+          values={{ filme: candidate.link }}
+          action="confirmar"
+          id={id}
+          className="mt-xs self-start"
+        >
           {(busy) => (
             <>
-              <input type="hidden" name="filme" value={candidate.link} />
               <Button
                 type="submit"
                 variant={primary ? 'primary' : 'secondary'}
@@ -498,8 +497,6 @@ function FindInCatalog({
         aria-label={QUEUE.searchLabel(title)}
         className="flex flex-wrap items-end gap-sm"
       >
-        <input type="hidden" name="para" value={item.id} />
-        <FromField />
         <label className="flex min-w-0 flex-1 basis-[200px] flex-col gap-xs">
           <span className="font-display text-field-label">
             {QUEUE.searchField}{' '}
@@ -602,10 +599,14 @@ function FoundFilm({
         item={filmItem(film)}
         poster={poster ?? covers[film.id] ?? null}
       />
-      <QueueForm action="confirmar" id={item.id} className="shrink-0">
+      <QueueForm
+        values={{ filme: film.id }}
+        action="confirmar"
+        id={item.id}
+        className="shrink-0"
+      >
         {(busy) => (
           <>
-            <input type="hidden" name="filme" value={film.id} />
             <Button
               type="submit"
               variant="secondary"

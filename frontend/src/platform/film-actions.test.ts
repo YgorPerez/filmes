@@ -1,3 +1,5 @@
+import { filmActionInput } from '#/content/catalog-inputs'
+import { command } from '../../test/domain-command'
 // The film page's actions (#473) on the real engine fixture: each form
 // posts as the logged-in Dono, and the page reads the change back.
 import { makeEngine, type Engine } from '@filmes/engine'
@@ -22,12 +24,10 @@ const ORIGIN = 'http://localhost'
 const FILM = 'tt9001801'
 
 const post = (fields: Record<string, string>, origin = ORIGIN) => {
-  const body = new FormData()
-  for (const [name, value] of Object.entries(fields)) body.set(name, value)
-  return new Request(`${ORIGIN}/filme/${FILM}/acao`, {
-    method: 'POST',
+  const body = new URLSearchParams(fields)
+  return command(filmActionInput, {
     headers: { Origin: origin },
-    body,
+    fields: body,
   })
 }
 
@@ -37,7 +37,7 @@ const act = async (fixture: Fixture, ...forms: Record<string, string>[]) => {
   const engine: Engine = makeEngine(fixture.vars)
   try {
     const people = peopleFromEngine(engine)
-    const locations: (string | null)[] = []
+    const locations: (string | undefined)[] = []
     for (const fields of forms) {
       const response = await filmAction(
         post(fields),
@@ -46,7 +46,7 @@ const act = async (fixture: Fixture, ...forms: Record<string, string>[]) => {
         people,
         ORIGIN,
       )
-      locations.push(response.headers.get('Location'))
+      locations.push(response.to)
     }
     const page = await filmPageFor(engine.run, FILM, BRUNO.person)
     if (page === null || page === 'unknown') throw new Error('no page')
@@ -99,7 +99,9 @@ describe('filmAction', () => {
     expect(removed.locations[1]).toBe(`/filme/${FILM}?feito=veto-removido`)
     expect(removed.viewer?.vetoes).toEqual([])
   })
+})
 
+describe('filmAction declarations', () => {
   it('records a Declarado on the film, for or against', async () => {
     const stated = await act(useFixture(), {
       acao: 'declarar',
@@ -137,7 +139,9 @@ describe('filmAction', () => {
       { text: 'longo, e valeu cada minuto', reaction: 'like' },
     ])
   })
+})
 
+describe('filmAction watchlist', () => {
   it('puts the film on her Lista do filmes, again changes nothing, and takes it off (#970)', async () => {
     const listed = await act(
       useFixture(),
@@ -163,7 +167,9 @@ describe('filmAction', () => {
     ])
     expect(off.viewer?.watchlist).toBeNull()
   })
+})
 
+describe('filmAction invalid requests', () => {
   it('refuses a form the page never sends, and a Veto already gone', async () => {
     const { locations } = await act(
       useFixture(),
@@ -194,7 +200,7 @@ describe('filmAction', () => {
       people,
       ORIGIN,
     )
-    expect(login.headers.get('Location')).toBe('/entrar')
+    expect(login.to).toBe('/entrar')
     expect(other.status).toBe(403)
   })
 })

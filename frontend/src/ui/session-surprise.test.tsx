@@ -18,8 +18,8 @@ import {
 } from '@testing-library/react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, describe, expect, it } from 'vite-plus/test'
-import { SURPRISE } from './session-tonight.copy'
-import { SessionSurprise, type Surprise } from './session-surprise'
+import { SURPRISE } from './session-actions'
+import { SessionSurprise, type Surprise } from './sessions'
 
 afterEach(() => {
   cleanup()
@@ -68,9 +68,6 @@ describe('before the JavaScript', () => {
     )
     const form = document.querySelector('form')!
     expect(form.getAttribute('action')).toBe(CONFIRM.action)
-    expect(Object.fromEntries(new FormData(form))).toEqual({
-      filme: 'tt9000403',
-    })
     const links = Object.fromEntries(
       [...document.querySelectorAll('a')].map((a) => [
         a.textContent,
@@ -120,6 +117,11 @@ describe('with the JavaScript', () => {
     const router = routed(DRAWN)
     const sheet = await screen.findByRole('dialog', { name: SURPRISE.heading })
     expect((sheet as HTMLDialogElement).open).toBe(true)
+    expect(
+      new FormData(
+        screen.getByRole<HTMLFormElement>('form', { name: SURPRISE.heading }),
+      ).get('filme'),
+    ).toBe('tt9000403')
     // Outro beside Hoje é este, and the X the one way out (#1457).
     expect(
       screen.getByRole('link', { name: SURPRISE.other }).closest('form'),

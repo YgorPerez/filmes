@@ -1,15 +1,39 @@
 import {
+  sessionDeletionSubmit,
+  reopenSubmit,
+} from '#/content/session-mutations'
+import { MutationForm, PostAnswers } from '#/ui/post-form'
+import {
+  useId,
+  useRef,
+  type MouseEvent,
+  type ReactNode,
   Fragment,
   lazy,
   Suspense,
   useEffect,
-  useRef,
   useState,
-  type ReactNode,
 } from 'react'
+import {
+  buttonVariants,
+  SURPRISE,
+  SESSION_EDIT,
+  SESSIONS,
+  spoken,
+} from './session-actions'
+import { useMutationSubmit, useHydrated } from './mutation-submit'
+import { Icon, InlineIcon } from './ds/icons'
+import { cx } from './ds/cx'
+import { COMPACT_MENU_ROW as MENU_ROW } from './ds/menu-row'
+import { PostFailed, Alert } from './ds/status'
+import { AppLink } from './ds/button'
+import { useRouter } from '@tanstack/react-router'
+import { Sheet } from './ds/sheet'
+import { Skeleton, SkeletonText } from './ds/skeleton'
+import { FilmCover, AddedNotes } from './session-marks'
+import { ConfirmForm, type Confirm, SessionTonight } from './session-tonight'
 import { createPortal } from 'react-dom'
 import type { QueryClient } from '@tanstack/react-query'
-import { useRouter } from '@tanstack/react-router'
 import {
   isReplyRefusal,
   type ReplyRefusal,
@@ -24,69 +48,433 @@ import {
 } from '#/content/session-paths'
 import { DIARY_PATH, groupStatsPath, titlePath } from '#/content/paths'
 import { sessionEditPath } from '#/content/session-edit'
-import { SESSION_EDIT } from './session-edit.copy'
-import { ownerPredictionBreakdown } from '#/content/prediction-breakdown'
+import { ownerPredictionBreakdown } from '#/content/film-page'
 import type { CartazPage } from '#/platform/billboard'
 import type { PageReading } from '#/platform/reading'
 import type { SessionItem } from '#/platform/sessions'
-import { Billboard, BillboardRequest } from './billboard'
-import { BillboardKind } from './billboard-kind'
-import { BILLBOARD, titleKind } from './billboard.copy'
-import { Dropped, LegendKey } from './billboard-top'
-import { forgetMarks, openStorage } from './billboard-marks'
-import { closeOnOutside, HEAD_POPOVERS } from './kit/dismiss'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { usePageBody } from './kit/page-body'
-import { RowArrow } from './kit/row-arrow'
-import { Slip } from './kit/slip'
-import { buttonVariants } from './session-actions'
-import { Alert, PostFailed } from './kit/status'
+import {
+  Billboard,
+  BillboardRequest,
+  Dropped,
+  LegendKey,
+  ChosenReactions,
+} from './billboard'
+import { BILLBOARD, titleKind, type TitleKind } from './billboard-lines'
+import { forgetMarks, openStorage, panelWords } from './billboard-marks'
+import { closeOnOutside, HEAD_POPOVERS } from './ds/dismiss'
+import { usePageBody } from './page-body'
+import { RowArrow } from './ds/row-arrow'
+import { Slip } from './ds/slip'
 import { Notice } from './ds/notice'
-import { Avatars, SessionDate, NewSessionLink } from './session-parts'
-import { type HeadPerson, SessionPeople } from './session-people'
+import {
+  Avatars,
+  SessionDate,
+  NewSessionLink,
+  SessionFrame,
+} from './session-frame'
+import { type HeadPerson, SessionPeople } from './session-link'
 import { CallTrigger, QrLayer } from './session-qr'
-import { Sheet } from './ds/sheet'
-import { panelWords } from './billboard-marks'
-import { DJ_PANEL } from './dj-panel.copy'
-import { SURPRISE } from './session-tonight.copy'
-import { ChosenReactions } from './billboard-chosen'
+import { DJ_PANEL } from './dj-panel-moods'
 import { CHOSEN_CURRENT } from './ds/chosen'
-import { KitIcon as Icon } from './kit/icon'
 import {
   childLimitOf,
   isKeptLeft,
   keptLeftLine,
   plainWarnings,
 } from '#/content/plain-warning'
-import { MENU_ROW } from './kit/menu-row'
 import { PairwiseAnswers } from './pairwise-answers'
 import { PredictionBreakdownLoader } from './prediction-breakdown-loader'
-import { SessionDelete } from './session-delete'
-import { NOMINATE } from './nominate.copy'
-import { HOUSEHOLD_DEFAULTS } from './household-defaults.copy'
-import {
-  SessionSurprise,
-  type Surprise,
-  type SurpriseLook,
-} from './session-surprise'
-import { AddedNotes } from './session-marks'
+import { NOMINATE } from './seen-check-tiles'
+import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { SessionAllYes } from './session-all-yes'
-import { SessionTonight } from './session-tonight'
-import { SessionFrame } from './session-frame'
 import { sessionNoteQuery } from './session-queries'
-import { SESSIONS, spoken } from './sessions.copy'
-import { openVoting, useVotingKept } from './phone-ask'
-import { FilmTitle } from './kit/film-title'
+import { openVoting, useVotingKept } from './phone-turns'
+import { FilmTitle } from './ds/film-title'
+
+type SessionDeleteProps = {
+  action: string
+  hasFacts: boolean
+}
+
+/** `action`, where the form posts (`sessionDeletePath`). */
+function SessionDelete({ action, hasFacts }: SessionDeleteProps) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const heading = useId()
+  const description = useId()
+  const { onSubmit, busy, failed } = useMutationSubmit()
+  // The dialog opens only with the JavaScript: until the page hydrates the
+  // button waits disabled, or a tap would be lost (#984).
+  const live = useHydrated()
+  return (
+    <>
+      <button
+        type="button"
+        // Destructive: danger's red, last in the menu (#934).
+        className={cx(
+          MENU_ROW,
+          'text-error disabled:cursor-default disabled:opacity-60',
+        )}
+        onClick={() => dialog.current?.showModal()}
+        disabled={!live}
+      >
+        {/* The bin of every Excluir (#1231), not a ×, which closes (#1298). */}
+        <Icon name="trash" size={20} className="shrink-0" />
+        Excluir
+      </button>
+      <dialog
+        ref={dialog}
+        aria-labelledby={heading}
+        aria-describedby={description}
+        className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-[460px] rounded-md border border-line bg-raised p-xl text-fg backdrop:bg-black/50"
+      >
+        <MutationForm
+          submit={sessionDeletionSubmit}
+          action={action}
+          onSubmit={onSubmit}
+          className="flex flex-col gap-lg"
+        >
+          <h2 id={heading} className="text-title-m">
+            Excluir Sessão?
+          </h2>
+          <p id={description} className="text-fg-2">
+            A Sessão sai da lista, da Satisfação e do Histórico de apostas. O
+            link para de aceitar respostas, e as respostas par a par que
+            esperavam decisão saem. O que já foi para o Trakt fica lá.
+          </p>
+          {hasFacts && <FactsChoice />}
+          <p className="text-caption text-fg-2">O app não desfaz a exclusão.</p>
+          <PostFailed failed={failed} />
+          <DeleteActions
+            busy={busy !== null}
+            onCancel={() => dialog.current?.close()}
+          />
+        </MutationForm>
+      </dialog>
+    </>
+  )
+}
+
+/** What happens to the Fatos the Sessão recorded, asked only when it has
+ * some. */
+function FactsChoice() {
+  return (
+    <fieldset className="flex flex-col gap-sm">
+      <legend className="mb-xs font-semibold">
+        O que fazer com os Fatos da Sessão?
+      </legend>
+      <label className="flex items-start gap-sm">
+        <input type="radio" name="modo" value="keep_taste" required />
+        <span>
+          Manter o gosto. As Notas, os Já vistos e os Declarados continuam
+          valendo.
+        </span>
+      </label>
+      <label className="flex items-start gap-sm">
+        <input type="radio" name="modo" value="erase" required />
+        <span>Apagar tudo, com os Fatos da Sessão.</span>
+      </label>
+    </fieldset>
+  )
+}
+
+/** Cancel, which only closes the dialog, and the delete itself; both off
+ * while the post runs. */
+function DeleteActions({
+  busy,
+  onCancel,
+}: {
+  busy: boolean
+  onCancel: () => void
+}) {
+  return (
+    <div className="flex flex-wrap justify-end gap-sm">
+      <button
+        type="button"
+        className={buttonVariants({ variant: 'option' })}
+        onClick={onCancel}
+        disabled={busy}
+      >
+        Cancelar
+      </button>
+      <button
+        type="submit"
+        className={buttonVariants({ variant: 'commit' })}
+        disabled={busy}
+      >
+        Excluir Sessão
+      </button>
+    </div>
+  )
+}
+
+/** A draw as the page has it (`SurpriseState`): the films drawn before
+ * and the drawn film, null once "Outro" drew them all. `drawing`: the
+ * next draw is on its way (#1041): the sheet keeps the last one, or its
+ * skeleton on the first. */
+export type Surprise = {
+  after: readonly string[]
+  draw: { film: string; title: string; left: number } | null
+  drawing?: boolean
+}
+
+/** The first draw while it comes: the poster and the lines where they
+ * will land. */
+function DrawingSkeleton() {
+  return (
+    <div className="grid grid-cols-[96px_1fr] items-start gap-md">
+      <Skeleton className="aspect-[2/3] w-full rounded-sm" />
+      <div className="flex min-w-0 flex-col gap-xs">
+        <SkeletonText width="70%" className="text-title-m" />
+        <SkeletonText width="90%" />
+        <SkeletonText width="60%" className="text-caption" />
+      </div>
+      <span className="sr-only">{SURPRISE.drawing}</span>
+    </div>
+  )
+}
+
+/** The drawn film as the Cartaz shows it: its poster and the title of
+ * its section (its Motivo), null in "Outras escolhas". */
+type SurpriseLook = { poster: string | null; reason: string | null }
+
+/** A link of the draw that, with the JavaScript, changes only the
+ * address: the page draws in place, without reloading (#935). */
+function InPlace({
+  href,
+  className,
+  children,
+}: {
+  href: string
+  className: string
+  children: ReactNode
+}) {
+  const router = useRouter({ warn: false })
+  // A tap while the page still hydrates is the browser's: the router
+  // listens to the address only once its effects ran, and a navigate
+  // before that changes the address and nothing else (the draw that never
+  // opened, #1041).
+  const hydrated = useHydrated()
+  const go = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!router || !hydrated) return
+    event.preventDefault()
+    void router.navigate({ href, resetScroll: false })
+  }
+  return (
+    <AppLink href={href} onClick={go} className={className}>
+      {children}
+    </AppLink>
+  )
+}
+
+type DrawnProps = {
+  page: string
+  surprise: Surprise
+  look: SurpriseLook | null
+  confirm: Confirm
+  heading: string
+  /** In the sheet, whose header row says "Surpresa" next to the X
+   * (#1423): no heading of its own. */
+  inSheet: boolean
+}
+
+/** "Surpresa" over the draw on the page, before the JavaScript; in the
+ * sheet, its header says it. */
+function DrawnHeading({ id, hidden }: { id: string; hidden: boolean }) {
+  if (hidden) return null
+  return (
+    <h2 id={id} className="text-caption text-fg-2">
+      {SURPRISE.heading}
+    </h2>
+  )
+}
+
+/** The draw itself: the poster, the title, its Motivo, how the draw
+ * weighs, "Hoje é este" (Hoje é este's Confirmar) with "Outro" beside it
+ * (#1457); once "Outro" drew them all, "Sortear de novo". On the page,
+ * "Deixa pra lá" too; in the sheet, its X is that way out, with Esc, so
+ * the two never stand side by side (#1457). */
+function Drawn({
+  page,
+  surprise: { draw, after, drawing = false },
+  look,
+  confirm,
+  heading,
+  inSheet,
+}: DrawnProps) {
+  const drop = inSheet ? null : (
+    <InPlace href={page} className="underline">
+      {SURPRISE.drop}
+    </InPlace>
+  )
+  if (drawing && draw === null)
+    return (
+      <>
+        <DrawnHeading id={heading} hidden={inSheet} />
+        <DrawingSkeleton />
+        {drop && <p>{drop}</p>}
+      </>
+    )
+  if (draw === null)
+    return (
+      <>
+        <DrawnHeading id={heading} hidden={inSheet} />
+        <p className="text-fg-2">{SURPRISE.done}</p>
+        <p className="flex flex-wrap items-center gap-sm">
+          <InPlace
+            href={`${page}?surpresa=sim`}
+            className={buttonVariants({ variant: 'option' })}
+          >
+            {SURPRISE.again}
+          </InPlace>
+          {drop}
+        </p>
+      </>
+    )
+  return (
+    <>
+      <DrawnHeading id={heading} hidden={inSheet} />
+      <DrawnFilm draw={draw} look={look} drawing={drawing} />
+      <ConfirmForm
+        confirm={confirm}
+        film={draw.film}
+        label={SURPRISE.heading}
+        button={SURPRISE.accept}
+        beside={
+          draw.left > 0 && (
+            <InPlace
+              href={`${page}?surpresa=${[...after, draw.film].join(',')}`}
+              className={buttonVariants({ variant: 'option' })}
+            >
+              {SURPRISE.other}
+            </InPlace>
+          )
+        }
+      />
+      {drop && <p>{drop}</p>}
+    </>
+  )
+}
+
+/** The drawn film: its poster, its title, its Motivo and how the draw
+ * weighs; faded while "Outro" brings the next. */
+function DrawnFilm({
+  draw,
+  look,
+  drawing,
+}: {
+  draw: NonNullable<Surprise['draw']>
+  look: SurpriseLook | null
+  drawing: boolean
+}) {
+  return (
+    <div
+      aria-busy={drawing || undefined}
+      className={`grid grid-cols-[96px_1fr] items-start gap-md transition-opacity duration-(--duration-state) ${drawing ? 'opacity-50' : ''}`}
+    >
+      <FilmCover
+        poster={look?.poster ?? null}
+        title={draw.title}
+        sizes="96px"
+        load="priority"
+        className="w-full"
+      />
+      <div className="flex min-w-0 flex-col gap-xs">
+        <p className="text-title-m text-balance">{draw.title}</p>
+        {look?.reason && <p className="text-fg">{look.reason}</p>}
+        <p className="text-caption text-fg-2">{SURPRISE.how}</p>
+      </div>
+    </div>
+  )
+}
+
+/** The drawn film in a sheet over the Cartaz once the JavaScript is in
+ * (#935), the design system's (#1342), "Surpresa" in its header row next
+ * to the X (#1423): Esc, Fechar, a tap outside and a drag down are "Deixa
+ * pra lá", which the sheet no longer repeats as a link (#1457). */
+function SurpriseSheet({
+  page,
+  children,
+}: {
+  page: string
+  children: ReactNode
+}) {
+  const router = useRouter({ warn: false })
+  const dropped = useRef(false)
+  const drop = () => {
+    if (dropped.current || !router) return
+    dropped.current = true
+    void router.navigate({ href: page, resetScroll: false })
+  }
+  return (
+    <Sheet open onClose={drop} title={SURPRISE.heading}>
+      <section className="flex flex-col gap-md">{children}</section>
+    </Sheet>
+  )
+}
+
+/** Surpreenda-me (#652), for a Dono among the Presentes: the link that
+ * draws a film from the Session's list; drawn, the film with its poster
+ * and Motivo, "Hoje é este" (Hoje é este's Confirmar, posted with
+ * `filme`), "Outro" (the address carries every film drawn so far, so none
+ * repeats) and "Deixa pra lá", which records nothing. With the JavaScript
+ * the draw opens in a sheet without reloading the page (#935); before
+ * it, in place on the page. `page` is the Session's page. */
+export function SessionSurprise({
+  page,
+  surprise,
+  look = null,
+  confirm,
+}: {
+  page: string
+  /** Null before the Dono asks. */
+  surprise: Surprise | null
+  look?: SurpriseLook | null
+  confirm: Confirm
+}) {
+  const heading = useId()
+  const hydrated = useHydrated()
+  if (surprise === null)
+    return (
+      // A link, below Votar and Sugerir in weight (#934).
+      <p>
+        <InPlace
+          href={`${page}?surpresa=sim`}
+          className={buttonVariants({ variant: 'link' })}
+        >
+          {SURPRISE.ask}
+        </InPlace>
+      </p>
+    )
+  const drawn = (
+    <Drawn
+      page={page}
+      surprise={surprise}
+      look={look}
+      confirm={confirm}
+      heading={heading}
+      inSheet={hydrated}
+    />
+  )
+  if (hydrated) return <SurpriseSheet page={page}>{drawn}</SurpriseSheet>
+  return (
+    <section
+      aria-labelledby={heading}
+      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-xl"
+    >
+      {drawn}
+    </section>
+  )
+}
 
 /** "Contar como foi": the Session's Feedback form. */
 function FeedbackLink({ session }: { session: string }) {
   return (
-    <a
+    <AppLink
       href={feedbackPath(session)}
       className={buttonVariants({ variant: 'option', className: 'self-start' })}
     >
       {SESSIONS.list.feedback}
-    </a>
+    </AppLink>
   )
 }
 
@@ -184,7 +572,7 @@ function SessionRow({
       <Slip
         as="article"
         head={
-          <a
+          <AppLink
             href={sessionPath(s.id)}
             className="flex min-h-touch items-center gap-lg text-fg no-underline hover:underline"
           >
@@ -201,7 +589,7 @@ function SessionRow({
               <RowState session={s} viewer={viewer} />
             </span>
             <RowArrow />
-          </a>
+          </AppLink>
         }
       >
         <div className="flex flex-col gap-sm">
@@ -276,12 +664,12 @@ export function SessionList({
         <h1 className="text-display font-stretch-condensed">{list.title}</h1>
         <div className="flex flex-wrap items-center gap-sm">
           {viewer !== undefined && (sessions?.length ?? 0) > 0 && (
-            <a
+            <AppLink
               href={groupStatsPath([viewer])}
               className={buttonVariants({ variant: 'option' })}
             >
               {list.stats}
-            </a>
+            </AppLink>
           )}
           {/* One orange button (#272): the empty list has its own. */}
           {(pendingOnly || (sessions?.length ?? 0) > 0) && (
@@ -294,7 +682,7 @@ export function SessionList({
         className="flex flex-wrap gap-sm border-b border-line pb-xl"
       >
         {filters.map(({ href, label, current }) => (
-          <a
+          <AppLink
             key={href}
             href={href}
             aria-current={current ? 'page' : undefined}
@@ -304,7 +692,7 @@ export function SessionList({
             })}
           >
             {label}
-          </a>
+          </AppLink>
         ))}
       </nav>
       {deleted && <Notice tone="ok">{list.deleted}</Notice>}
@@ -385,12 +773,12 @@ function UnknownSession() {
       <h1 className="text-display font-stretch-condensed">{session.unknown}</h1>
       <p className="text-fg-2">{session.unknownLead}</p>
       <div className="flex flex-wrap gap-sm">
-        <a
+        <AppLink
           href={SESSIONS_PATH}
           className={buttonVariants({ variant: 'option' })}
         >
           {session.toList}
-        </a>
+        </AppLink>
         <NewSessionLink>{session.toNew}</NewSessionLink>
       </div>
     </section>
@@ -487,7 +875,7 @@ function SessionHead({
 function VoteButton({ session, href }: { session: string; href: string }) {
   const kept = useVotingKept(session)
   return (
-    <a
+    <AppLink
       href={href}
       onClick={(event) => {
         event.preventDefault()
@@ -496,7 +884,7 @@ function VoteButton({ session, href }: { session: string; href: string }) {
       className={buttonVariants(kept ? { variant: 'option' } : {})}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
-    </a>
+    </AppLink>
   )
 }
 
@@ -584,11 +972,7 @@ function MenuRows(props: MenuProps) {
   return (
     <div className="flex flex-col">
       <HeadActions {...props} />
-      {page.billboard && (
-        <BillboardKind value={titleKind(page.billboard)}>
-          <LegendRow />
-        </BillboardKind>
-      )}
+      {page.billboard && <LegendRow kind={titleKind(page.billboard)} />}
       {page.deletion && (
         <div className="mt-xs border-t border-line pt-xs">
           <SessionDelete
@@ -614,13 +998,13 @@ function LayerRow({
   children,
 }: {
   href: string
-  icon: Parameters<typeof Icon>[0]['name']
+  icon: Parameters<typeof InlineIcon>[0]['name']
   onOpen: () => void
   children: ReactNode
 }) {
   const hydrated = useHydrated()
   return (
-    <a
+    <AppLink
       href={href}
       onClick={(event) => {
         if (!hydrated) return
@@ -629,9 +1013,9 @@ function LayerRow({
       }}
       className={MENU_ROW}
     >
-      <Icon name={icon} />
+      <InlineIcon name={icon} />
       {children}
-    </a>
+    </AppLink>
   )
 }
 
@@ -670,14 +1054,14 @@ function PanelRow({
     <li>
       {edit === null ? (
         <p className={`${MENU_ROW} cursor-default hover:bg-transparent`}>
-          <Icon name="sliders" />
+          <InlineIcon name="sliders" />
           {text}
         </p>
       ) : (
-        <a href={edit} className={MENU_ROW}>
-          <Icon name="sliders" />
+        <AppLink href={edit} className={MENU_ROW}>
+          <InlineIcon name="sliders" />
           {text}
-        </a>
+        </AppLink>
       )}
     </li>
   )
@@ -685,17 +1069,17 @@ function PanelRow({
 
 /** "O que querem dizer os pontos" in the ⋯ menu (#1509): a row that
  * opens the key in place, under it. */
-function LegendRow() {
+function LegendRow({ kind }: { kind: TitleKind }) {
   return (
     <details className="group/key">
       <summary
         className={`${MENU_ROW} list-none [&::-webkit-details-marker]:hidden`}
       >
-        <Icon name="info" />
+        <InlineIcon name="info" />
         {BILLBOARD.legend}
       </summary>
       <div className="px-sm pb-sm">
-        <LegendKey />
+        <LegendKey kind={kind} />
       </div>
     </details>
   )
@@ -731,22 +1115,22 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
       )}
       {s.open && (
         <li>
-          <a href={feedbackPath(s.id)} className={MENU_ROW}>
-            <Icon name="film" />
+          <AppLink href={feedbackPath(s.id)} className={MENU_ROW}>
+            <InlineIcon name="film" />
             {SESSIONS.list.feedback}
-          </a>
+          </AppLink>
         </li>
       )}
-      <EditRows page={page} />
+      <EditRows page={page} onClose={onClose} />
       <NightRows page={page} onClose={onClose} onNominate={onNominate} />
       <li>
-        <a
+        <AppLink
           href={groupStatsPath(s.attendees.map((attendee) => attendee.person))}
           className={MENU_ROW}
         >
-          <Icon name="chart" />
+          <InlineIcon name="chart" />
           {SESSIONS.session.groupStats}
-        </a>
+        </AppLink>
       </li>
     </ul>
   )
@@ -754,7 +1138,7 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
 
 /** The ⋯'s rows for a Dono who was there: Editar Presentes, Editar o
  * pedido with the Painel's line, and Desfazer o filme de hoje. */
-function EditRows({ page }: { page: CartazPage }) {
+function EditRows({ page, onClose }: Pick<MenuProps, 'page' | 'onClose'>) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
   const edit = canEditAttendees && s.open ? sessionEditPath(s.id) : null
@@ -762,21 +1146,21 @@ function EditRows({ page }: { page: CartazPage }) {
     <>
       {canEditAttendees && (
         <li>
-          <a
+          <AppLink
             href={`${sessionPath(s.id)}?editar=presentes`}
             className={MENU_ROW}
           >
-            <Icon name="people" />
+            <InlineIcon name="people" />
             {SESSIONS.editAttendees.title}
-          </a>
+          </AppLink>
         </li>
       )}
       {edit !== null && (
         <li>
-          <a href={edit} className={MENU_ROW}>
-            <Icon name="tools" />
+          <AppLink href={edit} className={MENU_ROW}>
+            <InlineIcon name="tools" />
             {SESSION_EDIT.menu}
-          </a>
+          </AppLink>
         </li>
       )}
       {page.billboard && s.open && (
@@ -786,12 +1170,22 @@ function EditRows({ page }: { page: CartazPage }) {
         <li>
           {/* Undoes tonight's film, the match too (#1511): the Votos
               open again. */}
-          <form method="post" action={`${sessionPath(s.id)}/reabrir`}>
-            <button type="submit" className={MENU_ROW}>
-              <Icon name="undo" />
-              {SESSIONS.session.reopen}
-            </button>
-          </form>
+          <PostAnswers
+            onAnswer={() => {
+              onClose()
+              return false
+            }}
+          >
+            <MutationForm
+              submit={reopenSubmit}
+              action={`${sessionPath(s.id)}/reabrir`}
+            >
+              <button type="submit" className={MENU_ROW}>
+                <InlineIcon name="undo" />
+                {SESSIONS.session.reopen}
+              </button>
+            </MutationForm>
+          </PostAnswers>
         </li>
       )}
     </>
@@ -878,9 +1272,9 @@ function AdditionSaid({
       {(read === null || read.taste) && (
         <>
           {' '}
-          <a href="/pessoas" className="font-semibold text-fg">
+          <AppLink href="/pessoas" className="font-semibold text-fg">
             {session.additionLink}
-          </a>
+          </AppLink>
         </>
       )}
     </p>
@@ -1079,26 +1473,36 @@ function TapeReturned({ page }: { page: CartazPage }) {
 
 type TapeProps = { page: CartazPage }
 
+function returnedFilm(page: CartazPage) {
+  const { chosen } = page.session
+  if (!chosen) return { title: undefined, filmPage: undefined, diary: null }
+  const show = page.billboard?.kind === 'show'
+  const title = chosen.title ?? SESSIONS.session.outsideCatalog
+  const filmPage =
+    chosen.title == null
+      ? undefined
+      : titlePath(chosen.id, show ? 'show' : 'film')
+  // The Diário takes films. A show Session's episodes are told already.
+  const diary = show
+    ? null
+    : `${DIARY_PATH}?${new URLSearchParams({ filme: chosen.id })}#registrar`
+  return { title, filmPage, diary }
+}
+
+function returnedReactions(billboard: CartazPage['billboard']) {
+  const card = billboard?.films.find((film) => film.reactions)
+  return {
+    card,
+    reactions: card?.reactions ?? billboard?.chosen?.reactions ?? [],
+  }
+}
+
 function Tape({ page }: TapeProps) {
   const { session } = SESSIONS
   const s = page.session
-  const billboard = page.billboard
-  const card = billboard?.films.find((film) => film.reactions)
-  const reactions = card?.reactions ?? billboard?.chosen?.reactions ?? []
-  const title = s.chosen
-    ? (s.chosen.title ?? session.outsideCatalog)
-    : undefined
-  // Its page, as the open Cartaz links each title (#1060); a film the
-  // Catálogo lacks has none.
-  const filmPage =
-    s.chosen?.title != null
-      ? titlePath(s.chosen.id, billboard?.kind === 'show' ? 'show' : 'film')
-      : undefined
-  // The Diário takes films; a show Session's episodes are told already.
-  const diary =
-    s.chosen && billboard?.kind !== 'show'
-      ? `${DIARY_PATH}?${new URLSearchParams({ filme: s.chosen.id }).toString()}#registrar`
-      : null
+  const { billboard } = page
+  const { card, reactions } = returnedReactions(billboard)
+  const { title, filmPage, diary } = returnedFilm(page)
   const again = `/sessoes/nova?${new URLSearchParams({
     presentes: s.attendees.map((a) => a.person).join(','),
   }).toString()}`
@@ -1129,23 +1533,23 @@ function Tape({ page }: TapeProps) {
       )}
       <CartazNotes notes={card?.notes} />
       <div className="flex flex-wrap items-center gap-lg">
-        <a href={again} className={buttonVariants({ variant: 'option' })}>
+        <AppLink href={again} className={buttonVariants({ variant: 'option' })}>
           {session.again}
-        </a>
+        </AppLink>
         {diary && (
-          <a href={diary} className={buttonVariants({ variant: 'link' })}>
+          <AppLink href={diary} className={buttonVariants({ variant: 'link' })}>
             {session.diary}
-          </a>
+          </AppLink>
         )}
         {/* A Dono who was there corrects what was told (#344); what only
             Como foi wrote she has yet to tell (#1074, #1076). */}
         {s.attendees.some((a) => a.owner) && (
-          <a
+          <AppLink
             href={`${feedbackPath(s.id)}?corrigir=sim`}
             className={buttonVariants({ variant: 'link' })}
           >
             {s.partial ? SESSIONS.list.feedback : session.correct}
-          </a>
+          </AppLink>
         )}
       </div>
     </section>
@@ -1223,7 +1627,7 @@ function useReplyPost(
       | { queryClient?: QueryClient }
       | undefined
   )?.queryClient
-  const post = useFetchForm((to, form) => {
+  const post = useMutationSubmit((to, form) => {
     const url = new URL(to, window.location.origin)
     if (
       url.origin !== window.location.origin ||
@@ -1364,7 +1768,7 @@ function ClosedShelf({
     <details className="group/shelf flex flex-col">
       <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm text-title-s [&::-webkit-details-marker]:hidden">
         {chosen ? session.others(others) : session.shelf}
-        <Icon
+        <InlineIcon
           name="chevron"
           className="size-[18px] text-fg-2 transition-transform group-open/shelf:rotate-180 motion-reduce:transition-none"
         />
@@ -1458,7 +1862,7 @@ type SessionBillboardProps = {
   since: number | undefined
   shelf: CartazPage['billboard']
   post: {
-    onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
+    onSubmit: ReturnType<typeof useMutationSubmit>['onSubmit']
     busy: string | null
   }
   sent: boolean
@@ -1517,7 +1921,7 @@ type TonightProps = {
   suggest: boolean
   surprise: Surprise | null
   post: {
-    onSubmit: ReturnType<typeof useFetchForm>['onSubmit']
+    onSubmit: ReturnType<typeof useMutationSubmit>['onSubmit']
     busy: string | null
   }
 }

@@ -1,26 +1,22 @@
 // The sections of the Estatísticas (#610): each is a function of (her film
-// set), one file each, listed here. A new section is a new file and a line
-// below.
+// set). Related sections share a module and are registered below.
 
 import { Effect } from 'effect'
 import type { Connection } from '../../sqlite/Sqlite.ts'
 import type { FilmSet } from '../film-set.ts'
 import { calendar } from './calendar.ts'
 import type { RankingTuning } from '../ranking.ts'
-import { countries } from './countries.ts'
-import { crew } from './crew.ts'
-import { crowd } from './crowd.ts'
-import { decades } from './decades.ts'
-import { genres } from './genres.ts'
-import { languages } from './languages.ts'
-import { mostWatchedFilms } from './most-watched.ts'
-import type { ListInView } from '../progress/film-lists.ts'
-import type { ProgressConfig } from '../progress/lists.ts'
-import { progress } from './progress.ts'
+import { countries, crew, genres, languages, themes } from './rankings.ts'
+import {
+  crowd,
+  decades,
+  mostWatchedFilms,
+  progress,
+  totals,
+} from './viewings.ts'
+import type { ListInView, ProgressConfig } from '../progress/lists.ts'
 import { ratings } from './ratings.ts'
 import { shows } from './shows.ts'
-import { themes } from './themes.ts'
-import { totals } from './totals.ts'
 import { timedPart } from '../../runtime/Timing.ts'
 
 /** Every section of the films over the set, each a part of the call's

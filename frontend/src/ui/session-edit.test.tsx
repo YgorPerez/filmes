@@ -13,12 +13,12 @@ import { afterEach, expect, it } from 'vite-plus/test'
 import { POPULARITY } from './dj-panel.fixture'
 import { GALLERY_OPTIONS } from './gallery.fixture'
 import { FROM_HOUSEHOLD, TO_PICK } from './only-ours.fixture'
-import { REQUEST_CHOICES } from './request-choices.copy'
-import { REQUEST_STEPS } from './request-steps.copy'
+import { REQUEST_CHOICES } from './request-draft'
+import { REQUEST_STEPS } from './request-step-events'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 import { parseSessionEdit } from '#/content/session-request'
 import { SessionEditScreen } from './session-edit'
-import { SESSION_EDIT } from './session-edit.copy'
+import { SESSION_EDIT } from './session-actions'
 
 afterEach(cleanup)
 
@@ -108,11 +108,7 @@ it('sends the Casa’s services with Só o que temos, on as the Session asked', 
     screen.getByRole('radio', { name: 'Só o que temos', hidden: true }),
   ).toHaveProperty('checked', true)
   expect(screen.getByText('Netflix e Max, da Casa do Bruno')).toBeTruthy()
-  const sent = [
-    ...container.querySelectorAll<HTMLInputElement>(
-      'input[type="hidden"][name="servico"]',
-    ),
-  ].map((input) => input.value)
+  const sent = new FormData(container.querySelector('form')!).getAll('servico')
   expect(sent).toEqual(['8', '1899'])
 })
 
@@ -169,8 +165,8 @@ it('checks the Presentes it was given, among every Pessoa (#548)', () => {
   fireEvent.focus(screen.getByRole('combobox', { name: /Chamar mais alguém/ }))
   expect(screen.getByRole('option', { name: 'Iara' })).toBeTruthy()
   expect(
-    container.querySelector('input[name="presentes-campo"]'),
-  ).toHaveProperty('value', 'sim')
+    new FormData(container.querySelector('form')!).get('presentes-campo'),
+  ).toBe('sim')
 })
 
 it('says why the form was refused', () => {

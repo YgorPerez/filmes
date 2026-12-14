@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import type { PublicCommentJson } from '@filmes/engine'
 import type { ReactionAnswer } from '#/content/reaction-form'
@@ -6,7 +7,7 @@ import { CommentThread } from './comment-thread'
 import { buttonClass } from './ds/button-class'
 import { Notice } from './ds/notice'
 import { HeartButton } from './heart-button'
-import { DONE_ANSWERS, REACTIONS } from './reactions.copy'
+import { DONE_ANSWERS, REACTIONS } from './diary-text'
 
 // Curtidas and Comentários públicos under an item (#602, map #459; on the
 // design system in #993): the heart, what the last post said, the
@@ -77,9 +78,9 @@ function HeartRow({ data, back }: { data: ReactionsData; back: string }) {
         back={back}
       />
       {viewer === null && (
-        <a href="/entrar" className={buttonClass({ variant: 'quiet' })}>
+        <AppLink href="/entrar" className={buttonClass({ variant: 'quiet' })}>
           {REACTIONS.signIn}
-        </a>
+        </AppLink>
       )}
     </div>
   )

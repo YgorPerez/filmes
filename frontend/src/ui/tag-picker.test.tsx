@@ -9,8 +9,8 @@ import { parseSessionRequest } from '#/content/session-request'
 import { POPULARITY } from './dj-panel.fixture'
 import { NewSession } from './new-session'
 import { goTo } from './new-session.fixture'
-import { SESSIONS } from './sessions.copy'
-import { TAG_PICKER } from './tag-picker.copy'
+import { SESSIONS } from './session-actions'
+import { TAG_PICKER } from './tag-chips'
 import { POPULAR_TAGS } from './tag-picker.fixture'
 
 vi.mock('#/content/tag-search', async () => {

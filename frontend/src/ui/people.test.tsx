@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 // The Pessoas list, and the form that adds a Pessoa: what it posts is what
 // the server reads (`parseNewPerson`, the same reader the route uses).
+import { personCreateInput } from '#/content/people-inputs'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, expect, it } from 'vite-plus/test'
-import { parseNewPerson, PERSON_CREATE_REFUSALS } from '#/content/person-create'
-import { PEOPLE } from './people.copy'
+import { parseNewPerson, PERSON_CREATE_REFUSALS } from '#/content/person-action'
+import { PEOPLE } from './people-labels'
 import { PeopleList } from './people'
 
 afterEach(cleanup)
@@ -163,7 +164,7 @@ async function createForm() {
     const element = form as HTMLFormElement
     expect(element.method).toBe('post')
     expect(new URL(element.action).pathname).toBe('/pessoas/nova/enviar')
-    return parseNewPerson(new FormData(element))
+    return parseNewPerson(personCreateInput.read(new FormData(element)))
   }
   return { user, fields: within(form), posted }
 }

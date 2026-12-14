@@ -1,17 +1,7 @@
 import { describe, expect, it } from 'vite-plus/test'
 import { doneOf, importsSearch } from '#/content/imports-search'
-import { Route as QueuePost } from '#/routes/fila/acao'
-import { Route as ImportPost } from '#/routes/importar/$pessoa/acao'
 import { Route as Queue } from '#/routes/_owner/meu-gosto/fila'
 import { Route as Person } from '#/routes/_owner/pessoas/$pessoa/importar'
-
-type Post = (ctx: {
-  request: Request
-  params: Record<string, string>
-}) => Promise<Response>
-
-const postOf = (route: { options: { server?: unknown } }) =>
-  (route.options.server as { handlers: { POST: Post } }).handlers.POST
 
 describe('the Imports routes', () => {
   it('keep only a notice, a reason or a count the page knows', () => {
@@ -74,22 +64,5 @@ describe('the Imports routes', () => {
       resolvidos: undefined,
       restam: undefined,
     })
-  })
-
-  it('send a form with no Dono session to the login', async () => {
-    for (const [post, path, params] of [
-      [postOf(ImportPost), '/importar/teo/acao', { pessoa: 'teo' }],
-      [postOf(QueuePost), '/fila/acao', {}],
-    ] as const) {
-      const response = await post({
-        request: new Request(`http://localhost${path}`, {
-          method: 'POST',
-          body: new FormData(),
-        }),
-        params,
-      })
-      expect(response.status).toBe(303)
-      expect(response.headers.get('Location')).toBe('/entrar')
-    }
   })
 })

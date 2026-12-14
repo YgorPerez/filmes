@@ -6,7 +6,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { YearInReviewShare } from './year-in-review-share'
+import { YearInReviewShare } from './year-in-review'
 
 const HREF = '/u/bruno/retrospectiva/2025/imagem.png?formato=story'
 

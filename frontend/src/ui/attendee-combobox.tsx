@@ -1,8 +1,8 @@
 import { useId, useState, type KeyboardEvent } from 'react'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
-import { KitIcon as Icon } from './kit/icon'
-import { SESSIONS } from './sessions.copy'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { InlineIcon as Icon } from './ds/icons'
+import { SESSIONS } from './session-actions'
 
 // Whoever is not a chip of "Quem vai assistir?" (#1156): the Pessoas the
 // Dono follows and the ones without a Conta she keeps, in a combobox (ARIA

@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { Route as Send } from '#/routes/feedback/$sessao/enviar'
 import { Route as Form } from '#/routes/_owner/sessoes/$sessao/contar'
 import { Route as Sessions } from '#/routes/_owner/sessoes/index'
 
@@ -25,23 +24,5 @@ describe('the Feedback routes', () => {
       pendingOnly: true,
     })
     expect(deps({ search: {} })).toEqual({ pendingOnly: false })
-  })
-
-  it('sends a form with no Dono session to the login', async () => {
-    const handlers = Send.options.server?.handlers as {
-      POST: (ctx: {
-        request: Request
-        params: { sessao: string }
-      }) => Promise<Response>
-    }
-    const response = await handlers.POST({
-      request: new Request('http://localhost/feedback/x/enviar', {
-        method: 'POST',
-        body: new FormData(),
-      }),
-      params: { sessao: 'x' },
-    })
-    expect(response.status).toBe(303)
-    expect(response.headers.get('Location')).toBe('/entrar')
   })
 })

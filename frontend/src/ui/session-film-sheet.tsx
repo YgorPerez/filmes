@@ -1,30 +1,34 @@
+import { type ReactNode, useContext, useEffect, useId, useState } from 'react'
+import { AppLink } from './ds/button'
 import type { BillboardPerson } from '@filmes/engine'
 import {
   QueryClient,
   QueryClientContext,
   useQuery,
 } from '@tanstack/react-query'
-import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
 import { titlePath } from '#/content/paths'
 import { BillboardEvidence, EloGroups, Predicted } from './billboard-evidence'
-import { ContentNotesSection } from './content-notes'
+import { ContentNotesSection } from './film-details'
 import { useContentNotesLoader } from './content-notes-loader'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
-import { EmptyState } from './ds/empty-state'
 import { EvidenceKey } from './ds/evidence-line'
 import { Sheet } from './ds/sheet'
 import { scrollSheetTo } from './ds/sheet-scroll'
 import { keepOnOpen, nameClicks, type KeptSheet } from './film-sheet-back'
-import { FILM_PAGE } from './film-page.copy'
-import { PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
-import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
+import { FILM_PAGE, PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
+import {
+  FilmView,
+  FilmViewSkeleton,
+  type FilmViewProps,
+  useFilmAnswer,
+  NoFilm,
+} from './film-view'
 import { filmViewQuery, type FilmViewData } from './film-view-query'
-import { useFilmAnswer } from './film-view-sheet'
-import { PostAnswers } from './kit/post-form'
-import { SESSION_SHEET } from './session-film-sheet.copy'
-import { TrailerPlayer } from './kit/trailer-player'
+import { PostAnswers } from './post-form'
+import { SESSION_SHEET } from './session-names'
+import { TrailerPlayer } from './trailer-player'
 
 // The film's sheet opened from a Session (#1534): the whole film page, the
 // same `FilmView` as `/filme/<id>` and the Galeria's sheet, never weaker
@@ -74,7 +78,7 @@ type SessionFilmSheetProps = {
   vote?: boolean
 }
 
-export type SessionSheetState =
+type SessionSheetState =
   | { status: 'loading' }
   | { status: 'failed' }
   | { status: 'ready'; data: FilmViewData }
@@ -153,14 +157,14 @@ export function SessionFilmSheetView({
       bridge
       title={FILM_PAGE.sheetTitle[shown]}
       action={
-        <a
+        <AppLink
           href={titlePath(id, shown)}
           // From a vote, the card comes back with Back (#1585).
           onClick={vote ? keepOnOpen(kept) : undefined}
           className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
         >
           {FILM_PAGE.openPage}
-        </a>
+        </AppLink>
       }
     >
       <div className="flex flex-col gap-8 pb-lg" ref={nameClicks(kept)}>
@@ -238,16 +242,6 @@ function SheetTop({
 }
 
 /** No film to show: one the Catálogo does not know, or a failed read. */
-function NoFilm({ unknown }: { unknown: boolean }) {
-  return (
-    <EmptyState
-      icon={unknown ? 'film' : 'alert'}
-      title={unknown ? FILM_PAGE.unknown.title : FILM_PAGE.unavailableTitle}
-    >
-      {unknown ? FILM_PAGE.unknown.lead : FILM_PAGE.unavailable}
-    </EmptyState>
-  )
-}
 
 /** The Notas de conteúdo (#639), where the screen gives a loader. */
 function NotesOf({ film }: { film: string }) {

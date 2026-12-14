@@ -89,7 +89,9 @@ describe('the Feed page', () => {
     const page = await withEngine(fixture, (engine) => feedPage(engine, 'ana'))
     expect(page?.items[0]?.counts).toEqual({ hearts: 1, comments: 1 })
   })
+})
 
+describe('the Feed session pick', () => {
   it('has a Sessão pick on its night, with the counts of her mark of the film (#1681)', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'ana', 'Ana')
@@ -122,7 +124,9 @@ describe('the Feed page', () => {
       counts: { hearts: 0, comments: 1 },
     })
   })
+})
 
+describe('the Feed shared views and empty states', () => {
   it('has Também viram: a row per Pessoa she follows, with the films the timeline has no day for', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'ana', 'Ana')

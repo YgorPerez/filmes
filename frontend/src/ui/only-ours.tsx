@@ -1,10 +1,11 @@
+import { controlValues } from './control-values'
 import { useRef, useState, type ReactNode } from 'react'
 import type { OnlyOursChoice, ServiceChoice } from '#/platform/only-ours'
 import { Segmented } from './ds/segmented'
-import { useHydrated } from './kit/fetch-form'
-import { ONLY_OURS } from './only-ours.copy'
+import { useHydrated } from './mutation-submit'
+import { ONLY_OURS } from './only-ours-open'
 import { asHeld } from './service-ids'
-import { ServiceLogo } from './service-logo'
+import { ServiceLogo } from './watch-providers'
 
 // Só o que temos (#500) on Nova Sessão and on the edit form: the Onde
 // step opens on a two-way choice, "Tanto faz | Só o que temos" (#1581),
@@ -169,6 +170,11 @@ export function OnlyOurs({
         onChange={pick}
       />
       <div
+        ref={controlValues({
+          servico: sendHousehold
+            ? household?.services.map((s) => String(s.id))
+            : undefined,
+        })}
         hidden={live && chosen !== ONLY_OURS_ON}
         className="hidden flex-col gap-lg group-has-[[name=so-o-que-temos][value=sim]:checked]/ours:flex"
       >
@@ -181,15 +187,6 @@ export function OnlyOurs({
                 household.name,
               )}
             </p>
-            {sendHousehold &&
-              household.services.map((service) => (
-                <input
-                  key={service.id}
-                  type="hidden"
-                  name="servico"
-                  value={service.id}
-                />
-              ))}
           </>
         ) : (
           <Picker

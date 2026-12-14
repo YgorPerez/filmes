@@ -7,7 +7,7 @@ import { Sheet } from './ds/sheet'
 // sheet instead of the browser's `confirm` (#1044): "Continuar editando"
 // keeps her on the page, "Sair sem salvar" goes where the link went. A
 // reload or a closed tab is still the browser's question (`useBeforeUnload`
-// of `kit/leave-guard.ts`): a page cannot draw that one.
+// of `leave-guard.ts`): a page cannot draw that one.
 
 export type LeaveWords = {
   title: string
@@ -17,7 +17,7 @@ export type LeaveWords = {
 }
 
 /** The sheet: the question, and the two ways out. */
-export function LeaveSheet({
+function LeaveSheet({
   open,
   words,
   onStay,

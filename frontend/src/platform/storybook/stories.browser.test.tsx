@@ -21,7 +21,7 @@ import { axeBothThemes } from './axe'
 import { smallTapTargets } from './tap-targets'
 
 const MODULES = import.meta.glob<Parameters<typeof composeStories>[0]>(
-  '../../**/*.stories.tsx',
+  '../../ui/ds/**/*.stories.tsx',
   { eager: true },
 )
 

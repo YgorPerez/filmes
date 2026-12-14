@@ -1,3 +1,5 @@
+import type { LinkSagaCommand } from '#/content/taste-inputs'
+import { type Result, destination, rejected } from './form-post'
 // The Sagas on the Link da Sessão (#1490): the guest says on "Traga o seu
 // gosto" which film series she saw whole. The covers and the films are
 // read for the guest the link chose; "Pronto" posts to
@@ -23,7 +25,6 @@ import {
   type SessionLinkSearch,
 } from '#/content/session-link-address'
 import { appLinkEngine, logEngineError } from './engine'
-import { seeOther } from './form-post'
 import { checkedSagaFilms, sagaCards, sagaSheetChoice } from './sagas'
 import { fromThisSite } from './same-site'
 import { serverEnv } from './server-env'
@@ -105,33 +106,32 @@ async function recordSaga(
  * `erro=indisponivel` when it was not kept. Only a guest of the open Session,
  * only a form of this site. */
 export async function linkSagaAction(
-  request: Request,
+  request: LinkSagaCommand,
   engine: Engine,
   database: string,
   origin: string | undefined,
-): Promise<Response> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const query = new URL(request.url).searchParams
+): Promise<Result> {
+  if (!fromThisSite(request, origin)) return rejected('Origem recusada', 403)
+  const query = request.search
   const search = sessionLinkSearch(Object.fromEntries(query))
   const link = await linkGuest(search, engine, database)
   if (!link || !search.chave)
-    return seeOther(sessionLinkHome(search) ?? '/participar')
-  const form = await request.formData()
-  const saga = form.get('saga')
+    return destination(sessionLinkHome(search) ?? '/participar')
+  const form = request.data
+  const saga = form.saga
   const films = checkedSagaFilms(form)
   const home = sessionLinkPath(link.session, search.chave, link.guest)
-  if (typeof saga !== 'string' || films.length === 0) return seeOther(home)
+  if (typeof saga !== 'string' || films.length === 0) return destination(home)
   const done = await recordSaga(engine, link, saga, films)
   if (done === null) {
     const start = query.get('inicio') === '1'
     const step = guestImportPath(link.session, search.chave, link.guest, {
       start,
     })
-    return seeOther(`${step}&erro=indisponivel`)
+    return destination(`${step}&erro=indisponivel`)
   }
   const rated = films.filter((f) => f.rating !== undefined).length
-  return seeOther(`${home}&trouxe=saga&filmes=${done}&notas=${rated}`)
+  return destination(`${home}&trouxe=saga&filmes=${done}&notas=${rated}`)
 }
 
 // --- the app's -----------------------------------------------------------------
@@ -149,5 +149,5 @@ export const appLinkSagaFilms = (search: SessionLinkSearch, saga: string) =>
   linkSagaFilms(search, saga, appLinkEngine(), database())
 
 /** The saga's "Pronto" route, for the app. */
-export const serveLinkSaga = (request: Request) =>
+export const serveLinkSaga = (request: LinkSagaCommand) =>
   linkSagaAction(request, appLinkEngine(), database(), serverEnv().APP_ORIGIN)

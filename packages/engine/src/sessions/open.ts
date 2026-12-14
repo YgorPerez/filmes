@@ -56,11 +56,13 @@ import type {
 } from '../recommendation/recommend.ts'
 import { CRITICS_TABLE } from '../recommendation/critics.ts'
 import { NOMINATION_SOURCE } from '../recommendation/nomination.ts'
-import { IN_COLLECTION } from '../recommendation/constraints/only-ours.ts'
-import { AWARDS_TABLE } from '../recommendation/signals/awards.ts'
+import { IN_COLLECTION } from '../recommendation/constraints/viewing.ts'
+import {
+  AWARDS_TABLE,
+  CURATED_LISTS_TABLE,
+} from '../recommendation/signals/acclaim.ts'
 import { canSeeSession } from '../people/visibility.ts'
-import { CURATED_LISTS_TABLE } from '../recommendation/signals/curated-lists.ts'
-import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/household-list.ts'
+import { HOUSEHOLD_LIST_TABLE } from '../recommendation/signals/lists.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { Owner } from '../runtime/Owner.ts'
@@ -608,6 +610,36 @@ const withCatalogTitles = (sessions: SessionSummary[]) =>
               null,
           },
     )
+  })
+
+/** One Session's summary, or `null` when it does not exist, was deleted, or
+ * is not visible to the request's Conta. Reads only that Session's file. */
+export const readSessionSummary = (
+  id: string,
+): Effect.Effect<SessionSummary | null, EngineError, EngineServices> =>
+  Effect.gen(function* () {
+    const file = yield* readAnySession(id).pipe(
+      Effect.catchIf(
+        (error) =>
+          error.code === 'unknown_session' ||
+          error.code === 'deleted_session' ||
+          error.code === 'invalid_usage',
+        () => Effect.succeed(null),
+      ),
+    )
+    if (file === null || !(yield* canSeeSession(file.frontmatter))) return null
+    const viewer = yield* Owner
+    const today = yield* (yield* Today).date
+    const front = file.frontmatter
+    const slug = householdOf(front)
+    const one = summary(
+      id,
+      front,
+      slug === null ? null : yield* sessionHousehold(slug, viewer),
+      today,
+    )
+    const [titled] = yield* withCatalogTitles([one])
+    return titled ?? one
   })
 
 /** Every Session the request's Conta sees (#516), the latest first: by date, then, on the same day, by

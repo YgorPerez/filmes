@@ -15,6 +15,7 @@
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
 
+import { appendFileSync } from 'node:fs'
 import { stopwatch } from './stopwatch.ts'
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -32,8 +33,22 @@ export type CheckOptions = {
   now?: () => number
 }
 
+export type AssetPerf = {
+  path: string
+  cacheControl: string | null
+  encoding: string | null
+  immutable: boolean
+  compressed: boolean
+}
+
+export type LivePerf = {
+  coldTtfbMs: number
+  warmTtfbMs: number
+  assets: AssetPerf[]
+}
+
 export type CheckResult =
-  | { ok: true; lines: string[] }
+  | { ok: true; lines: string[]; perf: LivePerf }
   | { ok: false; reason: string }
 
 const ASSET = /\/assets\/[A-Za-z0-9._-]+\.(?:js|css)/g
@@ -54,23 +69,43 @@ const NO_CACHE = {
   headers: { 'cache-control': 'no-cache' },
 } as const
 
-/** One attempt: the lines of what passed, or a `Failure` with what went
- * wrong and what came. */
-async function checkOnce(fetch: Fetch, host: string, mark: string) {
-  const base = `https://${host}/`
-  const lines: string[] = []
-
+async function checkPage(
+  fetch: Fetch,
+  base: string,
+  mark: string,
+  now: () => number,
+) {
+  const coldStart = now()
   const page = await fetch(`${base}?check=${mark}`, {
     ...NO_CACHE,
     signal: AbortSignal.timeout(15_000),
   })
-  const html = await page.text()
+  const coldTtfbMs = Math.max(0, Math.round(now() - coldStart))
   if (page.status !== 200) throw new Failure(`/ answered ${page.status}`)
   const pageType = page.headers.get('content-type') ?? '(no content-type)'
   if (!/^text\/html\b/i.test(pageType))
     throw new Failure(`/ arrived as ${pageType}, not as HTML`)
-  lines.push(`${host}: / arrives as ${pageType}`)
+  const html = await page.text()
 
+  const warmStart = now()
+  const warmPage = await fetch(base, {
+    signal: AbortSignal.timeout(15_000),
+  })
+  const warmTtfbMs = Math.max(0, Math.round(now() - warmStart))
+  await warmPage.body?.cancel()
+  if (warmPage.status !== 200)
+    throw new Failure(`warm / answered ${warmPage.status}`)
+
+  return { html, pageType, coldTtfbMs, warmTtfbMs }
+}
+
+async function checkAssets(
+  fetch: Fetch,
+  host: string,
+  html: string,
+  lines: string[],
+) {
+  const base = `https://${host}/`
   const assets = [...new Set(html.match(ASSET))]
   if (!assets.some((a) => a.endsWith('.js')))
     throw new Failure(`the HTML of / cites no /assets/*.js: ${excerpt(html)}`)
@@ -85,13 +120,51 @@ async function checkOnce(fetch: Fetch, host: string, mark: string) {
       const type = response.headers.get('content-type') ?? '(no content-type)'
       const expected = path.endsWith('.js') ? ASSET_TYPE.js : ASSET_TYPE.css
       const right = response.status === 200 && expected.test(type)
-      return { path, type, right, status: response.status }
+      const cacheControl = response.headers.get('cache-control')
+      const encoding = response.headers.get('content-encoding')
+      return {
+        path,
+        type,
+        right,
+        status: response.status,
+        perf: {
+          path,
+          cacheControl,
+          encoding,
+          immutable: /\bimmutable\b/i.test(cacheControl ?? ''),
+          compressed: /\b(?:br|gzip|zstd)\b/i.test(encoding ?? ''),
+        } satisfies AssetPerf,
+      }
     }),
   )
-  for (const { path, type, right, status } of arrivals) {
+  const assetPerfs: AssetPerf[] = []
+  for (const { path, type, right, status, perf } of arrivals) {
     if (!right) throw new Failure(`${path} arrived with ${status} and ${type}`)
     lines.push(`${host}: ${path} arrives as ${type}`)
+    assetPerfs.push(perf)
   }
+  return assetPerfs
+}
+
+/** One attempt: the lines of what passed and live-perf timings, or a `Failure`
+ * with what went wrong and what came. */
+async function checkOnce(
+  fetch: Fetch,
+  host: string,
+  mark: string,
+  now: () => number,
+) {
+  const base = `https://${host}/`
+  const lines: string[] = []
+
+  const { html, pageType, coldTtfbMs, warmTtfbMs } = await checkPage(
+    fetch,
+    base,
+    mark,
+    now,
+  )
+  lines.push(`${host}: / arrives as ${pageType}`)
+  const assetPerfs = await checkAssets(fetch, host, html, lines)
 
   const health = await fetch(`${base}saude`, {
     ...NO_CACHE,
@@ -118,7 +191,17 @@ async function checkOnce(fetch: Fetch, host: string, mark: string) {
     )
   lines.push(`${host}: ${http} leads to ${https}`)
 
-  return lines
+  const immutableCount = assetPerfs.filter((a) => a.immutable).length
+  const compressedCount = assetPerfs.filter((a) => a.compressed).length
+  lines.push(`${host}: TTFB cold ${coldTtfbMs} ms, warm ${warmTtfbMs} ms`)
+  lines.push(
+    `${host}: assets ${assetPerfs.length} (${immutableCount}/${assetPerfs.length} immutable cache, ${compressedCount}/${assetPerfs.length} compressed)`,
+  )
+
+  return {
+    lines,
+    perf: { coldTtfbMs, warmTtfbMs, assets: assetPerfs } satisfies LivePerf,
+  }
 }
 
 /** Checks the host, trying again every `intervalMs` until `deadlineMs`: the
@@ -137,7 +220,8 @@ export async function checkLive({
   for (;;) {
     attempts++
     try {
-      return { ok: true, lines: await checkOnce(get, host, mark) }
+      const { lines, perf } = await checkOnce(get, host, mark, now)
+      return { ok: true, lines, perf }
     } catch (error) {
       const reason =
         error instanceof Failure
@@ -153,6 +237,21 @@ export async function checkLive({
   }
 }
 
+export function formatLivePerfSummary(host: string, perf: LivePerf): string {
+  const immutableCount = perf.assets.filter((a) => a.immutable).length
+  const compressedCount = perf.assets.filter((a) => a.compressed).length
+  return [
+    `### Live perf (${host})`,
+    '',
+    '| Metric | Value |',
+    '| --- | ---: |',
+    `| Cold TTFB (\`/\`) | ${perf.coldTtfbMs} ms |`,
+    `| Warm TTFB (\`/\`) | ${perf.warmTtfbMs} ms |`,
+    `| Assets with \`immutable\` cache | ${immutableCount}/${perf.assets.length} |`,
+    `| Assets compressed (\`br\`/\`gzip\`/\`zstd\`) | ${compressedCount}/${perf.assets.length} |`,
+  ].join('\n')
+}
+
 if (import.meta.main) {
   const [host, mark] = process.argv.slice(2)
   if (!host || !mark) {
@@ -163,8 +262,15 @@ if (import.meta.main) {
   const r = await stopwatch(say).step('Outside check', () =>
     checkLive({ host, mark }),
   )
-  if (r.ok) for (const line of r.lines) say(line)
-  else {
+  if (r.ok) {
+    for (const line of r.lines) say(line)
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      appendFileSync(
+        process.env.GITHUB_STEP_SUMMARY,
+        `${formatLivePerfSummary(host, r.perf)}\n\n`,
+      )
+    }
+  } else {
     console.error(`::error title=Site live::${r.reason}`)
     process.exit(1)
   }

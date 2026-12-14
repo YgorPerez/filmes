@@ -2,8 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from './button'
 import { TextField } from './field'
 import { cx } from './cx'
-import { FILTER_SHEET } from './filter-sheet.copy'
 import {
+  FILTER_SHEET,
   activeCount,
   clearGroup,
   cycle,

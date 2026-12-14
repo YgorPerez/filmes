@@ -8,7 +8,7 @@ import {
 } from '#/content/reaction-form'
 import { readReactions } from '#/content/reactions'
 import { readWatchedPage } from '#/content/watched-page'
-import { CommentModeration } from '#/ui/comment-moderation'
+import { CommentModeration } from '#/ui/comment-thread'
 import { ModerationNotice } from '#/ui/moderation-notice'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { WatchedScreen, WatchedSkeleton } from '#/ui/watched-page'

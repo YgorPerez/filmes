@@ -23,41 +23,39 @@ Vocabulário em `GLOSSARY.md`, em português, com o nome em código de cada term
 packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela nem de HTTP
   src/runtime/             Environment, Today, Run, EngineError e makeEngine (a borda que o app e o MCP chamam)
   src/sqlite/              o serviço Sqlite (leitura, escrita com BEGIN IMMEDIATE) e as funções SQL
-  src/rebuild/             `rebuild`: schema/NN_area.sql, steps/<etapa>.ts (listados em steps/index.ts) e schema/compact/, que roda depois das etapas
-  src/recommendation/      Candidatos, utilidade, ordem; signals/<caminho>.ts, constraints/<nome>.ts, panel/<régua>.ts
+  src/rebuild/             `rebuild`: schema/NN_area.sql, steps/<domínio>.ts (listados em steps/index.ts) e schema/compact/, que roda depois das etapas
+  src/recommendation/      Candidatos, utilidade, ordem; signals/<domínio>.ts, constraints/<domínio>.ts, panel/<régua>.ts
   src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
-  src/compat/              as regras de texto, número e ordem do motor antigo que a saída mantém
+  src/compat/              formatação, datas e valores tipados que preservam o fato_id e a ordem
   src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
-  src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<campo>.ts, vocabulário em config/request_reading.toml
+  src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<domínio>.ts, vocabulário em config/request_reading.toml
   src/stremio/             o add-on pessoal do Stremio: o link (só o hash do token), as Aberturas e as Perguntas do Stremio, os catálogos
   src/data/                o `DataStore`, a costura de todo dado de usuário (a pasta filmes-dados ou `users.sqlite`, ADR 0010), e as migrações de `users.sqlite` em users-schema/
-  src/stats/               Estatísticas: o período dá o conjunto de filmes (film-set.ts), cada seção é sections/<seção>.ts, listada em sections/index.ts; group/ dá as do grupo (#612)
+  src/stats/               Estatísticas: o período dá o conjunto de filmes (film-set.ts), seções em sections/<domínio>.ts, listada em sections/index.ts; group/ dá as do grupo (#612)
   src/<área>/              o resto: people, episodes (o histórico de Episódios vistos e o Progresso), households, sessions, billboard, catalog, sources, imports, export, evaluation, verify, consult, social (o Perfil e a regra de Visibilidade)
   test/                    Vitest pela costura de test/fixture.ts; o global-setup monta a fixture com o `rebuild` do motor
-    **/__snapshots__/      saídas inteiras gravadas do motor em Python antes de ele sair (test/expected.ts)
-    **/golden/             vetores de ouro (*.jsonl.gz) do Python, gravados uma vez
 packages/mcp-server/       o servidor MCP sobre o motor, sem transporte: createMcpServer({ engine, owner }), instructions.ts e tools/<nome>.ts, um por arquivo, listados em tools/index.ts
 frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o Cartaz
   scripts/                 deploy na VPS (deploy-plan.ts, vps.ts, db-publish.ts, db-pull.ts, anon-copy.ts com anonymize.ts, db-build.ts, db-rebuild.ts, data-store.ts, catalog-update.ts, model-tags.ts com a rubrica model-tags-rubric.md, embeddings.ts com o run.py da GPU em embeddings/, tag-labels.ts com a tag-labels-rubric.md, check-live.ts, prepare-vps.sh, deploy-wizard.sh, cutover-wizard.sh, cloudflare-wizard.sh e cloudflare.ts, a zona do Cloudflare; ADR 0006) e o login do MCP para o Claude Code (mcp-token.ts)
   lint/                    plugins locais do Oxlint, um por arquivo e com teste (rule-config.test.ts confere que cada um está ligado), e folders.ts, que confere esta árvore no `pnpm check`
   nginx/                   vhost, TLS, os IPs do Cloudflare (cloudflare-ips.conf), formato de log sem query e rotação que o deploy instala na VPS
   Dockerfile               a imagem: só o .output do build
-  .storybook/              o Storybook: uma história por peça de src/ui/ (<nome>.stories.tsx ao lado dela; ADR 0008)
+  .storybook/              o Storybook: histórias das primitivas de src/ui/ds/ (ADR 0008)
   src/ui/ds/                o sistema de design do redesenho ("Sala de cinema", DESIGN.md, ADR 0013): tokens.css e uma peça por arquivo; as telas mudam para ele ticket a ticket, e as que não mudaram seguem docs/design/locadora-de-bairro.md
-  lint/                    stories.ts, no pnpm check: peça de src/ui/ sem história falha
+  lint/                    stories.ts, no pnpm check: primitiva de src/ui/ds/ sem história falha
 config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json) e as Tags do modelo (model-tags.jsonl, ADR 0009), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por cima do config/ do repositório), dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/
 scripts/                   gancho de push (verify-push.ts, install-hooks.ts) e plano do CI (affected.ts)
 ```
 
-Cada ponto de extensão é um arquivo novo numa pasta (ferramenta MCP, etapa de carga, sinal, Restrição, régua do Painel, leitor da Leitura do pedido), listado no `index.ts` dela. Isso evita conflito entre tickets paralelos.
+Etapas de carga, sinais, Restrições, leitores e seções de Estatísticas ficam agrupados por domínio e listados no `index.ts` da pasta. Preserve a ordem de execução ao incluir um item. Ferramentas MCP e réguas do Painel continuam com um arquivo por item.
 
 ## Padrões de código
 
 O código é em inglês: nomes de arquivo e pasta, identificadores, comentários, mensagens de log, nomes das ferramentas do MCP. ADRs, issues, PRs e commits também. Um termo do domínio usa o nome em código do `GLOSSARY.md`; um termo que falta lá entra no glossário antes de virar identificador. Texto da interface, URLs, descrições das ferramentas, `instructions` do MCP e prosa continuam em PT-BR (ADR 0001).
 
 - **Testes só pelas costuras.** Motor: `useFixture()` (`packages/engine/test/fixture.ts`) dá uma cópia da fixture já construída e roda as operações públicas por `makeEngine`, a mesma borda do app e do MCP; nada de importar o interno de uma área. MCP: cliente do SDK sobre `InMemoryTransport`, com o motor de verdade (`packages/mcp-server/test/connect.ts`). Nenhum teste usa rede.
-- **Saída gravada.** Um snapshot em `__snapshots__/` que guarda uma saída inteira foi gravado do motor em Python enquanto o teste de paridade passava. Ele só muda com uma decisão de comportamento (abaixo); nunca rode `vitest -u` para fazer um teste passar. O Vitest do motor não grava snapshot fora do `-u` (`update: 'none'` em `packages/engine/vite.config.ts`): um snapshot que falta faz o teste falhar, também na sua máquina. Antes, um teste que estourava o tempo continuava rodando e gravava a saída dele no `.snap`, como segundo snapshot do teste seguinte. Decisão do agente de 2026-12-09 (#1205, mapa #1189).
+- **Saída do motor.** Verifique o comportamento por `makeEngine` com a fixture, usando exemplos curtos de ordem, Evidência e Força. Ao mexer no cálculo do `fato_id`, confira os IDs conhecidos e a estabilidade entre reconstruções (#1748).
 - **Fixture.** `tests/fixture/catalogo/<tabela>.csv` vai direto para a tabela de mesmo nome; coluna `fato_id` ausente é calculada do conteúdo da linha. O `LEIAME.md` da fixture diz quem deu Nota a quê; acrescente filmes com IDs novos em vez de mudar os existentes.
 - **Força** só sai da régua (`packages/engine/src/evidence/ruler.ts`), por regra fixa. Números que se calibram ficam em `config/weights.toml`.
 - **Fato** tem `fato_id` estável entre reconstruções, Fonte e data.
@@ -86,7 +84,7 @@ pnpm test:stories # cada história do Storybook no Chrome, no celular e no deskt
 pnpm storybook    # o Storybook na porta 6006
 ```
 
-Uma peça nova em `frontend/src/ui/` leva uma história no mesmo PR (`frontend/lint/stories.ts`). A história recebe os dados por props: de `@filmes/engine` e `#/platform/*` ela só importa tipos. O CI roda as histórias no job `stories`.
+Uma primitiva nova em `frontend/src/ui/ds/` leva uma história no mesmo PR (`frontend/lint/stories.ts`). A história recebe os dados por props: de `@filmes/engine` e `#/platform/*` ela só importa tipos. O CI roda as histórias no job `stories`.
 
 O e2e do app (Playwright) faz o build, sobe o app com um Google falso (`frontend/e2e/fake-google.ts`) e as Pessoas da fixture; o CI roda em dois jobs, `e2e 1/2` e `e2e 2/2` (o `--shard` do Playwright, cada um com o build dele; num PR de ticket com poucos specs, só o `e2e 1/1`). O projeto `mobile` roda só os testes com a tag `@layout` (`test('…', { tag: '@layout' }, …)`): os que dependem do layout do celular (as abas embaixo, uma folha, uma barra presa, o swipe, uma captura a 390). `E2E_ALL_MOBILE=1` roda o celular em todo teste. Um teste sem a tag que grava num dado que os dois projetos dividem continua com o `test.skip` de um projeto só, sempre o `desktop`. Decisão do Dono de 2026-12-09 (#1193, mapa #1189).
 
@@ -106,7 +104,7 @@ O gancho de push (`node scripts/install-hooks.ts`, uma vez por clone) confere as
 - Uma supressão nova (`oxlint-disable`, `@ts-expect-error`) leva o motivo no mesmo comentário e cabe no teto, que é zero.
 - **Um store num PR.** As suítes do motor e do MCP são dois projetos do Vitest, um por `DataStore`. O `sqlite`, o store da produção, roda a suíte inteira. O `git` roda só os testes do próprio store, listados em `GIT_STORE_TESTS` no `packages/engine/vite.config.ts`: a costura do `DataStore`, o store em git, o `data:import` e o `data:export`, o export da noite e o que só o git faz (`test/data/git-folder.test.ts`); no MCP, nenhum. Um teste novo sobre a pasta ou o repositório do filmes-dados vai para um arquivo dessa lista; todo o resto roda só no `sqlite`. `FILMES_TEST_STORES=all pnpm test` roda os dois projetos inteiros, como antes, e é o que a suíte da noite usa. Decisão do Dono de 2026-12-09 (#1191, mapa #1189).
 - **Peso do JavaScript.** O que o `__root.tsx` importa e o que cada rota deixa fora do componente (`validateSearch`, `beforeLoad`, `head`, `staticData`) vai no pedaço de entrada, carregado em toda página, `/entrar` também: ali, só módulos pequenos (o `OutsideShell` de `ui/outside-shell.tsx`, não o `AppShell`). O bundler divide por módulo, então um arquivo de `src/ui/` usado por muitas telas fica leve; o que pesa e só algumas usam fica em arquivo próprio (`film-lookup.tsx` fora do `person-parts.tsx`, `dj-panel-parts.tsx` fora do `dj-panel.tsx`), e o diálogo que só abre num toque entra com `lazy` (o QR em `session-qr-dialog.tsx`). O service worker guarda `/assets/*` e `/fonts/*` no cache da versão, no primeiro pedido. Decisão do agente de 2026-12-06 (#898, mapa #887).
-- **Troca de página.** Os links do app são `<a href>` simples, que funcionam sem JavaScript. Com ele, `ui/client-links.ts` manda o clique num link para uma página do app pelo router e lê a página antes: quando o dedo ou o mouse desce no link, quando o mouse para nele e, num link dentro de `<nav>` ou com `data-preload`, quando ele aparece na tela. Download, rota de servidor, outro site, `target` e `data-reload` ficam com o navegador. Enquanto a página não chega, o router mostra o esqueleto dela (`pendingComponent: pendingShape(...)`, de `ui/page-skeleton.tsx`); nada de spinner nem de "Carregando" na tela. Quem está logado fica no cliente do TanStack Query (`ownerQuery`), e cada pedido ao servidor procura o Dono uma vez só (`requestMemo`). Um post por `useFetchForm` esvazia o que o router e o Query guardam. Decisão do agente de 2026-12-07 (#995, mapa #985).
+- **Troca de página.** O `AppLink` usa o `Link` do TanStack Router e antecipa a leitura quando há intenção de abrir a página. Downloads, rotas de servidor, outros sites, `target` e `data-reload` ficam com o navegador. Enquanto a página não chega, o router mostra o esqueleto dela (`pendingComponent: pendingShape(...)`, de `ui/page-skeleton.tsx`); nada de spinner nem de "Carregando" na tela. Quem está logado fica no cliente do TanStack Query (`ownerQuery`), e cada pedido ao servidor procura o Dono uma vez só (`requestMemo`). Uma mutação por `useMutationSubmit` esvazia o que o router e o Query guardam. Decisão do agente de 2026-12-07 (#995, mapa #985).
 
 ## Rodar o motor
 

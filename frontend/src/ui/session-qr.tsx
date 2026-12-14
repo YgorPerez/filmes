@@ -1,8 +1,9 @@
+import { AppLink } from './ds/button'
 import { lazy, Suspense } from 'react'
-import { useHydrated } from './kit/fetch-form'
-import { KitIcon as Icon } from './kit/icon'
+import { useHydrated } from './mutation-submit'
+import { InlineIcon as Icon } from './ds/icons'
 import { buttonVariants } from './session-actions'
-import { SESSION_QR } from './session-link.copy'
+import { SESSION_QR } from './session-names'
 
 // The way in to an open Session from the Cartaz's head (#396, #1037): one
 // "Chamar" (#1509), in the Session's ⋯ since #1533, that opens the Link da Sessão as a QR code, full
@@ -40,9 +41,9 @@ export function CallTrigger({
   )
   if (!hydrated)
     return (
-      <a href={url} className={className}>
+      <AppLink href={url} className={className}>
         {label}
-      </a>
+      </AppLink>
     )
   return (
     <button

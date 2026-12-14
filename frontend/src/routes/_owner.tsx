@@ -4,11 +4,11 @@ import {
   redirect,
   useLocation,
 } from '@tanstack/react-router'
-import { readSearchCovers } from '#/content/film-covers'
-import { readPushAlert } from '#/content/operations'
+import { readSearchCovers } from '#/content/film-page'
+import { pushAlertQuery, readPushAlert } from '#/content/operations'
 import { tabPath } from '#/content/paths'
 import { NotFound } from '#/ui/lost'
-import { SearchCoversProvider } from '#/ui/kit/search-covers'
+import { SearchCoversProvider } from '#/ui/search-items'
 import { AppShell } from '#/ui/shell'
 
 // The Dono gate for the pages: every route under `_owner/` needs a Dono
@@ -30,7 +30,12 @@ export const Route = createFileRoute('/_owner')({
       })
     return { owner }
   },
-  loader: ({ context }) => (context.owner.admin ? readPushAlert() : null),
+  loader: ({ context }) =>
+    context.owner.admin
+      ? context.queryClient
+        ? context.queryClient.ensureQueryData(pushAlertQuery)
+        : readPushAlert()
+      : null,
   component: OwnerLayout,
   notFoundComponent: OwnerNotFound,
 })

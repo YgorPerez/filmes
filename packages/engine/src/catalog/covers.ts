@@ -8,7 +8,6 @@
 
 import { Effect } from 'effect'
 import type { Run } from '../runtime/Run.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import { Tmdb } from '../sources/Tmdb.ts'
 
 export interface CoversRequest {
@@ -22,14 +21,14 @@ export const filmCovers = (
 ): Effect.Effect<Record<string, string | null>, never, Tmdb | Run> =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
-    const pairs = yield* Effect.forEach(
-      request.films,
-      (id) =>
-        tmdb.card(id).pipe(
-          Effect.map((card) => [id, card.poster] as const),
-          Effect.orElseSucceed(() => [id, null] as const),
+    const cards = yield* tmdb
+      .cards(request.films)
+      .pipe(
+        Effect.orElseSucceed(
+          () => new Map<string, { readonly poster: string | null }>(),
         ),
-      { concurrency: ON_DEMAND_CONCURRENCY },
+      )
+    return Object.fromEntries(
+      request.films.map((id) => [id, cards.get(id)?.poster ?? null]),
     )
-    return Object.fromEntries(pairs)
   })

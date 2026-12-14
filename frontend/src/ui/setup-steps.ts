@@ -1,3 +1,50 @@
+import type { ImportSource } from '#/content/imports-search'
+import type { GallerySearch } from '#/content/gallery-search'
+
+// "Traga o seu gosto" (#1512) and, for another Pessoa, "Traga o gosto de
+// João" (#1538): every source the import reads.
+
+export const BRING_TASTE = {
+  title: (name: string, self: boolean) =>
+    self ? 'Traga o seu gosto' : `Traga o gosto de ${name}`,
+  text: (name: string, self: boolean) =>
+    self
+      ? 'Traga as notas e os filmes que você já viu de outro site: cada um entra direto no seu gosto.'
+      : `Traga as notas e os filmes que ${name} já viu de outro site: cada um entra direto no gosto de ${name}.`,
+  sources: (self: boolean) =>
+    ({
+      letterboxd: { name: 'Letterboxd', hint: 'o perfil ou o ZIP do export' },
+      trakt: { name: 'Trakt', hint: 'a conta, o perfil ou o ZIP' },
+      imdb: {
+        name: 'IMDb',
+        hint: self ? 'o CSV das suas notas' : 'o CSV das notas',
+      },
+      netflix: { name: 'Netflix', hint: 'o histórico de um perfil' },
+      tvtime: {
+        name: 'TV Time',
+        hint: self ? 'o backup que você guardou' : 'o backup guardado',
+      },
+      simkl: { name: 'Simkl', hint: 'o ZIP do export' },
+      csv: { name: 'Outro CSV', hint: 'uma planilha de qualquer lugar' },
+    }) satisfies Record<ImportSource, { name: string; hint: string }>,
+  sourcesLabel: 'De onde trazer',
+  /** On Avaliar, the folded line over the sources (#1596). */
+  fold: 'Trazer de outro site',
+  /** On the home, under the sources: the rating mode is the button below. */
+  orRate: 'Não usa nenhum desses? Dê nota ao que você já viu.',
+  /** On Avaliar, above the grid. */
+  orRateBelow: (name: string, self: boolean) =>
+    self
+      ? 'Não usa nenhum desses? Dê nota abaixo ao que você já viu.'
+      : `Não usa nenhum desses? Dê nota abaixo ao que ${name} já viu.`,
+  /** Once she has a Nota or an import: one discreet line. */
+  line: (name: string, self: boolean) =>
+    self
+      ? 'Usa outro site de filmes? Dá para trazer o seu histórico de lá.'
+      : `${name} usa outro site de filmes? Dá para trazer o histórico de lá.`,
+  lineLink: 'Importar',
+} as const
+
 // Where each step of the setup guide stands, for the home (`home-parts.tsx`)
 // and Meu gosto (`my-start.tsx`). Code, not a component: it stays out of the
 // component files, as Fast Refresh needs.
@@ -49,3 +96,231 @@ export const isFirstVisit = (setup: Setup) =>
 /** A step she skipped and has not done: Meu gosto resumes it from here
  * once the home has no guide. */
 export const isSkipped = (step: Step) => stateOf(step) === 'skipped'
+
+const WEEKDAYS = [
+  'Domingo',
+  'Segunda',
+  'Terça',
+  'Quarta',
+  'Quinta',
+  'Sexta',
+  'Sábado',
+]
+const MONTHS = [
+  'jan',
+  'fev',
+  'mar',
+  'abr',
+  'mai',
+  'jun',
+  'jul',
+  'ago',
+  'set',
+  'out',
+  'nov',
+  'dez',
+]
+
+const DAY_MS = 86_400_000
+
+/** The UTC midnight of "2026-11-21"; null when it is not a date. */
+const utc = (iso: string) => {
+  const [year, month, date] = iso.split('-').map(Number)
+  if (!year || !month || !date) return null
+  const when = Date.UTC(year, month - 1, date)
+  return Number.isNaN(when) ? null : when
+}
+
+/** The Sessão's day from today: "Hoje", "Ontem", the weekday alone within
+ * the week ("Sexta"), then "Sexta, 21 nov". Without today, the last; the
+ * date itself when it is not one. */
+const day = (iso: string, today: string | null) => {
+  const when = utc(iso)
+  if (when === null) return iso
+  const now = today === null ? null : utc(today)
+  const ago = now === null ? null : Math.round((now - when) / DAY_MS)
+  const date = new Date(when)
+  const weekday = WEEKDAYS[date.getUTCDay()] ?? ''
+  if (ago === 0) return 'Hoje'
+  if (ago === 1) return 'Ontem'
+  if (ago !== null && ago > 1 && ago < 7) return weekday
+  return `${weekday}, ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`
+}
+
+/** "Você e Teo", "Você, Teo e Ana". */
+const together = (names: readonly string[]) =>
+  names.length < 2
+    ? (names[0] ?? '')
+    : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
+
+export const HOME = {
+  request: 'Pedir filme',
+  /** With tonight's Sessão on the page (#1417). */
+  requestAnother: 'Pedir outra lista',
+  ask: {
+    title: 'O que vai ser hoje?',
+    lead: 'Saem 5 filmes, cada um com o motivo de quem está na sala gostar dele.',
+  },
+  guide: {
+    title: 'Para começar',
+    firstPayoff:
+      'Comece pelos filmes que você já viu: com as suas notas, cada filme que o filmes sugerir vem com o seu motivo.',
+    state: { done: 'feito', skipped: 'pulado', pending: 'falta fazer' },
+    skip: 'Pular',
+    skipping: 'Pulando…',
+    skipLabel: (name: string) => `Pular: ${name}`,
+    resume: 'Retomar',
+    close: 'Fechar',
+    quick: 'Leva uns 2 minutos.',
+    /** The one count and goal every screen says (#923). */
+    counter: (n: number, goal: number) => `${Math.min(n, goal)} de ${goal}`,
+    counterLabel: (n: number, goal: number) =>
+      `${Math.min(n, goal)} de ${goal} Notas`,
+    copied: 'Copiado',
+    pasteIt: 'Copiado. Cole no Claude, em Conectores.',
+    copyAddress: 'Copiar endereço',
+    copyFailed: 'Não deu para copiar. Selecione o endereço e copie.',
+    steps: {
+      taste: {
+        name: 'Meu gosto',
+        title: 'Meu gosto: dê notas ou importe',
+        text: 'Dê nota a filmes que você já viu, ou traga as suas notas do Letterboxd, do Trakt, do IMDb ou do Simkl.',
+        rate: 'Dar notas',
+        ratingMode: 'Avaliar o que já vi',
+        import: 'Importar',
+        /** The first visit's step, after her name (#1512). */
+        bring: {
+          title: BRING_TASTE.title('', true),
+          text: BRING_TASTE.text('', true),
+        },
+      },
+      connector: {
+        name: 'Conector no Claude',
+        title: 'Conector no Claude',
+        text: 'Para pedir filme conversando com o Claude, também no celular.',
+      },
+    } satisfies Record<
+      GuideStep['step'],
+      { name: string; title: string; text: string; [action: string]: unknown }
+    >,
+    how: [
+      'Abra o claude.ai no navegador (ou o app do computador) e vá em Configurações, Conectores.',
+      'Escolha Adicionar conector personalizado e cole o endereço.',
+      'Entre com a sua conta Google. Depois o conector aparece também no app do Claude no celular.',
+    ],
+    auto: 'Este passo se marca sozinho quando o Claude entrar com o seu e-mail.',
+  },
+  latest: {
+    title: 'Última Sessão',
+    /** Its title on the night it was opened: nothing to tell yet (#936). */
+    tonight: 'Sessão de hoje',
+    when: (date: string, today: string | null, names: readonly string[]) =>
+      `${day(date, today)} · ${together(names)}`,
+    you: 'Você',
+    films: 'Filmes da Sessão',
+    open: 'Falta contar como foi',
+    openText: 'Viram algum? Conte qual e o que cada um achou.',
+    feedback: 'Contar como foi',
+    chosen: (title: string | null) =>
+      title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
+    nothing: 'Não viram nada',
+    back: 'Voltar para a Sessão',
+    /** The counted Sessão's way to its page (#1459). */
+    see: 'Ver a Sessão',
+    /** The counted Sessão's lines, one per Presente (#1459). */
+    reactions: 'O que cada um achou',
+    again: 'Refazer com:',
+    againWhat: (names: readonly string[], constraints: readonly string[]) =>
+      [together(names), ...constraints].join(', '),
+    none: 'Sua primeira Sessão aparece aqui.',
+  },
+} as const
+
+export const SHELVES = {
+  loading: 'Separando os filmes…',
+  /** Why the home has no shelf yet (#1042): her Notas, toward the one
+   * goal of `[rating_percentile] min_ratings` (#923). */
+  fewTitle: 'Suas Prateleiras',
+  few: (ratings: number | null, needed: number | null) =>
+    needed === null
+      ? 'As Prateleiras com filmes para você aparecem quando você der mais Notas.'
+      : ratings === null || ratings >= needed
+        ? `As Prateleiras com filmes para você aparecem com ${needed} Notas suas.`
+        : `As Prateleiras com filmes para você aparecem com ${needed} Notas suas. Faltam ${needed - ratings}.`,
+  rate: 'Dar notas',
+  /** Without the script the streamed shelves never show (#1280): the
+   * home again, with them drawn by the server. */
+  noScript: 'Sem JavaScript, as Prateleiras chegam numa página só.',
+  noScriptLink: 'Ver as Prateleiras',
+  /** No shelf came, though she has Notas enough: the engine could not
+   * rank them now (the log says why). */
+  none: 'As Prateleiras não vieram agora. Tente de novo daqui a pouco.',
+  /** The way to a shelf's own page (#1479): beside the arrows, and the
+   * card the row ends in. */
+  seeAll: 'Ver todos',
+  seeAllLabel: (title: string) => `Ver todos de ${title}`,
+  seeAllCount: (total: number) => `${total} filmes`,
+  /** For the screen reader while the row brings more. */
+  loadingMore: 'Trazendo mais filmes…',
+}
+
+/** The shelf's own page (#1479). */
+export const SHELF_PAGE = {
+  back: 'Hoje',
+  lead: (total: number) =>
+    total === 1
+      ? '1 filme, na ordem do seu gosto.'
+      : `${total} filmes, na ordem do seu gosto.`,
+  grid: (title: string) => `Filmes de ${title}`,
+  pages: {
+    more: 'Mais filmes',
+    loading: 'Trazendo mais filmes…',
+    failed: 'Não deu para trazer mais filmes.',
+    retry: 'Tentar de novo',
+  },
+  unknown: {
+    title: 'Esta Prateleira não está aqui hoje',
+    lead: 'As Prateleiras de Clima mudam com as suas Sessões. As de hoje estão em Hoje.',
+    home: 'Ver as Prateleiras',
+  },
+}
+
+/** "domingo", "ontem", "sexta, 21 nov": the day inside a sentence, where
+ * Portuguese writes it in lower case (#1298). */
+const midDay = (date: string, today: string | null) => {
+  const said = day(date, today)
+  return said.charAt(0).toLowerCase() + said.slice(1)
+}
+
+export const STALE_SESSIONS = {
+  label: 'Sessões para contar',
+  title: (film: string | null, date: string, today: string | null) =>
+    `Como foi ${film ?? `a Sessão de ${midDay(date, today)}`}?`,
+  text: 'Viram algum filme? Contar ajuda a acertar nas próximas. Se não viram, a Sessão sai, e o gosto que ela gravou fica.',
+  feedback: 'Contar como foi',
+  nothing: 'Não vimos nada: excluir a Sessão',
+  deleting: 'Excluindo…',
+  /** Pedir filme's thin line (#1655): Hoje has the cards. */
+  line: {
+    count: (n: number) => `${n} Sessões para contar.`,
+    tell: 'Contar',
+    all: 'Ver',
+  },
+} as const
+
+// The Galeria's editorial shelves (#658): each a label and the filters it
+// opens the Galeria with. The Galeria's row (`gallery-shelves.tsx`) and
+// Explorar's landing (#992) list them.
+
+/** The shelves, in the row's order; the top rated's label says its size
+ * (`top`). Explorar's landing lists them too (#992). */
+export const shelvesOf = (top: string) =>
+  [
+    { label: 'Palma de Ouro', search: { premio: 'Q179808' } },
+    { label: 'Criterion', search: { curadoria: 'Q1204187' } },
+    { label: 'Oscar de melhor filme', search: { premio: 'Q102427' } },
+    { label: top, search: { maior_nota: 'sim', ordem: 'nota' } },
+  ] as const satisfies ReadonlyArray<{
+    label: string
+    search: GallerySearch
+  }>

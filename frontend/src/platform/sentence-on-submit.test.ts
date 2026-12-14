@@ -1,3 +1,5 @@
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 // Recomendar reads the sentence of Nova Sessão (#1071): a sentence "Ler"
 // did not read goes into the request, under what the Dono set, and the
 // Cartaz's note says what it read.
@@ -33,13 +35,12 @@ async function recommend(fixture: Fixture, fields: [string, string][]) {
     exitCode: 0,
     output: { id: '2026-11-20-bruno', warnings: [] },
   }))
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
   const notes = new Notes()
   const response = await sessionRequestAction(
-    new Request(`${ORIGIN}/sessoes/nova/enviar`, {
-      method: 'POST',
-      body,
+    command(requestInput, {
+      fields: body,
       headers: { origin: ORIGIN },
     }),
     BRUNO,
@@ -47,7 +48,7 @@ async function recommend(fixture: Fixture, fields: [string, string][]) {
     notes,
     ORIGIN,
   )
-  const location = response.headers.get('Location') ?? ''
+  const location = response.to ?? ''
   const token = new URL(location, ORIGIN).searchParams.get('nota')
   return {
     asked: open.mock.calls[0]?.[0],

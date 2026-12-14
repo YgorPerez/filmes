@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The swipe in progress kept across a reload (#967).
 import { afterEach, expect, it, vi } from 'vite-plus/test'
-import { draftKey, readDraft, writeDraft } from './vote-draft'
+import { draftKey, readDraft, writeDraft } from './vote-refill'
 
 afterEach(() => {
   localStorage.clear()

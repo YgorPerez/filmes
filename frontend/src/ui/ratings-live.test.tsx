@@ -16,7 +16,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { isRatingRefusal, writtenCount } from '#/content/rating-form'
 import { RatingScreen } from './ratings'
-import { RATINGS } from './ratings.copy'
+import { RATINGS } from './rating-draft'
 
 const film = (id: string, title: string, year: number) => ({
   id,
@@ -115,7 +115,6 @@ it('writes the Notas by fetch, and the draft lets them go', async () => {
   expect(screen.queryByRole('region', { name: RATINGS.bar })).toBeNull()
   expect(scrolled).toHaveBeenCalled()
   const [, init] = answered.mock.calls[0] ?? []
-  expect(new Headers(init?.headers).get('x-filmes-fetch')).toBe('1')
   expect((init?.body as FormData | undefined)?.get('nota.tt9000601')).toBe('8')
 })
 

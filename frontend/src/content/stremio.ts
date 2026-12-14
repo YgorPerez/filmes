@@ -1,3 +1,4 @@
+import type { StremioFormInput } from '#/content/people-inputs'
 // The Stremio add-on (#698), as the pages and the server share it: the
 // add-on's address from a token, the form that connects, disconnects and
 // answers a Pergunta do Stremio, and where each answer goes back. Nothing
@@ -8,7 +9,7 @@
 // never sends back, so no server log sees it; the page reads it and puts
 // the fragment back to `#stremio`.
 
-import { field, oneOf, within } from './form-fields'
+import { oneOf, within } from './form-fields'
 
 /** The add-on's manifest on this site. */
 export const stremioManifest = (origin: string, token: string) =>
@@ -57,17 +58,18 @@ export type StremioFormAction =
   | { kind: 'answer'; film: string; rating: number | null; back: Back }
 
 /** The form as an action; null for one the page does not send. */
-export function parseStremioAction(form: FormData): StremioFormAction | null {
-  const kind = form.get('acao')
+export function parseStremioAction(
+  form: StremioFormInput,
+): StremioFormAction | null {
+  const kind = form.action
   if (kind === 'conectar') return { kind: 'connect' }
   if (kind === 'desconectar') return { kind: 'disconnect' }
   if (kind !== 'responder') return null
-  const film = field(form, 'filme')
+  const film = form.film?.trim() || undefined
   if (film === undefined || !/^tt\d+$/.test(film)) return null
-  const back = oneOf(BACKS, field(form, 'voltar')) ?? 'pagina'
-  if (form.get('nao-vi') === 'sim')
-    return { kind: 'answer', film, rating: null, back }
-  const rating = Number(field(form, 'nota'))
+  const back = oneOf(BACKS, form.back?.trim() || undefined) ?? 'pagina'
+  if (form.unseen === 'sim') return { kind: 'answer', film, rating: null, back }
+  const rating = Number(form.rating?.trim() || undefined)
   if (!Number.isInteger(rating) || rating < 1 || rating > 10) return null
   return { kind: 'answer', film, rating, back }
 }

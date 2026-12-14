@@ -1,29 +1,53 @@
+import { controlValues } from './control-values'
 import {
-  useCallback,
+  type RefObject,
   useEffect,
-  useEffectEvent,
-  useId,
   useRef,
   useState,
+  useCallback,
+  useEffectEvent,
+  useId,
   type FormEvent,
   type ReactNode,
 } from 'react'
-import type { StaleSession } from '@filmes/engine'
 import {
+  PRESENT_CHILD,
+  PRESENT_CHILD_SHOWN,
   DEFAULT_SERIES_ORDER_CHOICE,
-  isSessionRequestRefusal,
   RULE_CHOICES,
   SERIES_ORDER_CHOICES,
   READ_SENTENCE,
   draftOf,
   readSessionContext,
-  PRESENT_CHILD_SHOWN,
   UNSEEN_SHOWN,
   type SessionRequestForm,
-  type SessionRequestRefusal,
 } from '#/content/session-request'
+import { Option, MarkText, OptionHint } from './ds/option'
+import {
+  SelectField,
+  Alert,
+  PostFailed,
+  Item,
+  Submit,
+  ActionTextField,
+} from './person-parts'
+import {
+  type ChildPerson,
+  youngestPresent,
+  type YoungestChild,
+  useRequestDraftRestore,
+  useSavedRequestDraft,
+} from './new-session-draft'
+import {
+  isSessionRequestRefusal,
+  type SessionRequestRefusal,
+} from '#/content/session-edit'
+import { AppLink } from './ds/button'
+import { sessionRequestSubmit } from '#/content/session-mutations'
+import { MutationForm } from '#/ui/post-form'
+import type { StaleSession } from '@filmes/engine'
 import { similarParam } from '#/content/catalog-search'
-import { fillFromHousehold } from '#/content/household-fill'
+import { fillFromHousehold } from '#/content/household-form'
 import type { SearchAnswer } from '#/platform/catalog-search'
 import type { OnlyOursChoice } from '#/platform/only-ours'
 import type { FormFilled } from '#/platform/notes'
@@ -56,11 +80,27 @@ import {
   presentOf,
   requestOf,
   type NightExtras,
+  ORIGIN_GROUPS,
+  STEPS,
+  refusalStep,
+  stepLines,
+  isStepScreen,
+  type StepScreenId,
 } from './request-summary'
-import { MoodStep } from './mood-step'
-import { CHOICE_TITLE, Kind } from './request-choices'
+import {
+  MoodStep,
+  CHOICE_TITLE,
+  Kind,
+  StepBack,
+  StepNav,
+  StepScreen,
+  StepSummary,
+  usePrepareOnSummary,
+  useStepFlow,
+  type StepFlow,
+} from './request-steps'
 import { chipMoods } from './dj-panel-moods'
-import { REQUEST_STEPS } from './request-steps.copy'
+import { REQUEST_STEPS, stepEnter } from './request-step-events'
 import {
   ExactYears,
   Duration,
@@ -73,63 +113,25 @@ import {
   Popularity,
   Triggers,
 } from './request-fields'
-export {
-  Duration,
-  ListCount,
-  ListsOnly,
-  MinDuration,
-  OfferTypes,
-  OriginExtras,
-  PanelSliders,
-  Popularity,
-  Triggers,
-} from './request-fields'
-import {
-  ORIGIN_GROUPS,
-  STEPS,
-  refusalStep,
-  stepLines,
-  isStepScreen,
-  type StepScreenId,
-} from './request-step-lines'
-import {
-  StepBack,
-  StepNav,
-  StepScreen,
-  StepSummary,
-  usePrepareOnSummary,
-  useStepFlow,
-  type StepFlow,
-} from './request-steps'
-import { stepEnter } from './request-step-events'
 import { SeedGrid, useSeedGrid } from './seed-grid'
-import { startingTags, tagsSummary } from './tag-chips'
+import { startingTags, tagsSummary, TAG_PICKER } from './tag-chips'
 import { TagPicker } from './tag-picker'
-import { TAG_PICKER } from './tag-picker.copy'
 import { HouseholdChips } from './household-chips'
 import { SessionFrame } from './session-frame'
 import { OnlyOurs } from './only-ours'
 import { oursOpen } from './only-ours-open'
 import { SaveProgram } from './programs'
-import { PROGRAMS } from './programs.copy'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { askPhoneSwipe } from './phone-ask'
-import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { MarkText, Option, OptionHint } from './kit/option'
-import { CHOICE_PILL } from './kit/choice-pill'
-import { PresentChild } from './present-child'
-import { type YoungestChild, youngestPresent } from './youngest-present'
-import { KitIcon as Icon } from './kit/icon'
-import { buttonVariants } from './session-actions'
-import { AttendeeOptions, type PersonAdded } from './session-attendees'
+import { PROGRAMS, buttonVariants, SESSIONS, spoken } from './session-actions'
 import {
-  Alert,
-  PostFailed,
-  Item,
-  SelectField,
-  Submit,
-  ActionTextField,
-} from './person-parts'
+  useMutationSubmit,
+  useHydrated,
+  refusalOn,
+  useRefusalInPlace,
+} from './mutation-submit'
+import { askPhoneSwipe } from './phone-turns'
+import { CHOICE_PILL } from './ds/choice-pill'
+import { InlineIcon } from './ds/icons'
+import { AttendeeOptions, type PersonAdded } from './session-link'
 import {
   ChosenFilms,
   PickFilm,
@@ -138,12 +140,10 @@ import {
 } from './film-lookup'
 import { listSizeOf, withListSize } from './discovery-steps'
 import { StepCount } from './live-count'
-import { movedSteps, presetSummary } from './preset-summary'
-import { presetHolds } from './preset-holds'
-import { SESSIONS, spoken } from './sessions.copy'
+import { movedSteps, presetSummary, presetHolds } from './preset-summary'
 import { sessionListState } from './session-list-state'
 import { StaleLine } from './stale-line'
-import { BusyLabel } from './kit/busy-label'
+import { BusyLabel } from './ds/busy-label'
 import {
   clearRequestDraft,
   controlsOf,
@@ -152,10 +152,133 @@ import {
   saveRequestDraft,
   storedRequestDraft,
 } from './request-draft'
-import {
-  useRequestDraftRestore,
-  useSavedRequestDraft,
-} from './new-session-draft'
+
+// "Por causa de" (#1116): the child Restrição a child among the Presentes
+// turns on, which the Dono may turn off for the night.
+
+const PRESENT_CHILD_COPY = {
+  /** The box: "Criança de 9 anos", or with a baby, only free films. */
+  label: (age: number) =>
+    age === 0 ? 'Com criança: só filmes livres' : `Criança de ${age} anos`,
+  because: (name: string) =>
+    `por causa de ${name}. Desmarque para hoje não ter limite de idade.`,
+  /** Why the age is one less than this year's birthday gives (#1212). */
+  born: (year: number, age: number) =>
+    `Nasceu em ${year}: conta ${age} anos até o fim do ano.`,
+  /** The Restrições' select while the box shows (#1212). */
+  select: {
+    label: 'Criança',
+    other: 'Outra idade',
+    otherHint: (name: string) => `no lugar da de ${name}`,
+    boxAge: 'a da caixa de cima',
+  },
+} as const
+
+// "Por causa de" (#1116): when a Presente marked on the form is a child
+// (her age is on her Pessoa), the child Restrição comes checked for the
+// youngest one, with her name; unchecked, the night has no age limit
+// (`child: false`). It follows the form's `presentes` boxes as the Dono
+// marks them; before the JavaScript, the ones the page came with.
+
+/** The Presentes the form around `anchor` has marked, as the Dono marks
+ * them; `selected` before the JavaScript. */
+function useMarkedPresentes(
+  anchor: RefObject<HTMLElement | null>,
+  selected: readonly string[],
+) {
+  const [present, setPresent] = useState(selected)
+  useEffect(() => {
+    const form = anchor.current?.closest('form')
+    if (!form) return
+    const read = () => {
+      const now = new FormData(form).getAll('presentes').map(String)
+      setPresent((before) => (before.join() === now.join() ? before : now))
+    }
+    read()
+    form.addEventListener('change', read)
+    return () => form.removeEventListener('change', read)
+  }, [anchor])
+  return present
+}
+
+export function PresentChild({
+  people,
+  selected,
+  off = false,
+}: {
+  people: readonly ChildPerson[]
+  /** The Presentes the form starts with. */
+  selected: readonly string[]
+  /** The night had it off (`child: false`): the box starts unchecked. */
+  off?: boolean
+}) {
+  const anchor = useRef<HTMLDivElement>(null)
+  const present = useMarkedPresentes(anchor, selected)
+  const youngest = youngestPresent(people, present)
+  return (
+    <div ref={anchor} className="flex flex-col gap-xs empty:hidden">
+      {youngest && (
+        <>
+          <div ref={controlValues({ [PRESENT_CHILD_SHOWN]: 'sim' })}>
+            <Option
+              key={youngest.age}
+              name={PRESENT_CHILD}
+              value={String(youngest.age)}
+              defaultChecked={!off}
+            >
+              {PRESENT_CHILD_COPY.label(youngest.age)}
+            </Option>
+          </div>
+          <p className="text-caption text-fg-2">
+            {PRESENT_CHILD_COPY.because(youngest.name)}
+          </p>
+          {youngest.birthYear !== undefined && youngest.age !== 0 && (
+            <p className="text-caption text-fg-2">
+              {PRESENT_CHILD_COPY.born(youngest.birthYear, youngest.age)}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The Restrições' "Criança" (#1212): with the "por causa de" box on the
+ * form it is not a second child control but another age in place of the
+ * box's, which still wins over it (#1116), and its empty choice is the
+ * box's. */
+export function ChildSelect({
+  people,
+  selected,
+  options,
+  defaultValue,
+}: {
+  people: readonly ChildPerson[]
+  selected: readonly string[]
+  options: readonly { value: string; label: string }[]
+  defaultValue: string
+}) {
+  const anchor = useRef<HTMLDivElement>(null)
+  const youngest = youngestPresent(people, useMarkedPresentes(anchor, selected))
+  const copy = PRESENT_CHILD_COPY.select
+  return (
+    <div ref={anchor} className="contents">
+      <SelectField
+        name="crianca"
+        label={youngest === null ? copy.label : copy.other}
+        {...(youngest !== null && { hint: copy.otherHint(youngest.name) })}
+        options={
+          youngest === null
+            ? options
+            : options.map((o) =>
+                o.value === '' ? { value: '', label: copy.boxAge } : o,
+              )
+        }
+        defaultValue={defaultValue}
+      />
+    </div>
+  )
+}
 
 // --- "Em uma frase" ------------------------------------------------------------
 //
@@ -275,12 +398,12 @@ function ReadingSaid({
       {missing.map((a) => (
         <p key={a.words} className="text-caption">
           {said.missing(a.words)}{' '}
-          <a
+          <AppLink
             href={`/sessoes/nova?${new URLSearchParams({ buscar: a.words }).toString()}`}
             className="font-semibold text-fg"
           >
             {said.missingSearch}
-          </a>
+          </AppLink>
         </p>
       ))}
       {films.map((a) => (
@@ -312,7 +435,10 @@ function Sentence({
 }) {
   const { form } = SESSIONS
   return (
-    <div className="flex flex-col gap-lg">
+    <div
+      ref={controlValues({ [READ_SENTENCE]: reading ? text : undefined })}
+      className="flex flex-col gap-lg"
+    >
       <div className="flex flex-col gap-sm sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <ActionTextField
@@ -336,9 +462,6 @@ function Sentence({
           />
         </Submit>
       </div>
-      {reading && text !== undefined && (
-        <input type="hidden" name={READ_SENTENCE} value={text} />
-      )}
       {reading && (
         <ReadingSaid
           reading={reading}
@@ -724,7 +847,7 @@ function useRequestPost(
     }
     return refused
   }
-  return { refused, alert, ...useFetchForm(onOpened) }
+  return { refused, alert, ...useMutationSubmit(onOpened) }
 }
 
 /** Who watches: the Casa, its chips and "Chamar mais alguém". The
@@ -955,9 +1078,11 @@ function NewSessionForm(props: NewSessionFormProps) {
       similar: state.similarLabels,
     })
   return (
-    <form
+    <MutationForm
+      submit={sessionRequestSubmit}
+      values={{ passo: flow.screen, nota: note }}
       ref={start}
-      method="post"
+
       action="/sessoes/nova/enviar"
       aria-label={SESSIONS.form.label}
       onSubmit={(event) => {
@@ -978,9 +1103,9 @@ function NewSessionForm(props: NewSessionFormProps) {
       onKeyDown={stepEnter(flow)}
       className={STEP_FORM}
     >
-      <EnterSends note={note} />
+      <EnterSends />
       {/* The step she posts from, to come back to (#1504). */}
-      <input type="hidden" name="passo" value={flow.screen} />
+
       {post.refused && (
         <div ref={alert}>
           <Alert>{SESSIONS.refusals[post.refused]}</Alert>
@@ -1012,7 +1137,7 @@ function NewSessionForm(props: NewSessionFormProps) {
           )
         }
       />
-    </form>
+    </MutationForm>
   )
 }
 
@@ -1161,30 +1286,12 @@ function MiddleSteps({ form, state }: StepsProps) {
         />
       </StepScreen>
       <SimilarStep form={form} state={state} />
-      <StepScreen
-        id="tempo"
+      <TimeAndServices
         flow={flow}
-        title={steps.tempo.title}
-        lead={steps.tempo.lead}
-      >
-        <Duration
-          maxDuration={asked.maxDuration}
-          labelledBy="passo-tempo-titulo"
-        />
-        <MinDuration minDuration={asked.minDuration} />
-      </StepScreen>
-      <StepScreen id="onde" flow={flow} title={steps.onde.title}>
-        <OnlyOurs
-          choice={oursOf(options, asked)}
-          asked={asked.onlyOurs}
-          open={oursOpen(filters, asked)}
-          listed={filters.services}
-          onAny={() => filters.clear(['services'])}
-        >
-          <FilterGroups filters={filters} ids={['services']} />
-          <OfferTypes asked={asked} />
-        </OnlyOurs>
-      </StepScreen>
+        asked={asked}
+        filters={filters}
+        choice={oursOf(options, asked)}
+      />
       <StepScreen
         id="limites"
         flow={flow}
@@ -1301,8 +1408,7 @@ function LastSteps({ form, state }: StepsProps) {
  * or violento; Editar o pedido's too (#1481). */
 export function NightNo({ asked }: { asked: Asked }) {
   return (
-    <div className={pills}>
-      <input type="hidden" name={UNSEEN_SHOWN} value="sim" />
+    <div className={pills} ref={controlValues({ [UNSEEN_SHOWN]: 'sim' })}>
       <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
         {SESSIONS.form.unseen}
       </Option>
@@ -1412,12 +1518,12 @@ function SummaryBody({ form, state }: StepsProps) {
       {lines ? (
         <StepSummary lines={lines} onGo={flow.go}>
           {save}
-          <a
+          <AppLink
             href="/sessoes/nova?limpar=sim"
             className="self-start text-link underline"
           >
             Limpar
-          </a>
+          </AppLink>
         </StepSummary>
       ) : (
         save
@@ -1429,13 +1535,12 @@ function SummaryBody({ form, state }: StepsProps) {
 /** Enter in any field sends the form, as before "Ler" came above: the
  * first submit button is the one Enter presses. With a search not run yet
  * in its field, the server searches instead (`searchAsked`). */
-function EnterSends({ note }: { note: string | undefined }) {
+function EnterSends() {
   return (
     <>
       <button type="submit" name="tecla" value="enter" hidden>
         {SESSIONS.form.submit}
       </button>
-      {note && <input type="hidden" name="nota" value={note} />}
     </>
   )
 }
@@ -1840,7 +1945,7 @@ function PresetChips({ presets, fields, busy }: PresetChipsProps) {
           aria-describedby={`${id}-${index}`}
           className={CHOICE_PILL}
         >
-          {marked && <Icon name="check" className="size-4 shrink-0" />}
+          {marked && <InlineIcon name="check" className="size-4 shrink-0" />}
           <MarkText>{preset.name}</MarkText>
           {preset.own && (
             <span className="text-caption font-normal">{PROGRAMS.own}</span>
@@ -1894,11 +1999,18 @@ function ChildAge({ age, youngest, optional }: ChildAgeProps) {
           ? form.youngestAgeOf(youngest.name, age)
           : form.youngestAgeLead}
       </p>
-      <div className={pills} role="radiogroup" aria-label={form.youngestAge}>
+      <div
+        ref={
+          optional ? controlValues({ [PRESENT_CHILD_SHOWN]: 'sim' }) : undefined
+        }
+        className={pills}
+        role="radiogroup"
+        aria-label={form.youngestAge}
+      >
         {optional && (
           <>
             {/* Unchecked, the age is off tonight, as the box's (#1116). */}
-            <input type="hidden" name={PRESENT_CHILD_SHOWN} value="sim" />
+
             <Option type="radio" name="crianca" value="">
               {form.childNone}
             </Option>
@@ -1917,5 +2029,50 @@ function ChildAge({ age, youngest, optional }: ChildAgeProps) {
         ))}
       </div>
     </fieldset>
+  )
+}
+
+export function TimeAndServices({
+  flow,
+  asked,
+  filters,
+  choice,
+  sendHousehold,
+}: {
+  flow: StepFlow
+  asked: Asked
+  filters: RequestFilters
+  choice: OnlyOursChoice
+  sendHousehold?: boolean
+}) {
+  const { steps } = REQUEST_STEPS
+  return (
+    <>
+      <StepScreen
+        id="tempo"
+        flow={flow}
+        title={steps.tempo.title}
+        lead={steps.tempo.lead}
+      >
+        <Duration
+          maxDuration={asked.maxDuration}
+          labelledBy="passo-tempo-titulo"
+        />
+        <MinDuration minDuration={asked.minDuration} />
+      </StepScreen>
+      <StepScreen id="onde" flow={flow} title={steps.onde.title}>
+        <OnlyOurs
+          choice={choice}
+          sendHousehold={sendHousehold}
+          asked={asked.onlyOurs}
+          open={oursOpen(filters, asked)}
+          listed={filters.services}
+          onAny={() => filters.clear(['services'])}
+        >
+          <FilterGroups filters={filters} ids={['services']} />
+          <OfferTypes asked={asked} />
+        </OnlyOurs>
+      </StepScreen>
+    </>
   )
 }

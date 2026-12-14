@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 // The Compatibilidade on the Pessoa page (#403, map #395): each other
 // Pessoa that shares enough rated films with her, most agreement first,
 // with the films where the two agree and diverge most, folded (#1364).
@@ -5,9 +6,9 @@ import type { Compatibility, CompatibilityFilm } from '@filmes/engine'
 import { comparePath, personPath } from '#/content/paths'
 import type { ReactNode } from 'react'
 import { Panel } from './ds/panel'
-import { FoldRow } from './kit/fold-row'
+import { FoldRow } from './ds/fold-row'
 import { Meta } from './person-parts'
-import { COMPATIBILITY } from './person-compatibility.copy'
+import { COMPATIBILITY } from './taste-labels'
 
 type CompatibilitySectionProps = {
   /** Hers, the Pessoa of the page. */
@@ -99,25 +100,25 @@ function OtherRow({
   return (
     <li className="flex flex-col border-rule py-sm not-first:border-t">
       <p className="flex flex-wrap items-center gap-x-sm">
-        <a
+        <AppLink
           href={personPath(other.person, other.person === viewer)}
           className="inline-flex min-h-11 items-center font-semibold text-ink"
         >
           {theirs}
-        </a>
+        </AppLink>
         <Meta
           parts={[
             COMPATIBILITY.agreement(other.agreement),
             COMPATIBILITY.shared(other.shared),
           ]}
         />
-        <a
+        <AppLink
           href={comparePath(person, other.person)}
           aria-label={COMPATIBILITY.compareLabel(other.name)}
           className="inline-flex min-h-11 min-w-11 items-center text-meta text-ink underline"
         >
           {COMPATIBILITY.compare}
-        </a>
+        </AppLink>
       </p>
       {other.agree.length + other.diverge.length > 0 && (
         <FoldRow summary={COMPATIBILITY.films}>

@@ -1,14 +1,233 @@
-import type { ReactNode } from 'react'
+import {
+  moderationActionSubmit,
+  reactionsSubmit,
+} from '#/content/social-mutations'
+import { useState, type ReactNode } from 'react'
+import { MODERATION_ACTION } from '#/content/moderation-form'
+import { Button, AppLink } from './ds/button'
+import { Choices, TextArea } from './ds/field'
+import type { IconName } from './ds/icons'
+import { Sheet } from './ds/sheet'
+import { useHydrated } from './mutation-submit'
+import { PostAnswers, ValidatedForm } from './post-form'
+import { REASON_OPTIONS, MODERATION, targetSubject } from './flag-reasons'
+import { BusyLabel } from './ds/busy-label'
 import type { PublicCommentJson } from '@filmes/engine'
 import { REACTIONS_SEND_PATH, reactionsHref } from '#/content/reaction-form'
 import { shortDate } from './dates'
-import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { TextArea } from './ds/field'
 import { Notice } from './ds/notice'
-import { PostForm } from './kit/post-form'
-import { REACTIONS } from './reactions.copy'
-import { BusyLabel } from './kit/busy-label'
+import { REACTIONS } from './diary-text'
+
+// Denunciar (#604, map #459; a sheet of the design system in #993): a
+// quiet button that raises a sheet with the reason and what happened,
+// posted to `/moderacao/acao`. The same sheet, with other fields, asks
+// before a Bloqueio (`profile-moderation.tsx`) and an Ocultar
+// (`comment-moderation.tsx`). Its own button sends, Cancelar closes; Esc
+// and a tap on the dimmed room close too.
+
+type ModerationDialogProps = {
+  values?: Record<string, string | undefined>
+  /** The button that opens it. */
+  open: string
+  icon?: IconName
+  title: string
+  lead: string
+  back: string
+  submit: string
+  sending: string
+  /** A Bloqueio: the submit asks for care. */
+  danger?: boolean
+  children?: ReactNode
+}
+
+/** A quiet button in the neutral ink that raises a sheet with a form posted to
+ * `/moderacao/acao`, which goes back to `back`: the lead, the fields,
+ * the form's own submit and Cancelar. */
+export function ModerationDialog({
+  values,
+  open,
+  icon,
+  title,
+  lead,
+  back,
+  submit,
+  sending,
+  danger = false,
+  children,
+}: ModerationDialogProps) {
+  const [shown, setShown] = useState(false)
+  const close = () => setShown(false)
+  // The sheet opens only with the JavaScript: until the page hydrates the
+  // button waits disabled, or a tap would be lost (#984).
+  const live = useHydrated()
+  return (
+    <>
+      {/* Neutral text, not the brand's ink: velvet means what she chose,
+          and these ask for care (#1366). */}
+      <Button
+        variant="quiet"
+        className="text-fg-2 hover:text-fg"
+        {...(icon && { icon })}
+        onClick={() => setShown(true)}
+        disabled={!live}
+      >
+        {open}
+      </Button>
+      <Sheet open={shown} onClose={close} title={title} description={lead}>
+        {/* The page stays (a Perfil, an entry): once it has the answer,
+            the sheet closes over it. */}
+        <PostAnswers onAnswer={() => close}>
+          <ValidatedForm
+            submit={moderationActionSubmit}
+            values={{ ...values, voltar: back }}
+            action={MODERATION_ACTION}
+            className="flex flex-col gap-5"
+          >
+            {(busy) => (
+              <>
+                {children}
+                <DialogActions
+                  busy={busy}
+                  danger={danger}
+                  label={submit}
+                  pending={sending}
+                  close={close}
+                />
+              </>
+            )}
+          </ValidatedForm>
+        </PostAnswers>
+      </Sheet>
+    </>
+  )
+}
+
+/** The form's own submit, and Cancelar. */
+function DialogActions({
+  busy,
+  danger,
+  label,
+  pending,
+  close,
+}: {
+  busy: boolean
+  danger: boolean
+  label: string
+  pending: string
+  close: () => void
+}) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Button
+        type="submit"
+        size="lg"
+        variant={danger ? 'danger' : 'primary'}
+        disabled={busy}
+      >
+        <BusyLabel busy={busy} label={label} pending={pending} />
+      </Button>
+      <Button variant="quiet" size="lg" onClick={close} disabled={busy}>
+        {MODERATION.flag.cancel}
+      </Button>
+    </div>
+  )
+}
+
+/** Denunciar `target` (`profile:beto`), which the sheet calls `subject`
+ * ("o Perfil de Beto"); the form goes back to `back`. */
+export function FlagDialog({
+  target,
+  subject,
+  back,
+}: {
+  target: string
+  subject: string
+  back: string
+}) {
+  const { flag } = MODERATION
+  const [reason, setReason] = useState<string>()
+  return (
+    <ModerationDialog
+      values={{ acao: 'denunciar', alvo: target }}
+      open={flag.open}
+      icon="flag"
+      title={flag.title(subject)}
+      lead={flag.lead}
+      back={back}
+      submit={flag.send}
+      sending={flag.sending}
+    >
+      <Choices
+        legend={flag.reason}
+        name="motivo"
+        options={REASON_OPTIONS}
+        required
+        onChange={setReason}
+      />
+      <TextArea
+        label={flag.text}
+        hint={flag.textHint}
+        name="texto"
+        rows={3}
+        maxLength={1000}
+        required={reason === 'other'}
+      />
+    </ModerationDialog>
+  )
+}
+
+// Denunciar and Ocultar on a Comentário público (#602, with #604's sheets),
+// in the `moderation` slot of `<Reactions>`:
+//
+//   moderation={(said) => (
+//     <CommentModeration said={said} owner={owner} back={back} />
+//   )}
+//
+// Nothing on her own comment. Denunciar for anyone else logged in; an
+// admin also has Ocultar, which hides it at once with the reason its
+// author will read, unless it is hidden already.
+
+export function CommentModeration({
+  said,
+  owner,
+  back,
+}: {
+  said: PublicCommentJson
+  /** The logged-in Pessoa, and whether an admin; null for nobody. */
+  owner: { person: string; admin: boolean } | null
+  /** This page's path, where the forms come back. */
+  back: string
+}) {
+  if (owner === null || owner.person === said.author) return null
+  const target = `comment:${said.id}`
+  const subject = targetSubject(target, said.name)
+  const { hide } = MODERATION
+  return (
+    <>
+      <FlagDialog target={target} subject={subject} back={back} />
+      {owner.admin && !said.hidden && (
+        <ModerationDialog
+          values={{ acao: 'ocultar-item', alvo: target }}
+          open={hide.open}
+          title={hide.title(subject)}
+          lead={hide.lead}
+          back={back}
+          submit={hide.confirm}
+          sending={hide.sending}
+          danger
+        >
+          <Choices
+            legend={hide.reason}
+            name="motivo"
+            options={REASON_OPTIONS}
+            required
+          />
+        </ModerationDialog>
+      )}
+    </>
+  )
+}
 
 // The Comentários públicos of an item (#602), oldest first: who wrote,
 // the day, "editado", the text. Her own comment has Editar, whose form
@@ -147,23 +366,22 @@ function ThreadTitle({ total }: { total: number }) {
 /** The form of a new comment on `target`. */
 function NewComment({ target, back }: { target: string; back: string }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={reactionsSubmit}
+      values={{ acao: 'comentar', alvo: target, voltar: back }}
       action={REACTIONS_SEND_PATH}
       label={COPY.send}
       className="flex flex-col gap-3 pt-2"
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="comentar" />
-          <input type="hidden" name="alvo" value={target} />
-          <input type="hidden" name="voltar" value={back} />
           <TextField />
           <Button type="submit" className="self-start" disabled={busy}>
             <BusyLabel busy={busy} label={COPY.send} pending={COPY.sending} />
           </Button>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -203,7 +421,7 @@ function Comment({
       {(mine || removable || moderation) && !editing && (
         <div className="-ml-2 flex flex-wrap items-start gap-1">
           {mine && (
-            <a
+            <AppLink
               href={reactionsHref(back, {
                 editing: said.id,
                 at: `comentario-${said.id}`,
@@ -212,7 +430,7 @@ function Comment({
               className={ACTION}
             >
               {COPY.edit}
-            </a>
+            </AppLink>
           )}
           {removable && <RemoveComment said={said} back={back} />}
           {moderation}
@@ -226,12 +444,12 @@ function Comment({
 function CommentByline({ said }: { said: PublicCommentJson }) {
   return (
     <p className="flex flex-wrap items-center gap-x-3 text-caption text-fg-2 tabular-nums">
-      <a
+      <AppLink
         href={`/u/${encodeURIComponent(said.author)}`}
         className="inline-flex min-h-11 min-w-11 items-center text-control-s text-fg underline-offset-3 hover:underline"
       >
         {said.name}
-      </a>
+      </AppLink>
       <span>{shortDate(said.written)}</span>
       {said.edited !== null && <span>{COPY.edited}</span>}
     </p>
@@ -246,31 +464,30 @@ function EditComment({
   back: string
 }) {
   return (
-    <PostForm
+    <ValidatedForm
+      submit={reactionsSubmit}
+      values={{ acao: 'editar-comentario', id: said.id, voltar: back }}
       action={REACTIONS_SEND_PATH}
       label={COPY.editTitle}
       className="flex flex-col gap-3"
     >
       {(busy) => (
         <>
-          <input type="hidden" name="acao" value="editar-comentario" />
-          <input type="hidden" name="id" value={said.id} />
-          <input type="hidden" name="voltar" value={back} />
           <TextField text={said.text} />
           <div className="flex flex-wrap items-center gap-2">
             <Button type="submit" disabled={busy}>
               <BusyLabel busy={busy} label={COPY.save} pending={COPY.saving} />
             </Button>
-            <a
+            <AppLink
               href={reactionsHref(back, { at: `comentario-${said.id}` })}
               className={buttonClass({ variant: 'quiet' })}
             >
               {COPY.cancel}
-            </a>
+            </AppLink>
           </div>
         </>
       )}
-    </PostForm>
+    </ValidatedForm>
   )
 }
 
@@ -290,16 +507,15 @@ function RemoveComment({
       >
         {COPY.remove}
       </summary>
-      <PostForm
+      <ValidatedForm
+        submit={reactionsSubmit}
+        values={{ acao: 'apagar-comentario', id: said.id, voltar: back }}
         action={REACTIONS_SEND_PATH}
         label={COPY.removeSure}
         className="flex flex-col gap-2 pt-2 pl-2"
       >
         {(busy) => (
           <>
-            <input type="hidden" name="acao" value="apagar-comentario" />
-            <input type="hidden" name="id" value={said.id} />
-            <input type="hidden" name="voltar" value={back} />
             <p className="text-caption text-fg-2">{COPY.removeWarning}</p>
             <Button
               type="submit"
@@ -315,7 +531,7 @@ function RemoveComment({
             </Button>
           </>
         )}
-      </PostForm>
+      </ValidatedForm>
     </details>
   )
 }

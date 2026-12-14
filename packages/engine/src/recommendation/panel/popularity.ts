@@ -8,7 +8,7 @@
 
 import { Effect } from 'effect'
 import { readMoods, type Popularity } from '../moods.ts'
-import { popularityLines } from '../signals/popularity.ts'
+import { popularityLines } from '../signals/mood-lines.ts'
 import type { Round } from '../signals/Signal.ts'
 import type { Slider } from './Slider.ts'
 

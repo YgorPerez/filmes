@@ -1,6 +1,19 @@
-import { titlePath } from '#/content/paths'
-import { FoldRow } from './kit/fold-row'
-import { StatsTitles } from './stats-ranking'
+import { AppLink } from './ds/button'
+import { useState, useSyncExternalStore } from 'react'
+import { buttonClass } from './ds/button-class'
+import {
+  YEAR_IN_REVIEW_CARD,
+  YEAR_IN_REVIEW,
+} from './year-in-review-card-films'
+import {
+  titlePath,
+  publicYearInReviewImagePath,
+  statsPath,
+  yearInReviewPath,
+  type StatsKind,
+} from '#/content/paths'
+import { FoldRow } from './ds/fold-row'
+import { StatsTitles, StatsKindTabs } from './stats'
 import type {
   ReviewChoice,
   ReviewViewing,
@@ -9,29 +22,114 @@ import type {
   YearInReview,
   YearStory,
 } from '@filmes/engine'
-import {
-  publicYearInReviewImagePath,
-  statsPath,
-  yearInReviewPath,
-  type StatsKind,
-} from '#/content/paths'
 import type {
   YearInReviewPage,
   YearInReviewSoon,
 } from '#/platform/year-in-review'
 import { shortDate } from './dates'
-import { buttonClass } from './ds/button-class'
-import { FilmCover } from './kit/film-cover'
+import { FilmCover } from './ds/film-cover'
 import { Screen } from './ds/screen'
 import { Panel } from './ds/panel'
-import { StatTile } from './kit/stat-tile'
+import { StatTile } from './ds/stat-tile'
 import { Alert } from './person-parts'
-import { hasShows } from './stats-kinds'
-import { StatsKindTabs } from './stats-tabs'
-import { STATS } from './stats.copy'
-import { YEAR_IN_REVIEW } from './year-in-review.copy'
-import { YEAR_IN_REVIEW_CARD } from './year-in-review-card.copy'
-import { YearInReviewShare } from './year-in-review-share'
+import { hasShows, STATS } from './stats-kinds'
+
+// Her Retrospectiva's image to share (#628): "Compartilhar" opens the
+// system share sheet with the PNG itself where the browser shares files (a
+// phone), else saves it as "Baixar imagem" does. "Baixar imagem" is a plain
+// link, so it works before the script and without it. Dismissing the sheet
+// says nothing. On her own Retrospectiva and on her Perfil's (#1044).
+
+const noSubscription = () => () => {}
+
+/** After hydration: the share button needs the script. */
+const useHydrated = () =>
+  useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  )
+
+/** Saves the file through a link the page never shows. */
+function save(file: File) {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = file.name
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
+/** Shares the image, or saves it where the browser cannot share files;
+ * false when it did not come. */
+async function shareImage(
+  href: string,
+  fileName: string,
+  title: string,
+): Promise<boolean> {
+  let file: File
+  try {
+    const response = await fetch(href)
+    if (!response.ok) return false
+    file = new File([await response.blob()], fileName, { type: 'image/png' })
+  } catch {
+    return false
+  }
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title })
+      return true
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError')
+        return true
+    }
+  }
+  save(file)
+  return true
+}
+
+export function YearInReviewShare({
+  href,
+  fileName,
+  title,
+}: {
+  /** The story image (1080×1920). */
+  href: string
+  fileName: string
+  /** The share sheet's title. */
+  title: string
+}) {
+  const copy = YEAR_IN_REVIEW_CARD.share
+  const hydrated = useHydrated()
+  const [failed, setFailed] = useState(false)
+  return (
+    <div className="flex flex-col gap-xs">
+      <div className="flex flex-wrap gap-sm">
+        {hydrated && (
+          <button
+            type="button"
+            className={buttonClass()}
+            onClick={async () =>
+              setFailed(!(await shareImage(href, fileName, title)))
+            }
+          >
+            {copy.share}
+          </button>
+        )}
+        <AppLink
+          href={href}
+          download={fileName}
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {copy.download}
+        </AppLink>
+      </div>
+      <p role="status" className="text-meta text-ink-2 empty:hidden">
+        {failed && copy.failed}
+      </p>
+    </div>
+  )
+}
 
 // A Pessoa's Retrospectiva (#624, map #586), at
 // `/pessoas/<slug>/retrospectiva/<ano>`: her year as a story read top to
@@ -44,7 +142,7 @@ import { YearInReviewShare } from './year-in-review-share'
 type Covers = YearInReviewPage['covers']
 
 /** Her story, with her Sessions on her own page only. */
-export type ShownReview = YearStory &
+type ShownReview = YearStory &
   Partial<Pick<YearInReview, 'sessions' | 'favouriteChoice'>>
 
 export function YearInReviewScreen({
@@ -125,12 +223,12 @@ export function ReviewSoon({
       <h2 className="text-title text-ink">{text.title}</h2>
       <p className="text-ink-2">{text.body}</p>
       {statsHref !== undefined && text.link !== undefined && (
-        <a
+        <AppLink
           href={statsHref}
           className={buttonClass({ variant: 'quiet', className: 'self-start' })}
         >
           {text.link} →
-        </a>
+        </AppLink>
       )}
     </section>
   )
@@ -316,12 +414,12 @@ function Viewed({
 }) {
   return (
     <FilmLine film={viewing} covers={covers}>
-      <a
+      <AppLink
         href={titlePath(viewing.filmId, 'film')}
         className="wrap-anywhere text-body text-ink underline"
       >
         {labelOf(viewing)}
-      </a>
+      </AppLink>
       <span className="text-meta text-ink-2 tabular-nums">
         {shortDate(viewing.date, year)}
       </span>
@@ -375,12 +473,12 @@ function Top({
               className="w-14"
             />
             <span className="flex min-w-0 flex-col gap-2xs">
-              <a
+              <AppLink
                 href={titlePath(film.filmId, 'film')}
                 className="wrap-anywhere text-body text-ink underline"
               >
                 {labelOf(film)}
-              </a>
+              </AppLink>
               {film.rating !== null && (
                 <span className="text-meta text-ink-2 tabular-nums">
                   {copy.rating(film.rating)}
@@ -482,12 +580,12 @@ function Sessions({
             film={{ filmId: choice.film, title: choice.title }}
             covers={covers}
           >
-            <a
+            <AppLink
               href={titlePath(choice.film, 'film')}
               className="wrap-anywhere text-body text-ink underline"
             >
               {choice.title ?? choice.film}
-            </a>
+            </AppLink>
             <span className="text-meta text-ink-2 tabular-nums">
               {choice.rating === null
                 ? copy.liked
@@ -524,7 +622,7 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
                   {i + 1}
                 </span>
                 <span className="flex min-w-0 flex-col gap-2xs">
-                  <a
+                  <AppLink
                     href={titlePath(show.showId, 'show')}
                     className="wrap-anywhere text-body text-ink underline"
                   >
@@ -533,7 +631,7 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
                       show.year,
                       show.endYear,
                     )}
-                  </a>
+                  </AppLink>
                   <span className="text-meta text-ink-2 tabular-nums">
                     {copy.episodes(show.episodes)}
                   </span>
@@ -551,12 +649,12 @@ function ShowsChapter({ shows }: { shows: YearStory['shows'] }) {
           <ul className="flex flex-col gap-2xs text-body text-ink">
             {shows.finished.map((show) => (
               <li key={show.showId}>
-                <a
+                <AppLink
                   href={titlePath(show.showId, 'show')}
                   className="wrap-anywhere underline"
                 >
                   {show.title ?? STATS.shows.outsideCatalog}
-                </a>
+                </AppLink>
                 <span className="text-meta text-ink-2 tabular-nums">
                   {' · '}
                   {shortDate(show.date, Number(show.date.slice(0, 4)))}

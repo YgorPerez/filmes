@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import { DatabasePool, connectionCache } from '@filmes/engine/sqlite-pool'
+import { observer } from '@filmes/engine/sqlite-observer'
 
 // `auth.sqlite`: web sessions, Google login attempts, the MCP OAuth clients,
 // codes and tokens (#120), and the Session link signing key (#180). Losing the
@@ -77,17 +79,14 @@ const migrations: readonly string[] = [
 export const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('base64url')
 
-/** The caller owns and closes the connection. Nothing opens at import. */
-export function openAuthDatabase(
-  path: string,
-  changes: readonly string[] = migrations,
-) {
+function migrateAuth(path: string, changes: readonly string[] = migrations) {
   const db = new DatabaseSync(path)
   try {
+    observer?.opened('auth', db)
     db.exec(
       // `secure_delete`: a deleted row's bytes are zeroed, not left in a
       // free page (#606).
-      'PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;',
+      'PRAGMA busy_timeout = 10000; PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY;',
     )
     db.exec('BEGIN IMMEDIATE')
     try {
@@ -121,3 +120,55 @@ export function openAuthDatabase(
     throw error
   }
 }
+
+const pool = new DatabasePool()
+process.once('exit', () => pool.close())
+
+type Session = { email: string; account: string | null; expires: number }
+const sessions = connectionCache<Session>()
+
+function session(db: DatabaseSync, hash: string, now: number) {
+  const { cache, version } = sessions(db)
+  const hit = cache.get(hash, version)
+  if (hit) return hit.expires > now ? hit : null
+  const row = db
+    .prepare(
+      'SELECT email, account, expires_at FROM web_sessions WHERE token_hash = ? AND expires_at > ?',
+    )
+    .get(hash, now)
+  if (typeof row?.email !== 'string') return null
+  const value = {
+    email: row.email,
+    account: typeof row.account === 'string' ? row.account : null,
+    expires: Number(row.expires_at),
+  }
+  cache.set(hash, version, value)
+  return value
+}
+
+/** The caller closes the lease. Migration probes and in-memory databases
+ * have independent lifetimes. */
+export function openAuthDatabase(path: string, changes?: readonly string[]) {
+  const db =
+    changes || path === ':memory:'
+      ? migrateAuth(path, changes)
+      : pool.take(path, migrateAuth)
+  let closed = false
+  const close = () => {
+    if (closed) return
+    closed = true
+    pool.release(db)
+  }
+  return {
+    prepare: db.prepare.bind(db),
+    exec: db.exec.bind(db),
+    get isTransaction() {
+      return db.isTransaction
+    },
+    session: (hash: string, now: number) => session(db, hash, now),
+    close,
+    [Symbol.dispose]: close,
+  }
+}
+
+export type AuthDatabase = ReturnType<typeof openAuthDatabase>

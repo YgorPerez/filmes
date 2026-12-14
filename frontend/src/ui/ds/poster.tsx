@@ -1,3 +1,4 @@
+import { tmdbSrcSet } from '../tmdb-src-set'
 import { coverWordStyle } from './cover-title'
 import { cx } from './cx'
 
@@ -22,6 +23,7 @@ export function Poster({
   priority?: boolean
   className?: string
 }) {
+  const srcSet = src && sizes ? tmdbSrcSet(src, 'poster') : undefined
   return (
     <div
       className={cx(
@@ -33,7 +35,8 @@ export function Poster({
         <img
           src={src}
           alt=""
-          sizes={sizes}
+          srcSet={srcSet}
+          sizes={srcSet ? sizes : undefined}
           width={342}
           height={513}
           decoding="async"

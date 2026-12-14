@@ -42,7 +42,3 @@ export const readPhoneDeal = createServerFn({ method: 'GET' })
     const { session, ...ask } = data
     return appPhoneDeal(session, context.owner.person, ask)
   })
-
-/** Where the phone posts a turn's Votos (#1482). */
-export const phoneVotesPath = (session: string) =>
-  `/sessoes/${encodeURIComponent(session)}/escolher`

@@ -1,7 +1,7 @@
 // Pedir filme's live count (#1634): the request as the Galeria counts the
 // Candidatos, and what it leaves out.
 import { describe, expect, it } from 'vite-plus/test'
-import { countRequestOf } from './request-count'
+import { countRequestOf } from './session-request'
 
 describe('countRequestOf', () => {
   it('counts the Candidatos of the list filters, the years and the minimums', () => {
@@ -44,7 +44,9 @@ describe('countRequestOf', () => {
     })
     expect(asked.narrowing).toEqual(['clima', 'parecido', 'tags'])
   })
+})
 
+describe('countRequestOf duration and unsupported filters', () => {
   it('counts the duration, the Tempo step narrowing it', () => {
     const asked = countRequestOf({ minDuration: 90, maxDuration: 120 })
 

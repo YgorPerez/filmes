@@ -13,16 +13,18 @@ import { engineError } from '../runtime/EngineError.ts'
 import { Owner } from '../runtime/Owner.ts'
 import { Run } from '../runtime/Run.ts'
 import { listSessions } from '../sessions/open.ts'
-import { sessionAccess } from './group/access.ts'
-import type { BetHitRate } from './group/bets.ts'
+import { sessionAccess } from './group/films.ts'
+import type {
+  BetHitRate,
+  SatisfactionPoint,
+  StatsCount,
+} from './group/participation.ts'
 import {
   groupStats,
   type GroupChosenFilm,
   type GroupStatsRequest,
   type GroupSwap,
 } from './group/group-stats.ts'
-import type { SatisfactionPoint } from './group/satisfaction.ts'
-import type { StatsCount } from './group/tally.ts'
 import { liking, offered } from './year-in-review.ts'
 
 /** How many of the most Trocados the year tells. */

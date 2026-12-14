@@ -1,9 +1,10 @@
+import type { ShowActionInput } from '#/content/catalog-inputs'
 // Continuar assistindo (#520): the forms that mark a Pessoa's episodes
 // (`POST /series/marcar`) and what the page hears back in its query. Shared
 // by the pages and the server (`platform/show-progress.ts`), so nothing here
 // imports the engine.
 
-import { all, field, oneOf } from './form-fields'
+import { oneOf } from './form-fields'
 import { personPath, titlePath } from './paths'
 
 /** Where the title page (#529) lists a show's seasons: a marking made
@@ -32,32 +33,39 @@ export type ShowMarking =
 export type ShowAction = ShowMarking & { person: string }
 
 /** The form's marking, or null when a field is missing or wrong. */
-export function parseShowMarking(form: FormData): ShowMarking | null {
-  const show = field(form, 'serie')
+export function parseShowMarking(form: ShowActionInput): ShowMarking | null {
+  const show = form.show?.trim() || undefined
   if (!show || !EPISODE.test(show)) return null
-  if (field(form, 'acao') === 'desfazer') {
-    const episodes = all(form, 'episodio')
+  if (form.action?.trim() === 'desfazer') {
+    const episodes = [
+      ...new Set(form.episodes.map((value) => value.trim()).filter(Boolean)),
+    ]
     return episodes.length > 0 && episodes.every((e) => EPISODE.test(e))
       ? { kind: 'undo', show, episodes }
       : null
   }
-  const upTo = field(form, 'ate')
+  const upTo = form.upTo?.trim() || undefined
   return upTo && EPISODE.test(upTo)
-    ? { kind: 'mark', show, upTo, now: field(form, 'agora') === 'sim' }
+    ? {
+        kind: 'mark',
+        show,
+        upTo,
+        now: form.now?.trim() === 'sim',
+      }
     : null
 }
 
 /** The form's action on her list, or null when a field is missing or
  * wrong. */
-export function parseShowAction(form: FormData): ShowAction | null {
-  const person = field(form, 'pessoa')
+export function parseShowAction(form: ShowActionInput): ShowAction | null {
+  const person = form.person?.trim() || undefined
   const marking = parseShowMarking(form)
   return person && marking ? { ...marking, person } : null
 }
 
 /** The page the form names (`voltar`); her page by default. */
-export const whereOf = (form: FormData): ShowFormWhere =>
-  oneOf(WHERE, field(form, 'voltar')) ?? 'pessoa'
+export const whereOf = (form: ShowActionInput): ShowFormWhere =>
+  oneOf(WHERE, form.back?.trim() || undefined) ?? 'pessoa'
 
 /** The address of the page a form comes back to. */
 export const showPagePath = (

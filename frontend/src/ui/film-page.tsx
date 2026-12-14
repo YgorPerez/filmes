@@ -1,3 +1,4 @@
+import { AppLink } from './ds/button'
 import { QueryClientContext } from '@tanstack/react-query'
 import { useContext } from 'react'
 import type {
@@ -10,14 +11,14 @@ import type { ShowDone } from '#/content/show-progress'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/empty-state'
 import type { FilmSocial } from '#/platform/film-page'
-import { FILM_PAGE } from './film-page.copy'
+import { FILM_PAGE } from './film-sections'
 import { FilmView, FilmViewSkeleton } from './film-view'
 import { answerOf } from './film-view-query'
 import { stampPoster } from './gallery-query'
-import { PostAnswers } from './kit/post-form'
+import { PostAnswers } from './post-form'
 import { ScreenBackLink } from './ds/screen'
 import { useBack, useVoteBack } from './came-from'
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { BACK_TO_EXPLORE } from './navigation'
 
 // The film page (#472), `/filme/<id>`, and a Série de TV's (#529),
 // `/serie/<id>`: the room's canvas around `FilmView` (#990), the same view
@@ -135,9 +136,9 @@ export function UnknownFilm() {
         title={unknown.title}
         titleAs="h1"
         action={
-          <a href="/" className={buttonClass()}>
+          <AppLink href="/" className={buttonClass()}>
             {unknown.home}
-          </a>
+          </AppLink>
         }
       >
         {unknown.lead}

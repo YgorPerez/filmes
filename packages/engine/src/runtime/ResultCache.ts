@@ -4,8 +4,8 @@
 // database can show (`Sqlite.version`: the file, its writes and this
 // process's writes to the derived database, filmes-dados and users.sqlite),
 // today and, for an operation that depends on who asks, the logged-in
-// Pessoa and Conta. Any write, reload or swap of the file changes the
-// version, so no result outlives the data it was read from.
+// Pessoa and Conta. Writes in the requested scope, reloads and
+// file swaps change the version.
 //
 // A result is kept only when the request got no new warning and switched
 // no source off while computing it: a failed on-demand source is never
@@ -13,11 +13,12 @@
 // only with a deploy, which starts a new process.
 //
 // The bound is `FILMES_RESULT_CACHE_MB`, counted by the result's JSON
-// length; the least recently used result goes first. Each hit is a copy,
-// so a caller that changes it changes nothing kept.
+// length; the least recently used result goes first. Read-only cachedRead hits
+// reuse the stored reference. Mutable callers opt into cloning on reads
+// and writes with clone: true. sharedRead defaults to cloning.
 
 import { Context, Deferred, Effect, Exit, Layer } from 'effect'
-import type { SqliteError } from '../sqlite/Sqlite.ts'
+import type { CacheScope, SqliteError } from '../sqlite/Sqlite.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { AccountAccess } from './AccountAccess.ts'
 import { Environment } from './Environment.ts'
@@ -36,10 +37,18 @@ interface Entry {
 export class ResultCache extends Context.Service<
   ResultCache,
   {
-    /** A copy of the result kept under `key`, if any. */
-    readonly get: (key: string) => { readonly value: unknown } | undefined
-    /** Keeps a copy of `value` under `key`, when it fits. */
-    readonly set: (key: string, value: unknown) => void
+    /** The result kept under `key`, if any. Read-only hits return the kept
+     * reference directly unless `clone` is true. */
+    readonly get: (
+      key: string,
+      options?: { readonly clone?: boolean },
+    ) => { readonly value: unknown } | undefined
+    /** Keeps `value` under `key`, when it fits. */
+    readonly set: (
+      key: string,
+      value: unknown,
+      options?: { readonly clone?: boolean },
+    ) => void
     /** The computations of `sharedRead` still running, by key. */
     readonly running: Map<string, Deferred.Deferred<unknown, 'failed'>>
   }
@@ -61,20 +70,27 @@ export class ResultCache extends Context.Service<
         }
         return ResultCache.of({
           running: new Map(),
-          get: (key) => {
+          get: (key, options) => {
             const entry = entries.get(key)
             if (entry === undefined) return undefined
             entries.delete(key)
             entries.set(key, entry)
-            return { value: structuredClone(entry.value) }
+            return {
+              value: options?.clone
+                ? structuredClone(entry.value)
+                : entry.value,
+            }
           },
-          set: (key, value) => {
+          set: (key, value, options) => {
             if (limit === 0) return
             const bytes =
               2 * (key.length + (JSON.stringify(value)?.length ?? 0))
             if (bytes > limit / LARGEST_SHARE) return
             drop(key)
-            entries.set(key, { value: structuredClone(value), bytes })
+            entries.set(key, {
+              value: options?.clone ? structuredClone(value) : value,
+              bytes,
+            })
             used += bytes
             for (const oldest of entries.keys()) {
               if (used <= limit) break
@@ -91,6 +107,18 @@ export interface CachedOptions {
    * or watchlist, the Pessoas the Conta sees): then the key has the
    * logged-in Pessoa and Conta. */
   readonly perViewer: boolean
+  /** Domain invalidation scope; defaults to `{ catalog: true }` when
+   * `perViewer` is false, or `{ all: true }` when true. */
+  readonly scope?: CacheScope
+  /** Whether callers may mutate the returned value (default false: read-only
+   * hits skip `structuredClone`). */
+  readonly clone?: boolean
+}
+
+const resolveScope = (scope: CacheScope, owner: string | null): CacheScope => {
+  if (!scope.viewer || owner === null) return scope
+  const people = scope.people ? [...scope.people, owner] : [owner]
+  return { ...scope, people }
 }
 
 /** `effect`, the operation `name` on `input`, from the cache when it was
@@ -108,19 +136,35 @@ export const cachedRead = <A, E, R>(
   Effect.gen(function* () {
     const cache = yield* ResultCache
     const run = yield* Run
-    const version = yield* (yield* Sqlite).version
+    const owner = yield* Owner
+    const rawScope: CacheScope =
+      options.scope ?? (options.perViewer ? { all: true } : { catalog: true })
+    const version = yield* (yield* Sqlite).versionFor(
+      resolveScope(rawScope, owner),
+    )
     const access = yield* AccountAccess
     const viewer = options.perViewer
-      ? [yield* Owner, access === null ? null : [access.account, access.self]]
+      ? [owner, access === null ? null : [access.account, access.self]]
       : null
     const key = JSON.stringify([name, input, version, run.today, viewer])
-    const kept = cache.get(key)
+    const clone = options.clone === true
+    const kept = cache.get(key, { clone })
     if (kept !== undefined) return kept.value as A
     const before = yield* degradation(run)
     const value = yield* effect
-    if ((yield* degradation(run)) === before) cache.set(key, value)
+    if ((yield* degradation(run)) === before) cache.set(key, value, { clone })
     return value
   })
+
+export interface SharedOptions {
+  /** Domain invalidation scope (defaults to `{ all: true }`). */
+  readonly scope?: CacheScope
+  /** Whether the key includes the logged-in viewer (default true). */
+  readonly perViewer?: boolean
+  /** Whether to `structuredClone` shared values (default true for mutable
+   * recommendations; set false for read-only payloads). */
+  readonly clone?: boolean
+}
 
 /** `effect`, the operation `name` on `input` for the logged-in Pessoa and
  * Conta, shared between requests (#1583): one that asks while another
@@ -134,6 +178,7 @@ export const sharedRead = <A, E, R>(
   name: string,
   input: unknown,
   effect: Effect.Effect<A, E, R>,
+  options: SharedOptions = {},
 ): Effect.Effect<
   A,
   E | EngineError | SqliteError,
@@ -142,13 +187,15 @@ export const sharedRead = <A, E, R>(
   Effect.gen(function* () {
     const cache = yield* ResultCache
     const run = yield* Run
-    const key = yield* sharedKey(name, input)
+    const clone = options.clone ?? true
+    const key = yield* sharedKey(name, input, options)
     const running = cache.running.get(key)
     if (running !== undefined) {
       const joined = yield* Effect.exit(Deferred.await(running))
-      if (Exit.isSuccess(joined)) return structuredClone(joined.value) as A
+      if (Exit.isSuccess(joined))
+        return (clone ? structuredClone(joined.value) : joined.value) as A
     }
-    const kept = cache.get(key)
+    const kept = cache.get(key, { clone })
     if (kept !== undefined) return kept.value as A
     const deferred = Deferred.makeUnsafe<unknown, 'failed'>()
     cache.running.set(key, deferred)
@@ -156,42 +203,49 @@ export const sharedRead = <A, E, R>(
     return yield* effect.pipe(
       Effect.tap((value) =>
         Effect.gen(function* () {
-          if ((yield* run.failedSources) === before) cache.set(key, value)
+          if ((yield* run.failedSources) === before)
+            cache.set(key, value, { clone })
         }),
       ),
-      Effect.onExit((exit) => settle(cache, key, deferred, exit)),
+      Effect.onExit((exit) => settle(cache, key, deferred, exit, clone)),
     )
   })
 
 /** The key of `sharedRead`: the operation, its input, the database's
- * version, Hoje and who asks. */
-const sharedKey = (name: string, input: unknown) =>
+ * scoped version, Hoje and (when `perViewer`) who asks. */
+const sharedKey = (name: string, input: unknown, options: SharedOptions) =>
   Effect.gen(function* () {
     const run = yield* Run
-    const version = yield* (yield* Sqlite).version
+    const owner = yield* Owner
+    const version = yield* (yield* Sqlite).versionFor(
+      resolveScope(options.scope ?? { all: true }, owner),
+    )
+    const perViewer = options.perViewer ?? true
     const access = yield* AccountAccess
-    const viewer = [
-      yield* Owner,
-      access === null ? null : [access.account, access.self],
-    ]
+    const viewer = perViewer
+      ? [owner, access === null ? null : [access.account, access.self]]
+      : null
     return JSON.stringify([name, input, version, run.today, viewer])
   })
 
 /** Ends the computation of `key` with `exit`: the askers waiting on
- * `deferred` get a copy of the value, or a failure that sends them to
- * compute. */
+ * `deferred` get a copy (or read-only ref) of the value, or a failure that
+ * sends them to compute. */
 const settle = <A, E>(
   cache: ResultCache['Service'],
   key: string,
   deferred: Deferred.Deferred<unknown, 'failed'>,
   exit: Exit.Exit<A, E>,
+  clone: boolean,
 ) =>
   Effect.suspend(() => {
     if (cache.running.get(key) === deferred) cache.running.delete(key)
     return Deferred.done(
       deferred,
       Exit.isSuccess(exit)
-        ? Exit.succeed(structuredClone(exit.value) as unknown)
+        ? Exit.succeed(
+            (clone ? structuredClone(exit.value) : exit.value) as unknown,
+          )
         : Exit.fail('failed' as const),
     )
   })

@@ -1,10 +1,19 @@
 import {
+  type MyTasteTab,
   MY_TASTE_TABS,
   myTastePath,
-  type MyTasteTab,
 } from '#/content/my-taste-tabs'
 import { SegmentedLinks } from './ds/segmented-links'
-import { MY_TASTE_TABS_COPY } from './my-taste-tabs.copy'
+
+const MY_TASTE_TABS_COPY = {
+  label: 'Partes de Meu gosto',
+  tabs: {
+    gosto: 'Gosto',
+    // "O que você disse" (#1300), short enough for the tabs to fit a
+    // 390px phone.
+    disse: 'Você disse',
+  } satisfies Record<MyTasteTab, string>,
+} as const
 
 // Meu gosto's tabs (#926, #1419): Gosto and O que você disse (#1300);
 // Dados and Conta are pages of their own, reached from Você.

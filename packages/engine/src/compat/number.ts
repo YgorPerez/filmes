@@ -9,112 +9,19 @@ import {
 } from './exact.ts'
 import { pythonError } from './python-error.ts'
 
-const LONG_MIN = -(2n ** 63n)
-const LONG_MAX = 2n ** 63n - 1n
-const fitsLong = (n: bigint): boolean => n >= LONG_MIN && n <= LONG_MAX
-
-/** float(n), or the OverflowError Python raises when it does not fit. */
-const toFloat = (n: bigint): number => {
-  const x = Number(n)
-  if (!Number.isFinite(x)) {
-    throw pythonError('OverflowError', 'int too large to convert to float')
-  }
-  return x
-}
-
-/** Python's `a + b` on ints and floats. */
-const add = (a: number | bigint, b: number | bigint): number | bigint => {
-  if (typeof a === 'bigint' && typeof b === 'bigint') return a + b
-  return (
-    (typeof a === 'bigint' ? toFloat(a) : a) +
-    (typeof b === 'bigint' ? toFloat(b) : b)
-  )
-}
-
-/** The rest of the items, added one by one with no compensation. */
-const addRest = (
-  result: number | bigint,
-  items: Iterator<number | bigint>,
-): number | bigint => {
-  let total = result
-  for (let next = items.next(); next.done !== true; next = items.next()) {
-    total = add(total, next.value)
-  }
-  return total
-}
-
-/** The total with the compensation in it. A NaN or infinite compensation (an
- * overflowed sum) is left out. */
-const compensated = (total: number, compensation: number): number =>
-  compensation !== 0 && Number.isFinite(compensation)
-    ? total + compensation
-    : total
-
-/** The float path of CPython 3.12's `sum`: Neumaier's compensated summation
- * for floats; an int that fits a C long is added plainly, with no
- * compensation; any other int ends the path, compensation included. */
-const sumFloats = (
-  start: number,
-  items: Iterator<number | bigint>,
-): number | bigint => {
-  let total = start
+// Neumaier compensation keeps small contributions in ranking totals.
+export const pySum = (items: Iterable<number>): number => {
+  let total = 0
   let compensation = 0
-  for (let next = items.next(); next.done !== true; next = items.next()) {
-    const item = next.value
-    if (typeof item === 'number') {
-      const t = total + item
-      compensation +=
-        Math.abs(total) >= Math.abs(item) ? total - t + item : item - t + total
-      total = t
-    } else if (fitsLong(item)) {
-      total += Number(item)
-    } else {
-      return addRest(add(compensated(total, compensation), item), items)
-    }
+  for (const item of items) {
+    const next = total + item
+    compensation +=
+      Math.abs(total) >= Math.abs(item)
+        ? total - next + item
+        : item - next + total
+    total = next
   }
-  return compensated(total, compensation)
-}
-
-/**
- * Python's `sum(items, start)`, exactly as CPython 3.12 adds: ints add
- * exactly while they fit a C long, then floats add with Neumaier's
- * compensation, so `pySum([0.1] * 10)` is 1, where `reduce` gives
- * 0.9999999999999999. Never add floats with `reduce`: a last-bit difference
- * turns a tie in the ranking into a non-tie. With no `start`, an empty sum
- * is the number 0.
- */
-export function pySum(items: Iterable<number>, start?: number): number
-export function pySum(
-  items: Iterable<number | bigint>,
-  start?: number | bigint,
-): number | bigint
-export function pySum(
-  items: Iterable<number | bigint>,
-  start?: number | bigint,
-): number | bigint {
-  const iterator = items[Symbol.iterator]()
-  let result = start ?? 0n
-  if (typeof result === 'bigint' && fitsLong(result)) {
-    let exact = result
-    for (let first = true; ; first = false) {
-      const next = iterator.next()
-      // Python's int 0 is the float overload's number 0.
-      if (next.done === true) return first && start === undefined ? 0 : exact
-      const item = next.value
-      if (typeof item === 'bigint' && fitsLong(item)) {
-        const total = exact + item
-        if (fitsLong(total)) {
-          exact = total
-          continue
-        }
-      }
-      result = add(exact, item)
-      break
-    }
-  }
-  return typeof result === 'number'
-    ? sumFloats(result, iterator)
-    : addRest(result, iterator)
+  return Number.isFinite(compensation) ? total + compensation : total
 }
 
 const requireInteger = (n: number, what: string): void => {

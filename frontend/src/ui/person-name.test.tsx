@@ -3,9 +3,9 @@
 // The stories play the form's fields (`person-name.stories.tsx`).
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it } from 'vite-plus/test'
-import { PERSON } from './person.copy'
+import { PERSON } from './people-labels'
 import { GuideName } from './person-name'
-import { PERSON_NAME } from './person-name.copy'
+import { PERSON_NAME } from './taste-labels'
 
 afterEach(cleanup)
 

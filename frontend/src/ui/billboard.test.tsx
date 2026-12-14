@@ -18,8 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Billboard } from './billboard'
 import { CHOSEN_OUTSIDE, CLOSED, MODEL } from './billboard.fixture'
 import { parseMarks } from './billboard-marks'
-import { BILLBOARD } from './billboard.copy'
-import { CHOSEN as CHOSEN_COPY } from './billboard-chosen.copy'
+import { BILLBOARD, CHOSEN as CHOSEN_COPY } from './billboard-lines'
 
 const KEY = 'filmes-cartaz:2026-11-20-iara:v2'
 
@@ -76,8 +75,10 @@ const visibleText = (element: HTMLElement) => {
   for (const popover of copy.querySelectorAll('[popover]')) popover.remove()
   return copy.textContent
 }
-const text = () =>
-  (document.querySelector('input[name="texto"]') as HTMLInputElement).value
+const text = () => {
+  const value = new FormData(document.querySelector('form')!).get('texto')
+  return typeof value === 'string' ? value : ''
+}
 
 describe('the Falta strip', () => {
   const shortfall =
@@ -171,7 +172,9 @@ describe('the Cartaz shows', () => {
     )
     expect(within(again!).getAllByRole('article')).toEqual([cards()[1]])
   })
+})
 
+describe('Cartaz titles and other choices', () => {
   it("a title cut to its elo when every reason goes through it, and the engine's title otherwise (#1644)", () => {
     const [hours] = MODEL.films
     const line = {

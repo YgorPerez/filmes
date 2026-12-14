@@ -22,14 +22,23 @@ import {
   type SessionSummary,
 } from '../../sessions/open.ts'
 import type { StatsPeriod } from '../film-set.ts'
-import { sessionAccess } from './access.ts'
-import { betHitRates, type BetHitRate } from './bets.ts'
-import { groupCompatibility, type PairStat } from './compatibility.ts'
-import { titleIn } from './films.ts'
-import { pickedBy } from './picked-by.ts'
-import { satisfactionOverTime, type SatisfactionPoint } from './satisfaction.ts'
-import { cartazSeen, sessionSwaps } from './swapped.ts'
-import { tally, type StatsCount } from './tally.ts'
+import {
+  sessionAccess,
+  groupCompatibility,
+  type PairStat,
+  titleIn,
+} from './films.ts'
+import {
+  betHitRates,
+  type BetHitRate,
+  pickedBy,
+  satisfactionOverTime,
+  type SatisfactionPoint,
+  cartazSeen,
+  sessionSwaps,
+  tally,
+  type StatsCount,
+} from './participation.ts'
 
 /** The Estatísticas' period: all time or the Sessions of one year. */
 export type GroupPeriod = StatsPeriod

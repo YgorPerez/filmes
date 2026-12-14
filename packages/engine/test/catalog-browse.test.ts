@@ -1,5 +1,3 @@
-// The Galeria (#554): the whole Catálogo, filtered and paged, on the
-// fixture's 120 films. The nota-7 floor of the Candidatos does not apply.
 import { describe, expect, test } from 'vite-plus/test'
 import {
   BROWSE_SORTS,
@@ -8,13 +6,30 @@ import {
   browseOptions,
   importLetterboxd,
   type BrowseRequest,
+  personView,
+  recommend,
+  type BrowseFilm,
+  filmPage,
+  rebuild,
 } from '../src/index.ts'
-import { engineRecommendation, weightsWith } from './recommendation/support.ts'
+import {
+  engineRecommendation,
+  weightsWith,
+  tasteWeights,
+} from './recommendation/support.ts'
 import { zipOf } from './imports/zip.ts'
-import { useFixture, type Fixture } from './fixture.ts'
+import { useFixture, type Fixture, ROOT } from './fixture.ts'
+import { titledCatalog } from './titled-catalog.ts'
+import { readFileSync, appendFileSync, cpSync } from 'node:fs'
+import { join } from 'node:path'
 
 const errorOf = (outcome: { exitCode: number; output: unknown }) =>
   (outcome.output as { error: { code: string; message: string } }).error
+
+// Catalog browse
+
+// The Galeria (#554): the whole Catálogo, filtered and paged, on the
+// fixture's 120 films. The nota-7 floor of the Candidatos does not apply.
 
 const ids = async (fixture: Fixture, request: BrowseRequest) =>
   (await fixture.ok(browseCatalog(request))).films.map((f) => f.id)
@@ -260,7 +275,10 @@ describe('Clima (#557)', () => {
     const fixture = useFixture()
 
     const known = await walk(fixture, { moods: ['conhecido'], limit: 60 })
-    const unknown = await walk(fixture, { moods: ['desconhecido'], limit: 60 })
+    const unknown = await walk(fixture, {
+      moods: ['desconhecido'],
+      limit: 60,
+    })
 
     // 31,623 votes, between 1,000 and 1,000,000 on a log scale: Maré Baixa
     // has 32,000, Ponte Aérea 22,000.
@@ -280,7 +298,7 @@ describe('Clima (#557)', () => {
   })
 })
 
-describe('for a Pessoa', () => {
+describe('filtering by viewing history', () => {
   test("'unseen' leaves out her Já vistos, 'seen' keeps only them", async () => {
     const fixture = useFixture()
 
@@ -311,7 +329,9 @@ describe('for a Pessoa', () => {
     expect(bruno).toHaveLength(4)
     expect(vera.output).toMatchObject({ films: [], total: 0 })
   })
+})
 
+describe('Watchlist and unknown people', () => {
   test('onWatchlist keeps only her current Watchlist', async () => {
     const fixture = useFixture()
     await fixture.ok(
@@ -526,4 +546,593 @@ test('browseOptions: the genres, countries and languages in the Catálogo, with 
     { id: 'Q150', label: 'francês', films: 1 },
     { id: 'Q5287', label: 'japonês', films: 1 },
   ])
+})
+
+// Catalog browse sorts
+
+// The Galeria's orders of #1543, on the fixture's 120 films: Mais antigos
+// (by year here; in a year, by the release date of #1701),
+// Mais curtos and Mais longos (a film with no runtime last: Ficha Vazia and
+// Rolo Perdido have none), and the Pessoa's Nota prevista on every film
+// that passes the filters and she has not rated, from her stored set
+// (#1703), a film with none last.
+
+type Vars = Parameters<Fixture['ok']>[1]
+
+/** Every page of `request`, followed by its cursor. */
+async function all(fixture: Fixture, request: BrowseRequest, vars?: Vars) {
+  const films: BrowseFilm[] = []
+  let cursor: string | undefined
+  for (;;) {
+    const page = await fixture.ok(
+      browseCatalog({ ...request, limit: 60, cursor }),
+      vars,
+    )
+    films.push(...page.films)
+    if (page.next === null) return films
+    cursor = page.next
+  }
+}
+
+/** The films the Pessoa has a Nota on. */
+async function ratedBy(fixture: Fixture, person: string) {
+  const view = await fixture.ok(personView(person))
+  return new Set((view?.ratings ?? []).map((r) => r.filmId))
+}
+
+const byKey =
+  (key: (film: BrowseFilm) => number, desc: boolean) =>
+  (a: BrowseFilm, b: BrowseFilm) =>
+    (desc ? key(b) - key(a) : key(a) - key(b)) || a.id.localeCompare(b.id)
+
+describe('the SQL orders of #1543', () => {
+  test('Mais antigos goes from the oldest year', async () => {
+    const fixture = useFixture()
+
+    const films = await all(fixture, { sort: 'oldest' })
+
+    expect(films).toHaveLength(120)
+    // In a year, the release date orders (#1701, in its own test).
+    const years = films.map((f) => f.year ?? 99999)
+    expect(years).toEqual(years.toSorted((a, b) => a - b))
+    expect(films[0]?.year).toBeLessThan(films.at(-1)?.year ?? 0)
+  })
+
+  test('Mais curtos goes from the shortest, a film with no runtime last', async () => {
+    const fixture = useFixture()
+
+    const films = await all(fixture, { sort: 'shortest' })
+
+    expect(films.map((f) => f.id)).toEqual(
+      films.toSorted(byKey((f) => f.runtime ?? 99999, false)).map((f) => f.id),
+    )
+    expect(films.slice(-2).map((f) => f.runtime)).toEqual([null, null])
+  })
+
+  test('Mais longos goes from the longest, a film with no runtime last', async () => {
+    const fixture = useFixture()
+
+    const films = await all(fixture, { sort: 'longest' })
+
+    expect(films.map((f) => f.id)).toEqual(
+      films.toSorted(byKey((f) => f.runtime ?? -1, true)).map((f) => f.id),
+    )
+    expect(films.slice(-2).map((f) => f.runtime)).toEqual([null, null])
+  })
+})
+
+describe('Nota prevista', () => {
+  test("ranks by the Pessoa's Nota prevista, the Recomendação's, a film with none last", async () => {
+    const fixture = useFixture()
+    const vars = tasteWeights(fixture, 3, 5)
+
+    const page = await fixture.ok(
+      browseCatalog({ sort: 'predicted', person: 'bruno', limit: 60 }),
+      vars,
+    )
+    const films = await all(
+      fixture,
+      { sort: 'predicted', person: 'bruno' },
+      vars,
+    )
+    const recommendation = await fixture.ok(
+      recommend({ attendees: ['bruno'], count: 50 }),
+      vars,
+    )
+
+    const rated = await ratedBy(fixture, 'bruno')
+    expect(rated.size).toBeGreaterThan(0)
+    expect(page.predicted).toEqual({ computing: false })
+    expect(page.total).toBe(120 - rated.size)
+    expect(films).toHaveLength(120 - rated.size)
+    expect(films.some((f) => rated.has(f.id))).toBe(false)
+    const values = films.map((f) => f.predicted ?? null)
+    const known = values.filter((v): v is number => v !== null)
+    expect(known.length).toBeGreaterThan(0)
+    expect(known).toEqual(known.toSorted((a, b) => b - a))
+    expect(values.slice(known.length).every((v) => v === null)).toBe(true)
+    const theirs = recommendation.films.flatMap((film) => {
+      const value = film.predictedRating?.['bruno']?.value
+      return value === undefined || rated.has(film.id)
+        ? []
+        : [[film.id, value] as const]
+    })
+    expect(theirs.length).toBeGreaterThan(0)
+    const off = theirs.map(([id, value]) =>
+      Math.abs((films.find((f) => f.id === id)?.predicted ?? -1) - value),
+    )
+    expect(Math.max(...off)).toBeLessThan(0.006)
+  })
+})
+
+describe('Nota prevista, its reach', () => {
+  test('ranks only the films that pass the filters, and counts them', async () => {
+    const fixture = useFixture()
+    const vars = tasteWeights(fixture, 3, 5)
+
+    const page = await fixture.ok(
+      browseCatalog({
+        sort: 'predicted',
+        person: 'bruno',
+        genres: ['Drama'],
+      }),
+      vars,
+    )
+    const dramas = await fixture.ok(
+      browseCatalog({ genres: ['Drama'], limit: 60 }),
+    )
+    const rated = await ratedBy(fixture, 'bruno')
+    const pool = dramas.films.filter((f) => !rated.has(f.id))
+
+    expect(page.predicted).toEqual({ computing: false })
+    expect(page.total).toBe(pool.length)
+    const poolIds = new Set(pool.map((f) => f.id))
+    expect(page.films.every((f) => poolIds.has(f.id))).toBe(true)
+  })
+
+  test('without a person, the logged-in Dono', async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(browseCatalog({ sort: 'predicted' }))
+    const rated = (await ratedBy(fixture, 'bruno')).size
+
+    expect(page.total).toBe(120 - rated)
+    expect(page.films).toHaveLength(24)
+  })
+})
+
+// Catalog browse title
+
+// The Galeria's title search (#1477): `q` keeps the films one of whose
+// titles has it, by the Catálogo search's index, with every other filter,
+// and the page names the people the search finds.
+
+describe('a title query', () => {
+  test('finds a film by its Brazilian or its original title', async () => {
+    const fixture = useFixture()
+    const vars = await titledCatalog(fixture, {
+      originals: { tt9000102: 'Low Tide' },
+      titles: [['tt9000102', 'O Poderoso Chefão', 'IMDb BR']],
+    })
+
+    const br = await fixture.ok(browseCatalog({ q: 'chefao' }), vars)
+    const original = await fixture.ok(browseCatalog({ q: 'LOW TIDE' }), vars)
+
+    for (const page of [br, original]) {
+      expect(page.films.map((f) => f.id)).toEqual(['tt9000102'])
+      expect(page.total).toBe(1)
+      expect(page.next).toBeNull()
+    }
+  })
+
+  test('goes with the other filters, in the page order', async () => {
+    const fixture = useFixture()
+
+    const all = await fixture.ok(browseCatalog({ q: 'mare', sort: 'title' }))
+    const romance = await fixture.ok(
+      browseCatalog({ q: 'mare', genres: ['Romance'] }),
+    )
+    const counted = await fixture.ok(
+      browseCount({ q: 'mare', genres: ['Romance'] }),
+    )
+
+    expect(all.films.map((f) => f.title)).toEqual([
+      'A Casa das Marés',
+      'Maré Baixa',
+      'Maré Cheia',
+    ])
+    expect(all.total).toBe(3)
+    expect(romance.films.map((f) => f.id)).toEqual(['tt9000102'])
+    expect(counted).toEqual({ total: 1 })
+  })
+
+  test('with no hit, an empty page and no people', async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(browseCatalog({ q: 'xyzzy' }))
+
+    expect(page).toEqual({ films: [], next: null, total: 0, people: [] })
+  })
+
+  test('under 2 letters is ignored', async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(browseCatalog({ q: ' é ' }))
+
+    expect(page.total).toBe(120)
+    expect(page.people).toBeUndefined()
+  })
+
+  test('names the people it finds, each with their main role', async () => {
+    const fixture = useFixture()
+
+    const helena = await fixture.ok(browseCatalog({ q: 'helena prado' }))
+    const ana = await fixture.ok(browseCatalog({ q: 'ana ruiz' }))
+
+    expect(helena.people).toEqual([
+      { id: 'Q9000001', name: 'Helena Prado', role: 'director' },
+    ])
+    expect(helena.total).toBe(0)
+    expect(ana.people).toEqual([
+      { id: 'Q9001901', name: 'Ana Ruiz', role: 'writer' },
+    ])
+  })
+})
+
+// Catalog browse release order
+
+// Mais novos and Mais antigos by the release date (#1701), and Wikidata's
+// year over an IMDb year more than one year after the earliest release.
+// The films are added to a copy of the fixture's catalog, in 2025, where
+// the fixture has none.
+
+const CATALOG = join(ROOT, 'tests/fixture/catalogo')
+const catalogFile = (file: string) => readFileSync(join(CATALOG, file), 'utf8')
+
+/** Id, title, IMDb year, votes and release date ('' for none). */
+const FILMS = [
+  ['tt9170101', 'Estreia de Dezembro', 2025, 100, '2025-12-10'],
+  ['tt9170102', 'Estreia de Maio', 2025, 5000, '2025-05-18'],
+  ['tt9170103', 'Só o Ano, Popular', 2025, 9000, ''],
+  ['tt9170104', 'Só o Ano', 2025, 200, '2025'],
+  ['tt9170105', 'Maio, Menos Votos', 2025, 300, '2025-05-18'],
+  ['tt9170106', 'Ano Errado', 2026, 400, '1991-03-02'],
+  ['tt9170107', 'Um Ano Antes', 2025, 600, '2024-11-30'],
+  ['tt9170108', 'Estreia Depois', 2020, 700, '2023-01-05'],
+] as const
+
+const withReleases = (fixture: Fixture) =>
+  titledCatalog(fixture, {
+    files: {
+      'filmes.csv':
+        catalogFile('filmes.csv') +
+        FILMS.map(
+          ([id, title, year, votes]) =>
+            `${id},${title.includes(',') ? `"${title}"` : title},${year},95,${votes},,film,\n`,
+        ).join(''),
+      'estreias.csv':
+        catalogFile('estreias.csv') +
+        FILMS.filter(([, , , , date]) => date !== '')
+          .map(([id, , , , date]) => `${id},${date}\n`)
+          .join(''),
+    },
+  })
+
+const releaseOrderIds = async (
+  fixture: Fixture,
+  vars: Awaited<ReturnType<typeof withReleases>>,
+  request: BrowseRequest,
+) =>
+  (await fixture.ok(browseCatalog({ ...request, limit: 60 }), vars)).films.map(
+    (film) => film.id,
+  )
+
+test('Mais novos: in a year, the dated films newest first, then the year-only ones, ties by votes', async () => {
+  const fixture = useFixture()
+  const vars = await withReleases(fixture)
+
+  expect(
+    await releaseOrderIds(fixture, vars, {
+      sort: 'year',
+      since: 2025,
+    }),
+  ).toEqual([
+    'tt9170101',
+    'tt9170102',
+    'tt9170105',
+    'tt9170107',
+    'tt9170103',
+    'tt9170104',
+  ])
+})
+
+test('Mais antigos is the reverse, ties still by votes', async () => {
+  const fixture = useFixture()
+  const vars = await withReleases(fixture)
+
+  expect(
+    await releaseOrderIds(fixture, vars, {
+      sort: 'oldest',
+      since: 2025,
+    }),
+  ).toEqual([
+    'tt9170103',
+    'tt9170104',
+    'tt9170107',
+    'tt9170102',
+    'tt9170105',
+    'tt9170101',
+  ])
+})
+
+test('pages of the release order neither repeat nor skip', async () => {
+  const fixture = useFixture()
+  const vars = await withReleases(fixture)
+  const paged = async (sort: 'year' | 'oldest', limit: number) => {
+    const films: string[] = []
+    let cursor: string | undefined
+    for (;;) {
+      const page = await fixture.ok(
+        browseCatalog({ sort, limit, cursor }),
+        vars,
+      )
+      films.push(...page.films.map((film) => film.id))
+      if (page.next === null) return films
+      cursor = page.next
+    }
+  }
+
+  for (const sort of ['year', 'oldest'] as const) {
+    const whole = await paged(sort, 60)
+    expect(whole).toHaveLength(128)
+    expect(await paged(sort, 7)).toEqual(whole)
+  }
+})
+
+test("an IMDb year more than one year after the release takes Wikidata's year", async () => {
+  const fixture = useFixture()
+  const vars = await withReleases(fixture)
+
+  const page = await fixture.ok(
+    browseCatalog({ since: 1991, until: 1991, limit: 60 }),
+    vars,
+  )
+  expect(page.films.map((film) => [film.id, film.year])).toEqual([
+    ['tt9170106', 1991],
+  ])
+  expect((await fixture.ok(filmPage({ id: 'tt9170106' }), vars))?.year).toBe(
+    1991,
+  )
+})
+
+test('an IMDb year one year after the release, or before it, stays', async () => {
+  const fixture = useFixture()
+  const vars = await withReleases(fixture)
+
+  const years = new Map(
+    (
+      await fixture.ok(
+        browseCatalog({ since: 2020, until: 2025, limit: 60 }),
+        vars,
+      )
+    ).films.map((film) => [film.id, film.year]),
+  )
+  expect(years.get('tt9170107')).toBe(2025)
+  expect(years.get('tt9170108')).toBe(2020)
+})
+
+// Catalog browse duration
+
+// The Galeria's duration (#1639): the maximum keeps a title with no
+// duration out, as the Duração máxima does; the minimum keeps it in, as
+// the Duração mínima does; a Série de TV's is its episodes' (#512).
+
+const durationError = (outcome: { exitCode: number; output: unknown }) =>
+  (outcome.output as { error: { code: string } }).error
+
+const durationIds = async (
+  fixture: ReturnType<typeof useFixture>,
+  request: BrowseRequest,
+) =>
+  (
+    await fixture.ok(browseCatalog({ ...request, sort: 'title', limit: 60 }))
+  ).films
+    .map((film) => film.id)
+    .sort()
+
+test('a maximum keeps the films up to it and leaves out the film with no duration', async () => {
+  const fixture = useFixture()
+
+  const short = await durationIds(fixture, { maxDuration: 95 })
+
+  // Curta da Madrugada lasts 88, O Último Bonde 95; Ficha Vazia and Rolo
+  // Perdido have no duration.
+  expect(short).toContain('tt9000106')
+  expect(short).toContain('tt9000202')
+  expect(short).not.toContain('tt9000201')
+  expect(short).not.toContain('tt9055802')
+  expect(short).not.toContain('tt9061001')
+})
+
+test('a minimum keeps the film with no duration', async () => {
+  const fixture = useFixture()
+
+  const long = await durationIds(fixture, { minDuration: 300 })
+
+  expect(long).toEqual(['tt9055802', 'tt9061001'])
+})
+
+test("a show's duration is its episodes': the IMDb runtime, else their median", async () => {
+  const fixture = useFixture()
+
+  // Estação Norte has no IMDb runtime and episodes of 29, 30 and 31;
+  // Vila Serena's is 45, O Vale Calado's 55.
+  expect(await durationIds(fixture, { kind: 'show', maxDuration: 30 })).toEqual(
+    ['tt9050703'],
+  )
+  expect(await durationIds(fixture, { kind: 'show', minDuration: 31 })).toEqual(
+    ['tt9050701', 'tt9050702'],
+  )
+})
+
+test('the count reads the same duration, and a duration under a minute is refused', async () => {
+  const fixture = useFixture()
+
+  const all = await fixture.ok(browseCount({}))
+  const short = await fixture.ok(browseCount({ maxDuration: 95 }))
+  expect(short.total).toBe(
+    (await durationIds(fixture, { maxDuration: 95 })).length,
+  )
+  expect(short.total).toBeLessThan(all.total)
+  expect(
+    durationError(await fixture.run(browseCount({ minDuration: 0 }))).code,
+  ).toBe('invalid_usage')
+})
+
+// Catalog browse shelves
+
+// The Galeria's editorial shelves (#658, map #461): a curated list, an award
+// (won or nominated) and the top rated are filters of `browseCatalog`, and
+// `browseOptions` lists them with their films. The fixture's awards and
+// curated lists live in their own folders, appended to a private copy of
+// the catalog as in their signal's tests.
+
+/** The fixture with the films of `tests/fixture/awards` and
+ * `tests/fixture/curated_lists`. */
+async function withShelves(fixture: Fixture): Promise<Fixture> {
+  const catalog = join(fixture.root, 'catalog')
+  cpSync(join(ROOT, 'tests/fixture/catalogo'), catalog, { recursive: true })
+  for (const folder of ['awards', 'curated_lists'])
+    for (const file of ['filmes.csv', 'entidades.csv', 'arestas.csv']) {
+      const csv = readFileSync(
+        join(ROOT, 'tests/fixture', folder, file),
+        'utf8',
+      )
+      const target = join(catalog, file)
+      // Both folders name the Palme d'Or: an entity enters once.
+      const there = new Set(readFileSync(target, 'utf8').split('\n'))
+      const rows = csv
+        .split('\n')
+        .slice(1)
+        .filter((row) => row !== '' && !there.has(row))
+      appendFileSync(target, rows.map((row) => `${row}\n`).join(''))
+    }
+  await fixture.ok(rebuild, { FILMES_CATALOGO: catalog })
+  return fixture
+}
+
+const shelfIds = async (fixture: Fixture, request: BrowseRequest) =>
+  (await fixture.ok(browseCatalog(request))).films.map((f) => f.id).sort()
+
+describe('a curated list', () => {
+  test('keeps the films in it, the top prize of the festival included', async () => {
+    const fixture = await withShelves(useFixture())
+
+    expect(await shelfIds(fixture, { curatedList: 'Q1204187' })).toEqual([
+      'tt9041101',
+    ])
+    // A Palma, nominated to the Palme d'Or, competed in Cannes too.
+    expect(await shelfIds(fixture, { curatedList: 'Q42369' })).toEqual([
+      'tt9041101',
+      'tt9041103',
+    ])
+  })
+
+  test('outside curated_lists.toml is invalid_usage', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(
+      browseCatalog({ curatedList: 'Q9041100' }),
+    )
+
+    expect(errorOf(outcome).code).toBe('invalid_usage')
+  })
+})
+
+describe('an award', () => {
+  test('a nominee passes nominated but not won', async () => {
+    const fixture = await withShelves(useFixture())
+
+    const palme = (awardStatus: 'won' | 'nominated') =>
+      shelfIds(fixture, { award: 'Q179808', awardStatus })
+
+    expect(await palme('nominated')).toEqual([
+      'tt9028101',
+      'tt9028102',
+      'tt9041103',
+    ])
+    expect(await palme('won')).toEqual([])
+  })
+
+  test('won is the default, and a winner is a nominee too', async () => {
+    const fixture = await withShelves(useFixture())
+
+    expect(await shelfIds(fixture, { award: 'Q102427' })).toEqual(['tt9028101'])
+    expect(
+      await shelfIds(fixture, {
+        award: 'Q102427',
+        awardStatus: 'nominated',
+      }),
+    ).toEqual(['tt9028101'])
+  })
+
+  test('outside awards.toml is invalid_usage', async () => {
+    const fixture = useFixture()
+
+    const outcome = await fixture.run(browseCatalog({ award: 'Q9000281' }))
+
+    expect(errorOf(outcome).code).toBe('invalid_usage')
+  })
+})
+
+test('the top rated: the [stats] top_rated_size highest IMDb ratings among the films with top_rated_min_votes votes', async () => {
+  const fixture = useFixture()
+  const vars = weightsWith(
+    fixture,
+    'top_rated_min_votes = 25000',
+    'top_rated_min_votes = 1000',
+    [['top_rated_size = 250', 'top_rated_size = 3']],
+  )
+
+  const page = await fixture.ok(
+    browseCatalog({ topRated: true, sort: 'rating' }),
+    vars,
+  )
+  const everyRated = await fixture.ok(
+    browseCatalog({ minVotes: 1000, sort: 'rating', limit: 3 }),
+    vars,
+  )
+
+  expect(page.total).toBe(3)
+  expect(page.films.map((f) => f.id)).toEqual(everyRated.films.map((f) => f.id))
+  expect(page.films.every((f) => f.rating !== null && f.votes >= 1000)).toBe(
+    true,
+  )
+})
+
+test('browseOptions: the curated lists and the awards with their films, and the top rated', async () => {
+  const fixture = await withShelves(useFixture())
+
+  const options = await fixture.ok(browseOptions)
+
+  // In the config's order, a list or an award with no film too: a link
+  // to it still names it in the filters.
+  expect(options.curatedLists).toEqual([
+    { id: 'Q1204187', label: 'Criterion Collection', films: 1 },
+    { id: 'Q42369', label: 'Competição de Cannes', films: 2 },
+    { id: 'Q130871', label: 'Competição de Berlim', films: 0 },
+    { id: 'Q49024', label: 'Competição de Veneza', films: 1 },
+  ])
+  expect(options.awards.slice(0, 3)).toEqual([
+    { id: 'Q102427', label: 'Oscar de melhor filme', won: 1, nominated: 1 },
+    {
+      id: 'Q105304',
+      label: 'Oscar de melhor filme internacional',
+      won: 0,
+      nominated: 0,
+    },
+    { id: 'Q179808', label: 'Palma de Ouro', won: 0, nominated: 3 },
+  ])
+  expect(options.awards).toHaveLength(6)
+  expect(options.topRated).toEqual({ size: 250, minVotes: 25000 })
 })

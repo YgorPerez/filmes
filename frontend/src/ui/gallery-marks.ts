@@ -1,0 +1,519 @@
+import { ratingText } from './ds/nota'
+import { LIST_FILTERS } from './list-filter-groups'
+import { NOMINATE } from './seen-check-tiles'
+import {
+  nominateFromGallerySubmit,
+  markSeenSubmit,
+  toggleWatchlistSubmit,
+} from '#/content/catalog-mutations'
+import { useState } from 'react'
+import {
+  GALLERY_NOMINATE,
+  type NominateAnswer,
+  GALLERY_SEEN,
+  type SeenAnswer,
+  type SeenRefusal,
+  type SeenSaid,
+  type UndoToken,
+  GALLERY_WATCHLIST,
+  type WatchlistAnswer,
+  type WatchlistRefusal,
+} from '#/content/gallery-seen'
+import type { GalleryFilm } from '#/platform/gallery'
+
+// The Galeria's rating mode's words (#569).
+
+const notes = (n: number) => (n === 1 ? '1 nota' : `${n} notas`)
+
+/** "seu" when the Dono rates for herself; for another Pessoa, a neutral
+ * "no gosto" (#941), as people say it (#1364). */
+const tasteOf = (self: boolean) => (self ? 'no seu gosto' : 'no gosto')
+
+export const GALLERY_RATING = {
+  title: 'Dar notas',
+  /** The shelf that opens the Sagas picker (#1508). */
+  sagas: 'Sagas',
+  /** The grid's lead, whatever the filters and the order (#1558). */
+  lead: 'Escolha uma capa e dê a nota.',
+  /** The Sagas shelf's lead (#1558). */
+  sagasLead: 'Escolha uma saga e marque o que você viu.',
+  /** Only where there is a keyboard, and not at a phone's width (#922, #968). */
+  keys: 'No teclado, as teclas 1 a 9 dão a nota, e o 0 dá 10.',
+  /** Whose taste, for another Pessoa; her own page is just "Dar notas"
+   * (#1558): "Avaliando o seu gosto" read as a judgment of her taste. */
+  as: (name: string, self: boolean) => (self ? null : `Avaliando como ${name}`),
+  /** The count and the goal as every screen says them (#923): the written
+   * Notas, and apart the ones that wait for Pronto (#968). */
+  progress: (rated: number, needed: number, self: boolean, waiting = 0) =>
+    (rated >= needed
+      ? `${notes(rated)}: já dá para acertar ${tasteOf(self)}`
+      : `Mais ${notes(needed - rated)} e a gente começa a acertar`) +
+    (waiting > 0 ? `. ${notes(waiting)} esperando o Pronto` : ''),
+  strip: (title: string) => `Nota de ${title}`,
+  /** Before the film's title in the strip's heading, for the screen
+   * reader: the dialog's name is the heading, "Nota de <título>" (#1600). */
+  stripLead: 'Nota de',
+  ratingOf: (n: number) => `Nota ${n}`,
+  /** A cover's own form, without the script, when the Dono rates for
+   * another Pessoa (#1280). */
+  plain: { choose: 'Escolha', save: 'Gravar' },
+  notSeen: 'Não vi',
+  close: 'Fechar',
+  /** The mark on a poster with something in the draft, as the Galeria
+   * writes a Já vi (#1035). */
+  marked: (value: number | 'seen') =>
+    value === 'seen' ? 'Já vi' : `Já vi · ${ratingText(value)}`,
+  /** What waits for Pronto: not written yet (#968). */
+  pending: (ratings: number, seen: number, saga = 0) => {
+    const draft =
+      seen === 0
+        ? ratings === 0
+          ? null
+          : `${notes(ratings)} a gravar`
+        : `${notes(ratings)} · ${seen} ${seen === 1 ? 'vista' : 'vistas'} sem nota, a gravar`
+    // The opened saga's films wait for its own Gravar (#1513).
+    const sagaText =
+      saga === 0
+        ? null
+        : `${saga === 1 ? '1 filme' : `${saga} filmes`} da saga a gravar`
+    if (draft === null) return sagaText ?? 'Nenhuma nota a gravar'
+    return sagaText === null ? draft : `${draft} · ${sagaText}`
+  },
+  done: 'Pronto',
+  /** What Pronto saved, counted as the bar counts it (#1420): the Notas,
+   * and apart the films seen without one. */
+  written: (ratings: number, seen = 0) => {
+    const saved =
+      ratings === 0
+        ? ''
+        : `${notes(ratings)} ${ratings === 1 ? 'salva' : 'salvas'}`
+    const seenText = `${seen === 1 ? '1 filme visto' : `${seen} filmes vistos`} sem nota`
+    if (seen === 0) return `${saved}.`
+    if (ratings === 0) return `${seenText} ${seen === 1 ? 'salvo' : 'salvos'}.`
+    return `${saved} e ${seenText}.`
+  },
+  leave:
+    'As notas ainda não foram salvas. Só o Pronto salva. Sair mesmo assim?',
+  refusals: {
+    pedido: 'Não deu para salvar. As notas chegaram incompletas.',
+    alvo: 'Um dos filmes não está no Catálogo. Nada foi salvo.',
+    dono: 'Esta Pessoa é Dono e avalia os filmes pela própria conta.',
+    pessoa: 'Essa Pessoa não existe mais.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
+  },
+  unavailable: 'Não deu para abrir os filmes agora.',
+  unavailableHint: 'Tente de novo daqui a pouco.',
+  empty: 'Nenhum filme a avaliar com esses filtros.',
+  /** A Pessoa with no birth year (#1222): open above the grid (#1278),
+   * and "Não é criança" shuts it for an adult guest. */
+  ageAsk: {
+    summary: (name: string) => `${name} é criança?`,
+    lead: (name: string) =>
+      `Diga o ano em que ${name} nasceu, e os filmes daqui começam pelos da idade dela. Toda Sessão com ${name} também.`,
+    notChild: (name: string) => `${name} não é criança`,
+  },
+} as const
+
+// The Galeria's words (#556).
+
+const thousands = (n: number) => n.toLocaleString('pt-BR')
+
+const andList = (items: readonly string[]) =>
+  items.length <= 1
+    ? items.join('')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
+
+const LOOKED_IN = {
+  votos: 'mais votados',
+  prevista: 'de maior Nota prevista',
+  nota: 'de nota mais alta',
+  ano: 'mais novos',
+  antigos: 'mais antigos',
+  curtos: 'mais curtos',
+  longos: 'mais longos',
+  titulo: 'primeiros de A a Z',
+} as const
+
+/** An offer in a chip's few words (#1177). */
+const OFFER_WORDS = {
+  assinatura: 'assinatura',
+  gratis: 'grátis',
+  aluguel: 'aluguel',
+  compra: 'compra',
+} as const
+
+export const GALLERY = {
+  title: 'Galeria',
+  lead: 'O Catálogo inteiro. Cada capa abre o filme.',
+  /** Under Séries (#1043). */
+  leadShows: 'O Catálogo inteiro. Cada capa abre a série.',
+  count: thousands,
+  /** The count while a change of filters is on its way (#1040). */
+  counting: 'Contando os filmes…',
+  films: 'Filmes',
+  /** The Séries de TV (#531): the switch, the count and the grid. */
+  kinds: 'Filmes ou séries',
+  shows: 'Séries',
+  moreShows: 'Mais séries',
+  showsEmpty: 'Nenhuma série com esses filtros',
+  showsEmptyHint: 'Tire um filtro, ou todos para ver as séries do Catálogo.',
+  filters: 'Filtros',
+  /** Explorar's sheet of what the quick chips do not hold (#1478). */
+  moreFilters: 'Mais filtros',
+  apply: 'Aplicar filtros',
+  clear: 'Tirar os filtros',
+  /** A filter off, the same word as in Pedir filme (#1556). */
+  any: 'Qualquer',
+  genre: 'Gênero',
+  mood: 'Clima',
+  decade: 'Década',
+  decadeOf: LIST_FILTERS.decadeOf,
+  country: 'País',
+  language: 'Idioma original',
+  rating: 'Nota mínima no IMDb',
+  /** The quick bar's chip (#1478). */
+  quickRating: 'Nota mínima',
+  ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
+  votes: 'Votos no IMDb',
+  votesOf: (n: number) =>
+    n >= 1000
+      ? `${thousands(n / 1000)} mil ou mais`
+      : `${thousands(n)} ou mais`,
+  /** The editorial shelves (#658): a row of links, and their filters. */
+  shelves: 'Destaques',
+  curatedList: 'Lista curada',
+  award: 'Prêmio',
+  nominees: (award: string) => `${award} (indicados)`,
+  topRated: (n: number) => `Os ${thousands(n)} de maior nota`,
+  /** "Classificação até" (#1102): the ClassInd badge, the films with no
+   * rating out. */
+  ageRating: 'Classificação até',
+  ageRatingHint: 'Filme sem classificação fica de fora.',
+  ageRatingOf: (rating: string | number) =>
+    rating === 'L' ? 'Livre' : `${rating} anos`,
+  /** The chips of the filters that are not a list (#1102). */
+  chips: {
+    nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
+    votos: (n: number) =>
+      n >= 1000
+        ? `${thousands(n / 1000)} mil+ votos`
+        : `${thousands(n)}+ votos`,
+    classificacao: (rating: string | number) =>
+      rating === 'L' ? 'Livre' : `Até ${rating} anos`,
+    /** The offers that count, when not the default (#1177). */
+    oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
+      `Conta: ${andList(offers.map((offer) => OFFER_WORDS[offer]))}`,
+    /** Away from the sheet's "Lançamento" (#1235), the chip names it. */
+    ano: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
+  },
+  seen: 'Já vi?',
+  seenAny: 'Tanto faz',
+  /** Gênero's and Década's quick menus, first: the group off (#1556). */
+  listAny: 'Tanto faz',
+  seenYes: 'Já vi',
+  seenNo: 'Não vi',
+  watchlist: 'Na minha lista',
+  filmList: 'Lista de filmes',
+  /** The streaming services (#559): only the films one offers in Brazil
+   * by subscription, free or with ads. */
+  services: 'Onde assistir',
+  /** The sheet's line under the services (#1177): why the button says
+   * "até", in the visitor's words, not the sheet's own labels (#1239). */
+  servicesHint:
+    'Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
+  justWatch: 'dados: JustWatch',
+  /** The row of logos over the grid (#1177): a tap turns the service's
+   * filter on, another takes it out. */
+  serviceRow: 'Onde assistir',
+  serviceOn: (name: string) => `${name}, filtro ligado`,
+  /** With a service on, the offers that count (#1177). */
+  offers: 'O que conta no serviço',
+  offersHint: 'Sem escolher, contam assinatura e grátis.',
+  offerNames: {
+    assinatura: 'Assinatura',
+    gratis: 'Grátis ou com anúncios',
+    aluguel: 'Aluguel',
+    compra: 'Compra',
+  },
+  /** "Este ano" and "Ano passado" (#1177), from the engine's Today. */
+  year: 'Lançamento',
+  yearAny: 'Qualquer ano',
+  /** Under it (#1556): what it says that a decade's chip cannot. */
+  yearHint:
+    'Este ano e o passado andam com a data. Para uma época, use a Década.',
+  years: { este: 'Este ano', passado: 'Ano passado' },
+  /** Under a service, in place of the count: how far the pages looked, in
+   * the order of the page. */
+  looked: (n: number, sort: keyof typeof LOOKED_IN) =>
+    `Procurei nos ${thousands(n)} ${LOOKED_IN[sort]} com esses filtros`,
+  lookMore: 'Procurar mais',
+  emptySoFar: 'Nenhum filme nesses serviços até aqui',
+  emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
+  sort: 'Ordem',
+  /** The button in the filter row (#1543): the order on, which opens the
+   * choice. */
+  sortBy: (order: string) => `Ordenar: ${order}`,
+  ratingOrder: 'Da maior para a menor nota do IMDb.',
+  /** #1702: the order is the safe score, the prediction less its doubt;
+   * #1703: over every film she has not rated, the ones with none last. */
+  predictedRated:
+    'Ordem pela nota segura: a prevista, descontada a dúvida. Sem os que já têm Nota; os sem Nota prevista vêm no fim.',
+  /** #1703: until her first stored set is there, the page is Mais votados. */
+  predictedComputing:
+    'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+  /** The default vote floor for sorting by the IMDb rating (#1700). */
+  ratingFloor: (votes: number) =>
+    `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
+  /** Explorar's search box (#1478). */
+  search: 'Buscar no Catálogo',
+  searchPlaceholder: 'Buscar um título',
+  clearSearch: 'Limpar a busca',
+  /** With the search and filters on, nothing left: the search alone. */
+  searchWithoutFilters: 'Buscar sem os filtros',
+  searchEmpty: (q: string) => `Nada com “${q}” e esses filtros`,
+  searchEmptyHint: 'A busca soma com os filtros ligados.',
+  /** The people the search finds, over the covers (#1478). */
+  people: 'Pessoas',
+  /** The rating mode, from the grid (#1478). */
+  rate: 'Dar notas',
+  sorts: {
+    votos: 'Mais votados',
+    prevista: 'Nota prevista',
+    nota: 'Nota do IMDb',
+    ano: 'Mais novos',
+    antigos: 'Mais antigos',
+    curtos: 'Mais curtos',
+    longos: 'Mais longos',
+    titulo: 'Título (A–Z)',
+  },
+  imdb: (rating: string) => `${rating} IMDb`,
+  poster: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
+  more: 'Mais filmes',
+  /** While the next page comes (#894). */
+  loadingMore: 'Carregando mais filmes…',
+  /** The next page did not come. */
+  moreFailed: 'Não deu para trazer mais filmes.',
+  retry: 'Tentar de novo',
+  /** The JÁ VI stamp on a poster (#562), with her Nota. */
+  stamp: (mark: number | 'seen') =>
+    mark === 'seen' ? 'Já vi' : `Já vi · ${ratingText(mark)}`,
+  /** The poster's button that opens the 1–10 strip. */
+  seenButton: (title: string, mark: number | 'seen' | null) =>
+    mark === null
+      ? `Já vi ${title}`
+      : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${ratingText(mark)}`}`,
+  undo: 'Desfazer',
+  actions: 'Mais ações',
+  openFilm: 'Abrir a página do filme',
+  /** The "…" menu's toggle (#566), and the mark it leaves on the poster. */
+  wantToWatch: 'Quero ver',
+  onMyList: 'Na minha lista',
+  /** A film only an imported list has: removed at its service. */
+  onImported: (service: string) => `Na sua lista do ${service}`,
+  removeAt: (service: string) => `Para tirar, tire no ${service}.`,
+  listRefusals: {
+    pedido: 'Não deu para salvar: o pedido chegou incompleto.',
+    alvo: 'Este filme não está no Catálogo. Nada foi salvo.',
+    importado:
+      'Este filme está numa lista importada. Tire-o no serviço de onde ela veio.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
+  },
+  seenRefusals: {
+    pedido: 'Não deu para salvar: a nota chegou incompleta.',
+    alvo: 'Este filme não está no Catálogo. Nada foi salvo.',
+    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para salvar. O erro ficou registrado.',
+  },
+  /** The menu's Indicação (#567): one row per open Session, or a new one
+   * like the film. */
+  nominate: 'Indicar para a Sessão',
+  nominateTo: (day: string, others: readonly string[]) =>
+    others.length === 0
+      ? `Sessão de ${day}`
+      : `Sessão de ${day} com ${andList(others)}`,
+  newSessionLike: 'Nova Sessão com este',
+  nominated: {
+    entrou: (title: string) => `${title} entrou na Sessão.`,
+    'na-lista': (title: string) =>
+      `${title} já estava na Sessão. Agora diz que você indicou.`,
+  },
+  nominateRefused: NOMINATE.refused,
+  nominateFailures: {
+    pedido: 'Não deu para indicar: o pedido chegou incompleto.',
+    sessao: 'Esta Sessão não está mais aberta para você indicar.',
+    indisponivel: 'Não deu para indicar agora. Tente de novo daqui a pouco.',
+    falha: 'Não deu para indicar. O erro ficou registrado.',
+  },
+  empty: 'Nenhum filme com esses filtros',
+  emptyHint: 'Tire um filtro, ou todos para ver o Catálogo inteiro.',
+  unavailable: 'Não deu para abrir a Galeria agora.',
+  unavailableHint: 'Tente de novo daqui a pouco.',
+} as const
+
+// The Galeria's Indicação (#567): the post of a poster's menu, and the
+// reply to the last one in words.
+
+async function galleryAnswer<T>(
+  pending: Promise<{ value: T } | { value?: undefined } | { status: number }>,
+): Promise<NonNullable<T> | { error: 'indisponivel' }> {
+  const result = await pending.catch(() => null)
+  return (
+    (result && 'value' in result ? result.value : null) ?? {
+      error: 'indisponivel',
+    }
+  )
+}
+
+/** Posts the menu's form; the answer, or `indisponivel` with none. */
+export type SendNominate = (form: FormData) => Promise<NominateAnswer>
+
+/** The app's: the form to `GALLERY_NOMINATE`, JSON back. */
+export const postNominate: SendNominate = (form) =>
+  galleryAnswer(nominateFromGallerySubmit(GALLERY_NOMINATE, form))
+
+/** The reply to a nomination of `title`, in words: the Galeria's and the
+ * Cartaz's sheet (#935). */
+export function nominationReply(title: string, answer: NominateAnswer): string {
+  if ('nominated' in answer) return GALLERY.nominated[answer.nominated](title)
+  if ('refused' in answer) return GALLERY.nominateRefused(answer.refused)
+  return GALLERY.nominateFailures[answer.error]
+}
+
+/** The last nomination's reply, and the call that makes one. */
+export function useNominations(send: SendNominate | undefined) {
+  const [reply, setReply] = useState<string | null>(null)
+  return {
+    reply,
+    nominate: async (film: GalleryFilm, session: string) => {
+      if (!send) return
+      const form = new FormData()
+      form.append('sessao', session)
+      form.append('filme', film.id)
+      setReply(nominationReply(film.title, await send(form)))
+    },
+  }
+}
+
+export type Nominations = ReturnType<typeof useNominations>
+
+// The Galeria's one-tap Já vi (#562): which poster's strip is open, what
+// each poster says now (the view's stamp, or what she just said), the
+// Fatos "Desfazer" takes back, and why the last post wrote nothing. What
+// she said holds for the poster it was said over: a newer one (the sheet
+// stamped it, #1695, or the Galeria was read again) says its own.
+
+/** Posts the strip's form; the answer, or `indisponivel` with none. */
+export type SendSeen = (form: FormData) => Promise<SeenAnswer>
+
+/** The app's: the form to `GALLERY_SEEN`, JSON back. */
+export const postSeen: SendSeen = (form) =>
+  galleryAnswer(markSeenSubmit(GALLERY_SEEN, form))
+
+type Mark = number | 'seen' | null
+
+/** What a poster says after a post: its stamp, what Desfazer takes, and
+ * the poster it was said over. */
+type Said = {
+  readonly mark: Mark
+  readonly undo: readonly UndoToken[]
+  readonly over: GalleryFilm
+}
+
+const formOf = (fields: ReadonlyArray<readonly [string, string]>) => {
+  const form = new FormData()
+  for (const [name, value] of fields) form.append(name, value)
+  return form
+}
+
+const saidField = (said: SeenSaid) =>
+  said === 'seen' ? 'sem' : said === 'rewatch' ? 'reveria' : String(said)
+
+export function useSeenMarks(send: SendSeen | undefined) {
+  const [said, setSaid] = useState<Readonly<Record<string, Said>>>({})
+  const [open, setOpen] = useState<GalleryFilm | null>(null)
+  const [refused, setRefused] = useState<SeenRefusal | null>(null)
+  const post = async (film: GalleryFilm, fields: Array<[string, string]>) => {
+    if (!send) return
+    const answer = await send(formOf(fields))
+    if ('error' in answer) return setRefused(answer.error)
+    setRefused(null)
+    setSaid((now) => ({ ...now, [film.id]: { ...answer, over: film } }))
+  }
+  const saidOf = (film: GalleryFilm) => {
+    const entry = said[film.id]
+    return entry?.over === film ? entry : undefined
+  }
+  const markOf = (film: GalleryFilm): Mark => saidOf(film)?.mark ?? film.seen
+  return {
+    open,
+    refused,
+    setOpen,
+    markOf,
+    undoOf: (film: GalleryFilm) => saidOf(film)?.undo ?? [],
+    say: (film: GalleryFilm, value: SeenSaid) => {
+      setOpen(null)
+      return post(film, [
+        ['filme', film.id],
+        ['nota', saidField(value)],
+      ])
+    },
+    undo: (film: GalleryFilm) =>
+      post(
+        film,
+        (saidOf(film)?.undo ?? []).map((token) => ['desfazer', token]),
+      ),
+  }
+}
+
+export type SeenMarks = ReturnType<typeof useSeenMarks>
+
+// The Galeria's "Quero ver" (#566): the list each poster is on now (the
+// view's, or what the last toggle answered), and why the last toggle wrote
+// nothing. The toggle's answer holds for the poster it was over: a newer
+// one (the sheet stamped it, #1695, or the Galeria was read again) says
+// its own.
+
+/** Posts the toggle's form; the answer, or `indisponivel` with none. */
+export type SendWatchlist = (form: FormData) => Promise<WatchlistAnswer>
+
+/** The app's: the form to `GALLERY_WATCHLIST`, JSON back. */
+export const postWatchlist: SendWatchlist = (form) =>
+  galleryAnswer(toggleWatchlistSubmit(GALLERY_WATCHLIST, form))
+
+export function useWatchlistMarks(send: SendWatchlist | undefined) {
+  const [lists, setLists] = useState<
+    Readonly<
+      Record<
+        string,
+        { readonly list: string | null; readonly over: GalleryFilm }
+      >
+    >
+  >({})
+  const [refused, setRefused] = useState<WatchlistRefusal | null>(null)
+  const listOf = (film: GalleryFilm): string | null => {
+    const toggled = lists[film.id]
+    return toggled?.over === film ? toggled.list : film.watchlist
+  }
+  return {
+    refused,
+    listOf,
+    toggle: async (film: GalleryFilm) => {
+      if (!send) return
+      const form = new FormData()
+      form.append('filme', film.id)
+      form.append('lista', listOf(film) === 'filmes' ? 'nao' : 'sim')
+      const answer = await send(form)
+      if ('error' in answer) return setRefused(answer.error)
+      setRefused(null)
+      setLists((now) => ({
+        ...now,
+        [film.id]: { list: answer.watchlist, over: film },
+      }))
+    },
+  }
+}
+
+export type WatchlistMarks = ReturnType<typeof useWatchlistMarks>

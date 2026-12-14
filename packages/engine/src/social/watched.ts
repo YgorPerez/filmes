@@ -25,6 +25,8 @@ import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { sharedRead, type ResultCache } from '../runtime/ResultCache.ts'
+import type { Run } from '../runtime/Run.ts'
 import { readSession, storedTonight } from '../sessions/file.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
@@ -229,17 +231,15 @@ const showing = (rule: Visibility, people: readonly string[]) =>
     rule.canSeeProfile(slug) ? switchedOn(slug) : Effect.succeed(false),
   )
 
-/** The public marks of each of `shown`, whose switch is on and whose
- * Perfil the caller already let through. */
-const marksOfShown = (
+const computeMarksOfShown = (
   shown: readonly string[],
 ): Effect.Effect<
-  ReadonlyMap<string, PublicMarks>,
+  ReadonlyArray<readonly [string, PublicMarks]>,
   EngineError | SqliteError,
   DataStore | Environment | Sqlite
 > =>
   Effect.gen(function* () {
-    if (shown.length === 0) return new Map<string, PublicMarks>()
+    if (shown.length === 0) return []
     const json = JSON.stringify(shown)
     const sqlite = yield* Sqlite
     const [marks, diary, told] = yield* sqlite.read((db) =>
@@ -283,13 +283,33 @@ const marksOfShown = (
     const undatedOf = Map.groupBy(undated, (mark) => mark.person)
     const items = <T>(owned: readonly Owned<T>[] | undefined) =>
       (owned ?? []).map((one) => one.item)
-    return new Map(
-      shown.map((slug): [string, PublicMarks] => [
-        slug,
-        { picks: items(picksOf.get(slug)), marks: items(undatedOf.get(slug)) },
-      ]),
-    )
+    return shown.map((slug): readonly [string, PublicMarks] => [
+      slug,
+      { picks: items(picksOf.get(slug)), marks: items(undatedOf.get(slug)) },
+    ])
   })
+
+/** The public marks of each of `shown`, whose switch is on and whose
+ * Perfil the caller already let through. Shared across `feed` and
+ * `feedWatched` via `ResultCache` so concurrent `/amigos` loads compute once. */
+const marksOfShown = (
+  shown: readonly string[],
+): Effect.Effect<
+  ReadonlyMap<string, PublicMarks>,
+  EngineError | SqliteError,
+  DataStore | Environment | Sqlite | ResultCache | Run
+> => {
+  if (shown.length === 0) return Effect.succeed(new Map<string, PublicMarks>())
+  const key = [...new Set(shown)].sort()
+  return Effect.map(
+    sharedRead('marksOfShown', key, computeMarksOfShown(key), {
+      perViewer: false,
+      clone: false,
+      scope: { people: key, sessions: true, social: true },
+    }),
+    (entries) => new Map(entries),
+  )
+}
 
 /** The public marks of each of `people` the viewer may see; the others are
  * left out of the map. */
@@ -299,7 +319,7 @@ export const marksOf = (
 ): Effect.Effect<
   ReadonlyMap<string, PublicMarks>,
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > => Effect.flatMap(showing(rule, people), marksOfShown)
 
 /** Newest recorded first, then by film. */
@@ -355,7 +375,7 @@ export const profileWatchedMarks = (
 ): Effect.Effect<
   readonly WatchedMark[],
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > =>
   Effect.gen(function* () {
     const marks = (yield* marksOf(rule, [person])).get(person)
@@ -375,7 +395,7 @@ export const watchedFilms = (
 ): Effect.Effect<
   ReadonlyMap<string, ReadonlySet<string>>,
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > =>
   Effect.gen(function* () {
     const shown = yield* Effect.filter([...new Set(people)], switchedOn)
@@ -435,7 +455,7 @@ export const profileWatched = (
 ): Effect.Effect<
   ProfileWatchedPage,
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > =>
   Effect.gen(function* () {
     const limit = input.limit ?? WATCHED_PAGE_SIZE

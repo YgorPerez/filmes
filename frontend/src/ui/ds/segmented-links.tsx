@@ -1,3 +1,4 @@
+import { AppLink } from './button'
 import type { MouseEvent } from 'react'
 import { cx } from './cx'
 import { fadeOf, useHiddenEdges } from './hidden-edges'
@@ -52,7 +53,7 @@ export function SegmentedLinks({
       )}
     >
       {options.map((o) => (
-        <a
+        <AppLink
           key={o.href}
           href={o.href}
           data-route={route || undefined}
@@ -61,7 +62,7 @@ export function SegmentedLinks({
           className={linkClass(scroll, o.current)}
         >
           {o.label}
-        </a>
+        </AppLink>
       ))}
     </nav>
   )

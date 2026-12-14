@@ -1,6 +1,28 @@
+import { within } from './form-fields'
 import { createServerFn } from '@tanstack/react-start'
-import { consultSql } from './operations-form'
 import { ownerMiddleware, requireAdmin, requireOwner } from './owner'
+
+/** What a form did. */
+const OPERATIONS_NOTICES = ['avaliando', 'repetindo', 'enviado'] as const
+export type OperationsNotice = (typeof OPERATIONS_NOTICES)[number]
+export const isOperationsNotice = within(OPERATIONS_NOTICES)
+
+/** Why a form did nothing. */
+export const OPERATIONS_REFUSALS = [
+  'em-andamento',
+  'sem-pasta',
+  'pedido',
+  'indisponivel',
+  // The engine failed in a way waiting does not fix (#258).
+  'falha',
+] as const
+export type OperationsRefusal = (typeof OPERATIONS_REFUSALS)[number]
+export const isOperationsRefusal = within(OPERATIONS_REFUSALS)
+
+/** The SQL a query asks the console for: the text, or undefined when there
+ * is none. */
+export const consultSql = (value: unknown): string | undefined =>
+  typeof value === 'string' && value.trim() !== '' ? value : undefined
 
 /** What `/operacoes` shows (`operationsPage`), with the console's answer
  * when the query has `sql`. Only an admin: the page gate does not protect
@@ -45,3 +67,12 @@ export const readPushAlert = createServerFn({ method: 'GET' })
     const { appPushAlert } = await import('#/platform/operations')
     return appPushAlert(context.owner)
   })
+
+/** Cached push alert query for `_owner` and `/filme/$id` so navigations
+ * reuse the banner state for 60s without re-fetching. */
+export const pushAlertQuery = {
+  queryKey: ['push-alert'] as const,
+  queryFn: () => readPushAlert(),
+  staleTime: 60_000,
+  revalidateIfStale: true,
+}

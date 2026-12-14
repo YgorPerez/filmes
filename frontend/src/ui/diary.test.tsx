@@ -12,12 +12,11 @@ import {
 } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import type { SearchAnswer } from '#/platform/catalog-search'
-import { DiaryScreen, type DiaryPage } from './diary'
-import { DIARY } from './diary.copy'
-import type { DiaryListEntry } from './diary-list'
-import { leave } from './kit/leave'
+import { DiaryScreen, type DiaryPage, type DiaryListEntry } from './diary'
+import { DIARY } from './diary-text'
+import { leave } from './leave'
 
-vi.mock('./kit/leave', () => ({ leave: vi.fn<(href: string) => void>() }))
+vi.mock('./leave', () => ({ leave: vi.fn<(href: string) => void>() }))
 
 afterEach(cleanup)
 

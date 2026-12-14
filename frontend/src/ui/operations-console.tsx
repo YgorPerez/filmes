@@ -1,10 +1,11 @@
+import { AppLink } from './ds/button'
 import type { ConsultValue, SchemaTable } from '@filmes/engine'
 import { useEffect, useRef, useState } from 'react'
 import type { ConsultAnswer } from '#/platform/operations'
 import { buttonClass } from './ds/button-class'
-import { FIELD } from './kit/field'
-import { FieldLabel } from './kit/field-label'
-import { OPERATIONS } from './operations.copy'
+import { FIELD } from './ds/field-class'
+import { FieldLabel } from './ds/field-label'
+import { OPERATIONS } from './evaluation-report'
 import { Alert, Detail, Disclosure, Section, Submit } from './operations-parts'
 
 const COPY = OPERATIONS.consult
@@ -158,12 +159,12 @@ function Tables({ schema }: { schema: readonly SchemaTable[] }) {
         {schema.map((table) => (
           <li key={table.name} className="flex flex-col">
             <span className="flex flex-wrap items-baseline gap-sm">
-              <a
+              <AppLink
                 href={consultHref(`SELECT * FROM ${table.name} LIMIT 20`)}
                 className="inline-flex min-h-touch items-center font-mono font-semibold text-ink underline underline-offset-3"
               >
                 {table.name}
-              </a>
+              </AppLink>
               {table.kind === 'view' && (
                 <span className="text-meta text-ink-2">{COPY.view}</span>
               )}
@@ -188,12 +189,12 @@ function SavedQueries() {
       <ul className="flex flex-wrap gap-xs">
         {COPY.queries.map((query) => (
           <li key={query.name}>
-            <a
+            <AppLink
               href={consultHref(query.sql)}
               className={buttonClass({ variant: 'secondary' })}
             >
               {query.name}
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>

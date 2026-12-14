@@ -5,19 +5,17 @@
 // `no-cache`, so a deploy reaches the phone on its next visit (Nginx passes
 // the header on, `nginx/filmes.conf`).
 
-import { createHash } from 'node:crypto'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement } from 'react'
 import css from '../styles.css?url'
 import { OfflinePage } from '#/ui/offline-page'
-import { OFFLINE } from '#/ui/offline-page.copy'
+import { OFFLINE } from '#/ui/account-labels'
 import icon192 from '#/ui/app-icon-192.png?inline'
 import icon512 from '#/ui/app-icon-512.png?inline'
 import iconMaskable from '#/ui/app-icon-maskable-512.png?inline'
 import appleTouchIcon from '#/ui/apple-touch-icon.png?inline'
 import tokens from '#/ui/tokens.css?raw'
 import favicon from '#/ui/favicon.svg?url'
-import { FONT_PATHS } from './fonts'
 import workerPush from './service-worker-push.js?raw'
 import worker from './service-worker.js?raw'
 
@@ -72,26 +70,10 @@ const offlineHtml = () =>
   `<link rel="icon" type="image/svg+xml" href="${favicon}">` +
   `</head><body>${renderToStaticMarkup(createElement(OfflinePage))}</body></html>`
 
-/** The service worker, with what it precaches and the cache it goes in,
- * named by a hash of both, so a deploy that changes either one replaces
- * the old cache. */
-function serviceWorker(page: string): string {
-  // The favicon is a `data:` URL in the build, inside the page itself, and
-  // the stylesheet has no URL in the tests (Vitest skips the CSS).
-  const shell = [
-    OFFLINE_PATH,
-    ...(css ? [css] : []),
-    ...FONT_PATHS,
-    '/icons/app-icon-192.png',
-  ]
-  const source = `${workerPush}\n${worker.replace('__SHELL__', JSON.stringify(shell))}`
-  const version = createHash('sha256')
-    .update(source)
-    .update(page)
-    .digest('hex')
-    .slice(0, 12)
-  return source.replace('__CACHE__', `filmes-${version}`)
-}
+/** The service worker: web push handlers plus the minimal offline fallback
+ * (`/sem-conexao`). Independent of CSS/asset hashes so deploys do not thrash
+ * the cache (#1736). */
+const SERVICE_WORKER = `${workerPush}\n${worker}`
 
 /** A data URL's bytes (what `?inline` gives). */
 const bytesOf = (dataUrl: string): Uint8Array<ArrayBuffer> =>
@@ -120,7 +102,7 @@ const FILES: ReadonlyMap<string, File> = new Map<string, File>([
   [
     '/sw.js',
     {
-      body: serviceWorker(OFFLINE_PAGE),
+      body: SERVICE_WORKER,
       type: 'text/javascript; charset=utf-8',
       cache: 'no-cache',
     },

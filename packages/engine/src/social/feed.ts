@@ -16,6 +16,8 @@ import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { Environment } from '../runtime/Environment.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { ResultCache } from '../runtime/ResultCache.ts'
+import type { Run } from '../runtime/Run.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
 import { displayTitleSql } from '../catalog/title.ts'
@@ -260,12 +262,17 @@ const visibleRows = (rule: Visibility, viewer: string) =>
       .toSorted((a, b) => (a.key < b.key ? 1 : -1))
   })
 
-/** Her name, for each Pessoa of the page. */
-const personOf = (handle: string) =>
-  Effect.map(readPersonBySlug(handle), (person) => ({
-    handle,
-    name: person.name,
-  }))
+/** Her name, for each unique Pessoa of the page. */
+const peopleBySlug = (handles: readonly string[]) =>
+  Effect.map(
+    Effect.forEach([...new Set(handles)], (handle) =>
+      Effect.map(readPersonBySlug(handle), (person): [string, FeedPerson] => [
+        handle,
+        { handle, name: person.name },
+      ]),
+    ),
+    (entries) => new Map(entries),
+  )
 
 /** A page of the viewer's Feed: the items after `before`, newest first.
  * Items on the same day keep one order, so paging never repeats nor skips
@@ -275,7 +282,7 @@ export const feed = (
 ): Effect.Effect<
   FeedPage,
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > =>
   Effect.gen(function* () {
     const limit = input.limit ?? FEED_PAGE_SIZE
@@ -292,9 +299,12 @@ export const feed = (
     const after =
       before === undefined ? rows : rows.filter((row) => row.key < before)
     const page = after.slice(0, limit)
+    const people = yield* peopleBySlug(page.map((row) => row.owner))
     return {
-      items: yield* Effect.forEach(page, (row) =>
-        Effect.map(personOf(row.owner), row.build),
+      items: page.map((row) =>
+        row.build(
+          people.get(row.owner) ?? { handle: row.owner, name: row.owner },
+        ),
       ),
       next: after.length > limit ? (page.at(-1)?.key ?? null) : null,
     }
@@ -337,7 +347,7 @@ export const feedWatched = (
 ): Effect.Effect<
   FeedWatchedPage,
   EngineError | SqliteError,
-  DataStore | Environment | Sqlite
+  DataStore | Environment | Sqlite | ResultCache | Run
 > =>
   Effect.gen(function* () {
     const limit = input.limit ?? FEED_WATCHED_PAGE_SIZE
@@ -361,14 +371,13 @@ export const feedWatched = (
     const rest =
       after === undefined ? rows : rows.filter((row) => row.key < after)
     const page = rest.slice(0, limit)
+    const people = yield* peopleBySlug(page.map((row) => row.owner))
     return {
-      rows: yield* Effect.forEach(page, (row) =>
-        Effect.map(personOf(row.owner), (person) => ({
-          person,
-          films: row.films.slice(0, FEED_WATCHED_FILMS),
-          total: row.films.length,
-        })),
-      ),
+      rows: page.map((row) => ({
+        person: people.get(row.owner) ?? { handle: row.owner, name: row.owner },
+        films: row.films.slice(0, FEED_WATCHED_FILMS),
+        total: row.films.length,
+      })),
       next: rest.length > limit ? (page.at(-1)?.key ?? null) : null,
     }
   })

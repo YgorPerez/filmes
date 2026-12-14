@@ -326,7 +326,9 @@ describe('a tool call with the token', () => {
       error: { code: 'unknown_person' },
     })
   })
+})
 
+describe('MCP grants and account ownership', () => {
   it('claims the Pessoa with the e-mail and no account on her first login (#518)', async () => {
     const connector = new Connector(useFixture())
     const { back } = await connector.authorize('iara@example.org')

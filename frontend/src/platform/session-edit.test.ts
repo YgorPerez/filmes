@@ -1,3 +1,5 @@
+import { requestInput } from '#/content/session-input'
+import { command } from '../../test/domain-command'
 import {
   makeEngine,
   recommendSession,
@@ -39,12 +41,11 @@ const open = async (fixture: Fixture, attendees: string[]) =>
     )
   ).session.id
 
-const post = (id: string, fields: [string, string][], origin = ORIGIN) => {
-  const body = new FormData()
+const post = (fields: [string, string][], origin = ORIGIN) => {
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return new Request(`${ORIGIN}/sessoes/${id}/pedido/enviar`, {
-    method: 'POST',
-    body,
+  return command(requestInput, {
+    fields: body,
     headers: { origin },
   })
 }
@@ -116,7 +117,9 @@ describe('sessionEditPage', () => {
     const form = page !== null && typeof page === 'object' ? page : null
     expect(form?.sliders.map((s) => s.name)).toContain('popularity')
   })
+})
 
+describe('sessionEditPage attendees and lists', () => {
   it('names the Presentes and every Pessoa to choose from', async () => {
     const fixture = useFixture()
     const id = await open(fixture, ['bruno', 'iara'])
@@ -168,7 +171,9 @@ describe('sessionEditPage', () => {
       page !== null && typeof page === 'object' && page.fields,
     ).not.toHaveProperty('maxDuration')
   })
+})
 
+describe('sessionEditPage when editing is unavailable', () => {
   it('says why there is no form', async () => {
     const fixture = useFixture()
     const { id, told } = await openAndTold(fixture)
@@ -189,7 +194,7 @@ const sendEdit = (
   person = 'bruno',
 ) =>
   sessionEditAction(
-    post(id, fields),
+    post(fields),
     id,
     { person, name: person, email: `${person}@example.org`, admin: false },
     edits,
@@ -211,7 +216,7 @@ describe('sessionEditAction', () => {
       await sendEdit(edits, id, fields),
       await sessionEditPage(id, 'bruno', edits),
     ])
-    expect((response as Response).headers.get('Location')).toMatch(
+    expect((response as import('./form-post').Result).to).toMatch(
       new RegExp(`^/sessoes/${id}\\?feito=regerada`),
     )
     expect(page).toMatchObject({
@@ -238,16 +243,18 @@ describe('sessionEditAction', () => {
       await sendEdit(edits, id, fields),
       await sessionEditPage(id, 'bruno', edits),
     ])
-    expect((response as Response).headers.get('Location')).toMatch(
+    expect((response as import('./form-post').Result).to).toMatch(
       new RegExp(`^/sessoes/${id}\\?feito=regerada`),
     )
     expect(page).toMatchObject({ attendees: ['bruno', 'iara', 'teo'] })
   })
+})
 
+describe('sessionEditAction refusals', () => {
   it('goes back to the form saying why not', async () => {
     const fixture = useFixture()
     const { id, told } = await openAndTold(fixture)
-    const where = (response: Response) => response.headers.get('Location')
+    const where = (response: import('./form-post').Result) => response.to
     const locations = await withEdits(fixture, async (edits) => [
       where(await sendEdit(edits, id, [['duracao', 'muito']])),
       where(await sendEdit(edits, id, [['parecido', 'tt0000001']])),
@@ -293,9 +300,7 @@ describe('sessionEditAction, Só o que temos (#500)', () => {
     const response = await withEdits(fixture, (edits) =>
       sendEdit(edits, id, [['so-o-que-temos', 'sim']]),
     )
-    expect(response.headers.get('Location')).toBe(
-      `/sessoes/${id}/pedido?erro=servicos`,
-    )
+    expect(response.to).toBe(`/sessoes/${id}/pedido?erro=servicos`)
   })
 })
 
@@ -341,16 +346,9 @@ describe('sessionEditAction, who may post', () => {
     const fixture = useFixture()
     const id = await open(fixture, ['bruno', 'iara'])
     const [anyone, elsewhere] = await withEdits(fixture, async (edits) => [
+      await sessionEditAction(post([]), id, null, edits, new Notes(), ORIGIN),
       await sessionEditAction(
-        post(id, []),
-        id,
-        null,
-        edits,
-        new Notes(),
-        ORIGIN,
-      ),
-      await sessionEditAction(
-        post(id, [], 'https://outro.example'),
+        post([], 'https://outro.example'),
         id,
         BRUNO,
         edits,
@@ -358,7 +356,7 @@ describe('sessionEditAction, who may post', () => {
         ORIGIN,
       ),
     ])
-    expect(anyone?.headers.get('Location')).toBe('/entrar')
+    expect(anyone?.to).toBe('/entrar')
     expect(elsewhere?.status).toBe(403)
   })
 })

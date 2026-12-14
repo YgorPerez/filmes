@@ -1,18 +1,46 @@
-import { useHydrated } from '@tanstack/react-router'
+import { ratingFromFive } from './ds/nota'
 import {
+  type ReactNode,
   createContext,
   useContext,
   useEffect,
   useRef,
   useState,
   type KeyboardEvent,
-  type ReactNode,
 } from 'react'
 import {
+  FAVORITES_MAX,
   type FieldProblem,
   type PersonNotice,
   type PersonRefusal,
 } from '#/content/person-action'
+import type {
+  FavoriteJson,
+  Keeper,
+  TasteAnalysis,
+  TasteItem,
+  TasteSummary,
+} from '@filmes/engine'
+import { FoldRow } from './ds/fold-row'
+import { Panel } from './ds/panel'
+import {
+  ActionForm,
+  Submit,
+  Item,
+  Meta,
+  ActionForms,
+  Alert,
+  Items,
+  PlainNotice,
+  RemoveForm,
+  SelectField,
+  ActionTextField,
+  useRefusedInPlace,
+} from './person-parts'
+import { TargetField, type Target } from './film-lookup'
+import { buttonClass } from './ds/button-class'
+import { AppLink } from './ds/button'
+import { useHydrated } from '@tanstack/react-router'
 import {
   imdbCsvPath,
   letterboxdCsvPath,
@@ -21,59 +49,453 @@ import {
   RATINGS_PATH,
   statsPath,
 } from '#/content/paths'
-import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-rating'
+import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-search'
 import { sessionPath } from '#/content/session-paths'
-import { TRAKT_PATH } from '#/content/trakt-form'
+import { TRAKT_PATH } from '#/content/import-action'
 import type { PushSettingsView } from '#/platform/push'
 import type { PersonPage } from '#/platform/people'
 import type { ShowDone } from '#/content/show-progress'
 import type { ShowsView } from '#/platform/show-progress'
 import { ShowProgress } from './show-progress'
-import type { TasteSummary } from '@filmes/engine'
-import { KitIcon as Icon } from './kit/icon'
-import { OwnerTag } from './kit/owner-tag'
-import { FoldRow } from './kit/fold-row'
+import { InlineIcon } from './ds/icons'
+import { OwnerTag } from './owner-tag'
 import { Notice } from './ds/notice'
-import { Panel } from './ds/panel'
 import { ScreenBackLink } from './ds/screen'
-import { YOU_BACK } from './tab-landings.copy'
-import {
-  ActionForm,
-  ActionForms,
-  Alert,
-  Item,
-  Items,
-  Meta,
-  PlainNotice,
-  RemoveForm,
-  SelectField,
-  Submit,
-  ActionTextField,
-  useRefusedInPlace,
-} from './person-parts'
+import { YOU_BACK } from './navigation'
 import { ROW_ACTION } from './person-action-style'
 import { RatingScale } from './rating-scale'
-import { TargetField, type Target } from './film-lookup'
 import { ClaimLinkRow } from './claim-link'
-import { MyDataDownload } from './my-data'
+import { MyDataDownload, DeleteAccountLink } from './my-data'
 import { MyStartSections, type MyStart } from './my-start'
-import { DeleteAccountLink } from './account-deletion'
-import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-form'
+import { ACCOUNT_DELETION_PAGE } from '#/content/account-deletion-address'
 import { CHOICE_PATH, choicePathOf } from '#/content/choice-settings'
 import { CompatibilitySection } from './person-compatibility'
-import { KeepersFold } from './person-keepers'
-import { FavoritesSlip } from './person-favorites'
 import { StrengthMark } from './ds/evidence-line'
-import { TasteAnalysisSlip } from './person-taste-analysis'
 import { PushSettings } from './push-settings'
 import { NameSlip } from './person-name'
 import { ChildAgeSlip } from './person-child-age'
 import { MyTasteTabs } from './my-taste-tabs'
 import { myTastePath, type MyTastePart } from '#/content/my-taste-tabs'
-import { PERSON } from './person.copy'
-import { buttonClass } from './ds/button-class'
+import { PERSON } from './people-labels'
 import { shortDate, weekdayDate } from './dates'
-import { FilmTitle } from './kit/film-title'
+import { FilmTitle } from './ds/film-title'
+
+const FAVORITES = {
+  title: 'Favoritos',
+  lead: 'Até 4 filmes, na ordem escolhida. Não mexem na Recomendação.',
+  ownLead: 'Até 4 filmes, na sua ordem. Não mexem na Recomendação.',
+  empty: 'Nenhum Favorito ainda.',
+  edit: 'Editar Favoritos',
+  add: 'Acrescentar Favorito',
+  full: 'Já são 4 Favoritos: tire um para pôr outro.',
+  film: 'Filme',
+  save: 'Pôr nos Favoritos',
+  up: (title: string) => `Subir ${title}`,
+  down: (title: string) => `Descer ${title}`,
+  remove: (title: string) => `Tirar ${title} dos Favoritos`,
+  removeShort: 'Tirar',
+  titled: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
+} as const
+
+// Meu gosto's "Quem cuida de você" (#518): the Contas that kept her before
+// she claimed her Pessoa.
+
+const KEEPERS = {
+  title: (n: number) => `Quem cuida de você (${n})`,
+  lead: 'Estas contas criaram ou cuidavam da sua Pessoa antes de você entrar. Elas veem e editam o seu gosto e as Sessões em que vocês estiveram juntos.',
+  remove: 'Tirar',
+  warning: (name: string) =>
+    `${name} deixa de ver e editar a sua Pessoa e as suas Notas.`,
+  confirm: (name: string) => `Tirar ${name}`,
+  busy: 'Tirando…',
+} as const
+
+/** A Nota or a mean of 0,5 to 5, on the scale of 1 to 10, with one
+ * decimal at most: "8,5". */
+
+const films = (n: number) =>
+  n === 1 ? '1 filme' : `${n.toLocaleString('pt-BR')} filmes`
+
+const TASTE_ANALYSIS = {
+  title: (own: boolean, name: string) =>
+    own ? 'Do que você mais gosta' : `Do que ${name} mais gosta`,
+  /** What the slip holds and the median it measures from. */
+  lead: (own: boolean, name: string, median: number, ratings: number) => {
+    const who = own ? 'você dá' : `${name} dá`
+    return `Gêneros, diretores, atores e décadas a que ${who} nota acima da própria mediana (${ratingFromFive(median)}), nas ${ratings.toLocaleString('pt-BR')} Notas.`
+  },
+  empty:
+    'Nenhum gênero, diretor, ator ou década passa da mediana em dois filmes ou mais.',
+  groups: {
+    genres: 'Gêneros',
+    directors: 'Diretores',
+    actors: 'Atores',
+    decades: 'Décadas',
+  },
+  decade: (year: string) => `Anos ${year}`,
+  /** The fold of the items past the first five (#1364). */
+  seeAll: (n: number) => `Ver todos (${n.toLocaleString('pt-BR')})`,
+  /** An item's fold: "Drama · média 9 em 3 filmes". */
+  item: (label: string, mean: number, count: number) =>
+    `${label} · média ${ratingFromFive(mean)} em ${films(count)}`,
+  film: (title: string, year: number | null) =>
+    year === null ? title : `${title} (${year})`,
+  rating: (rating: number) => `nota ${ratingFromFive(rating)}`,
+  /** Under the list, the films an item has beyond the ones shown. */
+  more: (n: number) => `e mais ${films(n)}`,
+}
+
+// Favoritos on the Pessoa page (#660): up to 4 films she picked, in her
+// order, numbered. "Editar Favoritos" folds the editor: each film moves up
+// or down or leaves, and the Catálogo search adds one at the end while
+// there is room. Each change is a plain post of the whole new list
+// (`acao=favoritos`, `filmes`), so it works before the JavaScript.
+
+type Favorite = Pick<FavoriteJson, 'film' | 'title' | 'year'>
+
+/** The list with the film at `from` moved to `to`. */
+const moved = (films: readonly string[], from: number, to: number) => {
+  const list = [...films]
+  const [film] = list.splice(from, 1)
+  if (film !== undefined) list.splice(to, 0, film)
+  return list
+}
+
+function FavoritesSlip({
+  slug,
+  favorites,
+  own,
+  open,
+  status,
+}: {
+  slug: string
+  favorites: readonly Favorite[]
+  /** On her own page (Meu gosto), the lead speaks to her. */
+  own: boolean
+  /** The editor open from the start: a post of it came back here. */
+  open?: boolean
+  /** What the last post of this slip did. */
+  status?: ReactNode
+}) {
+  return (
+    <Panel
+      id="favoritos"
+      title={FAVORITES.title}
+      aside={`${favorites.length}/${FAVORITES_MAX}`}
+      lead={own ? FAVORITES.ownLead : FAVORITES.lead}
+    >
+      {status}
+      {favorites.length === 0 ? (
+        <p className="text-ink-2">{FAVORITES.empty}</p>
+      ) : (
+        <ol className="flex list-decimal flex-col gap-xs pl-xl">
+          {favorites.map((f) => (
+            <li key={f.film}>{FAVORITES.titled(f.title, f.year)}</li>
+          ))}
+        </ol>
+      )}
+      <FoldRow summary={FAVORITES.edit} open={open}>
+        <FavoritesEditor slug={slug} favorites={favorites} />
+      </FoldRow>
+    </Panel>
+  )
+}
+
+type FavoritesEditorProps = {
+  slug: string
+  favorites: readonly Favorite[]
+}
+
+/** Up, down and out for each film, then the add form or why there is none. */
+function FavoritesEditor({ slug, favorites }: FavoritesEditorProps) {
+  const films = favorites.map((f) => f.film)
+  return (
+    <>
+      {favorites.length > 0 && (
+        <ul className="flex flex-col">
+          {favorites.map((f, i) => (
+            <FavoriteRow
+              key={f.film}
+              slug={slug}
+              favorite={f}
+              index={i}
+              films={films}
+            />
+          ))}
+        </ul>
+      )}
+      {favorites.length < FAVORITES_MAX ? (
+        // A new list draws a new form: the film just saved leaves the
+        // search, so it is not added twice (#1041).
+        <ActionForm
+          values={{ filmes: films.join(','), adicionar: 'sim' }}
+          key={films.join(',')}
+          slug={slug}
+          action="favoritos"
+          label={FAVORITES.add}
+        >
+          <TargetField name="filme" label={FAVORITES.film} scope="films" />
+          <Submit variant="commit">{FAVORITES.save}</Submit>
+        </ActionForm>
+      ) : (
+        <p className="text-meta text-ink-2">{FAVORITES.full}</p>
+      )}
+    </>
+  )
+}
+
+/** One Favorito: its title, then up, down and out. */
+function FavoriteRow({
+  slug,
+  favorite: f,
+  index: i,
+  films,
+}: {
+  slug: string
+  favorite: Favorite
+  index: number
+  films: readonly string[]
+}) {
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-sm border-rule py-sm not-first:border-t">
+      <span className="min-w-0 flex-1 basis-[200px]">
+        {FAVORITES.titled(f.title, f.year)}
+      </span>
+      <span className="flex flex-wrap gap-xs">
+        {i > 0 && (
+          <Change
+            slug={slug}
+            films={moved(films, i, i - 1)}
+            label={FAVORITES.up(f.title)}
+          >
+            ↑
+          </Change>
+        )}
+        {i < films.length - 1 && (
+          <Change
+            slug={slug}
+            films={moved(films, i, i + 1)}
+            label={FAVORITES.down(f.title)}
+          >
+            ↓
+          </Change>
+        )}
+        <Change
+          slug={slug}
+          films={films.filter((film) => film !== f.film)}
+          label={FAVORITES.remove(f.title)}
+        >
+          {FAVORITES.removeShort}
+        </Change>
+      </span>
+    </li>
+  )
+}
+
+/** One button that posts the list as it would be after it. */
+function Change({
+  slug,
+  films,
+  label,
+  children,
+}: {
+  slug: string
+  films: readonly string[]
+  label: string
+  children: ReactNode
+}) {
+  return (
+    <ActionForm
+      values={{ filmes: films.join(',') }}
+      slug={slug}
+      action="favoritos"
+      label={label}
+      className=""
+    >
+      <Submit aria-label={label}>{children}</Submit>
+    </ActionForm>
+  )
+}
+
+// "Quem cuida de você" (#518, map #458), on Meu gosto only: the Contas
+// that keep her Pessoa (`keeper`), kept after she claimed it, each with a
+// "Tirar" that asks first. None, no fold: only what the last post did,
+// since taking the last one away empties it.
+
+function KeepersFold({
+  slug,
+  keepers,
+  open,
+  status,
+}: {
+  slug: string
+  keepers: readonly Keeper[]
+  /** Open from the start: a form of it just posted. */
+  open?: boolean
+  /** What the last post of it did. */
+  status?: ReactNode
+}) {
+  if (keepers.length === 0) return status ?? null
+  return (
+    <FoldRow id="cuidam" summary={KEEPERS.title(keepers.length)} open={open}>
+      <div className="flex flex-col gap-md">
+        {status}
+        <p className="text-meta text-ink-2">{KEEPERS.lead}</p>
+        <ul className="flex flex-col gap-sm">
+          {keepers.map((keeper) => (
+            <li
+              key={keeper.person}
+              className="flex flex-wrap items-start justify-between gap-sm"
+            >
+              <span className="min-h-touch content-center">{keeper.name}</span>
+              <details className="group">
+                <summary
+                  className={buttonClass({
+                    variant: 'secondary',
+                    className:
+                      'list-none group-open:border-2 group-open:border-ink [&::-webkit-details-marker]:hidden',
+                  })}
+                >
+                  {KEEPERS.remove}
+                </summary>
+                <div className="mt-sm flex max-w-[360px] flex-col gap-sm rounded-field bg-surface-2 p-lg">
+                  <p className="text-meta">{KEEPERS.warning(keeper.name)}</p>
+                  <ActionForm
+                    values={{ cuidador: keeper.person }}
+                    slug={slug}
+                    action="tirar-cuidador"
+                    label={KEEPERS.confirm(keeper.name)}
+                    busy={KEEPERS.busy}
+                  >
+                    <Submit>{KEEPERS.confirm(keeper.name)}</Submit>
+                  </ActionForm>
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </FoldRow>
+  )
+}
+
+// The mark of the rating screens (#148): a Nota on the orange disc of the
+// chosen Nota. The Força's dots are `StrengthMark` (`ds/evidence-line.tsx`,
+// #1216).
+
+/** A Nota already given, on the orange disc of the chosen Nota. */
+export function RatingDisc({ children }: { children: number }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-grid size-9 shrink-0 place-items-center rounded-round bg-sticker-orange font-display text-rating-disc text-on-sticker tabular-nums"
+    >
+      {children}
+    </span>
+  )
+}
+
+// The taste analysis on the Pessoa page (#404), next to her Notas and the
+// prediction error: the genres, directors, actors and decades she rates
+// above her own median, each a fold with the films and Notas behind it; the
+// first five open, the rest behind "Ver todos" (#1364).
+
+const GROUPS = ['genres', 'directors', 'actors', 'decades'] as const
+
+function TasteAnalysisSlip({
+  analysis,
+  own,
+  name,
+}: {
+  analysis: TasteAnalysis
+  /** Meu gosto speaks to her. */
+  own: boolean
+  name: string
+}) {
+  const copy = TASTE_ANALYSIS
+  const entries = GROUPS.flatMap((group) =>
+    analysis[group].map((item) => ({ group, item })),
+  )
+  const first = entries.slice(0, ITEMS_OPEN)
+  const rest = entries.slice(ITEMS_OPEN)
+  return (
+    <Panel
+      id="analise-do-gosto"
+      title={copy.title(own, name)}
+      lead={copy.lead(own, name, analysis.median, analysis.ratings)}
+    >
+      {entries.length === 0 && <p className="text-ink-2">{copy.empty}</p>}
+      <Groups entries={first} at="" />
+      {rest.length > 0 && (
+        <FoldRow summary={copy.seeAll(entries.length)}>
+          <Groups entries={rest} at="-mais" />
+        </FoldRow>
+      )}
+    </Panel>
+  )
+}
+
+/** Up to this many items show open, across the groups; the rest fold
+ * behind "Ver todos" (#1364). */
+const ITEMS_OPEN = 5
+
+type Entry = { group: (typeof GROUPS)[number]; item: TasteItem }
+
+/** The entries under their group's heading; `at` keeps the headings' ids
+ * apart when a group goes on inside the fold. */
+function Groups({ entries, at }: { entries: readonly Entry[]; at: string }) {
+  const copy = TASTE_ANALYSIS
+  return GROUPS.map((group) => {
+    const items = entries.filter((entry) => entry.group === group)
+    if (items.length === 0) return null
+    const id = `analise-${group}${at}`
+    return (
+      <section key={group} aria-labelledby={id} className="flex flex-col">
+        <h3 id={id} className="font-display text-label text-ink-2 uppercase">
+          {copy.groups[group]}
+        </h3>
+        {items.map(({ item }, i) => (
+          <TasteFold
+            key={item.key}
+            item={item}
+            label={group === 'decades' ? copy.decade(item.label) : item.label}
+            first={i === 0}
+          />
+        ))}
+      </section>
+    )
+  })
+}
+
+/** One item: its mean and count on the fold, its films inside. */
+function TasteFold({
+  item,
+  label,
+  first,
+}: {
+  item: TasteItem
+  label: string
+  first: boolean
+}) {
+  const copy = TASTE_ANALYSIS
+  const hidden = item.count - item.films.length
+  return (
+    <FoldRow summary={copy.item(label, item.mean, item.count)} rule={!first}>
+      <ul className="flex flex-col">
+        {item.films.map((film) => (
+          <Item key={film.filmId}>
+            <span>{copy.film(film.title ?? film.filmId, film.year)}</span>
+            <Meta parts={[copy.rating(film.rating)]} />
+          </Item>
+        ))}
+      </ul>
+      {hidden > 0 && (
+        <p className="text-meta text-ink-2">{copy.more(hidden)}</p>
+      )}
+    </FoldRow>
+  )
+}
 
 type Statement = PersonPage['stated'][number]
 type Reaction = keyof typeof PERSON.reactions
@@ -591,9 +1013,12 @@ function TraktStatus({ state }: { state: 'connected' | 'disconnected' }) {
   return (
     <p className="text-meta text-ink-2">
       {trakt.state(state === 'connected')} ·{' '}
-      <a href={TRAKT_PATH} className="text-ink underline underline-offset-3">
+      <AppLink
+        href={TRAKT_PATH}
+        className="text-ink underline underline-offset-3"
+      >
         {trakt.link(state === 'connected')}
-      </a>
+      </AppLink>
     </p>
   )
 }
@@ -609,7 +1034,7 @@ export function UnknownPerson() {
         <h1 className="font-display text-page-title">{unknown.title}</h1>
         <p className="max-w-[60ch] text-ink-2">{unknown.lead}</p>
       </div>
-      <a
+      <AppLink
         href="/pessoas"
         className={buttonClass({
           variant: 'secondary',
@@ -617,7 +1042,7 @@ export function UnknownPerson() {
         })}
       >
         {unknown.back}
-      </a>
+      </AppLink>
     </main>
   )
 }
@@ -690,13 +1115,13 @@ function DownloadAgain({ slug }: { slug: string }) {
   return (
     <span className="mt-xs block">
       {notes.retry}{' '}
-      <a href={imdbCsvPath(slug)} className={link}>
+      <AppLink href={imdbCsvPath(slug)} className={link}>
         {notes.retryImdb}
-      </a>
+      </AppLink>
       {' · '}
-      <a href={letterboxdCsvPath(slug)} className={link}>
+      <AppLink href={letterboxdCsvPath(slug)} className={link}>
         {notes.retryLetterboxd}
-      </a>
+      </AppLink>
     </span>
   )
 }
@@ -706,11 +1131,11 @@ function DownloadAgain({ slug }: { slug: string }) {
  * next step, the page's orange button: when she has no Nota, rating what
  * she saw if a Dono keeps her (#1101) or else her history; else the open
  * questions, else a first Veto, else a film with her. */
-function Summary({ slug, page }: { slug: string; page: PersonPage }) {
+function summaryCounts(page: PersonPage) {
   const { summary } = PERSON
   // Her scale's count, as Meu gosto and the Pessoas say it (#1230).
   const notes = page.progress?.rated ?? page.ratings?.length ?? 0
-  const counts = [
+  return [
     notes > 0 ? summary.notes(notes) : null,
     page.vetoes.length > 0 ? summary.vetoes(page.vetoes.length) : null,
     page.openQuestions.length > 0
@@ -718,6 +1143,11 @@ function Summary({ slug, page }: { slug: string; page: PersonPage }) {
       : null,
     page.sessions.total > 0 ? summary.sessions(page.sessions.total) : null,
   ].filter((part) => part !== null)
+}
+
+function Summary({ slug, page }: { slug: string; page: PersonPage }) {
+  const { summary } = PERSON
+  const counts = summaryCounts(page)
   const next = nextStep(slug, page)
   const likes = likesOf(page)
   return (
@@ -752,9 +1182,9 @@ function NextStep({
       <span className="font-display text-label text-ink-2 uppercase">
         {PERSON.summary.next}
       </span>
-      <a href={href} className={buttonClass({ variant })}>
+      <AppLink href={href} className={buttonClass({ variant })}>
         {step}
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -828,7 +1258,7 @@ function SessionsWith({ page }: { page: PersonPage }) {
       <ul className="flex flex-col">
         {recent.map((s) => (
           <li key={s.id} className="border-rule not-first:border-t">
-            <a
+            <AppLink
               href={sessionPath(s.id)}
               className="flex min-h-touch flex-col justify-center gap-0.5 py-sm text-ink no-underline hover:underline"
             >
@@ -843,7 +1273,7 @@ function SessionsWith({ page }: { page: PersonPage }) {
                   s.chosen ? copy.reaction(s.reaction) : null,
                 ]}
               />
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>
@@ -942,30 +1372,30 @@ function NotesLinks({
     return (
       <div className="flex flex-wrap items-center gap-xs">
         {/* An option: the glance's next step is the page's own button. */}
-        <a href={RATING_MODE_PATH} className={option}>
+        <AppLink href={RATING_MODE_PATH} className={option}>
           {notes.rate}
-        </a>
-        <a href={importsPath(slug, true)} className={option}>
+        </AppLink>
+        <AppLink href={importsPath(slug, true)} className={option}>
           {notes.import}
-        </a>
+        </AppLink>
       </div>
     )
   return (
     <div className="flex flex-wrap items-center gap-xs">
       {page.ratingMode && (
-        <a
+        <AppLink
           href={ratingModeFor(slug, page.childAge ?? undefined)}
           className={option}
         >
           {notes.ratingMode(page.name)}
-        </a>
+        </AppLink>
       )}
-      <a href={importsPath(slug, own)} className={option}>
+      <AppLink href={importsPath(slug, own)} className={option}>
         {notes.import}
-      </a>
-      <a href={statsPath(slug)} className={option}>
+      </AppLink>
+      <AppLink href={statsPath(slug)} className={option}>
         {notes.stats}
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -977,9 +1407,12 @@ function Pending({ pending }: { pending: number }) {
     // A plain notice, not an orange pill (#1299): orange is no state here.
     <Notice>
       <span>{notes.pending(pending)}</span>{' '}
-      <a href={QUEUE_PATH} className="text-fg underline underline-offset-3">
+      <AppLink
+        href={QUEUE_PATH}
+        className="text-fg underline underline-offset-3"
+      >
         {notes.resolve}
-      </a>
+      </AppLink>
     </Notice>
   )
 }
@@ -1013,13 +1446,13 @@ function NotesList({
               actions={
                 <span className="flex shrink-0 items-center gap-xs">
                   {own && (
-                    <a
+                    <AppLink
                       href={`${RATINGS_PATH}?filme=${encodeURIComponent(r.filmId)}`}
                       aria-label={notes.changeLabel(title)}
                       className={buttonClass({ variant: 'secondary' })}
                     >
                       {notes.change}
-                    </a>
+                    </AppLink>
                   )}
                   {inFile.has(r.factId) && (
                     <RemoveForm
@@ -1148,12 +1581,12 @@ function Contents({ page }: { page: PersonPage }) {
       <ul className="flex flex-wrap gap-xs">
         {entries.map(([id, title, n]) => (
           <li key={id}>
-            <a
+            <AppLink
               href={id === 'disse' ? myTastePath('disse') : `#${id}`}
               className="inline-flex min-h-touch items-center gap-xs rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink no-underline hover:bg-surface-2"
             >
               {title} <span className="text-ink-2 tabular-nums">{n}</span>
-            </a>
+            </AppLink>
           </li>
         ))}
       </ul>
@@ -1290,12 +1723,12 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
       <p className="text-meta text-pretty text-ink-2">
         {own ? choice.ownText : choice.text(page.name)}
       </p>
-      <a
+      <AppLink
         href={own ? CHOICE_PATH : choicePathOf(page.person)}
         className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
       >
         {choice.link}
-      </a>
+      </AppLink>
     </div>
   )
 }
@@ -1343,22 +1776,18 @@ function QuickAnswer({
   const like = reaction === 'like'
   return (
     <ActionForm
+      values={{
+        pergunta: q.factId,
+        texto: like
+          ? questions.likesText(about)
+          : questions.dislikesText(about),
+        reacao: q.subject?.startsWith('Q') === true ? reaction : undefined,
+      }}
       slug={slug}
       action="responder"
       className="flex"
       label={`${like ? questions.likes : questions.dislikes}: ${q.text}`}
     >
-      <input type="hidden" name="pergunta" value={q.factId} />
-      <input
-        type="hidden"
-        name="texto"
-        value={
-          like ? questions.likesText(about) : questions.dislikesText(about)
-        }
-      />
-      {q.subject?.startsWith('Q') === true && (
-        <input type="hidden" name="reacao" value={reaction} />
-      )}
       <Submit className="">
         {like ? questions.likes : questions.dislikes}
       </Submit>
@@ -1389,15 +1818,15 @@ function Question({
           <QuickAnswer slug={slug} q={q} reaction="like" />
           <QuickAnswer slug={slug} q={q} reaction="dislike" />
           <ActionForm
+            values={{
+              texto: q.text,
+              assunto: q.subject ? q.subject : undefined,
+            }}
             slug={slug}
             action="pular"
             className="flex"
             busy={questions.skipping}
           >
-            <input type="hidden" name="texto" value={q.text} />
-            {q.subject && (
-              <input type="hidden" name="assunto" value={q.subject} />
-            )}
             <Submit className="" aria-label={`${questions.skip}: ${q.text}`}>
               {questions.skip}
             </Submit>
@@ -1424,11 +1853,11 @@ function LongAnswer({
   return (
     <FoldRow summary={questions.answer}>
       <ActionForm
+        values={{ pergunta: q.factId }}
         slug={slug}
         action="responder"
         label={`${questions.answer}: ${q.text}`}
       >
-        <input type="hidden" name="pergunta" value={q.factId} />
         <ActionTextField
           name="texto"
           label={questions.answerText(name)}
@@ -1528,13 +1957,13 @@ function StatementTarget({ s }: { s: Statement }) {
   return (
     <span className="text-meta text-ink-2">
       {reaction}{' '}
-      <a
+      <AppLink
         href={PERSON.targetUrl(s.target)}
         {...(away && { target: '_blank', rel: 'noreferrer' })}
         className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
       >
         {PERSON.plainLabel(s.label ?? s.target)}
-      </a>
+      </AppLink>
     </span>
   )
 }
@@ -1703,12 +2132,12 @@ function Seen({ slug, page }: Part) {
             context={[s.title, shortDate(s.date)]}
             form={<SeenFields s={s} />}
           >
-            <a
+            <AppLink
               href={PERSON.targetUrl(s.film)}
               className="text-ink underline decoration-rule underline-offset-3 hover:decoration-ink"
             >
               {s.title}
-            </a>
+            </AppLink>
             <Meta
               parts={[
                 s.rating === null ? null : PERSON.ratingText(s.rating),
@@ -2069,7 +2498,7 @@ function EditableItem({
               role="status"
               className="inline-flex items-center gap-2xs font-display text-row-title text-ink motion-safe:animate-stick"
             >
-              <Icon name="check" className="size-[18px]" />
+              <InlineIcon name="check" className="size-[18px]" />
               {PERSON.edit.saved}
             </span>
           )}
@@ -2113,13 +2542,13 @@ function EditOpen({ id, label }: { id: string; label: string }) {
   }, [back])
   if (!hydrated)
     return (
-      <a
+      <AppLink
         href={`?editar=${encodeURIComponent(id)}#${itemAnchor(id)}`}
         aria-label={PERSON.edit.label(label)}
         className={ROW_ACTION}
       >
         {PERSON.edit.open}
-      </a>
+      </AppLink>
     )
   return (
     <button
@@ -2166,6 +2595,7 @@ function EditForm({
       className="scroll-mt-2xl border-rule py-sm not-first:border-t"
     >
       <ActionForm
+        values={{ tipo: what, id: id }}
         slug={slug}
         action="editar"
         label={PERSON.edit.label(label)}
@@ -2179,8 +2609,7 @@ function EditForm({
           <Meta parts={context} />
         </div>
         {warned && <Alert>{PERSON.edit.held}</Alert>}
-        <input type="hidden" name="tipo" value={what} />
-        <input type="hidden" name="id" value={id} />
+
         <div
           className="flex flex-col gap-xl"
           onInput={editing.touch}
@@ -2221,9 +2650,9 @@ function EditButtons({ id, close }: { id: string; close: () => void }) {
           {PERSON.edit.cancel}
         </button>
       ) : (
-        <a href={`?#${itemAnchor(id)}`} className={LINK}>
+        <AppLink href={`?#${itemAnchor(id)}`} className={LINK}>
           {PERSON.edit.cancel}
-        </a>
+        </AppLink>
       )}
     </span>
   )

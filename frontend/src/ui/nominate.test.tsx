@@ -98,9 +98,11 @@ describe('NominatePage', () => {
     )
     expect(went).toEqual([])
   })
+})
 
+describe('NominatePage network retries', () => {
   it('posts to the server itself, and says to try again when it does not answer', async () => {
-    const asked: { url: string; accept: string | null }[] = []
+    const asked: { url: string; film: FormDataEntryValue | null }[] = []
     const replies = [
       () => Promise.reject(new Error('offline')),
       () => Promise.resolve(new Response('', { status: 500 })),
@@ -109,7 +111,7 @@ describe('NominatePage', () => {
     vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
       asked.push({
         url,
-        accept: new Headers(init.headers).get('Accept'),
+        film: (init.body as FormData).get('filme'),
       })
       return replies[asked.length - 1]!()
     })
@@ -135,11 +137,13 @@ describe('NominatePage', () => {
     expect(asked).toEqual(
       Array(3).fill({
         url: '/participar/indicar/enviar',
-        accept: 'application/json',
+        film: FILM.id,
       }),
     )
   })
+})
 
+describe('NominatePage eligibility', () => {
   it('marks the films the check refused, before anyone taps (#1077)', async () => {
     const checked: (readonly string[])[] = []
     render(
@@ -180,15 +184,15 @@ describe('NominatePage', () => {
     )
   })
 
-  it('before the JavaScript, posts each film found with no id shown', () => {
+  it('renders each film found with no id shown', () => {
     plain(<NominatePage {...BASE} answer={found([FILM])} />)
     const button = screen.getByRole('button', { name: 'Indicar Cais 3' })
-    expect(button.closest('form')?.getAttribute('action')).toBe(
-      '/participar/indicar/enviar',
-    )
+    expect(button.hasAttribute('disabled')).toBe(false)
     expect(document.body.textContent).not.toMatch(/tt\d{7}/u)
   })
+})
 
+describe('NominatePage refusals and empty states', () => {
   it('before the JavaScript, marks a refused film and turns its Indicar off', () => {
     plain(
       <NominatePage

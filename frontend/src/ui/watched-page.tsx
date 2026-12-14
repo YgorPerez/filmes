@@ -1,20 +1,33 @@
-import type { PublicCommentJson, WatchedMarkPage } from '@filmes/engine'
+import { ratingText } from './ds/nota'
+import { weekdayDate, shortDate } from './dates'
+import { AppLink } from './ds/button'
 import type { ReactNode } from 'react'
 import { watchedPath, type ReactionAnswer } from '#/content/reaction-form'
+import type { PublicCommentJson, WatchedMarkPage } from '@filmes/engine'
 import { filmPath } from '#/content/releases-address'
 import type { ReactionsData } from '#/platform/reactions'
-import { shortDate } from './dates'
 import { Choices } from './ds/field'
 import { Notice } from './ds/notice'
 import { Poster } from './ds/poster'
 import { SkeletonText } from './ds/skeleton'
-import { FlagDialog, ModerationDialog } from './flag-dialog'
-import { REASON_OPTIONS } from './flag-reasons'
-import { MODERATION, targetSubject } from './moderation.copy'
+import { FlagDialog, ModerationDialog } from './comment-thread'
+import { REASON_OPTIONS, MODERATION, targetSubject } from './flag-reasons'
 import { Reactions } from './reactions'
-import { REACTIONS } from './reactions.copy'
+import { REACTIONS } from './diary-text'
 import { SocialPage } from './social-page'
-import { WATCHED_PAGE } from './watched-page.copy'
+
+const WATCHED_PAGE = {
+  /** The way back: her Perfil, where the film is in "Já viu". */
+  back: (name: string) => `Perfil de ${name}`,
+  /** The line under the title. */
+  lead: (name: string, kind: 'film' | 'show') =>
+    `${name} viu ${kind === 'show' ? 'esta série' : 'este filme'}.`,
+  marks: 'O que marcou',
+  rating: (n: number) => `Nota ${ratingText(n)}`,
+  night: (day: string) => `Numa Sessão em ${weekdayDate(day)}`,
+  /** Neither a Nota nor a Sessão: a Já visto alone. */
+  seen: 'Viu, sem nota',
+} as const
 
 // `/u/<handle>/viu/<film>` (#1682, map #1676): one film of her Perfil's
 // "Já viu", open to whoever sees it there. The way back to her Perfil,
@@ -119,6 +132,7 @@ function MarkModeration({
       <FlagDialog target={mark.target} subject={subject} back={back} />
       {viewer.admin && !mark.hidden && (
         <ModerationDialog
+          values={{ acao: 'ocultar-item', alvo: mark.target }}
           open={hide.open}
           title={hide.title(subject)}
           lead={hide.lead}
@@ -127,8 +141,6 @@ function MarkModeration({
           sending={hide.sending}
           danger
         >
-          <input type="hidden" name="acao" value="ocultar-item" />
-          <input type="hidden" name="alvo" value={mark.target} />
           <Choices
             legend={hide.reason}
             name="motivo"
@@ -151,12 +163,12 @@ function FilmTitle({
 }) {
   if (!linked) return mark.title
   return (
-    <a
+    <AppLink
       href={filmPath(mark.film)}
       className="text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
     >
       {mark.title}
-    </a>
+    </AppLink>
   )
 }
 
@@ -182,14 +194,14 @@ function FilmCover({
     )
   return (
     // The title above is the link a screen reader hears.
-    <a
+    <AppLink
       href={filmPath(mark.film)}
       tabIndex={-1}
       aria-hidden="true"
       className="block w-28 min-[560px]:w-40"
     >
       <Poster src={cover} title={mark.title} sizes="160px" priority />
-    </a>
+    </AppLink>
   )
 }
 

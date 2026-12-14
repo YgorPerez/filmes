@@ -31,11 +31,7 @@ const OWN_STORE_TESTS = [
  * seam, filmes-dados as a folder or a git repository (put it in
  * `test/data/git-folder.test.ts`), the import and export between the
  * stores, the nightly export. Any other test runs on `sqlite` alone. */
-const GIT_STORE_TESTS = [
-  ...OWN_STORE_TESTS,
-  'test/data/data-store.test.ts',
-  'test/data/documents.test.ts',
-]
+const GIT_STORE_TESTS = [...OWN_STORE_TESTS, 'test/data/documents.test.ts']
 
 export default defineConfig({
   test: {
@@ -65,14 +61,11 @@ export default defineConfig({
         },
       },
     ],
-    // Several tests check every code point. They take ~1-2 s alone but pass 5 s when other sessions load
-    // this machine (load average 20-50), so the limit is generous.
+    // The engine workers each run SQLite and a full Effect runtime. Leave
+    // CPU for each worker's I/O and garbage collection on shared runners.
+    maxWorkers: '50%',
     testTimeout: 30_000,
-    // Never write a snapshot outside `vitest -u`. Vitest's default away from
-    // CI (`new`) writes any snapshot the file lacks. A test that times out
-    // keeps running, and its late `toMatchSnapshot` lands on the test running
-    // by then, as that test's second snapshot: a new key, written into the
-    // recorded `.snap`. With `none` that assertion fails (#1205).
+    // Only explicit assertions belong in the engine tests (#1748).
     update: 'none',
     // Builds the fixture database with the engine's rebuild, once (see the
     // file).

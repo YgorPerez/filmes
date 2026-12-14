@@ -1,3 +1,12 @@
+import type { ClaimKeeperActionCommand } from '#/content/people-inputs'
+import {
+  type Result,
+  authorize,
+  identity,
+  isResult,
+  destination,
+  failureOf,
+} from './form-post'
 // The keeper's side of the Link de reivindicação (#521): her page under
 // the Pessoa's (`/pessoas/<slug>/entregar`) and its form, which makes a new
 // link or revokes the live one. As the request's Conta: only a keeper of
@@ -17,7 +26,6 @@ import {
 } from '#/content/claim-link-address'
 import { claimAddress, signed } from './claim-link'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, failureOf, formPoster, seeOther } from './form-post'
 import type { Owner } from './owners'
 import { serverEnv } from './server-env'
 
@@ -59,17 +67,17 @@ export async function claimKeeperPage(
  * once; `revogar` revokes the live one. Only a Dono, only a form of this
  * site. */
 export async function claimKeeperAction(
-  request: Request,
+  request: ClaimKeeperActionCommand,
   person: string,
   owner: Owner | null,
   engine: Engine,
   site: { origin: string | undefined; database: string },
-): Promise<Response> {
-  const poster = formPoster(request, owner, site.origin)
-  if (poster instanceof Response) return poster
-  const action = (await request.formData()).get('acao')
+): Promise<Result> {
+  const poster = authorize(request, owner, site.origin)
+  if (isResult(poster)) return poster
+  const action = request.data.action
   const back = (query: Record<string, string>) =>
-    seeOther(claimKeeperPath(person, query))
+    destination(claimKeeperPath(person, query))
   if (action === 'revogar') {
     const done = await engine.run(revokeClaimLinks({ person }))
     return done.exitCode === 0
@@ -86,10 +94,10 @@ export async function claimKeeperAction(
 
 function refused(
   outcome: Parameters<typeof failureOf>[0],
-  back: (query: Record<string, string>) => Response,
+  back: (query: Record<string, string>) => Result,
 ) {
   if (outcome.output.error.code === 'unknown_person')
-    return seeOther('/pessoas?erro=pessoa')
+    return destination('/pessoas?erro=pessoa')
   if (outcome.output.error.code === 'invalid_usage')
     return back({ erro: 'dono' })
   logEngineError(outcome)
@@ -105,10 +113,10 @@ export const appClaimKeeperPage = (person: string, chave?: string) =>
 
 /** The keeper's form route for the app. */
 export const serveClaimKeeperAction = async (
-  request: Request,
+  request: ClaimKeeperActionCommand,
   person: string,
 ) => {
-  const { owner, origin } = await appPoster(request)
+  const { owner, origin } = await identity(request.http)
   return claimKeeperAction(request, person, owner, appEngine(), {
     origin,
     database: serverEnv().AUTH_DATABASE_PATH,

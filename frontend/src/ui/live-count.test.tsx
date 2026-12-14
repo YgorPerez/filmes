@@ -3,7 +3,7 @@
 // form posted as she taps, the last count in italics while the next comes.
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import type { RequestCount } from '#/content/request-count'
+import type { RequestCount } from '#/content/session-request'
 import { FEW_FLOOR, LiveCount, StepCount } from './live-count'
 import { COUNT_PATH, countBodyOf } from './use-live-count'
 
@@ -118,8 +118,8 @@ describe('StepCount', () => {
 
     await act(() => vi.advanceTimersByTimeAsync(300))
     expect(screen.getByText('40 filmes passam.')).toBeTruthy()
-    const body = fetch.mock.calls[1]?.[1]?.body as URLSearchParams
-    expect(body.toString()).toBe(countBodyOf(next))
+    const body = fetch.mock.calls[1]?.[1]?.body as FormData
+    expect(countBodyOf(body)).toBe(countBodyOf(next))
   })
 
   it('asks nothing on a screen that does not narrow, nor for another screen alone', async () => {

@@ -1,11 +1,11 @@
+import { controlValues } from './control-values'
 import type { PopularTag, TagMatch } from '@filmes/engine'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { TagAnswer } from '#/platform/catalog-search'
-import { FIELD } from './kit/field'
-import { KitIcon as Icon } from './kit/icon'
-import { Option } from './kit/option'
-import { labelOf, type TagChip, type TagChips } from './tag-chips'
-import { TAG_PICKER } from './tag-picker.copy'
+import { FIELD } from './ds/field-class'
+import { InlineIcon as Icon } from './ds/icons'
+import { Option } from './ds/option'
+import { labelOf, type TagChip, type TagChips, TAG_PICKER } from './tag-chips'
 
 // The tag picker (#588, map #455): "Subgênero ou tag" in the Painel. The
 // field autocompletes from the engine's `searchTags` as the Dono types,
@@ -59,7 +59,10 @@ function useTagSearch(
  * `ds/chosen.ts`, always on (#1283). */
 function Chosen({ chip, chips }: { chip: TagChip; chips: TagChips }) {
   return (
-    <li className="inline-flex max-w-full items-center gap-sm rounded-pill border-(length:--border-width-stroke) border-brand bg-brand-tint py-xs pl-lg font-bold text-fg">
+    <li
+      ref={controlValues({ tags: chip.name })}
+      className="inline-flex max-w-full items-center gap-sm rounded-pill border-(length:--border-width-stroke) border-brand bg-brand-tint py-xs pl-lg font-bold text-fg"
+    >
       <span className="min-w-0 [overflow-wrap:anywhere]">{chip.label}</span>
       <button
         type="button"
@@ -69,7 +72,6 @@ function Chosen({ chip, chips }: { chip: TagChip; chips: TagChips }) {
       >
         <Icon name="close" className="size-4" />
       </button>
-      <input type="hidden" name="tags" value={chip.name} />
     </li>
   )
 }

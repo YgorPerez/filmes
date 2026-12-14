@@ -1,14 +1,14 @@
+import { householdDefaultsInput } from '#/content/household-inputs'
+import { command, submitted } from '../../test/domain-command'
 // A Casa's Padrões (#489): the form's post sets the defaults as the Dono,
 // over the engine on the fixture.
 import { makeEngine, readHousehold, type Outcome } from '@filmes/engine'
 import { describe, expect, it, onTestFinished, vi } from 'vite-plus/test'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import {
-  householdDefaultsSearch,
-  parseHouseholdDefaults,
-} from '#/content/household-defaults'
+import { householdDefaultsSearch } from '#/content/household-collection'
 import {
   defaultsChoices,
+  parseHouseholdDefaults,
   householdDefaultsAction,
   householdDefaultsFromEngine,
   type HouseholdDefaultsPort,
@@ -26,16 +26,15 @@ const VERA: Owner = { ...BRUNO, person: 'vera', name: 'Vera' }
 const ORIGIN = 'http://localhost'
 
 const form = (fields: [string, string][]) => {
-  const body = new FormData()
+  const body = new URLSearchParams()
   for (const [name, value] of fields) body.append(name, value)
-  return body
+  return submitted(householdDefaultsInput, body)
 }
 
 const post = (fields: [string, string][], origin = ORIGIN) =>
-  new Request(`${ORIGIN}/casas/casa-do-bruno/padroes`, {
-    method: 'POST',
+  command(householdDefaultsInput, {
     headers: { origin },
-    body: form(fields),
+    fields: new URLSearchParams(fields),
   })
 
 const useEngine = () => {
@@ -56,7 +55,7 @@ const send = (
     owner,
     port,
     ORIGIN,
-  ).then((r) => r.headers.get('Location'))
+  ).then((r) => r.to)
 
 // the Padrões form:
 it('saves the defaults as the Dono and goes back to the Casa saying so', async () => {

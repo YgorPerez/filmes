@@ -133,10 +133,14 @@ export function vpsPaths(root = '') {
     include: at(APP.include),
     vhost: at(APP.vhost),
     config: HOST_CONFIG.map(([name, target]) => [name, at(target)] as const),
+    /** The static assets copied from `.output/public/` on deploy and served
+     * directly by Nginx (`../nginx/filmes.conf`, #1736). */
+    public: at(`${APP.folder}/public`),
     /** The folders the vhost and the rotation expect to find. */
     hostFolders: [
       at('/var/log/nginx/filmes'),
       at(`${APP.folder}/acme`),
+      at(`${APP.folder}/public`),
       at('/etc/nginx/filmes'),
       // The vhost's proxy_cache_path; Nginx hands it to its workers.
       at('/var/cache/nginx/filmes'),
@@ -190,10 +194,11 @@ flock -w 600 9 || { echo "Another deploy has been running on the VPS for 10 min.
 /** The image, built on the VPS from the upload. */
 function buildImage(sha: string) {
   return String.raw`${LOCK}
-rm -rf upload/build
+rm -rf upload/build upload/public
 mkdir -p upload/build
 tar -xzf upload/build.tar.gz -C upload/build
 rm -f upload/build.tar.gz
+if [ -d upload/build/public ]; then cp -a upload/build/public upload/public; fi
 docker build -q -f upload/Dockerfile -t ${APP.container}:sha-${sha} upload/build >/dev/null
 rm -rf upload/build
 echo "Image ${APP.container}:sha-${sha} built."
@@ -317,31 +322,12 @@ if [ -n "$DB" ]; then
 fi`
 }
 
-/** The swap with no downtime window. The new container starts on the pair's
- * free port, next to the old one, and Nginx only passes to it after it
- * answers. The old one stops after Nginx's old workers finish the requests
- * they had. If something fails before the reload, what was live stays live,
- * and so do `live` and `db-live`.
- *
- * Every swap passes the database version: an app deploy keeps the live one,
- * and a `db:publish` starts the live image with a new one.
- *
- * With `withConfig`, the vhost and the rotation that came in `upload/` go in
- * together with the new port, and go back to what they were if `nginx -t`
- * refuses. */
-function swapApp(
-  {
-    image,
-    database,
-    withConfig,
-  }: { image: Image; database: Database; withConfig: boolean },
-  paths: VpsPaths,
-) {
-  const { container, ports, host } = APP
-  const { include, vhost, config, sitesEnabled } = paths
+function swapConfig(paths: VpsPaths, withConfig: boolean) {
+  const { vhost, config, sitesEnabled } = paths
   const targets = config.map(([, target]) => `"${target}"`).join(' ')
   const install = withConfig
     ? String.raw`install -d -m 755 ${paths.hostFolders.join(' ')}
+if [ -d upload/public ]; then cp -a upload/public/. "${paths.public}/"; fi
 for FILE in ${targets}; do
   if [ -f "$FILE" ]; then cp -a "$FILE" "$FILE.previous"; else rm -f "$FILE.previous"; fi
 done
@@ -356,12 +342,12 @@ rm -f ${sitesEnabled}/filmes-acme.conf`
   done
   if [ ! -f "${vhost}" ]; then rm -f ${sitesEnabled}/filmes.conf; fi`
     : ''
-  return String.raw`${LOCK}
-${chooseImage(image)}
-docker image inspect "${container}:sha-$SHA" >/dev/null 2>&1 || { echo "The VPS does not have the image ${container}:sha-$SHA." >&2; exit 1; }
-${chooseDatabase(database, paths)}
-INCLUDE=${include}
-LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
+  return { install, undo }
+}
+
+function startAndProbe(paths: VpsPaths) {
+  const { container, ports, host } = APP
+  return String.raw`LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
 if [ "$LIVE" = "${ports[0]}" ]; then PORT=${ports[1]}; else PORT=${ports[0]}; fi
 NEW=${container}-next
 docker rm -f "$NEW" >/dev/null 2>&1 || true
@@ -397,7 +383,37 @@ if [ "$UP" != 1 ]; then
   docker logs --tail 50 "$NEW" >&2
   docker rm -f "$NEW" >/dev/null
   exit 1
-fi
+fi`
+}
+
+/** The swap with no downtime window. The new container starts on the pair's
+ * free port, next to the old one, and Nginx only passes to it after it
+ * answers. The old one stops after Nginx's old workers finish the requests
+ * they had. If something fails before the reload, what was live stays live,
+ * and so do `live` and `db-live`.
+ *
+ * Every swap passes the database version: an app deploy keeps the live one,
+ * and a `db:publish` starts the live image with a new one.
+ *
+ * With `withConfig`, the vhost and the rotation that came in `upload/` go in
+ * together with the new port, and go back to what they were if `nginx -t`
+ * refuses. */
+function swapApp(
+  {
+    image,
+    database,
+    withConfig,
+  }: { image: Image; database: Database; withConfig: boolean },
+  paths: VpsPaths,
+) {
+  const { container, host } = APP
+  const { install, undo } = swapConfig(paths, withConfig)
+  return String.raw`${LOCK}
+${chooseImage(image)}
+docker image inspect "${container}:sha-$SHA" >/dev/null 2>&1 || { echo "The VPS does not have the image ${container}:sha-$SHA." >&2; exit 1; }
+${chooseDatabase(database, paths)}
+INCLUDE=${paths.include}
+${startAndProbe(paths)}
 mkdir -p "$(dirname "$INCLUDE")"
 if [ -f "$INCLUDE" ]; then cp -a "$INCLUDE" "$INCLUDE.previous"; else rm -f "$INCLUDE.previous"; fi
 ${install}
@@ -425,6 +441,8 @@ if [ -n "$DB" ]; then
   echo "$DB" > db-live
 fi
 ${OLDER_IMAGES}
+rm -rf upload/public
+find "${paths.public}/assets" -type f -mtime +30 -delete 2>/dev/null || true
 echo "App sha-$SHA live on port $PORT${'$'}{DB:+, with the database $DB}, for ${host}."
 `
 }

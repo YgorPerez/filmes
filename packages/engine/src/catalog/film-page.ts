@@ -16,8 +16,7 @@
 
 import { Effect } from 'effect'
 import { cachedRead } from '../runtime/ResultCache.ts'
-import type { Evidence } from '../evidence/Evidence.ts'
-import { contribution } from '../evidence/Evidence.ts'
+import { type Evidence, contribution } from '../evidence/Evidence.ts'
 import type { RatingScale } from '../evidence/ruler.ts'
 import type { Strength } from '../evidence/strength.ts'
 import { compareTuple } from '../compat/compare.ts'
@@ -31,8 +30,7 @@ import type { StatementReaction } from '../people/Person.ts'
 import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
 import { filmHeader } from '../recommendation/header.ts'
 import { resolvePanel } from '../recommendation/panel.ts'
-import { awards } from '../recommendation/signals/awards.ts'
-import { curatedLists } from '../recommendation/signals/curated-lists.ts'
+import { awards, curatedLists } from '../recommendation/signals/acclaim.ts'
 import { SIGNALS } from '../recommendation/signals/index.ts'
 import type { Round } from '../recommendation/signals/Signal.ts'
 import { predictionConfidence } from '../recommendation/prediction-confidence.ts'
@@ -651,4 +649,9 @@ const catalogPage = (
  * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
  * key, a source down) is never kept. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
-  cachedRead('filmPage', request, { perViewer: true }, computeFilmPage(request))
+  cachedRead(
+    'filmPage',
+    request,
+    { perViewer: true, scope: { viewer: true, social: true, sessions: true } },
+    computeFilmPage(request),
+  )

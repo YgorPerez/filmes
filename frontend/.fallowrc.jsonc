@@ -31,4 +31,30 @@
       "src/routeTree.gen.ts",
     ],
   },
+  "boundaries": {
+    "zones": [
+      {
+        "name": "tests",
+        "patterns": [
+          "src/**/*.test.ts",
+          "src/**/*.test.tsx",
+          "src/**/*.stories.tsx",
+        ],
+      },
+      { "name": "ds", "patterns": ["src/ui/ds/**"] },
+      { "name": "shadcn", "patterns": ["src/ui/shadcn/**"] },
+      { "name": "content", "patterns": ["src/content/**"] },
+      { "name": "platform", "patterns": ["src/platform/**"] },
+      { "name": "routes", "patterns": ["src/routes/**"] },
+    ],
+    "rules": [
+      // Design-system primitives stay pure: no routes or server/platform layer.
+      { "from": "ds", "allow": ["ds", "shadcn", "content"] },
+      { "from": "shadcn", "allow": ["shadcn", "ds"] },
+      // Server-fn / content layer calls platform helpers, never routes or UI.
+      { "from": "content", "allow": ["content", "platform"] },
+      // Platform/server helpers never import route files.
+      { "from": "platform", "allow": ["platform", "content", "ds"] },
+    ],
+  },
 }

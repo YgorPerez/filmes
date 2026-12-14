@@ -1,9 +1,10 @@
+import type { OwnerSagaCommand } from '#/content/taste-inputs'
+import { authorize, identity, isResult, destination } from './form-post'
 import { recordSeenBatch, type Engine } from '@filmes/engine'
-import { RATING_MODE_PATH } from '#/content/gallery-rating'
+import { RATING_MODE_PATH } from '#/content/gallery-search'
 import { ownerSagaBack } from '#/content/owner-saga-address'
 import { isSagaId } from '#/content/sagas'
 import { appEngine, logEngineError } from './engine'
-import { appPoster, formPoster, seeOther } from './form-post'
 import { whoseRating, type Viewer } from './gallery-rating'
 import { checkedSagaFilms, sagaChoice, sagaSheetChoice } from './sagas'
 
@@ -20,18 +21,18 @@ export async function ownerSagaChoice(
 }
 
 async function ownerSagaPost(
-  request: Request,
+  request: OwnerSagaCommand,
   owner: Viewer | null,
   engine: Engine,
   origin?: string,
 ) {
-  const poster = formPoster(request, owner, origin)
-  if (poster instanceof Response) return poster
-  const search = new URL(request.url).searchParams
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
+  const search = request.search
   const back = ownerSagaBack(search.get('volta'))
   const answer = (status: string) => {
     back.searchParams.set('saga', status)
-    return seeOther(back.pathname + back.search + back.hash)
+    return destination(back.pathname + back.search + back.hash)
   }
   const person =
     back.pathname === RATING_MODE_PATH
@@ -40,8 +41,8 @@ async function ownerSagaPost(
   const subject = await whoseRating(engine, poster, person)
   if (subject.kind !== 'ok') return answer('falha')
 
-  const form = await request.formData()
-  const saga = form.get('saga')
+  const form = request.data
+  const saga = form.saga
   if (!isSagaId(saga)) return answer('falha')
   const target = subject.progress.person
   const choice = await sagaChoice(engine, saga, target)
@@ -72,7 +73,7 @@ async function ownerSagaPost(
   return answer('gravada')
 }
 
-export async function serveOwnerSaga(request: Request) {
-  const { owner, origin } = await appPoster(request)
+export async function serveOwnerSaga(request: OwnerSagaCommand) {
+  const { owner, origin } = await identity(request.http)
   return ownerSagaPost(request, owner, appEngine(), origin)
 }

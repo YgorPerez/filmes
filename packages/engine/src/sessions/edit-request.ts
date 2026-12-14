@@ -22,7 +22,7 @@ import { isMapping, isSequence, yamlToJson } from '../data/yaml.ts'
 import {
   DEFAULT_SERIES_ORDER,
   SERIES_ORDER_MODES,
-} from '../recommendation/constraints/series-order.ts'
+} from '../recommendation/constraints/exceptions.ts'
 import { seeAttendeeOptions } from './attendee-options.ts'
 import type { RecommendSessionRequest } from './open.ts'
 import { currentVersion, shownFilms } from './file.ts'

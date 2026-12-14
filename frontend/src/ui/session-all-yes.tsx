@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ConfirmForm, type Confirm } from './session-tonight'
-import { TONIGHT } from './session-tonight.copy'
+import { TONIGHT } from './session-actions'
 
 /** Todos toparam (#647), on the Cartaz and on the Link da Sessão: the
  * first film, in the group order, every Presente sent a yes to, as soon as

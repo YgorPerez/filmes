@@ -13,7 +13,7 @@ import { afterEach, expect, it } from 'vite-plus/test'
 import type { FilmPage } from '@filmes/engine'
 import { EMPTY_DETAILS } from './film-details.fixture'
 import { FilmScreen, FilmScreenSkeleton } from './film-page'
-import { FILM_PAGE } from './film-page.copy'
+import { FILM_PAGE, fichaOf, sectionsOf } from './film-sections'
 import { SessionFilmSheetView } from './session-film-sheet'
 import { OWNER_DECK } from './session-votes.fixture'
 import {
@@ -21,8 +21,7 @@ import {
   FILM_PAGE_SAMPLE,
   SHOW_PAGE_SAMPLE,
 } from './film-page.fixture'
-import { FILM_ACTIONS } from './film-actions.copy'
-import { fichaOf, sectionsOf } from './film-sections'
+import { FILM_ACTIONS } from './film-declared'
 import { WITH_LOGOS } from './watch-providers.fixture'
 
 afterEach(() => {

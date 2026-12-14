@@ -2,7 +2,7 @@ import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Tab } from './ds/tab-bar'
 import { keptVote } from './film-sheet-back'
-import { BACK_TO_EXPLORE } from './tab-landings.copy'
+import { TAB_HREFS } from './tab-of'
 
 // Where she came from (#1039): the page before this one in the app, by the
 // history entry, with its title and the tab the bar marked there. A page
@@ -39,7 +39,7 @@ const set = (
   next: CameFrom | null,
   location: { pathname: string; searchStr: string },
 ) => {
-  if (location.pathname === BACK_TO_EXPLORE.href) {
+  if (location.pathname === TAB_HREFS.explore) {
     exploreSearch = location.searchStr
     try {
       sessionStorage.setItem(SEARCH_KEY, exploreSearch)
@@ -169,7 +169,7 @@ export function useBack(fallback: { href: string; label: string }) {
     () => '',
   )
   const samePage = came?.href.split(/[?#]/)[0] === fallback.href
-  if (fallback.href === BACK_TO_EXPLORE.href) {
+  if (fallback.href === TAB_HREFS.explore) {
     // Keep the exact entry for history Back (pages and scroll). A fresh
     // page has no entry, only the last search in this tab (#1689).
     if (samePage) return { href: came.href, label: fallback.label }

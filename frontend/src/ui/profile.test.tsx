@@ -3,8 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { DiaryEntryJson } from '@filmes/engine'
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
-import { ProfileScreen } from './profile'
-import { ProfileSwitch } from './profile-switch'
+import { ProfileScreen, ProfileSwitch } from './profile'
 
 afterEach(cleanup)
 
@@ -94,7 +93,7 @@ describe('ProfileSwitch', () => {
   it('posts the opposite of what it shows', () => {
     const { container, rerender } = render(<ProfileSwitch handle="ana" open />)
     const value = () =>
-      container.querySelector<HTMLInputElement>('input[name=publico]')?.value
+      new FormData(container.querySelector('form')!).get('publico')
     expect(value()).toBe('nao')
     rerender(<ProfileSwitch handle="ana" open={false} notice="aberto" />)
     expect(value()).toBe('sim')

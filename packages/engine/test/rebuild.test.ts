@@ -180,14 +180,15 @@ test('twice gives the same database', async () => {
 
 test('a Fato keeps its id across rebuilds', async () => {
   const fixture = useEmptyFixture()
-  const sql = "SELECT fato_id FROM notas WHERE filme_id = 'tt9000101'"
+  const sql =
+    "SELECT fato_id FROM notas WHERE filme_id = 'tt9000101' ORDER BY fato_id"
   await fixture.ok(rebuild)
   const before = await rows(fixture, sql)
 
   await fixture.ok(rebuild)
 
   expect(await rows(fixture, sql)).toEqual(before)
-  expect(before.length).toBeGreaterThan(0)
+  expect(before).toEqual([['notas:42f3753649c9'], ['notas:baca9076ca89']])
 })
 
 test('a lenient CSV quote joins the field, as Python reads it', async () => {

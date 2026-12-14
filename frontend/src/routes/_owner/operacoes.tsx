@@ -3,16 +3,14 @@ import {
   readEvaluationPanel,
   readOperationsPage,
   readReplayJob,
-} from '#/content/operations'
-import {
   consultSql,
   isOperationsNotice,
   isOperationsRefusal,
-} from '#/content/operations-form'
+} from '#/content/operations'
 import { readFlagsQueue } from '#/content/moderation'
 import { moderationSearch } from '#/content/moderation-form'
 import { FlagsQueue } from '#/ui/flags-queue'
-import { ModerationStatus } from '#/ui/moderation-status'
+import { ModerationStatus } from '#/ui/moderation-notice'
 import { Operations } from '#/ui/operations'
 
 // Only an admin Dono: for anyone else the page does not exist. The server
@@ -29,7 +27,7 @@ export const Route = createFileRoute('/_owner/operacoes')({
   beforeLoad: ({ context }) => {
     if (!context.owner.admin) throw notFound()
   },
-  // A post loads the page again itself, once (`useFetchForm`), the shell's
+  // A post loads the page again itself, once (`useMutationSubmit`), the shell's
   // strip of a failing push with it.
   loader: async ({ deps }) => {
     const [page, flags] = await Promise.all([
