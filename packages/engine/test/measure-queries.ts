@@ -35,7 +35,7 @@ function instrument(
 export async function measureQueries(
   warm: () => Promise<unknown>,
   run: () => Promise<unknown>,
-  checkPlan: (sql: string, explain: () => string[]) => void,
+  checkPlan: (sql: string, explain: () => string[]) => void = () => {},
 ) {
   const counts = {
     filmesQueries: 0,
