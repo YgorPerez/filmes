@@ -5,11 +5,64 @@
 // titles is a place in `BR_TITLE_SOURCES`.
 
 import { Effect } from 'effect'
-import { TMDB_ALT_BR_TITLE } from '../../catalog/tmdb-extras.ts'
-import { TMDB_PT_BR_TITLE } from '../../catalog/tmdb-titles.ts'
+import { loadTmdbTitles, TMDB_PT_BR_TITLE } from '../../catalog/tmdb-titles.ts'
+import { TMDB_TITLES, TMDB_EXTRAS } from '../../catalog/versions.ts'
+import { Environment } from '../../runtime/Environment.ts'
+import { pinnedDumps } from './catalog.ts'
+import type { Step } from './Step.ts'
+import { loadTmdbExtras, TMDB_ALT_BR_TITLE } from '../../catalog/tmdb-extras.ts'
 import { IMDB_BR_TITLE, IMDB_ORIGINAL_TITLE } from '../../catalog/akas.ts'
 import type { Connection } from '../../sqlite/Sqlite.ts'
-import type { Step } from './Step.ts'
+import { ENTITY_LINKS } from '../../catalog/search.ts'
+import { LINK_PREDICATE } from '../../sqlite/vocabulary.ts'
+
+// `21_titulos_tmdb` (#468): the TMDB pt-BR titles `update` prefetched for
+// the Candidatos go into `titulos` before `22_titulos` picks the Brazilian
+// title, where their Fonte comes first. A catalog of ready tables (the
+// fixture's) has no dumps and skips it.
+
+export const tmdbTitles: Step = {
+  name: '21_titulos_tmdb',
+  load: (db) =>
+    Effect.gen(function* () {
+      const dumps = yield* pinnedDumps(db)
+      if (dumps === undefined) return
+      const catalog = yield* (yield* Environment).path('catalog')
+      yield* loadTmdbTitles(db, catalog, dumps.get(TMDB_TITLES))
+    }),
+}
+
+// `21_extras_tmdb` (#568): the TMDB extras `update` prefetched for the
+// Candidatos go into `tmdb_extras`, their BR certification into
+// `classificacoes` (before `60_faixas_etarias` converts it) and their BR
+// alternative titles into `titulos` (before `22_titulos` picks the
+// Brazilian title), and their keywords, recommendations and collection
+// (#1403) into tables of their own. A catalog of ready tables (the fixture's) has no dumps
+// and skips it.
+
+export const tmdbExtras: Step = {
+  name: '21_extras_tmdb',
+  load: (db) =>
+    Effect.gen(function* () {
+      const dumps = yield* pinnedDumps(db)
+      if (dumps === undefined) return
+      const catalog = yield* (yield* Environment).path('catalog')
+      yield* loadTmdbExtras(db, catalog, dumps.get(TMDB_EXTRAS))
+    }),
+}
+
+// `22_chaves_de_titulo`: each film's title folded as the search folds it
+// (`search_key`), so the Galeria sorts by title through an index (#554).
+// A column, not an index on the expression: a plain SQLite client can
+// still write `filmes` without the engine's functions.
+
+export const titleKeys: Step = {
+  name: '22_chaves_de_titulo',
+  load: (db) =>
+    Effect.asVoid(
+      db.run('UPDATE filmes SET chave_titulo = search_key(titulo)'),
+    ),
+}
 
 /** The Fonte of IMDb's primaryTitle (`filmes.titulo`). */
 const IMDB_TITLE = 'IMDb'
@@ -79,5 +132,36 @@ export const titles: Step = {
         ...BR_TITLE_SOURCES,
         ...BR_TITLE_SOURCES,
       )
+    }),
+}
+
+// `23_busca` (#469): the Catálogo search's tables. Each distinct key of a
+// film's titles in `titulos` (with its votes and year, for the order) and
+// each entity label's key, by search kind with how many films it links,
+// each under a trigram index. It runs after
+// `22_titulos`, so every title source a step put there is searched.
+
+export const searchIndex: Step = {
+  name: '23_busca',
+  load: (db) =>
+    Effect.gen(function* () {
+      yield* db.run(
+        `INSERT INTO titulos_busca (filme_id, chave, votos, ano)
+         SELECT DISTINCT t.filme_id, t.chave, f.votos, f.ano FROM titulos t
+         JOIN filmes f ON f.id = t.filme_id
+         WHERE t.chave <> '' ORDER BY t.filme_id, t.chave`,
+      )
+      for (const [kind, links] of Object.entries(ENTITY_LINKS))
+        yield* db.run(
+          `INSERT INTO rotulos_busca (entidade_id, tipo, chave, filmes)
+           SELECT e.id, ?, search_key(e.rotulo), count(DISTINCT a.filme_id)
+           FROM entidades e JOIN arestas a ON a.entidade_id = e.id
+           WHERE a.predicado IN (SELECT value FROM json_each(?))
+           GROUP BY e.id ORDER BY e.id`,
+          kind,
+          JSON.stringify(links.map((link) => LINK_PREDICATE[link])),
+        )
+      for (const fts of ['titulos_busca_fts', 'rotulos_busca_fts'])
+        yield* db.run(`INSERT INTO ${fts} (${fts}) VALUES ('rebuild')`)
     }),
 }

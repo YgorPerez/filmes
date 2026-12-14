@@ -17,11 +17,13 @@
 
 import { Effect } from 'effect'
 import { seedDecay } from '../../evidence/decay.ts'
-import { makeEvidence } from '../../evidence/Evidence.ts'
+import { makeEvidence, type Evidence } from '../../evidence/Evidence.ts'
 import {
   neighborStrength,
   seedStrength,
   type SeedKind,
+  tasteNeighborsStrength,
+  tmdbRecommendationStrength,
 } from '../../evidence/ruler.ts'
 import {
   belowNeighborhoodCut,
@@ -29,6 +31,8 @@ import {
   neighborhoodText,
   ownScaleText,
   seedText,
+  tasteNeighborsText,
+  tmdbRecommendationText,
 } from '../../evidence/wording.ts'
 import { num, numOrNull, text, textOrNull } from '../../sqlite/row.ts'
 import type { Strength } from '../../evidence/strength.ts'
@@ -36,6 +40,9 @@ import type { Row } from '../../sqlite/Sqlite.ts'
 import { kindOf } from '../../sqlite/vocabulary.ts'
 import { candidatesJson, scaleOf, type Round, type Signal } from './Signal.ts'
 import { displayTitleSql } from '../../catalog/title.ts'
+import { factId } from '../../compat/fact-id.ts'
+import { predictRatings } from '../taste-neighbors.ts'
+import { noNeighbourRowSql } from '../data-guards.ts'
 
 /** The review Evidence of a `vizinhos` row (`candidato`, `fato_id`, `base`,
  * `ambos`, `fonte`, `data`, and the Candidate's `avaliacoes` and `altas`
@@ -99,7 +106,7 @@ ORDER BY v.vizinho_id, v.fato_id
  * scale's words) and its Decaimento; null for a Nota against, which seeds
  * nothing. The TMDB recommendations (`tmdb-recommendations.ts`) read their
  * seeds the same way. */
-export const neighborSeed = (round: Round, person: string, row: Row) => {
+const neighborSeed = (round: Round, person: string, row: Row) => {
   const kind = kindOf(text(row, 'nota_tipo')) as SeedKind
   const rating = num(row, 'nota')
   const [strength, direction] = seedStrength(
@@ -147,5 +154,105 @@ export const neighbors: Signal = {
           seed.decay,
         )
       })
+    }),
+}
+
+// Vizinhos de gosto [taste neighbours] (#174): what the MovieLens users
+// closest to the Pessoa gave each Candidate (`../taste-neighbors.ts`).
+//
+// One review Evidence per Candidate that enough neighbours rated: "23
+// pessoas de gosto parecido deram 4,3 em média a este filme". Its base is
+// `[taste_neighbors] weight × 2 × (percentile − 0.5)`: for the film above
+// her median, against below it, and nothing within `neutral_band` of it.
+// It fades with the raters' freshness, the Decaimento of her Notas the
+// match rests on, as a Nota seed fades on the content path.
+// The strength comes from the ruler, by how many neighbours rated it, how
+// much they agree and how many films they share with her.
+
+/** The `fato_id` prefix of the line: one per Pessoa and film. */
+export const TASTE_NEIGHBORS_TABLE = 'vizinhos_de_gosto'
+
+export const tasteNeighbors: Signal = {
+  module: TASTE_NEIGHBORS_TABLE,
+  forPerson: (round, person) =>
+    Effect.gen(function* () {
+      const { weight, neutral_band } = round.weights.taste_neighbors
+      if (!weight) return []
+      const origin = yield* round.db.get(
+        'SELECT fonte, data FROM fonte_gosto_movielens LIMIT 1',
+      )
+      if (origin === undefined) return []
+      const out: Evidence[] = []
+      for (const [filmId, p] of yield* predictRatings(round, person)) {
+        const tilt = p.percentile - 0.5
+        if (Math.abs(tilt) < neutral_band) continue
+        const strength = tasteNeighborsStrength(p.raters, p.spread, p.overlap)
+        if (strength === null) continue
+        out.push(
+          makeEvidence({
+            person,
+            filmId,
+            text: tasteNeighborsText(p.raters, p.meanRating),
+            source: text(origin, 'fonte'),
+            date: text(origin, 'data'),
+            strength,
+            kind: 'review',
+            factId: factId(TASTE_NEIGHBORS_TABLE, person, filmId),
+            base: weight * 2 * tilt * p.freshness,
+          }),
+        )
+      }
+      return out
+    }),
+}
+
+// TMDB recommendations are a weak fallback neighbourhood for films with no
+// MovieLens row, whether as the seed or as the recommended Candidate
+// (#1406): "deu 9 de 10 a A (2023); o TMDB recomenda este a quem viu A
+// (2023)". The seed reads as the MovieLens neighbourhood's
+// (`neighborSeed`); the list has no counts, so no lift, and the Força is
+// the ruler's `tmdbRecommendationStrength`.
+
+const RECOMMENDATIONS = `
+SELECT r.fato_id, r.recomendado_id AS candidato, r.fonte, r.data,
+       n.nota, n.data AS nota_data, n.sessao, n.par_a_par, n.tipo AS nota_tipo,
+       ${displayTitleSql('f')} AS titulo, f.ano
+  FROM notas_vigentes n
+  JOIN recomendacoes_tmdb r ON r.filme_id = n.filme_id
+  JOIN filmes f ON f.id = n.filme_id
+ WHERE n.pessoa = ?1
+   AND +r.recomendado_id IN (SELECT value FROM json_each(?2))
+   AND ${noNeighbourRowSql('r.filme_id', 'r.recomendado_id')}
+ ORDER BY r.filme_id, r.posicao, r.recomendado_id
+`
+
+const evidence = (round: Round, person: string, row: Row) => {
+  const seed = neighborSeed(round, person, row)
+  if (seed === null) return []
+  return [
+    makeEvidence({
+      person,
+      filmId: text(row, 'candidato'),
+      text: `${seed.opening}; ${tmdbRecommendationText(seed.film)}`,
+      source: text(row, 'fonte'),
+      date: text(row, 'data'),
+      strength: tmdbRecommendationStrength(),
+      kind: 'review',
+      factId: text(row, 'fato_id'),
+      base: round.weights.neighbors.weight * seed.decay,
+    }),
+  ]
+}
+
+export const tmdbRecommendations: Signal = {
+  module: 'recomendacoes_tmdb',
+  forPerson: (round, person) =>
+    Effect.gen(function* () {
+      const rows = yield* round.db.all(
+        RECOMMENDATIONS,
+        person,
+        candidatesJson(round),
+      )
+      return rows.flatMap((row) => evidence(round, person, row))
     }),
 }

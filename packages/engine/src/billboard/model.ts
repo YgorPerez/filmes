@@ -82,14 +82,16 @@ import {
   type PluralWording,
 } from '../evidence/wording.ts'
 import { HIGH_RATINGS_PLURAL } from '../recommendation/signals/content.ts'
-import { SEEN_PLURAL } from '../recommendation/signals/seen.ts'
-import { WATCHLIST_PLURALS } from '../recommendation/signals/watchlist.ts'
+import {
+  SEEN_PLURAL,
+  WATCHLIST_PLURALS,
+} from '../recommendation/signals/lists.ts'
 import { CAUTIOUS_BET_REASON } from '../recommendation/bet.ts'
 import { showLine, showSeasons } from '../catalog/shows.ts'
 import { catalogFilm } from '../recommendation/candidates.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { askedConstraintLabel } from '../recommendation/constraints/index.ts'
-import { unseenOff } from '../recommendation/constraints/unseen.ts'
+import { unseenOff } from '../recommendation/constraints/viewing.ts'
 import {
   childRatingOf,
   type ChildRating,
@@ -97,7 +99,7 @@ import {
 import {
   unseenText,
   type UnseenBefore,
-} from '../recommendation/constraints/series-order.ts'
+} from '../recommendation/constraints/exceptions.ts'
 import { filmHeader, firstSentence } from '../recommendation/header.ts'
 import { readMoods } from '../recommendation/moods.ts'
 import {
@@ -165,7 +167,6 @@ import { presets } from '../recommendation/programs.ts'
 import { tonightOf, type Tonight } from '../sessions/tonight.ts'
 import { storedNominations } from '../sessions/nominations.ts'
 import { nominatedBy } from '../recommendation/nomination.ts'
-
 import { personColors } from '../people/colors.ts'
 
 /** A Presente, as the Cartaz shows her. */
@@ -899,7 +900,7 @@ const droppedOf = (
 
 const isFact = (e: BodyEvidence) => e.kind !== 'guess'
 
-/** A Já visto's line (`signals/seen.ts`). */
+/** A Já visto's line (`signals/lists.ts`). */
 const isSeen = (e: BodyEvidence) => e.against && e.text === SEEN_PLURAL.one
 
 /** A Feedback's Fonte as whoever looks reads it: the Dono who relayed it

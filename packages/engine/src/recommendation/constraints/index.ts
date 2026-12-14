@@ -1,10 +1,8 @@
 // The Restrições' files and what holds over all of them
 // (`restricoes/__init__.py` `ler`, `rotulo`, `herdar`, `trocam_a_lista`).
 //
-// A new Restrição is a new file in this folder exporting a
-// `ConstraintModule`, its request part added to `ConstraintRequest` and its
-// module to `CONSTRAINT_MODULES`, in its Python name's place
-// (`CONSTRAINT_ORDER`): that order is the order its errors are found in.
+// Register each domain's request fields in `ConstraintRequest` and its
+// modules in `CONSTRAINT_MODULES`. Preserve the order of validation errors.
 
 import { Effect } from 'effect'
 import type { EngineError } from '../../runtime/EngineError.ts'
@@ -14,35 +12,65 @@ import type {
   StoredConstraint,
 } from '../constraints.ts'
 import { childModule, type ChildRequest } from './child.ts'
-import { exceptionsModule, type ExceptionsRequest } from './exceptions.ts'
-import { durationModule, type DurationRequest } from './duration.ts'
-import { minRatingModule, type MinRatingRequest } from './min-rating.ts'
-import { minVotesModule, type MinVotesRequest } from './min-votes.ts'
-import { minDurationModule, type MinDurationRequest } from './min-duration.ts'
-import { languageModule, type LanguageRequest } from './language.ts'
-import { listFiltersModule, type ListFiltersRequest } from './list-filters.ts'
-import { noMoodModule, type NoMoodRequest } from './no-mood.ts'
-import { onlyMoodModule, type OnlyMoodRequest } from './only-mood.ts'
-import { onlyOursModule, type OnlyOursRequest } from './only-ours.ts'
-import { noSadModule, type NoSadRequest } from './no-sad.ts'
-import { noSlowModule, type NoSlowRequest } from './no-slow.ts'
-import { noViolenceModule, type NoViolenceRequest } from './no-violence.ts'
 import {
+  exceptionsModule,
+  type ExceptionsRequest,
+  seriesOrderModule,
+  type SeriesOrderRequest,
+} from './exceptions.ts'
+import {
+  durationModule,
+  type DurationRequest,
+  minDurationModule,
+  type MinDurationRequest,
+} from './duration.ts'
+import {
+  minRatingModule,
+  type MinRatingRequest,
+  minVotesModule,
+  type MinVotesRequest,
+} from './imdb.ts'
+import {
+  languageModule,
+  type LanguageRequest,
+  withPersonModule,
+  type WithPersonRequest,
+  yearModule,
+  type YearRequest,
+} from './catalog.ts'
+import { listFiltersModule, type ListFiltersRequest } from './list-filters.ts'
+import {
+  noMoodModule,
+  type NoMoodRequest,
+  onlyMoodModule,
+  type OnlyMoodRequest,
+} from './moods.ts'
+import {
+  onlyOursModule,
+  type OnlyOursRequest,
   outOfSessionModule,
   type OutOfSessionRequest,
-} from './out-of-session.ts'
-import { seriesOrderModule, type SeriesOrderRequest } from './series-order.ts'
-import { similarModule, type SimilarRequest } from './similar.ts'
-import { tagModule, type TagRequest } from './tag.ts'
-import { onlyTagModule, type OnlyTagRequest } from './only-tag.ts'
-import { triggerModule, type TriggerRequest } from './trigger.ts'
-import { unseenModule, type UnseenRequest } from './unseen.ts'
-import { withPersonModule, type WithPersonRequest } from './with-person.ts'
-import { yearModule, type YearRequest } from './year.ts'
-import {
+  unseenModule,
+  type UnseenRequest,
   watchlistOnlyModule,
   type WatchlistOnlyRequest,
-} from './watchlist-only.ts'
+} from './viewing.ts'
+import {
+  noSadModule,
+  type NoSadRequest,
+  noSlowModule,
+  type NoSlowRequest,
+  noViolenceModule,
+  type NoViolenceRequest,
+} from './content-warnings.ts'
+import { similarModule, type SimilarRequest } from './similar.ts'
+import {
+  tagModule,
+  type TagRequest,
+  onlyTagModule,
+  type OnlyTagRequest,
+} from './tags.ts'
+import { triggerModule, type TriggerRequest } from './trigger.ts'
 
 /** What a request can ask of the Restrições: each file's part. */
 export type ConstraintRequest = YearRequest &

@@ -42,7 +42,7 @@ import {
 import {
   requestIds,
   swappedNow,
-} from '../recommendation/constraints/out-of-session.ts'
+} from '../recommendation/constraints/viewing.ts'
 import { prepareRegenerate, type Regenerate } from '../recommendation/kept.ts'
 import { withNominated, type Nomination } from '../recommendation/nomination.ts'
 import { resolveMoods } from '../recommendation/moods.ts'

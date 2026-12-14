@@ -24,7 +24,7 @@ import {
 } from '../data/yaml.ts'
 import type { StoredConstraint } from '../recommendation/constraints.ts'
 import { childOff } from '../recommendation/constraints/child.ts'
-import { unseenOff } from '../recommendation/constraints/unseen.ts'
+import { unseenOff } from '../recommendation/constraints/viewing.ts'
 import { withoutRetired, type Panel } from '../recommendation/panel.ts'
 import type { RuleName } from '../recommendation/rule.ts'
 import type { EngineError } from '../runtime/EngineError.ts'

@@ -1,6 +1,6 @@
 // Tags populares [popularTags] (#588): the tags the picker suggests under
 // its field, the ones that back the most Candidatos. A tag backs a film as
-// it does for `tags` (`signals/tag.ts`): one of the film's own tags in the
+// it does for `tags` (`signals/tags.ts`): one of the film's own tags in the
 // Tag Genome (`[mood] genome_own_tags`, from `GENOME_MIN_RELEVANCE`) or among
 // MovieLens's (`movielens_own_tags`, from `MOVIELENS_TAG_MIN_USERS` users).
 // Genres stay out, and so do the Climas' names and tags: the Clima chips

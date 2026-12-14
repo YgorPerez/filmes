@@ -1,3 +1,38 @@
+import { describe, expect, test, vi } from 'vite-plus/test'
+import {
+  satisfactionNow,
+  recommendSession,
+  recordFeedback,
+  reloadSessions,
+  type FeedbackRequest,
+  type Recommendation,
+  type RecommendSessionRequest,
+  type Vars,
+  answerSeenCheck,
+  personView,
+  recordSeenBatch,
+  seenCheck,
+  castVotes,
+  decidePairwise,
+  deleteSession,
+  pairwiseAnswers,
+  parseYaml,
+  yamlToJson,
+  type CastVotes,
+  type CastVotesRequest,
+  type SessionRecommendation,
+  addReaction,
+  answerBillboard,
+  makeEngine,
+  TRAKT_REVOKED,
+  type TraktConnection,
+} from '../../src/index.ts'
+import { doc, useFixture, type Fixture, ROOT } from '../fixture.ts'
+import { weightsWith } from '../recommendation/support.ts'
+import { join } from 'node:path'
+
+// Satisfaction
+
 // Satisfação replaces the Crédito (ticket #176, map #169). Whoever left the
 // recent shared Sessions less satisfied weighs more in the default Regra.
 //
@@ -14,20 +49,6 @@
 //   pleases both the same, less than As Horas Lentas pleases Bruno.
 // - Asfalto Quente pleases Quim and not Bruno; A Volta do Mar pleases Bruno
 //   and Quim little.
-
-import { describe, expect, test } from 'vite-plus/test'
-import {
-  satisfactionNow,
-  recommendSession,
-  recordFeedback,
-  reloadSessions,
-  type FeedbackRequest,
-  type Recommendation,
-  type RecommendSessionRequest,
-  type Vars,
-} from '../../src/index.ts'
-import { doc, useFixture, type Fixture } from '../fixture.ts'
-import { weightsWith } from '../recommendation/support.ts'
 
 /** The IMDb bonus of As Horas Lentas (7,4) would change the order without
  * the satisfaction, and so would the Decaimento of the Notas (#173): the
@@ -289,7 +310,9 @@ describe('the satisfaction', () => {
 describe('the satisfaction', () => {
   test('a Presente with no reaction has no satisfaction, and nobody is behind', async () => {
     const { fixture, vars } = useSatisfactionFixture()
-    await withFeedback(fixture, vars, ['dono', 'quim'], { ratings: ['dono=1'] })
+    await withFeedback(fixture, vars, ['dono', 'quim'], {
+      ratings: ['dono=1'],
+    })
 
     const out = await recommend(fixture, vars, DONO_QUIM)
     expect([out.satisfaction, out.disagreement]).toEqual([
@@ -308,7 +331,9 @@ describe('the satisfaction', () => {
     })
     await fixture.ok(recordFeedback({ session: session.id, film: null }), vars)
 
-    const out = await recommend(fixture, vars, { attendees: ['dono', 'quim'] })
+    const out = await recommend(fixture, vars, {
+      attendees: ['dono', 'quim'],
+    })
     expect([out.satisfaction, out.disagreement]).toEqual([{}, null])
   })
 
@@ -527,4 +552,661 @@ describe('regenerating with the satisfaction', () => {
     expect(kept.map((f) => f.title)).toEqual(['As Horas Lentas'])
     expect(satisfactionLines(kept[0]!)).toEqual([])
   })
+})
+
+// Seen check answer
+
+// Quem já viu? answered (#543): a Presente below the Nota minimum marks,
+// on the Session's grid, the films she has seen; "Pronto" records them in
+// one commit (`recordSeenBatch`) and redoes the Session keeping the
+// Mantidos, so the next version has none of them, on screen or not.
+
+// Bruno has 11 Notas: with a minimum of 10 he has his own scale, and Teo,
+// with none, is below it.
+const own = (fixture: Fixture) =>
+  weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 10')
+
+const OWNER = { owner: 'bruno' }
+
+const open = async (fixture: Fixture) =>
+  fixture.ok(
+    recommendSession({ attendees: ['dono', 'teo'], count: 3 }),
+    own(fixture),
+    OWNER,
+  )
+
+const listed = async (fixture: Fixture, session: string) =>
+  (await fixture.ok(seenCheck(session), own(fixture))).people[0]!.films.map(
+    (f) => f.id,
+  )
+
+describe('answerSeenCheck', () => {
+  test('records her marks and the next version has none of them, keeping the rest', async () => {
+    const fixture = useFixture()
+    const opened = await open(fixture)
+    const session = opened.session.id
+    const shown = opened.films.map((f) => f.id)
+    const top = await listed(fixture, session)
+    // Two on the screen and one just below it.
+    const offScreen = top.find((id) => !shown.includes(id))!
+    const marked = [shown[0]!, shown[2]!, offScreen]
+
+    const answered = await fixture.ok(
+      answerSeenCheck({
+        session,
+        person: 'teo',
+        films: marked.map((film, i) =>
+          i === 0 ? { film, rating: 9 } : { film },
+        ),
+      }),
+      own(fixture),
+      OWNER,
+    )
+
+    expect(answered.added).toBe(3)
+    const redone = answered.redone!
+    expect(redone.session).toMatchObject({ id: session, version: 2 })
+    const now = redone.films.map((f) => f.id)
+    expect(now).toHaveLength(3)
+    for (const film of marked) expect(now).not.toContain(film)
+    expect(now[1]).toBe(shown[1])
+    const teo = await fixture.ok(personView('teo'))
+    expect(JSON.stringify(teo)).toContain(offScreen)
+  })
+
+  test('from the link, with no one logged in, she speaks for herself', async () => {
+    const fixture = useFixture()
+    const opened = await open(fixture)
+    const film = opened.films[0]!.id
+
+    const answered = await fixture.ok(
+      answerSeenCheck({
+        session: opened.session.id,
+        person: 'teo',
+        films: [{ film }],
+      }),
+      own(fixture),
+    )
+
+    expect(answered.added).toBe(1)
+    expect(answered.redone!.films.map((f) => f.id)).not.toContain(film)
+  })
+
+  test('a film on the screen she had already seen leaves too', async () => {
+    const fixture = useFixture()
+    const opened = await open(fixture)
+    const film = opened.films[0]!.id
+    const answer = {
+      session: opened.session.id,
+      person: 'teo',
+      films: [{ film }],
+    }
+    await fixture.ok(recordSeenBatch(answer), own(fixture))
+
+    const answered = await fixture.ok(
+      answerSeenCheck(answer),
+      own(fixture),
+      OWNER,
+    )
+
+    expect(answered.added).toBe(0)
+    expect(answered.redone!.films.map((f) => f.id)).not.toContain(film)
+  })
+
+  test('nothing new seen and nothing on the screen redoes nothing', async () => {
+    const fixture = useFixture()
+    const opened = await open(fixture)
+    const film = opened.films[0]!.id
+    const answer = {
+      session: opened.session.id,
+      person: 'teo',
+      films: [{ film }],
+    }
+    await fixture.ok(answerSeenCheck(answer), own(fixture), OWNER)
+
+    const again = await fixture.ok(answerSeenCheck(answer), own(fixture), OWNER)
+
+    expect(again).toEqual({ person: 'teo', added: 0, redone: null })
+  })
+
+  test('only for a Presente of the open Session', async () => {
+    const fixture = useFixture()
+    const opened = await open(fixture)
+    const film = opened.films[0]!.id
+    const session = opened.session.id
+
+    const stranger = await fixture.run(
+      answerSeenCheck({ session, person: 'iara', films: [{ film }] }),
+      own(fixture),
+      OWNER,
+    )
+    expect(stranger.exitCode).not.toBe(0)
+    expect(stranger.output).toMatchObject({
+      error: { code: 'invalid_usage' },
+    })
+
+    await fixture.ok(
+      recordFeedback({ session, film: null }),
+      own(fixture),
+      OWNER,
+    )
+    const closed = await fixture.run(
+      answerSeenCheck({ session, person: 'teo', films: [{ film }] }),
+      own(fixture),
+      OWNER,
+    )
+    expect(closed.exitCode).not.toBe(0)
+  })
+})
+
+test('marking every film on the screen redoes the whole list without them', async () => {
+  const fixture = useFixture()
+  const opened = await open(fixture)
+  const shown = opened.films.map((f) => f.id)
+  const answered = await fixture.ok(
+    answerSeenCheck({
+      session: opened.session.id,
+      person: 'teo',
+      films: shown.map((film) => ({ film })),
+    }),
+    own(fixture),
+  )
+  const now = answered.redone!.films.map((f) => f.id)
+  expect(now).toHaveLength(3)
+  for (const film of shown) expect(now).not.toContain(film)
+})
+
+// Seen check sagas
+
+// Quem já viu? by saga (#1491): when 2 or more of a Presente's films are of
+// one Saga, `seenCheck` names it, with the whole saga in release order and
+// what she has seen of it, so the grid shows them as one cover.
+
+test('two films of the Trilogia do Cais in the grid come as its saga, whole', async () => {
+  const fixture = useFixture()
+  // Bruno, with 11 Notas, has his own scale; Teo and Rosa are below it.
+  const weights = weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 10')
+  const opened = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'teo', 'rosa'], count: 3 }),
+    weights,
+    { owner: 'bruno' },
+  )
+  const check = await fixture.ok(seenCheck(opened.session.id), weights)
+  const rosa = check.people.find((p) => p.person === 'rosa')!
+  expect(rosa.sagas).toHaveLength(1)
+  const [cais] = rosa.sagas
+  expect(cais).toMatchObject({
+    id: 'Q9016501',
+    label: 'Trilogia do Cais',
+    listed: ['tt9016501', 'tt9016504'],
+  })
+  for (const film of cais!.listed)
+    expect(rosa.films.map((f) => f.id)).toContain(film)
+  // All four, not only the grid's, with what she saw of it.
+  expect(cais!.films.map((f) => f.id)).toEqual([
+    'tt9016501',
+    'tt9016502',
+    'tt9016503',
+    'tt9016504',
+  ])
+  expect(cais!.films.some((f) => f.seen)).toBe(true)
+  // Teo has the same two films and has seen none of the saga.
+  const teo = check.people.find((p) => p.person === 'teo')!
+  expect(teo.sagas[0]?.films.every((f) => !f.seen)).toBe(true)
+})
+
+// Seen gestures
+
+// Vi e gostei / Vi e não gostei (#378): the swipe's up and down. The film
+// leaves the group list at once, like the Cartaz's Já vi, and becomes a Já
+// visto plus a Declarado without a number for that Presente. The Dono's go
+// into her file at once; a guest's wait in the Session for the Dono's yes,
+// next to the Perguntas par a par.
+
+const front = (fixture: Fixture, id: string) => {
+  const text = fixture.docs.read(doc('sessions', `${id}.md`))
+  return yamlToJson(
+    parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+  ) as Record<string, any>
+}
+
+/** A Session of the Dono and Iara, opened by the Dono. */
+const seenGesturesOpen = async (fixture: Fixture) => {
+  const out = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'iara'] }),
+  )
+  const id = out.session.id
+  return {
+    id,
+    f: out.films.map((film) => film.id),
+    titles: out.films.map((film) => film.title),
+    owner: String(front(fixture, id).owner),
+  }
+}
+
+const vote = async (fixture: Fixture, request: CastVotesRequest) =>
+  JSON.parse(JSON.stringify(await fixture.ok(castVotes(request)))) as CastVotes
+
+const redo = async (
+  fixture: Fixture,
+  session: string,
+  keep: readonly string[],
+) =>
+  JSON.parse(
+    JSON.stringify(
+      await fixture.ok(
+        recommendSession({
+          session,
+          attendees: ['dono', 'iara'],
+          keep: [keep.join(',')],
+        }),
+      ),
+    ),
+  ) as SessionRecommendation
+
+const fromSession = (id: string) => (item: { source: string }) =>
+  item.source.includes(id)
+
+describe('seen gestures', () => {
+  test('the Dono’s vi e gostei takes the film out for everyone and lands in her file at once', async () => {
+    const fixture = useFixture()
+    const { id, f, owner } = await seenGesturesOpen(fixture)
+
+    const out = await vote(fixture, {
+      session: id,
+      person: owner,
+      version: 1,
+      votes: [{ film: f[0]!, vote: 'yes' }],
+      seen: [{ film: f[2]!, reaction: 'like' }],
+    })
+
+    expect(out.regenerate).toBe(true)
+    expect(out.keep).toEqual([f[0], f[1], f[3], f[4]])
+    expect(out.dropped).toEqual([
+      expect.objectContaining({
+        id: f[2],
+        position: 3,
+        cause: 'seen',
+        people: [owner],
+      }),
+    ])
+
+    const view = await fixture.ok(personView(owner))
+    expect(view.seen.filter(fromSession(id))).toEqual([
+      expect.objectContaining({ film: f[2], rating: null }),
+    ])
+    expect(view.stated.filter(fromSession(id))).toEqual([
+      expect.objectContaining({
+        target: f[2],
+        reaction: 'like',
+        specific: true,
+      }),
+    ])
+    // Nothing waits for her own yes.
+    expect(await fixture.ok(pairwiseAnswers(id))).toEqual([])
+
+    const redone = await redo(fixture, id, out.keep)
+    expect(redone.films.map((film) => film.id)).not.toContain(f[2])
+    expect(redone.films).toHaveLength(5)
+    expect(redone.dropped).toEqual([
+      expect.objectContaining({ id: f[2], cause: 'seen', people: [owner] }),
+    ])
+  })
+
+  test('a guest’s vi e não gostei takes the film out at once but waits for the Dono’s yes', async () => {
+    const fixture = useFixture()
+    const { id, f } = await seenGesturesOpen(fixture)
+    const before = await fixture.ok(personView('iara'))
+
+    const out = await vote(fixture, {
+      session: id,
+      person: 'iara',
+      version: 1,
+      votes: [],
+      seen: [{ film: f[1]!, reaction: 'dislike' }],
+    })
+
+    expect(out.dropped).toEqual([
+      expect.objectContaining({ id: f[1], cause: 'seen', people: ['iara'] }),
+    ])
+    // Her taste waits: nothing in her file yet.
+    expect(await fixture.ok(personView('iara'))).toEqual(before)
+
+    const redone = await redo(fixture, id, out.keep)
+    expect(redone.films.map((film) => film.id)).not.toContain(f[1])
+    expect(redone.dropped).toEqual([
+      expect.objectContaining({ id: f[1], cause: 'seen', people: ['iara'] }),
+    ])
+    // Out for the rest of the Session, also when nobody keeps anything.
+    const again = await fixture.ok(
+      recommendSession({ session: id, attendees: ['dono', 'iara'] }),
+    )
+    expect(again.films.map((film) => film.id)).not.toContain(f[1])
+
+    expect(await fixture.ok(pairwiseAnswers(id))).toEqual([
+      {
+        person: 'iara',
+        name: 'Iara',
+        groups: [],
+        answers: [],
+        seen: [
+          {
+            film: expect.objectContaining({ id: f[1] }),
+            reaction: 'dislike',
+          },
+        ],
+      },
+    ])
+
+    await fixture.ok(
+      decidePairwise({ session: id, person: 'iara', record: true }),
+    )
+    const view = await fixture.ok(personView('iara'))
+    expect(view.seen.filter(fromSession(id))).toEqual([
+      expect.objectContaining({ film: f[1], rating: null }),
+    ])
+    expect(view.stated.filter(fromSession(id))).toEqual([
+      expect.objectContaining({ target: f[1], reaction: 'dislike' }),
+    ])
+    expect(await fixture.ok(pairwiseAnswers(id))).toEqual([])
+  })
+
+  test('a discarded guest’s gesture writes no taste and the film stays out', async () => {
+    const fixture = useFixture()
+    const { id, f } = await seenGesturesOpen(fixture)
+    const before = await fixture.ok(personView('iara'))
+    const out = await vote(fixture, {
+      session: id,
+      person: 'iara',
+      version: 1,
+      votes: [],
+      seen: [{ film: f[4]!, reaction: 'like' }],
+    })
+
+    await fixture.ok(
+      decidePairwise({ session: id, person: 'iara', record: false }),
+    )
+
+    expect(await fixture.ok(personView('iara'))).toEqual(before)
+    expect(await fixture.ok(pairwiseAnswers(id))).toEqual([])
+    const redone = await redo(fixture, id, out.keep)
+    expect(redone.films.map((film) => film.id)).not.toContain(f[4])
+  })
+
+  test('a gesture on a film off the screen is skipped with a warning', async () => {
+    const fixture = useFixture()
+    const { id, f } = await seenGesturesOpen(fixture)
+
+    const out = await vote(fixture, {
+      session: id,
+      person: 'iara',
+      version: 1,
+      votes: [{ film: f[0]!, vote: 'yes' }],
+      seen: [{ film: 'tt0000001', reaction: 'like' }],
+    })
+
+    expect(out.dropped).toEqual([])
+    expect(out.warnings).toEqual([
+      'vi tt0000001 ignorado: o filme não está mais na tela da versão 1',
+    ])
+    expect(front(fixture, id).seen_gestures).toBeUndefined()
+  })
+
+  test('a gesture wins over a Voto on the same film', async () => {
+    const fixture = useFixture()
+    const { id, f } = await seenGesturesOpen(fixture)
+
+    const out = await vote(fixture, {
+      session: id,
+      person: 'iara',
+      version: 1,
+      votes: [
+        { film: f[3]!, vote: 'no' },
+        { film: f[0]!, vote: 'yes' },
+      ],
+      seen: [{ film: f[3]!, reaction: 'like' }],
+    })
+
+    expect(out.dropped).toEqual([
+      expect.objectContaining({ id: f[3], cause: 'seen', people: ['iara'] }),
+    ])
+    expect(front(fixture, id).swapped).toBeUndefined()
+    expect(front(fixture, id).votes).toEqual([
+      expect.objectContaining({ film: f[0], vote: 'yes' }),
+    ])
+  })
+
+  test('deleting the Session and keeping the taste discards the gestures that wait', async () => {
+    const fixture = useFixture()
+    const { id, f, owner } = await seenGesturesOpen(fixture)
+    await vote(fixture, {
+      session: id,
+      person: 'iara',
+      version: 1,
+      votes: [],
+      seen: [{ film: f[0]!, reaction: 'like' }],
+    })
+    await vote(fixture, {
+      session: id,
+      person: owner,
+      version: 1,
+      votes: [],
+      seen: [{ film: f[1]!, reaction: 'dislike' }],
+    })
+
+    await fixture.ok(
+      deleteSession({ session: id, mode: 'keep_taste' }),
+      {},
+      {
+        owner,
+      },
+    )
+
+    expect(front(fixture, id).seen_gestures).toEqual([
+      expect.objectContaining({ person: 'iara', discarded_on: '2026-11-20' }),
+      expect.objectContaining({ person: owner, recorded_on: '2026-11-20' }),
+    ])
+  })
+})
+
+// Trakt
+
+type Token = Awaited<ReturnType<TraktConnection['accessToken']>>
+
+const setup = async (
+  fixture: Fixture,
+  token: (person: string) => Token = (person) =>
+    person === 'iara' ? 'fixture-token' : null,
+) => {
+  const open = await fixture.ok(
+    recommendSession({ attendees: ['dono', 'iara', 'teo'] }),
+  )
+  const { id } = open.session
+  const seen = 'tt9001101'
+  const { position } = open.films.find((film) => film.id === seen)!
+  const reply = await fixture.ok(
+    answerBillboard({
+      session: id,
+      text: `#cartaz ${id} v1\n${position} ${seen} · já vi: iara=8\n`,
+    }),
+  )
+  expect(reply.seen).toEqual([
+    expect.objectContaining({ person: 'iara', film: seen, rating: 4 }),
+  ])
+  // Each recording matches the POST path and exact JSON body; no request
+  // reaches the network. Iara consented, Bruno and Teo did not.
+  const accessToken = vi.fn<TraktConnection['accessToken']>(async (person) =>
+    token(person),
+  )
+  const engine = makeEngine(
+    {
+      ...fixture.vars,
+      FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
+    },
+    { trakt: { clientId: 'fixture', accessToken } },
+  )
+  return { engine, id, accessToken }
+}
+
+test('sends the chosen film and Cartaz Já vi only to the consenting Pessoa', async () => {
+  const { engine, id, accessToken } = await setup(useFixture())
+  try {
+    const request = { session: id, film: 'tt9000203', ratings: ['iara=9/10'] }
+    const outcome = await engine.run(recordFeedback(request))
+    expect(outcome.exitCode).toBe(0)
+    expect(outcome.output).not.toHaveProperty('warnings')
+    expect(accessToken.mock.calls.map(([person]) => person)).toEqual([
+      'bruno',
+      'iara',
+      'iara',
+      'teo',
+    ])
+    const lookups = accessToken.mock.calls.length
+    expect(await engine.run(recordFeedback(request))).toMatchObject({
+      output: { error: { code: 'closed_session' } },
+    })
+    expect(accessToken).toHaveBeenCalledTimes(lookups)
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('keeps Feedback after Trakt exhausts its attempts', async () => {
+  const { engine, id, accessToken } = await setup(useFixture())
+  try {
+    const request = {
+      session: id,
+      film: 'tt9000402',
+      reports: ['iara=gostou'],
+    }
+    expect(await engine.run(recordFeedback(request))).toMatchObject({
+      exitCode: 0,
+      output: { warnings: [expect.stringContaining('Trakt')] },
+    })
+    expect(accessToken.mock.calls.map(([person]) => person)).toEqual([
+      'bruno',
+      'iara',
+    ])
+    expect(await engine.run(recordFeedback(request))).toMatchObject({
+      output: { error: { code: 'closed_session' } },
+    })
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('a film Trakt does not know becomes a warning, and the rest still goes', async () => {
+  const { engine, id, accessToken } = await setup(useFixture(), (person) =>
+    person === 'bruno' ? null : 'fixture-token',
+  )
+  try {
+    const request = { session: id, film: 'tt9000301', ratings: ['iara=9/10'] }
+    expect(await engine.run(recordFeedback(request))).toMatchObject({
+      exitCode: 0,
+      output: {
+        warnings: [
+          'O Trakt não encontrou Dia de Feira (2016); ele ficou fora do envio.',
+        ],
+      },
+    })
+    // Iara's ratings leave the unknown film out; Teo still gets his history.
+    expect(accessToken.mock.calls.map(([person]) => person)).toEqual([
+      'bruno',
+      'iara',
+      'iara',
+      'teo',
+    ])
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('a refused grant asks to reconnect and skips only that Pessoa', async () => {
+  const { engine, id, accessToken } = await setup(useFixture(), (person) =>
+    person === 'iara'
+      ? TRAKT_REVOKED
+      : person === 'teo'
+        ? 'fixture-token'
+        : null,
+  )
+  try {
+    const request = { session: id, film: 'tt9000301' }
+    expect(await engine.run(recordFeedback(request))).toMatchObject({
+      exitCode: 0,
+      output: {
+        warnings: [
+          'O Trakt de Iara recusou a conexão; reconecte o Trakt para voltar a ler e enviar o histórico.',
+        ],
+      },
+    })
+    expect(accessToken.mock.calls.map(([person]) => person)).toEqual([
+      'bruno',
+      'iara',
+      'teo',
+    ])
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('a correction sends only what changed, and takes nothing back (#344)', async () => {
+  const { engine, id, accessToken } = await setup(useFixture())
+  try {
+    const first = { session: id, film: 'tt9000203', ratings: ['iara=9/10'] }
+    expect(await engine.run(recordFeedback(first))).toMatchObject({
+      exitCode: 0,
+    })
+    accessToken.mockClear()
+    // Another film, and her Nota for it: the new film goes into her
+    // history and gets the Nota; the first chosen film and the Cartaz Já
+    // vi are not sent again.
+    const correction = {
+      session: id,
+      film: 'tt9000301',
+      ratings: ['iara=6/10'],
+      correct: true,
+    }
+    const outcome = await engine.run(recordFeedback(correction))
+    expect(outcome.exitCode).toBe(0)
+    expect(outcome.output).not.toHaveProperty('warnings')
+    expect(accessToken.mock.calls.map(([person]) => person)).toEqual([
+      'bruno',
+      'iara',
+      'iara',
+      'teo',
+    ])
+    accessToken.mockClear()
+    // The same correction again changes nothing on Trakt.
+    expect(await engine.run(recordFeedback(correction))).toMatchObject({
+      exitCode: 0,
+    })
+    expect(accessToken).not.toHaveBeenCalled()
+  } finally {
+    await engine.dispose()
+  }
+})
+
+test('a Nota added later sends only hers (#579)', async () => {
+  const { engine, id, accessToken } = await setup(useFixture())
+  try {
+    const first = { session: id, film: 'tt9000203', ratings: ['iara=9/10'] }
+    expect(await engine.run(recordFeedback(first))).toMatchObject({
+      exitCode: 0,
+    })
+    accessToken.mockClear()
+    // The film is in everyone's history already: only Teo's new Nota is
+    // due, and Teo did not consent.
+    const outcome = await engine.run(
+      addReaction({
+        session: id,
+        person: 'teo',
+        film: 'tt9000203',
+        rating: 7,
+      }),
+    )
+    expect(outcome).toMatchObject({ exitCode: 0, output: { recorded: true } })
+    expect(accessToken.mock.calls.map(([person]) => person)).toEqual(['teo'])
+  } finally {
+    await engine.dispose()
+  }
 })
