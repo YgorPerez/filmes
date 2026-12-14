@@ -1,22 +1,20 @@
-// The Casa's history (#492): its Sessions, the latest first, each with the
-// chosen film and the reactions told, and each member's Satisfação over
-// the Casa's own window, as a Session of the Casa reads it. Only a Dono
-// member sees it, as the Casa itself.
-
 import { Effect } from 'effect'
-import { pyRound } from '../compat/number.ts'
-import { groupSatisfaction } from '../recommendation/group-satisfaction.ts'
+import { pyRound } from '../compat/text.ts'
+import { groupSatisfaction } from '../recommendation/header.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import type { EngineError } from '../runtime/EngineError.ts'
-import { Environment } from '../runtime/Environment.ts'
+import { type EngineError, Environment } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
-import { listSessions } from '../sessions/open.ts'
-import { recordedFeedback, type ToldReaction } from '../sessions/told.ts'
+import { listSessions } from '../sessions/directory.ts'
+import { recordedFeedback, type ToldReaction } from '../sessions/participation.ts'
 import { textOrNull } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
-import { offered } from '../stats/year-in-review.ts'
+import { offered } from '../stats/reports.ts'
 import { readHousehold } from './households.ts'
 import { displayTitleSql } from '../catalog/title.ts'
+
+// The Casa's history (#492): its Sessions, the latest first, each with the chosen film and the reactions told, and
+// each member's Satisfação over the Casa's own window, as a Session of the Casa reads it. Only a Dono member sees
+// it, as the Casa itself.
 
 export interface HouseholdSession {
   readonly id: string
@@ -52,34 +50,21 @@ export interface HouseholdHistory {
 /** The history of Casa `household`, to a Dono member. */
 export const householdHistory = (input: {
   readonly household: string
-}): Effect.Effect<
-  HouseholdHistory,
-  EngineError | SqliteError,
-  EngineServices | Run
-> =>
+}): Effect.Effect<HouseholdHistory, EngineError | SqliteError, EngineServices | Run> =>
   Effect.gen(function* () {
     const household = yield* readHousehold(input)
     const { weights } = yield* Environment
     const { today } = yield* Run
     const { sessions } = yield* listSessions
-    const own = sessions.filter(
-      (s) => s.household?.household === household.household,
-    )
-    const told = yield* Effect.forEach(own, (s) =>
-      s.open ? Effect.succeed(null) : recordedFeedback(s.id),
-    )
+    const own = sessions.filter((s) => s.household?.household === household.household)
+    const told = yield* Effect.forEach(own, (s) => (s.open ? Effect.succeed(null) : recordedFeedback(s.id)))
     const [titles, group] = yield* (yield* Sqlite).read((db) =>
       Effect.all([
         Effect.forEach(own, (s) =>
           s.chosen === null
             ? Effect.succeed(null)
-            : Effect.map(
-                db.all(
-                  `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`,
-                  s.chosen,
-                ),
-                (rows) =>
-                  rows[0] === undefined ? null : textOrNull(rows[0], 'titulo'),
+            : Effect.map(db.all(`SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ?`, s.chosen), (rows) =>
+                rows[0] === undefined ? null : textOrNull(rows[0], 'titulo'),
               ),
         ),
         groupSatisfaction(db, household.members, weights.satisfaction.window, {
@@ -103,8 +88,7 @@ export const householdHistory = (input: {
         const mine = group.people.get(person)
         return {
           person,
-          satisfaction:
-            mine === undefined ? null : pyRound(mine.satisfaction, 4),
+          satisfaction: mine === undefined ? null : pyRound(mine.satisfaction, 4),
           sessions: mine?.sessions ?? 0,
         }
       }),

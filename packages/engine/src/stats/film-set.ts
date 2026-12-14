@@ -1,16 +1,22 @@
-// The film set of the Estatísticas (#610, map #586): the period picks the
-// films and the viewings a section counts, and every section reads only
-// that. All time, the films are her distinct Já vistos and the repeats
-// every Reprise she has. A year (#614) is her Assistidas of that year: the
-// films are the distinct ones, and every viewing after a film's first in
-// the year is a repeat, so a Reprise of a film first seen before the year
-// counts its runtime once there. A Lista (#631) narrows either to its films.
-// The public set (#630) leaves out what only her private Diário entries
-// give: those Assistidas, and the films only they make Já vistos.
-
 import { Effect } from 'effect'
-import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { num, text } from '../sqlite/row.ts'
+import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
+import { displayTitleSql, portugueseLabelSql } from '../catalog/title.ts'
+import type { RankingTuning } from './sections/index.ts'
+import { casefold } from '../compat/text.ts'
+import type { DataStore } from '../data/DataStore.ts'
+import { readPersonBySlug } from '../people/people.ts'
+import { AccountAccess } from '../runtime/Run.ts'
+import { engineError, type EngineError, type Environment } from '../runtime/EngineError.ts'
+import { readFilmList, readFilmLists, type FilmList } from '../social/lists.ts'
+import { visibilityFor, type SocialItem } from '../social/diary.ts'
+
+// The film set of the Estatísticas (#610, map #586): the period picks the films and the viewings a section counts,
+// and every section reads only that. All time, the films are her distinct Já vistos and the repeats every Reprise
+// she has. A year (#614) is her Assistidas of that year: the films are the distinct ones, and every viewing after a
+// film's first in the year is a repeat, so a Reprise of a film first seen before the year counts its runtime once
+// there. A Lista (#631) narrows either to its films. The public set (#630) leaves out what only her private Diário
+// entries give: those Assistidas, and the films only they make Já vistos.
 
 /** The period a stats page covers: all time or one calendar year. */
 export type StatsPeriod = 'all' | { readonly year: number }
@@ -76,14 +82,12 @@ const allViewings = (
   year: number | null,
   open: number,
 ): Effect.Effect<ReadonlyArray<Viewing>, SqliteError> =>
-  Effect.map(
-    db.all(VIEWINGS, person, year === null ? null : String(year), open),
-    (rows) =>
-      rows.map((row) => ({
-        film: text(row, 'filme_id'),
-        date: text(row, 'data'),
-        repeat: num(row, 'reprise') === 1,
-      })),
+  Effect.map(db.all(VIEWINGS, person, year === null ? null : String(year), open), (rows) =>
+    rows.map((row) => ({
+      film: text(row, 'filme_id'),
+      date: text(row, 'data'),
+      repeat: num(row, 'reprise') === 1,
+    })),
   )
 
 /** Distinct films of the viewings, and every viewing after a film's first. */
@@ -109,20 +113,16 @@ export const filmSet = (
     const viewings = yield* allViewings(db, person, year, open)
     const base = { person, audience, year, viewings, within: null }
     if (year !== null) return { ...base, ...ofYear(viewings) }
-    const ids = (sql: string) =>
-      Effect.map(db.all(sql, person, open), (rows) =>
-        rows.map((row) => text(row, 'filme_id')),
-      )
-    const films = yield* ids(SEEN)
-    return { ...base, films, repeats: yield* ids(REPEATS) }
+    const ids = (sql: string) => Effect.map(db.all(sql, person, open), (rows) => rows.map((row) => text(row, 'filme_id')))
+    const [films, repeats] = yield* Effect.all([ids(SEEN), ids(REPEATS)], {
+      concurrency: 'unbounded',
+    })
+    return { ...base, films, repeats }
   })
 
 /** The set with only `films`: a Lista's films she saw in the period, and
  * their viewings and repeats. */
-export const narrowTo = (
-  set: FilmSet,
-  films: ReadonlyArray<string>,
-): FilmSet => {
+export const narrowTo = (set: FilmSet, films: ReadonlyArray<string>): FilmSet => {
   const kept = new Set(films)
   return {
     ...set,
@@ -135,5 +135,432 @@ export const narrowTo = (
 
 /** `films`, bound as one parameter for `IN (SELECT value FROM
  * json_each(?))`. */
-export const asJson = (films: ReadonlyArray<string>): string =>
-  JSON.stringify(films)
+export const asJson = (films: ReadonlyArray<string>): string => JSON.stringify(films)
+
+// "The 250 highest IMDb ratings of the Catalog" (#617) and the watchlist of the progress.
+
+// Each progress item keeps its full counts. Read the display titles of just the two previews, in one batch for the
+// whole section (#1693).
+
+interface ProgressFilm {
+  readonly filmId: string
+  /** Null for a film the Catálogo no longer has. */
+  readonly title: string | null
+  readonly year: number | null
+  /** In the period's film set, with the same audience as the counts. */
+  readonly seen: boolean
+}
+
+const withProgress = <A>(
+  db: Connection,
+  set: FilmSet,
+  groups: readonly { item: A; films: readonly string[] }[],
+  maxFilms: number,
+) =>
+  Effect.gen(function* () {
+    const watched = new Set(set.films)
+    const previews = groups.map(({ item, films }) => {
+      const seen = films.filter((id) => watched.has(id))
+      const missing = films.filter((id) => !watched.has(id))
+      return {
+        item,
+        seen: seen.length,
+        total: films.length,
+        ids: [...missing.slice(0, 10), ...seen.slice(0, maxFilms)],
+      }
+    })
+    const ids = [...new Set(previews.flatMap((p) => p.ids))]
+    const rows =
+      ids.length === 0
+        ? []
+        : yield* db.all(
+            `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano
+     FROM filmes f WHERE f.id IN (SELECT value FROM json_each(?))`,
+            asJson(ids),
+          )
+    const catalog = new Map(rows.map((row) => [text(row, 'id'), row]))
+    return previews.map(({ item, seen, total, ids }) => ({
+      ...item,
+      seen,
+      total,
+      titles: ids.map((filmId): ProgressFilm => {
+        const row = catalog.get(filmId)
+        return {
+          filmId,
+          seen: watched.has(filmId),
+          title: row ? text(row, 'titulo') : null,
+          year: row ? numOrNull(row, 'ano') : null,
+        }
+      }),
+    }))
+  })
+
+interface TopRatedProgress {
+  readonly seen: number
+  readonly titles: readonly ProgressFilm[]
+  /** `[stats] top_rated_size`, or fewer when the Catalog has fewer. */
+  readonly total: number
+}
+
+interface WatchlistProgress {
+  /** Films on her watchlist now, not Já visto. */
+  readonly current: number
+  /** Films on the watchlists kept, seen or not. */
+  readonly listed: number
+  /** How many of those are in the set. */
+  readonly seen: number
+  readonly titles: readonly ProgressFilm[]
+}
+
+export const TOP_RATED = `
+SELECT id FROM filmes
+WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL
+ORDER BY nota_imdb DESC, votos DESC, id
+LIMIT ?2
+`
+
+/** The films of the list, from the Catálogo alone: kept for as long as
+ * the database file is the same (`Connection.memo`, #1085), since the
+ * query reads every row of `filmes`. */
+const topRated = (db: Connection, tuning: RankingTuning): Effect.Effect<ReadonlyArray<string>, SqliteError> =>
+  db.memo(
+    `stats-top-rated:${tuning.top_rated_min_votes}:${tuning.top_rated_size}`,
+    Effect.map(db.all(TOP_RATED, tuning.top_rated_min_votes, tuning.top_rated_size), (rows) =>
+      rows.map((row) => text(row, 'id')),
+    ),
+  )
+
+/** The highest IMDb ratings among the films with `[stats]
+ * top_rated_min_votes` votes, ties by votes. */
+export const topRatedProgress = (
+  db: Connection,
+  set: FilmSet,
+  tuning: RankingTuning,
+): Effect.Effect<TopRatedProgress, SqliteError> =>
+  Effect.gen(function* () {
+    const films = yield* topRated(db, tuning)
+    const result = yield* withProgress(db, set, [{ item: {}, films }], tuning.max_films)
+    return result[0]!
+  })
+
+const WATCHLIST = `
+SELECT DISTINCT w.filme_id, NOT EXISTS (
+  SELECT 1 FROM ja_vistos j WHERE j.pessoa = w.pessoa AND j.filme_id = w.filme_id
+) AS atual
+FROM watchlist w WHERE w.pessoa = ?1
+  AND NOT EXISTS (SELECT 1 FROM filmes s
+    WHERE s.id = w.filme_id AND s.kind = 'show')
+ORDER BY w.filme_id
+`
+
+/** Her watchlist: each source keeps the list of its latest export (#280),
+ * so "listed" is every film on those lists. */
+export const watchlistProgress = (
+  db: Connection,
+  set: FilmSet,
+  maxFilms: number,
+): Effect.Effect<WatchlistProgress, SqliteError> =>
+  Effect.gen(function* () {
+    const rows = yield* db.all(WATCHLIST, set.person)
+    const films = rows.map((row) => text(row, 'filme_id'))
+    const current = rows.filter((row) => row['atual'] === 1).length
+    const result = yield* withProgress(db, set, [{ item: {}, films }], maxFilms)
+    const { seen, total, titles } = result[0]!
+    return { current, listed: total, seen, titles }
+  })
+
+// The official lists of the progress (#617): each curated list of `config/curated_lists.toml` and the winners of
+// each award of `config/awards.toml`, seen against the Catalog's films on them. A film with a festival's top prize,
+// won or nominated, competed there too (#411).
+
+/** A list of the config: its films in the Catalog and how many she saw. */
+interface ProgressList {
+  /** The list's or the award's QID. */
+  readonly key: string
+  readonly label: string
+  readonly seen: number
+  readonly total: number
+  readonly titles: readonly ProgressFilm[]
+}
+
+/** The configs the progress reads, as `curated_lists` and `awards`. */
+export interface ProgressConfig {
+  readonly curatedLists: Readonly<Record<string, { readonly label: string; readonly top_prize?: string }>>
+  readonly awards: Readonly<Record<string, { readonly win: string }>>
+}
+
+/** A list key, an edge predicate and the entity the edge points to. */
+type Target = readonly [key: string, predicate: string, entity: string]
+
+const FILMS = `
+WITH alvo AS (
+  SELECT json_extract(value, '$[0]') AS chave,
+         json_extract(value, '$[1]') AS predicado,
+         json_extract(value, '$[2]') AS entidade
+  FROM json_each(?1)
+)
+SELECT DISTINCT alvo.chave, a.filme_id
+FROM alvo
+JOIN arestas a ON a.predicado = alvo.predicado AND a.entidade_id = alvo.entidade
+JOIN filmes f ON f.id = a.filme_id
+ORDER BY alvo.chave, a.filme_id
+`
+
+/** Each label's list with its counts, in the order of `labels`; a list
+ * without a film in the Catalog is out. */
+const counted = (
+  db: Connection,
+  set: FilmSet,
+  labels: ReadonlyArray<readonly [string, string]>,
+  targets: ReadonlyArray<Target>,
+  maxFilms: number,
+): Effect.Effect<ReadonlyArray<ProgressList>, SqliteError> =>
+  Effect.gen(function* () {
+    const rows = yield* db.all(FILMS, JSON.stringify(targets))
+    const byKey = Map.groupBy(rows, (row) => text(row, 'chave'))
+    const groups = labels.flatMap(([key, label]) => {
+      const films = byKey.get(key)?.map((row) => text(row, 'filme_id'))
+      return films === undefined ? [] : [{ item: { key, label }, films }]
+    })
+    return yield* withProgress(db, set, groups, maxFilms)
+  })
+
+const listTargets = (key: string, topPrize: string | undefined): ReadonlyArray<Target> => [
+  [key, 'colecao', key],
+  [key, 'competicao', key],
+  ...(topPrize === undefined
+    ? []
+    : ([
+        [key, 'premio', topPrize],
+        [key, 'indicacao', topPrize],
+      ] as const)),
+]
+
+/** The curated lists. */
+export const curatedListsProgress = (db: Connection, set: FilmSet, config: ProgressConfig, maxFilms: number) => {
+  const lists = Object.entries(config.curatedLists)
+  return counted(
+    db,
+    set,
+    lists.map(([key, list]) => [key, list.label]),
+    lists.flatMap(([key, list]) => listTargets(key, list.top_prize)),
+    maxFilms,
+  )
+}
+
+/** The winners of each award; a nomination is not a win. */
+export const awardsProgress = (db: Connection, set: FilmSet, config: ProgressConfig, maxFilms: number) => {
+  const awards = Object.entries(config.awards)
+  return counted(
+    db,
+    set,
+    awards.map(([key, award]) => [key, award.win]),
+    awards.map(([key]) => [key, 'premio', key]),
+    maxFilms,
+  )
+}
+
+// Her own Listas in the progress (#631, map #586): seen / total for each Lista she made and each one of whom she
+// follows, as Letterboxd gives for any list. A Lista counts only when both she and whoever asks may see it (the
+// visibility rule, #591): a private Lista of hers never reaches a keeper's page, and one of whom she follows only
+// while it is public.
+
+/** A Lista of the progress: its films and how many of them are in the set. */
+export interface FilmListProgress {
+  readonly id: string
+  readonly title: string
+  /** Her slug, or the slug of whom she follows. */
+  readonly owner: string
+  /** The owner's name. */
+  readonly ownerName: string
+  readonly seen: number
+  readonly total: number
+  readonly titles: readonly ProgressFilm[]
+}
+
+const itemOf = (list: FilmList): SocialItem => ({
+  owner: list.owner,
+  visibility: list.visibility,
+  hidden: false,
+  target: `list:${list.id}`,
+})
+
+/** Whether a Lista may count for her: she and the asker (the request's own
+ * Pessoa; everyone may without a Conta) both see it. */
+const canCount = (person: string) =>
+  Effect.gen(function* () {
+    const hers = yield* visibilityFor(person)
+    const access = yield* AccountAccess
+    const asker = access === null || access.self === person ? null : yield* visibilityFor(access.self)
+    return (list: FilmList) => hers.canSee(itemOf(list)) && (asker === null || asker.canSee(itemOf(list)))
+  })
+
+/** A Lista in view, with its owner's name. */
+export interface ListInView {
+  readonly list: FilmList
+  readonly ownerName: string
+}
+
+/** Her Listas and those of whom she follows that may count, hers first,
+ * each part by title. */
+export const listsInView = (
+  person: string,
+): Effect.Effect<ReadonlyArray<ListInView>, EngineError | SqliteError, DataStore | Environment | Sqlite> =>
+  Effect.gen(function* () {
+    const followed = yield* (yield* Sqlite).read((db) =>
+      Effect.map(
+        db.all('SELECT followed FROM follows WHERE follower = ?', person),
+        (rows) => new Set(rows.map((row) => text(row, 'followed'))),
+      ),
+    )
+    const counts = yield* canCount(person)
+    const lists = (yield* readFilmLists()).filter((list) => (list.owner === person || followed.has(list.owner)) && counts(list))
+    const names = new Map<string, string>()
+    for (const owner of new Set(lists.map((list) => list.owner)))
+      names.set(
+        owner,
+        yield* readPersonBySlug(owner).pipe(
+          Effect.map((found) => found.name),
+          Effect.orElseSucceed(() => owner),
+        ),
+      )
+    return lists
+      .toSorted(
+        (a, b) =>
+          Number(a.owner !== person) - Number(b.owner !== person) ||
+          casefold(a.title).localeCompare(casefold(b.title)) ||
+          a.id.localeCompare(b.id),
+      )
+      .map((list) => ({ list, ownerName: names.get(list.owner) ?? list.owner }))
+  })
+
+/** The Lista a stats request narrows to, if she and the asker may see it;
+ * any other is `not_found`, as one that does not exist. */
+export const listInView = (person: string, id: string): Effect.Effect<FilmList, EngineError, DataStore | Environment> =>
+  Effect.gen(function* () {
+    const list = yield* readFilmList(id)
+    const counts = yield* canCount(person)
+    if (list === null || !counts(list)) return yield* engineError('not_found', `nenhuma Lista '${id}'`)
+    return list
+  })
+
+/** Each Lista with its films in the set; an empty Lista is out. */
+export const filmListsProgress = (
+  db: Connection,
+  set: FilmSet,
+  lists: ReadonlyArray<ListInView>,
+  maxFilms: number,
+): Effect.Effect<ReadonlyArray<FilmListProgress>, SqliteError> =>
+  withProgress(
+    db,
+    set,
+    lists
+      .filter(({ list }) => list.items.length > 0)
+      .map(({ list, ownerName }) => ({
+        item: { id: list.id, title: list.title, owner: list.owner, ownerName },
+        films: list.items.map((i) => i.film),
+      })),
+    maxFilms,
+  )
+
+// The Séries de filmes of the progress (#617): each film series she started (a film of it in her set), complete
+// when she saw every film of it in the Catalog, almost complete when one is missing. Only a series of films counts,
+// as in the Série na ordem (#165); a franchise does not, nor a series with a single film in the Catalog. A series
+// is named in Portuguese, Wikidata's `pt-br` or `pt`; without one, by its first film: "O Poderoso Chefão e
+// sequências" (#1362), never Wikidata's English.
+
+const FILM_SERIES = 'Q24856'
+
+interface SeriesFilm {
+  readonly filmId: string
+  readonly title: string
+  readonly year: number | null
+}
+
+interface SeriesProgress {
+  /** The series' QID. */
+  readonly key: string
+  readonly label: string
+  readonly seen: number
+  readonly total: number
+  readonly titles: readonly ProgressFilm[]
+}
+
+interface StatsSeries {
+  readonly complete: ReadonlyArray<SeriesProgress>
+  readonly almostComplete: ReadonlyArray<SeriesProgress & { readonly missing: SeriesFilm }>
+}
+
+const SERIES = `
+SELECT DISTINCT a.entidade_id AS serie,
+       CASE WHEN ${portugueseLabelSql('e')}
+            THEN COALESCE(NULLIF(r.pt_br, ''), NULLIF(r.pt, ''), e.rotulo) END AS rotulo,
+       a.filme_id, ${displayTitleSql('f')} AS titulo, f.ano,
+       a.filme_id IN (SELECT value FROM json_each(?1)) AS visto
+FROM arestas a
+JOIN filmes f ON f.id = a.filme_id
+JOIN entidades e ON e.id = a.entidade_id
+LEFT JOIN rotulos_wikidata r ON r.item = e.id
+WHERE a.predicado = 'serie'
+  AND a.entidade_id IN (SELECT item FROM series_de_filmes WHERE raiz = ?2)
+  AND a.entidade_id IN (
+    SELECT entidade_id FROM arestas
+    WHERE predicado = 'serie' AND filme_id IN (SELECT value FROM json_each(?1)))
+ORDER BY a.entidade_id, f.ano, a.filme_id
+`
+
+interface Series {
+  readonly key: string
+  readonly label: string
+  readonly seen: Array<SeriesFilm>
+  readonly missing: Array<SeriesFilm>
+}
+
+const byLabel = (a: SeriesProgress, b: SeriesProgress): number => a.label.localeCompare(b.label, 'pt-BR')
+
+const progressOf = (series: Series, maxFilms: number): SeriesProgress => ({
+  key: series.key,
+  label: series.label,
+  seen: series.seen.length,
+  titles: [
+    ...series.missing.map((f) => ({ ...f, seen: false })),
+    ...series.seen.slice(0, maxFilms).map((f) => ({ ...f, seen: true })),
+  ],
+  total: series.seen.length + series.missing.length,
+})
+
+const summary = (all: ReadonlyArray<Series>, maxFilms: number): StatsSeries => {
+  const started = all.filter((s) => s.seen.length + s.missing.length > 1)
+  return {
+    complete: started
+      .filter((s) => s.missing.length === 0)
+      .map((s) => progressOf(s, maxFilms))
+      .toSorted(byLabel),
+    almostComplete: started
+      .flatMap((s) => (s.missing.length === 1 ? [{ ...progressOf(s, maxFilms), missing: s.missing[0]! }] : []))
+      .toSorted(byLabel),
+  }
+}
+
+export const seriesProgress = (db: Connection, set: FilmSet, maxFilms: number): Effect.Effect<StatsSeries, SqliteError> =>
+  Effect.map(db.all(SERIES, asJson(set.films), FILM_SERIES), (rows) => {
+    const series = new Map<string, Series>()
+    for (const row of rows) {
+      const key = text(row, 'serie')
+      // The rows come by year: the first is the series' first film.
+      const entry: Series = series.get(key) ?? {
+        key,
+        label: textOrNull(row, 'rotulo') ?? `${text(row, 'titulo')} e sequências`,
+        seen: [],
+        missing: [],
+      }
+      const films = row['visto'] === 1 ? entry.seen : entry.missing
+      films.push({
+        filmId: text(row, 'filme_id'),
+        title: text(row, 'titulo'),
+        year: numOrNull(row, 'ano'),
+      })
+      series.set(key, entry)
+    }
+    return summary([...series.values()], maxFilms)
+  })

@@ -14,17 +14,11 @@ export interface Connected {
   readonly fixture: Fixture
   readonly client: Client
   /** Calls a tool and returns its result as the SDK gives it. */
-  readonly call: (
-    name: string,
-    args?: Record<string, unknown>,
-  ) => Promise<ToolResult>
+  readonly call: (name: string, args?: Record<string, unknown>) => Promise<ToolResult>
   /** Calls a tool that must succeed and returns its JSON. */
   readonly ok: (name: string, args?: Record<string, unknown>) => Promise<any>
   /** Calls a tool that must fail and returns its JSON error. */
-  readonly error: (
-    name: string,
-    args?: Record<string, unknown>,
-  ) => Promise<{ error: { code: string; message: string } }>
+  readonly error: (name: string, args?: Record<string, unknown>) => Promise<{ error: { code: string; message: string } }>
 }
 
 export interface ToolResult {
@@ -57,9 +51,7 @@ export async function connect(
   } = {},
 ): Promise<Connected> {
   const engine = makeEngine({ ...fixture.vars, ...vars })
-  const adminJobs = worker
-    ? makeAdminJobs({ ...fixture.vars, ...vars })
-    : undefined
+  const adminJobs = worker ? makeAdminJobs({ ...fixture.vars, ...vars }) : undefined
   const server = createMcpServer({
     engine,
     owner,

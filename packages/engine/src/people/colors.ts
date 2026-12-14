@@ -1,6 +1,5 @@
-// A Pessoa's colour, by her slug and not by her place in a list or by who
-// else is in it (#1224, #1371, map #1209): the couple sees the same colours
-// on both phones, in the Cartaz, the Casa and Comparar.
+// A Pessoa's colour, by her slug and not by her place in a list or by who else is in it (#1224, #1371, map #1209):
+// the couple sees the same colours on both phones, in the Cartaz, the Casa and Comparar.
 
 /** How many person colours the design has (`--color-person-1` to 6). */
 const PERSON_COLORS = 6
@@ -22,7 +21,5 @@ const hashOf = (slug: string): number => {
 const personColor = (slug: string): number => (hashOf(slug) % PERSON_COLORS) + 1
 
 /** Each slug's colour by `personColor`, whatever the list given. */
-export const personColors = (
-  slugs: ReadonlyArray<string>,
-): ReadonlyMap<string, number> =>
+export const personColors = (slugs: ReadonlyArray<string>): ReadonlyMap<string, number> =>
   new Map(slugs.map((slug) => [slug, personColor(slug)]))

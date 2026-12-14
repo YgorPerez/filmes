@@ -39,6 +39,17 @@ export default defineConfig({
     // The pesquisa-relacionamentos style: single quotes, no semicolons, 80
     // columns.
     printWidth: 80,
+    overrides: [
+      {
+        files: [
+          'packages/engine/src/**/*.ts',
+          'packages/engine/test/*/*.test.ts',
+          'packages/engine/test/{catalog,runtime,rebuild,data-store-git}.test.ts',
+          'packages/mcp-server/**/*.ts',
+        ],
+        options: { printWidth: 130 },
+      },
+    ],
     singleQuote: true,
     semi: false,
     trailingComma: 'all',

@@ -1,3 +1,39 @@
+import { Effect } from 'effect'
+import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
+import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
+import { readPersonBySlug } from '../people/people.ts'
+import { AccountAccess, type ResultCache, Run } from '../runtime/Run.ts'
+import { type Environment, engineError, type EngineError } from '../runtime/EngineError.ts'
+import type { Sqlite, SqliteError, Connection } from '../sqlite/Sqlite.ts'
+import { dropFollow } from './profile.ts'
+import {
+  socialTarget,
+  commentPath,
+  readPublicComments,
+  removePublicComment,
+  type PublicComment,
+  forgetHearts,
+  watchedTargetParts,
+} from './comments.ts'
+import {
+  FLAG_REASONS,
+  flagFile,
+  readBlocks,
+  readFlags,
+  readHidden,
+  writeBlocks,
+  writeFlag,
+  writeHidden,
+  type Flag,
+  type FlagReason,
+  type FlagStatus,
+  profileTarget,
+  visibilityFor,
+  type SocialItem,
+  type Visibility,
+} from './diary.ts'
+import { DELETED_SLUG } from '../sessions/history.ts'
+
 // Moderação (#603, map #459, ADR 0012): Bloqueio, Denúncia and Oculto.
 //
 // - A Bloqueio is hers alone and works both ways: neither Pessoa sees the
@@ -11,64 +47,17 @@
 //
 // Only a Conta whose Pessoa has `admin: true` lists, decides and hides.
 
-import { Effect } from 'effect'
-import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
-import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
-import { readPersonBySlug } from '../people/people.ts'
-import { AccountAccess } from '../runtime/AccountAccess.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import type { ResultCache } from '../runtime/ResultCache.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
-import type { Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
-import { dropFollow } from './follows.ts'
-import { socialTarget } from './targets.ts'
-import {
-  FLAG_REASONS,
-  FLAG_STATUSES,
-  flagFile,
-  readBlocks,
-  readFlags,
-  readHidden,
-  writeBlocks,
-  writeFlag,
-  writeHidden,
-  type Flag,
-  type FlagReason,
-  type FlagStatus,
-} from './moderation-data.ts'
-import {
-  profileTarget,
-  visibilityFor,
-  type SocialItem,
-  type Visibility,
-} from './visibility.ts'
-
-export {
-  FLAG_REASONS,
-  FLAG_STATUSES,
-  type Flag,
-  type FlagReason,
-  type FlagStatus,
-}
-
 /** The longest text of a Denúncia. */
 export const FLAG_TEXT_MAX = 1000
 
 type Services = DataStore | Environment | Sqlite | ResultCache | Run
 
-const notFound = (what: string) =>
-  engineError('not_found', `nada encontrado em '${what}'`)
+const notFound = (what: string) => engineError('not_found', `nada encontrado em '${what}'`)
 
 /** Her own Pessoa: only a Conta blocks, reports or moderates. */
 const self = Effect.gen(function* () {
   const access = yield* AccountAccess
-  if (access === null)
-    return yield* engineError(
-      'invalid_usage',
-      'só quem entrou com a própria Conta faz isso',
-      'no_account',
-    )
+  if (access === null) return yield* engineError('invalid_usage', 'só quem entrou com a própria Conta faz isso', 'no_account')
   return access.self
 })
 
@@ -76,42 +65,24 @@ const self = Effect.gen(function* () {
 const admin = Effect.gen(function* () {
   const slug = yield* self
   const person = yield* readPersonBySlug(slug)
-  if (!person.admin)
-    return yield* engineError(
-      'invalid_usage',
-      'só um admin modera',
-      'not_admin',
-    )
+  if (!person.admin) return yield* engineError('invalid_usage', 'só um admin modera', 'not_admin')
   return slug
 })
 
 // --- targets -----------------------------------------------------------------
 
 /** The kinds of item a Denúncia or an Oculto may name. */
-const TARGET_KINDS: readonly string[] = [
-  'profile',
-  'diary',
-  'list',
-  'comment',
-  'seen',
-]
+const TARGET_KINDS: readonly string[] = ['profile', 'diary', 'list', 'comment', 'seen']
 
 /** The item at `target`: a Perfil, found by the rule, or a Diário entry,
  * a Lista, a Comentário público or a watched mark (`socialTarget`). `invalid_target` for a
  * target of no known kind, `not_found` for none there. */
-const findTarget = (
-  rule: Visibility,
-  target: string,
-): Effect.Effect<SocialItem, EngineError | SqliteError, Services> =>
+const findTarget = (rule: Visibility, target: string): Effect.Effect<SocialItem, EngineError | SqliteError, Services> =>
   Effect.gen(function* () {
     const match = /^([a-z]+):(.+)$/.exec(target)
     const kind = match?.[1] ?? ''
     if (match === null || !TARGET_KINDS.includes(kind))
-      return yield* engineError(
-        'invalid_usage',
-        `alvo inválido: '${target}'`,
-        'invalid_target',
-      )
+      return yield* engineError('invalid_usage', `alvo inválido: '${target}'`, 'invalid_target')
     const slug = match[2] ?? ''
     const item =
       kind === 'profile'
@@ -122,17 +93,8 @@ const findTarget = (
     return item ?? (yield* notFound(target))
   })
 
-const write = <A, R>(
-  input: WrittenBy,
-  message: string,
-  use: Effect.Effect<A, PersonWriteError, R>,
-) =>
-  Effect.flatMap(DataStore, (store) =>
-    store.transactionFiles(
-      { author: input.author ?? ENGINE_AUTHOR, message },
-      () => use,
-    ),
-  )
+const write = <A, R>(input: WrittenBy, message: string, use: Effect.Effect<A, PersonWriteError, R>) =>
+  Effect.flatMap(DataStore, (store) => store.transactionFiles({ author: input.author ?? ENGINE_AUTHOR, message }, () => use))
 
 // --- block -------------------------------------------------------------------
 
@@ -151,27 +113,15 @@ export interface BlockResult {
 
 /** She blocks the Perfil at `handle`, from today, and the follows between
  * the two go. Only a Perfil she sees; anything else is `not_found`. */
-export const block = (
-  input: BlockInput,
-): Effect.Effect<BlockResult, PersonWriteError, Services> =>
+export const block = (input: BlockInput): Effect.Effect<BlockResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* self
-    if (input.handle === me)
-      return yield* engineError(
-        'invalid_usage',
-        'ninguém bloqueia o próprio Perfil',
-        'self_block',
-      )
+    if (input.handle === me) return yield* engineError('invalid_usage', 'ninguém bloqueia o próprio Perfil', 'self_block')
     const blocks = yield* readBlocks(me)
     const result = { handle: input.handle, blocked: true }
-    if (blocks.some((b) => b.person === input.handle))
-      return { ...result, new: false }
+    if (blocks.some((b) => b.person === input.handle)) return { ...result, new: false }
     const rule = yield* visibilityFor(me)
-    if (!rule.canSeeProfile(input.handle))
-      return yield* engineError(
-        'not_found',
-        `nenhum Perfil se chama '${input.handle}'`,
-      )
+    if (!rule.canSeeProfile(input.handle)) return yield* engineError('not_found', `nenhum Perfil se chama '${input.handle}'`)
     const since = (yield* Run).today
     yield* Effect.flatMap(DataStore, (store) =>
       store.transactionFiles(
@@ -181,10 +131,7 @@ export const block = (
         },
         (db) =>
           Effect.gen(function* () {
-            yield* writeBlocks(me, [
-              ...(yield* readBlocks(me)),
-              { person: input.handle, since },
-            ])
+            yield* writeBlocks(me, [...(yield* readBlocks(me)), { person: input.handle, since }])
             yield* dropFollow(db, me, input.handle)
             yield* dropFollow(db, input.handle, me)
           }),
@@ -195,15 +142,12 @@ export const block = (
 
 /** She stops blocking `handle`; the follows do not come back. One she did
  * not block is no change. */
-export const unblock = (
-  input: BlockInput,
-): Effect.Effect<BlockResult, PersonWriteError, Services> =>
+export const unblock = (input: BlockInput): Effect.Effect<BlockResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* self
     const blocks = yield* readBlocks(me)
     const result = { handle: input.handle, blocked: false }
-    if (!blocks.some((b) => b.person === input.handle))
-      return { ...result, new: false }
+    if (!blocks.some((b) => b.person === input.handle)) return { ...result, new: false }
     yield* write(
       input,
       `desbloquear ${input.handle}`,
@@ -233,60 +177,30 @@ export interface FlagResult {
 const checkFlagText = (input: FlagInput) => {
   const text = (input.text ?? '').trim()
   if (!FLAG_REASONS.includes(input.reason))
-    return Effect.fail(
-      engineError(
-        'invalid_usage',
-        `motivo inválido: '${String(input.reason)}'`,
-        'invalid_reason',
-      ),
-    )
+    return Effect.fail(engineError('invalid_usage', `motivo inválido: '${String(input.reason)}'`, 'invalid_reason'))
   if (input.reason === 'other' && text === '')
-    return Effect.fail(
-      engineError(
-        'invalid_usage',
-        'o motivo "outro" pede um texto',
-        'text_required',
-      ),
-    )
+    return Effect.fail(engineError('invalid_usage', 'o motivo "outro" pede um texto', 'text_required'))
   if (text.length > FLAG_TEXT_MAX)
-    return Effect.fail(
-      engineError(
-        'invalid_usage',
-        `o texto passa de ${FLAG_TEXT_MAX} letras`,
-        'text_too_long',
-      ),
-    )
+    return Effect.fail(engineError('invalid_usage', `o texto passa de ${FLAG_TEXT_MAX} letras`, 'text_too_long'))
   return Effect.succeed(text)
 }
 
 /** She reports a target she sees, not her own, to the admins. */
-export const flag = (
-  input: FlagInput,
-): Effect.Effect<FlagResult, PersonWriteError, Services> =>
+export const flag = (input: FlagInput): Effect.Effect<FlagResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* self
     const text = yield* checkFlagText(input)
     const rule = yield* visibilityFor(me)
     const item = yield* findTarget(rule, input.target)
     if (!rule.canSee(item)) return yield* notFound(input.target)
-    if (item.owner === me)
-      return yield* engineError(
-        'invalid_usage',
-        'ninguém denuncia o que é dela',
-        'self_flag',
-      )
+    if (item.owner === me) return yield* engineError('invalid_usage', 'ninguém denuncia o que é dela', 'self_flag')
     const on = (yield* Run).today
     return yield* write(
       input,
       `denunciar ${input.target}`,
       Effect.gen(function* () {
         const all = yield* readFlags
-        const open = all.find(
-          (f) =>
-            f.status === 'open' &&
-            f.reporter === me &&
-            f.target === input.target,
-        )
+        const open = all.find((f) => f.status === 'open' && f.reporter === me && f.target === input.target)
         if (open !== undefined) return { id: open.id, new: false }
         const last = all.reduce((n, f) => Math.max(n, Number(f.id) || 0), 0)
         const id = String(last + 1).padStart(6, '0')
@@ -311,9 +225,7 @@ export interface FlagsInput {
 }
 
 /** The Denúncias with that status, oldest first; admins only. */
-export const flags = (
-  input: FlagsInput,
-): Effect.Effect<readonly Flag[], EngineError, DataStore | Environment> =>
+export const flags = (input: FlagsInput): Effect.Effect<readonly Flag[], EngineError, DataStore | Environment> =>
   Effect.gen(function* () {
     yield* admin
     const status = input.status ?? 'open'
@@ -332,15 +244,12 @@ export interface DismissFlagResult {
 }
 
 /** An admin closes an open Denúncia without hiding anything. */
-export const dismissFlag = (
-  input: DismissFlagInput,
-): Effect.Effect<DismissFlagResult, PersonWriteError, Services> =>
+export const dismissFlag = (input: DismissFlagInput): Effect.Effect<DismissFlagResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* admin
     const found = (yield* readFlags).find((f) => f.id === input.id)
     if (found === undefined) return yield* notFound(flagFile(input.id))
-    if (found.status !== 'open')
-      return { id: found.id, status: found.status, new: false }
+    if (found.status !== 'open') return { id: found.id, status: found.status, new: false }
     const on = (yield* Run).today
     yield* write(
       input,
@@ -372,9 +281,7 @@ export interface HideResult {
 }
 
 /** An admin hides the target, and the open Denúncias on it are resolved. */
-export const hide = (
-  input: HideInput,
-): Effect.Effect<HideResult, PersonWriteError, Services> =>
+export const hide = (input: HideInput): Effect.Effect<HideResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     const me = yield* admin
     const rule = yield* visibilityFor(me)
@@ -413,9 +320,7 @@ export interface UnhideInput extends WrittenBy {
 }
 
 /** An admin shows the target again. */
-export const unhide = (
-  input: UnhideInput,
-): Effect.Effect<HideResult, PersonWriteError, Services> =>
+export const unhide = (input: UnhideInput): Effect.Effect<HideResult, PersonWriteError, Services> =>
   Effect.gen(function* () {
     yield* admin
     const result = { target: input.target, hidden: false }
@@ -432,7 +337,152 @@ export interface ProfileHideInput extends WrittenBy {
 }
 
 /** An admin hides the whole Perfil, and with it every item of hers. */
-export const profileHide = (
-  input: ProfileHideInput,
-): Effect.Effect<HideResult, PersonWriteError, Services> =>
+export const profileHide = (input: ProfileHideInput): Effect.Effect<HideResult, PersonWriteError, Services> =>
   hide({ ...input, target: profileTarget(input.handle) })
+
+// The social data of map #459 that names a Pessoa whose Conta is deleted (#606), in documents that are not hers.
+// Her own documents (`diary/<slug>/`, `lists/<slug>/`, `follows/<slug>.md`, `blocks/<slug>.md`) go with every other
+// document under her slug (`people/delete-account.ts`); this takes her out of everyone else's:
+//
+//   hearts/<other>.md         the Curtidas of others on her Diário entries,
+//                             Listas and watched marks go (hers,
+//                             `hearts/<slug>.md`, go with her documents)
+//   comments/<kind>/<id>/     her Comentários públicos go, and so do those
+//                             of others on her entries, Listas and watched
+//                             marks (`seen:<slug>.<film>`)
+//   follows/<other>.md        the Seguir of others to her go
+//   blocks/<other>.md         the Bloqueios of others on her go
+//   moderation/flags/<id>.md  a Denúncia she made, or about something of
+//                             hers or a comment that went, goes; one she resolved as admin keeps
+//                             the resolution, with `pessoa-excluida` as who
+//   moderation/hidden.md      the Oculto on her Perfil, an item of hers or
+//                             a comment that went goes; one she hid as admin
+//                             stays, by `pessoa-excluida`
+//
+// A copy of one of her Listas keeps its `cloned_from`: the id names no one, as when she deletes the Lista herself.
+
+const FOLLOWS_FOLDER = 'follows'
+const BLOCKS_FOLDER = 'blocks'
+
+/** The slug of `<folder>/<slug>.md`. */
+const fileSlug = (folder: string, path: string) => path.slice(folder.length + 1, -'.md'.length)
+
+/** The target of a Diário entry or a Lista among her removed documents
+ * (`diary/<slug>/<id>.md`, `lists/<slug>/<id>.md`). */
+const ITEM_PATH = /^(diary|lists)\/[^/]+\/([^/]+)\.md$/u
+
+const itemTarget = (path: string): string[] => {
+  const match = ITEM_PATH.exec(path)
+  if (match === null) return []
+  return [`${match[1] === 'lists' ? 'list' : 'diary'}:${match[2]}`]
+}
+
+/** Whether the target goes: one of `items`, or a watched mark of hers. */
+const goneTarget = (target: string, slugs: ReadonlySet<string>, items: ReadonlySet<string>) =>
+  items.has(target) || slugs.has(watchedTargetParts(target)?.handle ?? '')
+
+/** Her Comentários públicos, and the others' on her items. */
+const goneComment = (said: PublicComment, slugs: ReadonlySet<string>, items: ReadonlySet<string>) =>
+  slugs.has(said.author) || goneTarget(said.target, slugs, items)
+
+const anonymous = (slug: string, slugs: ReadonlySet<string>) => (slugs.has(slug) ? DELETED_SLUG : slug)
+
+/** Takes the Pessoas out of the social documents of everyone else; inside
+ * the deletion's transaction. Returns the paths it removed. */
+export const forgetSocial = (
+  db: Connection,
+  slugs: ReadonlySet<string>,
+  removedPaths: readonly string[],
+): Effect.Effect<string[], EngineError | SqliteError, DataStore> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const removed: string[] = []
+    // Every target that goes: her Perfil, her entries and Listas, then the
+    // comments on them and hers.
+    const gone = new Set([...[...slugs].map((slug) => `profile:${slug}`), ...removedPaths.flatMap(itemTarget)])
+    yield* forgetHearts(db, (t) => goneTarget(t, slugs, gone), slugs)
+    for (const said of yield* readPublicComments) {
+      if (!goneComment(said, slugs, gone)) continue
+      yield* removePublicComment(said)
+      yield* db.run('DELETE FROM public_comments WHERE id = ?', said.id)
+      removed.push(commentPath(said.target, said.id))
+      gone.add(`comment:${said.id}`)
+    }
+    for (const path of yield* store.list(FOLLOWS_FOLDER)) {
+      const follower = fileSlug(FOLLOWS_FOLDER, path)
+      if (slugs.has(follower)) continue
+      for (const slug of slugs) yield* dropFollow(db, follower, slug)
+    }
+    for (const path of yield* store.list(BLOCKS_FOLDER)) {
+      const blocker = fileSlug(BLOCKS_FOLDER, path)
+      if (slugs.has(blocker)) continue
+      const blocks = yield* readBlocks(blocker)
+      const kept = blocks.filter((b) => !slugs.has(b.person))
+      if (kept.length !== blocks.length) yield* writeBlocks(blocker, kept)
+    }
+    for (const flag of yield* readFlags) {
+      if (slugs.has(flag.reporter) || slugs.has(flag.owner) || goneTarget(flag.target, slugs, gone)) {
+        yield* store.remove(flagFile(flag.id))
+        removed.push(flagFile(flag.id))
+      } else if (flag.resolvedBy !== undefined && slugs.has(flag.resolvedBy))
+        yield* writeFlag({ ...flag, resolvedBy: DELETED_SLUG })
+    }
+    const hidden = [...(yield* readHidden).values()]
+    const marks = hidden.filter((m) => !goneTarget(m.target, slugs, gone)).map((m) => ({ ...m, by: anonymous(m.by, slugs) }))
+    if (marks.length !== hidden.length || marks.some((m, n) => m.by !== hidden[n]?.by)) yield* writeHidden(marks)
+    return removed
+  })
+
+// What the Moderação screens read (#604, map #459), beside the writes of `moderation.ts`: her Bloqueios with each
+// Pessoa's name (Meu gosto), and the Denúncias with the names of who reported and whose the target is (the admins'
+// queue in Operações).
+
+/** A Pessoa she blocks, as Meu gosto lists her. */
+export interface BlockedPerson {
+  readonly handle: string
+  readonly name: string
+  readonly since: string
+}
+
+/** A Denúncia as the admins' queue shows it. */
+export interface FlagView extends Flag {
+  readonly reporterName: string
+  readonly ownerName: string
+}
+
+/** Her name, or the slug when her file is gone. */
+const nameOf = (slug: string) =>
+  readPersonBySlug(slug).pipe(
+    Effect.map((person) => person.name),
+    Effect.orElseSucceed(() => slug),
+  )
+
+/** The Pessoas she blocks, by name; only her own Conta asks. */
+export const blocking: Effect.Effect<readonly BlockedPerson[], EngineError, DataStore> = Effect.gen(function* () {
+  const access = yield* AccountAccess
+  if (access === null) return yield* engineError('invalid_usage', 'só quem entrou com a própria Conta faz isso', 'no_account')
+  const blocks = yield* readBlocks(access.self)
+  const people = yield* Effect.forEach(blocks, (b) =>
+    Effect.map(nameOf(b.person), (name) => ({
+      handle: b.person,
+      name,
+      since: b.since,
+    })),
+  )
+  return people.toSorted((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+})
+
+/** `flags`, with the names; admins only. */
+export const flagQueue = (input: FlagsInput): Effect.Effect<readonly FlagView[], EngineError, DataStore | Environment> =>
+  Effect.gen(function* () {
+    const found = yield* flags(input)
+    return yield* Effect.forEach(found, (f) =>
+      Effect.gen(function* () {
+        return {
+          ...f,
+          reporterName: yield* nameOf(f.reporter),
+          ownerName: yield* nameOf(f.owner),
+        }
+      }),
+    )
+  })

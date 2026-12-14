@@ -1,6 +1,5 @@
-// The device label of an Inscrição de aviso (#578): the browser and the
-// system from the user agent, "Chrome no Android", so the Pessoa tells her
-// browsers apart on Meu gosto. Unknown parts fall back to "Navegador".
+// The device label of an Inscrição de aviso (#578): the browser and the system from the user agent, "Chrome no
+// Android", so the Pessoa tells her browsers apart on Meu gosto. Unknown parts fall back to "Navegador".
 
 /** First match wins: Edge and Samsung Internet also say Chrome, and
  * Chrome also says Safari. */
@@ -24,10 +23,8 @@ const SYSTEMS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bLinux\b/, 'Linux'],
 ]
 
-const first = (
-  agent: string,
-  table: ReadonlyArray<readonly [RegExp, string]>,
-): string | null => table.find(([pattern]) => pattern.test(agent))?.[1] ?? null
+const first = (agent: string, table: ReadonlyArray<readonly [RegExp, string]>): string | null =>
+  table.find(([pattern]) => pattern.test(agent))?.[1] ?? null
 
 /** "Chrome no Android" from a user agent; "Navegador" when the browser is
  * unknown, without " no ..." when the system is. */
